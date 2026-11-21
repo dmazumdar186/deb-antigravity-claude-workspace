@@ -1,0 +1,7 @@
+SiteTag,CandidatePK,FullName,FirstName,LastName,ReferenceNo,email,registerDate,LastLoggedIn,address1,address2,town,county,postcode,country,HomePhone,Mobile,anon,Marketing,HTML,HasCV,CVName,HasJobsByEmail,Consent
+IE,5001,Ana Test,Ana,Test,,Ana.Test@Example.com,01/02/2019,10/10/2026 09:15,,,Cork,,,,,+353 87 000 0001,,1,,1,ana_cv.pdf,1,1
+IE,5002,,Sam,Shared,,shared@example.com,05/05/2020,01/01/2021,,,,,,,,,,0,,0,,1,0
+IE,5003,,No,Email,,,05/05/2014,,,,,,,,,,,1,,,,,1
+IE,5004,,Bad,Address,,not-an-email,03/03/2016,,,,,,,,,,,,,,,,
+IE,5005,,"=HYPERLINK(""x"")",Old,,old.timer@example.org,01/01/2012,02/02/2013,,,,,,,,,,,,,,,
+IE,5006,,Cv,Missing,,cv.missing@example.com,01/01/2022,,,,,,,,,,,1,,1,not_supplied.pdf,,1

@@ -1486,7 +1486,13 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    raw = list(sys.argv[1:] if argv is None else argv)
+    if "--report" in raw and raw[raw.index("--report") + 1:raw.index("--report") + 2] == ["accounts"]:
+        # every candidate + employer account holder (migration 0006): accounts_import.py, sharing this module's parser
+        import accounts_import  # noqa: PLC0415  (lazy: only this report needs it)
+        i = raw.index("--report")
+        return accounts_import.main(raw[:i] + raw[i + 2:])
+    args = build_parser().parse_args(raw)
     try:
         code, summary = run(args)
     except UsageError as e:

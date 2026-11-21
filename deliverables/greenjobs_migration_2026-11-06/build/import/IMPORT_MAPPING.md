@@ -242,6 +242,41 @@ aliases), the unknown headers, and the first row's cell count against the header
 `width_matches: false`). No cell value is ever printed; a header that looks like data (an email or a digit run, i.e.
 a file with no header row) is masked. Exit 0 when every required field maps, 2 otherwise. Never writes a file.
 
+## Accounts: every candidate and employer account holder (`--report accounts`, migration 0006)
+
+Operator ruling 2026-11-21: nobody loses access to their account at the switch. `strategies_import.py --report accounts`
+(code: `accounts_import.py`) reads the same REAL headers as above and writes `accounts`, `account_sources`,
+`account_saved_jobs`, `account_cvs`, `employer_accounts` (+ the `employers` row) and pending `alert_subscriptions`.
+
+- **Who:** every row of Members registration details (+ profile-only rows) and every Recruiters row. **No retention
+  window and no consent filter** on a holder's own account (they hold an account). Only an unreadable `CandidatePK` /
+  `ClientPK` rejects a row, and any reject stops the run (exit 3, `--max-reject-rate` default 0): a holder is never
+  silently dropped.
+- **Identity:** one account per email (lower-cased) across IE and UK and across candidate / employer rows. Absent or
+  invalid email: the account is imported with `status='needs_recovery'` (`email_absent` / `email_invalid`); staff
+  re-attach it to a verified address in `/admin/accounts`.
+- **Fields:** `email`, `FirstName`, `LastName`, `Mobile`/`HomePhone`, `town` (registration); `sCurrentJobTitleDesc`,
+  `sPreferredWorkRegionDesc`/`sPreferredWorkLocationDesc`, `sPreferredIndustrySectorDesc`, `sEmail` (profile);
+  `CVName`/`sCVName` (CV reference); Recruiters `email`, `contactName`, `CompanyName` -> employer user mapped to
+  `{site}:strat:{ClientPK}`. A re-run only fills blanks: the holder's own edits, deletions and recoveries win.
+- **Alerts:** Jobs By Email rows of the holder, under today's rule: recorded consent (`Consent`/`Marketing`, the
+  `consent_verdict` rule) and always `pending` (re-confirmed by the emailed opt-in or by the holder in their account).
+- **Saved jobs / CV files:** see below; with `--saved-jobs-csv` and `--cv-dir` they are imported (CVs: sha256 in D1,
+  the upload plan in `--cv-manifest-out`, objects to R2 by the operator).
+- **Release gate:** `reconcile_accounts.py` (CUTOVER_RUNBOOK T-1).
+
+### Accounts: must request from Strategies (absent from the 19 Nov header rows)
+
+| Needed | Why | Ask Strategies for |
+|---|---|---|
+| Saved jobs (wish list, `jobWishList.asp`) | no report lists a candidate's saved jobs | one CSV per site: `CandidatePK, JobPK, DateAdded` (the importer's expected format) |
+| CV files | registration/profile carry only `CVName` (a file name) | the files of every candidate with `HasCV=1`, named as `CVName` (or an index `CandidatePK, file name`) |
+| Employer users beyond the main contact | Recruiters has one `email` + `contactName` per company | every login user per recruiter: `ClientPK, user email, user name` |
+| Employer user status / last sign-in | Recruiters has no login date | `ClientPK, user email, LastLoggedIn` |
+| Alert frequency | Jobs By Email has no frequency column (weekly assumed) | Jobs By Email + `Frequency` |
+
+Passwords are not needed (and are not migrated): sign-in is a one-time email link.
+
 ## How to run
 
 CSVs stay in GreenJobs' own storage (outside the repo). Never in git, never in `.tmp/`.

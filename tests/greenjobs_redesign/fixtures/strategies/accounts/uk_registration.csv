@@ -1,0 +1,2 @@
+SiteTag,CandidatePK,FullName,FirstName,LastName,ReferenceNo,email,registerDate,LastLoggedIn,address1,address2,town,county,postcode,country,HomePhone,Mobile,anon,Marketing,HTML,HasCV,CVName,HasJobsByEmail,Consent
+UK,7001,,Sam,Shared,,SHARED@example.com,05/05/2020,01/06/2026,,,,,,,,,,1,,,,,1

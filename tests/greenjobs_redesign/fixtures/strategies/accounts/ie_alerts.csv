@@ -1,0 +1,4 @@
+CandidatePK,Email,Name,SearchName,Keywords,SalaryMin,SalaryMax,SalaryFrame,sJobTypeDesc,sIndustrySectorDesc,sJobCategoryDesc,sRegionDesc,sVicinityDesc
+5001,ana.test@example.com,Ana Test,Ecology Cork,ecologist,,,,,,,Cork,
+5001,ana.test@example.com,,Solar,,,,,,Solar,,,
+5002,shared@example.com,,Wind,,,,,,,,,

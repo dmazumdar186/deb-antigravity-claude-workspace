@@ -1,16 +1,23 @@
 <div class="wrap pagehead">
-  <h1>Your GreenJobs account</h1>
-  <p class="lede">GreenJobs has moved to a new website. Candidate accounts (signing in, saved jobs and saved searches) are coming back in the next phase. Until then you do not need an account to search, apply or get job alerts.</p>
+  <h1>Sign in to your account</h1>
+  <p class="lede">GreenJobs has moved to a new website and your candidate or employer account came with it. There is no password any more: enter the email address of your account and we will email you a sign-in link that works once, for 15 minutes.</p>
+  <form method="post" action="sign-in" class="account__form">
+    <div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+    <button class="btn btn--lime" type="submit">Email me a sign-in link</button>
+  </form>
 </div>
 <div class="wrap doc" style="padding-bottom:var(--pad-y)">
-  <h2>What works today, with no account</h2>
+  <h2>In your account</h2>
   <ul>
-    <li><a href="{{home}}jobs/index.html">Search every live green role</a> and filter by sector, location and contract.</li>
-    <li>Apply from any job page. Your application goes straight to the employer.</li>
+    <li>Your profile, saved jobs and job alerts from the old site.</li>
+    <li>Your stored CV: upload, replace or delete it, and apply with it in one click.</li>
+    <li>Employers: post and manage your jobs.</li>
+  </ul>
+  <h2>No account needed to</h2>
+  <ul>
+    <li><a href="{{home}}jobs/index.html">Search every live green role</a> and apply from any job page.</li>
     <li><a href="{{home}}index.html#h-alert">Set up a job alert by email</a> for the sectors you pick.</li>
   </ul>
-  <h2>Stopping job alerts</h2>
-  <p>Every alert email has an unsubscribe link. If you cannot find it, email <a href="mailto:{{lp_email}}">{{lp_email}}</a> and we will remove you.</p>
-  <h2>Questions</h2>
-  <p>Our team can help: see <a href="{{home}}contact/index.html">Contact GreenJobs</a> for phone numbers and opening hours.</p>
+  <h2>Lost access to your email address?</h2>
+  <p>Email <a href="mailto:{{lp_email}}">{{lp_email}}</a> or see <a href="{{home}}contact/index.html">Contact GreenJobs</a>. Our team will move your account to a new address once you confirm it from there.</p>
 </div>

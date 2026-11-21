@@ -21,6 +21,7 @@
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.ie/ie/account/",
+   "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.ie/ie/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.ie/ie/account/",
    "/our-grievance-policy.cms.asp": "https://www.greenjobs.ie/ie/report-a-concern/"
   },
@@ -34,6 +35,7 @@
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.co.uk/uk/account/",
+   "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/our-grievance-policy.cms.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/"
   }

@@ -516,3 +516,33 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - The live pages expose no Strategies ClientPK and the Recruiters export has no logo column: logos map by JobPK, then employer name.
 - Same filename with different bytes on the two sites is stored as `{site}_{file}`.
 - Banners rotate per view on live; `main.js` rotates/shuffles; without JS the first of each pool shows.
+
+## Accounts: candidate + employer sign-in, import and reconciliation gate (2026-11-21)
+
+**Goal:** operator ruling 2026-11-21: no one loses access to their account at the switch on 3 Dec. Every existing candidate AND employer account holder on the live boards keeps working access on the new boards.
+
+**Inputs:** the Strategies final export per site (Members registration details, Members profile data, Jobs By Email, Recruiters; REAL header names in `REAL_HEADERS_2026-11-19.json`), plus, once Strategies supplies them, the saved-jobs CSV (`CandidatePK, JobPK, DateAdded`) and the CV files (see IMPORT_MAPPING.md "Accounts: must request from Strategies"). Worker secret `ACCOUNT_SIGNING_KEY` (>= 32 chars) per env.
+
+**Tools/Scripts:**
+- Worker `platform_worker/src/accounts/` (`core.js` tokens, sessions, CSRF, CV store, mail; `routes.js` `/{site}/account/...`; `admin.js` staff recovery `/admin/accounts`, `/api/admin/accounts*`, the staging smoke hook). D1 migration `0006_accounts.sql`. Flags: `ACCOUNTS_ENABLED`, `ACCOUNT_CV_STORE` (r2 | d1 staging only), `ACCOUNT_DEBUG_HOOK` (staging only), `ACCOUNT_CV_KEEP_VERSIONS`, `RATE_SIGNIN_PER_10MIN`; employer sessions reach `/employer` when `EMPLOYER_POSTING_ENABLED="1"`.
+- `strategies_import.py --report accounts` (= `accounts_import.py`): every holder, no retention / consent filter on their own account; alerts consent-gated and pending.
+- `reconcile_accounts.py`: the release gate (exit 0 only when missing == 0; needs-staff-recovery counts only with a ticket).
+- `deploy/release.py seed_accounts()` (staging: the synthetic fixture account via the real importer) and `deploy/smoke.py account_flow()` (sign in through the staging hook, save a job, upload a CV, one-click apply in dry run, sign out).
+
+**Outputs:** D1 rows (accounts, account_sources, account_saved_jobs, account_cvs, account_login_tokens, account_sessions, account_recoveries, account_cv_blobs, account_import_batches), CV objects (R2 `accounts/{id}/cv/v{n}-{rand}.{ext}`), the reconciliation JSON (masked emails only).
+
+**Steps:**
+1. Import per site after recruiters + jobs: `strategies_import.py --report accounts --site S ... --emit-sql OUT --cv-manifest-out PLAN` (outside the repo); apply the SQL; upload the CVs in PLAN to R2.
+2. Export the CV manifest (`GET /api/admin/accounts/cv-manifest`, pages merged) and D1 (`wrangler d1 export`).
+3. Run `reconcile_accounts.py` per site; open a staff ticket (`/admin/accounts`) for every needs-staff-recovery holder; re-run until exit 0 (CUTOVER_RUNBOOK T-1 hard gate, again at 08:50 on switch day).
+4. Production: `ACCOUNTS_ENABLED="1"` (set), secret `ACCOUNT_SIGNING_KEY` put before go-live; `EMPLOYER_POSTING_ENABLED` stays "0" until the operator says.
+5. Tests: `bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh` (`test_accounts_import.py`, `platform/accounts.test.mjs`, smoke client mocks).
+
+**Edge Cases:**
+- Old passwords cannot be migrated: sign-in is a one-time link (15 min, single use, HMAC-signed, sha256 at rest). A GET of the link only shows a button (mail scanners never spend it).
+- No enumeration: unknown, known and needs-recovery addresses get the same answer and the same DB work; only a real active account is mailed. Limits: 5 requests / IP / 10 min, 3 links / address / hour.
+- Same email on IE and UK = one account; the cookie is per board host, the data is shared.
+- Dead or absent email: imported as `needs_recovery`; staff re-attach to a new address, which moves only when its holder opens the link sent there (audit-logged, employer mappings follow).
+- Staging has no R2 (code 10042): CVs live in D1 parts (`ACCOUNT_CV_STORE="d1"`); check-config refuses d1 and the smoke hook on production.
+- Delete-my-account: CVs, saved jobs, sessions, alerts and candidate rows go; a tombstone (no PII) keeps the reconciliation honest; a re-import never resurrects it; suppression stops any alert mail.
+- Until Strategies supplies CV files and saved jobs, holders with a CV are `needs-staff-recovery` (`cv_not_in_export`) and the gate fails loud: that is intended.

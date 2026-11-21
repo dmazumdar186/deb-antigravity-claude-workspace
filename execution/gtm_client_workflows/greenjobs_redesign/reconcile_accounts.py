@@ -1,0 +1,319 @@
+"""Accounts reconciliation (CUTOVER release gate): Strategies export vs D1 (+ the CV store), per account holder.
+
+description: Operator ruling 2026-11-21: nobody loses access to their account. For every candidate and employer
+  account holder in the Strategies export of one site (the same parser as accounts_import.py, REAL header names),
+  checks D1: account present, email (or a verified staff recovery), saved jobs count, alerts count (only alerts with
+  recorded consent are expected; the rest are reported as withheld), CV present with the same sha256 (D1 row AND the
+  store, via the staff CV manifest), and for employers the employer_accounts mapping. Per account: imported |
+  needs-staff-recovery (reason) | deleted-by-holder | missing (reason). Totals. Exit 1 unless missing == 0, where a
+  needs-staff-recovery account counts as missing unless a recovery ticket exists for it (account_recoveries).
+inputs: --site ie|uk; --registration-csv / --profiles-csv / --alerts-csv / --saved-jobs-csv / --recruiters-csv
+  (repeat; the same files the import used), --cv-dir DIR, --d1-sqlite FILE or --d1-dump FILE (wrangler d1 export
+  --output), --cv-manifest FILE (JSON from GET /api/admin/accounts/cv-manifest, pages merged: {"cvs":[...]}),
+  --out FILE (JSON report: ids, statuses and masked emails only)
+outputs: stdout table of totals (+ first 20 problems); --out JSON. No network.
+exit codes: 0 gate passes (missing == 0), 1 gate fails, 2 usage error
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+
+import accounts_import as ai  # noqa: E402
+import strategies_import as si  # noqa: E402
+
+EXIT_PASS, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+
+
+def mask(e: str | None) -> str | None:
+    return si.mask_email(e) if e else None
+
+
+def open_d1(args: argparse.Namespace) -> sqlite3.Connection:
+    if args.d1_sqlite:
+        p = Path(args.d1_sqlite)
+        if not p.is_file():
+            raise si.UsageError("--d1-sqlite not found")
+        c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    elif args.d1_dump:
+        p = Path(args.d1_dump)
+        if not p.is_file():
+            raise si.UsageError("--d1-dump not found")
+        c = sqlite3.connect(":memory:")
+        c.executescript(p.read_text(encoding="utf-8"))
+    else:
+        raise si.UsageError("give --d1-sqlite or --d1-dump")
+    c.row_factory = sqlite3.Row
+    need = {
+        "accounts",
+        "account_sources",
+        "account_saved_jobs",
+        "account_cvs",
+        "account_recoveries",
+        "alert_subscriptions",
+        "employer_accounts",
+        "employers",
+    }
+    have = {
+        r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
+    }
+    if need - have:
+        raise si.UsageError(
+            f"D1 view lacks table(s) {', '.join(sorted(need - have))} (migration 0006 not applied?)"
+        )
+    return c
+
+
+def load_manifest(path: str | None) -> dict[str, dict] | None:
+    if not path:
+        return None
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise si.UsageError(f"--cv-manifest unreadable: {type(e).__name__}") from e
+    return {
+        c["key"]: c for c in doc.get("cvs", []) if isinstance(c, dict) and c.get("key")
+    }
+
+
+def reconcile(args: argparse.Namespace) -> dict:
+    for k in (
+        "registration_csv",
+        "profiles_csv",
+        "alerts_csv",
+        "saved_jobs_csv",
+        "recruiters_csv",
+    ):
+        setattr(args, k, [si.check_input(p) for p in getattr(args, k)])
+    if not args.registration_csv and not args.recruiters_csv:
+        raise si.UsageError("give --registration-csv and/or --recruiters-csv")
+    mapping = si.load_mapping(Path(args.mapping))
+    args.done_sha256 = None
+    src = ai.build(args, mapping)
+    db = open_d1(args)
+    manifest = load_manifest(args.cv_manifest)
+    site = args.site
+    cvs_by_sid = {c["sid"]: c for c in src["cvs"]}
+    saved_by_sid: dict[str, set[str]] = {}
+    for r in src["saved"]:
+        saved_by_sid.setdefault(r["sid"], set()).add(r["job_id"])
+    alerts_by_sid: dict[str, set[str]] = {}
+    for r in src["alerts"]:
+        alerts_by_sid.setdefault(r["sid"], set()).add(r["query_hash"])
+    rows = []
+    for s in src["sources"]:
+        a_src = s["account"]
+        kind, sid = s["kind"], s["sid"]
+        rec = {
+            "site": site,
+            "kind": kind,
+            "source_id": sid,
+            "account_id": None,
+            "email": mask(a_src.get("email")),
+            "status": "imported",
+            "reasons": [],
+        }
+        miss = rec["reasons"].append
+        srow = db.execute(
+            "SELECT account_id, employer_id FROM account_sources WHERE site = ? AND kind = ? AND source_id = ?",
+            (site, kind, sid),
+        ).fetchone()
+        acct = (
+            db.execute(
+                "SELECT * FROM accounts WHERE id = ?", (srow["account_id"],)
+            ).fetchone()
+            if srow
+            else None
+        )
+        if not srow or not acct:
+            rec["status"] = "missing"
+            miss("account_absent")
+            rows.append(rec)
+            continue
+        aid = acct["id"]
+        rec["account_id"] = aid
+        if acct["status"] == "deleted":
+            rec["status"] = "deleted-by-holder"
+            rows.append(rec)
+            continue
+        recov = db.execute(
+            "SELECT kind, status, ticket FROM account_recoveries WHERE account_id = ? AND status IN ('pending','verified')",
+            (aid,),
+        ).fetchall()
+        verified_email = any(
+            r["kind"] == "email" and r["status"] == "verified" for r in recov
+        )
+        tickets = [r["ticket"] for r in recov]
+        recovery: list[str] = []
+        # email
+        if a_src.get("email"):
+            if acct["email_norm"] != a_src["email"] and not verified_email:
+                miss("email_mismatch")
+        elif acct["status"] == "needs_recovery" or not acct["email_norm"]:
+            recovery.append(a_src.get("reason") or "email_absent")
+        signed_in = bool(acct["last_sign_in_at"])
+        # saved jobs + alerts (a holder who has signed in may have removed some: fewer is their choice then)
+        if kind == "candidate":
+            want = saved_by_sid.get(sid, set())
+            have = {
+                r[0]
+                for r in db.execute(
+                    "SELECT job_id FROM account_saved_jobs WHERE account_id = ?", (aid,)
+                )
+            }
+            rec["saved_jobs"] = {"expected": len(want), "found": len(want & have)}
+            if len(want - have) and not signed_in:
+                miss(f"saved_jobs {len(want & have)}/{len(want)}")
+            want_a = alerts_by_sid.get(sid, set())
+            have_a = {
+                r[0]
+                for r in db.execute(
+                    "SELECT query_hash FROM alert_subscriptions WHERE site = ? AND email_norm IS ?",
+                    (site, acct["email_norm"]),
+                )
+            }
+            rec["alerts"] = {"expected": len(want_a), "found": len(want_a & have_a)}
+            if len(want_a - have_a) and not signed_in:
+                miss(f"alerts {len(want_a & have_a)}/{len(want_a)}")
+            # CV
+            if s.get("cv_filename"):
+                c = cvs_by_sid.get(sid)
+                if c is None:
+                    recovery.append("cv_not_in_export")
+                    rec["cv"] = {"expected": True, "source_file": False}
+                else:
+                    row = db.execute(
+                        "SELECT store_key FROM account_cvs WHERE account_id = ? AND sha256 = ? AND status <> 'deleted'",
+                        (aid, c["sha256"]),
+                    ).fetchone()
+                    deleted_by_holder = (
+                        signed_in
+                        and db.execute(
+                            "SELECT 1 FROM account_cvs WHERE account_id = ? AND sha256 = ? AND status = 'deleted'",
+                            (aid, c["sha256"]),
+                        ).fetchone()
+                    )
+                    stored = None
+                    if row and manifest is not None:
+                        m = manifest.get(row["store_key"])
+                        stored = bool(
+                            m
+                            and m.get("present")
+                            and m.get("stored_sha256") == c["sha256"]
+                        )
+                    rec["cv"] = {
+                        "expected": True,
+                        "source_file": True,
+                        "d1": bool(row),
+                        "store_sha256_match": stored,
+                    }
+                    if deleted_by_holder and not row:
+                        pass  # the holder deleted their CV after signing in
+                    elif not row:
+                        miss("cv_absent_in_d1")
+                    elif manifest is None:
+                        miss("cv_store_unverified (no --cv-manifest)")
+                    elif not stored:
+                        miss("cv_store_missing_or_sha256_mismatch")
+        else:
+            emp = s["employer_id"]
+            if not db.execute(
+                "SELECT 1 FROM employers WHERE id = ?", (emp,)
+            ).fetchone():
+                miss("employer_absent")
+            elif (
+                acct["email_norm"]
+                and not db.execute(
+                    "SELECT 1 FROM employer_accounts WHERE email_norm = ? AND employer_id = ? AND status = 'active'",
+                    (acct["email_norm"], emp),
+                ).fetchone()
+            ):
+                miss("employer_mapping_absent")
+        if rec["reasons"]:
+            rec["status"] = "missing"
+        elif recovery:
+            rec["status"] = "needs-staff-recovery"
+            rec["recovery"] = recovery
+            rec["ticket"] = bool(tickets)
+        rows.append(rec)
+    totals = {"source_accounts": len(rows)}
+    for r in rows:
+        totals[r["status"]] = totals.get(r["status"], 0) + 1
+    no_ticket = sum(
+        1 for r in rows if r["status"] == "needs-staff-recovery" and not r.get("ticket")
+    )
+    totals["needs-staff-recovery_without_ticket"] = no_ticket
+    totals["missing_for_gate"] = totals.get("missing", 0) + no_ticket
+    return {
+        "tool": "reconcile_accounts",
+        "site": site,
+        "totals": totals,
+        "gate": "pass" if totals["missing_for_gate"] == 0 else "fail",
+        "accounts": rows,
+        "source_rejects": len(src["ctx"].rejects),
+        "must_request_from_strategies": ai.MUST_REQUEST,
+    }
+
+
+def parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(description="GreenJobs accounts reconciliation gate")
+    ap.add_argument("--site", required=True, choices=["ie", "uk"])
+    for name in (
+        "registration-csv",
+        "profiles-csv",
+        "alerts-csv",
+        "saved-jobs-csv",
+        "recruiters-csv",
+    ):
+        ap.add_argument(f"--{name}", action="append", default=[])
+    ap.add_argument("--cv-dir")
+    ap.add_argument("--as-of")
+    ap.add_argument("--d1-sqlite")
+    ap.add_argument("--d1-dump")
+    ap.add_argument("--cv-manifest")
+    ap.add_argument("--out")
+    ap.add_argument("--mapping", default=str(si.DEFAULT_MAPPING))
+    return ap
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        rep = reconcile(args)
+    except si.UsageError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return EXIT_USAGE
+    t = rep["totals"]
+    print(
+        f"accounts reconciliation {rep['site']}: "
+        + ", ".join(f"{k}={v}" for k, v in t.items())
+    )
+    if rep["source_rejects"]:
+        print(
+            f"  source rows with no readable account id: {rep['source_rejects']} (fix the export: these holders are unaccounted for)"
+        )
+    for r in [
+        r for r in rep["accounts"] if r["status"] in ("missing", "needs-staff-recovery")
+    ][:20]:
+        print(
+            f"  {r['status']:22} {r['kind']:9} {r['site']}:{r['source_id']:<10} {r['account_id'] or '-':30} "
+            f"{', '.join(r['reasons'] or r.get('recovery') or [])}{'' if r['status'] == 'missing' else (' [ticket]' if r.get('ticket') else ' [NO TICKET]')}"
+        )
+    if rep["source_rejects"]:
+        rep["gate"] = "fail"
+    if args.out:
+        Path(args.out).write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
+    print(f"GATE {rep['gate'].upper()}")
+    return EXIT_PASS if rep["gate"] == "pass" else EXIT_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -141,7 +141,7 @@ def test_facets_map_with_build_site_vocabulary():
 
 def test_coverage_report_counts_and_lists_leftovers(built):
     _, cov = built
-    assert cov["old_urls"] == 1206 + 2 * 12  # + the 12 account/contact/concern URLs not in redirect_map.json
+    assert cov["old_urls"] == 1206 + 2 * 13  # + the 13 account/contact/concern URLs not in redirect_map.json
     assert 0 < cov["specific_match_pct"] <= 100
     for l in cov["leftovers"]:
         assert l["target"] in {

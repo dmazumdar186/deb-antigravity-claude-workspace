@@ -1,0 +1,230 @@
+// Accounts core (migration 0006): one-time sign-in links, sessions, CSRF, the CV store and the sign-in mail.
+//
+// Operator ruling 2026-11-21: nobody loses access to their account at the switch. Old Strategies passwords cannot be
+// migrated, so every account (candidate or employer user) signs in with a one-time link mailed to its address:
+//   token  = signLink(ACCOUNT_SIGNING_KEY, ['si', nonce, exp])  (HMAC-SHA256; a forged or altered token fails before D1)
+//   stored = sha256(token) only, 15 minutes, single use (UPDATE ... WHERE used_at IS NULL: a replay changes 0 rows)
+// Enumeration: an address with no account gets the same work (a token row with account_id NULL) and the same answer;
+// nothing is mailed to it. Session: random 32 bytes in a __Host- cookie (Secure, HttpOnly, SameSite=Lax), sha256 at
+// rest, 30 days. CSRF: every account form carries csrf = HMAC(key, 'csrf|' + session hash) and the Origin (or Referer)
+// must be this origin. No secret, address, token or CV byte is ever logged.
+// Mail: mail.js mailer.deliver(): DRY BY DEFAULT (staging DRY_RUN="1", MAIL_PROVIDER="none": never sent).
+
+import { signLink, verifyLink } from '../listmail/core.js';
+import { intVar, nowIso, sha256Hex } from '../util.js';
+import { headerSafe } from '../mail.js';
+import { boardOrigin } from '../formpage.js';
+
+export const TOKEN_TTL_MIN = 15;
+export const SESSION_DAYS = 30;
+export const COOKIE = '__Host-gj_acct';
+export const PER_EMAIL_PER_HOUR = 3;
+const enc = new TextEncoder();
+
+export function accountsEnabled(env) {
+  return env.ACCOUNTS_ENABLED === '1';
+}
+
+/** wrangler secret ACCOUNT_SIGNING_KEY (>= 32 chars) or null: no key = sign-in fails closed (503). */
+export function accountKey(env) {
+  const k = env.ACCOUNT_SIGNING_KEY;
+  return typeof k === 'string' && k.length >= 32 ? k : null;
+}
+
+export const emailHash = (email) => sha256Hex(`gj-acct|${String(email).trim().toLowerCase()}`);
+
+function b64url(bytes) {
+  let bin = '';
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function randomToken(n = 32) {
+  return b64url(crypto.getRandomValues(new Uint8Array(n)));
+}
+
+async function hmacHex(secret, text) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(text)));
+  return [...sig].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- one-time links ----------
+
+/**
+ * Issue a sign-in (or recovery) token for `email`. Always writes one row (account_id NULL when there is no active
+ * account), so a known and an unknown address cost the same. Returns {token, accountId, throttled}.
+ * throttled = more than PER_EMAIL_PER_HOUR links for this address in the last hour (nothing is mailed then).
+ */
+export async function issueToken(env, { email, accountId, site, now, purpose = 'sign_in', recoveryId = null }) {
+  const key = accountKey(env);
+  const eh = await emailHash(email);
+  const since = nowIso(new Date(now.getTime() - 3600 * 1000));
+  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM account_login_tokens WHERE email_hash = ?1 AND created_at >= ?2').bind(eh, since).first();
+  const throttled = (n?.n || 0) >= PER_EMAIL_PER_HOUR;
+  const exp = new Date(now.getTime() + TOKEN_TTL_MIN * 60 * 1000);
+  const token = await signLink(key, [purpose === 'recover' ? 'rc' : 'si', randomToken(18), Math.floor(exp.getTime() / 1000)]);
+  if (!throttled) {
+    await env.DB.prepare(`INSERT INTO account_login_tokens (token_hash, email_hash, account_id, purpose, recovery_id, site, expires_at, created_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`).bind(await sha256Hex(token), eh, accountId || null, purpose, recoveryId, site, nowIso(exp), nowIso(now)).run();
+  }
+  return { token, accountId: accountId || null, throttled };
+}
+
+/**
+ * Consume a token: signature, then expiry, then the single-use claim. Returns
+ * {ok:true, accountId, purpose, recoveryId} or {ok:false, reason: 'invalid'|'expired'|'used'}.
+ */
+export async function consumeToken(env, token, now) {
+  const key = accountKey(env);
+  const parts = await verifyLink(key, token);
+  if (!parts || (parts[0] !== 'si' && parts[0] !== 'rc') || parts.length !== 3) return { ok: false, reason: 'invalid' };
+  if (Number(parts[2]) * 1000 < now.getTime()) return { ok: false, reason: 'expired' };
+  const th = await sha256Hex(token);
+  const row = await env.DB.prepare('SELECT account_id, purpose, recovery_id, expires_at, used_at FROM account_login_tokens WHERE token_hash = ?1').bind(th).first();
+  if (!row) return { ok: false, reason: 'invalid' };
+  if (row.used_at) return { ok: false, reason: 'used' };
+  if (row.expires_at < nowIso(now)) return { ok: false, reason: 'expired' };
+  const res = await env.DB.prepare('UPDATE account_login_tokens SET used_at = ?2 WHERE token_hash = ?1 AND used_at IS NULL').bind(th, nowIso(now)).run();
+  if (!res.meta || res.meta.changes !== 1) return { ok: false, reason: 'used' };
+  if (!row.account_id) return { ok: false, reason: 'invalid' }; // an address with no account: the same "link not valid" page
+  return { ok: true, accountId: row.account_id, purpose: row.purpose, recoveryId: row.recovery_id };
+}
+
+// ---------- sessions ----------
+
+export function readCookie(request, name = COOKIE) {
+  const raw = request.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+
+export function sessionCookie(value, maxAgeS) {
+  return `${COOKIE}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${maxAgeS}`;
+}
+
+export async function createSession(env, accountId, site, now) {
+  const value = randomToken(32);
+  const exp = new Date(now.getTime() + SESSION_DAYS * 86400 * 1000);
+  const t = nowIso(now);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO account_sessions (session_hash, account_id, site, created_at, expires_at, last_seen_at) VALUES (?1, ?2, ?3, ?4, ?5, ?4)')
+      .bind(await sha256Hex(value), accountId, site, t, nowIso(exp)),
+    env.DB.prepare('UPDATE accounts SET last_sign_in_at = ?2, updated_at = ?2 WHERE id = ?1').bind(accountId, t),
+    env.DB.prepare('DELETE FROM account_sessions WHERE account_id = ?1 AND expires_at < ?2').bind(accountId, t),
+  ]);
+  return { cookie: sessionCookie(value, SESSION_DAYS * 86400) };
+}
+
+/** The signed-in, active account for this request, or null. {account, sessionHash}. */
+export async function currentSession(request, env, now) {
+  const v = readCookie(request);
+  if (!v || !/^[A-Za-z0-9_-]{20,100}$/.test(v)) return null;
+  const sh = await sha256Hex(v);
+  const row = await env.DB.prepare(`SELECT s.session_hash, s.expires_at, a.* FROM account_sessions s JOIN accounts a ON a.id = s.account_id
+    WHERE s.session_hash = ?1`).bind(sh).first();
+  if (!row || row.expires_at < nowIso(now) || row.status !== 'active' || !row.email_norm) return null;
+  const { session_hash: _h, expires_at: _e, ...account } = row;
+  return { account, sessionHash: sh };
+}
+
+export async function endSession(env, sessionHash) {
+  await env.DB.prepare('DELETE FROM account_sessions WHERE session_hash = ?1').bind(sessionHash).run();
+}
+
+export async function csrfFor(env, sessionHash) {
+  return (await hmacHex(accountKey(env), `csrf|${sessionHash}`)).slice(0, 40);
+}
+
+/** Same-origin check for every account POST: Origin, else Referer, must be this request's origin. */
+export function sameOrigin(request) {
+  const self = new URL(request.url).origin;
+  const o = request.headers.get('Origin');
+  if (o) return o === self;
+  const r = request.headers.get('Referer');
+  if (!r) return false;
+  try {
+    return new URL(r).origin === self;
+  } catch {
+    return false;
+  }
+}
+
+// ---------- CV store ----------
+// R2 (binding CVS) when ACCOUNT_CV_STORE="r2"; D1 parts when "d1" (staging without R2); anything else = no store (503).
+
+const PART = 1000000; // base64 chars per D1 row (D1 row limit 2 MB)
+
+function toB64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function fromB64(s) {
+  const bin = atob(s);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+export function cvStore(env) {
+  const mode = env.ACCOUNT_CV_STORE;
+  if (mode === 'r2' && env.CVS && typeof env.CVS.put === 'function') {
+    return {
+      kind: 'r2',
+      put: (key, bytes, { contentType, sha256 }) => env.CVS.put(key, bytes, { httpMetadata: { contentType }, customMetadata: { sha256 } }),
+      async get(key) {
+        const o = await env.CVS.get(key);
+        return o ? new Uint8Array(await o.arrayBuffer()) : null;
+      },
+      del: (key) => env.CVS.delete(key),
+    };
+  }
+  if (mode === 'd1') {
+    return {
+      kind: 'd1',
+      async put(key, bytes) {
+        const b64 = toB64(bytes);
+        const stmts = [env.DB.prepare('DELETE FROM account_cv_blobs WHERE store_key = ?1').bind(key)];
+        for (let i = 0, part = 0; i < b64.length; i += PART, part++) {
+          stmts.push(env.DB.prepare('INSERT INTO account_cv_blobs (store_key, part, data) VALUES (?1, ?2, ?3)').bind(key, part, b64.slice(i, i + PART)));
+        }
+        await env.DB.batch(stmts);
+      },
+      async get(key) {
+        const { results } = await env.DB.prepare('SELECT data FROM account_cv_blobs WHERE store_key = ?1 ORDER BY part').bind(key).all();
+        return results.length ? fromB64(results.map((r) => r.data).join('')) : null;
+      },
+      del: (key) => env.DB.prepare('DELETE FROM account_cv_blobs WHERE store_key = ?1').bind(key).run(),
+    };
+  }
+  return null;
+}
+
+export function keepVersions(env) {
+  return Math.min(5, intVar(env, 'ACCOUNT_CV_KEEP_VERSIONS', 2));
+}
+
+// ---------- mail ----------
+
+export function accountOrigin(env, site, url) {
+  return boardOrigin(env, site) || url.origin;
+}
+
+export function signInEmail(env, { to, link, recover }) {
+  const lines = recover
+    ? ['GreenJobs staff asked to move your account to this email address.', '', 'Open this link within 15 minutes to confirm it is yours and sign in:', link,
+      '', 'If you did not ask GreenJobs for this, ignore this email: nothing changes.']
+    : ['Use this link to sign in to your GreenJobs account. It works once, for 15 minutes:', link,
+      '', 'If you did not ask to sign in, ignore this email: nobody can sign in without it.'];
+  return {
+    from: headerSafe(env.MAIL_FROM),
+    to: [headerSafe(to, 254)],
+    subject: recover ? 'Confirm your new GreenJobs sign-in address' : 'Your GreenJobs sign-in link',
+    text: lines.join('\n'),
+  };
+}

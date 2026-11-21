@@ -121,7 +121,7 @@ def facet_target(
 
 # ---------------------------------------------------------------- legacy account / contact URLs (GAP J12, J17)
 
-# Old URLs with no row in redirect_map.json, from the live footers (https://www.greenjobs.ie/ and
+# Old URLs with no row in redirect_map.json (accounts: every one lands on the email-link sign-in, /{ed}/account/), from the live footers (https://www.greenjobs.ie/ and
 # https://www.greenjobs.co.uk/, fetched 2026-11-21), plus searchCriteria (USER_IMPACT_DIFF J12).
 # old path -> C.NEW_PAGES key. Applied only once the page is in the built site (new_page_ready); else home.
 LEGACY_PAGES = {
@@ -135,6 +135,7 @@ LEGACY_PAGES = {
     "/jobboard/cands/jobsbyemail.asp": "account/",
     "/jobboard/cands/searchCriteria.asp": "account/",
     "/membership-cancellation.asp": "account/",
+    "/jobboard/clients/clientLogin.asp": "account/",  # employer (recruiter) login: same email-link sign-in
     "/contact-us.cms.asp": "contact/",
     "/grievance-form.asp": "report-a-concern/",
     "/our-grievance-policy.cms.asp": "report-a-concern/",

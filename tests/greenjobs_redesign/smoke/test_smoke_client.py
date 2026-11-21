@@ -129,6 +129,8 @@ class MockGreenJobs:
             raise TimeoutError("mock timeout")
         u = urlsplit(url)
         path, q = u.path, parse_qs(u.query)
+        if re.fullmatch(r"/(ie|uk)/account(/.*)?", path):
+            return self.account(method, path, headers, body)
         if (
             u.hostname.endswith("pages.dev")
             or u.hostname in ("greenjobs.ie", "greenjobs.co.uk")
@@ -141,6 +143,37 @@ class MockGreenJobs:
             )
             return self.board(path, self.redirects[site])
         return self.worker(method, u, path, q, headers, body)
+
+    def account(self, method, path, headers, body):
+        """The account pages (migration 0006) as the smoke drives them: verify -> cookie, me, save, cv, apply, sign-out."""
+        self.account_calls = getattr(self, "account_calls", [])
+        self.account_calls.append((method, path))
+        sub = path.split("/account", 1)[1]
+        if headers.get("Accept") != "application/json":  # a page check (no JSON): the sign-in page
+            return self.r(200, "<html><body>Sign in to your account</body></html>")
+        if method == "POST":
+            assert headers.get("Origin", "").endswith("pages.dev"), headers.get("Origin")
+        if sub == "/verify":
+            if json.loads(body)["t"] != "smoke-token":
+                return self.r(400, {"error": "link_invalid"})
+            return self.r(200, {"ok": True}, {"set-cookie": "__Host-gj_acct=sess123; Path=/; Secure; HttpOnly; SameSite=Lax"})
+        if headers.get("Cookie") != "__Host-gj_acct=sess123":
+            return self.r(401, {"error": "unauthenticated"})
+        if sub == "/" and method == "GET":
+            return self.r(200, {"signed_in": True, "csrf": "c" * 40, "account": {"email": "smoke-account@example.com"}})
+        if sub == "/cv":
+            assert b"%PDF-" in body and b'name="csrf"' in body
+            return self.r(200, {"ok": True, "version": 1})
+        data = json.loads(body or b"{}")
+        if data.get("csrf") != "c" * 40:
+            return self.r(403, {"error": "csrf"})
+        if sub == "/saved-jobs":
+            return self.r(200, {"ok": True, "saved": True})
+        if sub == "/apply":
+            return self.r(201, {"ok": True, "status": "received", "delivery": "dry_run"})
+        if sub == "/sign-out":
+            return self.r(200, {"ok": True})
+        return self.r(404, {"error": "not_found"})
 
     def board(self, path, redirects):
         resp = self.board_inner(path, redirects)
@@ -278,6 +311,9 @@ class MockGreenJobs:
             ):
                 return self.r(403, {"error": "csrf"})
             data = json.loads(body or b"{}")
+            if path == "/api/admin/accounts/smoke-link" and method == "POST":
+                assert data == {"email": "smoke-account@example.com"}
+                return self.r(201, {"token": "smoke-token", "account_id": "acct:" + "0" * 24})
             if path == "/api/admin/jobs" and method == "POST":
                 key = headers["Idempotency-Key"]
                 if key in self.idem:
@@ -369,6 +405,13 @@ def test_full_staging_pass(cfg):
         "apply[email]",
         "admin_close[email]",
         "closed_status[link]",
+        "account_sign_in_link",
+        "account_sign_in",
+        "account_page",
+        "account_save_job",
+        "account_cv_upload",
+        "account_apply_stored_cv",
+        "account_sign_out",
         "security_headers[worker:ie]",
         "security_headers[board:uk]",
     ):
