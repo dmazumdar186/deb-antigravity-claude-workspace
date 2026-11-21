@@ -1,8 +1,8 @@
-Subject: GreenJobs: 3 decisions before the 3 December switch
+Subject: GreenJobs: 4 decisions before the 3 December switch
 
 Hi Keith,
 
-Three decisions below. Each says what I'll do if I don't hear by the date given.
+Four decisions below. Each says what I'll do if I don't hear by the date given.
 No call needed. Please reply to this email so we have it in writing.
 
 1. Candidate records. Of the people who agreed to hear from GreenJobs, which should I bring across to the new boards, and how far back?
@@ -22,6 +22,10 @@ No call needed. Please reply to this email so we have it in writing.
    Could you try it and reply "signed off", or list what to fix, by Fri 27 Nov?
    Whether I hear "signed off", a fix list, or nothing, the switch is set for 3 Dec, because Strategies switches off on 6 Dec. It needs two things from your side by Mon 30 Nov: the accounts in question 2 open, and Diana's steps for greenjobs.ie (Hosting Ireland) and greenjobs.co.uk (LetsHost) from the click guides I'll send: first the DNS zone download from each host, so email records are copied across before anything moves, then the nameserver change. If either is late, the switch moves day for day, as the proposal sets out, and from 6 Dec the current boards are off until it happens. On my side, the switch happens the first day my final checks pass, 3 Dec at the earliest.
    Anything on a list I have by Fri 27 Nov that stops a job on the test site being posted, found or applied to is fixed before the switch. Other fixes to what the test site already does follow the proposal's 2-business-day term after the switch; anything else is quoted before it starts, as in the proposal.
+
+4. Multi-posting. Does any recruiter post jobs to GreenJobs through idibu, or another multi-posting service?
+   idibu lists GreenJobs Ireland as a destination, and that route goes into the current Strategies system, so it stops on 6 Dec.
+   If I don't hear by Wed 25 Nov, I'll take it that no one does; anyone who does can email their jobs to Rashieda from 3 Dec.
 
 For your information (no reply needed):
 - Jobs live on the current boards at 17:00 on Wed 2 Dec are brought across before the switch, with their employer logos, banners and featured status as they show today.

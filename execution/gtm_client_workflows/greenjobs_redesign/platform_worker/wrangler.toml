@@ -221,6 +221,7 @@ routes = [
   { pattern = "www.greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
+  { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/admin*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/employer*", zone_name = "greenjobs.co.uk" },
@@ -228,6 +229,7 @@ routes = [
   { pattern = "www.greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
+  { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.ie/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.co.uk/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.ie/api/*", zone_name = "greenjobs.ie" },
@@ -237,6 +239,7 @@ routes = [
   { pattern = "greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
+  { pattern = "greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/admin*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/employer*", zone_name = "greenjobs.co.uk" },
@@ -244,6 +247,7 @@ routes = [
   { pattern = "greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
+  { pattern = "greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
 ]
 
 [env.production.vars]
