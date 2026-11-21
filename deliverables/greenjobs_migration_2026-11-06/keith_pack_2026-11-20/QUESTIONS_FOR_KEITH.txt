@@ -5,9 +5,11 @@ Hi Keith,
 Four decisions below. Each says what I'll do if I don't hear by the date given.
 No call needed. Please reply to this email so we have it in writing.
 
-1. Candidate records. Of the people who agreed to hear from GreenJobs, which should I bring across to the new boards, and how far back?
-   Whatever Diana and Rashieda download from the Strategies admin before 3 Dec (I'll send the steps) stays with your team, and goes into an archive in GreenJobs' own Cloudflare storage once the account in question 2 is open.
-   If I don't hear by Wed 25 Nov, I'll bring across jobs and employers, plus the job-alert sign-ups where the export shows they agreed (each re-confirms by email before any alert is sent), and keep the candidate records they download in that archive.
+1. Accounts and candidate records.
+   Everyone who has a candidate or employer account on the current boards keeps it. From 3 Dec they sign in with a one-time link sent to their email address, and their profile, saved jobs, job alerts and CV come across with them.
+   For that, the Strategies export needs four things it does not include today: candidates' saved jobs, the CV files themselves (the export lists only the file names), every employer user (not just one contact per company), and how often each alert is sent. Could you or Diana ask Strategies for these?
+   If I don't hear by Wed 25 Nov, I'll send Diana the exact request to forward to Strategies that day.
+   Candidate records with no account, such as old applications: which should I bring across, and how far back? If I don't hear by Wed 25 Nov, they go into an archive in GreenJobs' own Cloudflare storage once the account in question 2 is open.
 
 2. Your own Cloudflare and Resend accounts.
    Cloudflare hosts the boards. Resend sends the site's emails (applications and job alerts).
