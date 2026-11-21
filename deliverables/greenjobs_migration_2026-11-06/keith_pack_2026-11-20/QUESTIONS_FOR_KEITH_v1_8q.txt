@@ -1,0 +1,62 @@
+Subject: GreenJobs: 8 decisions before the 3 December switch
+
+Hi Keith,
+
+Eight decisions below; question 4 lists the 11 open items from your 28 September change list, each with a default.
+Each one says what I'll do if I don't hear by the date given.
+No call needed. Please reply to this email so we have it all in writing.
+
+1. Candidate records. Of the people who agreed to hear from GreenJobs, which should I bring across to the new boards, and how far back?
+   Whatever Diana and Rashieda download from the Strategies admin before 3 Dec (I'll send the steps) stays with your team, and goes into an archive in GreenJobs' own Cloudflare storage once the account in question 6 is open.
+   If I don't hear by Wed 25 Nov, I'll bring across jobs and employers, plus the job-alert sign-ups where the export shows they agreed (each re-confirms by email before any alert is sent), and keep the candidate records they download in that archive.
+
+2. The 8 sector sites: environmentaljobsuk.com, renewableenergyjobsuk.com, solarjobsuk.com, windjobsuk.com, conservationjobsuk.com, wastejobsuk.com, waterjobsuk.com and ecologyjobsuk.com.
+   All 8 run on the same Strategies hosting as greenjobs.co.uk, so they stop working on 6 Dec.
+   From the switch on 3 Dec each one can forward to the closest matching page on greenjobs.co.uk, or go dark. The forward is set up once, with the switch, and left as is; the monthly plan still covers greenjobs.ie and greenjobs.co.uk only, so any later change to the 8 domains, or separate full sector sites, would be quoted first.
+   To set it up I'll send Diana a short click guide for the nameserver step in the 123 Reg control panel. First I'll ask her whether any mailbox or forwarder uses those domains; if one does, that domain waits until you decide whether to keep it.
+   If I don't hear by Wed 25 Nov, I'll send Diana the click guide the next working day; each site forwards as soon as her steps for it are done, from 3 Dec at the earliest.
+
+3. Employer logos. Am I OK to show the employer logos from the current boards?
+   If I don't hear by Wed 25 Nov, the boards go live without the logo wall.
+
+4. The 11 items from your September change list that need something from your side:
+   a. Candidate audience figure (monthly visitors) for the employers page.
+   b. Weekly newsletter reach (subscriber count).
+   c. LinkedIn and network distribution figures.
+   d. Two or three UK employer testimonials, word for word.
+   e. Permission to show each employer's logo (question 3 covers this).
+   f. A different GB phone number for the UK site, if you want one instead of +44 28 4303 2055.
+   g. Examples of UK placements or campaigns (employer, role, outcome).
+   h. Hero line: your draft said "Roles across 10 sectors". The site shows the live count (14 on 28 Sept). Which do you want?
+   i. "Transport and active travel" is merged into "Sustainable infrastructure & transport". Keep merged, or split?
+   j. Membership package: what does it include?
+   k. Content hub: topics or copy for career-advice articles and market reports.
+   If I don't hear by Fri 27 Nov, each defaults to:
+   a to d and g are not shown until you send them; f keeps the current numbers; h keeps the live count; i stays merged; j reads "Ask us"; k is the salary guide only.
+   Any of these 11 that you send later goes in on the working day it arrives. For k, I publish copy you supply; writing articles or reports is quoted separately.
+
+5. CRM. Which CRM does Gaia use today: Recruit CRM, or Vincere?
+   If I don't hear by Fri 27 Nov, I'll plan the second-phase CRM link for Recruit CRM.
+
+6. Your own Cloudflare and Resend accounts.
+   Cloudflare hosts the boards. Resend sends the site's emails (applications and job alerts).
+   Both are opened in GreenJobs' name, on the plans in the proposal (Cloudflare $5 and Resend $20 a month), so you own them.
+   Who on your side will open them and invite debanjan@prodcraft.fyi?
+   I'll send a short written step-by-step guide for each.
+   If I don't hear by Tue 24 Nov, I'll send both guides to Diana.
+
+7. Test site sign-off. The test sites:
+   Irish board: https://greenjobs-stg-ie.pages.dev/ie/
+   UK board: https://greenjobs-stg-uk.pages.dev/uk/
+   Jobs marked "[Test data]" are September jobs re-dated for testing; the rest are Gaia's current public jobs. Jobs live on the current boards at 17:00 on Wed 2 Dec are brought across before the switch on 3 Dec. Applications and alert sign-ups on the test site send no real email.
+   Could you try it and reply "signed off", or list what to fix, by Fri 27 Nov?
+   Whether I hear "signed off", a fix list, or nothing by Fri 27 Nov, the switch is set for 3 Dec, because Strategies switches off on 6 Dec. It needs two things from your side by Mon 30 Nov: the accounts in question 6 open, and Diana's steps for greenjobs.ie (Hosting Ireland) and greenjobs.co.uk (LetsHost) done from the click guides I'll send: first the DNS zone download from each host, so email records are copied across before anything moves, then the nameserver change. If either is late, the switch moves day for day, as the proposal sets out, and from 6 Dec the current boards are off until it happens. On my side, the switch happens the first day my final checks pass, 3 Dec at the earliest. Anything on a list I have by Fri 27 Nov that stops a job on the test site being posted, found or applied to is fixed before the switch, as part of my final checks. Other fixes to what the test site already does are done after the switch, under the proposal's 2-business-day term for requested changes. Anything else is quoted before it starts, as in the proposal. Anything that worked on the test site and not on the live one goes on the fix list for the 10 working days of daily checks.
+
+8. CHM Recruit and Mattinson Partnership. A short notice for each is attached: from 3 Dec, your team posts their jobs.
+   Could you or Rashieda send it from GreenJobs by Wed 25 Nov?
+   If I don't hear by Mon 23 Nov, I'll email the notices to Rashieda on Tue 24 Nov, ready to forward.
+
+Thanks,
+Debanjan
+Founder, ProdCraft
+debanjan@prodcraft.fyi
