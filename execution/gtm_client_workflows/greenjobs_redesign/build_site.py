@@ -39,6 +39,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import unicodedata
 from collections import Counter
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
@@ -900,6 +901,7 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
     ni_places = ni_place_words(src)
     today = build_today(raw, today)
     twins = sterling_twins(src, data_dir) if ed_key == "ie" else {}
+    brand = load_brand(src)
     jobs_out: list[dict[str, Any]] = []
     excluded: list[dict[str, str]] = []
     closed: list[dict[str, str]] = []
@@ -919,9 +921,8 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             continue
         sectors = assign_sectors(j)
         color = next(c for n, c, _, _ in TAXONOMY if n == sectors[0])
-        logo = ""
-        lw = lh = 0
-        logo_url = str(j.get("logo_url") or "")
+        logo, lw, lh = brand_logo(brand, ed_key, jid, str(j.get("employer") or ""))
+        logo_url = "" if logo else str(j.get("logo_url") or "")
         if logo_url:
             cand = logos_dir / Path(logo_url.split("?")[0]).name
             if cand.is_file():
@@ -953,9 +954,12 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             "logo": logo, "lw": lw, "lh": lh, "url": str(j["url"]).strip(), "href": f"{jid}/index.html",
             "loc_class": lc, "workplace": workplace_of(j), "level": level_of(j["title"]), "contract": contract_of(j),
             "agency": is_agency(j.get("employer") or ""), "currency_source": currency_source,
+            # GAP 7: the live board's featured flag (captured today), else the snapshot's featuredJob card class
+            "featured": bool(live_feat if (live_feat := brand_featured(brand, ed_key, jid)) is not None else j.get("featured")),
             **apply_of(j),
         })
     jobs_out.sort(key=lambda x: (x["posted"], x["title"]), reverse=True)
+    jobs_out.sort(key=lambda x: not x["featured"])  # featured first, as the live search results (stable: newest within)
     sector_counts = Counter(s for j in jobs_out for s in j["sectors"])
     sectors = [{"name": n, "n": sector_counts.get(n, 0), "color": c, "dark": d} for n, c, d, _ in TAXONOMY]
     sectors.sort(key=lambda s: (-s["n"], s["name"]))
@@ -1011,6 +1015,7 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
         "excluded": excluded,
         "closed": closed,
         "corrected": corrected,
+        "brand": {"sites": {ed_key: (brand.get("sites") or {}).get(ed_key) or {}}, "files": brand.get("files") or {}},
     }
 
 
@@ -1230,6 +1235,92 @@ def testimonials_html(data: dict[str, Any]) -> str:
         )
         + "</div>"
     )
+
+
+BRAND_FILE = Path("data") / "brand_live.json"  # capture_live_brand.py: live logos, banners, featured flags (ruling 2026-11-21)
+BANNER_SLOTS = ("top", "responsive", "featured")
+
+
+def name_norm(name: str) -> str:
+    """Employer-name key: strategies_import.name_norm (D1 employers.name_norm) = render/brand.js pyNameNorm."""
+    s = unicodedata.normalize("NFKC", str(name or "")).lower().lstrip("'")
+    s = re.sub(r"[^\w\s]", " ", s)
+    s = re.sub(r"\b(ltd|limited|plc)\b", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def load_brand(src: Path) -> dict[str, Any]:
+    """src/data/brand_live.json ({} when absent): per site the job -> logo and employer -> logo maps, the featured
+    flags and the banner slots captured from the live boards; per file the source URL, sha256 and pixel size."""
+    path = src / BRAND_FILE
+    if not path.is_file():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"WARN  {path}: {e}", file=sys.stderr)
+        return {}
+    return raw if isinstance(raw, dict) else {}
+
+
+def brand_logo(brand: dict[str, Any], ed_key: str, job_id: str, employer: str) -> tuple[str, int, int]:
+    """(file, w, h) of the live board's logo for a job: by Strategies job id first, then by normalised employer
+    name; ("", 0, 0) when the live boards showed none. Only files the manifest lists (downloaded, hashed)."""
+    site = (brand.get("sites") or {}).get(ed_key) or {}
+    files = brand.get("files") or {}
+    cand = ((site.get("jobs") or {}).get(str(job_id)) or {}).get("logo") or ((site.get("employers") or {}).get(name_norm(employer)) or {}).get("logo") or ""
+    meta = files.get(f"assets/logos/{cand}") if cand else None
+    if not meta:
+        return "", 0, 0
+    return cand, int(meta.get("w") or 0), int(meta.get("h") or 0)
+
+
+def brand_featured(brand: dict[str, Any], ed_key: str, job_id: str) -> bool | None:
+    """The live board's featured flag for a job (featuredJob card / /featured-jobs/), None when not captured."""
+    job = (((brand.get("sites") or {}).get(ed_key) or {}).get("jobs") or {}).get(str(job_id))
+    return None if job is None else bool(job.get("featured"))
+
+
+def banner_href(b: dict[str, Any], ed_key: str, root: str) -> str:
+    """A banner's click-through: the live target, except a link into the retired board (oldplatform rule), which the
+    capture resolved: an employer page -> this board's search for that employer."""
+    if b.get("href_rule") == "employer_search":
+        return f"{root}{ed_key}/jobs/index.html?q={quote(str(b.get('alt') or ''))}"
+    href = str(b.get("href") or "")
+    return href if href.startswith(("https://", "http://")) and not is_old_platform_url(href) else f"{root}{ed_key}/index.html"
+
+
+def banner_slots(brand: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
+    """The live boards' paid banner slots, run of site (operator ruling 2026-11-21: same images, same targets):
+    banner_top = the 468x60 header leaderboard (rotates per page view, as live), banner_fea = the 120x60 Featured
+    Employers tiles (shuffled per view, as live) plus the second 468x60 slot. main.js does the rotation; without JS the
+    first banner of each pool shows. Links are rel="sponsored noopener"."""
+    site = (brand.get("sites") or {}).get(ed_key) or {}
+    slots = site.get("banners") or {}
+    files = brand.get("files") or {}
+
+    def ad(b: dict[str, Any], cls: str, hidden: bool) -> str:
+        meta = files.get(f"assets/banners/{b.get('file')}") or {}
+        if not meta:
+            return ""
+        w, h = int(b.get("w") or meta.get("w") or 0), int(b.get("h") or meta.get("h") or 0)
+        alt = esc(b.get("alt") or "Advertiser")
+        return (f'<a class="ad {cls}" href="{esc(banner_href(b, ed_key, root))}" rel="sponsored noopener" data-ad="{esc(b.get("id") or "")}"'
+                f'{" hidden" if hidden else ""}><img src="{root}assets/banners/{esc(b["file"])}" alt="{alt}" width="{w}" height="{h}" loading="lazy"></a>')
+
+    def pool(name: str, cls: str) -> str:
+        return "".join(ad(b, cls, i > 0) for i, b in enumerate(slots.get(name) or []))
+
+    top = pool("top", "ad--ban")
+    resp = pool("responsive", "ad--ban")
+    fea = "".join(ad(b, "ad--fea", False) for b in slots.get("featured") or [])
+    out_top = f'<aside class="ads ads--top" aria-label="Advertisement"><div class="wrap ads__in" data-ad-rotate>{top}</div></aside>' if top else ""
+    out_fea = ""
+    if fea or resp:
+        out_fea = ('<aside class="ads ads--fea" aria-labelledby="h-fea-emp"><div class="wrap">'
+                   + (f'<h2 class="ads__h" id="h-fea-emp">Featured employers</h2><div class="ads__tiles" data-ad-shuffle>{fea}</div>' if fea else '<h2 class="vh" id="h-fea-emp">Advertisement</h2>')
+                   + (f'<div class="ads__in" data-ad-rotate>{resp}</div>' if resp else "") + '</div></aside>')
+    return {"banner_top": out_top, "banner_fea": out_fea}
 
 
 def logo_manifest(logos_dir: Path) -> dict[str, str]:
@@ -1476,12 +1567,13 @@ def ago(iso: str, today: date) -> str:
     return f"{rnd(d / 30)} mo ago"
 
 
+FEATURED_TAG = '<span class="tag tag--feat">Featured</span>'  # GAP 7: live marks a featured advert (featuredJob card)
 SAVE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>'
 
 
 def logo_img(j: dict[str, Any], root: str, cls: str = "role__logo") -> str:
     if j.get("logo"):
-        return (f'<img class="{cls}" src="{root}assets/logos/{esc(j["logo"])}" alt="" width="{j["lw"] or 200}" height="{j["lh"] or 80}" loading="lazy" decoding="async">')
+        return (f'<img class="{cls}" src="{root}assets/logos/{esc(j["logo"])}" alt="{esc(j.get("employer") or "Employer logo")}" width="{j["lw"] or 200}" height="{j["lh"] or 80}" loading="lazy" decoding="async">')
     initial = esc((j.get("employer") or "?")[:1])
     return f'<div class="{cls} role__logo--t" aria-hidden="true">{initial}</div>'
 
@@ -1613,8 +1705,8 @@ def sep_pair(text: str, who: str = "") -> str:
 
 def role_card(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: str = "") -> str:
     sal = salary_label(j, ed_cur)
-    chips = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + (f'<span class="tag tag--type">{esc(j["type"])}</span>' if j["type"] else "") + loc_badge(j)
-    return (f'<article class="role reveal">'
+    chips = FEATURED_TAG * bool(j.get("featured")) + (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + (f'<span class="tag tag--type">{esc(j["type"])}</span>' if j["type"] else "") + loc_badge(j)
+    return (f'<article class="role reveal{" role--feat" if j.get("featured") else ""}">'
             f'<div class="role__top">{logo_img(j, root)}<button class="save" type="button" data-save="{esc(j["id"])}" data-title="{esc(j["title"])}" aria-pressed="false" aria-label="Save: {esc(j["title"])}">{SAVE_ICON}</button></div>'
             f'<h3><a href="{jobs_dir}{esc(j["href"])}">{esc(j["title"])}</a></h3>'
             f'<p class="role__emp">{sep_pair(j["location"], j["employer"])}</p>'
@@ -1663,13 +1755,16 @@ def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: s
     lvl = level_of(j["title"])
     sec = f'<span class="tag"><i style="background:{esc(j["color"] or "")}"></i>{esc(j["sectors"][0])}</span>' if j["sectors"] else ""
     salc = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + loc_badge(j)
-    return (f'<article class="row" data-id="{esc(j["id"])}">{logo_img(j, root)}'
-            f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"])}">{esc(j["title"])}</a></h3>'
-            f'<div class="row__meta"><span>{esc(j["employer"])}</span><span aria-hidden="true">·</span><span>{esc(j["location"])}</span>'
-            f'<span class="tag tag--lvl" title="Career level">{esc(lvl)}</span>'
-            f'{salc}{sec}</div></div>'
-            f'<div class="row__r"><time datetime="{esc(j["posted"])}">{esc(ago(j["posted"], today))}</time><span>{esc(j["type"])}</span></div>'
-            f'<button class="save" type="button" data-save="{esc(j["id"])}" data-title="{esc(j["title"])}" aria-pressed="false" aria-label="Save: {esc(j["title"])}">{SAVE_ICON}</button></article>')
+    return (
+        f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}">{logo_img(j, root)}'
+        f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"])}">{esc(j["title"])}</a></h3>'
+        f'<div class="row__meta"><span>{esc(j["employer"])}</span><span aria-hidden="true">·</span><span>{esc(j["location"])}</span>'
+        + FEATURED_TAG * bool(j.get("featured"))
+        + f'<span class="tag tag--lvl" title="Career level">{esc(lvl)}</span>'
+        f"{salc}{sec}</div></div>"
+        f'<div class="row__r"><time datetime="{esc(j["posted"])}">{esc(ago(j["posted"], today))}</time><span>{esc(j["type"])}</span></div>'
+        f'<button class="save" type="button" data-save="{esc(j["id"])}" data-title="{esc(j["title"])}" aria-pressed="false" aria-label="Save: {esc(j["title"])}">{SAVE_ICON}</button></article>'
+    )
 
 
 def sector_stat(in_sector: list[dict[str, Any]], sym: str) -> str:
@@ -2021,7 +2116,11 @@ def slim(j: dict[str, Any], with_text: bool) -> dict[str, Any]:
             "loc_class", "workplace", "level", "contract", "agency"]
     out = {k: j[k] for k in keys}
     if j.get("currency_source") == UNVERIFIED_SOURCE:
-        out["unverified_cur"] = True  # jobs.js prints the "as listed on greenjobs.ie" note (R011)
+        out["unverified_cur"] = (
+            True  # jobs.js prints the "as listed on greenjobs.ie" note (R011)
+        )
+    if j.get("featured"):
+        out["featured"] = True  # GAP 7: jobs.js tags the card and sorts it first
     if with_text:
         out["text"] = j["text"]
     return out
@@ -2669,6 +2768,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         "nav_list": "".join(f'<li><a href="{home}{href}">{label}</a></li>' for href, label in NAV),
         "onepct": onepct, "scripts": "", "page": page, "country": esc(ed["name"]),
         "bcorp_footer": bcorp_line(brief, root, "footer"),
+        **banner_slots(data.get("brand") or {}, data["ed"], root),
     }
 
 
@@ -3358,10 +3458,36 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
             for name in sorted(used):
                 shutil.copy2(hero_src / name, out / HERO_DIR / name)
     used_logos = {j["logo"] for d in data_by_ed.values() for j in d["jobs"] if j["logo"]} | {e["logo"] for d in data_by_ed.values() for e in d["employers"] if e["logo"]}
-    used_logos |= {n for k, n in (("bcorp_size", "b-corp-logo.svg"), ("onepct_size", "1fortheplanet.svg")) if brief.get(k)}
+    used_logos |= {
+        n
+        for k, n in (
+            ("bcorp_size", "b-corp-logo.svg"),
+            ("onepct_size", "1fortheplanet.svg"),
+        )
+        if brief.get(k)
+    }
+    # GAP 4/5: every logo and banner captured from the live boards ships, because the Worker renders D1 jobs
+    # (which the static snapshot may not carry) with these files (render/brand.js); a listed file that is missing
+    # or whose bytes changed fails the build loudly (the manifest's sha256).
+    brand_files = load_brand(src).get("files") or {}
+    for rel, meta in sorted(brand_files.items()):
+        p = src / rel
+        if not p.is_file() or hashlib.sha256(p.read_bytes()).hexdigest() != meta.get(
+            "sha256"
+        ):
+            raise SystemExit(
+                f"FAIL  {rel}: missing or not the file captured from {meta.get('source')} (re-run capture_live_brand.py)"
+            )
+        if rel.startswith("assets/logos/") and "/" not in rel[len("assets/logos/") :]:
+            used_logos.add(rel[len("assets/logos/") :])
     (out / "assets" / "logos").mkdir()
     for name in sorted(used_logos):
         shutil.copy2(logos_dir / name, out / "assets" / "logos" / name)
+    banners = sorted(rel for rel in brand_files if rel.startswith("assets/banners/"))
+    if banners:
+        (out / "assets" / "banners").mkdir()
+        for rel in banners:
+            shutil.copy2(src / rel, out / rel)
     used_clients = {c["file"] for d in data_by_ed.values() for c in d.get("clients") or []}
     if used_clients:
         (out / "assets" / "logos" / "clients").mkdir()

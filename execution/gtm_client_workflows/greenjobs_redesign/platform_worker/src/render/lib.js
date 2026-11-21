@@ -272,8 +272,9 @@ export function tallies(jobs, site) {
 }
 
 // ---- card / page fragments
+export const FEATURED_TAG = '<span class="tag tag--feat">Featured</span>'; // GAP 7: live's featuredJob card (build_site.FEATURED_TAG)
 export function logoImg(j, root, cls = 'role__logo') {
-  if (j.logo) return `<img class="${cls}" src="${root}assets/logos/${esc(j.logo)}" alt="" width="${j.lw || 200}" height="${j.lh || 80}" loading="lazy" decoding="async">`;
+  if (j.logo) return `<img class="${cls}" src="${root}assets/logos/${esc(j.logo)}" alt="${esc(j.employer || 'Employer logo')}" width="${j.lw || 200}" height="${j.lh || 80}" loading="lazy" decoding="async">`;
   return `<div class="${cls} role__logo--t" aria-hidden="true">${esc((j.employer || '?').slice(0, 1))}</div>`;
 }
 export function locBadge(j) {
@@ -290,8 +291,8 @@ export function sepPair(text, who = '') {
 }
 export function roleCard(j, root, jobsDir, today, edCur = '') {
   const sal = salaryLabel(j, edCur);
-  const chips = (sal ? `<span class="tag tag--sal">${esc(sal)}</span>` : '') + (j.type ? `<span class="tag tag--type">${esc(j.type)}</span>` : '') + locBadge(j);
-  return '<article class="role reveal">'
+  const chips = (j.featured ? FEATURED_TAG : '') + (sal ? `<span class="tag tag--sal">${esc(sal)}</span>` : '') + (j.type ? `<span class="tag tag--type">${esc(j.type)}</span>` : '') + locBadge(j);
+  return `<article class="role reveal${j.featured ? ' role--feat' : ''}">`
     + `<div class="role__top">${logoImg(j, root)}<button class="save" type="button" data-save="${esc(j.id)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></div>`
     + `<h3><a href="${jobsDir}${esc(j.href)}">${esc(j.title)}</a></h3>`
     + `<p class="role__emp">${sepPair(j.location, j.employer)}</p>`

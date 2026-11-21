@@ -72,6 +72,23 @@ CANDIDATE_FIELDS = ("first_name", "last_name", "phone", "home_location", "prefer
                     "cover_note")
 DEFAULT_CANDIDATE_FIELDS = ["first_name", "last_name", "headline", "sectors", "preferred_region"]
 LOGO_KEY_TEMPLATE = "strategies/{site}/logos/{filename}"
+# GAP 7: the live boards' featured flags, captured by capture_live_brand.py (the Jobs export's FeaturedAdvert wins
+# when it carries a value). Job logos need no import step: the Worker maps the Strategies job id / employer name to
+# the captured file (render/brand.js); the Recruiters export has no logo column and the live pages expose no ClientPK.
+DEFAULT_BRAND = REPO_ROOT / "deliverables" / "greenjobs_redesign_2026-09-22" / "src" / "data" / "brand_live.json"
+_BRAND: dict = {}
+
+
+def live_featured(site: str, sid: str, path: Path = DEFAULT_BRAND) -> int:
+    """1 when the live board showed this Strategies job as a featured advert on capture day, else 0."""
+    if "sites" not in _BRAND:
+        try:
+            _BRAND.update(json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {"sites": {}})
+        except (OSError, ValueError) as e:
+            print(f"WARN  {path.name}: {e}; featured flags default to 0", file=sys.stderr)
+            _BRAND["sites"] = {}
+    job = ((_BRAND.get("sites") or {}).get(site, {}).get("jobs") or {}).get(str(sid)) or {}
+    return 1 if job.get("featured") else 0
 
 CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 NUMERICISH_RE = re.compile(r"[+-][\d\s().\-/]*")
@@ -861,6 +878,8 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         rec["job_type"] = c["job_type"]
         rec["_class"] = c
         rec["_employer"] = v.get("company_name") or ""
+        feat = v.get("featured")
+        rec["_featured"] = int(feat) if feat is not None else live_featured(site, sid)
         rec["_key"], rec["_key2"] = sid, None
     elif report == "alerts":
         email = v["email"]
@@ -1135,7 +1154,7 @@ def emit_sql(report: str, site: str, result: dict, templates: dict, now: str, in
              "-- Idempotent: canonical upserts from d1/upserts.sql; re-running converges. Contains PII: never commit.",
              "-- Apply: npx wrangler@4 d1 execute greenjobs --file=THIS_FILE   (order: recruiters, jobs, candidates, profiles, applications, alerts)"]
     if report == "jobs":
-        lines.append("-- Jobs need migrations/0002_job_facets.sql (job_facets) and 0003 (job_review).")
+        lines.append("-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review) and 0005 (job_flags).")
     for r in result["records"]:
         if report == "jobs" and r.get("status") != "live" and not include_closed:
             continue  # live jobs only: a closed Strategies advert stays in the raw archive
@@ -1143,6 +1162,8 @@ def emit_sql(report: str, site: str, result: dict, templates: dict, now: str, in
         lines.append(render(templates[table], params))
         if report == "jobs" and t3 is not None:
             lines += class_sql(site, r, t3, now)
+            if "job_flags_upsert" in t3:  # GAP 7 (migration 0005); never overwrites a console choice
+                lines.append(render(t3["job_flags_upsert"], [r["id"], int(r.get("_featured") or 0), "import", now]))
     for f in result["files"]:
         if f["skipped"]:
             continue

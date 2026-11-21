@@ -1,0 +1,2485 @@
+{
+ "note": "Captured from the live Strategies boards by capture_live_brand.py. Operator ruling 2026-11-21: logos and banners stay on.",
+ "fetched": "2026-11-21T12:10:34Z",
+ "files": {
+  "assets/banners/BANNER_ban_10473.gif": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_ban_10473.gif",
+   "sha256": "ab2b9262c4c88990bba5388e18a680375c7a4248307c57ede00b4267d11b6cda",
+   "bytes": 6252,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_ban_10565.png": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_ban_10565.png",
+   "sha256": "cedb8db5594e0fa8fcdd676edb95ccafab86f69bfcf3b58d8c3fd8c8ce18840a",
+   "bytes": 47552,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_ban_21214.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_ban_21214.gif",
+   "sha256": "ab2b9262c4c88990bba5388e18a680375c7a4248307c57ede00b4267d11b6cda",
+   "bytes": 6252,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_ban_22676.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_ban_22676.gif",
+   "sha256": "461f52cf95b92605a7b1ad2a4a86b6fa06fd8e29a14b49616c5ffaf90b25e5d8",
+   "bytes": 184018,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_ban_6934.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_ban_6934.gif",
+   "sha256": "b91cad7e366f9b44afebab89c891511e1ec1217db125371cafd564fba57680c6",
+   "bytes": 46460,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_ban_8601.png": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_ban_8601.png",
+   "sha256": "cedb8db5594e0fa8fcdd676edb95ccafab86f69bfcf3b58d8c3fd8c8ce18840a",
+   "bytes": 47552,
+   "w": 468,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_10468.gif": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_10468.gif",
+   "sha256": "8f9975ee2c0b539938cfc30d8fac8d9807ce8a3527d2ec472c407ad12a808668",
+   "bytes": 3609,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_10469.gif": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_10469.gif",
+   "sha256": "fffa17c5e4c5a346bdbdccd31b900b942e5038b64b48b6141b60bf9f7d7312d0",
+   "bytes": 3706,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_10470.gif": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_10470.gif",
+   "sha256": "b41616dc46af5ffe807739e4cb0fe931e39720047a6168268fbdbbc61016bcd5",
+   "bytes": 3624,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_14354.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_14354.gif",
+   "sha256": "f5e31124057baf69ccf61aada4b874f63ad7b198ffd1a86a6d9f7a60abeaca79",
+   "bytes": 3173,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_21230.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_21230.gif",
+   "sha256": "8f9975ee2c0b539938cfc30d8fac8d9807ce8a3527d2ec472c407ad12a808668",
+   "bytes": 3609,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_21248.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_21248.gif",
+   "sha256": "fffa17c5e4c5a346bdbdccd31b900b942e5038b64b48b6141b60bf9f7d7312d0",
+   "bytes": 3706,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_21256.gif": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_21256.gif",
+   "sha256": "b41616dc46af5ffe807739e4cb0fe931e39720047a6168268fbdbbc61016bcd5",
+   "bytes": 3624,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_22545.png": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_22545.png",
+   "sha256": "d15409279f038c4465e963e6fb10925d16b0fa770d3a747abac7462fd6b56c17",
+   "bytes": 490051,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23057.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_23057.jpg",
+   "sha256": "015d2309873a2ba36c06c14dc5eafea4cb9cf370bbebebb4c55855ee1648d4a8",
+   "bytes": 3895,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23259.png": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_23259.png",
+   "sha256": "6e4393cf44a934d96e4b233cb6528efeeaf1b4f8d3848d60c2702db5e8d78fd1",
+   "bytes": 5405,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23832.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_23832.jpg",
+   "sha256": "bd44241544f3620c06aad9f7d1cf680e83046e2ee5295f8848e3e6d0844ad61e",
+   "bytes": 4591,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23919.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_23919.jpg",
+   "sha256": "1772e075b57d044c31dae9e2203c853c622a4ad4c5b149ed2f1ae1cf7723e485",
+   "bytes": 4781,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23920.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_23920.jpg",
+   "sha256": "050b3acd2f048b09e1d96608b08e734c5c5747b02f9c9227ae9aab5c06c89da7",
+   "bytes": 3985,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_23956.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_23956.jpg",
+   "sha256": "dd7e5ea5f95cde4d1a1d7d30df207705a0cc85cff9194b910a55d0549dc78991",
+   "bytes": 3780,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_3834.png": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_3834.png",
+   "sha256": "d110325832d3459e02eadfe1cbdcc66aa09ce3e6f8271d5b9bfbc36c7e21ed38",
+   "bytes": 6288,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_5825.png": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/banners/BANNER_fea_5825.png",
+   "sha256": "d110325832d3459e02eadfe1cbdcc66aa09ce3e6f8271d5b9bfbc36c7e21ed38",
+   "bytes": 6288,
+   "w": 120,
+   "h": 60
+  },
+  "assets/banners/BANNER_fea_6940.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/banners/BANNER_fea_6940.jpg",
+   "sha256": "8160c54a26232266889622a81f9ff0607e4766c5c084262228ee7795025d2ff3",
+   "bytes": 7061,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_18157.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/clientlogos/Logo_18157.jpg",
+   "sha256": "78d75ea6901ba7a0938b1ee8ad1ef0765fb6f610709d5e8e41ae4b477ee28c36",
+   "bytes": 4836,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_58129.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_58129.jpg",
+   "sha256": "2b4d188a172488745a7046d05b5a3101094c06ef5ac6393ddc49997c52d2f7c4",
+   "bytes": 5943,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_72769.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_72769.jpg",
+   "sha256": "78368a93617dec9e24cbacb44f382190f6b0df8d4e985c5e4dde4b22513c9b1f",
+   "bytes": 3395,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_78081.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_78081.jpg",
+   "sha256": "015d2309873a2ba36c06c14dc5eafea4cb9cf370bbebebb4c55855ee1648d4a8",
+   "bytes": 3895,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_78082.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/clientlogos/Logo_78082.jpg",
+   "sha256": "015d2309873a2ba36c06c14dc5eafea4cb9cf370bbebebb4c55855ee1648d4a8",
+   "bytes": 3895,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_78564.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_78564.jpg",
+   "sha256": "12c0badcd2b5ba929cb4710d5cce3db595fac1e05274332281e0ffef076d6c32",
+   "bytes": 4939,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_80977.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_80977.jpg",
+   "sha256": "a48c7ded400ad7cbd14c200bfde0be98d7cff0385124b5c991b597ac7661a0eb",
+   "bytes": 6650,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_81436.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_81436.jpg",
+   "sha256": "e0ba235e71badfb22ebaf8004885ecf0f070e221fdb0cd0ca9e1d85d535c9d60",
+   "bytes": 5313,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_82489.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_82489.jpg",
+   "sha256": "dd89155fc4ade1d941954747ea875426fa14634b6a1d40bf767eae0705578567",
+   "bytes": 5944,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_82598.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_82598.jpg",
+   "sha256": "369f3d362192a2cce0833ff674488e59e286642326a6442f215b9509f25bbc4c",
+   "bytes": 3763,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_83057.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/clientlogos/Logo_83057.jpg",
+   "sha256": "2b9f47fbd92b5a875ba80a7a23ad6d280c2feb5e4428030ee60fdae8ad0fc932",
+   "bytes": 3901,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_83450.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/clientlogos/Logo_83450.jpg",
+   "sha256": "cc78043b06c43fc15945b1559b82d01bbcad67cd196f8dbcf8e6b6b646497e4c",
+   "bytes": 5935,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_83487.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_83487.jpg",
+   "sha256": "a1180acdef680134f4bee9e45399cbd677c7eb768717aa5351b04834fab11acd",
+   "bytes": 4336,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_83488.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_83488.jpg",
+   "sha256": "996c1f319d5ff2217b51ba5d54477ecc7bb9650d58b270b733095d79c9adb6da",
+   "bytes": 4521,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_83524.jpg": {
+   "source": "https://www.greenjobs.ie/jobboard/public/5104/clientlogos/Logo_83524.jpg",
+   "sha256": "2da82e85de229f74a1182ee0ac309e7aeecf38add8e6b699e7e75455feea83ab",
+   "bytes": 5520,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_8730.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_8730.jpg",
+   "sha256": "1471636ca80beb938608a528557ebc78fed5b333f53309d59761ed480cdc7655",
+   "bytes": 4991,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_8756.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_8756.jpg",
+   "sha256": "3be03ff290ee6ff477553991fecfa59294ccc5de54d5eadd674bab95be292e01",
+   "bytes": 3145,
+   "w": 120,
+   "h": 60
+  },
+  "assets/logos/Logo_8800.jpg": {
+   "source": "https://www.greenjobs.co.uk/jobboard/public/5105/clientlogos/Logo_8800.jpg",
+   "sha256": "78d75ea6901ba7a0938b1ee8ad1ef0765fb6f610709d5e8e41ae4b477ee28c36",
+   "bytes": 4836,
+   "w": 120,
+   "h": 60
+  }
+ },
+ "sites": {
+  "ie": {
+   "base": "https://www.greenjobs.ie",
+   "live_jobs": 144,
+   "featured_total": 90,
+   "pages_sampled": 175,
+   "jobs": {
+    "11490816": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11490818": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11490864": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11491402": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493042": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493049": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493247": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493278": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493291": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493300": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493303": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493346": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493352": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493387": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493438": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11493458": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493465": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493483": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11493485": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493490": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493493": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11493503": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11498685": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11501045": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11502633": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11502638": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11502643": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11504507": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504520": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504522": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504537": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504573": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504597": {
+     "employer": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting-ireland"
+    },
+    "11504616": {
+     "employer": "Tetra Tech (Ireland)",
+     "logo": "Logo_83057.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech-ireland"
+    },
+    "11504617": {
+     "employer": "Tetra Tech (Ireland)",
+     "logo": "Logo_83057.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech-ireland"
+    },
+    "11504623": {
+     "employer": "Tetra Tech (Ireland)",
+     "logo": "Logo_83057.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech-ireland"
+    },
+    "11504631": {
+     "employer": "Tetra Tech (Ireland)",
+     "logo": "Logo_83057.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech-ireland"
+    },
+    "11506953": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11507228": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11507766": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11507774": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507778": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507794": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507837": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507848": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507856": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507863": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507866": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507873": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507876": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507883": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507890": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507894": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507895": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507897": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11507900": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11508152": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11508766": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11509027": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11509534": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509540": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509549": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509576": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509578": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509581": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509582": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509590": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509609": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509639": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509643": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509646": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509653": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509655": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11509871": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11509938": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509940": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509942": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509944": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509946": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509948": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509949": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509951": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509955": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509957": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509959": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509962": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509963": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11509964": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510124": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510125": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510126": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510127": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510128": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510129": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510168": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510171": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510172": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510174": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510175": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11510254": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11510890": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11510891": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511318": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511399": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511403": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11512304": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512313": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512319": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512327": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512332": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512339": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512352": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512357": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512361": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512363": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512370": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512384": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513166": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513286": {
+     "employer": "Meath County Council",
+     "logo": "Logo_83524.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "meath-county-council"
+    },
+    "11513576": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513623": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513626": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513628": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513647": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513650": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513662": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513666": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513667": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513670": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513672": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513674": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513677": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513679": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513680": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513681": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513687": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513840": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513846": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11514610": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11515121": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515143": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515504": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515507": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515516": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    }
+   },
+   "employers": {
+    "gaia talent": {
+     "name": "Gaia Talent",
+     "logo": "Logo_78082.jpg",
+     "company": "gaia-talent"
+    },
+    "mattinson partnership": {
+     "name": "Mattinson Partnership",
+     "logo": "Logo_18157.jpg",
+     "company": "mattinson-partnership"
+    },
+    "meath county council": {
+     "name": "Meath County Council",
+     "logo": "Logo_83524.jpg",
+     "company": "meath-county-council"
+    },
+    "slr consulting ireland": {
+     "name": "SLR Consulting (Ireland)",
+     "logo": "Logo_83450.jpg",
+     "company": "slr-consulting-ireland"
+    },
+    "tetra tech ireland": {
+     "name": "Tetra Tech (Ireland)",
+     "logo": "Logo_83057.jpg",
+     "company": "tetra-tech-ireland"
+    }
+   },
+   "banners": {
+    "top": [
+     {
+      "id": "10565",
+      "file": "BANNER_ban_10565.png",
+      "w": 468,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/ie/jobs/?q=Mattinson%20Partnership",
+      "seen": 94,
+      "pages": [
+       "for-employers",
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "10473",
+      "file": "BANNER_ban_10473.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Join Our Social Media Network Banner",
+      "href": "https://www.facebook.com/GreenJobsIreland?ref=hl",
+      "seen": 81,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     }
+    ],
+    "responsive": [
+     {
+      "id": "10473",
+      "file": "BANNER_ban_10473.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Join Our Social Media Network Banner",
+      "href": "https://www.facebook.com/GreenJobsIreland?ref=hl",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "10565",
+      "file": "BANNER_ban_10565.png",
+      "w": 468,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/ie/jobs/?q=Mattinson%20Partnership",
+      "seen": 76,
+      "pages": [
+       "for-employers",
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     }
+    ],
+    "featured": [
+     {
+      "id": "23919",
+      "file": "BANNER_fea_23919.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "Power NI",
+      "href": "/ie/jobs/?q=Power%20NI",
+      "seen": 160,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/power-ni",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "23057",
+      "file": "BANNER_fea_23057.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "Gaia Talent",
+      "href": "/ie/jobs/?q=Gaia%20Talent",
+      "seen": 159,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/gaia-talent",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "10468",
+      "file": "BANNER_fea_10468.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "Facebook",
+      "href": "https://www.facebook.com/GreenJobsIreland?ref=hl",
+      "seen": 158,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "10469",
+      "file": "BANNER_fea_10469.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "LinkedIn",
+      "href": "https://www.linkedin.com/groups/2052280/",
+      "seen": 155,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "23956",
+      "file": "BANNER_fea_23956.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "Meath County Council",
+      "href": "/ie/jobs/?q=Meath%20County%20Council",
+      "seen": 155,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/meath-county-council",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "10470",
+      "file": "BANNER_fea_10470.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "X",
+      "href": "https://www.twitter.com/GreenJobsIRL",
+      "seen": 152,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "23832",
+      "file": "BANNER_fea_23832.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "EirGrid",
+      "href": "/ie/jobs/?q=EirGrid",
+      "seen": 152,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/eirgrid",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "5825",
+      "file": "BANNER_fea_5825.png",
+      "w": 120,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/ie/jobs/?q=Mattinson%20Partnership",
+      "seen": 151,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "23920",
+      "file": "BANNER_fea_23920.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "Veolia",
+      "href": "/ie/jobs/?q=Veolia",
+      "seen": 150,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.ie/browse-jobs/veolia",
+      "href_rule": "employer_search"
+     }
+    ]
+   },
+   "wall": {
+    "live": 116,
+    "added": []
+   }
+  },
+  "uk": {
+   "base": "https://www.greenjobs.co.uk",
+   "live_jobs": 83,
+   "featured_total": 53,
+   "pages_sampled": 100,
+   "jobs": {
+    "11491048": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "gaia-talent"
+    },
+    "11504516": {
+     "employer": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting"
+    },
+    "11504527": {
+     "employer": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting"
+    },
+    "11504569": {
+     "employer": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting"
+    },
+    "11504578": {
+     "employer": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting"
+    },
+    "11504596": {
+     "employer": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "slr-consulting"
+    },
+    "11504599": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11504600": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11504602": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11504607": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11504642": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11504647": {
+     "employer": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "tetra-tech"
+    },
+    "11506145": {
+     "employer": "AECOM",
+     "logo": "Logo_83488.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "aecom"
+    },
+    "11506160": {
+     "employer": "Mott MacDonald",
+     "logo": "Logo_8756.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "mott-macdonald"
+    },
+    "11506952": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11507229": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11507662": {
+     "employer": "Atmos Consulting",
+     "logo": "Logo_78564.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "atmos-consulting"
+    },
+    "11508153": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11508767": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11509028": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11509220": {
+     "employer": "Environment Agency",
+     "logo": "Logo_8730.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "environment-agency"
+    },
+    "11509872": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11510250": {
+     "employer": "Uplift",
+     "logo": "Logo_81436.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "uplift"
+    },
+    "11510255": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11510889": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11510892": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511319": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511398": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511402": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11511551": {
+     "employer": "Ofwat",
+     "logo": "Logo_82489.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "ofwat"
+    },
+    "11511703": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11511722": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11511728": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11512306": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512310": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11512316": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512325": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512326": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11512329": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512335": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512348": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512355": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512359": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512362": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512365": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512382": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11512796": {
+     "employer": "Rail Safety and Standards Board (RSSB)",
+     "logo": "Logo_80977.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "rail-safety-and-standards-board-rssb"
+    },
+    "11513172": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513531": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11513534": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11513577": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513778": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513782": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513804": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513805": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513809": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513810": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513816": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513819": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513832": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513834": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513839": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513841": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513845": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11513848": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513855": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513857": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11513859": {
+     "employer": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "gaia-talent"
+    },
+    "11514088": {
+     "employer": "Uplift",
+     "logo": "Logo_81436.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "uplift"
+    },
+    "11514776": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11514778": {
+     "employer": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "natural-resources-wales"
+    },
+    "11515049": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515050": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515051": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515053": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515055": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515056": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515122": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515144": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515503": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515508": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515517": {
+     "employer": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "featured": false,
+     "score": 0,
+     "company": "mattinson-partnership"
+    },
+    "11515619": {
+     "employer": "The Environment Partnership",
+     "logo": "Logo_82598.jpg",
+     "featured": true,
+     "score": 1,
+     "company": "the-environment-partnership"
+    }
+   },
+   "employers": {
+    "aecom": {
+     "name": "AECOM",
+     "logo": "Logo_83488.jpg",
+     "company": "aecom"
+    },
+    "atmos consulting": {
+     "name": "Atmos Consulting",
+     "logo": "Logo_78564.jpg",
+     "company": "atmos-consulting"
+    },
+    "environment agency": {
+     "name": "Environment Agency",
+     "logo": "Logo_8730.jpg",
+     "company": "environment-agency"
+    },
+    "gaia talent": {
+     "name": "Gaia Talent",
+     "logo": "Logo_78081.jpg",
+     "company": "gaia-talent"
+    },
+    "mattinson partnership": {
+     "name": "Mattinson Partnership",
+     "logo": "Logo_8800.jpg",
+     "company": "mattinson-partnership"
+    },
+    "mott macdonald": {
+     "name": "Mott MacDonald",
+     "logo": "Logo_8756.jpg",
+     "company": "mott-macdonald"
+    },
+    "natural resources wales": {
+     "name": "Natural Resources Wales",
+     "logo": "Logo_72769.jpg",
+     "company": "natural-resources-wales"
+    },
+    "ofwat": {
+     "name": "Ofwat",
+     "logo": "Logo_82489.jpg",
+     "company": "ofwat"
+    },
+    "rail safety and standards board rssb": {
+     "name": "Rail Safety and Standards Board (RSSB)",
+     "logo": "Logo_80977.jpg",
+     "company": "rail-safety-and-standards-board-rssb"
+    },
+    "slr consulting": {
+     "name": "SLR Consulting",
+     "logo": "Logo_58129.jpg",
+     "company": "slr-consulting"
+    },
+    "tetra tech": {
+     "name": "Tetra Tech",
+     "logo": "Logo_83487.jpg",
+     "company": "tetra-tech"
+    },
+    "the environment partnership": {
+     "name": "The Environment Partnership",
+     "logo": "Logo_82598.jpg",
+     "company": "the-environment-partnership"
+    },
+    "uplift": {
+     "name": "Uplift",
+     "logo": "Logo_81436.jpg",
+     "company": "uplift"
+    }
+   },
+   "banners": {
+    "top": [
+     {
+      "id": "22676",
+      "file": "BANNER_ban_22676.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Thomson Environmental Consultants",
+      "href": "/uk/jobs/?q=Thomson%20Environmental%20Consultants",
+      "seen": 28,
+      "pages": [
+       "home",
+       "job"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/thomson-environmental-consultants",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "8601",
+      "file": "BANNER_ban_8601.png",
+      "w": 468,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/uk/jobs/?q=Mattinson%20Partnership",
+      "seen": 28,
+      "pages": [
+       "for-employers",
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "6934",
+      "file": "BANNER_ban_6934.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "CV Writers",
+      "href": "http://www.cv-writers.org.uk/aap.php?exec=Greenjobs&site=1",
+      "seen": 26,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "http://www.greenjobs.co.uk/cv-writing-service.cms.asp",
+      "href_rule": "info_page_outbound"
+     },
+     {
+      "id": "21214",
+      "file": "BANNER_ban_21214.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Join Our Social Media Network Banner",
+      "href": "https://www.facebook.com/GreenJobsUK",
+      "seen": 18,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     }
+    ],
+    "responsive": [
+     {
+      "id": "22676",
+      "file": "BANNER_ban_22676.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Thomson Environmental Consultants",
+      "href": "/uk/jobs/?q=Thomson%20Environmental%20Consultants",
+      "seen": 36,
+      "pages": [
+       "for-employers",
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/thomson-environmental-consultants",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "21214",
+      "file": "BANNER_ban_21214.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "Join Our Social Media Network Banner",
+      "href": "https://www.facebook.com/GreenJobsUK",
+      "seen": 23,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "8601",
+      "file": "BANNER_ban_8601.png",
+      "w": 468,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/uk/jobs/?q=Mattinson%20Partnership",
+      "seen": 21,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "6934",
+      "file": "BANNER_ban_6934.gif",
+      "w": 468,
+      "h": 60,
+      "alt": "CV Writers",
+      "href": "http://www.cv-writers.org.uk/aap.php?exec=Greenjobs&site=1",
+      "seen": 20,
+      "pages": [
+       "job",
+       "list"
+      ],
+      "href_live": "http://www.greenjobs.co.uk/cv-writing-service.cms.asp",
+      "href_rule": "info_page_outbound"
+     }
+    ],
+    "featured": [
+     {
+      "id": "14354",
+      "file": "BANNER_fea_14354.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "CHM Recruit",
+      "href": "/uk/jobs/?q=CHM%20Recruit",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/chm-recruit",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "21230",
+      "file": "BANNER_fea_21230.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "Facebook",
+      "href": "https://www.facebook.com/GreenJobsUK",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "21248",
+      "file": "BANNER_fea_21248.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "LinkedIn",
+      "href": "https://www.linkedin.com/groups/2052280/",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "21256",
+      "file": "BANNER_fea_21256.gif",
+      "w": 120,
+      "h": 60,
+      "alt": "X",
+      "href": "https://www.twitter.com/greenjobsglobal",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/join-our-social-media-network.cms.asp",
+      "href_rule": "social_profile"
+     },
+     {
+      "id": "22545",
+      "file": "BANNER_fea_22545.png",
+      "w": 120,
+      "h": 60,
+      "alt": "Thomson Environmental Consultants",
+      "href": "/uk/jobs/?q=Thomson%20Environmental%20Consultants",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/thomson-environmental-consultants",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "23259",
+      "file": "BANNER_fea_23259.png",
+      "w": 120,
+      "h": 60,
+      "alt": "Ofwat",
+      "href": "/uk/jobs/?q=Ofwat",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/ofwat",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "3834",
+      "file": "BANNER_fea_3834.png",
+      "w": 120,
+      "h": 60,
+      "alt": "Mattinson Partnership",
+      "href": "/uk/jobs/?q=Mattinson%20Partnership",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "https://www.greenjobs.co.uk/browse-jobs/mattinson-partnership",
+      "href_rule": "employer_search"
+     },
+     {
+      "id": "6940",
+      "file": "BANNER_fea_6940.jpg",
+      "w": 120,
+      "h": 60,
+      "alt": "CV Writers",
+      "href": "http://www.cv-writers.org.uk/aap.php?exec=Greenjobs&site=1",
+      "seen": 99,
+      "pages": [
+       "home",
+       "job",
+       "list"
+      ],
+      "href_live": "http://www.greenjobs.co.uk/cv-writing-service.cms.asp",
+      "href_rule": "info_page_outbound"
+     }
+    ]
+   },
+   "wall": {
+    "live": 116,
+    "added": []
+   }
+  }
+ },
+ "unfetched": []
+}

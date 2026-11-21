@@ -245,6 +245,17 @@
     r.addEventListener('scroll', end, { passive: true }); window.addEventListener('resize', end); end();
   });
   $$('[data-marq],[data-strip="clients"]').forEach(function (m) { m.classList.add('is-js'); });
+  /* GAP 5: the live boards rotate the 468x60 leaderboard and shuffle the Featured Employer tiles on every page view. */
+  $$('[data-ad-rotate]').forEach(function (box) {
+    var ads = $$('.ad', box); if (ads.length < 2) return;
+    var pick = Math.floor(Math.random() * ads.length);
+    ads.forEach(function (a, i) { a.hidden = i !== pick; });
+  });
+  $$('[data-ad-shuffle]').forEach(function (box) {
+    var ads = $$('.ad', box);
+    for (var i = ads.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)); var t = ads[i]; ads[i] = ads[k]; ads[k] = t; }
+    ads.forEach(function (a) { box.appendChild(a); });
+  });
   $$('.emp img').forEach(function (img) {
     var blank = function () { if (!img.naturalWidth || img.naturalWidth < 8 || img.naturalHeight < 8) img.parentNode.classList.add('is-blank'); else img.setAttribute('data-loaded', ''); };
     img.addEventListener('error', function () { img.parentNode.classList.add('is-blank'); });

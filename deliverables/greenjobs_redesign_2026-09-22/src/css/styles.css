@@ -1036,3 +1036,20 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 }
 /* Eye review r4 R4-4: the IE/UK switch stays in the header down to 360 px (logo tagline drops, tighter gaps). */
 @media (max-width:380px){.logo small{display:none}.logo{font-size:1.2rem;gap:8px}.hdr__in{gap:6px}.hdr__tools{gap:4px}}
+/* GAP 4/5/7 (operator ruling 2026-11-21: the job posters' logos and banners stay on, as on the live boards).
+   Paid banner slots: the 468x60 leaderboard under the header, the 120x60 Featured Employers tiles above the footer;
+   featured adverts carry a "Featured" tag and an accent border, as live's featuredJob card. */
+.ads{padding-block:12px}
+.ads--top{border-bottom:1px solid var(--line)}
+.ads__in{display:flex;justify-content:center}
+.ads--fea{padding-block:28px;border-top:1px solid var(--line)}
+.ads__h{font-size:var(--tiny);text-transform:uppercase;letter-spacing:.08em;color:var(--fg-2);margin:0 0 12px;text-align:center}
+.ads__tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:16px}
+.ad{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;line-height:0;border-radius:6px;overflow:hidden;background:var(--white)}
+.ad[hidden]{display:none}
+.ad img{display:block;max-width:100%;height:auto}
+.ad--ban img{width:468px}
+.ad--fea img{width:120px}
+.ad:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tag--feat{border-color:transparent;background:var(--accent);color:var(--accent-fg)}
+.row--feat,.role--feat{border-color:var(--accent)}

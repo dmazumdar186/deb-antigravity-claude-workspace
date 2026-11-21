@@ -18,6 +18,7 @@ import { err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
+import { logoFor } from '../render/brand.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
@@ -45,10 +46,12 @@ export function canonicalOrigin(env, site, url) {
 const parseList = (s) => { try { const v = JSON.parse(s || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; } catch { return []; } };
 
 const SELECT = `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text, j.summary, j.description,
-  j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.logo_key,
+  j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.name_norm AS employer_norm, e.logo_key,
+  COALESCE(fl.featured, 0) AS featured,
   f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
   f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, f.search_text AS f_text
-  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id`;
+  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
+  LEFT JOIN job_flags fl ON fl.job_id = j.id`;
 
 // Per-isolate memo of sanitised descriptions, keyed on id + updated_at (an edit changes the key). Bounded.
 const MEMO = new Map();
@@ -79,6 +82,7 @@ export function toJob(r, site, origin) {
   const d = derived(r, origin);
   const text = r.f_text != null ? r.f_text : d.text();
   const sectors = parseList(r.f_sectors);
+  const lg = logoFor(site, slug, r.employer_norm, r.employer);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
@@ -90,21 +94,23 @@ export function toJob(r, site, origin) {
     summary: (r.summary || '').trim() || text.slice(0, 180), text: text.slice(0, 1500),
     // Sanitised on demand: a page renders one description, not the whole board's (Workers CPU budget).
     get description_html() { return d.html(); },
-    // Logos live in R2 (employers.logo_key) and are not served yet: the page shows the monogram. The key still
-    // counts as "has a logo" for the dashboard's listing-quality score.
-    logo: '', lw: 0, lh: 0, has_logo: Boolean(r.logo_key), href: `/${site}/jobs/${slug}/`, url: `${origin}/${site}/jobs/${slug}/`,
+    // GAP 4: the live boards' logo (Pages assets/logos/, captured by capture_live_brand.py) by Strategies job id,
+    // then employer name; a monogram only when the live boards showed none. logo_key (R2) still counts as a logo
+    // for the dashboard's listing-quality score.
+    ...lg, has_logo: Boolean(lg.logo || r.logo_key), featured: r.featured === 1 || r.featured === true, href: `/${site}/jobs/${slug}/`, url: `${origin}/${site}/jobs/${slug}/`,
     loc_class: r.f_loc || 'unspecified', workplace: r.f_workplace || 'unspecified', level: r.f_level || '', contract: parseList(r.f_contract),
     agency: Boolean(r.f_agency), currency_source: r.f_unverified ? UNVERIFIED_SOURCE : '',
     apply_mode: link ? 'link' : 'email', apply_url: link ? r.apply_url : '', status: r.status, updated_at: r.updated_at,
   };
 }
 
-/** Every live, unexpired job of a site, newest first (normalise()'s sort: posted desc, then title desc). */
+/** Every live, unexpired job of a site: featured first, then newest (normalise()'s sort: posted desc, then title desc). */
 export async function liveJobs(env, site, today, origin) {
   const { results } = await env.DB.prepare(`${SELECT} WHERE j.site = ?1 AND ${liveWhere('j', '?2')} LIMIT ?3`)
     .bind(site, today, MAX_LIVE).all();
   const jobs = results.filter((r) => isLive(r, today)).map((r) => toJob(r, site, origin));
-  jobs.sort((a, b) => (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.title < b.title ? 1 : a.title > b.title ? -1 : 0));
+  // featured first (GAP 7: the live search results list featured adverts first), then normalise()'s order
+  jobs.sort((a, b) => (Number(b.featured) - Number(a.featured)) || (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.title < b.title ? 1 : a.title > b.title ? -1 : 0));
   return jobs;
 }
 

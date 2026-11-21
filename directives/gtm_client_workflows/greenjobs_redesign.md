@@ -494,3 +494,25 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
 Staging D1 and the static staging boards are seeded from one normalised set by `staging_seed.py`: current Gaia jobs, plus the September jobs re-based to the seed date and flagged [Test data]. The rules and the reasons for that choice are in `directives/gtm_client_workflows/staging_seed.md`.
 
 Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.dev replace the retired `greenjobs-staging-*` projects (stale edge cache); see deploy/ENVIRONMENTS.md.
+
+## Live logos, banners and featured flags (GAP 4/5/7, 2026-11-21)
+
+**Goal:** operator ruling 2026-11-21: the job posters' logos and paid banners stay on through the migration, exactly as on the live boards; featured adverts keep their placement. The files live on Strategies (off 6 Dec), so they are captured once into the repo.
+
+**Inputs:** the two live boards (public GETs, browser User-Agent, ~0.4 s between requests). No secrets, no spend.
+
+**Tools/Scripts:** `execution/gtm_client_workflows/greenjobs_redesign/capture_live_brand.py` (crawl + download + manifest; `--resolve-only` re-derives banner click-throughs without crawling; `--dry-run`).
+
+**Outputs:** `src/assets/logos/Logo_*.jpg`, `src/assets/banners/BANNER_*`, `src/data/brand_live.json` (per file source URL, sha256, bytes, w/h; per site job -> logo by Strategies JobPK, employer -> logo by `name_norm`, featured flags, banner slots top / responsive / featured with `seen` counts = rotation). `build_site.py` renders them (logos, `banner_top` / `banner_fea` shell slots, Featured tag + featured-first sort) and fails the build if a listed file is missing or its bytes changed; `platform_worker/tools/export_site_assets.py` freezes them into `site_assets.gen.js` `BRAND` for the Worker (`render/brand.js`). Featured: `job_flags` (migration 0005), import from `FeaturedAdvert` else the captured flag, console checkbox.
+
+**Steps:**
+1. `python3 execution/gtm_client_workflows/greenjobs_redesign/capture_live_brand.py` (about 5 min, both sites).
+2. `python3 execution/gtm_client_workflows/greenjobs_redesign/platform_worker/tools/export_site_assets.py`.
+3. `bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh` (tests: `test_brand_live.py`, `platform/brand_featured.test.mjs`).
+4. Re-run steps 1-3 once more before 2 Dec so banners booked after 21 Nov are carried.
+
+**Edge Cases:**
+- A banner target into the retired board (`/browse-jobs/<employer>`, `*.cms.asp`) is never rendered (oldplatform rule): employer pages become `/{ed}/jobs/index.html?q=<employer>`, the social-network page the matching GreenJobs profile, other info pages their first outbound link (CV Writers affiliate link). `href_live` keeps the original.
+- The live pages expose no Strategies ClientPK and the Recruiters export has no logo column: logos map by JobPK, then employer name.
+- Same filename with different bytes on the two sites is stored as `{site}_{file}`.
+- Banners rotate per view on live; `main.js` rotates/shuffles; without JS the first of each pool shows.
