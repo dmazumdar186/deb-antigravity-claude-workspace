@@ -85,6 +85,9 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   return {
     head_extra: canonical ? `<link rel="canonical" href="${esc(canonical)}">` : '',
     ...analyticsCtx(site, reqHost, root),
+    // GAP O3: the live sites' verification tags ship on the static (Pages) pages, home included, which is what
+    // Search Console checks; Worker-rendered job pages need none.
+    site_verification: '',
     lang: ed.lang, title: esc(title), desc: esc(desc), root, home, ed: site, ED: ed.short, domain: esc(data.site), nav, menu_links: nav, edsw,
     hdr_cls: '', body_attrs: bodyAttrs, live_api: '1', api_base: '', net_sites: net, phones, emails, bcorp, hdr_bcorp: hdrBcorp, social,
     year: today.slice(0, 4), n_jobs: String(nJobs), fetched: esc(today), fetched_long: esc(dateLong(today)),

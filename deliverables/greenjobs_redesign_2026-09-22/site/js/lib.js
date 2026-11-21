@@ -210,7 +210,7 @@ return (ay ? ay.hi : -1) - (ax ? ax.hi : -1);
 } else if (sort === 'az') {
 a.sort(function (x, y) { return x.title.localeCompare(y.title); });
 } else {
-a.sort(function (x, y) { return (y.posted || '').localeCompare(x.posted || '') || x.title.localeCompare(y.title); });
+a.sort(function (x, y) { return (y.featured ? 1 : 0) - (x.featured ? 1 : 0) || (y.posted || '').localeCompare(x.posted || '') || x.title.localeCompare(y.title); });
 }
 return a;
 }

@@ -70,7 +70,13 @@ def test_production_tag_and_verification(tmp_path):
     assert 'name="gj-ga4" content="G-ZQPJGM484J"' in ie and "G-ZFW03XQE2N" not in ie
     assert 'name="gj-ga4" content="G-ZFW03XQE2N"' in uk and "G-ZQPJGM484J" not in uk
     assert 'name="google-site-verification" content="abc123_-X"' in ie
-    assert "google-site-verification" not in uk  # empty token -> no meta
+    assert 'content="abc123_-X"' not in uk  # empty UK token -> no token meta
+    # GAP O3: production carries the live sites' verification tags (ops/site_verification.json), root chooser too
+    assert 'name="google-site-verification" content="M2W2uFhrCHTSpt0S_a7H0s_AwHKHup3iwDK2RWSxV6g"' in uk
+    assert 'name="google-site-verification" content="ZEUDHG3aZ7w_xjbp3k1Zs3lbxDZqz9LPGa2jUw1FIw8"' in ie
+    assert "M2W2uFhrCHTSpt0S_a7H0s_AwHKHup3iwDK2RWSxV6g" not in ie
+    root = (out / "index.html").read_text(encoding="utf-8")
+    assert all(tok in root for tok in ("M2W2uFhrCHTSpt0S_a7H0s_AwHKHup3iwDK2RWSxV6g", "8TXHu9YS5z2Hvs3L7lRqUscFF83S9XDkTYdLAW_dmAE", 'name="verify-v1"'))
     assert (
         "data-cookie-ga" in ie
         and "data-cookie-reject" in ie

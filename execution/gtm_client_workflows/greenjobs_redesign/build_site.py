@@ -50,6 +50,7 @@ from urllib.parse import quote, urljoin, urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import validate_site  # noqa: E402
+from ops import legacy_pages  # noqa: E402  (account / contact / report-a-concern bodies + site-verification meta, GAP J12/J17/O3)
 
 MARKER = ".greenjobs-build"
 OK_MARKER = ".greenjobs-build-ok"  # written only after validate passes; holds the sha256 of the site tree (deploy gate)
@@ -2757,6 +2758,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
                            f'<link rel="alternate" hreflang="x-default" href="{esc(ie_url)}">')
     return {
         "head_extra": head_extra,
+        "site_verification": site_verification(data),
         **analytics_ctx(data, root),
         "lang": ed["lang"], "title": esc(title), "desc": esc(desc), "root": root, "home": home, "ed": data["ed"], "ED": ed["short"],
         "domain": esc(data["site"]), "nav": nav, "menu_links": menu_links, "edsw": edsw, "hdr_cls": " hdr--dark" if dark_header else "",
@@ -2770,6 +2772,15 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         "bcorp_footer": bcorp_line(brief, root, "footer"),
         **banner_slots(data.get("brand") or {}, data["ed"], root),
     }
+
+
+def site_verification(data: dict[str, Any]) -> str:
+    """GAP O3: the live sites' ownership-verification meta tags (ops/site_verification.json), production builds only
+    (the same gate as the analytics.json gsc_token; staging stays tag-free). A tag analytics_head already carries is skipped."""
+    if not data.get("analytics"):
+        return ""
+    head = analytics_ctx(data, "")["analytics_head"]
+    return "".join(t for t in re.findall(r"<meta [^>]*>", legacy_pages.verification_meta(data["ed"])) if t not in head)
 
 
 def with_head_extra(html_text: str, shell_tpl: str, head_extra: str) -> str:
@@ -3067,6 +3078,9 @@ def build_edition(
                                     {"updated": esc(snapshot_label(data["fetched"])), "n_jobs": str(len(jobs)), "n_disc": guide["n_disc"], "median": guide["median"], "country": esc(ed["name"]),
                                      "landing_links": "".join(f'<li><a href="../{spec["slug"]}/index.html">{esc(spec["h1"])}</a> <span class="muted">· {len(in_page)} live</span></li>' for spec, in_page in built_landings)},
                                     same_path="guides/index.html"))
+    # GAP J12/J17: candidate-account, contact and report-a-concern pages (ops/redirects.py points the old URLs here)
+    for name, (rel, title, desc, body) in legacy_pages.bodies(ed_key, ed["short"]).items():
+        write(rel, page(name, 2, "info", title, desc, body, same_path=rel))
 
     # ---- sectors, insights, compass, employers
     sec_rows = "".join(
@@ -3516,7 +3530,9 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         tiles.append(f'<a class="tile" href="{ed_key}/index.html" data-edswitch="{ed_key}" hreflang="{ed["lang"]}"><span class="flag" aria-hidden="true">'
                      + ('<i style="background:#169b62"></i><i style="background:#fff"></i><i style="background:#ff883e"></i>' if ed_key == "ie" else '<i style="background:#012169"></i><i style="background:#c8102e"></i><i style="background:#012169"></i>')
                      + f'</span><h2>GreenJobs {ed["short"]}</h2><p>{esc(ed["domain"])} — green roles across {esc(ed["name"])}, in {ed["sym"]}.</p><span class="n num">{n} live roles →</span></a>')
-    chooser = render(tpl["chooser"], {"tiles": "".join(tiles), "year": str(today.year), "demo_note": demo_note().replace(" Demo", " · Demo").rstrip(".")})
+    # GAP O3: Google verifies the root homepage, so the chooser carries both editions' tags (deduped)
+    root_verification = "".join(dict.fromkeys(re.findall(r"<meta [^>]*>", "".join(site_verification(d) for d in data_by_ed.values()))))
+    chooser = render(tpl["chooser"], {"tiles": "".join(tiles), "year": str(today.year), "site_verification": root_verification, "demo_note": demo_note().replace(" Demo", " · Demo").rstrip(".")})
     (out / "index.html").write_text(chooser, encoding="utf-8")
     (out / "404.html").write_text(render(tpl["404root"], {"demo_note": demo_note()}), encoding="utf-8")
     manifest = {"name": "GreenJobs", "short_name": "GreenJobs", "start_url": "./index.html", "display": "standalone",

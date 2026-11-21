@@ -28,7 +28,7 @@ var mapPick = '';
 var ON_MAP = {};
 (data.regions || []).forEach(function (r) { ON_MAP[r.name] = true; });
 function logo(j) {
-return j.logo ? '<img class="role__logo" src="' + ROOT + 'assets/logos/' + G.esc(j.logo) + '" alt="" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">'
+return j.logo ? '<img class="role__logo" src="' + ROOT + 'assets/logos/' + G.esc(j.logo) + '" alt="' + G.esc(j.employer || 'Employer logo') + '" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">'
 : '<div class="role__logo role__logo--t" aria-hidden="true">' + G.esc((j.employer || '?').charAt(0)) + '</div>';
 }
 function hl(text, q) {
@@ -38,8 +38,10 @@ return String(text == null ? '' : text).split(new RegExp('(' + words.join('|') +
 return i % 2 ? '<mark>' + G.esc(piece) + '</mark>' : G.esc(piece);
 }).join('');
 }
-var TODAY = Date.parse(data.today || '') || Date.now();
-function isClosed(j) { var t = j.closing ? Date.parse(j.closing) : NaN; return !isNaN(t) && t + 864e5 <= TODAY; }
+function liveToday(iso) { var b = Date.parse(iso || ''), n = Math.floor(Date.now() / 864e5) * 864e5; return isNaN(b) ? n : Math.max(b, n); }
+var TODAY = liveToday(data.today);
+function isClosed(j) { var t = j.closing ? Date.parse(String(j.closing).slice(0, 10)) : NaN; return (j.status && j.status !== 'live') || (!isNaN(t) && t + 864e5 <= TODAY); }
+jobs = data.jobs = jobs.filter(function (j) { return !isClosed(j); });
 var CUR_SYM = { euros: '\u20ac', sterling: '\u00a3', pounds: '\u00a3', EUR: '\u20ac', GBP: '\u00a3' };
 function salChips(sal) {
 var m = /^(.*) \((?:paid|advertised) in ([^,]+), about (.+)\)$/.exec(sal || '');
@@ -50,10 +52,10 @@ return '<span class="tag tag--sal"><span class="tag__t">' + G.esc(m[1]) + '</spa
 function row(j, q, onMap) {
 var sal = G.salaryLabel(j, CUR), lc = G.locLabel(j.loc_class), closed = isClosed(j);
 var sec = sect0(j) ? '<span class="tag tag--sec"><i style="background:' + G.esc(j.color || '') + '"></i><span class="tag__t">' + G.esc(sect0(j)) + '</span></span>' : '';
-return '<article class="row' + (closed ? ' row--closed' : '') + '" data-id="' + G.esc(j.id) + '">' + logo(j) +
+return '<article class="row' + (closed ? ' row--closed' : '') + (j.featured ? ' row--feat' : '') + '" data-id="' + G.esc(j.id) + '">' + logo(j) +
 '<div class="row__body"><h3><a href="' + G.esc(j.href) + '">' + hl(j.title, q) + '</a></h3>' +
 '<div class="row__meta">' + G.sepPair(j.location, j.employer) + '' +
-(closed ? '<span class="tag tag--closed">Closed</span>' : '') + (onMap ? '' : salChips(sal)) + (lc ? '<span class="tag tag--loc" data-loc="' + G.esc(j.loc_class) + '">' + G.esc(lc) + '</span>' : '') + sec + (j.level && !onMap ? '<span class="tag tag--lvl" title="Career level">' + G.esc(j.level) + '</span>' : '') + '</div>' +
+(closed ? '<span class="tag tag--closed">Closed</span>' : '') + (j.featured && !closed ? '<span class="tag tag--feat">Featured</span>' : '') + (onMap ? '' : salChips(sal)) + (lc ? '<span class="tag tag--loc" data-loc="' + G.esc(j.loc_class) + '">' + G.esc(lc) + '</span>' : '') + sec + (j.level && !onMap ? '<span class="tag tag--lvl" title="Career level">' + G.esc(j.level) + '</span>' : '') + '</div>' +
 (j.unverified_cur ? '<p class="role__note">Salary as listed on greenjobs.ie; the advertiser may pay in sterling.</p>' : '') + '</div>' +
 '<div class="row__r"><time datetime="' + G.esc(j.posted || '') + '">' + G.esc(G.ago(j.posted)) + '</time><span>' + G.esc(j.type || '') + '</span></div>' +
 '<button class="save" type="button" data-save="' + G.esc(j.id) + '" data-title="' + G.esc(j.title) + '" aria-pressed="false" aria-label="Save: ' + G.esc(j.title) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button></article>';
@@ -185,4 +187,11 @@ plist.addEventListener('click', function (e) { var o = e.target.closest('[data-i
 pal.addEventListener('click', function (e) { if (e.target === pal) pal.close(); });
 writeForm();
 render();
+if (window.GJApi) window.GJApi.board(doc, true).then(function (d) {
+if (!d) return;
+TODAY = liveToday(d.today); data = d; jobs = d.jobs = d.jobs.filter(function (j) { return !isClosed(j); });
+ON_MAP = {}; (d.regions || []).forEach(function (r) { ON_MAP[r.name] = true; });
+board.setAttribute('data-live', '');
+render();
+});
 })();

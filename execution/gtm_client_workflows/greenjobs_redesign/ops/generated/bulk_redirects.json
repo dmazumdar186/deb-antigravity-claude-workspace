@@ -5309,7 +5309,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/contact-us.cms.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/contact/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5353,7 +5353,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/grievance-form.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/report-a-concern/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5375,7 +5375,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candLogin.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5386,7 +5386,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candRegister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5397,7 +5397,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candlogin.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5408,7 +5408,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5419,7 +5419,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/candregisteredit.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5430,7 +5430,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastCandRegister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5441,7 +5441,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastCandregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5452,7 +5452,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/fastcandregister.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5463,7 +5463,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/jobWishList.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5474,7 +5474,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/jobsbyemail.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5485,7 +5485,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/jobwishlist.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5496,7 +5496,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/searchCriteria.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -5507,7 +5507,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/jobboard/cands/searchcriteria.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -6607,7 +6607,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/membership-cancellation.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -6640,7 +6640,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.co.uk/our-grievance-policy.cms.asp",
-    "target_url": "https://www.greenjobs.co.uk/uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/report-a-concern/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12690,7 +12690,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/contact-us.cms.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/contact/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12734,7 +12734,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/grievance-form.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/report-a-concern/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12756,7 +12756,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candLogin.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12767,7 +12767,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candRegister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12778,7 +12778,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candlogin.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12789,7 +12789,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12800,7 +12800,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/candregisteredit.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12811,7 +12811,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastCandRegister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12822,7 +12822,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastCandregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12833,7 +12833,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/fastcandregister.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12844,7 +12844,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/jobWishList.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12855,7 +12855,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/jobsbyemail.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12866,7 +12866,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/jobwishlist.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12877,7 +12877,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/searchCriteria.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -12888,7 +12888,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/searchcriteria.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -13878,7 +13878,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/membership-cancellation.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,
@@ -13911,7 +13911,7 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/our-grievance-policy.cms.asp",
-    "target_url": "https://www.greenjobs.ie/ie/",
+    "target_url": "https://www.greenjobs.ie/ie/report-a-concern/",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": false,

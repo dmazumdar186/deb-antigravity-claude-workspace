@@ -18,7 +18,7 @@
 <link rel="stylesheet" href="../../../css/styles.css">
 <script>(function(){var d=document.documentElement;d.className+=' has-js';var t=(location.search.match(/[?&]theme=(dark|light)/)||[])[1]||null;try{if(t)localStorage.setItem('gj-theme',t);else t=localStorage.getItem('gj-theme')}catch(e){}if(!t)t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';d.setAttribute('data-theme',t);})();</script>
 </head>
-<body data-edition="ie" data-root="../../../" data-page="guides">
+<body data-edition="ie" data-root="../../../" data-page="guides" data-live-api="0" data-api-base="">
 <a class="skip" href="#main">Skip to content</a>
 <header class="hdr" data-header>
   <div class="hdr__prog" data-progress aria-hidden="true"></div>
@@ -45,14 +45,15 @@
     <div class="menu__foot"><div class="edsw" role="group" aria-label="Edition"><a href="../../../ie/guides/salary-guide/index.html" data-edswitch="ie" aria-current="true" hreflang="en-IE">IE</a><a href="../../../uk/guides/salary-guide/index.html" data-edswitch="uk" aria-current="false" hreflang="en-GB">UK</a></div><a class="btn btn--lime btn--sm" href="../../../ie/employers/index.html" style="border:0;padding:8px 16px;min-height:44px;font-size:.95rem">Post a job</a></div>
   </div>
 </dialog>
+<aside class="ads ads--top" aria-label="Advertisement"><div class="wrap ads__in" data-ad-rotate><a class="ad ad--ban" href="../../../ie/jobs/index.html?q=Mattinson%20Partnership" rel="sponsored noopener" data-ad="10565"><img src="../../../assets/banners/BANNER_ban_10565.png" alt="Mattinson Partnership" width="468" height="60" loading="lazy"></a><a class="ad ad--ban" href="https://www.facebook.com/GreenJobsIreland?ref=hl" rel="sponsored noopener" data-ad="10473" hidden><img src="../../../assets/banners/BANNER_ban_10473.gif" alt="Join Our Social Media Network Banner" width="468" height="60" loading="lazy"></a></div></aside>
 <main id="main" tabindex="-1">
 <div class="wrap pagehead">
   <nav class="crumbs" aria-label="Breadcrumb"><a href="../../index.html">Home</a><span aria-hidden="true">/</span><a href="../index.html">Guides</a></nav>
   <h1>Green salary guide for Ireland</h1>
-  <p class="lede">What the 88 live roles on this board pay, from the 27 that publish a salary (31%). Figures are per year in EUR, taken at the midpoint of each advertised range; hourly and monthly rates are annualised on full-time hours. Last updated: 22 September 2026.</p>
+  <p class="lede">What the <span data-live="n_jobs" data-stat="salary.n_jobs">88</span> live roles on this board pay, from the <span data-live="n_disc" data-stat="salary.n_disc">27</span> that publish a salary (<span data-live="disc_pct" data-stat="salary.disc_pct">31</span>%). Figures are per year in EUR, taken at the midpoint of each advertised range; hourly and monthly rates are annualised on full-time hours.</p>
 </div>
 <div class="wrap doc" style="padding-bottom:var(--pad-y)">
-  <p class="keyline"><strong class="num">27</strong> disclosed salaries · median <strong class="num">€61.4k</strong> · <strong class="num">31%</strong> of roles publish a figure</p>
+  <p class="keyline"><strong class="num">27</strong> disclosed salaries · median <strong class="num"><span data-live="median" data-stat="salary.median">€61.4k</span></strong> · <strong class="num"><span data-live="disc_pct" data-stat="salary.disc_pct">31</span>%</strong> of roles publish a figure</p>
   <h2>Salary bands</h2>
   <p>How the disclosed salaries are spread. A role is placed by the midpoint of its range.</p>
   <table class="evid"><thead><tr><th>Band (EUR per year)</th><th class="n">Roles</th></tr></thead><tbody><tr><th scope="row">€20k–30k</th><td class="num">0</td></tr><tr><th scope="row">€30k–40k</th><td class="num">1</td></tr><tr><th scope="row">€40k–50k</th><td class="num">5</td></tr><tr><th scope="row">€50k–60k</th><td class="num">7</td></tr><tr><th scope="row">€60k–75k</th><td class="num">5</td></tr><tr><th scope="row">€75k–100k</th><td class="num">7</td></tr><tr><th scope="row">€100k+</th><td class="num">2</td></tr></tbody></table>
@@ -89,19 +90,22 @@
     <div class="gjd__top"><span class="gjd__mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="#8a5d0a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z"/><path d="M4 7l8 6 8-6"/></svg></span><button class="icobtn" type="button" data-subscribe-close aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
     <h2 id="sb-h">Get the weekly green jobs email</h2>
     <p>The week's green roles across Ireland, once a week, free. Unsubscribe any time.</p>
-    <form data-demo-form novalidate>
-      <p class="note note--quiet" data-demo-pre>You can also set up job alerts by email on <a href="https://www.greenjobs.ie/newsletter-signup.asp" rel="noopener">greenjobs.ie</a>.</p>
-      <div class="row"><div class="field"><label for="sb-email" class="vh">Email</label><input class="in" id="sb-email" name="email" type="email" placeholder="you@example.com" required autocomplete="email"></div><button class="btn btn--lime" type="submit" data-ev="newsletter_signup">Subscribe</button></div>
-      <p class="note note--live" data-demo-note tabindex="-1" hidden>Your address has not been stored. Use the link above to set up alerts today.</p>
+    <form data-signup="newsletter" novalidate>
+      <div hidden aria-hidden="true"><label for="sb-website">Leave blank</label><input id="sb-website" name="website" tabindex="-1" autocomplete="off"></div>
+      <p class="note note--quiet" data-demo-pre>You can also set up <a href="../../../ie/#h-alert">job alerts by email</a> for the sectors you pick.</p>
+      <div class="row"><div class="field"><label for="sb-email" class="vh">Email</label><input class="in" id="sb-email" name="email" type="email" placeholder="you@example.com" required autocomplete="email" aria-describedby="sb-email-err"></div><button class="btn btn--lime" type="submit" data-ev="newsletter_signup">Subscribe</button></div>
+      <p class="field__err" id="sb-email-err" data-signup-error hidden></p>
+      <p class="note note--live" data-signup-status role="status" aria-live="polite" hidden>Your address has not been stored.</p>
       <p class="note__fallback"><a href="../../../ie/jobs/index.html">Meanwhile, browse all roles →</a></p>
     </form>
   </div>
 </dialog>
+<aside class="ads ads--fea" aria-labelledby="h-fea-emp"><div class="wrap"><h2 class="ads__h" id="h-fea-emp">Featured employers</h2><div class="ads__tiles" data-ad-shuffle><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=Power%20NI" rel="sponsored noopener" data-ad="23919"><img src="../../../assets/banners/BANNER_fea_23919.jpg" alt="Power NI" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=Gaia%20Talent" rel="sponsored noopener" data-ad="23057"><img src="../../../assets/banners/BANNER_fea_23057.jpg" alt="Gaia Talent" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="https://www.facebook.com/GreenJobsIreland?ref=hl" rel="sponsored noopener" data-ad="10468"><img src="../../../assets/banners/BANNER_fea_10468.gif" alt="Facebook" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="https://www.linkedin.com/groups/2052280/" rel="sponsored noopener" data-ad="10469"><img src="../../../assets/banners/BANNER_fea_10469.gif" alt="LinkedIn" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=Meath%20County%20Council" rel="sponsored noopener" data-ad="23956"><img src="../../../assets/banners/BANNER_fea_23956.jpg" alt="Meath County Council" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="https://www.twitter.com/GreenJobsIRL" rel="sponsored noopener" data-ad="10470"><img src="../../../assets/banners/BANNER_fea_10470.gif" alt="X" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=EirGrid" rel="sponsored noopener" data-ad="23832"><img src="../../../assets/banners/BANNER_fea_23832.jpg" alt="EirGrid" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=Mattinson%20Partnership" rel="sponsored noopener" data-ad="5825"><img src="../../../assets/banners/BANNER_fea_5825.png" alt="Mattinson Partnership" width="120" height="60" loading="lazy"></a><a class="ad ad--fea" href="../../../ie/jobs/index.html?q=Veolia" rel="sponsored noopener" data-ad="23920"><img src="../../../assets/banners/BANNER_fea_23920.jpg" alt="Veolia" width="120" height="60" loading="lazy"></a></div><div class="ads__in" data-ad-rotate><a class="ad ad--ban" href="https://www.facebook.com/GreenJobsIreland?ref=hl" rel="sponsored noopener" data-ad="10473"><img src="../../../assets/banners/BANNER_ban_10473.gif" alt="Join Our Social Media Network Banner" width="468" height="60" loading="lazy"></a><a class="ad ad--ban" href="../../../ie/jobs/index.html?q=Mattinson%20Partnership" rel="sponsored noopener" data-ad="10565" hidden><img src="../../../assets/banners/BANNER_ban_10565.png" alt="Mattinson Partnership" width="468" height="60" loading="lazy"></a></div></div></aside>
 <footer class="ftr">
   <div class="wrap">
     <div class="ftr__brand">
       <span class="logo logo--ftr"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2c6 6 12 10 12 18a12 12 0 0 1-24 0C4 12 10 8 16 2z" fill="#d99a1c"/><path d="M16 9v19M16 17c-3-1-5-3-6-6M16 14c3-1 5-3 6-6" stroke="#2a2521" stroke-width="1.8" fill="none" stroke-linecap="round"/></svg><span>Green<b>Jobs</b></span><small>IE</small></span>
-      <p>The GreenJobs Network of Websites: job boards wholly dedicated to the green industry sector since 2008. 88 live roles on greenjobs.ie as of <time datetime="2026-09-22">22 September 2026</time>.</p>
+      <p>The GreenJobs Network of Websites: job boards wholly dedicated to the green industry sector since 2008. <span data-live="n_jobs" data-stat="salary.n_jobs">88</span> live roles on greenjobs.ie.</p>
       <p class="bcorp-line bcorp-line--footer"><img class="bcorp" src="../../../assets/logos/b-corp-logo.svg" alt="Certified B Corporation" title="B Corps are businesses independently certified for social and environmental performance, accountability and transparency." width="96" height="163" loading="lazy"><span>B Corps are businesses independently certified for social and environmental performance, accountability and transparency.</span></p>
     </div>
     <div class="ftr__grid">
@@ -120,7 +124,7 @@
 <script src="../../../js/lib.js" defer></script>
 <script src="../../../js/main.js" defer></script>
 <script src="../../../js/motion.js" defer></script>
-<script src="../../../js/popups.js" defer></script>
-
+<script src="../../../js/popups.js" defer></script><script src="../../../js/api.js" defer></script>
+<script src="../../../js/live.js" defer></script>
 </body>
 </html>
