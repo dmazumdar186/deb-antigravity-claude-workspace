@@ -3,7 +3,8 @@
 // (/{site}/jobs/<slug>/), so the templates' relative links (../../index.html, ../index.html?sector=)
 // land on the same pages as in the static build. Every value is escaped; descriptions are sanitised.
 
-import { ANALYTICS, BRAND, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
+import { ANALYTICS, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
+import { bannerSlots } from './brand.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
   FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
@@ -49,7 +50,7 @@ export function analyticsCtx(site, host, root = ROOT) {
 }
 
 /** shell_ctx() with absolute paths: root "/" and the edition home "/{site}/". */
-export function shellCtx(site, { page, title, desc, samePath = '', switchPath = '', canonical = '', nJobs = 0, today, bodyAttrs = '', indexable = false, reqHost = '', root = ROOT }) {
+export function shellCtx(site, { page, title, desc, samePath = '', switchPath = '', canonical = '', nJobs = 0, today, bodyAttrs = '', indexable = false, reqHost = '', root = ROOT, liveJobs = null }) {
   const ed = edition(site);
   const data = SHELL[site];
   const home = `${root}${site}/`;
@@ -94,8 +95,9 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
     social_wrap: social ? `<div class="ftr__social">${social}</div>` : '', demo_note: '', // a client board: no demo wording (eye r2 m1) canonical: canonical ? esc(canonical) : '',
     nav_list: NAV.map(([href, label]) => `<li><a href="${home}${href}">${label}</a></li>`).join(''),
     onepct, scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
-    // GAP 5: the live boards' banner slots, frozen from build_site.banner_slots(root "/") by export_site_assets.py
-    banner_top: BRAND[site]?.banner_top || '', banner_fea: BRAND[site]?.banner_fea || '',
+    // GAP 5: the live boards' banner slots (build_site.banner_slot_parts, root "/"); hrefs decided per request from
+    // the live jobs (eye r5 R5-3): employer search only while it has live roles, else the advertiser's own site
+    ...bannerSlots(site, liveJobs),
   };
 }
 
@@ -134,7 +136,7 @@ export function applyCtx(j, domain) {
 export function sourceLine(j, domain) {
   let host = '';
   if (j.apply_mode === 'link') { try { host = new URL(j.apply_url).hostname; } catch { host = ''; } }
-  return `Description as published ${host ? `on ${esc(host)}` : `by the employer on ${domain}`}; reference ${esc(j.id)}.`;
+  return `Description as published ${host ? `on ${esc(host)}` : `by the employer on ${domain}`}; reference ${esc(j.slug || j.id)}.`;
 }
 
 /** One job page: the per-job loop body of build_edition(). */
@@ -182,7 +184,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   };
   const ctx = shellCtx(site, {
     page: 'jobs', title: `${j.title} — ${j.employer} | GreenJobs ${ed.short}`, desc: (j.summary || j.title).slice(0, 155),
-    samePath: `jobs/${j.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: jobs.length, today, indexable, reqHost,
+    samePath: `jobs/${j.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: jobs.length, today, indexable, reqHost, liveJobs: jobs,
   });
   return shellPage(ctx, render(TEMPLATES.job, { ...ctx, ...body }), []);
 }
@@ -285,19 +287,19 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
   const ctx = shellCtx(site, {
     page: 'jobs', title: `${heading || `Green jobs across ${ed.name}`} — search ${all.length} live roles | GreenJobs ${ed.short}`,
     desc: `Filter ${all.length} live environmental and renewable energy roles by ${ed.unit}, sector, type and salary.`,
-    samePath, canonical, nJobs: all.length, today, indexable, reqHost,
+    samePath, canonical, nJobs: all.length, today, indexable, reqHost, liveJobs: all,
   });
   return shellPage(ctx, content, ['jobs', 'fit']);
 }
 
 /** 410 for a closed / expired role, 404 for an unknown one: the shell with a link back to the list. */
-export function gonePage({ site, today, status, title, nJobs, reqHost = '' }) {
+export function gonePage({ site, today, status, title, nJobs, reqHost = '', jobs = null }) {
   const ed = edition(site);
   const lede = status === 410 ? 'This role is no longer advertised: the employer has closed it or its closing date has passed.' : 'We could not find that role. It may have moved or never existed.';
   const content = `<div class="wrap pagehead"><h1>${status === 410 ? 'This role has closed' : 'Role not found'}</h1>`
     + `<p class="lede">${lede}${title ? ` (${esc(title)})` : ''}</p>`
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${nJobs} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
-  const ctx = shellCtx(site, { page: 'jobs', title: `${status === 410 ? 'Role closed' : 'Not found'} | GreenJobs ${ed.short}`, desc: lede, samePath: 'jobs/index.html', nJobs, today, indexable: false, reqHost });
+  const ctx = shellCtx(site, { page: 'jobs', title: `${status === 410 ? 'Role closed' : 'Not found'} | GreenJobs ${ed.short}`, desc: lede, samePath: 'jobs/index.html', nJobs, today, indexable: false, reqHost, liveJobs: jobs });
   return shellPage(ctx, content, []); // always noindex: a gone or missing role is never indexed
 }
 

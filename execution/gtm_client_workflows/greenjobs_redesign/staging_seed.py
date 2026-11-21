@@ -46,7 +46,7 @@ SRC = ROOT / "deliverables" / "greenjobs_redesign_2026-09-22" / "src"
 TEST_PREFIX = "[Test data] "
 GAIA_EMPLOYER = "Gaia Talent"
 CREATED_BY = {"gaia": "staging-seed", "test": "staging-seed-test"}
-SEED_TABLES = ("employers", "jobs", "job_facets")
+SEED_TABLES = ("employers", "jobs", "job_facets", "job_flags")  # job_flags: the featured flag (eye r5 R5-2)
 _PII_COLS = re.compile(
     r"\b(contact_email|contact_name|phone|candidate\w*|application\w*)\b"
 )
@@ -414,6 +414,15 @@ def _upsert(table: str, row: dict[str, Any], key: str) -> str:
     )
 
 
+def flag_upsert(job_id: str, featured: bool, as_of: str) -> str:
+    """One job_flags row (migration 0005), idempotent; never overrides a flag staff set in the console."""
+    return (
+        f"INSERT INTO job_flags (job_id, featured, source, updated_at) VALUES ({_q(job_id)}, {int(featured)}, 'import', {_q(as_of)}) "
+        "ON CONFLICT (job_id) DO UPDATE SET featured = excluded.featured, updated_at = excluded.updated_at "
+        "WHERE job_flags.source = 'import' AND job_flags.featured IS NOT excluded.featured;"
+    )
+
+
 def seed_sql(
     env: str, normalised: dict[str, dict[str, Any]], as_of: str
 ) -> tuple[str, dict[str, Any]]:
@@ -437,6 +446,10 @@ def seed_sql(
         lines += [
             _upsert("job_facets", dict(zip(FACET_COLS, f)), "job_id") for f in facets
         ]
+        # eye r5 R5-2: the featured flag the static board shows (build_site.normalise: live capture, else the
+        # snapshot's featuredJob class) goes to job_flags too, so the Worker list pins and tags the same roles.
+        # source 'import' and the upsert only touches import-set rows: a console (staff) choice always stands.
+        lines += [flag_upsert(d1_id(site, j["id"])[0], bool(j.get("featured")), as_of) for j in normalised[site]["jobs"]]
         ids += [j["id"] for j in jobs]
         counts[site] = {
             "jobs": len(jobs),

@@ -75,13 +75,16 @@ test('GAP 5: every captured banner slot renders with its image, link and rel="sp
       const page = await html(w, host, path);
       for (const slot of ['top', 'responsive', 'featured']) {
         for (const b of BRAND.sites[site].banners[slot]) {
+          if (slot === 'featured' && b.href_rule !== 'employer_search') continue; // eye r5 R5-4: tiles are employers only
           const img = `src="/assets/banners/${b.file}" alt="${b.alt.replace(/&/g, '&amp;')}" width="${b.w}" height="${b.h}"`;
           assert.ok(page.includes(img), `${site} ${path} ${slot} ${b.id}: image`);
           const a = page.slice(page.lastIndexOf('<a ', page.indexOf(img)), page.indexOf(img));
           assert.match(a, /rel="sponsored noopener"/, `${b.id}: rel`);
           const href = /href="([^"]+)"/.exec(a)[1].replace(/&amp;/g, '&');
-          if (b.href_rule === 'employer_search') assert.equal(href, `/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`);
-          else assert.equal(href, b.href, `${b.id}: same target as live`);
+          // eye r5 R5-3: no advertiser has a live role in this world, so each ad goes to the advertiser's own site
+          const own = (BRAND.advertisers?.[site] || {})[b.alt.toLowerCase()]?.website;
+          if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
+          else assert.equal(href, b.href.replace(/^http:\/\//, 'https://'), `${b.id}: same target as live (https)`);
           assert.doesNotMatch(href, /adredirect|\/browse-jobs\/|jobboard/i, 'never a link into the retired platform');
         }
       }

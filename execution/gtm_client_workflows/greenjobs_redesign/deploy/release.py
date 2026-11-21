@@ -301,7 +301,7 @@ def parse_time_travel_bookmark(output: str) -> str | None:
 
 # ── staging seed (public job data only) ────────────────────────────────────
 
-SEED_TABLES = ("employers", "jobs", "job_facets")
+SEED_TABLES = ("employers", "jobs", "job_facets")  # legacy INSERT OR IGNORE form; staging_seed.SEED_TABLES adds job_flags
 _TAG = re.compile(r"<[^>]+>")
 
 

@@ -544,6 +544,9 @@ def main() -> int:
         "files": dict(sorted(files.items())),
         "sites": sites_out,
         "unfetched": sorted(set(f.errors)),
+        # hand-kept, never captured (eye r5 R5-3): each advertiser's own site, the banner target while it has no live
+        # roles (build_site.banner_targets). The retired board's employer page is not a destination.
+        "advertisers": prev.get("advertisers") or {},
     }
     if a.dry_run:
         print(f"dry-run: {len(files)} files, nothing written")

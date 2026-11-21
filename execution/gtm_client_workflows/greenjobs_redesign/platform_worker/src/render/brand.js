@@ -1,10 +1,18 @@
-// Employer logos from the live boards (USER_IMPACT_DIFF GAP 4; operator ruling 2026-11-21: the job posters' logos
-// stay on, exactly as on the live sites). capture_live_brand.py downloaded every logo the live boards showed into the
-// Pages assets (assets/logos/, sha256 + source URL in src/data/brand_live.json); export_site_assets.py freezes the
-// maps into site_assets.gen.js BRAND. Lookup order = build_site.brand_logo(): the Strategies job id (the D1
-// source_id and public slug of an imported job), then the employer's normalised name (D1 employers.name_norm).
+// Employer logos and banner slots from the live boards (USER_IMPACT_DIFF GAP 4/5; operator ruling 2026-11-21: the job
+// posters' logos and the banners stay on, exactly as on the live sites).
+//
+// ONE data set and ONE matcher with the static build (eye r5 R5-1): export_site_assets.py freezes
+// build_site.logo_maps() (live capture + the snapshot adverts' own logo files + logos.json) into site_assets.gen.js
+// BRAND, and logoFor() runs build_site.logo_lookup()'s two lookups: the public job id (Strategies id, or
+// "<source>-<ref>"), then the employer's normalised name. tests/greenjobs_redesign/platform/eye_review_r5.test.mjs
+// asserts every logo the static build shows on the staging seed also renders on the Worker page.
+//
+// Banners (eye r5 R5-3): build_site.banner_slot_parts() is the markup with one href placeholder per ad; bannerSlots()
+// fills each per request from the live jobs: the employer's search while it has live roles, else the advertiser's
+// own site (never an empty result page). build_site.resolve_ad_hrefs() is the same loop for the static pages.
 
 import { BRAND } from '../site_assets.gen.js';
+import { esc } from './lib.js';
 
 /** strategies_import.name_norm / build_site.name_norm in JS (NFKC, lower, punctuation -> space, ltd|limited|plc dropped). */
 export function pyNameNorm(name) {
@@ -18,13 +26,28 @@ export function pyNameNorm(name) {
     .trim();
 }
 
-/** { logo, lw, lh } for a job: '' / 0 when the live boards showed no logo for it or its employer. */
+/** { logo, lw, lh } for a job: '' / 0 when no logo is on file for it or its employer (build_site.logo_lookup). */
 export function logoFor(site, slug, employerNorm, employerName) {
   const b = BRAND[site];
   if (!b) return { logo: '', lw: 0, lh: 0 };
-  const file = (/^\d+$/.test(String(slug)) && b.logo_by_job[slug])
+  const file = b.logo_by_job[String(slug)]
     || (employerNorm && b.logo_by_name[employerNorm])
     || b.logo_by_name[pyNameNorm(employerName)] || '';
   const [lw, lh] = (file && b.dims[file]) || [0, 0];
-  return { logo: file, lw, lh };
+  return file ? { logo: file, lw, lh } : { logo: '', lw: 0, lh: 0 };
+}
+
+/** { banner_top, banner_fea } for a page, hrefs decided from the site's live jobs (build_site.resolve_ad_hrefs). */
+export function bannerSlots(site, jobs) {
+  const b = BRAND[site];
+  if (!b) return { banner_top: '', banner_fea: '' };
+  const live = new Set((jobs || []).map((j) => pyNameNorm(j.employer)));
+  let top = b.banner_top || '';
+  let fea = b.banner_fea || '';
+  for (const a of b.ads || []) {
+    const href = esc(a.norm && live.has(a.norm) ? a.search : a.away);
+    top = top.split(a.key).join(href);
+    fea = fea.split(a.key).join(href);
+  }
+  return { banner_top: top, banner_fea: fea };
 }
