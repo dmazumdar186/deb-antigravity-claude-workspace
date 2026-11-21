@@ -138,9 +138,13 @@ class FakeCF:
         body = {"site": site, "live_jobs": 2, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
         return self.stats_status, json.dumps(body).encode()
 
-    def api(self, method, path, token, account):
+    def api(self, method, path, token, account, body=None):
         assert token == "tok-test" and account == "acct-test"
         self.api_calls.append((method, path))
+        if (
+            body is not None
+        ):  # GAP 1: staging Pages project bound to its Worker (board proxy)
+            self.api_bodies = [*getattr(self, "api_bodies", []), (path, body)]
         if method == "GET":
             proj = path.split("/")[3]
             return {"success": True, "result": [{"id": f"dep-{proj}-latest"}]}
@@ -709,12 +713,40 @@ def test_production_does_not_fetch_stats_or_deploy_extra_workers(cfg, tmp_path, 
 @pytest.mark.parametrize(
     "mutate,needle",
     [
-        (lambda t: t.replace('[env.staging-uk.triggers]\ncrons = []', '[env.staging-uk.triggers]\ncrons = ["*/10 * * * *"]'), "triggers.crons"),
-        (lambda t: t.replace('HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"uk"}\'',
-                             'HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"ie"}\''), "HOST_SITE_MAP"),
-        (lambda t: t.replace('name = "greenjobs-platform-staging-uk"', 'name = "greenjobs-platform"'), "name"),
-        (lambda t: t.replace("[[env.staging-uk.d1_databases]]\nbinding = \"DB\"\ndatabase_name = \"greenjobs-staging\"",
-                             "[[env.staging-uk.d1_databases]]\nbinding = \"DB\"\ndatabase_name = \"greenjobs\""), "d1_databases"),
+        (
+            lambda t: t.replace(
+                "[env.staging-uk.triggers]\ncrons = []",
+                '[env.staging-uk.triggers]\ncrons = ["*/10 * * * *"]',
+            ),
+            "triggers.crons",
+        ),
+        (
+            lambda t: t.replace(
+                'HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"uk","greenjobs-stg-uk.pages.dev":"uk"}\'',
+                'HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"ie","greenjobs-stg-uk.pages.dev":"uk"}\'',
+            ),
+            "HOST_SITE_MAP",
+        ),
+        (
+            lambda t: t.replace(
+                'HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"uk","greenjobs-stg-uk.pages.dev":"uk"}\'',
+                'HOST_SITE_MAP = \'{"greenjobs-platform-staging-uk.debanjan186.workers.dev":"uk"}\'',
+            ),
+            "HOST_SITE_MAP",
+        ),
+        (
+            lambda t: t.replace(
+                'name = "greenjobs-platform-staging-uk"', 'name = "greenjobs-platform"'
+            ),
+            "name",
+        ),
+        (
+            lambda t: t.replace(
+                '[[env.staging-uk.d1_databases]]\nbinding = "DB"\ndatabase_name = "greenjobs-staging"',
+                '[[env.staging-uk.d1_databases]]\nbinding = "DB"\ndatabase_name = "greenjobs"',
+            ),
+            "d1_databases",
+        ),
     ],
 )
 def test_check_config_pins_the_uk_worker(cfg, tmp_path, mutate, needle):

@@ -28,7 +28,8 @@ const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
 const ADMIN_JOB_PATH = /^\/api\/admin\/jobs\/([^/]+)$/;
 const ADMIN_CLOSE_PATH = /^\/api\/admin\/jobs\/([^/]+)\/close$/;
 const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
-const STATIC_UNDER_ROUTE = /^\/(ie|uk)\/sectors\/(index\.html)?$/;
+const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
+const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
@@ -95,6 +96,32 @@ async function health(request, env, now) {
   return json(body, d1 ? 200 : 503);
 }
 
+/**
+ * GAP 2 (USER_IMPACT_DIFF 2026-11-21 X1): production routes both www. and the apex to this Worker. The canonical
+ * host is CANONICAL_ORIGIN_<SITE> (live today: www; the apex 301s to www, checked 2026-11-21). Its twin
+ * (apex <-> www.) answers 301 (GET/HEAD) or 308 (other methods: keeps method and body) to the same path on the
+ * canonical host. Any other host (staging workers.dev, pages.dev) is not a twin and is untouched.
+ */
+export function twinRedirect(env, site, url, method) {
+  const board = boardOrigin(env, site);
+  if (!board) return null;
+  const canon = new URL(board);
+  const host = String(url.hostname || '').toLowerCase();
+  const ch = canon.hostname.toLowerCase();
+  const bare = (h) => h.replace(/^www\./, '');
+  if (host === ch || bare(host) !== bare(ch)) return null;
+  const status = method === 'GET' || method === 'HEAD' ? 301 : 308;
+  return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
+}
+
+/** GAP 1: every board page this Worker renders says so (`x-gj-render: worker`), so a smoke can tell it from Pages. */
+export function markWorkerRender(res) {
+  if (!res) return res;
+  const out = new Response(res.body, res);
+  out.headers.set('x-gj-render', 'worker');
+  return out;
+}
+
 export function createHandler(deps = {}) {
   const getKey = createJwksCache(deps.jwksFetcher || defaultJwksFetcher);
   const rate = createRateLimiter();
@@ -156,6 +183,8 @@ export function createHandler(deps = {}) {
     const path = url.pathname;
     const now = clock();
     const method = request.method;
+    const twin = twinRedirect(env, site, url, method);
+    if (twin) return twin;
 
     // Feed import is server to server: an Access JWT (staff or an allow-listed service token) or bearer BUILD_TOKEN.
     if (path === '/api/admin/import') {
@@ -185,7 +214,15 @@ export function createHandler(deps = {}) {
     }
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
-      const page = await cached(request, ctx, () => boardRoute(request, env, site, now));
+      // The /jobs* route shadows the Pages _redirects rules for old job URLs (/jobs/<n>/<title>.asp), found by the
+      // staging board proxy (GAP 1): answer them as build_site.py's rules do: the job page while the job is live,
+      // else the edition's job list.
+      const old = OLD_JOB_PATH.exec(path);
+      if (old && (method === 'GET' || method === 'HEAD')) {
+        const live = (await getJob(env, site, `${site}:strat:${old[1]}`, now, null)).status === 200;
+        return new Response(null, { status: 301, headers: { Location: `/${site}/jobs/${live ? `${old[1]}/` : ''}`, 'Cache-Control': 'public, max-age=300' } });
+      }
+      const page = await cached(request, ctx, async () => markWorkerRender(await boardRoute(request, env, site, now)));
       if (page) return page;
       // The /{site}/sectors/* route also covers the static sectors overview: hand it back to the origin (Pages).
       if (STATIC_UNDER_ROUTE.test(path)) return originFetch(request);

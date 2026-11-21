@@ -8,7 +8,14 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 SITE="${1:-$ROOT/deliverables/greenjobs_redesign_2026-09-22/site}"
 PROJECT="${2:-greenjobs-redesign}"
+# Optional 3rd arg (staging board proxy, deploy/release.py board_proxy_overlay): a directory holding exactly
+# _worker.js and _routes.json, copied into the upload after the build tree.
+OVERLAY="${3:-}"
 [[ "$PROJECT" =~ ^[a-z0-9][a-z0-9-]{0,57}$ ]] || { echo "invalid project name: $PROJECT" >&2; exit 1; }
+if [ -n "$OVERLAY" ]; then
+  [ "$(cd "$OVERLAY" && ls -A | sort | tr '\n' ' ')" = "_routes.json _worker.js " ] \
+    || { echo "overlay $OVERLAY must hold exactly _routes.json and _worker.js" >&2; exit 1; }
+fi
 [ -f "$SITE/index.html" ] || { echo "no index.html in $SITE" >&2; exit 1; }
 
 # Deploy gate (round 4): build_site.py writes .greenjobs-build-ok (sha of the
@@ -55,6 +62,13 @@ if command -v rsync >/dev/null 2>&1; then
 else
   cp -R "$SITE"/. "$STAGE"/
   find "$STAGE" \( -name '.greenjobs-build' -o -name '.greenjobs-build-ok' -o -name '.greenjobs-dataset.json' -o -name '_shot-*' \) -print0 | xargs -0 -r rm -f
+fi
+
+if [ -n "$OVERLAY" ]; then
+  for f in _worker.js _routes.json; do
+    [ ! -e "$STAGE/$f" ] || { echo "refusing: the build already has $f; the overlay would replace it" >&2; exit 1; }
+  done
+  cp "$OVERLAY/_worker.js" "$OVERLAY/_routes.json" "$STAGE"/
 fi
 
 $WRANGLER pages deploy "$STAGE" --project-name "$PROJECT" --branch main --commit-dirty=true

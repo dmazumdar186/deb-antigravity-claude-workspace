@@ -189,9 +189,53 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
         hmap = json.loads(vars_.get("HOST_SITE_MAP") or "{}")
     except ValueError:
         hmap = None
-    if hmap != {host: site}:
-        out.append(f"env.{name}.vars.HOST_SITE_MAP must be exactly {{{host!r}: {site!r}}} (worker_urls.{site})")
+    want = {host: site}
+    if (ec.get("board_proxy") or {}).get(
+        site
+    ):  # GAP 1: the board host reaches this Worker through the Pages binding
+        want[re.sub(r"^https://", "", ec["board_urls"][site]).split("/")[0]] = site
+    if hmap != want:
+        out.append(
+            f"env.{name}.vars.HOST_SITE_MAP must be exactly {want!r} (worker_urls.{site} + board_proxy)"
+        )
     return out
+
+
+# ── Staging board proxy (GAP 1): Pages sends exactly the production-routed paths to the staging Worker ──────
+
+PAGES_PROXY_WORKER = HERE / "pages_proxy" / "_worker.js"
+PAGES_PROXY_BINDING = "GJ_WORKER"
+
+
+def production_route_paths(data: dict[str, Any], site: str) -> list[str]:
+    """Path parts of [env.production] routes on `site`'s hosts (HOST_SITE_MAP), in file order, without the apex
+    catch-all "/*" (that one only redirects to the canonical host). The staging Pages proxy routes exactly these.
+    """
+    prod = (data.get("env") or {}).get("production") or {}
+    hmap = json.loads((prod.get("vars") or {}).get("HOST_SITE_MAP") or "{}")
+    paths: list[str] = []
+    for r in prod.get("routes") or []:
+        host, _, rest = str(r.get("pattern", "")).partition("/")
+        p = "/" + rest
+        if hmap.get(host) == site and p != "/*" and p not in paths:
+            paths.append(p)
+    return paths
+
+
+def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
+    """Pages _routes.json: include = the production-routed paths; exclude the static sectors overview, which the
+    Worker hands back to the origin in production (index.js STATIC_UNDER_ROUTE) and which would loop here.
+    """
+    inc = production_route_paths(data, site)
+    if not inc or len(inc) > 90:  # floor and ceiling (Pages allows 100 rules in all)
+        raise GateError(
+            f"board proxy {site}: {len(inc)} production route paths (want 1..90)"
+        )
+    return {
+        "version": 1,
+        "include": inc,
+        "exclude": [f"/{site}/sectors/", f"/{site}/sectors/index.html"],
+    }
 
 
 # ── SQL and migrations ─────────────────────────────────────────────────────
@@ -599,11 +643,17 @@ def urllib_get(url: str) -> tuple[int, bytes]:
         raise StepError(f"GET {url} failed: {type(e).__name__}") from e
 
 
-def urllib_api(method: str, path: str, token: str, account: str) -> dict[str, Any]:
+def urllib_api(
+    method: str, path: str, token: str, account: str, body: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    headers = {"Authorization": f"Bearer {token}"}
+    if body is not None:
+        headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
         f"{CF_API}/accounts/{account}{path}",
         method=method,
-        headers={"Authorization": f"Bearer {token}"},
+        headers=headers,
+        data=None if body is None else json.dumps(body).encode("utf-8"),
     )
     try:
         with urllib.request.urlopen(
@@ -708,9 +758,16 @@ class Release:
             raise StepError(f"{desc} failed (exit {code})")
         return out
 
-    def call_api(self, desc: str, method: str, path: str) -> dict[str, Any]:
+    def call_api(
+        self, desc: str, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         tok, acct = f"${self.ec['api_token_env']}", f"${self.ec['account_id_env']}"
-        line = f'curl -fsS -X {method} -H "Authorization: Bearer {tok}" {CF_API}/accounts/{acct}{path}'
+        data = (
+            ""
+            if body is None
+            else f" -H 'Content-Type: application/json' -d {shlex.quote(json.dumps(body))}"
+        )
+        line = f'curl -fsS -X {method} -H "Authorization: Bearer {tok}"{data} {CF_API}/accounts/{acct}{path}'
         self.log.append(line)
         print(f"[{self.env}] {desc}\n  $ {line}")
         if not self.execute:
@@ -718,11 +775,14 @@ class Release:
                 "success": True,
                 "result": [{"id": DRY}] if method == "GET" else {"id": DRY},
             }
-        res = self.api(
-            method,
-            path,
+        creds = (
             self.environ.get(self.ec["api_token_env"], ""),
             self.environ.get(self.ec["account_id_env"], ""),
+        )
+        res = (
+            self.api(method, path, *creds)
+            if body is None
+            else self.api(method, path, *creds, body)
         )
         if not res.get("success"):
             raise StepError(f"{desc}: API answered success=false")
@@ -880,6 +940,53 @@ class Release:
             f.write_text(json.dumps(stats, ensure_ascii=False), encoding="utf-8")
         return files
 
+    def board_proxy_overlay(self, site: str, project: str) -> Path | None:
+        """Staging only (environments.json board_proxy, GAP 1): bind the Pages project to the edition's staging Worker
+        (service binding GJ_WORKER; idempotent PATCH, it applies from the next deployment) and write the overlay that
+        deploy_cloudflare.sh copies into the upload: pages_proxy/_worker.js + a _routes.json listing exactly the
+        production-routed paths. Requests then reach the Worker with the board host intact, as on the production zone.
+        None when the environment has no board proxy."""
+        worker = (self.ec.get("board_proxy") or {}).get(site)
+        if not worker:
+            return None
+        if self.env != "staging":
+            raise GateError(
+                "board_proxy is staging-only: production routes the board paths on the zone"
+            )
+        data = tomllib.loads(
+            (ROOT / self.cfg["worker_dir"] / "wrangler.toml").read_text(
+                encoding="utf-8"
+            )
+        )
+        routes = pages_routes_json(data, site)
+        out = self.workdir / f"pages-proxy-{site}"
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "_worker.js").write_text(
+            PAGES_PROXY_WORKER.read_text(encoding="utf-8"), encoding="utf-8"
+        )
+        (out / "_routes.json").write_text(
+            json.dumps(routes, indent=2) + "\n", encoding="utf-8"
+        )
+        body = {
+            "deployment_configs": {
+                "production": {
+                    "services": {
+                        PAGES_PROXY_BINDING: {
+                            "service": worker,
+                            "environment": "production",
+                        }
+                    }
+                }
+            }
+        }
+        self.call_api(
+            f"bind Pages {project} -> Worker {worker} ({PAGES_PROXY_BINDING})",
+            "PATCH",
+            f"/pages/projects/{project}",
+            body,
+        )
+        return out
+
     def deploy_boards(self) -> None:
         build = "execution/gtm_client_workflows/greenjobs_redesign/build_site.py"
         deploy = (
@@ -924,8 +1031,10 @@ class Release:
                     *seed_args,
                 ],
             )
+            overlay = self.board_proxy_overlay(site, project)
             self.run(
-                f"Pages deploy {site} -> {project}", ["bash", deploy, rel, project]
+                f"Pages deploy {site} -> {project}",
+                ["bash", deploy, rel, project, *([_rel(overlay)] if overlay else [])],
             )
             self.record["pages_deployments"][site] = self.latest_pages_deployment(
                 project

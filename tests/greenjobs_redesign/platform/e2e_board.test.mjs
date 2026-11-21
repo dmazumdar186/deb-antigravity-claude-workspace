@@ -134,10 +134,10 @@ test('board: expired, draft, unknown and cross-site jobs; link mode; escaping an
   assert.match(html, /<meta name="robots" content="noindex,nofollow">/, 'demo shell stays noindex until ROBOTS_INDEX=1');
   const w2 = await makeWorld({ ROBOTS_INDEX: '1', CANONICAL_ORIGIN_IE: 'https://www.greenjobs.ie', CANONICAL_ORIGIN_UK: 'https://www.greenjobs.co.uk' });
   seedJob(w2, { id: 'ie:strat:9005' });
-  const p2 = await (await w2.fetch(get('greenjobs.ie', '/ie/jobs/9005/'))).text();
+  const p2 = await (await w2.fetch(get('www.greenjobs.ie', '/ie/jobs/9005/'))).text(); // canonical host (the apex 301s, routes.test.mjs)
   assert.match(p2, /<meta name="robots" content="index,follow">/);
   assert.match(p2, /<link rel="canonical" href="https:\/\/www\.greenjobs\.ie\/ie\/jobs\/9005\/">/);
-  const cross = await w2.fetch(get('greenjobs.ie', '/uk/jobs/9004/'));
+  const cross = await w2.fetch(get('www.greenjobs.ie', '/uk/jobs/9004/'));
   assert.equal(cross.status, 301);
   assert.equal(cross.headers.get('Location'), 'https://www.greenjobs.co.uk/uk/jobs/9004/');
 });
