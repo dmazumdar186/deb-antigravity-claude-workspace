@@ -339,12 +339,51 @@ class Smoke:
             g, hop = self.get_page(base + path)
             board = dict(self.sites("board_urls")).get(site, "")
             # a Worker host that is not the board must 301 to the board's same path (eye r3 R3-2), never render a copy
-            hop_ok = hop is None if base == board else (hop is not None and hop.headers.get("location") == board + path)
+            hop_ok = (
+                hop is None
+                if base == board
+                else (hop is not None and hop.headers.get("location") == board + path)
+            )
+            # GAP 1: with a board proxy the board host itself must answer from the Worker (x-gj-render: worker)
+            render_ok = (
+                not self.proxied(site) or g.headers.get("x-gj-render") == "worker"
+            )
             self.rec(
                 f"job_page[{site}]",
-                hop_ok and g.status == 200 and "<html" in g.text.lower() and '"JobPosting"' in g.text,
-                f"{path} {'301 -> board, ' if hop else ''}HTTP {g.status}" + ("" if hop_ok else "; Worker host did not redirect to the board"),
+                hop_ok
+                and render_ok
+                and g.status == 200
+                and "<html" in g.text.lower()
+                and '"JobPosting"' in g.text,
+                f"{path} {'301 -> board, ' if hop else ''}HTTP {g.status}, x-gj-render={g.headers.get('x-gj-render')!r}"
+                + ("" if hop_ok else "; Worker host did not redirect to the board"),
             )
+
+    def proxied(self, site: str) -> bool:
+        """True when this environment's board host for `site` routes the production paths to the Worker (board_proxy)."""
+        return bool((self.ec.get("board_proxy") or {}).get(site))
+
+    def check_board_job_page(self, site: str, job_id: str, want: int, tag: str) -> None:
+        """GAP 1: a job posted through the admin API is served at the BOARD host by the Worker (x-gj-render: worker):
+        200 with its JobPosting while live, `want` (410) after close. A per-run query keeps an edge copy out of it.
+        """
+        parts = job_id.split(
+            ":"
+        )  # the Worker's slugOf: '<site>:strat:N' -> 'N', '<site>:gj:<uuid>' -> 'gj-<uuid>'
+        slug = (
+            (parts[2] if parts[1] == "strat" else f"{parts[1]}-{parts[2]}")
+            if len(parts) == 3
+            else job_id
+        )
+        board = dict(self.sites("board_urls"))[site]
+        path = self.p("board_job", ed=site, slug=slug)
+        g = self.get(f"{board}{path}?smoke={self.run_id[:12]}-{tag}")
+        body_ok = '"JobPosting"' in g.text if want == 200 else True
+        self.rec(
+            f"board_job_page[{tag}]",
+            g.status == want and g.headers.get("x-gj-render") == "worker" and body_ok,
+            f"{board}{path} HTTP {g.status} (want {want}), x-gj-render={g.headers.get('x-gj-render')!r}",
+        )
 
     def check_live_wiring(self) -> None:
         """Each static board reads live data and sign-up flags from its API origin (environments.json api_base;
@@ -794,6 +833,8 @@ class Smoke:
                     r.status == 200,
                     f"HTTP {r.status} after {waited:.0f}s (limit {self.sc['job_visible_timeout_s']}s)",
                 )
+                if self.proxied(site):
+                    self.check_board_job_page(site, jid, 200, f"open-{mode}")
                 if mode == "link":
                     pub = r.json() or {}
                     self.rec(
@@ -836,6 +877,10 @@ class Smoke:
                     g.status == self.sc["closed_job_status"],
                     f"HTTP {g.status}, want {self.sc['closed_job_status']}",
                 )
+                if self.proxied(site):
+                    self.check_board_job_page(
+                        site, jid, self.sc["closed_job_status"], f"closed-{mode}"
+                    )
 
     def canary_flow(self) -> None:
         if self.access_headers() is None:

@@ -72,7 +72,9 @@ class MockGreenJobs:
         asset_cc="public, max-age=0, must-revalidate",
         asset_url="/css/styles.css",
         worker_copy=False,
+        static_job_page=False,
     ):
+        self.static_job_page = static_job_page  # GAP 1: True = the board host serves the static Pages copy
         self.worker_copy = worker_copy  # eye r3 R3-2: True = the old Worker that rendered its own job page copy
         self.html_cc, self.keith_live, self.asset_cc, self.asset_url = html_cc, keith_live, asset_cc, asset_url
         self.old_link, self.alerts_status = old_link, alerts_status
@@ -173,16 +175,29 @@ class MockGreenJobs:
         if self.old_link and path == "/ie/employers/":
             return self.r(200, f'<html><a href="{self.old_link}">rates</a></html>')
         jm = re.fullmatch(r"/(ie|uk)/jobs/([^/]+)/", path)
-        if jm and jm.group(2) in self.live_ids():  # production: the Worker route on the board host
+        if (
+            jm and jm.group(2) in self.jobs
+        ):  # production: the Worker route on the board host (staging: the board proxy)
             return self.job_page(jm.group(2))
         if path.startswith(("/ie/", "/uk/")):
             return self.r(200, "<html><body>board</body></html>")
         return self.r(404, "<html>404</html>")
 
     def job_page(self, slug):
+        # GAP 1: the board host's job pages come from the Worker (board proxy / zone route)
+        w = {} if self.static_job_page else {"x-gj-render": "worker"}
+        if (
+            not self.no_job_page
+            and (self.jobs.get(slug) or {}).get("status") == "closed"
+        ):
+            return self.r(self.closed_status, "<html>closed</html>", w)
         if self.no_job_page or slug not in self.live_ids():
-            return self.r(404, "<html>gone</html>")
-        return self.r(200, '<html><script type="application/ld+json">{"@type":"JobPosting"}</script></html>')
+            return self.r(404, "<html>gone</html>", w)
+        return self.r(
+            200,
+            '<html><script type="application/ld+json">{"@type":"JobPosting"}</script></html>',
+            w,
+        )
 
     def worker(self, method, u, path, q, headers, body):
         if path == "/api/health":
@@ -392,7 +407,20 @@ def test_retry_within_a_run_reuses_idempotency_key(cfg):
 
 def test_closed_job_must_be_410(cfg):
     res, _by, *_ = run(cfg, closed_status=404)
-    assert failed(res) == ["closed_status[email]", "closed_status[link]"]
+    # the API and the board host's Worker-rendered job page (GAP 1) both must say 410
+    assert failed(res) == [
+        "board_job_page[closed-email]",
+        "board_job_page[closed-link]",
+        "closed_status[email]",
+        "closed_status[link]",
+    ]
+
+
+def test_board_job_page_must_come_from_the_worker(cfg):
+    """GAP 1: a static (Pages) copy at the board host fails the smoke even when it answers 200."""
+    res, *_ = run(cfg, static_job_page=True)
+    bad = failed(res)
+    assert {"job_page[ie]", "job_page[uk]", "board_job_page[open-email]", "board_job_page[closed-link]"} <= set(bad), bad
 
 
 def test_job_never_visible_times_out_bounded(cfg):

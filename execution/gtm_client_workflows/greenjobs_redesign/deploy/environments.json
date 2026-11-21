@@ -37,6 +37,11 @@
         "ie": "https://greenjobs-platform-staging.debanjan186.workers.dev",
         "uk": "https://greenjobs-platform-staging-uk.debanjan186.workers.dev"
       },
+      "board_proxy": {
+        "ie": "greenjobs-platform-staging",
+        "uk": "greenjobs-platform-staging-uk"
+      },
+      "_board_proxy_note": "GAP 1 (USER_IMPACT_DIFF 2026-11-21 X2): each staging Pages project is bound (service binding GJ_WORKER) to its edition's staging Worker and gets deploy/pages_proxy/_worker.js + a _routes.json of exactly the [env.production] route paths, so the board host serves Worker/D1-rendered job lists, job pages, sectors and sitemap-jobs.xml as production will. The Worker maps the pages.dev host in HOST_SITE_MAP. Staging only (release.py refuses it elsewhere).",
       "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
       "api_token_env": "CLOUDFLARE_API_TOKEN",
       "require_dry_run": true,

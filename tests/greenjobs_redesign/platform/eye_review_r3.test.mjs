@@ -134,12 +134,13 @@ test('R3-2: the API keeps working on workers.dev (jobs, stats, config, apply JSO
   assert.match(r.headers.get('Content-Type'), /application\/json/);
 });
 
-test('R3-2: a board host itself (production apex or www) is never redirected', async () => {
+test('R3-2: the canonical board host is never redirected; its apex twin 301s to it (GAP 2)', async () => {
   const w = await makeWorld({ CANONICAL_ORIGIN_IE: 'https://www.greenjobs.ie', CANONICAL_ORIGIN_UK: 'https://www.greenjobs.co.uk' });
   seedJob(w, { id: 'ie:strat:1' });
-  for (const host of ['greenjobs.ie', 'www.greenjobs.ie']) {
-    assert.equal((await w.fetch(new Request(`https://${host}/ie/jobs/1/`))).status, 200, host);
-  }
+  assert.equal((await w.fetch(new Request('https://www.greenjobs.ie/ie/jobs/1/'))).status, 200);
+  const apex = await w.fetch(new Request('https://greenjobs.ie/ie/jobs/1/'));
+  assert.equal(apex.status, 301);
+  assert.equal(apex.headers.get('Location'), 'https://www.greenjobs.ie/ie/jobs/1/');
   const w2 = await makeWorld(); // no canonical origin configured: the request host is the board
   seedJob(w2, { id: 'ie:strat:1' });
   assert.equal((await w2.fetch(new Request('https://greenjobs.ie/ie/jobs/1/'))).status, 200);
