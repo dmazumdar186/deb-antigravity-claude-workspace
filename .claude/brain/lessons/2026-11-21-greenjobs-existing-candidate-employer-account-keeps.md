@@ -1,0 +1,14 @@
+---
+id: 2026-11-21-greenjobs-existing-candidate-employer-account-keeps
+triggers: greenjobs, account, login, candidate, migration, import
+scope: all
+strength: 2
+status: active
+created: 2026-11-21
+confirmed: 2026-11-21
+source:
+supersedes:
+---
+GreenJobs: every existing candidate and employer account keeps working access after the switch; import all account holders and gate release on 100% reconciled, sign-in tested
+
+Why: Operator ruling 2026-11-21: no one loses access to their account, non-negotiable
