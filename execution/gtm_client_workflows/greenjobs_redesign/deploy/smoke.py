@@ -445,7 +445,21 @@ class Smoke:
         r = self.get(f"{base}/api/jobs?view=board&site={site}&limit={BROWSER_LOOKUP_CEILING}&text=0", {"Origin": board})
         jobs = (r.json() or {}).get("jobs") if r.status == 200 and isinstance(r.json(), dict) else None
         email = link = None
-        for j in (jobs or [])[:BROWSER_LOOKUP_CEILING]:
+        # Round-robin across sources (Strategies ids, gaia-, gj-, ...): the board lists featured roles first (eye r5
+        # R5-2), and on staging those are all one source, so a straight first-N scan can miss every link-apply job.
+        groups: dict[str, list[Any]] = {}
+        for j in jobs or []:
+            slug = str((j or {}).get("id") or "")
+            groups.setdefault(
+                "strat" if slug.isdigit() else slug.split("-", 1)[0], []
+            ).append(j)
+        mixed = [
+            g[i]
+            for i in range(max((len(g) for g in groups.values()), default=0))
+            for g in groups.values()
+            if i < len(g)
+        ]
+        for j in mixed[:BROWSER_LOOKUP_CEILING]:
             slug = str((j or {}).get("id") or "")
             if not re.fullmatch(r"[A-Za-z0-9_:-]{1,120}", slug):
                 continue
