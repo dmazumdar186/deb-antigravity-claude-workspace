@@ -16,6 +16,8 @@ inputs: build [--map PATH] [--live-ids JSON] [--routes JSON] [--out DIR]
     default = the job ids redirect_map.json marks mapped (Sept snapshot; re-run with a D1 export before loading).
   --routes: {"ie": [paths], "uk": [paths]} published by the site build; replaces the build_site-derived static set.
 outputs: <out>/bulk_redirects.json, <out>/worker_redirects.json, <out>/redirect_coverage.json (default ops/generated/);
+  with the default --out also build/dns/network_forward_map.json (the 8 sector-domain forwards, bare + www);
+  every target carries the /ie/ or /uk/ edition prefix and filters use the board's own keys (loc, sector, type, q);
   crawl: .tmp/greenjobs_ops/redirect_crawl.json (input to metrics.py M2). stdout: coverage summary.
 """
 
@@ -81,31 +83,72 @@ def type_for(slug: str) -> str | None:
     return tags[0] if tags else None
 
 
+def board_filter(key: str, value: str) -> str:
+    """Board-relative filter URL with a key the new board reads (C.FILTER_KEYS; GAP J14)."""
+    return "/jobs/?" + urllib.parse.urlencode({key: value}, quote_via=urllib.parse.quote)
+
+
 def facet_target(
-    slug: str, facet_kind: str, ed: str, employers: set[str]
+    slug: str, facet_kind: str, ed: str, employers: dict[str, str] | set[str]
 ) -> tuple[str, str]:
-    """(target path, match class) for one /browse-jobs/{slug}/ page."""
+    """(board-relative target, match class) for one /browse-jobs/{slug}/ page.
+    employers: slug -> name (a set of names is accepted too). The board filters by NAME: ?sector=<sector name>,
+    ?loc=<region name>, ?q=<employer name> (q searches the employer field); slugs and ?region= / ?employer= are
+    dropped by the board's parseState (USER_IMPACT_DIFF J14)."""
     s = slug.strip("/").lower()
+    emp = employers if isinstance(employers, dict) else {B.slugify(n): n for n in employers}
     if facet_kind == "employer":
-        if B.slugify(s) in employers:
-            return f"/jobs/?employer={B.slugify(s)}", "filter:employer"
+        if B.slugify(s) in emp:
+            return board_filter("q", emp[B.slugify(s)]), "filter:employer"
         return "/employers/", "fallback:employers"
     if facet_kind in ("region", "location"):
         r = region_for(s, ed)
         if r:
-            return f"/jobs/?region={B.slugify(r)}", "filter:region"
+            return board_filter("loc", r), "filter:region"
     if facet_kind == "job_type":
         t = type_for(s)
         if t:
-            return f"/jobs/?type={t}", "filter:type"
+            return board_filter("type", t), "filter:type"
     sec = sector_for(s)
     if sec:
-        return f"/jobs/?sector={C.sector_slug(sec)}", "filter:sector"
+        return board_filter("sector", sec), "filter:sector"
     if facet_kind not in ("region", "location"):
         r = region_for(s, ed)  # a "category" that is really a place
         if r:
-            return f"/jobs/?region={B.slugify(r)}", "filter:region"
+            return board_filter("loc", r), "filter:region"
     return "/jobs/", "fallback:board"
+
+
+# ---------------------------------------------------------------- legacy account / contact URLs (GAP J12, J17)
+
+# Old URLs with no row in redirect_map.json, from the live footers (https://www.greenjobs.ie/ and
+# https://www.greenjobs.co.uk/, fetched 2026-11-21), plus searchCriteria (USER_IMPACT_DIFF J12).
+# old path -> C.NEW_PAGES key. Applied only once the page is in the built site (new_page_ready); else home.
+LEGACY_PAGES = {
+    "/jobboard/cands/candLogin.asp": "account/",
+    "/jobboard/cands/candRegister.asp": "account/",
+    "/jobboard/cands/candregister.asp": "account/",
+    "/jobboard/cands/candregisteredit.asp": "account/",
+    "/jobboard/cands/fastCandRegister.asp": "account/",
+    "/jobboard/cands/fastCandregister.asp": "account/",
+    "/jobboard/cands/jobWishList.asp": "account/",
+    "/jobboard/cands/jobsbyemail.asp": "account/",
+    "/jobboard/cands/searchCriteria.asp": "account/",
+    "/membership-cancellation.asp": "account/",
+    "/contact-us.cms.asp": "contact/",
+    "/grievance-form.asp": "report-a-concern/",
+    "/our-grievance-policy.cms.asp": "report-a-concern/",
+}
+SITE_OUT = C.REPO / "deliverables" / "greenjobs_redesign_2026-09-22" / "site"
+
+
+def new_page_ready(ed: str, rel: str, site: Path | None = None) -> bool:
+    """A NEW_PAGES page is a target only when the built site has it (build_site.py renders the template)."""
+    return rel in C.NEW_PAGES and ((site or SITE_OUT) / ed / rel / "index.html").is_file()
+
+
+def ready_pages(site: Path | None = None) -> dict[str, set[str]]:
+    return {ed: {"/" + rel for rel in C.NEW_PAGES if new_page_ready(ed, rel, site)} for ed in C.BOARDS}
 
 
 # ---------------------------------------------------------------- inputs
@@ -131,10 +174,13 @@ def load_live_ids(
             m = re.fullmatch(rf"/{ed}/jobs/([A-Za-z0-9_-]+)/", e.get("target") or "")
             if e["kind"] == "job" and m:
                 out[ed].add(m.group(1))
-    return (
-        out,
-        "ASSUMED: job ids redirect_map.json marks mapped (2026-09 snapshot), not a live list",
-    )
+    note = "ASSUMED: job ids redirect_map.json marks mapped (2026-09 snapshot), not a live list"
+    if SITE_OUT.is_dir():  # only ids whose page the built site has: a target never 404s on Pages (GAP X3)
+        for ed in out:
+            jobs = SITE_OUT / ed / "jobs"
+            out[ed] = {i for i in out[ed] if (jobs / i / "index.html").is_file()}
+        note += ", kept only where the built site has the job page"
+    return out, note
 
 
 def strip_edition(target: str, ed: str) -> str:
@@ -149,21 +195,30 @@ def plan(
     live_ids: dict[str, set[str]],
     static: dict[str, set[str]] | None = None,
     employers: dict[str, list[str]] | None = None,
+    pages: dict[str, set[str]] | None = None,
 ) -> dict[str, Any]:
     """Pure: every old URL -> {old, target, class, via}; plus the route objects used to check targets."""
+    pages = ready_pages() if pages is None else pages
     routes = {
         ed: C.Routes(
             ed,
             live_ids.get(ed, set()),
             (static or {}).get(ed),
             (employers or {}).get(ed),
+            pages.get(ed, set()),
         )
         for ed in C.BOARDS
     }
     rows: list[dict[str, Any]] = []
     for ed, site in rmap["sites"].items():
-        emp = routes[ed].vocab["employer"]
-        for e in site["entries"]:
+        emp = C.employer_names(ed, (employers or {}).get(ed))
+        recorded = {e["old"] for e in site["entries"]}
+        extra = [
+            {"old": old, "kind": "static", "status": "unmapped"}
+            for old in LEGACY_PAGES
+            if old not in recorded
+        ]
+        for e in [*site["entries"], *extra]:
             old, kind = e["old"], e["kind"]
             prior = (
                 strip_edition(e.get("target") or "", ed)
@@ -182,16 +237,19 @@ def plan(
                 )
             elif kind == "facet":
                 slug = old.split("/browse-jobs/", 1)[1]
-                if prior and routes[ed].serves(prior):
+                if prior and routes[ed].serves(C.prefixed(ed, prior)):
                     target, cls = prior, "exact:landing"
                 else:
                     target, cls = facet_target(
                         slug, e.get("facet_kind") or "unknown", ed, emp
                     )
-            elif prior and routes[ed].serves(prior):
+            elif old in LEGACY_PAGES and "/" + LEGACY_PAGES[old] in pages.get(ed, set()):
+                target, cls = "/" + LEGACY_PAGES[old], "exact:page"
+            elif prior and routes[ed].serves(C.prefixed(ed, prior)):
                 target, cls = prior, "exact:page"
             else:
                 target, cls = "/", "fallback:home"
+            target = C.prefixed(ed, target)  # the real path on the production host (GAP X3)
             via = "worker" if "?" in old else "bulk"
             rows.append(
                 {
@@ -234,7 +292,7 @@ def bulk_list(rows: list[dict[str, Any]]) -> dict[str, Any]:
         ):  # recorded spelling + lowercase (Worker normalises to it)
             src = host + path
             items.setdefault(src, bulk_item(src, tgt))
-    for dom in C.SECTOR_DOMAINS:
+    for dom in C.SECTOR_DOMAINS:  # include_subdomains covers www.<dom>; both hosts need a proxied DNS record
         src = dom + "/"
         items[src] = bulk_item(
             src, C.CANONICAL["uk"] + C.sector_forward_path(dom), subpath=True
@@ -253,24 +311,97 @@ def bulk_list(rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def region_names(ed: str) -> dict[str, str]:
+    """slug of a region name or alias -> the canonical region NAME (the board's ?loc= value)."""
+    out: dict[str, str] = {}
+    for name, aliases in C.region_table(ed)["regions"].items():
+        for a in [name, *aliases]:
+            out.setdefault(B.slugify(a), name)
+    return out
+
+
+NETWORK_LIST = "greenjobs_network_forwards"
+NETWORK_MAP = C.MIGRATION / "dns" / "network_forward_map.json"
+PLACEHOLDER_IP = "192.0.2.1"  # RFC 5737 documentation address: a proxied record needs a value, no origin is reached
+_NETWORK_WHY = {
+    "conservationjobsuk.com": ("closest", "No conservation page; 'conservation' is a keyword of the ecology sector, whose landing is /uk/ecology-jobs-uk/."),
+    "ecologyjobsuk.com": ("exact", "Landing page 'Ecology jobs in the UK'."),
+    "environmentaljobsuk.com": ("closest", "No UK-wide environmental landing (/uk/environmental-jobs-london/ is London only): board filtered to the sector."),
+    "renewableenergyjobsuk.com": ("exact", "Landing page 'Renewable energy jobs in the UK' (wind, solar, storage)."),
+    "windjobsuk.com": ("closest", "No wind page: board filtered to 'Wind energy'."),
+    "solarjobsuk.com": ("closest", "No solar page: board filtered to 'Solar energy'."),
+    "wastejobsuk.com": ("closest", "No waste page: board filtered to 'Waste & circular economy'."),
+    "waterjobsuk.com": ("closest", "No water page: board filtered to 'Water & flood'."),
+}
+
+
+def network_forwards(bulk: dict[str, Any], generated: str) -> dict[str, Any]:
+    """The 8 sector-domain forwards as one Bulk Redirects list + the DNS each zone needs (bare AND www, GAP ASK 2).
+    Items are copied from the main list, so the two can never disagree."""
+    by_src = {i["redirect"]["source_url"]: i for i in bulk["items"]}
+    items = [by_src[d + "/"] for d in C.SECTOR_DOMAINS]
+    domains = []
+    for d in C.SECTOR_DOMAINS:
+        match, why = _NETWORK_WHY[d]
+        domains.append({
+            "domain": d,
+            "hosts": [d, "www." + d],
+            "target": by_src[d + "/"]["redirect"]["target_url"],
+            "match": match,
+            "reason": why,
+            "dns_records": [
+                {"type": "A", "name": name, "content": PLACEHOLDER_IP, "proxied": True}
+                for name in ("@", "www")
+            ],
+        })
+    return {
+        "generated": generated,
+        "generator": "python3 execution/gtm_client_workflows/greenjobs_redesign/ops/redirects.py build (do not edit by hand)",
+        "target_host": C.CANONICAL["uk"],
+        "path_note": "Targets carry the /uk/ edition prefix: the Pages tree and the Worker serve /uk/<path>, and unprefixed paths 404 (USER_IMPACT_DIFF X3). Sector filters use the sector NAME, which the board matches.",
+        "both_hosts": "Each item matches the bare domain and www (include_subdomains). A Bulk Redirect fires only on traffic Cloudflare receives, so each zone needs the two proxied records in dns_records. wastejobsuk.com and waterjobsuk.com have no apex record today (ZONE_INVENTORY:20-21): the '@' record is what makes the bare name work.",
+        "keep_email": "Copy each zone's MX, SPF and TXT records (ZONE_INVENTORY) into Cloudflare as DNS-only before the nameserver change. Never proxy mail.<domain>.",
+        "domains": domains,
+        "not_a_domain": [{"domain": C.NOT_A_DOMAIN, "status": "NXDOMAIN; never redirected"}],
+        "cloudflare_bulk_redirect_list": {
+            "name": NETWORK_LIST,
+            "kind": "redirect",
+            "description": "Network domain forwards to greenjobs.co.uk (generated by ops/redirects.py; load after the zones are in Cloudflare)",
+            "items": items,
+        },
+        "rule_expression": f"http.request.full_uri in ${NETWORK_LIST}",
+    }
+
+
 def worker_table(routes: dict[str, C.Routes]) -> dict[str, Any]:
     hosts = {}
     for ed, apex in C.BOARDS.items():
         hosts[apex] = ed
         hosts["www." + apex] = ed
+    pages: dict[str, dict[str, str]] = {}
+    for ed, r in routes.items():
+        pages[ed] = {
+            old.lower(): C.CANONICAL[ed] + C.prefixed(ed, "/" + rel)
+            for old, rel in sorted(LEGACY_PAGES.items())
+            if "/" + rel in r.static
+        }
     return {
-        "version": 1,
+        "version": 2,
         "hosts": hosts,
+        "prefix": {ed: f"/{ed}" for ed in C.BOARDS},
+        "pages": pages,
         "canonical": C.CANONICAL,
         "live_ids": {ed: sorted(r.live_ids) for ed, r in routes.items()},
-        "regions": {ed: C.region_slugs(ed) for ed in C.BOARDS},
+        "regions": {ed: region_names(ed) for ed in C.BOARDS},
         "rules": [
-            "jobresults.asp?lstRegion|lstVicinity=<r> -> /jobs/?region=<slug> when <r> is a region or alias, else /jobs/",
-            "jobresults.asp (any other query) -> /jobs/",
-            "jobview.asp?v=<id> and /jobs/<id>/<slug>.asp -> /jobs/<id>/ when live, else /jobs/",
+            "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes)",
+            "jobresults.asp?lstRegion|lstVicinity=<r> -> /<ed>/jobs/?loc=<region name> when <r> is a region or alias, else /<ed>/jobs/",
+            "jobresults.asp (any other query) -> /<ed>/jobs/",
+            "jobview.asp?v=<id> and /jobs/<id>/<slug>.asp -> /<ed>/jobs/<id>/ when live, else /<ed>/jobs/",
             "/browse-jobs/<slug> in another case or without the slash -> lowercase + slash (bulk list holds that form)",
-            "/browse-jobs/<slug>/ already canonical (bulk missed) -> /jobs/",
-            "any other *.asp -> /",
+            "/browse-jobs/<slug>/ already canonical (bulk missed) -> /<ed>/jobs/",
+            "old account / contact / report-a-concern URLs (pages) -> the new page, any case, any query",
+            "any other *.asp -> /<ed>/",
         ],
     }
 
@@ -305,7 +436,11 @@ def coverage(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def build(
-    map_path: Path, live_ids_path: Path | None, routes_path: Path | None, out: Path
+    map_path: Path,
+    live_ids_path: Path | None,
+    routes_path: Path | None,
+    out: Path,
+    network_out: Path | None = None,
 ) -> dict[str, Any]:
     rmap = C.read_json(map_path)
     live, live_src = load_live_ids(live_ids_path, rmap)
@@ -337,6 +472,12 @@ def build(
             C.read_json(out / name) != data
         ):  # idempotent: unchanged inputs rewrite nothing
             C.write_json(out / name, data)
+    if network_out:
+        old = C.read_json(network_out) or {}
+        nf = network_forwards(bl, old.get("generated") or C.now_iso()[:10])
+        if old != nf:
+            nf["generated"] = C.now_iso()[:10]
+            C.write_json(network_out, nf)
     cov["bulk_items"] = len(bl["items"])
     return cov
 
@@ -420,7 +561,7 @@ def main(argv: list[str] | None = None) -> int:
     c.add_argument("--limit", type=int, default=0)
     a = ap.parse_args(argv)
     if a.cmd == "build":
-        cov = build(a.map, a.live_ids, a.routes, a.out)
+        cov = build(a.map, a.live_ids, a.routes, a.out, NETWORK_MAP if a.out == C.GENERATED else None)
         print(
             f"ok: {cov['old_urls']} old URLs, {cov['served_pct']}% land on a served page, "
             f"{cov['specific_match_pct']}% on a specific page/filter, {len(cov['leftovers'])} fall back to board/home/employers; "

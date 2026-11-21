@@ -41,19 +41,25 @@ def test_route_set_rejects_paths_the_site_does_not_serve():
     routes, _ = _routes()
     uk = routes["uk"]
     assert (
-        uk.serves("/jobs/")
-        and uk.serves("/sectors/wind-energy/")
-        and uk.serves("/jobs/?sector=wind-energy&region=london")
+        uk.serves("/uk/jobs/")
+        and uk.serves("/uk/ecology-jobs-uk/")
+        and uk.serves("/uk/jobs/?sector=Wind%20energy&loc=London")
+        and uk.serves("https://www.greenjobs.co.uk/uk/jobs/?q=Mattinson%20Partnership")
     )
     for bad in (
-        "/jobs/?sector=not-a-sector",
-        "/jobs/?colour=green",
-        "/uk/jobs/",
+        "/uk/jobs/?sector=not-a-sector",
+        "/uk/jobs/?sector=wind-energy",  # a slug: the board matches sector NAMES (J14)
+        "/uk/jobs/?region=London",  # the board drops ?region= (J14)
+        "/uk/jobs/?employer=mattinson-partnership",
+        "/uk/jobs/?colour=green",
+        "/jobs/",  # unprefixed: 404 on Pages (X3)
+        "/sectors/wind-energy/",
+        "/uk/sectors/wind-energy/",  # Worker-only, 404 on Pages (X3)
+        "/ie/jobs/",  # the other edition
         "/browse-jobs/x/",
-        "/jobs/99999999/",
-        "https://evil.example/jobs/",
-        "/sectors/made-up/",
-        "/jobs/?sector=wind-energy&sector=solar-energy",
+        "/uk/jobs/99999999/",
+        "https://evil.example/uk/jobs/",
+        "/uk/jobs/?sector=Wind%20energy&sector=Solar%20energy",
     ):
         assert not uk.serves(bad), bad
 
@@ -81,16 +87,15 @@ def test_sector_domains_forward_to_sector_pages(built):
             and r["include_subdomains"]
             and r["subpath_matching"]
         )
-        assert r["target_url"].startswith("https://www.greenjobs.co.uk/sectors/") and r[
-            "target_url"
-        ].endswith("/")
+        assert r["target_url"].startswith("https://www.greenjobs.co.uk/uk/")
     assert "renewableenergyjobsuk.com/" in items and not any(
         k.startswith("renewablejobsuk.com") for k in items
     )
     assert (
         items["windjobsuk.com/"]["target_url"]
-        == "https://www.greenjobs.co.uk/sectors/wind-energy/"
+        == "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy"
     )
+    assert items["ecologyjobsuk.com/"]["target_url"] == "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/"
 
 
 def test_bulk_list_has_no_query_strings_and_worker_takes_them(built):
@@ -103,21 +108,25 @@ def test_bulk_list_has_no_query_strings_and_worker_takes_them(built):
 
 
 def test_facets_map_with_build_site_vocabulary():
-    emp = C.employer_slugs("uk")
+    emp = C.employer_names("uk")
     assert (
         R.facet_target("offshore-wind-jobs", "sector", "uk", emp)[0]
-        == "/jobs/?sector=wind-energy"
+        == "/jobs/?sector=Wind%20energy"
     )
     assert (
         R.facet_target("south-east", "region", "uk", emp)[0]
-        == "/jobs/?region=south-east"
+        == "/jobs/?loc=South%20East"
     )
     assert (
-        R.facet_target("Cork", "location", "ie", C.employer_slugs("ie"))[0]
-        == "/jobs/?region=cork"
+        R.facet_target("Cork", "location", "ie", C.employer_names("ie"))[0]
+        == "/jobs/?loc=Cork"
     )
     assert (
         R.facet_target("permanent", "job_type", "uk", emp)[0] == "/jobs/?type=permanent"
+    )
+    assert R.facet_target("mattinson-partnership", "employer", "uk", emp) == (
+        "/jobs/?q=Mattinson%20Partnership",
+        "filter:employer",
     )
     assert R.facet_target("bid-manager", "category", "uk", emp) == (
         "/jobs/",
@@ -131,9 +140,12 @@ def test_facets_map_with_build_site_vocabulary():
 
 def test_coverage_report_counts_and_lists_leftovers(built):
     _, cov = built
-    assert cov["old_urls"] == 1206
+    assert cov["old_urls"] == 1206 + 2 * 12  # + the 12 account/contact/concern URLs not in redirect_map.json
     assert 0 < cov["specific_match_pct"] <= 100
-    assert all(l["target"] in ("/jobs/", "/", "/employers/") for l in cov["leftovers"])
+    for l in cov["leftovers"]:
+        assert l["target"] in {
+            f"/{l['site']}{t}" for t in ("/jobs/", "/", "/employers/")
+        }, l
     assert "ASSUMED" in cov["live_ids_source"]
 
 

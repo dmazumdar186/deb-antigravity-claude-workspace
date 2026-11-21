@@ -1,0 +1,21 @@
+{
+  "about": "Site-ownership verification meta tags on the live homepages (GAP O3). Fetched with a browser User-Agent; no Bing (msvalidate.01), Facebook (facebook-domain-verification), Pinterest or Yandex tags were present on either homepage, and the zone inventory has no verification TXT record. Emitted into <head> by ops/legacy_pages.verification_meta().",
+  "fetched": "2026-11-21",
+  "ie": {
+    "source": "https://www.greenjobs.ie/",
+    "meta": [
+      {"name": "google-site-verification", "content": "ZEUDHG3aZ7w_xjbp3k1Zs3lbxDZqz9LPGa2jUw1FIw8"},
+      {"name": "google-site-verification", "content": "8TXHu9YS5z2Hvs3L7lRqUscFF83S9XDkTYdLAW_dmAE"}
+    ]
+  },
+  "uk": {
+    "source": "https://www.greenjobs.co.uk/",
+    "meta": [
+      {"name": "google-site-verification", "content": "M2W2uFhrCHTSpt0S_a7H0s_AwHKHup3iwDK2RWSxV6g"},
+      {"name": "google-site-verification", "content": "XI56Btcpw5cXfH9o8LzjalE8ItD_KVVQRstbuun9Tzk"},
+      {"name": "google-site-verification", "content": "ZEUDHG3aZ7w_xjbp3k1Zs3lbxDZqz9LPGa2jUw1FIw8"},
+      {"name": "google-site-verification", "content": "8TXHu9YS5z2Hvs3L7lRqUscFF83S9XDkTYdLAW_dmAE"},
+      {"name": "verify-v1", "content": "ZEUDHG3aZ7w_xjbp3k1Zs3lbxDZqz9LPGa2jUw1FIw8"}
+    ]
+  }
+}

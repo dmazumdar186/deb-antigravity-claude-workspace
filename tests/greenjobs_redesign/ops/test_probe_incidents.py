@@ -37,7 +37,7 @@ def test_targets_cover_20_hostnames_with_expected_hosts():
     assert (
         "www.wastejobsuk.com",
         "www.greenjobs.co.uk",
-        "/sectors/waste-circular-economy/",
+        "/uk/jobs/?sector=Waste%20%26%20circular%20economy",
     ) in t
 
 
