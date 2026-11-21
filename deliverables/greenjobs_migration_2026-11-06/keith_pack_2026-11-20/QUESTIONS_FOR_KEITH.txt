@@ -6,14 +6,14 @@ Four decisions below. Each says what I'll do if I don't hear by the date given.
 No call needed. Please reply to this email so we have it in writing.
 
 1. Accounts and candidate records.
-   Everyone who has a candidate or employer account on the current boards keeps it. From 3 Dec they sign in with a one-time link sent to their email address, and their profile, saved jobs, job alerts and CV come across with them.
-   For that, the Strategies export needs four things it does not include today: candidates' saved jobs, the CV files themselves (the export lists only the file names), every employer user (not just one contact per company), and how often each alert is sent. Could you or Diana ask Strategies for these?
-   If I don't hear by Wed 25 Nov, I'll send Diana the exact request to forward to Strategies that day.
+   Everyone who has a candidate or employer account on the current boards keeps it. From 3 Dec they sign in with a one-time link sent to their email address, and their profile comes across with them; employers carry on posting their own jobs. Saved jobs and CVs follow once Strategies supplies the items below, and job alerts resume once each holder confirms them by email.
+   The Strategies export needs five things it does not include today: candidates' saved jobs, the CV files themselves (the export lists only the file names), every employer user (not just one contact per company) with their last sign-in date, and how often each alert is sent.
+   Unless you'd rather ask Strategies yourself, I'll send Diana the exact request to forward on Wed 25 Nov.
    Candidate records with no account, such as old applications: which should I bring across, and how far back? If I don't hear by Wed 25 Nov, they go into an archive in GreenJobs' own Cloudflare storage once the account in question 2 is open.
 
 2. Your own Cloudflare and Resend accounts.
    Cloudflare hosts the boards. Resend sends the site's emails (applications and job alerts).
-   Both are opened in GreenJobs' name, on the plans in the proposal (Cloudflare $5 and Resend $20 a month, as priced in the proposal), so you own them.
+   Both are opened in GreenJobs' name, on the plans in the proposal (Cloudflare $5 and Resend $20 a month), so you own them.
    Who on your side will open them and invite debanjan@prodcraft.fyi? I'll send a short step-by-step guide for each.
    If I don't hear by Tue 24 Nov, I'll send both guides to Diana.
 
@@ -32,7 +32,7 @@ No call needed. Please reply to this email so we have it in writing.
 For your information (no reply needed):
 - Jobs live on the current boards at 17:00 on Wed 2 Dec are brought across before the switch, with their employer logos and featured status kept, and the current banner slots carried across to the new boards.
 - The 8 sector sites (environmentaljobsuk.com and the other seven) run on the same Strategies hosting, so they stop on 6 Dec. Unless you say otherwise, each will forward to the closest matching page on greenjobs.co.uk (a forward only; the sector sites themselves stay outside the proposal's scope) once Diana has done a short nameserver step, from 3 Dec at the earliest. I'll first check with her whether any mailbox uses those domains; if one does, that domain waits for your say.
-- CHM Recruit and Mattinson Partnership: a short notice for each is attached (from 3 Dec, your team posts their jobs). Unless you'd rather send them yourself, I'll email them to Rashieda on Tue 24 Nov, ready to forward.
+- CHM Recruit and Mattinson Partnership: a short notice for each is attached (from 3 Dec they keep posting their own jobs, signing in with an emailed link). Unless you say otherwise, I'll email them to Rashieda on Tue 24 Nov, ready to forward.
 
 Thanks,
 Debanjan
