@@ -22,6 +22,8 @@ import { boardOrigin, formResultResponse, isBoardHost, wantsHtml } from './formp
 import { alertsRoute, runAlerts } from './listmail/alerts.js';
 import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
+import { accountRoute, isAccountPath } from './accounts/routes.js';
+import { accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
@@ -36,6 +38,10 @@ const SERVICE_SCOPES = [
   ['POST', /^\/api\/admin\/jobs$/],
   ['GET', ADMIN_JOB_PATH],
   ['POST', ADMIN_CLOSE_PATH],
+  // accounts (migration 0006): the staging smoke's sign-in hook (also gated by ACCOUNT_DEBUG_HOOK + dry-run pins) and
+  // the reconciliation gate's CV-store manifest
+  ['POST', new RegExp(`^${SMOKE_LINK_PATH}$`)],
+  ['GET', new RegExp(`^${CV_MANIFEST_PATH}$`)],
 ];
 export const serviceAllowed = (method, path) => SERVICE_SCOPES.some(([m, re]) => m === method && re.test(path));
 export const RELEASE = { name: 'greenjobs-platform', schema: '0004' };
@@ -149,6 +155,10 @@ export function createHandler(deps = {}) {
       if (path === '/admin/review') return reviewHtml(site, auth.email);
       if (path === '/admin/review.js') return reviewAsset();
       if (path === '/api/admin/review') return listReview(ctx);
+      if (path === '/admin/accounts') return accountsConsoleHtml(site, auth.email);
+      if (path === '/admin/accounts.js') return accountsConsoleJs();
+      if (path === '/api/admin/accounts') return accountLookup(ctx);
+      if (path === CV_MANIFEST_PATH) return cvManifest(ctx);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
       const m = ADMIN_JOB_PATH.exec(path);
@@ -165,6 +175,8 @@ export function createHandler(deps = {}) {
     ctx.idemKey = idemKey.toLowerCase();
 
     if (method === 'POST' && path === '/api/admin/jobs') return createJob(ctx);
+    if (method === 'POST' && path === '/api/admin/accounts/recover') return accountRecover(ctx, mailer);
+    if (method === 'POST' && path === SMOKE_LINK_PATH) return smokeLink(ctx);
     if (NEWSLETTER_ADMIN.test(path)) return newsletterAdmin({ ...ctx, transport: deps.mailTransport }, path);
     const review = REVIEW_DECIDE_PATH.exec(path);
     if (method === 'POST' && review) return decideReview(ctx, review[1]);
@@ -212,6 +224,7 @@ export function createHandler(deps = {}) {
         return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
       }
     }
+    if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer });
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
       // The /jobs* route shadows the Pages _redirects rules for old job URLs (/jobs/<n>/<title>.asp), found by the

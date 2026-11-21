@@ -1,0 +1,530 @@
+// Account pages on the board host: /{site}/account/... (server-rendered forms, no JS needed; a request with
+// Accept: application/json gets JSON instead, which the staging smoke and the tests use).
+//   GET  /{site}/account/              signed in: profile, saved jobs, alerts, CV, apply, delete; else the sign-in form
+//   POST /{site}/account/sign-in       {email}: one answer whatever the address (no account enumeration)
+//   GET  /{site}/account/verify?t=     a "Sign in" button (a mail scanner's GET never spends the single-use link)
+//   POST /{site}/account/verify        {t}: consumes the link, sets the session cookie
+//   POST /{site}/account/sign-out | profile | saved-jobs | alerts | cv | cv/delete | apply | delete
+//   GET  /{site}/account/cv            the current CV (owner only)
+// Every POST but sign-in/verify needs the session + csrf field; every POST needs a same-origin Origin/Referer.
+// Old Strategies URLs (candLogin.asp, candRegister.asp, jobWishList.asp, clientLogin.asp ...) 301 to /{site}/account/
+// (ops/redirects.py LEGACY_PAGES). Employer users sign in here too; /employer/ then accepts their session.
+
+import {
+  accountKey, accountOrigin, accountsEnabled, consumeToken, createSession, csrfFor, currentSession, cvStore, emailHash,
+  endSession, issueToken, keepVersions, randomToken, sameOrigin, sessionCookie, signInEmail,
+} from './core.js';
+import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
+import { shellCtx, shellPage } from '../render/pages.js';
+import { esc } from '../render/lib.js';
+import { SQL_AUDIT } from '../routes/admin.js';
+import { dedupeKey, deliverApplication, isLinkMode, routeApplication, SQL_APP_INSERT } from '../routes/apply.js';
+import { liveWhere } from '../live.js';
+import { idOfSlug, slugOf } from '../routes/board.js';
+import { describeQuery } from '../listmail/alerts.js';
+import { suppress } from '../listmail/core.js';
+import * as Q from '../sql_0003.js';
+import { recoverVerified } from './admin.js';
+
+const PATH = /^\/(ie|uk)\/account(\/.*)?$/;
+const FORM_MAX = 16 * 1024;
+const CV_OVERHEAD = 64 * 1024;
+const NAME_RE = /^[^\u0000-\u001f\u007f<>]{0,60}$/;
+
+const MESSAGES = {
+  sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes.',
+  signed_out: 'You are signed out.',
+  link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
+  saved: 'Saved.',
+  profile: 'Your profile is saved.',
+  cv: 'Your CV is saved.',
+  cv_deleted: 'Your CV is deleted.',
+  applied: 'Application sent with your stored CV.',
+  already_applied: 'You had already applied for this job, so nothing was sent twice.',
+  alert: 'Your job alert is updated.',
+  deleted: 'Your account and its data are deleted.',
+};
+
+export function isAccountPath(path) {
+  return PATH.test(path);
+}
+
+const wantsJson = (request) => /application\/json/i.test(request.headers.get('Accept') || '') && !/^text\/html/i.test(request.headers.get('Accept') || '');
+
+function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
+  const root = `${accountOrigin(env, site, url)}/`;
+  const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: url.hostname, root });
+  return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
+    status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra },
+  });
+}
+
+function done(c, msgKey, extra = {}, status = 200, headers = {}) {
+  if (wantsJson(c.request)) return json({ ok: status < 400, message: msgKey, ...extra }, status, headers);
+  return new Response(null, { status: 303, headers: { Location: `/${c.site}/account/?m=${msgKey}`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...headers } });
+}
+
+function fail(c, code, status, text) {
+  if (wantsJson(c.request)) return err(code, status);
+  return htmlPage(c.env, c.site, c.url, c.now, 'Not done', `<h1>Not done</h1><p class="lede" role="alert">${esc(text || 'That did not work. Please go back and try again.')}</p><p><a class="btn" href="/${c.site}/account/">Back to your account</a></p>`, status);
+}
+
+async function readBody(request, max = FORM_MAX) {
+  const ct = (request.headers.get('Content-Type') || '').toLowerCase();
+  const len = Number(request.headers.get('Content-Length') || 0);
+  if (len > max) return { ok: false, status: 413 };
+  try {
+    if (ct.startsWith('application/json')) {
+      const text = await request.text();
+      if (text.length > max) return { ok: false, status: 413 };
+      const b = JSON.parse(text || '{}');
+      return b && typeof b === 'object' && !Array.isArray(b) ? { ok: true, get: (k) => (b[k] === undefined || b[k] === null ? '' : b[k]), form: null } : { ok: false, status: 400 };
+    }
+    if (ct.startsWith('application/x-www-form-urlencoded') || ct.startsWith('multipart/form-data')) {
+      const f = await request.formData();
+      return { ok: true, get: (k) => { const v = f.get(k); return v === null ? '' : v; }, form: f };
+    }
+  } catch {
+    return { ok: false, status: 400 };
+  }
+  return { ok: false, status: 415 };
+}
+
+const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const audit = (env, now, actor, action, entityId, requestId, detail) =>
+  env.DB.prepare(SQL_AUDIT).bind(nowIso(now), actor, action, 'account', entityId, requestId, JSON.stringify(detail || {}));
+
+// ---------- sign-in ----------
+
+function signInForm(c, note = '') {
+  return `<h1>Sign in to your account</h1>
+<p class="lede">GreenJobs has moved to a new site. Your candidate or employer account came with it: there is no password any more. Enter the email address of your account and we will email you a sign-in link.</p>
+${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
+<form method="post" action="/${c.site}/account/sign-in" class="account__form">
+<div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+<button class="btn btn--lime" type="submit">Email me a sign-in link</button>
+</form>
+<p class="note">Lost access to that email address? Contact us and staff will move your account to a new address once you confirm it.</p>`;
+}
+
+async function signIn(c) {
+  const { env, site, request, now, rate } = c;
+  if (!accountKey(env)) return fail(c, 'auth_unavailable', 503, 'Sign-in is not available right now. Please try again later.');
+  const ipKey = await sha256Hex(clientIp(request));
+  if (!(await rate(env, { scope: 'signin-ip', key: ipKey, limit: intVar(env, 'RATE_SIGNIN_PER_10MIN', 5), windowSec: 600, nowMs: now.getTime() }))) {
+    return fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.');
+  }
+  const b = await readBody(request);
+  if (!b.ok) return fail(c, 'invalid_form', b.status);
+  const raw = str(b.get('email'), 300);
+  if (!isValidEmail(raw)) return fail(c, 'invalid_input', 400, 'Please enter a valid email address.');
+  const email = normEmail(raw);
+  const acct = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(email).first();
+  const t = await issueToken(env, { email, accountId: acct ? acct.id : null, site, now });
+  let delivery = 'none';
+  if (acct && !t.throttled) {
+    const link = `${accountOrigin(env, site, c.url)}/${site}/account/verify?t=${encodeURIComponent(t.token)}`;
+    const r = await c.mailer.deliver(env, env.DB, signInEmail(env, { to: email, link }), { idempotencyKey: `acct-signin:${await sha256Hex(t.token)}`, now });
+    delivery = r.status;
+    if (r.status === 'failed') console.error('accounts: sign-in mail failed');
+  }
+  void delivery; // never part of the answer: the same 200 page / JSON for every address (no enumeration)
+  return done(c, 'sent', {}, 200);
+}
+
+async function verifyPage(c) {
+  const tok = str(c.url.searchParams.get('t') || '', 600);
+  return htmlPage(c.env, c.site, c.url, c.now, 'Sign in', `<h1>Sign in</h1><p class="lede">Press the button to finish signing in.</p>
+<form method="post" action="/${c.site}/account/verify"><input type="hidden" name="t" value="${esc(tok)}"><button class="btn btn--lime" type="submit">Sign in to GreenJobs</button></form>`);
+}
+
+async function verify(c) {
+  const { env, site, request, now, rate } = c;
+  if (!accountKey(env)) return fail(c, 'auth_unavailable', 503);
+  const ipKey = await sha256Hex(clientIp(request));
+  if (!(await rate(env, { scope: 'verify-ip', key: ipKey, limit: 20, windowSec: 600, nowMs: now.getTime() }))) return fail(c, 'rate_limited', 429);
+  const b = await readBody(request);
+  if (!b.ok) return fail(c, 'invalid_form', b.status);
+  const r = await consumeToken(env, str(b.get('t'), 600), now);
+  if (!r.ok) {
+    if (wantsJson(request)) return json({ error: 'link_invalid', reason: r.reason }, 400);
+    return htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, MESSAGES.link_invalid), 400);
+  }
+  if (r.purpose === 'recover') {
+    const rv = await recoverVerified(env, r.recoveryId, r.accountId, now);
+    if (!rv.ok) return fail(c, rv.code, 409, 'That address is already used by another account. Please contact GreenJobs.');
+  }
+  const acct = await env.DB.prepare("SELECT id FROM accounts WHERE id = ?1 AND status = 'active' AND email_norm IS NOT NULL").bind(r.accountId).first();
+  if (!acct) return fail(c, 'link_invalid', 400, MESSAGES.link_invalid);
+  const s = await createSession(env, acct.id, site, now);
+  await env.DB.batch([audit(env, now, 'account', 'account.sign_in', acct.id, `signin:${randomToken(9)}`, { site, via: r.purpose })]);
+  return done(c, 'signed_in', {}, 200, { 'Set-Cookie': s.cookie });
+}
+
+// ---------- signed-in views ----------
+
+async function summary(env, account, site, now) {
+  const db = env.DB;
+  const saved = (await db.prepare(`SELECT s.job_id, s.saved_at, j.title, j.site, j.status, j.closing_at FROM account_saved_jobs s LEFT JOIN jobs j ON j.id = s.job_id
+    WHERE s.account_id = ?1 ORDER BY s.saved_at DESC LIMIT 200`).bind(account.id).all()).results;
+  const today = todayUtc(now);
+  const alerts = (await db.prepare(`SELECT id, site, query_json, frequency, status FROM alert_subscriptions WHERE email_norm = ?1 AND status <> 'unsubscribed'
+    ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
+  const cv = await db.prepare("SELECT version, bytes, ext, uploaded_at, origin FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(account.id).first();
+  const versions = (await db.prepare("SELECT COUNT(*) AS n FROM account_cvs WHERE account_id = ?1 AND status IN ('current','previous')").bind(account.id).first())?.n || 0;
+  const employers = env.EMPLOYER_POSTING_ENABLED === '1'
+    ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
+  const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
+  return {
+    account: { id: account.id, email: account.email_norm, first_name: account.first_name, last_name: account.last_name, phone: account.phone,
+      location: account.location, headline: account.headline },
+    saved_jobs: saved.map((r) => ({ job_id: r.job_id, title: r.title || null, site: r.site || null,
+      live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
+    alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
+    cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
+    cv_versions: versions,
+    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })) },
+  };
+}
+
+function dashboardHtml(c, s, csrf, msg) {
+  const { site } = c;
+  const hid = `<input type="hidden" name="csrf" value="${esc(csrf)}">`;
+  const a = s.account;
+  const f = (name, label, val, max, type = 'text') => `<div class="field"><label for="ac-${name}">${label}</label><input class="in" id="ac-${name}" name="${name}" type="${type}" maxlength="${max}" value="${esc(val || '')}"></div>`;
+  const savedRows = s.saved_jobs.length ? s.saved_jobs.map((j) => `<li>${j.live && j.site ? `<a href="/${esc(j.site)}/jobs/${esc(slugOf(j.job_id))}/">${esc(j.title || j.job_id)}</a>` : `${esc(j.title || 'A job')} <span class="note">(closed)</span>`}
+<form method="post" action="/${site}/account/saved-jobs" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="action" value="remove"><button class="btn btn--small" type="submit">Remove</button></form>
+${j.live && j.site === site ? `<form method="post" action="/${site}/account/apply" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="consent" value="yes"><button class="btn btn--small btn--lime" type="submit"${s.cv ? '' : ' disabled'}>Apply with my CV</button></form>` : ''}</li>`).join('') : '<li>No saved jobs yet.</li>';
+  const alertRows = s.alerts.length ? s.alerts.map((al) => `<li>${esc(al.label)} (${al.site.toUpperCase()}, ${esc(al.frequency)}, ${al.status === 'pending' ? 'waiting for your confirmation' : 'on'})
+<form method="post" action="/${site}/account/alerts" class="inline">${hid}<input type="hidden" name="alert_id" value="${esc(al.id)}">${al.status === 'pending'
+    ? '<label class="check"><input type="checkbox" name="consent" value="yes" required> Email me these jobs</label><button class="btn btn--small" type="submit" name="action" value="confirm">Confirm</button>' : ''}
+<button class="btn btn--small" type="submit" name="action" value="unsubscribe">Stop this alert</button></form></li>`).join('') : '<li>No job alerts.</li>';
+  return `<h1>Your account</h1>${msg ? `<p class="note" role="status">${esc(msg)}</p>` : ''}
+<p>Signed in as ${esc(a.email)}. <form method="post" action="/${site}/account/sign-out" class="inline">${hid}<button class="btn btn--small" type="submit">Sign out</button></form></p>
+${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
+<h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}<button class="btn" type="submit">Save profile</button></form>
+<h2>Saved jobs</h2><ul class="account__list">${savedRows}</ul>
+<h2>Job alerts</h2><ul class="account__list">${alertRows}</ul>
+<h2>CV</h2><p>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>` : 'No CV stored.'}</p>
+<form method="post" action="/${site}/account/cv" enctype="multipart/form-data">${hid}<div class="field"><label for="ac-cv">${s.cv ? 'Replace' : 'Upload'} CV (PDF or Word, up to 5 MB)</label><input class="in in--file" id="ac-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required></div><button class="btn" type="submit">Save CV</button></form>
+${s.cv ? `<form method="post" action="/${site}/account/cv/delete">${hid}<button class="btn btn--small" type="submit">Delete my CV</button></form>` : ''}
+<h2>Delete my account</h2><p>This deletes your profile, saved jobs, job alerts and CV. Applications already sent stay with the employers you sent them to.</p>
+<form method="post" action="/${site}/account/delete">${hid}<label class="check"><input type="checkbox" name="confirm" value="delete" required> Yes, delete my account</label><button class="btn" type="submit">Delete my account</button></form>`;
+}
+
+async function home(c) {
+  const { env, site, request, url, now } = c;
+  const sess = await currentSession(request, env, now);
+  const m = MESSAGES[url.searchParams.get('m') || ''] || '';
+  if (!sess) {
+    if (wantsJson(request)) return json({ signed_in: false }, 200);
+    return htmlPage(env, site, url, now, 'Sign in', signInForm(c, m));
+  }
+  const s = await summary(env, sess.account, site, now);
+  const csrf = await csrfFor(env, sess.sessionHash);
+  if (wantsJson(request)) return json({ signed_in: true, csrf, ...s }, 200);
+  return htmlPage(env, site, url, now, 'Your account', dashboardHtml(c, s, csrf, m));
+}
+
+/** Session + CSRF gate for every signed-in POST. Returns {ok, sess, body} or {ok:false, res}. */
+async function guard(c, max = FORM_MAX) {
+  const sess = await currentSession(c.request, c.env, c.now);
+  if (!sess) return { ok: false, res: fail(c, 'unauthenticated', 401, 'Please sign in again.') };
+  const b = await readBody(c.request, max);
+  if (!b.ok) return { ok: false, res: fail(c, 'invalid_form', b.status) };
+  const want = await csrfFor(c.env, sess.sessionHash);
+  if (!(await safeEqual(str(b.get('csrf'), 100), want))) return { ok: false, res: fail(c, 'csrf', 403, 'This form expired. Please reload the page and try again.') };
+  return { ok: true, sess, body: b };
+}
+
+async function signOut(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  await endSession(c.env, g.sess.sessionHash);
+  return done(c, 'signed_out', {}, 200, { 'Set-Cookie': sessionCookie('', 0) });
+}
+
+async function profile(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  const b = g.body;
+  const vals = {};
+  const bad = [];
+  for (const [k, max] of [['first_name', 60], ['last_name', 60], ['phone', 40], ['location', 120], ['headline', 200]]) {
+    const v = typeof b.get(k) === 'string' ? b.get(k).replace(/\s+/g, ' ').trim() : '';
+    if (v.length > max || /[\u0000-\u001f\u007f<>]/.test(v) || (k.endsWith('_name') && !NAME_RE.test(v))) bad.push(k);
+    vals[k] = v || null;
+  }
+  if (vals.phone && !/^[+()0-9 .\-/]{5,40}$/.test(vals.phone)) bad.push('phone');
+  if (bad.length) return wantsJson(c.request) ? json({ error: 'invalid_input', fields: bad }, 400) : fail(c, 'invalid_input', 400, 'Some fields were not valid.');
+  const t = nowIso(c.now);
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE accounts SET first_name = ?2, last_name = ?3, phone = ?4, location = ?5, headline = ?6, updated_at = ?7 WHERE id = ?1')
+      .bind(g.sess.account.id, vals.first_name, vals.last_name, vals.phone, vals.location, vals.headline, t),
+    audit(c.env, c.now, 'account', 'account.profile', g.sess.account.id, `profile:${randomToken(9)}`, { fields: Object.keys(vals) }),
+  ]);
+  return done(c, 'profile');
+}
+
+function jobIdOf(raw, site) {
+  const s = str(raw, 200);
+  const p = safeParam(s.includes(':') ? s : idOfSlug(site, s) || '');
+  return p.ok ? p.value : null;
+}
+
+async function savedJobs(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  const id = jobIdOf(g.body.get('job_id'), c.site);
+  const action = str(g.body.get('action'), 10) || 'save';
+  if (!id || !['save', 'remove'].includes(action)) return fail(c, 'invalid_input', 400);
+  const db = c.env.DB;
+  if (action === 'remove') {
+    await db.prepare('DELETE FROM account_saved_jobs WHERE account_id = ?1 AND job_id = ?2').bind(g.sess.account.id, id).run();
+    return done(c, 'saved', { saved: false });
+  }
+  const job = await db.prepare('SELECT id FROM jobs WHERE id = ?1').bind(id).first();
+  if (!job) return fail(c, 'job_not_found', 404, 'That job was not found.');
+  const n = (await db.prepare('SELECT COUNT(*) AS n FROM account_saved_jobs WHERE account_id = ?1').bind(g.sess.account.id).first())?.n || 0;
+  if (n >= 200) return fail(c, 'too_many_saved', 409, 'You can save up to 200 jobs. Remove some first.');
+  await db.prepare("INSERT INTO account_saved_jobs (account_id, job_id, origin, saved_at) VALUES (?1, ?2, 'account', ?3) ON CONFLICT DO NOTHING")
+    .bind(g.sess.account.id, id, nowIso(c.now)).run();
+  return done(c, 'saved', { saved: true, job_id: id });
+}
+
+async function alerts(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  const db = c.env.DB;
+  const id = str(g.body.get('alert_id'), 120);
+  const action = str(g.body.get('action'), 20);
+  const sub = await db.prepare('SELECT id, site, status FROM alert_subscriptions WHERE id = ?1 AND email_norm = ?2').bind(id, g.sess.account.email_norm).first();
+  if (!sub) return fail(c, 'not_found', 404);
+  const t = nowIso(c.now);
+  if (action === 'confirm') {
+    // Re-confirmation with recorded consent (the same rule as the emailed double opt-in): the holder proved the
+    // address by the sign-in link and ticks the consent box now.
+    if (str(g.body.get('consent'), 10) !== 'yes') return fail(c, 'consent_required', 400, 'Tick the box to confirm you want these emails.');
+    if (sub.status !== 'pending') return done(c, 'alert', { status: sub.status });
+    await db.batch([
+      db.prepare("UPDATE alert_subscriptions SET status = 'active', consent_at = ?2, confirm_token_hash = NULL, updated_at = ?2 WHERE id = ?1 AND status = 'pending'").bind(id, t),
+      db.prepare(`INSERT INTO alert_meta (sub_id, confirmed_at, last_digest_at, created_at, updated_at) VALUES (?1, ?2, ?2, ?2, ?2)
+        ON CONFLICT (sub_id) DO UPDATE SET confirmed_at = excluded.confirmed_at, last_digest_at = excluded.last_digest_at, confirm_expires_at = NULL, updated_at = excluded.updated_at`).bind(id, t),
+      audit(c.env, c.now, 'account', 'alert.confirm', id, `alert:${randomToken(9)}`, { via: 'account' }),
+    ]);
+    return done(c, 'alert', { status: 'active' });
+  }
+  if (action === 'unsubscribe') {
+    await db.batch([
+      db.prepare("UPDATE alert_subscriptions SET status = 'unsubscribed', confirm_token_hash = NULL, updated_at = ?2 WHERE id = ?1").bind(id, t),
+      db.prepare(`INSERT INTO alert_meta (sub_id, unsubscribed_at, created_at, updated_at) VALUES (?1, ?2, ?2, ?2)
+        ON CONFLICT (sub_id) DO UPDATE SET unsubscribed_at = COALESCE(alert_meta.unsubscribed_at, excluded.unsubscribed_at), updated_at = excluded.updated_at`).bind(id, t),
+      audit(c.env, c.now, 'account', 'alert.unsubscribe', id, `alert:${randomToken(9)}`, { via: 'account' }),
+    ]);
+    return done(c, 'alert', { status: 'unsubscribed' });
+  }
+  if (action === 'frequency') {
+    const fq = str(g.body.get('frequency'), 10);
+    if (!['daily', 'weekly'].includes(fq)) return fail(c, 'invalid_input', 400);
+    await db.prepare('UPDATE alert_subscriptions SET frequency = ?2, updated_at = ?3 WHERE id = ?1').bind(id, fq, t).run();
+    return done(c, 'alert', { frequency: fq });
+  }
+  return fail(c, 'invalid_input', 400);
+}
+
+// ---------- CV (versioned) ----------
+
+async function cvUpload(c) {
+  const maxCv = intVar(c.env, 'MAX_CV_BYTES', 5 * 1024 * 1024);
+  if (Number(c.request.headers.get('Content-Length') || 0) > maxCv + CV_OVERHEAD) return fail(c, 'cv_too_large', 413, 'The CV is too large. Please choose a file under 5 MB.');
+  const store = cvStore(c.env);
+  if (!store) return fail(c, 'cv_storage_unavailable', 503, 'CV storage is not available right now.');
+  const g = await guard(c, maxCv + CV_OVERHEAD);
+  if (!g.ok) return g.res;
+  const file = g.body.form ? g.body.form.get('cv') : null;
+  if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || !file.size) return fail(c, 'cv_missing', 400, 'Choose a CV file.');
+  if (file.size > maxCv) return fail(c, 'cv_too_large', 413);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (bytes.length > maxCv) return fail(c, 'cv_too_large', 413);
+  const kind = sniffCv(bytes);
+  if (!kind) return fail(c, 'cv_type', 415, 'Please upload a PDF or Word document.');
+  const db = c.env.DB;
+  const aid = g.sess.account.id;
+  const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  const last = await db.prepare('SELECT MAX(version) AS v FROM account_cvs WHERE account_id = ?1').bind(aid).first();
+  const version = (last?.v || 0) + 1;
+  const key = `accounts/${aid.replace(/[^a-z0-9:-]/gi, '')}/cv/v${version}-${randomToken(9)}.${kind.ext}`;
+  await store.put(key, bytes, { contentType: kind.type, sha256: sha });
+  const t = nowIso(c.now);
+  try {
+    await db.batch([
+      db.prepare("UPDATE account_cvs SET status = 'previous', updated_at = ?2 WHERE account_id = ?1 AND status = 'current'").bind(aid, t),
+      db.prepare(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'upload', 'current', ?8, ?8)`).bind(aid, version, key, sha, bytes.length, kind.ext, kind.type, t),
+      audit(c.env, c.now, 'account', 'cv.upload', aid, `cv:${key}`, { version, type: kind.ext, bytes: bytes.length }),
+    ]);
+  } catch {
+    await store.del(key); // a concurrent upload took this version number: keep theirs, drop ours
+    return fail(c, 'conflict', 409, 'Another upload finished first. Please reload the page.');
+  }
+  // Keep the newest ACCOUNT_CV_KEEP_VERSIONS (current + previous); older objects are deleted.
+  const old = (await db.prepare("SELECT version, store_key FROM account_cvs WHERE account_id = ?1 AND status = 'previous' ORDER BY version DESC").bind(aid).all()).results;
+  for (const o of old.slice(Math.max(0, keepVersions(c.env) - 1))) {
+    await store.del(o.store_key);
+    await db.prepare("UPDATE account_cvs SET status = 'deleted', updated_at = ?3 WHERE account_id = ?1 AND version = ?2").bind(aid, o.version, t).run();
+  }
+  console.log('accounts: cv stored', JSON.stringify({ type: kind.ext, bytes: bytes.length, store: store.kind }));
+  return done(c, 'cv', { version, sha256: sha, bytes: bytes.length });
+}
+
+async function deleteAllCvs(env, aid, now) {
+  const store = cvStore(env);
+  const rows = (await env.DB.prepare("SELECT version, store_key FROM account_cvs WHERE account_id = ?1 AND status <> 'deleted'").bind(aid).all()).results;
+  if (rows.length && !store) return false;
+  for (const r of rows) await store.del(r.store_key);
+  await env.DB.prepare("UPDATE account_cvs SET status = 'deleted', updated_at = ?2 WHERE account_id = ?1 AND status <> 'deleted'").bind(aid, nowIso(now)).run();
+  return true;
+}
+
+async function cvDelete(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  if (!(await deleteAllCvs(c.env, g.sess.account.id, c.now))) return fail(c, 'cv_storage_unavailable', 503);
+  await c.env.DB.batch([audit(c.env, c.now, 'account', 'cv.delete', g.sess.account.id, `cvdel:${randomToken(9)}`, {})]);
+  return done(c, 'cv_deleted');
+}
+
+async function currentCv(env, aid) {
+  const row = await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(aid).first();
+  if (!row) return null;
+  const store = cvStore(env);
+  const bytes = store ? await store.get(row.store_key) : null;
+  return bytes ? { ...row, bytes } : null;
+}
+
+async function cvDownload(c) {
+  const sess = await currentSession(c.request, c.env, c.now);
+  if (!sess) return fail(c, 'unauthenticated', 401);
+  const cv = await currentCv(c.env, sess.account.id);
+  if (!cv) return fail(c, 'not_found', 404, 'No CV stored.');
+  return new Response(cv.bytes, { status: 200, headers: { 'Content-Type': cv.content_type, 'Content-Disposition': `attachment; filename="cv.${cv.ext}"`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
+}
+
+// ---------- one-click apply ----------
+
+async function applyStored(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  const { env, site, now, request, rate } = c;
+  const a = g.sess.account;
+  if (str(g.body.get('consent'), 10) !== 'yes') return fail(c, 'consent_required', 400);
+  const id = jobIdOf(g.body.get('job_id'), site);
+  if (!id) return fail(c, 'invalid_id', 400);
+  const nowMs = now.getTime();
+  const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
+  // per signed-in account (the holder is known; an IP limit would also count the anonymous form's applies)
+  if (!(await rate(env, { scope: 'apply-account', key: await sha256Hex(a.id), limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) return fail(c, 'rate_limited', 429);
+  const job = await env.DB.prepare(`SELECT id, site, title, apply_mode, apply_email, apply_url FROM jobs WHERE id = ?1 AND site = ?2 AND ${liveWhere('', '?3')}`)
+    .bind(id, site, todayUtc(now)).first();
+  if (!job) return fail(c, 'job_not_found', 404, 'That job is closed or was not found.');
+  if (isLinkMode(job)) return wantsJson(request) ? json({ error: 'apply_externally', apply_url: job.apply_url }, 409) : fail(c, 'apply_externally', 409, 'This employer takes applications on their own site.');
+  const name = [a.first_name, a.last_name].filter(Boolean).join(' ');
+  const v = validateApplication({ name, email: a.email_norm, phone: a.phone || '', cover_note: str(g.body.get('cover_note'), 5000), consent: 'yes' });
+  if (!v.ok) return wantsJson(request) ? json({ error: 'profile_incomplete', fields: v.errors }, 400) : fail(c, 'profile_incomplete', 400, 'Add your name (and a valid phone, if any) to your profile first.');
+  const dkey = await dedupeKey(site, job.id, v.value.email);
+  if (await env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first()) return done(c, 'already_applied', { status: 'already_received' });
+  const cvRow = await currentCv(env, a.id);
+  if (!cvRow) return fail(c, 'cv_missing', 409, 'Store a CV first.');
+  const route = routeApplication(env, site, job);
+  if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);
+  const appId = `${site}:apply:${crypto.randomUUID()}`;
+  const t = nowIso(now);
+  const res = await env.DB.prepare(SQL_APP_INSERT).bind(appId, site, 'apply', null, job.id, null, v.value.name, v.value.email, v.value.phone, v.value.cover_note,
+    null, route.to, 'pending', dkey, t, t).run();
+  if (!res.meta || res.meta.changes === 0) return done(c, 'already_applied', { status: 'already_received' });
+  await env.DB.batch([env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))]);
+  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: null };
+  const status = await deliverApplication(env, c.mailer, appId, job, cv, now);
+  if (status === 'failed') {
+    await env.DB.prepare('DELETE FROM applications WHERE id = ?1').bind(appId).run();
+    return fail(c, 'delivery_failed', 502, 'The application could not be sent. Please try again.');
+  }
+  return done(c, 'applied', { status: 'received', delivery: status, application_id: appId }, wantsJson(request) ? 201 : 200);
+}
+
+// ---------- delete my account ----------
+
+export async function deleteAccount(env, account, now, actor = 'account') {
+  const db = env.DB;
+  const aid = account.id;
+  if (!(await deleteAllCvs(env, aid, now))) return false;
+  const t = nowIso(now);
+  const email = account.email_norm;
+  const stmts = [
+    db.prepare('DELETE FROM account_saved_jobs WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_sessions WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_login_tokens WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_cv_blobs WHERE store_key IN (SELECT store_key FROM account_cvs WHERE account_id = ?1)').bind(aid),
+    db.prepare('UPDATE account_sources SET source_email_hash = NULL, cv_filename = NULL WHERE account_id = ?1').bind(aid),
+    db.prepare(`UPDATE accounts SET email_norm = NULL, first_name = NULL, last_name = NULL, phone = NULL, location = NULL, headline = NULL,
+      sectors_json = '[]', status = 'deleted', recovery_reason = NULL, deleted_at = ?2, updated_at = ?2 WHERE id = ?1`).bind(aid, t),
+    audit(env, now, actor, 'account.delete', aid, `delete:${aid}`, {}),
+  ];
+  if (email) {
+    stmts.push(
+      db.prepare('DELETE FROM alert_meta WHERE sub_id IN (SELECT id FROM alert_subscriptions WHERE email_norm = ?1)').bind(email),
+      db.prepare('DELETE FROM alert_subscriptions WHERE email_norm = ?1').bind(email),
+      db.prepare("UPDATE employer_accounts SET status = 'disabled', updated_at = ?2 WHERE email_norm = ?1").bind(email, t),
+      db.prepare('UPDATE applications SET candidate_id = NULL WHERE candidate_id IN (SELECT id FROM candidates WHERE email_norm = ?1)').bind(email),
+      db.prepare('DELETE FROM candidates WHERE email_norm = ?1').bind(email),
+    );
+  }
+  await db.batch(stmts);
+  // A re-import must not quietly re-subscribe: the suppression mark (hash only) stops any later alert mail.
+  if (email) for (const s of ['ie', 'uk']) await suppress(db, s, email, 'alerts_unsubscribed', now);
+  return true;
+}
+
+async function deleteMine(c) {
+  const g = await guard(c);
+  if (!g.ok) return g.res;
+  if (str(g.body.get('confirm'), 10) !== 'delete') return fail(c, 'confirm_required', 400, 'Tick the box to confirm.');
+  if (!(await deleteAccount(c.env, g.sess.account, c.now))) return fail(c, 'cv_storage_unavailable', 503);
+  return done(c, 'deleted', {}, 200, { 'Set-Cookie': sessionCookie('', 0) });
+}
+
+// ---------- router ----------
+
+export async function accountRoute({ request, env, site, url, now, rate, mailer }) {
+  if (!accountsEnabled(env)) return err('not_found', 404);
+  const m = PATH.exec(url.pathname);
+  if (!m || m[1] !== site) return err('not_found', 404);
+  const sub = m[2] || '';
+  const c = { request, env, site, url, now, rate, mailer };
+  const method = request.method;
+  if (method === 'GET' || method === 'HEAD') {
+    if (sub === '') return new Response(null, { status: 301, headers: { Location: `/${site}/account/`, 'Cache-Control': 'no-store' } });
+    if (sub === '/' || sub === '/index.html') return home(c);
+    if (sub === '/verify') return verifyPage(c);
+    if (sub === '/cv') return cvDownload(c);
+    return err('not_found', 404);
+  }
+  if (method !== 'POST') return err('method_not_allowed', 405);
+  if (!sameOrigin(request)) return fail(c, 'csrf', 403, 'This form must be sent from the GreenJobs site.');
+  switch (sub) {
+    case '/sign-in': return signIn(c);
+    case '/verify': return verify(c);
+    case '/sign-out': return signOut(c);
+    case '/profile': return profile(c);
+    case '/saved-jobs': return savedJobs(c);
+    case '/alerts': return alerts(c);
+    case '/cv': return cvUpload(c);
+    case '/cv/delete': return cvDelete(c);
+    case '/apply': return applyStored(c);
+    case '/delete': return deleteMine(c);
+    default: return err('not_found', 404);
+  }
+}
+
+export { emailHash };

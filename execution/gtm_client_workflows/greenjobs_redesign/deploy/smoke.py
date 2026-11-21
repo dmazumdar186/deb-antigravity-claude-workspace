@@ -51,6 +51,11 @@ LINK_PAGES = ("/{ed}/", "/{ed}/jobs/", "/{ed}/employers/", "/{ed}/dashboard/", "
 LINK_JOB_SAMPLE = 5
 URL_RE = re.compile(r"""(?:https?:)?//[A-Za-z0-9.-]+\.[A-Za-z]{2,}[^\s"'<>)\]]*""")
 ALERT_SMOKE_EMAIL = "smoke-alerts@example.com"
+# accounts (migration 0006): the synthetic account release.py seed_accounts() imports from
+# tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ (REAL header row, fake person on example.com)
+ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
+ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
+SMOKE_PDF = b"%PDF-1.4\n% GreenJobs staging smoke CV (synthetic)\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 # real-browser checks (deploy/browser_smoke.mjs, eye review r2 N1): the on-page apply form per edition, a link-apply
 # button, phone-width overflow. Fixed applicant per edition: a re-run converges on one application row (DRY_RUN).
 BROWSER_SCRIPT = HERE / "browser_smoke.mjs"
@@ -876,6 +881,7 @@ class Smoke:
                         f"HTTP {a.status}",
                     )
                 else:
+                    self.account_flow(site, base, jid)
                     a = self.apply(base, origin, jid)
                     body = a.json() or {}
                     ok = (a.status == 201 and body.get("delivery") == "dry_run") or (
@@ -906,6 +912,50 @@ class Smoke:
                     self.check_board_job_page(
                         site, jid, self.sc["closed_job_status"], f"closed-{mode}"
                     )
+
+    def account_flow(self, site: str, base: str, job_id: str) -> None:
+        """Staging: sign in as the synthetic imported account through the staging-only hook (service token), then on
+        the board host (Worker-rendered through the Pages proxy): read the account, save the smoke job, store a CV,
+        one-click apply with it (DRY_RUN: recorded, never sent), sign out."""
+        r = self.admin("POST", base, ACCOUNT_SMOKE_LINK, {"email": ACCOUNT_SMOKE_EMAIL}, "account-link")
+        token = (r.json() or {}).get("token") if r.status == 201 else None
+        if not self.rec("account_sign_in_link", bool(token), f"HTTP {r.status}"):
+            return
+        host = dict(self.sites("board_urls"))[site] if self.proxied(site) else base
+        acct = f"{host}/{site}/account"
+
+        def call(path: str, body: dict[str, Any] | None = None, cookie: str = "", multipart: tuple[bytes, str] | None = None) -> Resp:
+            h = {"Accept": "application/json", "Origin": host}
+            if cookie:
+                h["Cookie"] = cookie
+            if multipart:
+                h["Content-Type"] = multipart[1]
+                return self.send("POST", acct + path, h, multipart[0])
+            if body is None:
+                return self.get(acct + path, {k: v for k, v in h.items() if k != "Origin"})
+            h["Content-Type"] = "application/json"
+            return self.send("POST", acct + path, h, json.dumps(body).encode())
+
+        v = call("/verify", {"t": token})
+        cookie = (v.headers.get("set-cookie") or "").split(";")[0]
+        if not self.rec("account_sign_in", v.status == 200 and cookie.startswith("__Host-gj_acct="), f"HTTP {v.status} on {urlsplit(host).hostname}"):
+            return
+        me = call("/", cookie=cookie).json() or {}
+        csrf = me.get("csrf", "")
+        self.rec("account_page", bool(me.get("signed_in")) and me.get("account", {}).get("email") == ACCOUNT_SMOKE_EMAIL, f"signed_in={me.get('signed_in')}")
+        sv = call("/saved-jobs", {"csrf": csrf, "job_id": job_id}, cookie)
+        self.rec("account_save_job", sv.status == 200 and (sv.json() or {}).get("saved") is True, f"HTTP {sv.status}")
+        b = f"----greenjobs-smoke-cv-{uuid.uuid5(NS, self.sha).hex}"
+        mp = (f'--{b}\r\nContent-Disposition: form-data; name="csrf"\r\n\r\n{csrf}\r\n'
+              f'--{b}\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\nContent-Type: application/pdf\r\n\r\n').encode() + SMOKE_PDF + f"\r\n--{b}--\r\n".encode()
+        cv = call("/cv", cookie=cookie, multipart=(mp, f"multipart/form-data; boundary={b}"))
+        self.rec("account_cv_upload", cv.status == 200 and (cv.json() or {}).get("version", 0) >= 1, f"HTTP {cv.status}")
+        ap = call("/apply", {"csrf": csrf, "job_id": job_id, "consent": "yes"}, cookie)
+        body = ap.json() or {}
+        self.rec("account_apply_stored_cv", (ap.status == 201 and body.get("delivery") == "dry_run") or body.get("status") == "already_received",
+                 f"HTTP {ap.status}, delivery={body.get('delivery')!r}")
+        out = call("/sign-out", {"csrf": csrf}, cookie)
+        self.rec("account_sign_out", out.status == 200, f"HTTP {out.status}")
 
     def canary_flow(self) -> None:
         if self.access_headers() is None:

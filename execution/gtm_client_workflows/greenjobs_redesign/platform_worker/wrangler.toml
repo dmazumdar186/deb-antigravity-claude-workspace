@@ -66,6 +66,11 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"       # POST /api/admin/import writes only when "1" (Gaia feed: never promised for 3 Dec; dry runs always work)
 IMPORT_MAX_CLOSE_SHARE = "0.5"  # a feed batch that would close more than this share of open feed jobs is refused (409)
 EMPLOYER_POSTING_ENABLED = "0"  # /employer + /api/employer: phase 2 (CHM Recruit, Mattinson); "0" = 404
+ACCOUNTS_ENABLED = "0"  # accounts (migration 0006, src/accounts/): email-link sign-in; secret ACCOUNT_SIGNING_KEY (>= 32 chars)
+ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 ALLOWED_ORIGINS = "https://greenjobs.ie,https://www.greenjobs.ie,https://greenjobs.co.uk,https://www.greenjobs.co.uk"
 
 [[d1_databases]]
@@ -131,7 +136,12 @@ LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
-EMPLOYER_POSTING_ENABLED = "0"
+EMPLOYER_POSTING_ENABLED = "1"  # staging: employer email-link sign-in + posting testable (production stays "0" until the operator says)
+ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
+ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.pages.dev"
 
 [env.staging.version_metadata]
@@ -192,7 +202,12 @@ LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
-EMPLOYER_POSTING_ENABLED = "0"
+EMPLOYER_POSTING_ENABLED = "1"
+ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
+ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.pages.dev"
 
 [env.staging-uk.version_metadata]
@@ -220,6 +235,7 @@ routes = [
   { pattern = "www.greenjobs.ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
+  { pattern = "www.greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
@@ -228,6 +244,7 @@ routes = [
   { pattern = "www.greenjobs.co.uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
+  { pattern = "www.greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.ie/*", zone_name = "greenjobs.ie" },
@@ -238,6 +255,7 @@ routes = [
   { pattern = "greenjobs.ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
+  { pattern = "greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
@@ -246,6 +264,7 @@ routes = [
   { pattern = "greenjobs.co.uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
+  { pattern = "greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
 ]
@@ -283,6 +302,11 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "0"
+ACCOUNTS_ENABLED = "1"  # ON at the switch (operator ruling 2026-11-21: nobody loses access); needs secret ACCOUNT_SIGNING_KEY
+ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 ALLOWED_ORIGINS = "https://greenjobs.ie,https://www.greenjobs.ie,https://greenjobs.co.uk,https://www.greenjobs.co.uk"
 
 [env.production.version_metadata]

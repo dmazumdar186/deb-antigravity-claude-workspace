@@ -173,6 +173,7 @@ def test_account_urls_go_to_the_new_pages_once_built():
     }
     assert rows[("uk", "/jobboard/cands/candLogin.asp")]["target"] == "/uk/account/"
     assert rows[("ie", "/jobboard/cands/jobWishList.asp")]["target"] == "/ie/account/"
+    assert rows[("ie", "/jobboard/clients/clientLogin.asp")]["target"] == "/ie/account/"  # employer login
     assert rows[("ie", "/contact-us.cms.asp")]["target"] == "/ie/contact/"
     assert rows[("uk", "/grievance-form.asp")]["target"] == "/uk/report-a-concern/"
     assert all(r["served"] for r in rows.values())
@@ -206,6 +207,7 @@ def test_new_page_templates_render_with_live_contact_details(ed):
             assert f"grievance@greenjobs.{'ie' if ed == 'ie' else 'co.uk'}" in html
         if name == "account":
             assert "#h-alert" in html and "jobs/index.html" in html
+            assert 'action="sign-in"' in html and 'name="email"' in html
     assert set(LP.PAGES) == {Path(t).stem for t in C.NEW_PAGES.values()}
     assert all((C.SITE_SRC / "templates" / t).is_file() for t in C.NEW_PAGES.values())
 

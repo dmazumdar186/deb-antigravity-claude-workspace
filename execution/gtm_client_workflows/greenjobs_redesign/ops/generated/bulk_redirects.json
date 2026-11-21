@@ -5517,6 +5517,28 @@
   },
   {
    "redirect": {
+    "source_url": "greenjobs.co.uk/jobboard/clients/clientLogin.asp",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
+    "source_url": "greenjobs.co.uk/jobboard/clients/clientlogin.asp",
+    "target_url": "https://www.greenjobs.co.uk/uk/account/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
     "source_url": "greenjobs.co.uk/jobs/11466765/principal-ecologist-associate-director-ecology-london.asp",
     "target_url": "https://www.greenjobs.co.uk/uk/jobs/11466765/",
     "status_code": 301,
@@ -12888,6 +12910,28 @@
   {
    "redirect": {
     "source_url": "greenjobs.ie/jobboard/cands/searchcriteria.asp",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
+    "source_url": "greenjobs.ie/jobboard/clients/clientLogin.asp",
+    "target_url": "https://www.greenjobs.ie/ie/account/",
+    "status_code": 301,
+    "include_subdomains": true,
+    "subpath_matching": false,
+    "preserve_query_string": false,
+    "preserve_path_suffix": false
+   }
+  },
+  {
+   "redirect": {
+    "source_url": "greenjobs.ie/jobboard/clients/clientlogin.asp",
     "target_url": "https://www.greenjobs.ie/ie/account/",
     "status_code": 301,
     "include_subdomains": true,

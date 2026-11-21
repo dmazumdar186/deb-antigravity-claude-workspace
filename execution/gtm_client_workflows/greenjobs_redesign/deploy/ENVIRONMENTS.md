@@ -57,7 +57,7 @@ keeps its single Worker with zone routes (no production config changes).
 | `GREENJOBS_PROD_BUILD_TOKEN` | `production` | optional: production export check (skipped if unset) |
 | `GREENJOBS_PROD_ACCESS_CLIENT_ID` / `_SECRET` | `production` | optional: only when the hidden canary is switched on |
 
-Worker runtime secrets (`RESEND_API_KEY`, `BUILD_TOKEN`) are set per env with
+Worker runtime secrets (`RESEND_API_KEY`, `BUILD_TOKEN`, `LIST_MAIL_SIGNING_KEY`, `ACCOUNT_SIGNING_KEY` (accounts sign-in links; set on both staging Workers 2026-11-21, production before go-live)) are set per env with
 `wrangler secret put NAME --env staging|production`; the pipeline never reads or writes them.
 GitHub setup: environment `production` with a required reviewer and deployment branch `main` only.
 Repository variable `GREENJOBS_STAGING_READY=true` switches CD to staging on (skipped until then).
@@ -201,3 +201,14 @@ Both p50s are above the Workers **Free** plan's 10 ms CPU limit per request: pla
 Workers Paid (30 s default CPU limit); on Free, these pages risk error 1102 under load (staging's plan not checked). Whole-script figures are also in the
 GraphQL Analytics API (`workersInvocationsAdaptive`, `quantiles { cpuTimeP50 cpuTimeP99 }`, microseconds; no path
 dimension, so per-path needs tail). Re-measure: run the tail, request the paths, parse `cpuTime` by path.
+
+## Accounts on staging (2026-11-21)
+
+`ACCOUNTS_ENABLED="1"`, `EMPLOYER_POSTING_ENABLED="1"` and `ACCOUNT_CV_STORE="d1"` (R2 is still not enabled on our
+account, code 10042) on both staging Workers; `ACCOUNT_DEBUG_HOOK="1"` on the IE Worker only (the hook needs the
+Access service token and the dry-run pins). `release.py stage` imports the synthetic smoke account
+(`tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/`, every address @example.com or the step stops)
+through the real accounts importer; `smoke.py` then signs in, saves the smoke job, uploads a CV and applies with it
+(DRY_RUN) on the board host (`/ie/account/*` is a production route, so the Pages proxy sends it to the Worker).
+Production: `ACCOUNTS_ENABLED="1"`, `ACCOUNT_CV_STORE="r2"`, `ACCOUNT_DEBUG_HOOK="0"`, `EMPLOYER_POSTING_ENABLED="0"`
+(check-config refuses the hook or the D1 store there).

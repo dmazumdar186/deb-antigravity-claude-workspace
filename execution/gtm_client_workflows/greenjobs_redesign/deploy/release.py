@@ -142,6 +142,17 @@ def check_wrangler_toml(
     if ec.get("require_dry_run") and vars_.get("MAIL_PROVIDER", "none") != "none":
         problems.append(f'env.{env}.vars.MAIL_PROVIDER must be "none"')
     problems += allowed_origins_problems(vars_, ec, ec["wrangler_env"])
+    # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
+    # keeps CVs in R2 and never has the hook (src/accounts/admin.js debugHookOn also needs the dry-run pins)
+    if not ec.get("require_dry_run"):
+        if vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
+            problems.append(
+                f'env.{env}.vars.ACCOUNT_DEBUG_HOOK must be "0" (staging-only smoke hook)'
+            )
+        if vars_.get("ACCOUNT_CV_STORE", "r2") != "r2":
+            problems.append(
+                f'env.{env}.vars.ACCOUNT_CV_STORE must be "r2" (the D1 CV store is staging-only)'
+            )
     top_vars = set((data.get("vars") or {}).keys())
     missing = sorted(top_vars - set(vars_))
     if (
@@ -863,6 +874,34 @@ class Release:
             self.wr("d1", "execute", self.ec["d1"], "--remote", "--file", _rel(f)),
         )
 
+    ACCOUNT_SMOKE_FIXTURE = "tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ie_registration.csv"
+
+    def seed_accounts(self) -> None:
+        """Staging only: the synthetic smoke account (one fake candidate on example.com, REAL registration header row)
+        through the REAL accounts importer (accounts_import.py) into the staging D1, so the smoke signs in, saves a job
+        and applies with a stored CV exactly as an imported holder will. Never real candidate data: the fixture is in
+        tests/**/fixtures/ and every address in the emitted SQL must be @example.com (else the step stops)."""
+        if not self.ec.get("seed_public_jobs"):
+            return
+        if self.env != "staging":
+            raise GateError("the account smoke fixture is staging-only")
+        sys.path.insert(0, str(ROOT / "execution/gtm_client_workflows/greenjobs_redesign"))
+        import accounts_import  # noqa: PLC0415
+
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        out = self.workdir / "accounts_smoke.sql"
+        code, summary = accounts_import.run(["--site", "ie", "--registration-csv", str(ROOT / self.ACCOUNT_SMOKE_FIXTURE), "--emit-sql", str(out)])
+        if code != 0 or not out.is_file():
+            raise StepError(f"accounts smoke fixture import failed (exit {code})")
+        emails = set(re.findall(r"'([^'\s]+@[^'\s]+)'", out.read_text(encoding="utf-8")))
+        if not emails or any(not e.endswith("@example.com") for e in emails):
+            raise StepError("accounts smoke fixture holds a non-synthetic address: refusing to seed staging")
+        self.record["account_smoke_fixture"] = {"accounts": summary.get("accounts")}
+        self.run(
+            "D1 staging: synthetic smoke account via the accounts importer (idempotent)",
+            self.wr("d1", "execute", self.ec["d1"], "--remote", "--file", _rel(out)),
+        )
+
     def fetch_gaia_feed(self, tool: str, feed_dir: Path) -> None:
         """The current Gaia feed, or the LAST GOOD snapshot when the fetch fails (e.g. gaiatalent.com answering 522):
         the staging seed never stops on a third party's outage, and never pretends either. Each good fetch is copied to
@@ -1138,6 +1177,7 @@ class Release:
         try:
             self.apply_schema_and_migrations()
             self.seed()
+            self.seed_accounts()
             self.deploy_worker()
             self.deploy_boards()
         except (StepError, GateError):

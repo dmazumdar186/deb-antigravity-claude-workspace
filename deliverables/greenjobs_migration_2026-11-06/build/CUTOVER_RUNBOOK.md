@@ -74,6 +74,27 @@ and the current mail host**. Only the web records change on switch day. This spl
       types. Stored in GreenJobs' storage only.
 - [ ] Validator dry-run on the delta (`strategies_import.py ... --report`), then emit SQL outside the repo and
       **[OPERATOR CHANGE]** apply to production D1. Re-run shows zero new rows (`import_batches`).
+- [ ] **Accounts (operator ruling 21 Nov: nobody loses access).** Per site, from the same final export:
+      `strategies_import.py --report accounts --site S --registration-csv ... --profiles-csv ... --alerts-csv ...
+      --recruiters-csv ... [--saved-jobs-csv ...] [--cv-dir ...] --emit-sql ~/gj/sql/S_7_accounts.sql
+      --cv-manifest-out ~/gj/sql/S_cv_upload.json` (outside the repo), then **[OPERATOR CHANGE]** apply it to
+      production D1 and upload each CV in the manifest to R2 (`npx wrangler@4 r2 object put greenjobs-cvs/<key>
+      --file <path> --content-type <type> --remote`). EVERY account holder is imported (no retention or consent
+      filter on their own account); alerts stay consent-gated and pending.
+- [ ] **[OPERATOR CHANGE]** Production secret `ACCOUNT_SIGNING_KEY` (>= 32 random chars) on the Worker:
+      `npx wrangler@4 secret put ACCOUNT_SIGNING_KEY --env production`. Without it sign-in answers 503 (fails closed).
+- [ ] **HARD GATE: accounts reconciliation, per site.** Export the CV manifest (staff: `GET /api/admin/accounts/cv-manifest`,
+      every page merged into `{"cvs": [...]}`) and production D1 (`npx wrangler@4 d1 export greenjobs --remote
+      --output ~/gj/d1_S.sql`), then **[READ-ONLY]**
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/reconcile_accounts.py --site S <the same CSVs> --cv-dir ...
+      --d1-dump ~/gj/d1_S.sql --cv-manifest ~/gj/cv_S.json --out ~/gj/recon_S.json`.
+      Exit 0 = every holder is `imported`, `deleted-by-holder`, or `needs-staff-recovery` WITH a ticket (staff console
+      `/admin/accounts`: re-attach to a new verified email, or open a `cv` / `other` ticket). **Exit 1 = no go**: fix
+      the import or open the tickets, re-run until 0. Until Strategies sends the CV files every holder with a CV is
+      `needs-staff-recovery` (reason `cv_not_in_export`), so the gate cannot pass on tickets alone without the
+      operator's explicit word.
+- [ ] Employer self-posting stays OFF in production (`EMPLOYER_POSTING_ENABLED="0"`) until the operator says so;
+      employer users still sign in (their account page), and staff post for them. Staging has it ON.
 - [ ] Freeze: from 17:00, staff post on the new console only (on staging hostnames). Old board content is frozen.
 - [ ] Production Pages deploy built from production D1; `robots.txt` allows crawling; sitemap absolute.
 - [ ] Go/no-go call at 17:00 against §3.
@@ -84,6 +105,7 @@ and the current mail host**. Only the web records change on switch day. This spl
 |---|---|---|---|
 | 08:30 | Re-check rollback values and mail baseline | Us | **[READ-ONLY]** `dig +short MX D`, `dig +short A D`, `dig +short CNAME www.D` match the T-7 inventory |
 | 08:45 | Last delta check: any applications on Strategies since T-1? Export them if so | Keith's exporter + us | Count noted |
+| 08:50 | Accounts delta: re-import accounts from the 08:45 export, re-run `reconcile_accounts.py` per site | Us | Exit 0 on both sites (no go otherwise) |
 | 09:00 | **[OPERATOR CHANGE]** Worker vars to live: `DRY_RUN="0"`, `LIVE_CONFIRM="send-applications"`; confirm `APPLY_INBOX_IE/UK`, `MAIL_FROM` | Operator | `wrangler deployments list` shows the new version |
 | 09:10 | **[OPERATOR CHANGE]** Switch web records for greenjobs.ie (apex + www) to Pages | DNS holder / operator | **[READ-ONLY]** `dig +short A D @1.1.1.1`, `dig +short CNAME www.D @8.8.8.8` |
 | 09:20 | Web check IE | Us | **[READ-ONLY]** `curl -sI https://D/`, `curl -sI https://www.D/` give 200 or one 301 to the canonical host; valid TLS |
@@ -108,6 +130,9 @@ Go only if all are true:
 5. MX, SPF, DKIM and DMARC are byte-identical to the T-7 inventory; test mail flows both ways.
 6. 20 of 20 spot-checked old URLs per site return 301 to the right page.
 7. No `delivery_status='failed'` rows that are not explained.
+8. `reconcile_accounts.py` exits 0 on both sites (the T-1 hard gate, re-run after the 08:45 delta import), and one
+   imported test account per site signs in from an outside mailbox with the emailed link (old `candLogin.asp`,
+   `jobWishList.asp` and `clientLogin.asp` URLs land on `/{site}/account/`).
 
 ## 4. Rollback
 

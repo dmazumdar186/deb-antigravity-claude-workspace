@@ -1,0 +1,2 @@
+SiteTag,CandidatePK,FullName,FirstName,LastName,ReferenceNo,email,registerDate,LastLoggedIn,address1,address2,town,county,postcode,country,HomePhone,Mobile,anon,Marketing,HTML,HasCV,CVName,HasJobsByEmail,Consent
+IE,990001,,Staging,Smoke,,smoke-account@example.com,01/11/2026,01/11/2026,,,,,,,,+353 1 000 0000,,0,,,,,1

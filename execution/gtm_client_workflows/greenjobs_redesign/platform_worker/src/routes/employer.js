@@ -11,6 +11,9 @@
 //   POST /api/employer/jobs               create ({employer_id} needed only when the email maps to several)
 //   PUT  /api/employer/jobs/:id           edit (admin.js editJob after the scope check: version lock, audit)
 //   POST /api/employer/jobs/:id/close     close (admin.js closeJob after the scope check)
+// Also (operator ruling 2026-11-21, migration 0006): an employer user signed in with the one-time email link
+// (/{site}/account/, accounts/core.js session cookie) is authorised exactly as an Access identity with that email:
+// the same employer_accounts scope; never staff (staff are Access only).
 // Writes need the same CSRF (same-origin Origin), JSON content type and Idempotency-Key as the staff console.
 
 import { verifyAccessJwt } from '../auth.js';
@@ -19,6 +22,7 @@ import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { closeJob, editJob, parseJobId, readJson, SQL_AUDIT } from './admin.js';
 import { consoleAsset, consoleHtml } from './console.js';
+import { accountsEnabled, currentSession } from '../accounts/core.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
@@ -31,7 +35,13 @@ export function employerPostingEnabled(env) {
 /** {ok, email, staff, employers: [{employer_id, name}]} or {ok:false, status, code}. */
 export async function authenticateEmployer(request, env, { getKey, nowMs, site }) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
-  if (!token) return { ok: false, status: 401, code: 'unauthenticated' };
+  if (!token) {
+    const sess = accountsEnabled(env) ? await currentSession(request, env, new Date(nowMs)) : null;
+    if (!sess) return { ok: false, status: 401, code: 'unauthenticated' };
+    const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(sess.account.email_norm, nowIso(new Date(nowMs)), site).all();
+    if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+    return { ok: true, email: sess.account.email_norm, staff: false, employers: results, via: 'account' };
+  }
   const r = await verifyAccessJwt(token, env, { getKey, nowMs });
   if (!r.ok) {
     if (r.reason === 'not_configured' || r.reason === 'jwks_unavailable') return { ok: false, status: 503, code: 'auth_unavailable' };

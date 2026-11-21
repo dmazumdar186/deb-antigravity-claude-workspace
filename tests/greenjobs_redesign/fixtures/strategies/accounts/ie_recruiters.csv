@@ -1,0 +1,3 @@
+ClientPK,SiteTag,CompanyName,email,expiryEmail,CreateDate,Pending,contactName,telephone,fax,website,address1,address2,address3,address4,postcode,country,RemotePostID,featureScore,FeaturedAllowance,AdAccess,AdExpiry,CVAccess,CVExpiry,NoJobs,NoLiveJobs,NoApps,JobCredits,CVCredits,LastJobPK,LastJobLiveDate
+900,IE,Acme Ecology Ltd,jobs@acme-ecology.example,,01/01/2018,,Erin Employer,,,,,,,,,,,,,,,,,,,,,,,01/09/2026
+901,IE,Silent Partners,,,01/01/2015,,,,,,,,,,,,,,,,,,,,,,,,,

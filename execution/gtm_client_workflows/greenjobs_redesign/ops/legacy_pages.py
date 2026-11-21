@@ -72,8 +72,8 @@ def context(ed: str) -> dict[str, str]:
 PAGES = {
     "account": (
         "account/index.html",
-        "Your GreenJobs account",
-        "Candidate accounts are moving to the new GreenJobs site. Job alerts and applying work today, with no account.",
+        "Sign in to your account",
+        "Sign in to your GreenJobs candidate or employer account with a one-time email link: saved jobs, alerts, CV.",
     ),
     "contact": (
         "contact/index.html",
