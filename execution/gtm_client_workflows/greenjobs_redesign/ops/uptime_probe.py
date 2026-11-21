@@ -81,7 +81,10 @@ def http_checks(get: Get, timeout: float = 10.0) -> list[dict[str, Any]]:
             r["status"] == 200
             and fu.scheme == "https"
             and fu.hostname == want_host
-            and (want_path is None or fu.path == want_path)
+            and (
+                want_path is None
+                or fu.path + (f"?{fu.query}" if fu.query else "") == want_path
+            )  # forwards may carry ?sector=
         )
         rows.append(
             {

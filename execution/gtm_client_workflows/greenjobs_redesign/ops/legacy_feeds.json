@@ -1,0 +1,19 @@
+{
+  "about": "Live Strategies job feeds and widgets (GAP J16), what consumes them, and the new site's equivalent. Read-only GETs with a browser User-Agent on 2026-11-21. Same paths on both boards.",
+  "fetched": "2026-11-21",
+  "feeds": [
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=RSS", "format": "RSS 2.0, item links jobview.asp?v=<id>&rcode=RSS", "items": {"ie": 144, "uk": 83}, "linked_from": "footer 'RSS Feed' on every page", "consumer": "feed readers and anyone who copied the footer link; no named consumer found on public pages", "equivalent": "none today; needs the Worker RSS endpoint (patch in the 2026-11-21 report)"},
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=Indeed", "format": "Indeed XML (<source><publisher>...<job>)", "consumer": "Indeed (format is Indeed's; whether Indeed is pulling it is not visible publicly; ask Keith)", "equivalent": "none; /sitemap-jobs.xml is a sitemap, not an Indeed feed"},
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=Jooble", "format": "Jooble XML (<jobs><job id>)", "consumer": "Jooble (robots.txt on greenjobs.co.uk explicitly allows Jooblebot)", "equivalent": "none"},
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=Trovit", "format": "Trovit XML (<trovit><ad>)", "consumer": "Trovit (format only; consumption not visible)", "equivalent": "none"},
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=JobG8 (and ?type=XML, no type)", "format": "GreenJobsIEJobFeed XML incl. companyName, contactEmail, recruiterLogoURL", "consumer": "JobG8 (format only). Exposes recruiter contact emails: do not replicate", "equivalent": "none; deliberately not rebuilt"},
+    {"url": "/jobboard/xmlfeeds/jobfeed.asp?type=Adzuna", "format": "error: no permission", "consumer": "none (feature not enabled)", "equivalent": "n/a"}
+  ],
+  "widgets": {"url": "/job-search-widgets.cms.asp", "finding": "Widget code is issued by email on request ('simply email us ... or call our Marketing Team'); no public embed URL. Hosts that embedded one break on 6 Dec. Ask Keith for the list of widget hosts.", "equivalent": "the RSS endpoint (hosts can render it) or a link to /<ed>/jobs/"},
+  "idibu": {
+    "listing": "https://www.idibu.com/network/greenjobs-ireland (GreenJobs (Ireland) is an idibu destination; page gives no technical route)",
+    "how_idibu_posts": "https://v2-docs.idibu.com/article/199-job-board-website-integration-faq: idibu builds a push integration to the board's own endpoint ('The server URL (where to send jobs)', 'A test job posting account'); methods 'HTTP POST, FTP, SOAP etc.', 'Direct HTTP XML uploads', or files 'sent via email'.",
+    "conclusion": "idibu pushes INTO Strategies (an endpoint or mailbox on the Strategies platform); it does not read our feeds. Whatever route it uses stops on 6 Dec. The new platform has no posting API, so idibu-posted jobs stop arriving. Not fixable by a feed: ask Keith (a) whether any advertiser posts via idibu (or Broadbean, REVIEW:22) and (b) whether to tell idibu to pause GreenJobs Ireland, or quote a posting endpoint later."
+  },
+  "sitemap": {"live": "no /sitemap.xml on greenjobs.ie (404); robots.txt names http://www.greenjobs.ie/sitemap.xml", "new": "/sitemap.xml (Pages) and /sitemap-jobs.xml (Worker, every live job)"}
+}

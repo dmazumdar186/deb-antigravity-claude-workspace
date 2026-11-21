@@ -1,0 +1,30 @@
+{
+  "about": "Contact details for the new contact, report-a-concern and candidate-account pages (GAP J12/J17). Copied from the live pages; re-check before 3 Dec. Rendered by ops/legacy_pages.py into src/templates/contact.html, report_concern.html, account.html.",
+  "fetched": "2026-11-21",
+  "ie": {
+    "sources": [
+      "https://www.greenjobs.ie/contact-us.cms.asp",
+      "https://www.greenjobs.ie/grievance-form.asp"
+    ],
+    "company": "GreenJobs Limited (The GreenJobs Network of Websites)",
+    "address": ["Ennis Digital Hub", "Quin Road Business Park", "Quin Road", "Ennis", "Co. Clare", "V95 VW74", "Ireland"],
+    "phones": [["Calling from Ireland", "(01) 912 5247"], ["Calling from outside Ireland", "+44 28 4303 2055"]],
+    "email": "info@greenjobs.ie",
+    "grievance_email": "grievance@greenjobs.ie",
+    "hours": [["Monday to Thursday", "9am to 5pm"], ["Friday", "9am to 4.30pm"], ["Lunchtime (Monday to Friday)", "1pm to 2pm"]],
+    "hours_zone": "Local time (GMT)"
+  },
+  "uk": {
+    "sources": [
+      "https://www.greenjobs.co.uk/contact-us.cms.asp",
+      "https://www.greenjobs.co.uk/grievance-form.asp"
+    ],
+    "company": "GreenJobs Limited (The GreenJobs Network of Websites)",
+    "address": ["Ennis Digital Hub", "Quin Road Business Park", "Quin Road", "Ennis", "Co. Clare", "V95 VW74", "Ireland"],
+    "phones": [["Calling from outside Ireland", "+44 28 4303 2055"], ["Calling from Ireland", "(01) 912 5247"]],
+    "email": "info@greenjobs.co.uk",
+    "grievance_email": "grievance@greenjobs.co.uk",
+    "hours": [["Monday to Thursday", "9am to 5pm"], ["Friday", "9am to 4.30pm"], ["Lunchtime (Monday to Friday)", "1pm to 2pm"]],
+    "hours_zone": "Local time (GMT)"
+  }
+}

@@ -67,7 +67,12 @@ assert all(
     s in _TAX_NAMES for s in SECTOR_DOMAINS.values()
 ), "SECTOR_DOMAINS names a sector build_site.TAXONOMY lacks"
 
-FILTER_KEYS = ("sector", "region", "type", "employer")
+# Query keys the new board understands (js/lib.js KEYS, platform_worker board.js filters). Values: sector NAME,
+# region NAME (loc), contract key (type), free text (q: the employer name; q searches the employer field).
+FILTER_KEYS = ("sector", "loc", "type", "q")
+# New static pages (GAP J12/J17): board-relative path -> template under SITE_SRC/templates. Redirects target them
+# only once build_site.py renders them (see redirects.new_page_ready); until then those old URLs go home.
+NEW_PAGES = {"account/": "account.html", "contact/": "contact.html", "report-a-concern/": "report_concern.html"}
 
 
 def now_iso() -> str:
@@ -100,8 +105,22 @@ def expected_host(domain: str) -> str:
     return urllib.parse.urlsplit(CANONICAL["uk"]).hostname or ""
 
 
+# Where each sector domain lands (GAP X3, 2026-11-21): a real page in the UK Pages tree, edition prefix included.
+# A UK landing page where one covers the sector (build_site.LANDINGS["uk"]), else the board filtered by the
+# sector NAME (the board matches ?sector= against sector names, js/lib.js filterJobs; board.js applyFilters).
+# /uk/sectors/<slug>/ is not used: it is Worker-only and 404s on Pages (USER_IMPACT_DIFF X3, fetched).
+SECTOR_LANDING = {
+    "conservationjobsuk.com": "ecology-jobs-uk",
+    "ecologyjobsuk.com": "ecology-jobs-uk",
+    "renewableenergyjobsuk.com": "renewable-energy-jobs-uk",
+}
+
+
 def sector_forward_path(domain: str) -> str:
-    return f"/sectors/{sector_slug(SECTOR_DOMAINS[domain])}/"
+    """Edition-prefixed path (+ query) a sector domain forwards to on CANONICAL["uk"]."""
+    if domain in SECTOR_LANDING:
+        return f"/uk/{SECTOR_LANDING[domain]}/"
+    return "/uk/jobs/?" + urllib.parse.urlencode({"sector": SECTOR_DOMAINS[domain]}, quote_via=urllib.parse.quote)
 
 
 # ---------------------------------------------------------------- files
@@ -262,19 +281,28 @@ def region_slugs(ed: str) -> dict[str, str]:
     return out
 
 
-def employer_slugs(ed: str, extra: list[str] | None = None) -> set[str]:
+def employer_names(ed: str, extra: list[str] | None = None) -> dict[str, str]:
+    """slug -> employer name (clients_<ed>.json, the /for-employers.asp scrape, plus extra)."""
     names = [
         c["name"] for c in read_json(SITE_SRC / "data" / f"clients_{ed}.json", [])
     ] + list(extra or [])
-    return {build_site.slugify(n) for n in names if n}
+    out: dict[str, str] = {}
+    for n in names:
+        if n:
+            out.setdefault(build_site.slugify(n), n)
+    return out
+
+
+def employer_slugs(ed: str, extra: list[str] | None = None) -> set[str]:
+    return set(employer_names(ed, extra))
 
 
 def vocab(ed: str, employers: list[str] | None = None) -> dict[str, set[str]]:
     return {
-        "sector": {sector_slug(n) for n in _TAX_NAMES},
-        "region": {build_site.slugify(r) for r in region_table(ed)["regions"]},
+        "sector": set(_TAX_NAMES),
+        "loc": set(region_table(ed)["regions"]),
         "type": set(build_site.CONTRACT_LABEL),
-        "employer": employer_slugs(ed, employers),
+        "q": set(employer_names(ed, employers).values()),
     }
 
 
@@ -283,13 +311,18 @@ def static_routes(ed: str) -> set[str]:
         "/" + p[: -len("index.html")] for p in build_site.PAGES_FOR_SITEMAP
     }
     paths |= {f"/{spec['slug']}/" for spec in build_site.LANDINGS[ed]}
-    paths |= {f"/sectors/{sector_slug(n)}/" for n in _TAX_NAMES}
     return paths
 
 
+def prefixed(ed: str, path: str) -> str:
+    """Board-relative path -> the real path on the production host (/uk/jobs/; GAP X3)."""
+    return f"/{ed}{path}"
+
+
 class Routes:
-    """Paths the new site serves on one board. Static set from build_site (override with a published
-    route list), /jobs/<id>/ only for live ids, /jobs/?k=v only for keys in FILTER_KEYS and values in vocab.
+    """Paths the new site serves on one board, edition prefix included (/uk/jobs/; GAP X3). Static set from
+    build_site (override with a published route list; board-relative), plus ready NEW_PAGES, /{ed}/jobs/<id>/
+    only for live ids, /{ed}/jobs/?k=v only for keys in FILTER_KEYS and values in vocab.
     """
 
     def __init__(
@@ -298,9 +331,10 @@ class Routes:
         live_ids: set[str],
         static: set[str] | None = None,
         employers: list[str] | None = None,
+        pages: set[str] | None = None,
     ):
         self.ed = ed
-        self.static = set(static) if static is not None else static_routes(ed)
+        self.static = (set(static) if static is not None else static_routes(ed)) | set(pages or ())
         self.live_ids = {str(i) for i in live_ids}
         self.vocab = vocab(ed, employers)
 
@@ -310,6 +344,10 @@ class Routes:
             if f"{u.scheme}://{u.netloc}" != CANONICAL[self.ed]:
                 return False
         path, query = u.path, u.query
+        pre = f"/{self.ed}"
+        if not path.startswith(pre + "/"):
+            return False
+        path = path[len(pre):]
         if not query:
             if path in self.static:
                 return True
