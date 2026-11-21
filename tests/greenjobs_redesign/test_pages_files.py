@@ -120,6 +120,11 @@ def test_ie_rules_land_on_served_paths() -> None:
     import common as C  # noqa: PLC0415
 
     static = {"/ie" + p for p in C.static_routes("ie")} | {"/ie/"}
+    # account / contact / report-a-concern (GAP J12/J17): served once the committed build has the page
+    site = REPO / "deliverables" / "greenjobs_redesign_2026-09-22" / "site" / "ie"
+    static |= {
+        "/ie/" + rel for rel in C.NEW_PAGES if (site / rel / "index.html").is_file()
+    }
     for _old, new in b.pages_redirect_rules(BULK, "ie"):
         path = new.split("?", 1)[0]
         assert path in static or re.fullmatch(

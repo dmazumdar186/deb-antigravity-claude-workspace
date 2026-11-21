@@ -156,11 +156,17 @@ var el = e.target.closest('a[data-ev], button[data-ev]:not([type="submit"])');
 if (el) track(el.getAttribute('data-ev'), evProps(el));
 });
 doc.addEventListener('submit', function (e) {
-var f = e.target, el = f.getAttribute && f.getAttribute('data-ev') ? f : (f.querySelector ? f.querySelector('[type="submit"][data-ev]') : null);
+var f = e.target;
+if (f.hasAttribute && f.hasAttribute('data-signup')) return;
+var el = f.getAttribute && f.getAttribute('data-ev') ? f : (f.querySelector ? f.querySelector('[type="submit"][data-ev]') : null);
 if (el) track(el.getAttribute('data-ev'), evProps(el));
 });
 window.GJTrack = track;
-if (body.getAttribute('data-page') === 'job') { var jv = $('[data-ev="apply_click"][data-ev-job]'); track('job_view', { job_id: jv ? jv.getAttribute('data-ev-job') : '', src_page: window.location.pathname }); }
+var jv = $('.job__aside a[data-apply][data-ev-job]');
+if (jv) {
+var sendView = function () { track('job_view', { job_id: jv.getAttribute('data-ev-job') || '', sector: jv.getAttribute('data-ev-sector') || '', src_page: window.location.pathname }); };
+if (doc.readyState === 'complete') sendView(); else window.addEventListener('load', sendView);
+}
 var aside = $('.job__aside[data-closing]');
 if (aside) {
 var closing = aside.getAttribute('data-closing'), closeMs = closing ? Date.parse(closing) : NaN;
@@ -170,7 +176,12 @@ $$('a[data-apply]').forEach(function (a) {
 var s = doc.createElement('span'); s.className = 'job__closed'; s.setAttribute('role', 'status'); s.textContent = 'This role has closed';
 a.parentNode.replaceChild(s, a);
 });
+$$('form[data-apply-form]').forEach(function (f) { f.hidden = true; f.setAttribute('aria-hidden', 'true'); });
 }
+$$('form[data-apply-form]').forEach(function (f) {
+var ts = $('[data-apply-ts]', f);
+if (ts) ts.value = String(Date.now());
+});
 var stk = $('.job__sticky'), own = $('a[data-apply]', aside);
 if (stk && !own) stk.parentNode.removeChild(stk);
 else if (stk) { body.classList.add('has-sticky'); if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { stk.classList.toggle('is-off', es[0].isIntersecting); }).observe(own); }
@@ -189,6 +200,16 @@ var end = function () { a.classList.toggle('is-over', r.scrollHeight > r.clientH
 r.addEventListener('scroll', end, { passive: true }); window.addEventListener('resize', end); end();
 });
 $$('[data-marq],[data-strip="clients"]').forEach(function (m) { m.classList.add('is-js'); });
+$$('[data-ad-rotate]').forEach(function (box) {
+var ads = $$('.ad', box); if (ads.length < 2) return;
+var pick = Math.floor(Math.random() * ads.length);
+ads.forEach(function (a, i) { a.hidden = i !== pick; });
+});
+$$('[data-ad-shuffle]').forEach(function (box) {
+var ads = $$('.ad', box);
+for (var i = ads.length - 1; i > 0; i--) { var k = Math.floor(Math.random() * (i + 1)); var t = ads[i]; ads[i] = ads[k]; ads[k] = t; }
+ads.forEach(function (a) { box.appendChild(a); });
+});
 $$('.emp img').forEach(function (img) {
 var blank = function () { if (!img.naturalWidth || img.naturalWidth < 8 || img.naturalHeight < 8) img.parentNode.classList.add('is-blank'); else img.setAttribute('data-loaded', ''); };
 img.addEventListener('error', function () { img.parentNode.classList.add('is-blank'); });

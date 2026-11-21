@@ -3,16 +3,16 @@
  "old_urls": 1230,
  "targets_served": 1230,
  "served_pct": 100.0,
- "specific_match_pct": 55.93,
+ "specific_match_pct": 58.05,
  "facets": 986,
  "facets_specific": 511,
  "by_class": {
   "exact:job": 165,
   "exact:landing": 12,
-  "exact:page": 12,
+  "exact:page": 38,
   "fallback:board": 476,
   "fallback:employers": 20,
-  "fallback:home": 46,
+  "fallback:home": 20,
   "filter:employer": 6,
   "filter:region": 58,
   "filter:sector": 428,
@@ -1492,19 +1492,7 @@
   },
   {
    "site": "ie",
-   "old": "/contact-us.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
    "old": "/cv-writing-service.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/grievance-form.asp",
    "kind": "static",
    "target": "/ie/"
   },
@@ -1516,67 +1504,7 @@
   },
   {
    "site": "ie",
-   "old": "/jobboard/cands/candLogin.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/candRegister.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/candregister.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/candregisteredit.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/fastCandRegister.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/fastCandregister.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/jobWishList.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/jobsbyemail.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/jobboard/cands/searchCriteria.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
    "old": "/join-our-social-media-network.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/membership-cancellation.asp",
    "kind": "static",
    "target": "/ie/"
   },
@@ -1589,12 +1517,6 @@
   {
    "site": "ie",
    "old": "/one-percent-for-the-planet-member.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
-   "old": "/our-grievance-policy.cms.asp",
    "kind": "static",
    "target": "/ie/"
   },
@@ -3022,79 +2944,13 @@
   },
   {
    "site": "uk",
-   "old": "/contact-us.cms.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
    "old": "/cv-writing-service.cms.asp",
    "kind": "static",
    "target": "/uk/"
   },
   {
    "site": "uk",
-   "old": "/grievance-form.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
    "old": "/job-distribution-partners.cms.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/candLogin.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/candRegister.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/candregister.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/candregisteredit.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/fastCandRegister.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/fastCandregister.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/jobWishList.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/jobsbyemail.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/jobboard/cands/searchCriteria.asp",
    "kind": "static",
    "target": "/uk/"
   },
@@ -3232,12 +3088,6 @@
   },
   {
    "site": "uk",
-   "old": "/membership-cancellation.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
    "old": "/newsletter-signup.asp",
    "kind": "static",
    "target": "/uk/"
@@ -3245,12 +3095,6 @@
   {
    "site": "uk",
    "old": "/one-percent-for-the-planet-member.cms.asp",
-   "kind": "static",
-   "target": "/uk/"
-  },
-  {
-   "site": "uk",
-   "old": "/our-grievance-policy.cms.asp",
    "kind": "static",
    "target": "/uk/"
   },

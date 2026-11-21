@@ -8,6 +8,7 @@
 //   /{site}/sectors/<slug>/  the list filtered to one taxonomy sector
 //   /jobs/..., /sectors/...  301 to the /{host site}/ form
 //   /sitemap-jobs.xml        every live job of the host's site
+//   /jobboard/xmlfeeds/jobfeed.asp  the old Strategies feed URL (GAP J16, ops/legacy_feeds.json): RSS 2.0 of the same live jobs
 // <slug> is the Strategies id for an imported job (/ie/jobs/11488772/, the URL the static demo already
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
@@ -157,6 +158,7 @@ export async function boardRoute(request, env, hostSite, now) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (path === '/sitemap-jobs.xml') return sitemapResponse(env, hostSite, now, url);
+  if (LEGACY_FEED.test(path)) return rssResponse(env, hostSite, now, url);
   const short = SHORT.exec(path);
   if (short && (short[1] === 'jobs' || short[2])) return redirect(`/${hostSite}${path}${url.search}`);
   const m = BOARD.exec(path);
@@ -204,6 +206,60 @@ export async function boardRoute(request, env, hostSite, now) {
     tally, canonical, indexable, heading, samePath, reqHost: url.hostname,
   });
   return htmlResponse(html, 200);
+}
+
+// GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards
+// (ops/legacy_feeds.json). Any ?type= gets RSS 2.0: the partner formats (Indeed, Jooble, Trovit, JobG8) are not rebuilt,
+// and JobG8's exposed recruiter emails are deliberately never replicated. ASP paths are case-insensitive, so is this.
+export const LEGACY_FEED = /^\/jobboard\/xmlfeeds\/jobfeed\.asp$/i;
+export const RSS_MAX_ITEMS = 500;
+
+/** XML text escaping (element content and attribute values); drops characters XML 1.0 forbids. */
+export function xmlEsc(v) {
+  return String(v ?? '')
+    .replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+}
+
+/** 'YYYY-MM-DD' -> RFC 822 date at 00:00 GMT ('' when the date is missing or invalid). */
+export function rfc822(day) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(day || ''));
+  if (!m) return '';
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return Number.isNaN(d.getTime()) ? '' : d.toUTCString();
+}
+
+/** RSS 2.0 for a site's live jobs (the list liveJobs returns: featured first, then newest). */
+export function rssFeed(jobs, site, origin, today) {
+  const ed = edition(site);
+  const name = `GreenJobs ${site.toUpperCase()}`;
+  const home = `${origin}/${site}/jobs/`;
+  const items = jobs.slice(0, RSS_MAX_ITEMS).map((j) => {
+    const pub = rfc822(j.posted);
+    return '<item>'
+      + `<title>${xmlEsc(j.title)}</title>`
+      + `<link>${xmlEsc(j.url)}</link>`
+      + `<guid isPermaLink="true">${xmlEsc(j.url)}</guid>`
+      + `<dc:creator>${xmlEsc(j.employer)}</dc:creator>`
+      + `<description>${xmlEsc(j.summary)}</description>`
+      + (pub ? `<pubDate>${pub}</pubDate>` : '')
+      + '</item>';
+  }).join('');
+  const built = rfc822(today);
+  return '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom"><channel>'
+    + `<title>${xmlEsc(name)} jobs</title><link>${xmlEsc(home)}</link>`
+    + `<description>${xmlEsc(`Live green jobs on ${ed.domain}`)}</description><language>${site === 'ie' ? 'en-ie' : 'en-gb'}</language>`
+    + `<atom:link href="${xmlEsc(`${origin}/jobboard/xmlfeeds/jobfeed.asp?type=RSS`)}" rel="self" type="application/rss+xml"/>`
+    + (built ? `<lastBuildDate>${built}</lastBuildDate>` : '')
+    + items + '</channel></rss>\n';
+}
+
+async function rssResponse(env, site, now, url) {
+  const origin = canonicalOrigin(env, site, url);
+  const today = todayUtc(now);
+  const jobs = await liveJobs(env, site, today, origin);
+  return new Response(rssFeed(jobs, site, origin, today), { status: 200, headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}`, ...SECURITY_HEADERS } });
 }
 
 async function sitemapResponse(env, site, now, url) {

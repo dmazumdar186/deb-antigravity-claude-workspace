@@ -21,7 +21,8 @@ def built(tmp_path_factory):
 def _routes():
     rmap = C.read_json(C.REDIRECT_MAP)
     live, _ = R.load_live_ids(None, rmap)
-    return {ed: C.Routes(ed, live[ed]) for ed in C.BOARDS}, live
+    ready = R.ready_pages()  # account / contact / report-a-concern, once the built site has them
+    return {ed: C.Routes(ed, live[ed], pages=ready[ed]) for ed in C.BOARDS}, live
 
 
 def test_every_redirect_target_is_served_by_the_site(built):
