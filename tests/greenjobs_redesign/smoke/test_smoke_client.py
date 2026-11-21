@@ -609,7 +609,7 @@ def test_jobs_page_without_figures_fails_parity(cfg):
 # ── real-browser checks (eye review r2 N1) ──────────────────────────────────────
 
 
-def test_browser_check_submits_the_on_page_form_per_edition_through_the_api_base(cfg, fake_browser):
+def test_browser_check_submits_the_on_page_form_per_edition_same_origin_on_the_board(cfg, fake_browser):
     res, by, mock, _ = run(cfg)
     assert res["status"] == "pass", failed(res)
     spec = fake_browser.specs[0]
@@ -617,7 +617,7 @@ def test_browser_check_submits_the_on_page_form_per_edition_through_the_api_base
     assert sorted(t["name"] for t in applies) == ["browser_apply[ie]", "browser_apply[uk]", "browser_apply_cv[ie]"]
     for t in applies:
         site = t["name"][-3:-1]
-        assert t["expect_post"] == cfg["envs"]["staging"]["api_base"][site] + "/api/apply"
+        assert t["expect_post"] == cfg["envs"]["staging"]["board_urls"][site] + "/api/apply"  # GAP 1: Worker job page posts same-origin
         assert t["url"].startswith(cfg["envs"]["staging"]["board_urls"][site] + f"/{site}/jobs/")  # the board page, not the Worker copy
         assert t["email"].endswith("@example.com")
     link = [t for t in spec["tasks"] if t["kind"] == "link"]
@@ -768,7 +768,7 @@ def test_r3_1_browser_smoke_applies_once_with_a_pdf_cv(cfg, fake_browser):
     cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv")]
     assert [t["name"] for t in cv] == ["browser_apply_cv[ie]"]
     assert cv[0]["email"] == f"smoke-browser-cv-ie-{SHA[:12]}@example.com"
-    assert cv[0]["expect_post"] == cfg["envs"]["staging"]["api_base"]["ie"] + "/api/apply"
+    assert cv[0]["expect_post"] == cfg["envs"]["staging"]["board_urls"]["ie"] + "/api/apply"
     assert by["browser_apply_cv[ie]"]["status"] == "pass"
     applies = [t for t in fake_browser.specs[0]["tasks"] if t["kind"] == "apply"]
     assert len(applies) + 2 <= 5, "browser + API applies stay within the 5 / 10 min per-IP limit"

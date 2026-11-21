@@ -474,16 +474,19 @@ class Smoke:
         for site, board in self.sites("board_urls"):
             base = (api.get(site) or board).rstrip("/")
             email, link = self.browser_targets(site, base, board)
+            # GAP 1: with a board proxy the job page is the Worker's, whose form posts same-origin to the board host
+            # (as in production, where the board host routes /api/* to the Worker)
+            post_base = board if self.proxied(site) else base
             if self.ec.get("require_dry_run"):
                 if email:
                     tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"],
-                                  "expect_post": f"{base}{self.p('apply_api')}", "email": BROWSER_APPLY_EMAIL.format(site=site)})
+                                  "expect_post": f"{post_base}{self.p('apply_api')}", "email": BROWSER_APPLY_EMAIL.format(site=site)})
                 else:
                     self.rec(f"browser_apply[{site}]", False, "no email-apply job found on the board")
                 if site == BROWSER_CV_SITE:
                     if email:
                         tasks.append({"kind": "apply", "name": f"browser_apply_cv[{site}]", "url": email["url"], "cv": True,
-                                      "expect_post": f"{base}{self.p('apply_api')}",
+                                      "expect_post": f"{post_base}{self.p('apply_api')}",
                                       "email": BROWSER_CV_EMAIL.format(site=site, sha=self.sha[:12])})
                     else:
                         self.rec(f"browser_apply_cv[{site}]", False, "no email-apply job found on the board")

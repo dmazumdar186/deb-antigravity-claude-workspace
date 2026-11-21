@@ -151,3 +151,14 @@ test('GAP 1: the staging Pages _routes.json is exactly the production route path
     assert.ok(!got[ed].include.includes('/*'), 'never the catch-all: the board home stays on Pages');
   }
 });
+
+test('GAP 1 finding: old /jobs/<n>/<title>.asp URLs (routed to the Worker) 301 like the Pages rules', async () => {
+  const w = await makeWorld();
+  seedJob(w, { id: 'ie:strat:11' });
+  seedJob(w, { id: 'ie:strat:12', status: 'closed' });
+  for (const [path, want] of [['/jobs/11/ecologist.asp', '/ie/jobs/11/'], ['/jobs/12/old-role.asp', '/ie/jobs/'], ['/jobs/99/unknown.ASP', '/ie/jobs/']]) {
+    const r = await w.fetch(new Request(`https://greenjobs.ie${path}`));
+    assert.equal(r.status, 301, path);
+    assert.equal(r.headers.get('Location'), want, path);
+  }
+});

@@ -158,3 +158,46 @@ held week-long copies of the removed `/ie/for-keith/` and `/uk/for-keith/` pages
 2026-11-21 cache fix) and a `pages.dev` host cannot be purged. Staging boards now live on fresh projects
 `greenjobs-stg-ie` / `greenjobs-stg-uk` (created with `wrangler pages project create --force`); the staging Workers'
 `ALLOWED_ORIGINS` are exactly those two origins.
+
+## Canonical host and www routes (GAP 2, 2026-11-21)
+The live sites are canonical on **www.** (`http://greenjobs.ie/` and `http://greenjobs.co.uk/` answer 301 to
+`https://www.<zone>/`; the apex has no HTTPS today; every absolute link on the live homepages is www). So
+`[env.production]` routes every board path on `www.<zone>` and keeps each apex twin, plus an apex catch-all
+`<zone>/*`; `CANONICAL_ORIGIN_IE/UK` = `https://www.greenjobs.ie` / `https://www.greenjobs.co.uk`. The Worker answers
+any apex request with 301 (308 for writes) to the same path on www (`index.js twinRedirect`); `/api/health` answers on
+any host. There is no `www.<zone>/*` route: www home, guides and assets stay on Pages. The apex DNS record must be
+proxied (orange cloud) for the catch-all to see it. `tests/greenjobs_redesign/platform/routes.test.mjs` fails if a
+production route lacks its www twin, if the apex catch-all is missing, or if a www catch-all appears.
+
+## Staging board host is Worker-rendered (GAP 1, 2026-11-21)
+Before: staging's board host (`greenjobs-stg-*.pages.dev`) served the static `build_site.py` job pages and the Worker
+301'd its HTML to them, so D1-rendered job pages were never exercised. Now each staging Pages project carries
+`pages_proxy/_worker.js` plus a `_routes.json` that `release.py` generates from `[env.production]` routes (exactly the
+paths production routes to the Worker for that edition: `/api/*`, `/admin*`, `/employer*`, `/jobs*`, `/{ed}/jobs*`,
+`/{ed}/sectors/*`, `/sitemap-jobs.xml`; the static `/{ed}/sectors/` overview excluded). Those paths go to the
+edition's staging Worker through the Pages service binding `GJ_WORKER` (release.py PATCHes the project config; no
+binding = a loud 502 `x-gj-render: proxy-unbound`), with method, body, headers and the board host intact; the Workers
+map their pages.dev host in `HOST_SITE_MAP`. Every other path is plain Pages (`_headers`, `_redirects`), as on the
+production zone. Worker board pages carry `x-gj-render: worker`. Smoke: `job_page[*]` requires that header at the
+board host; `board_job_page[open-*]` / `[closed-*]` require a job posted through the admin API to answer 200
+(JobPosting) and then 410 at `https://greenjobs-stg-ie.pages.dev/ie/jobs/<slug>/`, both from the Worker; the browser
+apply now posts same-origin to the board host, as production will.
+
+Finding from the first run: `/jobs*` routed to the Worker shadows the Pages rules for old job URLs
+(`/jobs/<n>/<title>.asp`; the Worker sent them to `/uk/jobs/<n>/<title>.asp`, a 404). Fixed in `index.js`: such a
+URL 301s to `/{ed}/jobs/<n>/` while the job is live, else `/{ed}/jobs/`, the same targets `build_site.py` writes.
+
+## Worker CPU on staging (measured 2026-11-21)
+`wrangler tail greenjobs-platform-staging --format json` (cpuTime / wallTime per request), staging D1 with ~150 live IE
+jobs, 40 list requests (`/ie/jobs/?r=N`) and 56 job-page requests (30 jobs x 2) at the board host via the binding;
+no edge cache (unique queries):
+
+| Path | n | CPU p50 | CPU p99 | wall p50 | wall p99 |
+|---|---|---|---|---|---|
+| job list `/ie/jobs/` | 40 | 19 ms | 37 ms | 495 ms | 870 ms |
+| job page `/ie/jobs/<slug>/` | 56 | 16 ms | 26 ms | 227 ms | 800 ms |
+
+Both p50s are above the Workers **Free** plan's 10 ms CPU limit per request: plan production (GreenJobs' account) on
+Workers Paid (30 s default CPU limit); on Free, these pages risk error 1102 under load (staging's plan not checked). Whole-script figures are also in the
+GraphQL Analytics API (`workersInvocationsAdaptive`, `quantiles { cpuTimeP50 cpuTimeP99 }`, microseconds; no path
+dimension, so per-path needs tail). Re-measure: run the tail, request the paths, parse `cpuTime` by path.

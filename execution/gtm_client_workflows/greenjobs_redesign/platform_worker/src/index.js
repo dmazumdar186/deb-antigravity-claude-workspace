@@ -28,7 +28,8 @@ const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
 const ADMIN_JOB_PATH = /^\/api\/admin\/jobs\/([^/]+)$/;
 const ADMIN_CLOSE_PATH = /^\/api\/admin\/jobs\/([^/]+)\/close$/;
 const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
-const STATIC_UNDER_ROUTE = /^\/(ie|uk)\/sectors\/(index\.html)?$/;
+const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
+const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
@@ -213,6 +214,14 @@ export function createHandler(deps = {}) {
     }
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
+      // The /jobs* route shadows the Pages _redirects rules for old job URLs (/jobs/<n>/<title>.asp), found by the
+      // staging board proxy (GAP 1): answer them as build_site.py's rules do: the job page while the job is live,
+      // else the edition's job list.
+      const old = OLD_JOB_PATH.exec(path);
+      if (old && (method === 'GET' || method === 'HEAD')) {
+        const live = (await getJob(env, site, `${site}:strat:${old[1]}`, now, null)).status === 200;
+        return new Response(null, { status: 301, headers: { Location: `/${site}/jobs/${live ? `${old[1]}/` : ''}`, 'Cache-Control': 'public, max-age=300' } });
+      }
       const page = await cached(request, ctx, async () => markWorkerRender(await boardRoute(request, env, site, now)));
       if (page) return page;
       // The /{site}/sectors/* route also covers the static sectors overview: hand it back to the origin (Pages).
