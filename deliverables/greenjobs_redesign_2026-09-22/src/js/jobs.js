@@ -32,7 +32,7 @@
   (data.regions || []).forEach(function (r) { ON_MAP[r.name] = true; });
 
   function logo(j) {
-    return j.logo ? '<img class="role__logo" src="' + ROOT + 'assets/logos/' + G.esc(j.logo) + '" alt="" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">'
+    return j.logo ? '<img class="role__logo" src="' + ROOT + 'assets/logos/' + G.esc(j.logo) + '" alt="' + G.esc(j.employer || 'Employer logo') + '" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">'
       : '<div class="role__logo role__logo--t" aria-hidden="true">' + G.esc((j.employer || '?').charAt(0)) + '</div>';
   }
   /* Highlight on the plain string, escape each piece afterwards, so a match
@@ -64,10 +64,10 @@
   function row(j, q, onMap) {
     var sal = G.salaryLabel(j, CUR), lc = G.locLabel(j.loc_class), closed = isClosed(j);
     var sec = sect0(j) ? '<span class="tag tag--sec"><i style="background:' + G.esc(j.color || '') + '"></i><span class="tag__t">' + G.esc(sect0(j)) + '</span></span>' : '';
-    return '<article class="row' + (closed ? ' row--closed' : '') + '" data-id="' + G.esc(j.id) + '">' + logo(j) +
+    return '<article class="row' + (closed ? ' row--closed' : '') + (j.featured ? ' row--feat' : '') + '" data-id="' + G.esc(j.id) + '">' + logo(j) +
       '<div class="row__body"><h3><a href="' + G.esc(j.href) + '">' + hl(j.title, q) + '</a></h3>' +
       '<div class="row__meta">' + G.sepPair(j.location, j.employer) + '' +
-      (closed ? '<span class="tag tag--closed">Closed</span>' : '') + (onMap ? '' : salChips(sal)) + (lc ? '<span class="tag tag--loc" data-loc="' + G.esc(j.loc_class) + '">' + G.esc(lc) + '</span>' : '') + sec + (j.level && !onMap ? '<span class="tag tag--lvl" title="Career level">' + G.esc(j.level) + '</span>' : '') + '</div>' +
+      (closed ? '<span class="tag tag--closed">Closed</span>' : '') + (j.featured && !closed ? '<span class="tag tag--feat">Featured</span>' : '') + (onMap ? '' : salChips(sal)) + (lc ? '<span class="tag tag--loc" data-loc="' + G.esc(j.loc_class) + '">' + G.esc(lc) + '</span>' : '') + sec + (j.level && !onMap ? '<span class="tag tag--lvl" title="Career level">' + G.esc(j.level) + '</span>' : '') + '</div>' +
       (j.unverified_cur ? '<p class="role__note">Salary as listed on greenjobs.ie; the advertiser may pay in sterling.</p>' : '') + '</div>' +
       '<div class="row__r"><time datetime="' + G.esc(j.posted || '') + '">' + G.esc(G.ago(j.posted)) + '</time><span>' + G.esc(j.type || '') + '</span></div>' +
       '<button class="save" type="button" data-save="' + G.esc(j.id) + '" data-title="' + G.esc(j.title) + '" aria-pressed="false" aria-label="Save: ' + G.esc(j.title) + '"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button></article>';

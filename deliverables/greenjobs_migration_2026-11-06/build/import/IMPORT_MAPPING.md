@@ -134,10 +134,21 @@ Dedupe: site + JobPK, latest wins. Activity date chain: updated → posted → c
 | posted | `posted_at` | date |  | drop value | `LiveDate`, `CreateDate` |
 | closing | `closing_at` | date |  | drop value | `ExpiryDate` |
 | updated | (read, not stored) | date |  | drop value | `LastChange` |
+| featured | `job_flags.featured` (migration 0005) | bool |  | drop value | `FeaturedAdvert` (GAP 7; blank -> the live board's flag captured 21 Nov by capture_live_brand.py, else 0) |
 
 At least one header of each group must exist: updated / posted / closing; location / region.
 
-Real columns deliberately not imported (18): `FeatureScore`, `FeaturedAdvert`, `PremiumJob`, `CreateDate`, `HideContactDetails`, `JobLogo`, `nIndustrySectorVal`, `nEducationLevelVal`, `sEducationLevelDesc`, `nRegionVal`, `nJobTypeVal`, `nVicinityVal`, `nJobCategoryVal`, `sJobCategoryDesc`, `NoApplications`, `NoSearches`, `NoViews`, `EditedBy`.
+Real columns deliberately not imported (17): `FeatureScore`, `PremiumJob`, `CreateDate`, `HideContactDetails`, `JobLogo`, `nIndustrySectorVal`, `nEducationLevelVal`, `sEducationLevelDesc`, `nRegionVal`, `nJobTypeVal`, `nVicinityVal`, `nJobCategoryVal`, `sJobCategoryDesc`, `NoApplications`, `NoSearches`, `NoViews`, `EditedBy`.
+
+**Employer logos and paid banners (GAP 4/5, operator ruling 2026-11-21: they stay on, exactly as live).** No column carries
+them: `JobLogo` is unseen (header row only) and the Recruiters export has no logo column, and the files live on the
+Strategies servers. `capture_live_brand.py` downloaded every logo and banner the live boards showed on 21 Nov 2026
+(job cards, job pages, home, /latest-jobs/, /featured-jobs/, /for-employers.asp) into the Pages assets
+(`src/assets/logos/`, `src/assets/banners/`) with source URL + sha256 per file in `src/data/brand_live.json`. The
+Worker maps a job to its logo by Strategies job id (= `source_id`), then by employer `name_norm`; the live pages expose
+no ClientPK, so an employer-id map is not possible. Banner slots (468x60 top + second slot, 120x60 Featured Employers)
+render run of site from the same file; a click-through into the retired board (/browse-jobs/<employer>) becomes this
+board's search for that employer.
 
 ### applications (Job Applications) → `applications`
 

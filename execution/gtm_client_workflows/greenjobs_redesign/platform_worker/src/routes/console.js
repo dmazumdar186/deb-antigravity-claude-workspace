@@ -56,6 +56,7 @@ ${regionSelect('uk')}
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
 <label data-apply-for="link" hidden>Apply URL (https only) <input name="apply_url" type="url" maxlength="2000" pattern="https://.+"></label>
 <label>Status <select name="status"><option value="live">Live</option><option value="draft">Draft</option></select></label>
+<label class="inline"><input type="checkbox" name="featured" value="1"> Featured advert (listed first, with a Featured tag)</label>
 <button type="submit">Save</button> <button type="button" id="reset">New job</button>
 <p id="msg" role="status"></p>
 <p id="view" hidden></p>
@@ -187,6 +188,7 @@ const CONSOLE_JS = `'use strict';
     const site = j.id.split(':')[0];
     if (j.region) form.elements['region_' + site].value = j.region;
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
+    form.elements.featured.checked = Boolean(j.featured);
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
   }
@@ -208,6 +210,7 @@ const CONSOLE_JS = `'use strict';
     // Always sent, blank included, so switching mode on an edit clears the old target.
     body.apply_email = f.apply_email.value;
     body.apply_url = f.apply_url.value;
+    body.featured = f.featured.checked;
     let r;
     if (f.id.value) {
       const site = f.id.value.split(':')[0];

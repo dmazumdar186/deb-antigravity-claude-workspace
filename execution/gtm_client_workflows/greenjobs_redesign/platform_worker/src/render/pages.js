@@ -3,10 +3,10 @@
 // (/{site}/jobs/<slug>/), so the templates' relative links (../../index.html, ../index.html?sector=)
 // land on the same pages as in the static build. Every value is escaped; descriptions are sanitised.
 
-import { ANALYTICS, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
+import { ANALYTICS, BRAND, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
-  currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
+  FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
   roleCard, salaryLabel, salaryStrip, similarJobs, isUnverified, sepPair,
 } from './lib.js';
 
@@ -91,6 +91,8 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
     social_wrap: social ? `<div class="ftr__social">${social}</div>` : '', demo_note: '', // a client board: no demo wording (eye r2 m1) canonical: canonical ? esc(canonical) : '',
     nav_list: NAV.map(([href, label]) => `<li><a href="${home}${href}">${label}</a></li>`).join(''),
     onepct, scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
+    // GAP 5: the live boards' banner slots, frozen from build_site.banner_slots(root "/") by export_site_assets.py
+    banner_top: BRAND[site]?.banner_top || '', banner_fea: BRAND[site]?.banner_fea || '',
   };
 }
 
@@ -200,6 +202,7 @@ export function slim(j, { publicId = false, text = true } = {}) {
   for (const k of ['id', 'title', 'employer', 'location', 'regions', 'type', 'sal_min', 'sal_max', 'cur', 'period', 'sal_text', 'sectors', 'color', 'posted', 'closing', 'summary', 'logo', 'lw', 'lh', 'href',
     'loc_class', 'workplace', 'level', 'contract', 'agency']) out[k] = j[k];
   if (j.currency_source === UNVERIFIED_SOURCE) out.unverified_cur = true;
+  if (j.featured) out.featured = true; // GAP 7: jobs.js tags the card and sorts it first
   if (publicId) out.id = j.slug; // the static build's id (Strategies id for imports): saved roles and hrefs line up
   if (text) out.text = j.text;
   return out;
@@ -223,9 +226,9 @@ export function listRow(j, today, edCur) {
   const sal = salaryLabel(j, edCur);
   const lc = LOC_LABEL[j.loc_class] || '';
   const sec = j.sectors[0] ? `<span class="tag tag--sec"><i style="background:${esc(j.color || '')}"></i><span class="tag__t">${esc(j.sectors[0])}</span></span>` : '';
-  return `<article class="row" data-id="${esc(j.id)}">${logoImg(j, '/')}`
+  return `<article class="row${j.featured ? ' row--feat' : ''}" data-id="${esc(j.id)}">${logoImg(j, '/')}`
     + `<div class="row__body"><h3><a href="${esc(j.href)}">${esc(j.title)}</a></h3>`
-    + `<div class="row__meta">${sepPair(j.location, j.employer)}${sal ? `<span class="tag tag--sal"><span class="tag__t">${esc(sal)}</span></span>` : ''}`
+    + `<div class="row__meta">${sepPair(j.location, j.employer)}${j.featured ? FEATURED_TAG : ''}${sal ? `<span class="tag tag--sal"><span class="tag__t">${esc(sal)}</span></span>` : ''}`
     + `${lc ? `<span class="tag tag--loc" data-loc="${esc(j.loc_class)}">${esc(lc)}</span>` : ''}${sec}${j.level ? `<span class="tag tag--lvl" title="Career level">${esc(j.level)}</span>` : ''}</div>`
     + (j.currency_source === UNVERIFIED_SOURCE ? `<p class="role__note">${esc(UNVERIFIED_NOTE)}.</p>` : '') + '</div>'
     + `<div class="row__r"><time datetime="${esc(j.posted || '')}">${esc(ago(j.posted, today))}</time><span>${esc(j.type || '')}</span></div>`

@@ -10,6 +10,7 @@
 --   0003_classifier_feed_review_employers.sql (2026-11-20) new tables job_review, job_links, employer_accounts,
 --                                      taxonomy_terms (statements: upserts_0003.sql)
 --   0004_job_alerts_newsletter.sql (2026-11-20) alert_meta, newsletter_* (listmail)
+--   0005_job_flags_featured.sql (2026-11-21) job_flags: the featured flag per job (GAP 7); also below, so a fresh DB has it
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -164,3 +165,12 @@ CREATE TABLE IF NOT EXISTS import_batches (
   rows_kept    INTEGER NOT NULL,
   imported_at  TEXT NOT NULL
 ) STRICT;
+
+-- Featured adverts (GAP 7, migration 0005_job_flags_featured.sql holds the same statement for an existing DB).
+CREATE TABLE IF NOT EXISTS job_flags (
+  job_id     TEXT PRIMARY KEY REFERENCES jobs (id) ON DELETE CASCADE,
+  featured   INTEGER NOT NULL DEFAULT 0 CHECK (featured IN (0, 1)),
+  source     TEXT NOT NULL CHECK (source IN ('import','console')),
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS job_flags_featured ON job_flags (featured);

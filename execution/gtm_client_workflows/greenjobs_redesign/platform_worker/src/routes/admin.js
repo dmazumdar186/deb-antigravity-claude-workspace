@@ -8,6 +8,7 @@ import { err, json, nowIso, todayUtc, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { slugOf } from './board.js';
+import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
 
 const MAX_JSON_BYTES = 64 * 1024;
 
@@ -54,9 +55,9 @@ export const SQL_AUDIT = `INSERT OR IGNORE INTO audit_log (at, actor, action, en
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
 
 const PICKS = ['sectors', 'region', 'job_type', 'workplace'];
-const EDITABLE = new Set(['title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version']);
-const CREATABLE = new Set(['title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function nameNorm(name) {
@@ -115,13 +116,14 @@ function jobView(r) {
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
     apply_url: r.apply_url, status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '', source: r.source, version: r.version, updated_at: r.updated_at,
-    facets_set: Boolean(facets), url: publicPath(r.id),
+    facets_set: Boolean(facets), url: publicPath(r.id), featured: r.fl_featured === 1,
   };
 }
 
 const SELECT_JOB = `SELECT j.*, e.name AS employer, f.job_id AS f_job_id, f.sectors_json AS f_sectors, f.regions_json AS f_regions,
-  f.job_type AS f_type, f.workplace AS f_workplace
-  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id`;
+  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured
+  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
+  LEFT JOIN job_flags fl ON fl.job_id = j.id`;
 
 async function loadJob(db, site, id) {
   return db.prepare(`${SELECT_JOB} WHERE j.id = ?1 AND j.site = ?2`).bind(id, site).first();
@@ -207,6 +209,7 @@ export async function createJob(ctx) {
     for (const e of pk.errors) errors.add(e === 'region' && rbs ? 'region_by_site' : e);
     if (v.ok && pk.ok) plans.push({ s, job: { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors }, picks: pk.value, flags: v.flags });
   }
+  if (body.featured !== undefined && typeof body.featured !== 'boolean') errors.add('featured');
   if (errors.size) return json({ error: 'invalid_input', fields: [...errors] }, 400);
 
   const ts = nowIso(now);
@@ -225,6 +228,7 @@ export async function createJob(ctx) {
       ),
     );
     stmts.push(facetsStmt(db, id, consoleFacets(s, job, picks), 'console', ts));
+    if (body.featured !== undefined) stmts.push(db.prepare(JOB_FLAGS_UPSERT).bind(id, body.featured ? 1 : 0, 'console', ts));
     stmts.push(auditStmt(db, { now, actor, action: 'job.create', entityId: id, requestId: idemKey, detail: { fields: Object.keys(body).sort(), flags, sites } }));
   }
   await db.batch(stmts);
@@ -264,6 +268,7 @@ export async function editJob(ctx, rawId) {
   const j = v.value;
   // Reopening a role whose closing date has passed would leave it invisible: ask for a new date.
   if (v.ok && current.status === 'closed' && j.status === 'live' && j.closing && j.closing < today && !provided.has('closing')) errors.push('closing');
+  if (provided.has('featured') && typeof body.featured !== 'boolean') errors.push('featured');
   if (errors.length) return json({ error: 'invalid_input', fields: [...new Set(errors)] }, 400);
   const ts = nowIso(now);
   const stmts = [];
@@ -278,6 +283,7 @@ export async function editJob(ctx, rawId) {
   const jobType = picks ? picks.job_type : j.job_type;
   const sectors = picks ? picks.sectors : j.sectors;
   const newVersion = body.version + 1;
+  const updAt = stmts.length;
   stmts.push(db.prepare(SQL_JOB_EDIT).bind(p.id, body.version, j.title, j.location, j.description, closingAt(j.closing), j.apply_mode, j.apply_email, j.apply_url,
     j.sal_min, j.sal_max, j.currency, j.sal_text, j.status, ts, employerId, region, jobType, j.summary, JSON.stringify(sectors), j.period));
   if (picks) {
@@ -289,8 +295,13 @@ export async function editJob(ctx, rawId) {
       'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?19 AND (SELECT updated_at FROM jobs WHERE id = ?1) = ?14'))
       .bind(...params, newVersion));
   }
+  if (provided.has('featured') && body.featured !== base.featured) {
+    // GAP 7: the featured flag; guarded on the version the UPDATE produced, like the facets (a stale edit writes nothing)
+    stmts.push(db.prepare(JOB_FLAGS_UPSERT.replace('VALUES (?1, ?2, ?3, ?4)', 'SELECT ?1, ?2, ?3, ?4 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?5'))
+      .bind(p.id, body.featured ? 1 : 0, 'console', ts, newVersion));
+  }
   const res = await db.batch(stmts);
-  const upd = res[stmts.length - (picks ? 2 : 1)];
+  const upd = res[updAt];
   if (!upd.meta || upd.meta.changes === 0) {
     const again = await priorAudit(db, idemKey, 'job.update', p.id);
     const now2 = await loadJob(db, site, p.id);

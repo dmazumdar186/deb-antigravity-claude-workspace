@@ -70,12 +70,48 @@ def payload(src: Path) -> dict:
         "shell": shell,
         "nations": build_site.UK_NATION_PLACES,  # eye r3 m3: displayLocation's nation check (same table as build_site)
         "analytics": analytics(src),
+        "brand": brand(src),
         "brief": {
             "b_corp": bool(brief.get("b_corp")),
             "bcorp_size": brief.get("bcorp_size"),
             "onepct_size": brief.get("onepct_size"),
         },
     }
+
+
+def brand(src: Path) -> dict:
+    """GAP 4/5 (src/data/brand_live.json): per site the banner slot markup (build_site.banner_slots, root "/") and
+    the live boards' logo maps: Strategies job id -> file, normalised employer name -> file, file -> [w, h].
+    """
+    b = build_site.load_brand(src)
+    files = b.get("files") or {}
+    out = {}
+    for ed in ("ie", "uk"):
+        site = (b.get("sites") or {}).get(ed) or {}
+        by_job = {
+            jid: j["logo"]
+            for jid, j in sorted((site.get("jobs") or {}).items())
+            if j.get("logo") and f"assets/logos/{j['logo']}" in files
+        }
+        by_name = {
+            n: e["logo"]
+            for n, e in sorted((site.get("employers") or {}).items())
+            if e.get("logo") and f"assets/logos/{e['logo']}" in files
+        }
+        used = sorted(set(by_job.values()) | set(by_name.values()))
+        out[ed] = {
+            **build_site.banner_slots(b, ed, "/"),
+            "logo_by_job": by_job,
+            "logo_by_name": by_name,
+            "dims": {
+                f: [
+                    int(files[f"assets/logos/{f}"].get("w") or 0),
+                    int(files[f"assets/logos/{f}"].get("h") or 0),
+                ]
+                for f in used
+            },
+        }
+    return out
 
 
 def analytics(src: Path) -> dict:

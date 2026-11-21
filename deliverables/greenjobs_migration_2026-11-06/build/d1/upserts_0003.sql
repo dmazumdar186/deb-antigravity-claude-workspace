@@ -127,3 +127,12 @@ WHERE employer_accounts.status IS NOT excluded.status OR employer_accounts.expir
 INSERT INTO jobs (id, site, source, source_id, employer_id, title, location, region, job_type, sal_min, sal_max, currency, period, sal_text, sectors_json, summary, description, apply_mode, apply_email, apply_url, status, posted_at, closing_at, created_by, created_at, updated_at)
 VALUES (?1, ?2, 'console', NULL, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?23)
 ON CONFLICT (id) DO NOTHING;
+
+-- name: job_flags_upsert
+-- The featured flag (table: migration 0005). ?3 = 'import' | 'console'. An import re-run never overwrites a flag staff
+-- set in the console; a console write always wins. No-op when nothing changed (idempotent re-runs).
+INSERT INTO job_flags (job_id, featured, source, updated_at)
+VALUES (?1, ?2, ?3, ?4)
+ON CONFLICT (job_id) DO UPDATE SET featured = excluded.featured, source = excluded.source, updated_at = excluded.updated_at
+WHERE (excluded.source = 'console' OR job_flags.source = 'import')
+  AND (job_flags.featured IS NOT excluded.featured OR job_flags.source IS NOT excluded.source);

@@ -666,11 +666,19 @@
           "aliases": [
             "LastChange"
           ]
+        },
+        "featured": {
+          "column": null,
+          "type": "bool",
+          "on_invalid": "drop_value",
+          "note": "GAP 7: featured advert -> job_flags.featured (migration 0005); blank -> the live board's flag captured by capture_live_brand.py (src/data/brand_live.json), else 0",
+          "aliases": [
+            "FeaturedAdvert"
+          ]
         }
       },
       "ignored_headers": [
         "FeatureScore",
-        "FeaturedAdvert",
         "PremiumJob",
         "CreateDate",
         "HideContactDetails",

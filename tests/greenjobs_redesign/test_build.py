@@ -1404,7 +1404,13 @@ def test_r2a_real_build_checks(tmp_root: Path):
         check(('data-loc="cross">Ireland &amp; UK' in head) != ("Ireland" in head.split('class="tag"')[1].split("</span>")[0] if 'class="tag"' in head else False), f"r2a R012 / r2 #7: Commonland 11501646/11501639 shows 'Ireland & UK' once on {ed} (badge or location chip, not both)")
         check("<dt>Type</dt>" not in html_text and "<dt>Contract</dt><dd>Contract</dd>" in html_text and "Landscape Developer –" in html_text, f"r2a visual 24: one Contract row and a no-break dash in the h1 on {ed}")
     ie_emp = (out / "ie" / "employers" / "index.html").read_text(encoding="utf-8")
-    check(not any(n in ie_emp for n in ("EirGrid", "Power NI", "Veolia")), "r2a R041 / visual 7: the IE employers page names no organisation without a live role")
+    # Paid banner slots (<aside class="ads ...">, GAP 5, operator ruling 2026-11-21) carry the live boards' advertisers,
+    # who need no live role; the rule is about the employer content of the page.
+    ie_emp = re.sub(r'<aside class="ads[^"]*".*?</aside>', "", ie_emp, flags=re.S)
+    check(
+        not any(n in ie_emp for n in ("EirGrid", "Power NI", "Veolia")),
+        "r2a R041 / visual 7: the IE employers page names no organisation without a live role",
+    )
     ie_home = (out / "ie" / "index.html").read_text(encoding="utf-8")
     check("disclose pay" not in ie_home and "discloses pay" not in ie_home, "r2a visual 29: '0 disclose pay' copy is gone from the IE home")
     n_sec = re.search(r"Roles across <b class=\"num\">(\d+)</b> sectors", ie_home)
