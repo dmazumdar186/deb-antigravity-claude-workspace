@@ -181,7 +181,7 @@ export async function boardRoute(request, env, hostSite, now) {
     let gone = null;
     if (id) gone = await env.DB.prepare(`SELECT title, status FROM jobs WHERE id = ?1 AND site = ?2`).bind(id, site).first();
     const status = gone && gone.status !== 'draft' ? 410 : 404;
-    return htmlResponse(gonePage({ site, today, status, title: status === 410 ? gone.title : '', nJobs: jobs.length, indexable, reqHost: url.hostname }), status);
+    return htmlResponse(gonePage({ site, today, status, title: status === 410 ? gone.title : '', nJobs: jobs.length, indexable, reqHost: url.hostname, jobs }), status);
   }
 
   const q = url.searchParams;
@@ -190,7 +190,7 @@ export async function boardRoute(request, env, hostSite, now) {
   let samePath = 'jobs/index.html';
   if (kind === 'sectors') {
     const sec = TAXONOMY.sectors.find((s) => s.slug === slug);
-    if (!sec) return htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost: url.hostname }), 404);
+    if (!sec) return htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost: url.hostname, jobs }), 404);
     filters.sector = sec.name;
     heading = `${sec.name} jobs`;
     samePath = `sectors/${slug}/index.html`;

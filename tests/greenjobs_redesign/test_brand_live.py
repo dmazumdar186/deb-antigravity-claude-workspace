@@ -155,21 +155,46 @@ def test_every_banner_slot_renders_with_its_link(site):
             site / ed / "employers" / "index.html",
         ]
         pages += sorted((site / ed / "jobs").glob("*/index.html"))[:3]
+        raw = json.loads((SRC / "data" / f"{ed}.json").read_text(encoding="utf-8"))
+        live = {
+            bs.name_norm(j["employer"])
+            for j in bs.normalise(raw, ed, SRC, SRC / "assets" / "logos")["jobs"]
+        }
         for page in pages:
             html = page.read_text(encoding="utf-8")
+            assert "__GJ_AD_HREF_" not in html
             for slot in ("top", "responsive", "featured"):
                 for b in BRAND["sites"][ed]["banners"][slot]:
                     img = f'assets/banners/{b["file"]}" alt="{bs.esc(b["alt"])}" width="{b["w"]}" height="{b["h"]}"'
+                    if slot == "featured" and not bs.is_employer_ad(b):
+                        continue  # eye r5 R5-4: social / CV-writing tiles are not "Featured employers"
                     assert img in html, f"{page}: {slot} {b['id']}"
                     a = html[html.rfind("<a ", 0, html.index(img)) : html.index(img)]
                     assert 'rel="sponsored noopener"' in a
                     href = unescape(re.search(r'href="([^"]+)"', a).group(1))
-                    if b["href_rule"] == "employer_search":
+                    t = bs.banner_targets(
+                        {
+                            **b,
+                            "website": ((BRAND.get("advertisers") or {}).get(ed) or {})
+                            .get(bs.name_norm(b["alt"]), {})
+                            .get("website", ""),
+                        },
+                        ed,
+                        "",
+                    )
+                    # eye r5 R5-3: the employer's search only while it has live roles, else the advertiser's own site
+                    if (
+                        b["href_rule"] == "employer_search"
+                        and bs.name_norm(b["alt"]) in live
+                    ):
                         assert href.endswith(
                             f"{ed}/jobs/index.html?q=" + bs.quote(b["alt"])
                         ), href
                     else:
-                        assert href == b["href"], (href, b["href"])
+                        assert href == t["away"] and href.startswith("https://"), (
+                            b["alt"],
+                            href,
+                        )
                     assert not bs.is_old_platform_url(href) and "adredirect" not in href
 
 

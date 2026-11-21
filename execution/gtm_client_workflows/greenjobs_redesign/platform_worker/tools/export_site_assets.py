@@ -80,36 +80,20 @@ def payload(src: Path) -> dict:
 
 
 def brand(src: Path) -> dict:
-    """GAP 4/5 (src/data/brand_live.json): per site the banner slot markup (build_site.banner_slots, root "/") and
-    the live boards' logo maps: Strategies job id -> file, normalised employer name -> file, file -> [w, h].
+    """GAP 4/5 (src/data/brand_live.json): per site the banner slot markup with one href placeholder per ad and each
+    ad's targets (build_site.banner_slot_parts, root "/"; render/brand.js bannerSlots resolves them per request
+    against the live D1 jobs, eye r5 R5-3), and the ONE logo data the static build also uses
+    (build_site.logo_maps, eye r5 R5-1): public job id -> file, normalised employer name -> file, file -> [w, h].
     """
     b = build_site.load_brand(src)
-    files = b.get("files") or {}
     out = {}
     for ed in ("ie", "uk"):
-        site = (b.get("sites") or {}).get(ed) or {}
-        by_job = {
-            jid: j["logo"]
-            for jid, j in sorted((site.get("jobs") or {}).items())
-            if j.get("logo") and f"assets/logos/{j['logo']}" in files
-        }
-        by_name = {
-            n: e["logo"]
-            for n, e in sorted((site.get("employers") or {}).items())
-            if e.get("logo") and f"assets/logos/{e['logo']}" in files
-        }
-        used = sorted(set(by_job.values()) | set(by_name.values()))
+        m = build_site.logo_maps(src, ed)
         out[ed] = {
-            **build_site.banner_slots(b, ed, "/"),
-            "logo_by_job": by_job,
-            "logo_by_name": by_name,
-            "dims": {
-                f: [
-                    int(files[f"assets/logos/{f}"].get("w") or 0),
-                    int(files[f"assets/logos/{f}"].get("h") or 0),
-                ]
-                for f in used
-            },
+            **build_site.banner_slot_parts(b, ed, "/"),
+            "logo_by_job": m["by_job"],
+            "logo_by_name": m["by_name"],
+            "dims": m["dims"],
         }
     return out
 

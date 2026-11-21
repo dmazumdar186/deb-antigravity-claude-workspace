@@ -91,7 +91,7 @@ test('N9: a link-apply page credits its own site; a job with no similar roles sh
   const w = await makeWorld();
   seedJob(w, { id: 'ie:gaia:9401', source: 'feed', source_id: 'gaia:9401', apply_mode: 'link', apply_url: 'https://gaiatalent.com/jobs/ecologist/', sal_text: 'EUR 40,000 - 45,000', location: 'Roscommon' });
   const html = await (await w.fetch(new Request('https://greenjobs.ie/ie/jobs/gaia-9401/'))).text();
-  assert.match(html, /Description as published on gaiatalent\.com; reference ie:gaia:9401\./);
+  assert.match(html, /Description as published on gaiatalent\.com; reference gaia-9401\./); // eye r5 R5-7: the public id, never the D1 key
   assert.doesNotMatch(html, /published by the employer on greenjobs\.ie/);
   assert.doesNotMatch(html, /<b class="num">0<\/b> similar/);
 });

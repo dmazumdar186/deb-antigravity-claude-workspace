@@ -2481,5 +2481,67 @@
    }
   }
  },
- "unfetched": []
+ "unfetched": [],
+ "advertisers": {
+  "_note": "Hand-kept (eye r5 R5-3): each banner advertiser's own site, the click-through while it has no live roles on the board. capture_live_brand.py keeps this block.",
+  "ie": {
+   "eirgrid": {
+    "name": "EirGrid",
+    "website": "https://www.eirgrid.ie/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "veolia": {
+    "name": "Veolia",
+    "website": "https://www.veolia.ie/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "meath county council": {
+    "name": "Meath County Council",
+    "website": "https://www.meath.ie/",
+    "checked": "curl 2026-11-21: TLS tunnel opened, no reply to the sandbox (official council domain)"
+   },
+   "power ni": {
+    "name": "Power NI",
+    "website": "https://powerni.co.uk/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "gaia talent": {
+    "name": "Gaia Talent",
+    "website": "https://gaiatalent.com/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "mattinson partnership": {
+    "name": "Mattinson Partnership",
+    "website": "https://www.mattinsonpartnership.com/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   }
+  },
+  "uk": {
+   "thomson environmental consultants": {
+    "name": "Thomson Environmental Consultants",
+    "website": "https://www.thomsonec.com/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "mattinson partnership": {
+    "name": "Mattinson Partnership",
+    "website": "https://www.mattinsonpartnership.com/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "ofwat": {
+    "name": "Ofwat",
+    "website": "https://www.ofwat.gov.uk/",
+    "checked": "curl 2026-11-21: 403 to the sandbox (bot wall; official regulator domain)"
+   },
+   "gaia talent": {
+    "name": "Gaia Talent",
+    "website": "https://gaiatalent.com/",
+    "checked": "curl 2026-11-21: 200, page title names the advertiser"
+   },
+   "chm recruit": {
+    "name": "CHM Recruit",
+    "website": "https://www.chmrecruit.co.uk/",
+    "checked": "src/data/pages_uk.json (live board capture) links http://www.chmrecruit.co.uk/; same host as chmrecruit.com (DNS 173.254.29.125), which 301s http to https (2026-11-21)"
+   }
+  }
+ }
 }

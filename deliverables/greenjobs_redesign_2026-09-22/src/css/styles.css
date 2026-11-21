@@ -1045,6 +1045,9 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 .ads--fea{padding-block:28px;border-top:1px solid var(--line)}
 .ads__h{font-size:var(--tiny);text-transform:uppercase;letter-spacing:.08em;color:var(--fg-2);margin:0 0 12px;text-align:center}
 .ads__tiles{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;margin-bottom:16px}
+.ads__lbl{margin:0 0 4px;font-size:10px;line-height:1.2;letter-spacing:.08em;text-transform:uppercase;color:var(--fg-2);text-align:center}
+.hero__eyebrow-t{min-width:0}
+.role__logo,.row .role__logo{width:60px;height:44px;padding:2px}@media (min-width:720px){.role__logo,.row .role__logo{width:72px;height:48px}}
 .ad{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;line-height:0;border-radius:6px;overflow:hidden;background:var(--white)}
 .ad[hidden]{display:none}
 .ad img{display:block;max-width:100%;height:auto}
