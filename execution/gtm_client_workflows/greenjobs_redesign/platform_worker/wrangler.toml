@@ -288,7 +288,7 @@ RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
 CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
-ALERTS_ENABLED = "0"
+ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts stay pending until each holder re-confirms; needs secret LIST_MAIL_SIGNING_KEY
 NEWSLETTER_ENABLED = "0"
 ROBOTS_INDEX = "1"         # production is indexed (go-live)
 CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live today; the apex twin 301s here (GAP 2)
