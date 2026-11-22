@@ -1,25 +1,22 @@
-Subject: GreenJobs: full data and file export before 27 November
+Subject: GreenJobs: full data and file export before the switch-off
 
-Hello,
+Hello <Strategies account contact>,
 
-As we move greenjobs.ie and greenjobs.co.uk, we need a complete copy of our data so that no member or advertiser
-loses anything. Could you please send, by Fri 27 Nov 2026:
+As we move our sites off your platform before 6 December, we need a complete copy of our data so that no member or advertiser loses anything. This covers our ten sites: greenjobs.ie, greenjobs.co.uk and the eight sector sites (environmentaljobsuk.com, renewableenergyjobsuk.com, solarjobsuk.com, windjobsuk.com, conservationjobsuk.com, wastejobsuk.com, waterjobsuk.com and ecologyjobsuk.com).
 
-1. A full database export for both sites: every table, with the schema (table and column names and types), as
-   CSV or a SQL dump. This should include jobs (live and expired), job history, filter questions and answers,
-   applications (with their ids), members and all profile fields, saved jobs, jobs-by-email alerts with frequency
-   and last-sent date, newsletter recipients, unsubscribes and bounces, recruiters, all recruiter users, credits and
-   credit history, saved-candidate folders, banners and sponsorships with dates and clicks, company profiles, CMS
-   pages, and email templates.
-2. Every stored file: CVs, cover letters, application attachments, recruiter and job logos, banners, CMS
-   images, and any files uploaded through our forms.
-3. A file-by-file manifest: path, the record it belongs to (e.g. member or application id), size and a SHA-256
-   checksum.
-4. Row counts per table, so we can check that everything arrived.
-5. How member and recruiter passwords are stored (the hashing method), with the stored password hashes, so people can keep signing in with the password they use today.
-6. A list of every site ID or tag in the database, including the eight sector sites.
+Could you please send the following by Fri 27 Nov 2026, then the same again refreshed on Wed 2 Dec 2026, and jobs and applications only once more on Thu 3 Dec 2026:
 
-A secure download link is fine. If anything cannot be provided, please tell us what and why by Tue 24 Nov.
+1. A full export of every table that holds our data, with the schema (table and column names and types), as CSV or a SQL dump. This should include jobs (live and expired), job history, filter questions and answers, applications (with their ids), members and all profile fields, saved jobs, jobs-by-email alerts with frequency and last-sent date, newsletter recipients, unsubscribes and bounces, recruiters, all recruiter users, credits and credit history, saved-candidate folders, banners and sponsorships with dates and clicks, company profiles, CMS pages and email templates.
+2. Every file stored for our sites: CVs, any cover letters or covering notes you keep, application attachments, recruiter and job logos, banners, CMS images and files uploaded through our forms.
+3. A file-by-file manifest: path, the record it belongs to (for example the member or application id), size and a SHA-256 checksum, so our new provider can check the copy is complete.
+4. Row counts per table, per site.
+5. How member and recruiter passwords are stored (hashing method, salt and parameters), with the stored hashes; if the hashes cannot be released, the method and parameters alone.
+6. The site ID or tag values used by our ten sites, with row counts per site.
+
+Please send it as an encrypted archive through a download link that expires within 7 days, addressed only to diana@greenjobs.ie, with the archive password sent separately by phone or text.
+
+If any item cannot be provided, carries a charge, or cannot meet these dates, please tell us which, why and the amount by Tue 24 Nov.
 
 Thank you,
-Diana, GreenJobs
+Keith, GreenJobs
+(cc Diana and Rashieda)
