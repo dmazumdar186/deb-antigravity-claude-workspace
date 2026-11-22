@@ -8,8 +8,13 @@ description: Validates one Strategies report type (recruiters, candidates, profi
   email, name or phone. --emit-sql writes idempotent SQL (the exact upsert shapes of
   d1/upserts.sql) plus an import_batches skip-if-done row per input file.
   Jobs: classified by job_classifier.py (sectors + confidence, regions, job type, workplace, contract tags;
-  job_facets + job_review rows of migration 0003); only LIVE jobs are emitted unless --include-closed.
-  Personal data (candidates, profiles, applications) is OFF by default: --emit-sql for those reports needs
+  job_facets + job_review rows of migration 0003). Operator ruling 2026-11-22 (zero data loss, customers see no
+  change): EVERY job (live and expired) and EVERY application is emitted, with no retention cut and no consent
+  filter (an application is the employer's record); closed jobs stay 410 on the board and visible to their
+  employer. Every source row of those two reports, kept or refused, is also written verbatim to
+  strategies_source_rows (migration 0009), plus job_strategies_meta (JobRef, counters), job_history (LastChange /
+  EditedBy) and application_accounts (the member's own history); reconcile_jobs.py is the gate.
+  Personal data (candidates, profiles) is OFF by default: --emit-sql for those reports needs
   --candidate-config (Keith's retention choice: reports, categories, date range, fields). Only consented rows
   (Consent/Marketing: no explicit 0 and at least one 1) and only the configured fields reach D1; the CSVs
   themselves stay in the raw archive. Jobs By Email -> pending alert subscriptions under the same consent rule.
@@ -67,7 +72,17 @@ RETENTION_MIN, RETENTION_MAX = 6, 84
 STDOUT_ISSUE_CAP = 50
 SITE_CURRENCY = {"ie": "EUR", "uk": "GBP"}
 DEFAULT_UPSERTS_0003 = DEFAULT_UPSERTS.parent / "upserts_0003.sql"
+DEFAULT_UPSERTS_0009 = DEFAULT_UPSERTS.parent / "upserts_0009.sql"
 PERSONAL_REPORTS = ("candidates", "profiles", "applications")
+CONSENT_GATED_REPORTS = (
+    "candidates",
+    "profiles",
+)  # applications are the employer's record: always imported
+FULL_HISTORY_REPORTS = (
+    "jobs",
+    "applications",
+)  # no retention cut, every source row kept verbatim (0009)
+SOURCE_ENTITY = {"jobs": "job", "applications": "application"}
 CANDIDATE_FIELDS = ("first_name", "last_name", "phone", "home_location", "preferred_region", "headline", "sectors",
                     "cover_note")
 DEFAULT_CANDIDATE_FIELDS = ["first_name", "last_name", "headline", "sectors", "preferred_region"]
@@ -792,9 +807,15 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         act = cand["act"]
     else:
         act = activity(rep, v)
-    if act is None:
+    if report in FULL_HISTORY_REPORTS:
+        # zero data loss (2026-11-22): no retention cut. A job with no date at all is still imported (closed); an
+        # application needs its date (submitted_at NOT NULL): refused, kept verbatim, counted missing by the gate.
+        if act is None and report == "applications":
+            raise RowReject("no_activity_date", "submitted", "")
+        act = act or ""
+    elif act is None:
         raise RowExclude("no_activity_date")
-    if act < ctx.cutoff_iso:
+    elif act < ctx.cutoff_iso:
         raise RowExclude("outside_retention")
     if report != "jobs" and act[:10] > (ctx.as_of + timedelta(days=1)).isoformat():
         ctx.warn(None, "future_activity_date", act[:10])
@@ -881,9 +902,23 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         feat = v.get("featured")
         rec["_featured"] = int(feat) if feat is not None else live_featured(site, sid)
         fs = re.sub(r"[^0-9-]", "", v.get("feature_score") or "")
-        rec["_promo"] = {"premium": int(v["premium"]) if v.get("premium") is not None else 0,
-                         "feature_score": int(fs) if re.fullmatch(r"-?\d{1,6}", fs) else None,
-                         "hide_contact": int(v["hide_contact"]) if v.get("hide_contact") is not None else None}
+        rec["_promo"] = {
+            "premium": int(v["premium"]) if v.get("premium") is not None else 0,
+            "feature_score": int(fs) if re.fullmatch(r"-?\d{1,6}", fs) else None,
+            "hide_contact": (
+                int(v["hide_contact"]) if v.get("hide_contact") is not None else None
+            ),
+        }
+        # E03/E07/E08 (migration 0009): the employer's reference, source status, counters and last edit
+        rec["_meta"] = {
+            "job_ref": v.get("job_ref"),
+            "source_status": v.get("job_status"),
+            "no_applications": v.get("no_applications"),
+            "no_views": v.get("no_views"),
+            "no_searches": v.get("no_searches"),
+            "last_change_at": v.get("updated"),
+            "edited_by": v.get("edited_by"),
+        }
         rec["_key"], rec["_key2"] = sid, None
     elif report == "alerts":
         email = v["email"]
@@ -912,18 +947,29 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
             raise RowReject("too_long", "applicant_name", f"len={len(name)} max=120")
         job_id = stable_id(site, job_sid)
         email = v["applicant_email"]
-        pol = aux.get("policy")
-        if pol is not None and email not in (aux.get("consented_emails") or set()):
-            raise RowExclude("candidate_not_consented")
+        # 2026-11-22: no consent filter and no field policy here: every application, every field the employer saw
         dk = hashlib.sha256(f"{site}|{job_id}|{email}".encode("utf-8")).hexdigest()
         app_sid = v.get("strategies_id")
-        rec.update(id=stable_id(site, app_sid) if app_sid else stable_id(site, f"app-{dk[:24]}"), source_id=app_sid,
-                   job_id=job_id,
-                   candidate_id=Raw(f"(SELECT id FROM candidates WHERE site = {sql_lit(site)} AND email_norm = {sql_lit(email)})"),
-                   applicant_name=name, applicant_email=email, phone=keep_field(pol, "phone", v.get("phone")),
-                   cover_note=keep_field(pol, "cover_note", v.get("cover_note")),
-                   cv_key=None, routed_to=None, delivery_status="imported", dedupe_key=dk, submitted_at=act)
-        rec["_key"], rec["_key2"] = dk, app_sid
+        rec.update(
+            id=stable_id(site, app_sid) if app_sid else None,
+            source_id=app_sid,
+            job_id=job_id,
+            candidate_id=Raw(
+                f"(SELECT id FROM candidates WHERE site = {sql_lit(site)} AND email_norm = {sql_lit(email)})"
+            ),
+            applicant_name=name,
+            applicant_email=email,
+            phone=v.get("phone"),
+            cover_note=v.get("cover_note"),
+            cv_key=None,
+            routed_to=None,
+            delivery_status="imported",
+            dedupe_key=dk,
+            submitted_at=act,
+        )
+        rec["_pair"], rec["_candidate"] = dk, v.get("candidate_id")
+        # identical (job, email, date, id) = the same application in two overlapping batches; anything else is kept
+        rec["_key"], rec["_key2"] = f"{dk}|{act}|{app_sid or ''}", app_sid
     return rec
 
 
@@ -962,14 +1008,86 @@ def collapse(records: list[dict], ctx: Ctx) -> tuple[list[dict], int]:
 
 # --------------------------------------------------------------------------- processing
 
-def process(report: str, paths: list[Path], mapping: dict, ctx: Ctx, aux: dict, done: set[str]) -> dict:
+
+def raw_row(header: list[str], cells: list[str]) -> dict[str, str]:
+    """The source row verbatim, every column (a header seen twice gets '#2', '#3' ...; a blank header '#col<n>')."""
+    out: dict[str, str] = {}
+    for i, h in enumerate(header):
+        k = h or f"#col{i + 1}"
+        if k in out:
+            n = 2
+            while f"{k}#{n}" in out:
+                n += 1
+            k = f"{k}#{n}"
+        out[k] = cells[i] if i < len(cells) else ""
+    for i in range(len(header), len(cells)):
+        out[f"#col{i + 1}"] = cells[i]
+    return out
+
+
+def raw_json(raw: dict) -> str:
+    """A verbatim source row as stored (strategies_source_rows.row_json): compact, keys sorted, so the same row
+    hashes the same whatever the export's column order (IE and UK Jobs differ; a dump differs from a report)."""
+    return json.dumps(raw, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+
+
+def row_sha(raw: dict) -> str:
+    return hashlib.sha256(raw_json(raw).encode("utf-8")).hexdigest()
+
+
+def assign_application_keys(site: str, records: list[dict]) -> None:
+    """Every application kept (2026-11-22). Per (job, email) the earliest (date, id) keeps the canonical
+    dedupe_key sha256(site|job_id|email) and id '{site}:strat:app-{dk[:24]}' (the shape of earlier imports and of the
+    Worker's apply dedupe); each later one gets sha256(dk|date|id) and an id derived from it. Deterministic.
+    """
+    by_pair: dict[str, list[dict]] = {}
+    for r in records:
+        by_pair.setdefault(r["_pair"], []).append(r)
+    for dk, group in by_pair.items():
+        group.sort(
+            key=lambda r: (
+                r["submitted_at"] or "",
+                r.get("source_id") or "",
+                r["_file_idx"],
+                r["_line"],
+            )
+        )
+        for n, r in enumerate(group):
+            key = (
+                dk
+                if n == 0
+                else hashlib.sha256(
+                    f"{dk}|{r['submitted_at']}|{r.get('source_id') or ''}|{n}".encode(
+                        "utf-8"
+                    )
+                ).hexdigest()
+            )
+            r["dedupe_key"] = key
+            if r["id"] is None:
+                r["id"] = stable_id(site, f"app-{key[:24]}")
+
+
+def process(
+    report: str,
+    paths: list[Path],
+    mapping: dict,
+    ctx: Ctx,
+    aux: dict,
+    done: set[str],
+    loader=None,
+) -> dict:
+    """loader(path) -> the read_csv() dict; strategies_full_import passes one that serves a dump table."""
     rep = mapping["reports"][report]
     fields = rep["fields"]
     files: list[dict] = []
     kept: list[dict] = []
+    held: list[dict] = (
+        []
+    )  # FULL_HISTORY_REPORTS: refused / excluded rows, kept verbatim (strategies_source_rows)
     seen: set[str] = set()
+    keep_raw = report in FULL_HISTORY_REPORTS
     for fidx, path in enumerate(paths):
-        data = read_csv(path)
+        data = (loader or read_csv)(path)
         ctx.file = path.name
         summ = {"file": path.name, "sha256": data["sha256"], "encoding": data["encoding"],
                 "delimiter": data["delimiter"], "rows_in": 0, "rows_kept": 0, "rejected": 0,
@@ -1000,10 +1118,29 @@ def process(report: str, paths: list[Path], mapping: dict, ctx: Ctx, aux: dict, 
             summ["rows_in"] += 1
             if len(cells) > width and not any(c.strip() for c in cells[width:]):
                 cells = cells[:width]
+            raw = raw_row(data["header"], cells) if keep_raw else None
             if len(cells) != width:
-                ctx.rejects.append({"file": path.name, "row": line, "column": None, "reason": "ragged_row",
-                                    "evidence": f"{len(cells)} cells, expected {width}"})
+                ctx.rejects.append(
+                    {
+                        "file": path.name,
+                        "row": line,
+                        "column": None,
+                        "reason": "ragged_row",
+                        "evidence": f"{len(cells)} cells, expected {width}",
+                    }
+                )
                 summ["rejected"] += 1
+                if keep_raw:
+                    held.append(
+                        held_row(
+                            report,
+                            rep,
+                            data["header"],
+                            cells,
+                            raw,
+                            "rejected:ragged_row",
+                        )
+                    )
                 continue
             try:
                 values = {}
@@ -1022,11 +1159,35 @@ def process(report: str, paths: list[Path], mapping: dict, ctx: Ctx, aux: dict, 
                 ctx.rejects.append({"file": path.name, "row": line, "column": r.column, "reason": r.reason,
                                     "evidence": (r.evidence or "")[:40]})
                 summ["rejected"] += 1
+                if keep_raw:
+                    held.append(
+                        held_row(
+                            report,
+                            rep,
+                            data["header"],
+                            cells,
+                            raw,
+                            f"rejected:{r.reason}",
+                        )
+                    )
                 continue
             except RowExclude as x:
                 summ["excluded"][x.reason] = summ["excluded"].get(x.reason, 0) + 1
+                if keep_raw:
+                    held.append(
+                        held_row(
+                            report,
+                            rep,
+                            data["header"],
+                            cells,
+                            raw,
+                            f"excluded:{x.reason}",
+                        )
+                    )
                 continue
             rec["_file"], rec["_line"], rec["_file_idx"] = path.name, line, fidx
+            if keep_raw:
+                rec["_raw"] = raw
             kept.append(rec)
             summ["rows_kept"] += 1
     records, collapsed = collapse(kept, ctx)
@@ -1039,7 +1200,45 @@ def process(report: str, paths: list[Path], mapping: dict, ctx: Ctx, aux: dict, 
                                      "reason": "duplicate_name_norm", "evidence": f"same as {prev['_file']}:{prev['_line']}"[:40]})
             else:
                 by_norm[r["name_norm"]] = r
-    return {"files": files, "records": records, "collapsed": collapsed}
+    if report == "applications":
+        assign_application_keys(ctx.site, records)
+    if keep_raw:
+        for r in records:
+            r["_source_key"] = source_key(r)
+    return {"files": files, "records": records, "collapsed": collapsed, "held": held}
+
+
+def source_key(r: dict) -> str:
+    """strategies_source_rows.source_id of a kept record: the Strategies id, else a hash of its dedupe key."""
+    if r.get("source_id"):
+        return str(r["source_id"])
+    return "k-" + hashlib.sha256(r["_key"].encode("utf-8")).hexdigest()[:32]
+
+
+def held_row(
+    report: str,
+    rep: dict,
+    header: list[str],
+    cells: list[str],
+    raw: dict,
+    disposition: str,
+) -> dict:
+    """A refused / excluded row of a FULL_HISTORY report: its id cell when readable, else a hash of the row."""
+    sid = None
+    spec = rep["fields"].get("strategies_id")
+    if spec:
+        want = {norm_header(a) for a in spec["aliases"]}
+        for i, h in enumerate(header):
+            if norm_header(h) in want and i < len(cells):
+                v = re.sub(r"^(\d+)\.0+$", r"\1", cells[i].strip())
+                if ID_RE.fullmatch(v):
+                    sid = v
+                break
+    return {
+        "source_id": sid or "row-" + row_sha(raw)[:32],
+        "disposition": disposition,
+        "raw": raw,
+    }
 
 
 # --------------------------------------------------------------------------- SQL
@@ -1152,18 +1351,138 @@ def class_sql(site: str, r: dict, t3: dict, now: str) -> list[str]:
     return out
 
 
-def emit_sql(report: str, site: str, result: dict, templates: dict, now: str, include_closed: bool = False,
-             t3: dict | None = None) -> str:
+def job_event_id(
+    site: str, job_id: str, action: str, at: str | None, actor: str | None
+) -> str:
+    h = hashlib.sha256(
+        f"{job_id}|{action}|{at or ''}|{actor or ''}".encode("utf-8")
+    ).hexdigest()
+    return stable_id(site, f"jh-{h[:24]}")
+
+
+def history_sql(
+    report: str, site: str, r: dict, t8: dict, src_table: str, now: str
+) -> list[str]:
+    """Migration 0009 rows of one kept job / application: the verbatim source row, then (jobs) the Strategies-only
+    fields + the LastChange/EditedBy event, (applications) the link to the member's account.
+    """
+    out = [
+        render(
+            t8["source_row_upsert"],
+            [
+                site,
+                src_table,
+                r["_source_key"],
+                SOURCE_ENTITY[report],
+                r["id"],
+                "imported",
+                row_sha(r["_raw"]),
+                raw_json(r["_raw"]),
+                now,
+            ],
+        )
+    ]
+    if report == "jobs":
+        m = r.get("_meta") or {}
+        out.append(
+            render(
+                t8["job_meta_upsert"],
+                [
+                    r["id"],
+                    site,
+                    m.get("job_ref"),
+                    m.get("source_status"),
+                    m.get("no_applications"),
+                    m.get("no_views"),
+                    m.get("no_searches"),
+                    m.get("last_change_at"),
+                    m.get("edited_by"),
+                    now,
+                ],
+            )
+        )
+        if m.get("last_change_at") or m.get("edited_by"):
+            out.append(
+                render(
+                    t8["job_history_insert"],
+                    [
+                        job_event_id(
+                            site,
+                            r["id"],
+                            "edited",
+                            m.get("last_change_at"),
+                            m.get("edited_by"),
+                        ),
+                        site,
+                        r["id"],
+                        "edited",
+                        m.get("edited_by"),
+                        m.get("last_change_at"),
+                        cjson({"from": "LastChange/EditedBy"}),
+                        now,
+                    ],
+                )
+            )
+    else:
+        if r.get("_candidate"):
+            out.append(
+                render(
+                    t8["application_link_candidate"],
+                    [r["id"], site, r["_candidate"], now],
+                )
+            )
+        out.append(
+            render(t8["application_link_email"], [r["id"], r["applicant_email"], now])
+        )
+    return out
+
+
+def emit_sql(
+    report: str,
+    site: str,
+    result: dict,
+    templates: dict,
+    now: str,
+    include_closed: bool = False,
+    t3: dict | None = None,
+) -> str:
     lines = [f"-- GreenJobs Strategies import: site={site} report={report} generated={now}",
              "-- Idempotent: canonical upserts from d1/upserts.sql; re-running converges. Contains PII: never commit.",
              "-- Apply: npx wrangler@4 d1 execute greenjobs --file=THIS_FILE   (order: recruiters, jobs, candidates, profiles, applications, alerts)"]
     if report == "jobs":
-        lines.append("-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review), 0005 (job_flags) and 0007 (job_promotions).")
+        lines.append(
+            "-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review), 0005 (job_flags), 0007 (job_promotions) and 0009 (history)."
+        )
+    # include_closed is kept for callers only: since 2026-11-22 every job, live AND closed, is emitted (zero data loss;
+    # a closed job is 410 on the board and stays in its employer's console).
+    t8 = load_named(DEFAULT_UPSERTS_0009) if report in FULL_HISTORY_REPORTS else None
+    src_table = result.get("source_table") or report
+    if t8 is not None:
+        lines.append(
+            "-- Every source row verbatim -> strategies_source_rows (migration 0009), refused rows included."
+        )
+        for h in result.get("held", []):
+            lines.append(
+                render(
+                    t8["source_row_upsert"],
+                    [
+                        site,
+                        src_table,
+                        h["source_id"],
+                        SOURCE_ENTITY[report],
+                        None,
+                        h["disposition"],
+                        row_sha(h["raw"]),
+                        raw_json(h["raw"]),
+                        now,
+                    ],
+                )
+            )
     for r in result["records"]:
-        if report == "jobs" and r.get("status") != "live" and not include_closed:
-            continue  # live jobs only: a closed Strategies advert stays in the raw archive
         table, params = params_for(report, site, r, now)
         lines.append(render(templates[table], params))
+        if t8 is not None:
+            lines += history_sql(report, site, r, t8, src_table, now)
         if report == "jobs" and t3 is not None:
             lines += class_sql(site, r, t3, now)
             if "job_flags_upsert" in t3:  # GAP 7 (migration 0005); never overwrites a console choice
@@ -1270,7 +1589,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="candidates + config categories: the profile report that holds each candidate's sectors")
     ap.add_argument("--uk-jobs-csv", action="append", default=[],
                     help="--site ie jobs: the UK site's jobs report; a UK role on the IE board takes its twin's GBP figures")
-    ap.add_argument("--include-closed", action="store_true", help="jobs: also emit closed jobs (default: live only)")
+    ap.add_argument("--include-closed", action="store_true", help="jobs: accepted for old command lines; every job, live and closed, is always emitted (2026-11-22)")
     ap.add_argument("--taxonomy", help="jobs: frozen taxonomy JSON (default platform_worker/src/taxonomy.json if present)")
     ap.add_argument("--report-out")
     ap.add_argument("--emit-sql")
@@ -1340,14 +1659,17 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
     if args.report != "applications" and (args.jobs_csv or args.known_job_ids):
         raise UsageError("--jobs-csv / --known-job-ids apply to --report applications only")
     policy = load_candidate_config(check_input(args.candidate_config)) if args.candidate_config else None
-    if args.report in PERSONAL_REPORTS and sql_out and policy is None:
+    if args.report in CONSENT_GATED_REPORTS and sql_out and policy is None:
         raise UsageError(f"{args.report}: candidate import is off by default (data minimisation, exec_CTO_CDO.md); "
                          "the CSV stays in the raw archive. Pass --candidate-config with Keith's choice to import")
     if policy is not None and args.report not in PERSONAL_REPORTS:
         raise UsageError("--candidate-config applies to candidates / profiles / applications only")
     if policy is not None and args.report not in policy["reports"]:
         raise UsageError(f"--candidate-config does not list report '{args.report}'")
-    if policy is not None and args.report in ("profiles", "applications") and not args.candidates_csv:
+    policy_ignored = False
+    if policy is not None and args.report == "applications":
+        policy, policy_ignored = None, True  # 2026-11-22: every application, every field (the employer's record)
+    if policy is not None and args.report == "profiles" and not args.candidates_csv:
         raise UsageError(f"{args.report} with --candidate-config needs --candidates-csv (the Consent/Marketing source)")
     if args.profiles_csv and not (policy is not None and args.report == "candidates"):
         raise UsageError("--profiles-csv applies to --report candidates with --candidate-config only")
@@ -1356,9 +1678,8 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         raise UsageError("config 'categories' on the candidates report needs --profiles-csv (where sectors live)")
     if args.include_closed and args.report != "jobs":
         raise UsageError("--include-closed applies to --report jobs only")
-    if (args.report not in ("profiles", "alerts") and args.candidates_csv
-            and not (policy is not None and args.report == "applications")):
-        raise UsageError("--candidates-csv applies to --report profiles or alerts only")
+    if args.report not in ("profiles", "alerts", "applications") and args.candidates_csv:
+        raise UsageError("--candidates-csv applies to --report profiles or alerts only (applications: accepted, unused)")
     if args.report == "alerts" and not args.candidates_csv:
         raise UsageError("alerts needs --candidates-csv (the registration report): Jobs By Email has no date "
                          "column, so retention and the Consent gate come from the candidate row")
@@ -1367,7 +1688,7 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
     ctx = Ctx(site=args.site, report=args.report, as_of=as_of, cutoff_iso=f"{cutoff.isoformat()}T00:00:00Z",
               date_formats=mapping["date_formats"], taxonomy_path=args.taxonomy)
     aux: dict = {"expect_site_tag": args.expect_site_tag, "policy": policy}
-    if policy is not None and args.report in ("profiles", "applications"):
+    if policy is not None and args.report == "profiles":
         sub = Ctx(site=args.site, report="candidates", as_of=as_of, cutoff_iso=ctx.cutoff_iso,
                   date_formats=mapping["date_formats"])
         res = process("candidates", [check_input(c) for c in args.candidates_csv], mapping, sub,
@@ -1458,23 +1779,57 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
     status = "noop" if rows_in == 0 else ("gate_failed" if gate_failures else "ok")
     code = EXIT_GATE if gate_failures else EXIT_OK
     summary = {
-        "tool": "strategies_import", "site": args.site, "report": args.report,
+        "tool": "strategies_import",
+        "site": args.site,
+        "report": args.report,
         "target_table": mapping["reports"][args.report]["target_table"],
-        "mode": "emit_sql" if sql_out else "dry_run", "status": status, "exit_code": code,
-        "as_of": as_of.isoformat(), "retention_months": args.retention_months, "cutoff": cutoff.isoformat(),
-        "files": result["files"], "reference_inputs": reference,
-        "totals": {"rows_in": rows_in, "rows_kept": sum(f["rows_kept"] for f in result["files"]),
-                   "rejected": len(ctx.rejects), "duplicates_collapsed": result["collapsed"],
-                   "records_out": len(result["records"]),
-                   "live_jobs": sum(1 for r in result["records"] if r.get("status") == "live"),
-                   "sector_review": sum(1 for r in result["records"] if (r.get("_class") or {}).get("needs_review"))},
-        "candidate_import": ({"reports": sorted(policy["reports"]), "fields": sorted(policy["fields"])}
-                             if policy is not None else ("off: raw archive only" if args.report in PERSONAL_REPORTS
-                                                         else None)),
-        "reject_reasons": reasons, "flags": ctx.flags,
-        "gates": {"min_yield": args.min_yield, "max_reject_rate": args.max_reject_rate,
-                  "allow_low_yield": args.allow_low_yield, "failures": gate_failures},
-        "rejects": ctx.rejects, "warnings": ctx.warnings, "sql_written": False,
+        "mode": "emit_sql" if sql_out else "dry_run",
+        "status": status,
+        "exit_code": code,
+        "as_of": as_of.isoformat(),
+        "retention_months": args.retention_months,
+        "cutoff": cutoff.isoformat(),
+        "files": result["files"],
+        "reference_inputs": reference,
+        "totals": {
+            "rows_in": rows_in,
+            "rows_kept": sum(f["rows_kept"] for f in result["files"]),
+            "rejected": len(ctx.rejects),
+            "duplicates_collapsed": result["collapsed"],
+            "records_out": len(result["records"]),
+            "live_jobs": sum(1 for r in result["records"] if r.get("status") == "live"),
+            "sector_review": sum(
+                1
+                for r in result["records"]
+                if (r.get("_class") or {}).get("needs_review")
+            ),
+        },
+        "retention_applied": args.report not in FULL_HISTORY_REPORTS,
+        "candidate_import": (
+            {"reports": sorted(policy["reports"]), "fields": sorted(policy["fields"])}
+            if policy is not None
+            else (
+                "all applications, all fields (no consent filter: the employer's record)"
+                + ("; --candidate-config not applied" if policy_ignored else "")
+                if args.report == "applications"
+                else (
+                    "off: raw archive only"
+                    if args.report in CONSENT_GATED_REPORTS
+                    else None
+                )
+            )
+        ),
+        "reject_reasons": reasons,
+        "flags": ctx.flags,
+        "gates": {
+            "min_yield": args.min_yield,
+            "max_reject_rate": args.max_reject_rate,
+            "allow_low_yield": args.allow_low_yield,
+            "failures": gate_failures,
+        },
+        "rejects": ctx.rejects,
+        "warnings": ctx.warnings,
+        "sql_written": False,
     }
     if sterling is not None:
         summary["sterling"] = sterling
@@ -1485,8 +1840,10 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         atomic_write(sql_out, text)
         summary["sql_written"] = True
         summary["sql_statements"] = sum(1 for ln in text.splitlines() if ln and not ln.startswith("--"))
-        if args.report == "jobs" and not args.include_closed:
-            summary["closed_jobs_not_emitted"] = sum(1 for r in result["records"] if r.get("status") != "live")
+        if args.report == "jobs":
+            summary["closed_jobs_emitted"] = sum(1 for r in result["records"] if r.get("status") != "live")
+        if args.report in FULL_HISTORY_REPORTS:
+            summary["source_rows_held"] = len(result.get("held", []))
     if report_out:
         atomic_write(report_out, json.dumps(summary, indent=2, ensure_ascii=False) + "\n")
     return code, summary

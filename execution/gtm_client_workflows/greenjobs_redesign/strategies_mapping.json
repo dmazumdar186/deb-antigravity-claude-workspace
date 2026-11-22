@@ -456,7 +456,7 @@
     "jobs": {
       "target_table": "jobs",
       "source_report": "Jobs (All jobs only)",
-      "dedupe": "site + JobPK, latest wins",
+      "dedupe": "site + JobPK, latest wins. ALL jobs, live and expired, no retention cut (operator ruling 2026-11-22: zero data loss); every source row is also kept verbatim in strategies_source_rows (migration 0009)",
       "activity_chain": [
         "updated",
         "posted",
@@ -704,6 +704,43 @@
           "aliases": [
             "HideContactDetails"
           ]
+        },
+        "no_applications": {
+          "column": null,
+          "type": "int",
+          "on_invalid": "drop_value",
+          "note": "E08 baseline counter -> job_strategies_meta (migration 0009); reconcile_jobs lists the difference with the imported applications per job",
+          "aliases": [
+            "NoApplications"
+          ]
+        },
+        "no_searches": {
+          "column": null,
+          "type": "int",
+          "on_invalid": "drop_value",
+          "note": "E08 -> job_strategies_meta",
+          "aliases": [
+            "NoSearches"
+          ]
+        },
+        "no_views": {
+          "column": null,
+          "type": "int",
+          "on_invalid": "drop_value",
+          "note": "E08 -> job_strategies_meta",
+          "aliases": [
+            "NoViews"
+          ]
+        },
+        "edited_by": {
+          "column": null,
+          "type": "text",
+          "max_len": 200,
+          "on_too_long": "truncate",
+          "note": "E03 -> job_history (actor of the LastChange event) + job_strategies_meta",
+          "aliases": [
+            "EditedBy"
+          ]
         }
       },
       "ignored_headers": [
@@ -716,18 +753,14 @@
         "nJobTypeVal",
         "nVicinityVal",
         "nJobCategoryVal",
-        "sJobCategoryDesc",
-        "NoApplications",
-        "NoSearches",
-        "NoViews",
-        "EditedBy"
+        "sJobCategoryDesc"
       ],
       "duplicate_note": "ReferralAmount appears twice in both sites' exports: a duplicated header is never mapped (both copies ignored, one warning per file)"
     },
     "applications": {
       "target_table": "applications",
       "source_report": "Job Applications",
-      "dedupe": "dedupe_key = sha256(site|job_id|CandEmail), job_id = '{site}:strat:{JobPk}'; latest ApplicationDate wins. No CV file in the export.",
+      "dedupe": "EVERY application is kept (no retention, no consent filter: it is the employer's record, operator ruling 2026-11-22). Rows identical in (job, email, date, id) collapse; the earliest per (job, email) takes dedupe_key = sha256(site|job_id|email) (the Worker's apply dedupe), later ones sha256(that|date|id). job_id = '{site}:strat:{JobPk}'. Full database export: strategies_full_export_mapping.json adds the application id, CandidateFK and cover letter (not report headers).",
       "activity_chain": [
         "submitted"
       ],

@@ -1,0 +1,101 @@
+{
+  "version": "2026-11-22",
+  "note": "Strategies FULL database export (CSV per table, or one SQL dump) -> GreenJobs D1, for jobs, applications, their files, filter answers and job history (strategies_full_import.py). Table and column names are PROVISIONAL until the dump arrives (requested 21 Nov, DATA_INVENTORY section 3): the discovery step lists every table and column with a mapped / unmapped verdict, and the gate FAILS on any unmapped table or column that holds data, so nothing is dropped silently. Fix a failure by adding the real name here as an alias, or (after review, with the operator's word) under archive_ok with the reason. Matching ignores case, spaces and punctuation, and a schema prefix (dbo.Jobs = Jobs). Jobs and applications reuse the report mapping (strategies_mapping.json) and its REAL header names; field_aliases below add the dump's own names, extra_fields add columns the reports never had.",
+  "entities": {
+    "jobs": {
+      "report": "jobs",
+      "tables": ["Jobs", "Job", "tblJobs", "tblJob", "JobAdverts"],
+      "field_aliases": {
+        "strategies_id": ["JobID", "JobId"],
+        "employer_id": ["ClientID", "ClientPK"]
+      },
+      "extra_fields": {},
+      "preserved_verbatim": []
+    },
+    "applications": {
+      "report": "applications",
+      "tables": ["Applications", "Application", "tblApplications", "JobApplications", "tblJobApplications"],
+      "field_aliases": {
+        "job_id": ["JobFK", "JobID", "JobPK"],
+        "applicant_email": ["Email", "CandidateEmail"],
+        "submitted": ["CreateDate", "AppliedDate", "DateApplied"]
+      },
+      "extra_fields": {
+        "strategies_id": {"column": "source_id", "type": "id", "max_len": 40, "on_invalid": "drop_value", "aliases": ["ApplicationPK", "ApplicationID", "AppPK", "ApplicationId"]},
+        "candidate_id": {"column": null, "type": "id", "max_len": 40, "on_invalid": "drop_value", "aliases": ["CandidateFK", "CandFK", "CandidatePK", "MemberFK"]},
+        "cover_note": {"column": "cover_note", "type": "text", "max_len": 5000, "pii": true, "aliases": ["CoverLetter", "CoverNote", "CoveringLetter", "CoverLetterText"]},
+        "phone": {"column": "phone", "type": "text", "max_len": 40, "on_too_long": "truncate", "pii": true, "aliases": ["Phone", "Telephone", "MobilePhone"]}
+      },
+      "preserved_verbatim": []
+    },
+    "application_files": {
+      "tables": ["ApplicationFiles", "ApplicationAttachments", "tblApplicationFiles", "tblAttachments", "Attachments"],
+      "columns": {
+        "file_id": ["FilePK", "AttachmentPK", "FileID", "AttachmentID"],
+        "application_id": ["ApplicationFK", "ApplicationPK", "AppFK", "ApplicationID"],
+        "kind": ["FileType", "AttachmentType", "Kind", "DocType"],
+        "path": ["FilePath", "Path", "StoragePath", "FileLocation"],
+        "file_name": ["FileName", "OriginalName", "OriginalFileName"],
+        "size": ["FileSize", "Size", "Bytes"],
+        "sha256": ["SHA256", "Sha256", "Checksum"],
+        "content_type": ["ContentType", "MimeType"],
+        "uploaded": ["UploadDate", "CreateDate", "DateUploaded"]
+      },
+      "required": ["application_id", "path"],
+      "preserved_verbatim": []
+    },
+    "filter_questions": {
+      "tables": ["FilterQuestions", "tblFilterQuestions", "ScreeningQuestions", "JobQuestions"],
+      "columns": {
+        "question_id": ["QuestionPK", "FilterQuestionPK", "QuestionID"],
+        "job_id": ["JobFK", "JobPK", "JobID"],
+        "question": ["QuestionText", "Question"],
+        "position": ["SortOrder", "Position", "DisplayOrder"],
+        "answer_type": ["AnswerType", "QuestionType", "Type"],
+        "options": ["Options", "Choices", "Answers"],
+        "required_flag": ["Required", "Mandatory"],
+        "created": ["CreateDate"]
+      },
+      "required": ["question_id", "question"],
+      "preserved_verbatim": []
+    },
+    "application_answers": {
+      "tables": ["FilterAnswers", "tblFilterAnswers", "ApplicationAnswers", "ScreeningAnswers"],
+      "columns": {
+        "answer_id": ["AnswerPK", "FilterAnswerPK", "AnswerID"],
+        "application_id": ["ApplicationFK", "ApplicationPK", "AppFK", "ApplicationID"],
+        "question_id": ["QuestionFK", "FilterQuestionFK", "QuestionPK", "QuestionID"],
+        "question": ["QuestionText", "Question"],
+        "answer": ["Answer", "AnswerText", "Response"],
+        "position": ["SortOrder", "Position"]
+      },
+      "required": ["application_id", "answer"],
+      "preserved_verbatim": []
+    },
+    "job_history": {
+      "tables": ["JobHistory", "tblJobHistory", "JobAudit", "JobLog", "JobEvents"],
+      "columns": {
+        "event_id": ["HistoryPK", "AuditPK", "EventPK", "LogPK", "HistoryID"],
+        "job_id": ["JobFK", "JobPK", "JobID"],
+        "action": ["Action", "Event", "ChangeType", "EventType"],
+        "actor": ["EditedBy", "UserName", "User", "ChangedBy"],
+        "at": ["ChangeDate", "LastChange", "EventDate", "CreateDate", "Date"],
+        "detail": ["Detail", "Details", "Notes", "Changes"]
+      },
+      "required": ["job_id", "action"],
+      "preserved_verbatim": []
+    }
+  },
+  "owned_elsewhere": {
+    "owner": "accounts_import.py (members, profiles, recruiters, recruiter users, saved jobs, alerts, CV files)",
+    "tables": ["Candidates", "tblCandidates", "Candidate", "Members", "Member", "CandidateProfiles", "Profiles",
+               "Clients", "tblClients", "Client", "Recruiters", "ClientUsers", "RecruiterUsers", "Users",
+               "WishList", "JobWishList", "SavedJobs", "JobsByEmail", "JobAlerts", "SavedSearches", "CVs", "CandidateCVs"],
+    "note": "Columns of these tables are checked against every REAL header in strategies_mapping.json, profile_fields.json and accounts_import's saved-jobs aliases; any other column that holds data fails the gate here too (it would be dropped by both importers)."
+  },
+  "archive_ok": {
+    "_note": "Operator-reviewed only: tables / columns that hold NO customer data (lookup tables, sessions, logs). Each entry carries its reason; '*' = the whole table. Empty until the dump is seen.",
+    "tables": {},
+    "columns": {}
+  }
+}

@@ -370,7 +370,7 @@ def test_stage_execute_records_versions(cfg, tmp_path, no_toml_placeholders):
         "uk": "dep-greenjobs-stg-uk-latest",
     }
     latest = sorted(p.name for p in (ROOT / "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations").glob("*.sql"))[-1]
-    assert rec["d1_migration_level"] == latest == "0008_legacy_auth_suppression.sql"
+    assert rec["d1_migration_level"] == latest == "0009_job_history_applications.sql"
     order = [" ".join(c) for c in fake.calls]
     assert order.index(next(c for c in order if "schema.sql" in c)) < order.index(
         next(c for c in order if "migrations apply" in c)

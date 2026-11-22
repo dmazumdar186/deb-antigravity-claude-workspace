@@ -8,6 +8,7 @@
 //   POST /{site}/account/verify        {t}: consumes the link, sets the session cookie
 //   POST /{site}/account/sign-out | profile | saved-jobs | alerts | cv | cv/delete | apply | delete
 //   GET  /{site}/account/cv            the current CV (owner only)
+//   GET  /{site}/account/applications  the member's own applications (routes/applications.js)
 // Every POST but sign-in/verify needs the session + csrf field; every POST needs a same-origin Origin/Referer.
 // Old Strategies URLs (candLogin.asp, candRegister.asp, jobWishList.asp, clientLogin.asp ...) 301 to /{site}/account/
 // (ops/redirects.py LEGACY_PAGES). Employer users sign in here too; /employer/ then accepts their session.
@@ -28,6 +29,7 @@ import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
 import { recoverVerified } from './admin.js';
+import { candidateApplications } from '../routes/applications.js';
 import { loadProfile, profileFormHtml, profileView, profileWrites, readProfileEdits } from './profile.js';
 import { MODERN, PASSWORD_MAX, allowedLegacy, dummyWork, hashModern, passwordSignInEnabled, verifyCredential } from './passwords.js';
 
@@ -318,6 +320,7 @@ ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your
 <h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
 ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}
 <button class="btn" type="submit">Save profile</button></form>
+<h2>Applications</h2><p><a href="/${site}/account/applications">See every job you have applied for</a></p>
 <h2>Saved jobs</h2><ul class="account__list">${savedRows}</ul>
 <h2>Job alerts</h2><ul class="account__list">${alertRows}</ul>
 <h2>CV</h2><p>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>` : 'No CV stored.'}</p>
@@ -634,6 +637,7 @@ export async function accountRoute({ request, env, site, url, now, rate, mailer 
     if (sub === '/' || sub === '/index.html') return home(c);
     if (sub === '/verify') return verifyPage(c);
     if (sub === '/cv') return cvDownload(c);
+    if (sub === '/applications') return candidateApplications(c);
     return err('not_found', 404);
   }
   if (method !== 'POST') return err('method_not_allowed', 405);

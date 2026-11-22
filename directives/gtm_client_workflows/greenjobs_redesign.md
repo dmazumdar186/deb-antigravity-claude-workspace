@@ -546,3 +546,23 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - Staging has no R2 (code 10042): CVs live in D1 parts (`ACCOUNT_CV_STORE="d1"`); check-config refuses d1 and the smoke hook on production.
 - Delete-my-account: CVs, saved jobs, sessions, alerts and candidate rows go; a tombstone (no PII) keeps the reconciliation honest; a re-import never resurrects it; suppression stops any alert mail.
 - Until Strategies supplies CV files and saved jobs, holders with a CV are `needs-staff-recovery` (`cv_not_in_export`) and the gate fails loud: that is intended.
+
+## Jobs + applications: full history, full-export import and reconciliation gate (2026-11-22)
+
+**Goal:** operator ruling 2026-11-22: zero data loss; customers see no change except the UI. Every job (live and closed) and every application reaches D1 with its history, files and filter answers; closed jobs stay 410 publicly and visible to their employer; employers see past applicants per job; members see their own applications.
+
+**Inputs:** the report CSVs (Jobs, Job Applications; REAL header names) now, the Strategies full database export (CSV per table or SQL dump) + file manifest (path, record id, size, sha256) + downloaded files when they arrive.
+
+**Tools/Scripts:**
+- `strategies_import.py --report jobs|applications`: no retention cut, closed jobs always emitted, no consent filter on applications; every source row verbatim in `strategies_source_rows`; `job_strategies_meta`, `job_history`, `application_accounts` (migration `0009_job_history_applications.sql`, statements `d1/upserts_0009.sql`).
+- `strategies_full_import.py`: schema discovery gate (exit 3 on any unmapped table/column holding data, row-count mismatch, ambiguous table, missing required column), then jobs / applications / answers / files / history SQL + an R2 upload plan. Mapping: `strategies_full_export_mapping.json` (provisional names; aliases or reviewed `archive_ok` only).
+- `reconcile_jobs.py`: the hard gate (exit 1 unless missing == 0 and mismatched == 0).
+- Worker: `routes/employer.js` + `routes/applications.js` (`/employer/applications/`, `/api/employer/jobs/:id/applications`, file download, staff `/api/employer/application-files/manifest`); `candidateApplications()` for `/{site}/account/applications` (hook line in `accounts/routes.js`, owned by the accounts engineer).
+
+**Steps:** CUTOVER_RUNBOOK T-1 "Jobs + applications" and its HARD GATE; again at 08:55 on switch day.
+
+**Edge Cases:**
+- A row a D1 CHECK refuses (short description, orphan application, no date) is kept verbatim (`rejected:<reason>`) and the gate counts it missing: fix the source or the rule, never skip.
+- Two applications of one person to one job on different days are both kept; the earliest keeps the Worker's canonical `dedupe_key`.
+- Files: only a file whose download matches the manifest sha256 + size gets an R2 key; the gate also needs the stored object's sha256 (staff manifest), so an unchecked store never passes.
+- Employer edits / staff closes after the import are "explained", not mismatches.
