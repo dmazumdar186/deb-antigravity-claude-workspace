@@ -55,7 +55,7 @@ All Cloudflare pieces live in **GreenJobs' own Cloudflare account**. We work in 
   `HOST_SITE_MAP`, `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `STAFF_EMAILS`, `APPLY_ROUTING` (`inbox|consultant|advertiser`:
   the default for an email-mode job with no `apply_email` of its own),
   `APPLY_INBOX_IE`, `APPLY_INBOX_UK`, `MAIL_PROVIDER` (`resend|none`), `MAIL_FROM`, `RATE_APPLY_PER_10MIN`,
-  `RATE_ADMIN_PER_MIN`, `MAX_CV_BYTES`, `ALERTS_ENABLED="0"`, `NEWSLETTER_ENABLED="0"`, `ALLOWED_ORIGINS`.
+  `RATE_ADMIN_PER_MIN`, `MAX_CV_BYTES`, `ALERTS_ENABLED="1"`, `NEWSLETTER_ENABLED="1"` (production and staging, 2026-11-22), `ALLOWED_ORIGINS`.
 - Secrets (Worker secrets only, never in `wrangler.toml`, git, logs or `.env` in the cloud): `RESEND_API_KEY`,
   `BUILD_TOKEN`, `DEPLOY_HOOK_URL`.
 - Per-job apply mode (client answer Q8, 10-11 Nov: per client, an email or an ATS link) lives in `jobs.apply_mode`
@@ -143,7 +143,7 @@ for a closed job.
 
 ### 3.4 Alerts (trimmable)
 
-Off by default (`ALERTS_ENABLED="0"`). If kept: sign-up writes `alert_subscriptions` with status `pending` and a
+On at the switch (`ALERTS_ENABLED="1"`, operator ruling 2026-11-21); daily digests, as live, up to 10 alerts per address. If kept: sign-up writes `alert_subscriptions` with status `pending` and a
 hashed confirm token (double opt-in); the cron handler builds digests from live jobs and sends through Resend
 from a sender subdomain (for example `mail.greenjobs.ie`). An unsubscribe is never undone by a re-subscribe
 upsert. If trimmed, the flag stays `0` and nothing else changes. Newsletter follows the same pattern behind

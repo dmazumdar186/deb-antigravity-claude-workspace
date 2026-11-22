@@ -26,9 +26,11 @@ import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
 import { recoverVerified } from './admin.js';
+import { loadProfile, profileFormHtml, profileView, profileWrites, readProfileEdits } from './profile.js';
 
 const PATH = /^\/(ie|uk)\/account(\/.*)?$/;
 const FORM_MAX = 16 * 1024;
+const PROFILE_FORM_MAX = 128 * 1024; // every profile field (a 20,000-character summary included)
 const CV_OVERHEAD = 64 * 1024;
 const NAME_RE = /^[^\u0000-\u001f\u007f<>]{0,60}$/;
 
@@ -79,11 +81,13 @@ async function readBody(request, max = FORM_MAX) {
       const text = await request.text();
       if (text.length > max) return { ok: false, status: 413 };
       const b = JSON.parse(text || '{}');
-      return b && typeof b === 'object' && !Array.isArray(b) ? { ok: true, get: (k) => (b[k] === undefined || b[k] === null ? '' : b[k]), form: null } : { ok: false, status: 400 };
+      return b && typeof b === 'object' && !Array.isArray(b)
+        ? { ok: true, get: (k) => (b[k] === undefined || b[k] === null ? '' : b[k]), has: (k) => Object.hasOwn(b, k) && b[k] !== null, form: null }
+        : { ok: false, status: 400 };
     }
     if (ct.startsWith('application/x-www-form-urlencoded') || ct.startsWith('multipart/form-data')) {
       const f = await request.formData();
-      return { ok: true, get: (k) => { const v = f.get(k); return v === null ? '' : v; }, form: f };
+      return { ok: true, get: (k) => { const v = f.get(k); return v === null ? '' : v; }, has: (k) => f.has(k), form: f };
     }
   } catch {
     return { ok: false, status: 400 };
@@ -176,9 +180,11 @@ async function summary(env, account, site, now) {
   const employers = env.EMPLOYER_POSTING_ENABLED === '1'
     ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
   const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
+  const profile = profileView(await loadProfile(db, account.id, site));
   return {
     account: { id: account.id, email: account.email_norm, first_name: account.first_name, last_name: account.last_name, phone: account.phone,
       location: account.location, headline: account.headline },
+    profile,
     saved_jobs: saved.map((r) => ({ job_id: r.job_id, title: r.title || null, site: r.site || null,
       live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
@@ -203,7 +209,9 @@ ${j.live && j.site === site ? `<form method="post" action="/${site}/account/appl
   return `<h1>Your account</h1>${msg ? `<p class="note" role="status">${esc(msg)}</p>` : ''}
 <p>Signed in as ${esc(a.email)}. <form method="post" action="/${site}/account/sign-out" class="inline">${hid}<button class="btn btn--small" type="submit">Sign out</button></form></p>
 ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
-<h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}<button class="btn" type="submit">Save profile</button></form>
+<h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
+${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}
+<button class="btn" type="submit">Save profile</button></form>
 <h2>Saved jobs</h2><ul class="account__list">${savedRows}</ul>
 <h2>Job alerts</h2><ul class="account__list">${alertRows}</ul>
 <h2>CV</h2><p>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>` : 'No CV stored.'}</p>
@@ -246,7 +254,7 @@ async function signOut(c) {
 }
 
 async function profile(c) {
-  const g = await guard(c);
+  const g = await guard(c, PROFILE_FORM_MAX);
   if (!g.ok) return g.res;
   const b = g.body;
   const vals = {};
@@ -257,12 +265,21 @@ async function profile(c) {
     vals[k] = v || null;
   }
   if (vals.phone && !/^[+()0-9 .\-/]{5,40}$/.test(vals.phone)) bad.push('phone');
+  const stored = await loadProfile(c.env.DB, g.sess.account.id, c.site);
+  const pe = readProfileEdits(b, stored);
+  if (!pe.ok) bad.push(...pe.bad.map((k) => `pf_${k}`));
   if (bad.length) return wantsJson(c.request) ? json({ error: 'invalid_input', fields: bad }, 400) : fail(c, 'invalid_input', 400, 'Some fields were not valid.');
+  // the name fields are also profile fields of this site: keep both in step (the holder's edit, origin 'account')
+  const changes = pe.changes;
+  for (const k of ['first_name', 'last_name']) {
+    if (b.has(k) && (vals[k] || '') !== (stored[k] ? stored[k].value : '') && !(k in changes)) changes[k] = vals[k] || '';
+  }
   const t = nowIso(c.now);
   await c.env.DB.batch([
     c.env.DB.prepare('UPDATE accounts SET first_name = ?2, last_name = ?3, phone = ?4, location = ?5, headline = ?6, updated_at = ?7 WHERE id = ?1')
       .bind(g.sess.account.id, vals.first_name, vals.last_name, vals.phone, vals.location, vals.headline, t),
-    audit(c.env, c.now, 'account', 'account.profile', g.sess.account.id, `profile:${randomToken(9)}`, { fields: Object.keys(vals) }),
+    ...profileWrites(c.env.DB, g.sess.account.id, c.site, changes, c.now),
+    audit(c.env, c.now, 'account', 'account.profile', g.sess.account.id, `profile:${randomToken(9)}`, { fields: Object.keys(vals), profile_fields: Object.keys(changes).sort() }),
   ]);
   return done(c, 'profile');
 }
@@ -463,6 +480,7 @@ export async function deleteAccount(env, account, now, actor = 'account') {
   const email = account.email_norm;
   const stmts = [
     db.prepare('DELETE FROM account_saved_jobs WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_profile_fields WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_sessions WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_login_tokens WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_cv_blobs WHERE store_key IN (SELECT store_key FROM account_cvs WHERE account_id = ?1)').bind(aid),

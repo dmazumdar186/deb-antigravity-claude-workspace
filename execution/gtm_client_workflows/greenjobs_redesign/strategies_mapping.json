@@ -675,13 +675,39 @@
           "aliases": [
             "FeaturedAdvert"
           ]
+        },
+        "premium": {
+          "column": null,
+          "type": "bool",
+          "on_invalid": "drop_value",
+          "note": "PremiumJob -> job_promotions.premium (migration 0007); the console's Premium toggle; no public display seen on the live boards",
+          "aliases": [
+            "PremiumJob"
+          ]
+        },
+        "feature_score": {
+          "column": null,
+          "type": "text",
+          "max_len": 20,
+          "on_invalid": "drop_value",
+          "on_too_long": "truncate",
+          "note": "FeatureScore -> job_promotions.feature_score (integer; the live card class featuredJob scoreN)",
+          "aliases": [
+            "FeatureScore"
+          ]
+        },
+        "hide_contact": {
+          "column": null,
+          "type": "bool",
+          "on_invalid": "drop_value",
+          "note": "HideContactDetails -> job_promotions.hide_contact (migration 0007)",
+          "aliases": [
+            "HideContactDetails"
+          ]
         }
       },
       "ignored_headers": [
-        "FeatureScore",
-        "PremiumJob",
         "CreateDate",
-        "HideContactDetails",
         "JobLogo",
         "nIndustrySectorVal",
         "nEducationLevelVal",

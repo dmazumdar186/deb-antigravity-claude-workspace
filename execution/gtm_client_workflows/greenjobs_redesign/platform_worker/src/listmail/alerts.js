@@ -9,8 +9,11 @@
 //      'reconfirm_expired' suppression so a later import never mails that person again
 //   2. re-confirm: ONE mail per imported person (site + email), only with candidates.consent_marketing = 1 and
 //      strategies_consent <> 0 (no candidate row = no mail: fail closed); never to a suppressed address
-//   3. digest: from Monday LIST_DIGEST_HOUR_UTC (default 7) each week, one mail per active subscriber per ISO week
-//      with jobs posted since the last digest that match; an empty digest is recorded and not sent
+//   3. digest: one mail per active subscriber per period with jobs posted since the last digest that match; an
+//      empty digest is recorded and not sent. frequency 'daily' (the live boards: jobsbyemail.asp "emailed to you on
+//      a daily basis"; every sign-up and import since 2026-11-21): each day from LIST_DIGEST_HOUR_UTC (default 7),
+//      period = UTC day. frequency 'weekly' (rows created before): from Monday LIST_DIGEST_HOUR_UTC, period = ISO week.
+// Up to MAX_ALERTS_PER_EMAIL (10, as live: "create up to 10 Job Alerts by Email") alerts per address per board.
 
 import { intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
@@ -20,6 +23,7 @@ import {
   listEmail, newRun, page, randomNonce, sendListMail, signLink, signingKey, suppress, verifyLink, weekStart,
 } from './core.js';
 
+export const MAX_ALERTS_PER_EMAIL = 10;
 const CTRL = new RegExp('[\\u0000-\\u001F\\u007F\\u2028\\u2029<>]', 'g');
 const clean = (v, max) => (typeof v === 'string' ? v.replace(CTRL, ' ').replace(/\s+/g, ' ').trim().slice(0, max) : '');
 
@@ -186,7 +190,7 @@ export async function alertsRoute({ env, site, now, request, cors, rate, transpo
 
   if (path === '/api/alerts/confirm' && method === 'POST') {
     const r = await confirmAlert(db, secret, await tokenFrom(request, url), now);
-    if (r === 'ok') return page(b, 'Job alert confirmed', '<p>Done. You will get a weekly email when new jobs match. Every email has a one-click unsubscribe link.</p>');
+    if (r === 'ok') return page(b, 'Job alert confirmed', '<p>Done. You will get a daily email when new jobs match. Every email has a one-click unsubscribe link.</p>');
     if (r === 'already') return page(b, 'Already confirmed', '<p>This alert is already active.</p>');
     if (r === 'expired') return page(b, 'Link expired', '<p>This link has expired. Sign up again on the jobs page.</p>', 410);
     return page(b, 'Link not valid', '<p>This confirmation link is not valid or was already used.</p>', 400);
@@ -225,9 +229,13 @@ export async function signupAlert({ env, db, site, now, transport, secret, b, em
   const perEmail = await db.prepare(`SELECT COUNT(*) AS n FROM list_mail_ledger l JOIN alert_subscriptions s ON s.id = l.key
     WHERE l.kind = 'confirm' AND l.period = ?1 AND s.site = ?2 AND s.email_norm = ?3`).bind(day, site, email).first();
   if ((perEmail?.n || 0) >= 3) return { status: 'throttled' };
+  if (!existing) {
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM alert_subscriptions WHERE site = ?1 AND email_norm = ?2 AND status IN ('pending','active')").bind(site, email).first();
+    if ((n?.n || 0) >= MAX_ALERTS_PER_EMAIL) return { status: 'limit_reached' };
+  }
   const id = existing ? existing.id : `${site}:gj:alert-${(await sha256Hex(`${site}|${email}|${qhash}`)).slice(0, 24)}`;
   await db.prepare(`INSERT INTO alert_subscriptions (id, site, email_norm, query_json, query_hash, frequency, status, created_at, updated_at)
-    VALUES (?1, ?2, ?3, ?4, ?5, 'weekly', 'pending', ?6, ?6) ON CONFLICT (site, email_norm, query_hash) DO NOTHING`)
+    VALUES (?1, ?2, ?3, ?4, ?5, 'daily', 'pending', ?6, ?6) ON CONFLICT (site, email_norm, query_hash) DO NOTHING`)
     .bind(id, site, email, qjson, qhash, t).run();
   const expires = addDays(now, CONFIRM_TTL_DAYS);
   const run = newRun(env, 1);
@@ -366,19 +374,27 @@ async function liveJobs(db, site, since, now) {
 async function digests(ctx, secret, stats) {
   const { env, db, now, run } = ctx;
   const start = weekStart(now);
+  const dayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
   const hour = Math.min(23, Math.max(0, Number.parseInt(env.LIST_DIGEST_HOUR_UTC ?? '7', 10) || 0));
-  if (now.getTime() < start.getTime() + hour * 3600000) return;
+  const weeklyOpen = now.getTime() >= start.getTime() + hour * 3600000 ? 1 : 0;
+  const dailyOpen = now.getTime() >= dayStart.getTime() + hour * 3600000 ? 1 : 0;
+  if (!weeklyOpen && !dailyOpen) return;
   const week = isoWeek(now);
+  const day = todayUtc(now);
   const live = channelLive(env, 'alerts');
-  const floor = nowIso(new Date(start.getTime() - 7 * DAY_MS)); // never more than one week back (dry-run -> live switch)
+  // never more than one period back (dry-run -> live switch): a week for weekly rows, a day for daily rows
+  const floorWeekly = nowIso(new Date(start.getTime() - 7 * DAY_MS));
+  const floorDaily = nowIso(new Date(dayStart.getTime() - DAY_MS));
   const jobsBySite = {};
   let after = '';
   for (let pg = 0; pg < 20 && !run.capped; pg++) {
-    const subs = (await db.prepare(`SELECT s.id, s.site, s.email_norm, s.query_json, s.consent_at, m.last_digest_at FROM alert_subscriptions s
+    const subs = (await db.prepare(`SELECT s.id, s.site, s.email_norm, s.query_json, s.consent_at, s.frequency, m.last_digest_at FROM alert_subscriptions s
       LEFT JOIN alert_meta m ON m.sub_id = s.id
       WHERE s.status = 'active' AND s.consent_at IS NOT NULL AND s.id > ?2
-        AND NOT EXISTS (SELECT 1 FROM list_mail_ledger l WHERE l.kind = 'digest' AND l.key = s.id AND l.period = ?1 AND ${DONE_SQL('l', live)})
-      ORDER BY s.id LIMIT 100`).bind(week, after).all()).results;
+        AND ((s.frequency = 'daily' AND ?4 = 1) OR (s.frequency <> 'daily' AND ?5 = 1))
+        AND NOT EXISTS (SELECT 1 FROM list_mail_ledger l WHERE l.kind = 'digest' AND l.key = s.id
+          AND l.period = CASE WHEN s.frequency = 'daily' THEN ?3 ELSE ?1 END AND ${DONE_SQL('l', live)})
+      ORDER BY s.id LIMIT 100`).bind(week, after, day, dailyOpen, weeklyOpen).all()).results;
     if (!subs.length) break;
     after = subs[subs.length - 1].id;
     for (const s of subs) {
@@ -386,13 +402,15 @@ async function digests(ctx, secret, stats) {
         run.capped = true;
         break;
       }
-      const ref = { kind: 'digest', key: s.id, period: week, site: s.site };
+      const daily = s.frequency === 'daily';
+      const floor = daily ? floorDaily : floorWeekly;
+      const ref = { kind: 'digest', key: s.id, period: daily ? day : week, site: s.site };
       if (await isSuppressed(db, s.site, s.email_norm, ['alerts_unsubscribed'])) {
         await ledgerMark(db, ref, 'skipped', now, 'suppressed');
         stats.skipped++;
         continue;
       }
-      jobsBySite[s.site] ||= await liveJobs(db, s.site, floor, now);
+      jobsBySite[s.site] ||= await liveJobs(db, s.site, floorWeekly, now);
       const since = [s.last_digest_at || s.consent_at || floor, floor].sort().pop();
       const query = parseQuery(s.query_json);
       const jobs = jobsBySite[s.site].filter((j) => j.posted > since && jobMatches(j, query)).slice(0, 20);

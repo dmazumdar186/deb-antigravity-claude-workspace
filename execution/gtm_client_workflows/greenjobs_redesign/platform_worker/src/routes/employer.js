@@ -1,6 +1,5 @@
-// Employer self-posting (PHASE 2 per the 9 Nov plan: CHM Recruit, Mattinson Partnership until their Jan 2027
-// contracts end). Behind EMPLOYER_POSTING_ENABLED (default "0" = every /employer and /api/employer path is 404;
-// staff post for them in /admin/ on 3 Dec).
+// Employer self-posting. Behind EMPLOYER_POSTING_ENABLED ("0" = every /employer and /api/employer path is 404). ON at
+// the switch in staging and production (operator ruling 2026-11-21: customers see no change; employers keep posting).
 //
 // Auth: the same Cloudflare Access JWT check as staff (verifyAccessJwt: RS256, JWKS, aud, iss, exp, nbf).
 // Authorisation: staff (STAFF_EMAILS) see and edit everything on the site; anyone else must have an active,
@@ -11,6 +10,9 @@
 //   POST /api/employer/jobs               create ({employer_id} needed only when the email maps to several)
 //   PUT  /api/employer/jobs/:id           edit (admin.js editJob after the scope check: version lock, audit)
 //   POST /api/employer/jobs/:id/close     close (admin.js closeJob after the scope check)
+//   POST /api/employer/jobs/:id/promote   Featured / Premium within allowance (accounts/entitlements.js, migration 0007)
+//   GET  /employer/tools/, /api/employer/entitlements, /api/employer/cvs[/:account]   balances + CV search (same module)
+// Job credits: an employer-posted job uses one JobCredit (NULL = not metered); staff never pay.
 // Also (operator ruling 2026-11-21, migration 0006): an employer user signed in with the one-time email link
 // (/{site}/account/, accounts/core.js session cookie) is authorised exactly as an Access identity with that email:
 // the same employer_accounts scope; never staff (staff are Access only).
@@ -23,9 +25,11 @@ import * as Q from '../sql_0003.js';
 import { closeJob, editJob, parseJobId, readJson, SQL_AUDIT } from './admin.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession } from '../accounts/core.js';
+import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
+const PROMOTE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/promote$/;
 const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function employerPostingEnabled(env) {
@@ -67,8 +71,10 @@ async function listOwn(ctx, who) {
   const ids = who.staff ? null : JSON.stringify(who.employers.map((e) => e.employer_id));
   const { results } = await env.DB.prepare(
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
-            j.job_type, j.sal_text, j.summary, j.description, j.sectors_json
+            j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
+            COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium
        FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
+       LEFT JOIN job_flags f ON f.job_id = j.id LEFT JOIN job_promotions p ON p.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
       ORDER BY j.updated_at DESC, j.id LIMIT 200`,
   )
@@ -79,6 +85,7 @@ async function listOwn(ctx, who) {
       id: r.id, title: r.title, employer: r.employer || '', location: r.location, status: r.status, version: r.version,
       closing: r.closing_at ? r.closing_at.slice(0, 10) : '', apply_mode: r.apply_mode, apply_url: r.apply_url,
       job_type: r.job_type, sal_text: r.sal_text, summary: r.summary, description: r.description,
+      employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1,
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
     employers: who.staff ? null : who.employers.map((e) => ({ id: e.employer_id, name: e.name })),
@@ -116,15 +123,29 @@ async function createOwn(ctx, who) {
   const j = v.value;
   const id = `${site}:gj:${await uuidFromSeed(`employer.job.create|${site}|${who.email}|${idemKey}`)}`;
   const ts = nowIso(now);
-  const res = await db.batch([
+  // Job credits (migration 0007, Recruiters JobCredits): an employer-posted job uses one, once per job id (a replay of
+  // the same Idempotency-Key gives the same id: never charged twice). NULL credits = not metered. Staff never pay.
+  let charged = false;
+  if (!who.staff) {
+    const c = await charge(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, actor: who.email, now });
+    if (!c.ok) return json({ error: c.code }, 409);
+    charged = c.charged;
+  }
+  let res;
+  try {
+    res = await db.batch([
     db.prepare(Q.EMPLOYER_JOB_INSERT).bind(
       id, site, emp.employer_id, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text,
       JSON.stringify(j.sectors), j.summary, j.description, j.apply_mode, j.apply_email, j.apply_url, j.status,
       j.status === 'live' ? ts : null, j.closing ? `${j.closing}T23:59:59Z` : null, who.email, ts,
     ),
     db.prepare(SQL_AUDIT).bind(ts, who.email, 'job.create', 'job', id, idemKey,
-      JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags })),
+      JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags, job_credit: charged })),
   ]);
+  } catch (e) {
+    if (charged) await refund(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, now });
+    throw e;
+  }
   const created = (res[0].meta?.changes ?? 0) > 0;
   return json({ id, version: 1, employer_id: emp.employer_id, replayed: !created }, created ? 201 : 200);
 }
@@ -145,7 +166,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     if (path === '/employer/') {
       const page = await consoleHtml(site, who.email).text();
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
-        .replace(/GreenJobs posting console/g, 'GreenJobs employer posting');
+        .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
+        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a></p></header>');
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
@@ -155,6 +177,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     }
     if (path === '/employer/console.css') return consoleAsset('console.css');
     if (path === '/api/employer/jobs') return listOwn(ctx, who);
+    const ent = await employerEntitlementRoute(ctx, who, path, method, new URL(request.url));
+    if (ent) return ent;
     return err('not_found', 404);
   }
   if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
@@ -165,6 +189,14 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   ctx.idemKey = idemKey.toLowerCase();
 
   if (method === 'POST' && path === '/api/employer/jobs') return createOwn(ctx, who);
+  const promote = PROMOTE_PATH.exec(path);
+  if (method === 'POST' && promote) {
+    const pp = parseJobId(promote[1], site);
+    if (!pp.ok) return pp.res;
+    const sc = await jobInScope(env.DB, site, pp.id, who);
+    if (!sc.ok) return sc.res;
+    return promoteJob(ctx, who, pp.id);
+  }
   const close = CLOSE_PATH.exec(path);
   const edit = JOB_PATH.exec(path);
   const raw = method === 'POST' && close ? close[1] : method === 'PUT' && edit ? edit[1] : null;

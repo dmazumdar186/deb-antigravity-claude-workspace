@@ -4,7 +4,8 @@ description: Operator ruling 2026-11-21: nobody loses access to their account. F
   account holder in the Strategies export of one site (the same parser as accounts_import.py, REAL header names),
   checks D1: account present, email (or a verified staff recovery), saved jobs count, alerts count (only alerts with
   recorded consent are expected; the rest are reported as withheld), CV present with the same sha256 (D1 row AND the
-  store, via the staff CV manifest), and for employers the employer_accounts mapping. Per account: imported |
+  store, via the staff CV manifest), every profile field (field-level counts + a per-account hash, migration 0007),
+  and for employers the employer_accounts mapping, the entitlements and every other Recruiters column. Per account: imported |
   needs-staff-recovery (reason) | deleted-by-holder | missing (reason). Totals. Exit 1 unless missing == 0, where a
   needs-staff-recovery account counts as missing unless a recovery ticket exists for it (account_recoveries).
 inputs: --site ie|uk; --registration-csv / --profiles-csv / --alerts-csv / --saved-jobs-csv / --recruiters-csv
@@ -58,6 +59,10 @@ def open_d1(args: argparse.Namespace) -> sqlite3.Connection:
         "account_saved_jobs",
         "account_cvs",
         "account_recoveries",
+        "account_profile_fields",
+        "employer_entitlements",
+        "employer_entitlement_ledger",
+        "employer_source_fields",
         "alert_subscriptions",
         "employer_accounts",
         "employers",
@@ -67,7 +72,7 @@ def open_d1(args: argparse.Namespace) -> sqlite3.Connection:
     }
     if need - have:
         raise si.UsageError(
-            f"D1 view lacks table(s) {', '.join(sorted(need - have))} (migration 0006 not applied?)"
+            f"D1 view lacks table(s) {', '.join(sorted(need - have))} (migrations 0006 / 0007 not applied?)"
         )
     return c
 
@@ -82,6 +87,66 @@ def load_manifest(path: str | None) -> dict[str, dict] | None:
     return {
         c["key"]: c for c in doc.get("cvs", []) if isinstance(c, dict) and c.get("key")
     }
+
+
+def check_profile(db: sqlite3.Connection, aid: str, site: str, want: dict[str, str]) -> dict:
+    """Field-level comparison of one holder's export profile with D1. A field the holder changed after signing in
+    (origin 'account') is their choice, never missing; it is left out of both sides of the hash."""
+    have = {
+        r["field"]: (r["value"], r["origin"])
+        for r in db.execute(
+            "SELECT field, value, origin FROM account_profile_fields WHERE account_id = ? AND site = ?",
+            (aid, site),
+        )
+    }
+    out = {"expected": len(want), "found": 0, "edited_by_holder": 0, "missing": 0, "mismatched": 0}
+    keep = {}
+    for k, v in want.items():
+        h = have.get(k)
+        if h is None:
+            out["missing"] += 1
+        elif h[1] == "account":
+            out["edited_by_holder"] += 1
+            continue
+        elif h[0] != v:
+            out["mismatched"] += 1
+        else:
+            out["found"] += 1
+        keep[k] = v
+    out["source_hash"] = ai.profile_hash(keep)
+    out["d1_hash"] = ai.profile_hash({k: have[k][0] for k in keep if k in have})
+    out["hash_match"] = out["source_hash"] == out["d1_hash"]
+    return out
+
+
+ENT_COLS = list(ai.ENTITLEMENT_COLUMNS)
+
+
+def check_entitlements(db: sqlite3.Connection, emp: str, want: dict, raw: dict[str, str]) -> dict:
+    """Employer entitlements (typed) + every other Recruiters column (raw). Staff-adjusted or already spent balances
+    are reported, not compared (the ledger explains them)."""
+    out: dict = {"problems": [], "source_fields": {"expected": len(raw), "found": 0}}
+    row = db.execute("SELECT * FROM employer_entitlements WHERE employer_id = ?", (emp,)).fetchone()
+    if row is None:
+        out["problems"].append("entitlements_absent")
+    else:
+        spent = db.execute(
+            "SELECT COUNT(*) FROM employer_entitlement_ledger WHERE employer_id = ?", (emp,)
+        ).fetchone()[0]
+        out["source"], out["ledger_rows"] = row["source"], spent
+        if row["source"] == "import" and not spent:
+            bad = [c for c in ENT_COLS if row[c] != want.get(c)]
+            out["mismatched"] = bad
+            if bad:
+                out["problems"].append(f"entitlements_mismatch {','.join(bad)}")
+    have = {
+        r["field"]: r["value"]
+        for r in db.execute("SELECT field, value FROM employer_source_fields WHERE employer_id = ?", (emp,))
+    }
+    out["source_fields"]["found"] = sum(1 for k, v in raw.items() if have.get(k) == v)
+    if out["source_fields"]["found"] != len(raw):
+        out["problems"].append(f"employer_source_fields {out['source_fields']['found']}/{len(raw)}")
+    return out
 
 
 def reconcile(args: argparse.Namespace) -> dict:
@@ -223,8 +288,18 @@ def reconcile(args: argparse.Namespace) -> dict:
                         miss("cv_store_unverified (no --cv-manifest)")
                     elif not stored:
                         miss("cv_store_missing_or_sha256_mismatch")
+            # every profile field of the export (migration 0007), field by field + a per-account hash
+            pf = check_profile(db, aid, site, s.get("profile") or {})
+            rec["profile_fields"] = pf
+            if pf["missing"] or pf["mismatched"] or not pf["hash_match"]:
+                miss(f"profile_fields missing={pf['missing']} mismatched={pf['mismatched']} of {pf['expected']}")
         else:
             emp = s["employer_id"]
+            if s.get("entitlements") is not None:
+                ent = check_entitlements(db, emp, s["entitlements"], s.get("source_fields") or {})
+                rec["entitlements"] = ent
+                for r_ in ent["problems"]:
+                    miss(r_)
             if not db.execute(
                 "SELECT 1 FROM employers WHERE id = ?", (emp,)
             ).fetchone():
@@ -251,6 +326,11 @@ def reconcile(args: argparse.Namespace) -> dict:
         1 for r in rows if r["status"] == "needs-staff-recovery" and not r.get("ticket")
     )
     totals["needs-staff-recovery_without_ticket"] = no_ticket
+    for k in ("expected", "found", "edited_by_holder", "missing", "mismatched"):
+        totals[f"profile_fields_{k}"] = sum(r.get("profile_fields", {}).get(k, 0) for r in rows)
+    totals["profile_hash_mismatch"] = sum(
+        1 for r in rows if "profile_fields" in r and not r["profile_fields"]["hash_match"]
+    )
     totals["missing_for_gate"] = totals.get("missing", 0) + no_ticket
     return {
         "tool": "reconcile_accounts",

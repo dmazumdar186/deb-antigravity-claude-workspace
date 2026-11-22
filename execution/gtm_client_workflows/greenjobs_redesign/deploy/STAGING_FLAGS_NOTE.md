@@ -15,7 +15,7 @@ In `platform_worker/wrangler.toml`, `[env.staging.vars]`, change one line:
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent
 ```
 
-Leave `DRY_RUN = "1"`, `MAIL_PROVIDER = "none"` and `NEWSLETTER_ENABLED = "0"` as they are. The staging Worker also
+Leave `DRY_RUN = "1"` and `MAIL_PROVIDER = "none"` as they are (`NEWSLETTER_ENABLED = "1"` since 2026-11-22, as production: parity with the live weekly newsletter sign-up). The staging Worker also
 needs the secret `LIST_MAIL_SIGNING_KEY` (32 characters or more: `wrangler secret put LIST_MAIL_SIGNING_KEY --env staging`).
 Without it, sign-up answers 503. The test `tests/greenjobs_redesign/platform/staging_flags.test.mjs` runs the committed
 staging vars plus this change. It checks for a 202 response, a `pending` row and zero mail sent, including on the cron run.
