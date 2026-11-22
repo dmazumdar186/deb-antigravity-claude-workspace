@@ -1,9 +1,16 @@
 // POST /api/apply (multipart/form-data). Order of gates:
-//   origin -> content type/size -> IP rate limit -> parse -> honeypot -> render ts -> fields
-//   -> job live + apply mode (link -> 409 apply_externally) -> email rate limit -> dedupe -> routing -> CV sniff (+ R2 only
-//   with CV_STORAGE=r2) -> insert
+//   origin -> content type/size -> IP rate limit (in parallel with the parse) -> honeypot -> render ts -> fields
+//   -> [job lookup | email rate limit | dedupe lookup, in parallel] -> job live + apply mode (link -> 409
+//   apply_externally) -> email limit verdict -> dedupe -> routing -> CV sniff (+ R2 only with CV_STORAGE=r2) -> insert
 //   -> audit -> mail (dry by default) -> delivery_status.
 // A duplicate (same site|job|email) returns 200 "already_received" and sends nothing.
+// Latency (QA 2026-11-22 Q-PERF-APPLY, p95 993 ms): the independent reads run concurrently, and the audit rows + the
+// delivery run after the answer through ctx.waitUntil (index.js passes `waitUntil`), so the request waits on 3
+// round trips (rate | parse, lookups, insert) instead of 8. The one exception stays synchronous: a LIVE send of a
+// CV that exists only in this request (CV_STORAGE=attach) must succeed before we answer, because the cron retry
+// cannot re-attach it (failed -> row dropped, 502 delivery_failed). A deferred delivery that fails leaves the row
+// 'failed' (cron retries it for 48 h, alert on the first failure), exactly as a synchronous failure did.
+// An unknown job or an external-apply job now also counts against the per-email window (it is read in parallel).
 
 import { buildApplicationEmail, isLive } from '../mail.js';
 import { inboxFor } from '../site.js';
@@ -67,16 +74,12 @@ export async function apply(ctx) {
   const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
   const nowMs = now.getTime();
   const ipKey = await sha256Hex(clientIp(request));
-  if (!(await rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) {
-    return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
-  }
-
-  let form;
-  try {
-    form = await request.formData();
-  } catch {
-    return err('invalid_form', 400, cors);
-  }
+  const [ipOk, form] = await Promise.all([
+    rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
+    request.formData().catch(() => null),
+  ]);
+  if (!ipOk) return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
+  if (!form) return err('invalid_form', 400, cors);
   if ((field(form, 'website') || '') !== '') return err('rejected', 400, cors);
   const ts = checkRenderTs(field(form, 'ts'), nowMs);
   if (!ts.ok) return err(ts.error, 400, cors);
@@ -95,22 +98,21 @@ export async function apply(ctx) {
   const rawId = field(form, 'job_id') || '';
   const jid = safeParam(rawId.includes(':') ? rawId : idOfSlug(site, rawId) || '');
   if (!jid.ok) return err('invalid_id', 400, cors);
-  const job = await env.DB.prepare(
-    `SELECT id, site, title, apply_mode, apply_email, apply_url FROM jobs
-     WHERE id = ?1 AND site = ?2 AND ${liveWhere('', '?3')}`,
-  )
-    .bind(jid.value, site, todayUtc(now))
-    .first();
+  // jobs.id = ?1 is an exact match, so job.id === jid.value: the dedupe key can be computed before the job row arrives.
+  const [emailKey, dkey] = await Promise.all([sha256Hex(v.value.email), dedupeKey(site, jid.value, v.value.email)]);
+  const [job, emailOk, dup] = await Promise.all([
+    env.DB.prepare(
+      `SELECT id, site, title, apply_mode, apply_email, apply_url FROM jobs
+       WHERE id = ?1 AND site = ?2 AND ${liveWhere('', '?3')}`,
+    )
+      .bind(jid.value, site, todayUtc(now))
+      .first(),
+    rate(env, { scope: 'apply-email', key: emailKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
+    env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first(),
+  ]);
   if (!job) return err('job_not_found', 404, cors);
   if (isLinkMode(job)) return json({ error: 'apply_externally', apply_url: job.apply_url }, 409, cors);
-
-  const emailKey = await sha256Hex(v.value.email);
-  if (!(await rate(env, { scope: 'apply-email', key: emailKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) {
-    return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
-  }
-
-  const dkey = await dedupeKey(site, job.id, v.value.email);
-  const dup = await env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first();
+  if (!emailOk) return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
   if (dup) return json({ ok: true, status: 'already_received' }, 200, cors);
 
   const route = routeApplication(env, site, job);
@@ -162,9 +164,16 @@ export async function apply(ctx) {
   if (route.fallback) {
     audits.push(env.DB.prepare(SQL_AUDIT).bind(ts2, 'public', 'application.route_fallback', 'application', appId, requestId, JSON.stringify({ reason: route.fallback, routing: env.APPLY_ROUTING || 'inbox' })));
   }
-  await env.DB.batch(audits);
-
-  const status = await deliverApplication(ctx.env, mailer, appId, job, cv, now);
+  const afterAnswer = async () => {
+    await env.DB.batch(audits);
+    return deliverApplication(ctx.env, mailer, appId, job, cv, now);
+  };
+  const live = isLive(env);
+  if (ctx.waitUntil && !(live && cv && !cv.key)) {
+    ctx.waitUntil(afterAnswer().catch((e) => console.error('apply: deferred delivery error', appId, e && e.name ? e.name : 'Error')));
+    return json({ ok: true, status: 'received', delivery: live ? 'queued' : 'dry_run' }, 201, cors);
+  }
+  const status = await afterAnswer();
   if (status === 'failed' && cv && !cv.key) {
     // The CV exists only in this request: a cron retry could not attach it. Drop the row (the audit rows stay) so the
     // candidate can send again, and say so loudly instead of answering "queued".

@@ -104,7 +104,7 @@ const BOARDS = {
   uk: { name: 'GreenJobs.co.uk', base: 'https://greenjobs.co.uk' },
 };
 
-/** Sender identity per board: LIST_FROM_IE / LIST_FROM_UK (e.g. "GreenJobs.ie <alerts@mail.greenjobs.ie>"). */
+/** Sender identity per board: LIST_FROM_IE / LIST_FROM_UK (e.g. "GreenJobs.ie <alerts@send.greenjobs.ie>"; the Resend sending subdomain, UID E3). */
 export function board(env, site) {
   const S = site.toUpperCase();
   const b = BOARDS[site];

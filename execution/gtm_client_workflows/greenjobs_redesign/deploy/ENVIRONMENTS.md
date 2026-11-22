@@ -266,3 +266,42 @@ deployed.
   bounces block every mail (sign-in links and applications included); unsubscribes and complaints block every list
   mail (alerts, confirmations, newsletter) but never a sign-in link the holder asks for. Import the suppression file
   before (or with) the alerts: a suppressed address's alerts are kept as 'unsubscribed'.
+
+## QA fixes (2026-11-22: Q-RL, Q-HDR / P25, Q-PERF-APPLY, Q-RB-UK, Q-DEPS, U-E3)
+
+- **Shared rate limits (Q-RL).** Every limit (`RATE_APPLY_PER_10MIN` per IP and per address, `RATE_SIGNIN_PER_10MIN`,
+  `RATE_PASSWORD_PER_10MIN`, `RATE_ALERTS_PER_10MIN` for alerts + newsletter, `RATE_ADMIN_PER_MIN`, the 20/10 min
+  sign-in verify limit) counts in one Durable Object per (scope, hashed key): `src/rate_counter.js`, class
+  `RateCounter`, binding `RATE_COUNTER`, SQLite-backed migration `v1-rate-counter`, declared in `[env.staging]`,
+  `[env.staging-uk]` and `[env.production]` (each Worker its own class: no cross-script binding, so rolling one back
+  never breaks the other). `release.py check-config` refuses an env without the binding or the migration. A DO
+  outage falls back to the per-isolate window (logged), never to a blocked request. Per-address caps that were
+  already in D1 stay there (3 sign-in links per address per hour, 5 password failures per login per 15 min).
+  Rollback note: Cloudflare does not roll a Worker back across a Durable Object migration, so the first rollback
+  target for production is the first release that carries `v1-rate-counter`; deploy that release to production
+  before relying on `rollback.sh` there.
+- **Security headers (Q-HDR, P25).** `src/security_headers.js` adds HSTS (1 year, includeSubDomains),
+  `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, nosniff and a
+  CSP to every Worker response (a header a route sets itself is kept: staff consoles keep `CONSOLE_CSP`). HTML gets
+  the same policy as the Pages `_headers` file (`build_site.pages_headers`): `script-src 'self'` + the sha256 of each
+  inline script in that response + `https://www.googletagmanager.com`; GA4 collection hosts in `connect-src` /
+  `img-src`; `img-src 'self' data:` covers the self-hosted banners (`/assets/banners/`) and logos; `frame-ancestors
+  'none'`. Other responses get `default-src 'none'; frame-ancestors 'none'`. The staging Pages proxy
+  (`pages_proxy/_worker.js`) passes the Worker's headers through and sends the same set on its own 502.
+  Production zones can additionally set HSTS zone-wide (SSL/TLS > Edge Certificates); not required.
+- **Apply latency (Q-PERF-APPLY).** `/api/apply` runs the IP limit with the form parse, the job / dedupe lookups with
+  the per-address limit, then the insert, and answers; the audit rows and the delivery (mail + `delivery_status`) run
+  in `ctx.waitUntil`. Answer `delivery`: `dry_run` on staging, `queued` for a live send (the cron retries a failed one
+  for 48 h). A live application with an attached CV that is not stored (`CV_STORAGE=attach`) still sends before it
+  answers, because the cron cannot re-attach the CV (502 `delivery_failed` on failure, as before).
+- **Rollback of every Worker (Q-RB-UK).** `release.py` records `previous.extra_worker_versions` (staging-uk) on
+  stage and promote, and `rollback` rolls each extra Worker back after the primary; a record without a target for
+  every extra Worker is refused ("rollback target missing") instead of rolling back half the environment. Stage now
+  records `previous` too, so a staging ledger row is a rollback target.
+- **pillow 13.0.0 (Q-DEPS).** `requirements-greenjobs.txt` pins the fixed release (12.3.0 had 42 advisories);
+  `pip-audit -r requirements-greenjobs.txt`: no known vulnerabilities (2026-11-22).
+- **Resend sending subdomain (U-E3).** Resend sends only from **`send.greenjobs.ie`** and **`send.greenjobs.co.uk`**
+  (DKIM, SPF and return-path records on those names). Never `mail.*` / `webmail.*`: `mail.greenjobs.ie` and
+  `mail.greenjobs.co.uk` are the existing mail-server hosts (A 185.43.232.13; `mail.greenjobs.co.uk` is the .co.uk
+  MX). `MAIL_FROM`, `LIST_FROM_IE`, `LIST_FROM_UK` (e.g. `GreenJobs.ie <alerts@send.greenjobs.ie>`) are checked by
+  `release.py check-config`: any other sender domain fails the release. CUTOVER_RUNBOOK T-2 carries the DNS step.

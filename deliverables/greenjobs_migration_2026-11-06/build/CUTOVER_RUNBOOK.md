@@ -63,9 +63,13 @@ and the current mail host**. Only the web records change on switch day. This spl
 - [ ] **[OPERATOR CHANGE]** Lower TTL to 300 s on apex and www web records (both paths).
 - [ ] Do **not** lower or touch MX in the web switch. MX keeps its value and TTL.
 - [ ] If Resend sends from the domain (`MAIL_PROVIDER=resend` for applications, and alerts if kept):
-      **[OPERATOR CHANGE]** add Resend's DKIM / SPF / return-path records on a sender subdomain such as
-      `mail.greenjobs.ie` / `mail.greenjobs.co.uk`. The apex SPF record for the mailboxes is not edited.
-      Verify in Resend; send a test to our own inbox.
+      **[OPERATOR CHANGE]** add Resend's DKIM / SPF / return-path records on the dedicated sending subdomain
+      **`send.greenjobs.ie` / `send.greenjobs.co.uk`** (UID E3: never `mail.*` or `webmail.*`: `mail.greenjobs.ie`
+      and `mail.greenjobs.co.uk` are the existing mail-server hosts, A 185.43.232.13, and `mail.greenjobs.co.uk` is
+      the .co.uk MX; ZONE_INVENTORY_2026-11-20). First **[READ-ONLY]** `dig +short ANY send.D` must answer nothing.
+      Senders: `MAIL_FROM` / `LIST_FROM_IE` / `LIST_FROM_UK` use `@send.greenjobs.ie` / `@send.greenjobs.co.uk`
+      (`release.py check-config` refuses any other sender domain). The apex SPF record for the mailboxes, MX and
+      the `mail.` / `webmail.` records are not edited. Verify in Resend; send a test to our own inbox.
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
 
 ### T-1, Wed 2 Dec

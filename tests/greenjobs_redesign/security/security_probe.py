@@ -874,18 +874,46 @@ def csrf_checks() -> None:
 def rate_checks() -> None:
     # The runner's egress rotates across several IPs (cdn-cgi/trace showed 4 addresses in 6 calls), so per-IP limits
     # are diluted here; the per-ADDRESS / per-LOGIN limits are IP-independent and are what this asserts.
+    # Sign-in (QA 2026-11-22 Q-RL): the 3-per-address cap is silent by design (identical answer, no enumeration), so
+    # what is observable from outside is the per-IP window (RATE_SIGNIN_PER_10MIN=5) in the shared counter: 25 calls
+    # over the runner's ~4 rotating egress IPs put > 5 on at least one IP, which must then answer 429.
     addr = f"rl-{uuid.uuid4().hex[:8]}@example.com"
     codes = []
-    for i in range(5):
-        c, h, _ = jpost(f"{BOARD['uk']}/uk/account/sign-in", {"email": addr}, BOARD["uk"])
+    for i in range(25):
+        c, h, _ = jpost(
+            f"{BOARD['uk']}/uk/account/sign-in", {"email": addr}, BOARD["uk"]
+        )
         codes.append(c)
-    rec("rate_limit", "sign-in link: 3 per address per hour (4th+ refused or silently capped)", 429 in codes, "medium",
-        f"same address x5 -> {codes} (a 200 on every call can still be a silent cap: the message is identical by design)")
+        if c == 429:
+            break
+    rec(
+        "rate_limit",
+        "sign-in link: per-IP window holds across isolates (429 within 25; the per-address cap is silent)",
+        429 in codes,
+        "medium",
+        f"same address x{len(codes)} -> {codes}",
+    )
     codes = []
-    for i in range(12):
-        c, h, _ = jpost(f"{WORKER['uk']}/api/alerts?site=uk", {"email": f"rl-{i}-{uuid.uuid4().hex[:6]}@example.com", "consent": True, "website": ""}, BOARD["uk"])
+    for i in range(25):
+        c, h, _ = jpost(
+            f"{WORKER['uk']}/api/alerts?site=uk",
+            {
+                "email": f"rl-{i}-{uuid.uuid4().hex[:6]}@example.com",
+                "consent": True,
+                "website": "",
+            },
+            BOARD["uk"],
+        )
         codes.append(c)
-    rec("rate_limit", "alert sign-ups: 429 within 12 from one runner (RATE_ALERTS_PER_10MIN=5 per IP; egress rotates)", 429 in codes, "low", f"codes {codes}")
+        if c == 429:
+            break
+    rec(
+        "rate_limit",
+        "alert sign-ups: 429 within 25 from one runner (RATE_ALERTS_PER_10MIN=5 per IP; egress rotates)",
+        429 in codes,
+        "low",
+        f"codes {codes}",
+    )
     codes = []
     for i in range(8):
         c, h, _ = jpost(f"{BOARD['uk']}/uk/account/password", {"login": "smoke-account@example.com", "password": f"wrong-{i}-xxxxxxxx"}, BOARD["uk"])

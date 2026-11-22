@@ -44,7 +44,7 @@ APPLY_ROUTING = "inbox"    # inbox | consultant | advertiser: default for an ema
 APPLY_INBOX_IE = ""
 APPLY_INBOX_UK = ""
 MAIL_PROVIDER = "none"     # resend | none
-MAIL_FROM = ""             # e.g. "GreenJobs <applications@greenjobs.ie>"
+MAIL_FROM = ""             # e.g. "GreenJobs <applications@send.greenjobs.ie>" (release.py check-config: send.* only)
 MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
 OPS_ALERT_EMAIL = ""       # delivery-failure alert inbox; empty = audit_log row only, no alert mail
 RATE_APPLY_PER_10MIN = "5"
@@ -57,8 +57,8 @@ CANONICAL_ORIGIN_UK = ""   # e.g. "https://www.greenjobs.co.uk"
 ALERTS_ENABLED = "0"
 NEWSLETTER_ENABLED = "0"
 # Job alerts + newsletter (src/listmail/, migration 0004). Secret: wrangler secret put LIST_MAIL_SIGNING_KEY (>= 32 chars).
-LIST_FROM_IE = ""          # e.g. "GreenJobs.ie <alerts@mail.greenjobs.ie>"; empty = never sent live
-LIST_FROM_UK = ""          # e.g. "GreenJobs.co.uk <alerts@mail.greenjobs.co.uk>"
+LIST_FROM_IE = ""          # e.g. "GreenJobs.ie <alerts@send.greenjobs.ie>" (Resend sending subdomain, never mail.*: UID E3); empty = never sent live
+LIST_FROM_UK = ""          # e.g. "GreenJobs.co.uk <alerts@send.greenjobs.co.uk>"
 LIST_MAIL_RUN_CAP = "20"   # list mails per cron tick (and the */10 cron drains the weekly digest)
 LIST_MAIL_DAILY_CAP = "100" # list mails per UTC day (also bounded by MAIL_DAILY_CAP)
 LIST_DIGEST_HOUR_UTC = "7" # weekly digest opens Monday at this hour
@@ -96,7 +96,17 @@ bucket_name = "greenjobs-cvs"
 # namespace_id = "1001"
 # simple = { limit = 5, period = 60 }
 
-# Optional KV for the fixed-window limiter (otherwise per-isolate, best effort).
+# Shared fixed-window counter for every rate limit (src/rate_counter.js, QA 2026-11-22 Q-RL): a Durable Object, so the
+# count is exact across isolates. Every [env.*] repeats the binding + migration (bindings are not inherited).
+[[durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
+
+# Legacy optional KV for the fixed-window limiter (eventually consistent; only used when RATE_COUNTER is unbound).
 # [[kv_namespaces]]
 # binding = "RATE"
 # id = "..."
@@ -164,6 +174,16 @@ binding = "DB"
 database_name = "greenjobs-staging"
 database_id = "d94a690a-286a-4608-b563-8329fdc37382"
 migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
+
+# Shared rate-limit counter (QA 2026-11-22 Q-RL): one Durable Object per (scope, key) so the apply / sign-in /
+# password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.staging.durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[env.staging.migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
 
 # [[env.staging.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
 # binding = "CVS"
@@ -236,6 +256,16 @@ binding = "DB"
 database_name = "greenjobs-staging"
 database_id = "d94a690a-286a-4608-b563-8329fdc37382"
 migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
+
+# Shared rate-limit counter (QA 2026-11-22 Q-RL): its own Durable Object class instance per (scope, key) so the apply / sign-in /
+# password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.staging-uk.durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[env.staging-uk.migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
 
 [env.production]
 name = "greenjobs-platform"
@@ -348,3 +378,13 @@ migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/
 [[env.production.r2_buckets]]
 binding = "CVS"
 bucket_name = "greenjobs-cvs"
+
+# Shared rate-limit counter (QA 2026-11-22 Q-RL): one Durable Object per (scope, key) so the apply / sign-in /
+# password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.production.durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[env.production.migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
