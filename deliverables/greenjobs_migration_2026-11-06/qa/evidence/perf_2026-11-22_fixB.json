@@ -1,0 +1,107 @@
+{
+  "target": "staging",
+  "started": "2026-11-22T13:18:30+00:00",
+  "ended": "2026-11-22T13:19:30+00:00",
+  "rps_target": 15.0,
+  "achieved_rps": 14.96,
+  "jobs_seen": {
+    "ie": 141,
+    "uk": 77
+  },
+  "results": {
+    "job_page": {
+      "n": 487,
+      "errors": 0,
+      "error_codes": [],
+      "p50_ms": 96.9,
+      "p95_ms": 614.9,
+      "p99_ms": 910.7,
+      "mean_ms": 211.5
+    },
+    "search": {
+      "n": 200,
+      "errors": 0,
+      "error_codes": [],
+      "p50_ms": 232.0,
+      "p95_ms": 739.7,
+      "p99_ms": 900.8,
+      "mean_ms": 262.1
+    },
+    "job_list": {
+      "n": 213,
+      "errors": 0,
+      "error_codes": [],
+      "p50_ms": 116.2,
+      "p95_ms": 175.4,
+      "p99_ms": 348.2,
+      "mean_ms": 126.8
+    },
+    "apply_post": {
+      "n": 5,
+      "accepted": 5,
+      "guardrail_429": 0,
+      "errors": 0,
+      "error_codes": [],
+      "p50_ms": 552.8,
+      "p95_ms": 621.6,
+      "p99_ms": 621.6,
+      "all_p95_ms": 621.6,
+      "first_detail": "{\"ok\":true,\"status\":\"received\",\"delivery\":\"dry_run\"}"
+    },
+    "overall": {
+      "n": 905,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 118.1,
+      "p95_ms": 576.1,
+      "p99_ms": 901.9
+    }
+  },
+  "bars": {
+    "p95_ms": 800.0,
+    "error_rate": 0.005
+  },
+  "worker_cpu": {
+    "status": "measured",
+    "unit": "microseconds",
+    "rows": [
+      {
+        "dimensions": {
+          "scriptName": "greenjobs-platform-staging"
+        },
+        "quantiles": {
+          "cpuTimeP50": 3382,
+          "cpuTimeP90": 19398,
+          "cpuTimeP99": 36052,
+          "cpuTimeP999": 37533,
+          "wallTimeP50": 13084,
+          "wallTimeP99": 834723
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 291,
+          "subrequests": 0
+        }
+      },
+      {
+        "dimensions": {
+          "scriptName": "greenjobs-platform-staging-uk"
+        },
+        "quantiles": {
+          "cpuTimeP50": 2438,
+          "cpuTimeP90": 12432,
+          "cpuTimeP99": 26951,
+          "cpuTimeP999": 33527,
+          "wallTimeP50": 10801,
+          "wallTimeP99": 826039
+        },
+        "sum": {
+          "errors": 0,
+          "requests": 274,
+          "subrequests": 10
+        }
+      }
+    ]
+  },
+  "verdict": "PASS"
+}
