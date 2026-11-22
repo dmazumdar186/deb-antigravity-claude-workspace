@@ -9,7 +9,9 @@ description: Parses every line item of the checklist table (ID | Requirement | S
     test PATH ~ REGEX     the test file names it AND the last full suite run was green (qa/evidence/run_tests_*.log)
     file PATH             the file exists
     json PATH ~ EXPR      EXPR (Python expression over `d`, the parsed JSON; no builtins) is true
-    url URL ~ CODE [~ REGEX]  live GET (no redirect follow) answers CODE (and the body matches REGEX); staging only
+    url URL ~ CODE [~ REGEX]  live GET (no redirect follow) answers CODE and REGEX matches the response headers
+                          (one "name: value" line each, names lower-cased, e.g. location: /uk/jobs/) or the body;
+                          staging only
     fail ~ REASON         a known, evidenced defect (FAIL)
     blocked ~ WHO ~ WHY   waits on an external party (BLOCKED(WHO)); a blocked item never counts as PASS
   "¦" in a REGEX means "|" (a literal pipe would split the Markdown table). Path shorthands: $W (Worker/ops code
@@ -41,7 +43,7 @@ SHORT = {
     "$S": "deliverables/greenjobs_redesign_2026-09-22/src",
 }
 CHECKLIST = ROOT / SHORT["$QA"] / "ACCEPTANCE_CHECKLIST.md"
-ROW = re.compile(r"^\|\s*([A-Z][A-Z0-9.-]*)\s*\|")
+ROW = re.compile(r"^\|\s*([A-Z][A-Za-z0-9.-]*)\s*\|")  # U-A5b, U-J14b: lower-case suffixes count
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -82,18 +84,27 @@ def grep(path: str, pattern: str) -> tuple[bool, str]:
     return True, f"{expand(path)}:{line}"
 
 
+def _fold(headers, body: str) -> str:
+    """Headers as 'name: value' lines (lower-cased names), a blank line, then the body: one text for the REGEX."""
+    lines = "\n".join(f"{k.lower()}: {v}" for k, v in headers.items())
+    return lines + "\n\n" + body
+
+
 def http(url: str) -> tuple[int, str]:
     host = urlparse(url).hostname or ""
     if not (host.endswith(".pages.dev") or host.endswith(".workers.dev")):
         return -1, "refused: not a staging host"
     try:
         req = urllib.request.Request(
-            url, headers={"User-Agent": "greenjobs-acceptance-score/1.0"}
+            url,
+            headers={
+                "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) greenjobs-acceptance-score/1.1"
+            },
         )
         with urllib.request.build_opener(NoRedirect).open(req, timeout=20) as r:
-            return r.status, r.read(500_000).decode("utf-8", "replace")
+            return r.status, _fold(r.headers, r.read(500_000).decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        return e.code, e.read(50_000).decode("utf-8", "replace")
+        return e.code, _fold(e.headers, e.read(50_000).decode("utf-8", "replace"))
     except (
         Exception
     ) as e:  # network failure: reported as status 0, the item FAILs with the reason
@@ -153,10 +164,12 @@ def run_check(spec: str, offline: bool) -> tuple[str, str]:
             return "BLOCKED(offline)", f"{arg} not probed (--offline)"
         code, body = http(arg)
         want = int(parts[1])
-        ok = code == want and (len(parts) < 3 or bool(rx(parts[2]).search(body)))
+        matched = len(parts) < 3 or bool(rx(parts[2]).search(body))
+        ok = code == want and matched
+        loc = re.search(r"^location: (\S+)", body, re.M)
         return ("PASS" if ok else "FAIL"), f"GET {arg} -> {code}" + (
-            "" if len(parts) < 3 else f", /{parts[2]}/ {'found' if ok else 'not found'}"
-        )
+            f" -> {loc.group(1)}" if loc else ""
+        ) + ("" if len(parts) < 3 else f", /{parts[2]}/ {'found' if matched else 'not found'}")
     if kind == "fail":
         return "FAIL", parts[1] if len(parts) > 1 else "known defect"
     if kind == "blocked":
