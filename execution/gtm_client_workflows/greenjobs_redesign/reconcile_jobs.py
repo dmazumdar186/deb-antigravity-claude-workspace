@@ -101,7 +101,7 @@ def open_d1(args) -> sqlite3.Connection:
     }
     if NEED_TABLES - have:
         raise si.UsageError(
-            f"D1 view lacks table(s) {', '.join(sorted(NEED_TABLES - have))} (migration 0008 not applied?)"
+            f"D1 view lacks table(s) {', '.join(sorted(NEED_TABLES - have))} (migration 0009 not applied?)"
         )
     return c
 

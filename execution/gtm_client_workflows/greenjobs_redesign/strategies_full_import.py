@@ -7,7 +7,7 @@ description: Reads the full database export Strategies was asked for (DATA_INVEN
   stated row counts per table, and FAILS (exit 3) on any unmapped table or column that holds data, so nothing is
   silently dropped (operator ruling 2026-11-22: zero data loss). Step 2 (only when discovery passes): jobs and
   applications go through strategies_import.py's own validator (REAL header names + the dump's aliases), every job
-  and every application, no retention, every source row verbatim (migration 0008); filter questions / answers, job
+  and every application, no retention, every source row verbatim (migration 0009); filter questions / answers, job
   history and application files are emitted too. Files: each one is checked against the Strategies manifest (path,
   record id, size, sha256) and the downloaded file (--files-dir); a verified file gets an R2 key and a line in the
   upload plan, an unverified one keeps its reference with no key (reconcile_jobs.py counts it missing).
@@ -1098,10 +1098,10 @@ def build_all(
 def emit_all(site: str, built: dict, now: str) -> str:
     templates = si.load_upserts(si.DEFAULT_UPSERTS)
     t3 = si.load_named(si.DEFAULT_UPSERTS_0003)
-    t8 = si.load_named(si.DEFAULT_UPSERTS_0008)
+    t8 = si.load_named(si.DEFAULT_UPSERTS_0009)
     parts = [
         f"-- GreenJobs Strategies FULL export import: site={site} generated={now}. Contains PII: never commit.",
-        "-- Apply AFTER recruiters + accounts (strategies_import.py --report accounts), with migrations 0001..0008 applied:",
+        "-- Apply AFTER recruiters + accounts (strategies_import.py --report accounts), with migrations 0001..0009 applied:",
         "--   npx wrangler@4 d1 execute greenjobs --remote --file=THIS_FILE",
     ]
     if built["jobs"] is not None:
@@ -1111,7 +1111,7 @@ def emit_all(site: str, built: dict, now: str) -> str:
             si.emit_sql("applications", site, built["applications"], templates, now)
         )
     lines = [
-        "-- filter questions / answers, application files, job history (migration 0008)"
+        "-- filter questions / answers, application files, job history (migration 0009)"
     ]
     for s in built["source_rows"]:
         lines.append(

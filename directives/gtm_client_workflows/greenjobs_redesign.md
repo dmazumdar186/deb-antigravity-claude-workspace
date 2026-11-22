@@ -554,7 +554,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 **Inputs:** the report CSVs (Jobs, Job Applications; REAL header names) now, the Strategies full database export (CSV per table or SQL dump) + file manifest (path, record id, size, sha256) + downloaded files when they arrive.
 
 **Tools/Scripts:**
-- `strategies_import.py --report jobs|applications`: no retention cut, closed jobs always emitted, no consent filter on applications; every source row verbatim in `strategies_source_rows`; `job_strategies_meta`, `job_history`, `application_accounts` (migration `0008_job_history_applications.sql`, statements `d1/upserts_0008.sql`).
+- `strategies_import.py --report jobs|applications`: no retention cut, closed jobs always emitted, no consent filter on applications; every source row verbatim in `strategies_source_rows`; `job_strategies_meta`, `job_history`, `application_accounts` (migration `0009_job_history_applications.sql`, statements `d1/upserts_0009.sql`).
 - `strategies_full_import.py`: schema discovery gate (exit 3 on any unmapped table/column holding data, row-count mismatch, ambiguous table, missing required column), then jobs / applications / answers / files / history SQL + an R2 upload plan. Mapping: `strategies_full_export_mapping.json` (provisional names; aliases or reviewed `archive_ok` only).
 - `reconcile_jobs.py`: the hard gate (exit 1 unless missing == 0 and mismatched == 0).
 - Worker: `routes/employer.js` + `routes/applications.js` (`/employer/applications/`, `/api/employer/jobs/:id/applications`, file download, staff `/api/employer/application-files/manifest`); `candidateApplications()` for `/{site}/account/applications` (hook line in `accounts/routes.js`, owned by the accounts engineer).

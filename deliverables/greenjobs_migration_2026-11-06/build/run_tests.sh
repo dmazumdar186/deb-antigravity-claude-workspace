@@ -37,8 +37,8 @@ for name, body in zip(parts[1::2], parts[2::2]):
     n = max([int(x) for x in re.findall(r"\?(\d+)", s)] or [0])
     c.execute("EXPLAIN " + s, [None] * n); named += 1
 assert named >= 13, named
-# migration-0008 statements (upserts_0008.sql: verbatim source rows, job meta + history, application files / answers / links)
-parts8 = re.split(r"^-- name: (\w+)\s*$", open(base + "upserts_0008.sql", encoding="utf-8").read(), flags=re.M)
+# migration-0009 statements (upserts_0009.sql: verbatim source rows, job meta + history, application files / answers / links)
+parts8 = re.split(r"^-- name: (\w+)\s*$", open(base + "upserts_0009.sql", encoding="utf-8").read(), flags=re.M)
 for name, body in zip(parts8[1::2], parts8[2::2]):
     s = re.sub(r"--[^\n]*", "", body).strip().rstrip(";")
     n = max([int(x) for x in re.findall(r"\?(\d+)", s)] or [0])

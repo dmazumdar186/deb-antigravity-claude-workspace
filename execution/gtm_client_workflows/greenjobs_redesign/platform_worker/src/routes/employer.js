@@ -14,7 +14,7 @@
 //   GET  /employer/tools/, /api/employer/entitlements, /api/employer/cvs[/:account]   balances + CV search (same module)
 //   GET  /employer/applications/[?job=ID], /api/employer/jobs/:id/applications, /api/employer/applications/:id/files/:n
 //        past and new applicants per job (live AND closed jobs: every imported job stays in its employer's console),
-//        /api/employer/application-files/manifest (staff): routes/applications.js, read only (migration 0008)
+//        /api/employer/application-files/manifest (staff): routes/applications.js, read only (migration 0009)
 //   GET  /api/employer/jobs?offset=N          own jobs, 200 per page (next_offset), each with its application count
 // Job credits: an employer-posted job uses one JobCredit (NULL = not metered); staff never pay.
 // Also (operator ruling 2026-11-21, migration 0006): an employer user signed in with the one-time email link

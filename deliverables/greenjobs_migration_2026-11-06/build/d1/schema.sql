@@ -14,8 +14,8 @@
 --   0006_accounts.sql (2026-11-21)      accounts + sign-in (also below)
 --   0007_profile_entitlements.sql (2026-11-21) account profile fields, employer entitlements + ledger, job promotions (also below)
 --   0008_legacy_auth_suppression.sql (2026-11-22) legacy password sign-in, imported suppression, imported alert consent (also below)
---   0008_job_history_applications.sql (2026-11-22) verbatim source rows, job meta + history, application files /
---                                      answers / account links (also below; statements: upserts_0008.sql)
+--   0009_job_history_applications.sql (2026-11-22) verbatim source rows, job meta + history, application files /
+--                                      answers / account links (also below; statements: upserts_0009.sql)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -417,7 +417,7 @@ CREATE TABLE IF NOT EXISTS alert_import_consent (
   created_at  TEXT NOT NULL
 ) STRICT;
 
--- Every job, every application, their history and files (migration 0008_job_history_applications.sql holds the same
+-- Every job, every application, their history and files (migration 0009_job_history_applications.sql holds the same
 -- statements for an existing DB; read it for the column notes).
 CREATE TABLE IF NOT EXISTS strategies_source_rows (
   site         TEXT NOT NULL CHECK (site IN ('ie','uk')),

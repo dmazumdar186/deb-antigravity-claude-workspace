@@ -456,7 +456,7 @@
     "jobs": {
       "target_table": "jobs",
       "source_report": "Jobs (All jobs only)",
-      "dedupe": "site + JobPK, latest wins. ALL jobs, live and expired, no retention cut (operator ruling 2026-11-22: zero data loss); every source row is also kept verbatim in strategies_source_rows (migration 0008)",
+      "dedupe": "site + JobPK, latest wins. ALL jobs, live and expired, no retention cut (operator ruling 2026-11-22: zero data loss); every source row is also kept verbatim in strategies_source_rows (migration 0009)",
       "activity_chain": [
         "updated",
         "posted",
@@ -709,7 +709,7 @@
           "column": null,
           "type": "int",
           "on_invalid": "drop_value",
-          "note": "E08 baseline counter -> job_strategies_meta (migration 0008); reconcile_jobs lists the difference with the imported applications per job",
+          "note": "E08 baseline counter -> job_strategies_meta (migration 0009); reconcile_jobs lists the difference with the imported applications per job",
           "aliases": [
             "NoApplications"
           ]

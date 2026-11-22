@@ -27,7 +27,7 @@ differently. Recruiters, registration, Jobs By Email and Applications are identi
   **Not for jobs or applications** (operator ruling 2026-11-22, zero data loss): every job, live and closed, and
   every application is imported, with no consent filter on applications (the employer's record). Every source row of
   those two reports, kept or refused, is also written verbatim (all columns, keys sorted) to `strategies_source_rows`
-  (migration 0008); `NoApplications/NoViews/NoSearches/JobRef/JobStatus/LastChange/EditedBy` go to
+  (migration 0009); `NoApplications/NoViews/NoSearches/JobRef/JobStatus/LastChange/EditedBy` go to
   `job_strategies_meta` and `job_history`. Two applications of one person to one job on different dates are both kept
   (the earliest takes the canonical `dedupe_key`). See "Full database export" below and `reconcile_jobs.py`.
 - **Hostile input:** formula cells (`= + - @`, leading tab/CR) are flagged (warning `formula_injection_flagged`,
@@ -312,7 +312,7 @@ and where it goes, iterations, text encoding) and recruiter usernames: `Candidat
 Salt, Iterations`. Until it arrives every holder signs in by email link. Also ask for unsubscribes, bounces and
 complaints (alerts and newsletter): `Email, Type, List, Date`.
 
-## Full database export (`strategies_full_import.py`, migration 0008)
+## Full database export (`strategies_full_import.py`, migration 0009)
 
 When Strategies sends the full database (CSV per table, or one SQL dump, MSSQL or MySQL quoting), a **schema
 discovery** step runs first: every table and column gets a verdict (`mapped`, `ignored` = real report header kept

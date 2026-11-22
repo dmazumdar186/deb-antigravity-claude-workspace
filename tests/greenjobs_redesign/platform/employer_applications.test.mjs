@@ -1,6 +1,6 @@
 // Past applicants per job in the employer console, and a member's own application history (operator ruling
 // 2026-11-22: zero data loss; customers see no change except the UI). Offline on node:sqlite with the real schema +
-// every migration (0008: application_files / application_answers / application_accounts / job_strategies_meta).
+// every migration (0009: application_files / application_answers / application_accounts / job_strategies_meta).
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

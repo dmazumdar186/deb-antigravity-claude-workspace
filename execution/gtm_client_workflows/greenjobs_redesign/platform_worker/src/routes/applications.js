@@ -1,5 +1,5 @@
 // Past and new applications, read only (operator ruling 2026-11-22: zero data loss; customers see no change except the
-// UI). Tables: applications (schema.sql) + migration 0008 (application_files, application_answers, application_accounts,
+// UI). Tables: applications (schema.sql) + migration 0009 (application_files, application_answers, application_accounts,
 // job_strategies_meta). Nothing here writes.
 //
 // Employers (called from routes/employer.js AFTER its authentication; `who` = authenticateEmployer()):

@@ -94,7 +94,7 @@ and the current mail host**. Only the web records change on switch day. This spl
       `needs-staff-recovery` (reason `cv_not_in_export`), so the gate cannot pass on tickets alone without the
       operator's explicit word.
 - [ ] **Jobs + applications (operator ruling 22 Nov: zero data loss).** Migration
-      `d1/migrations/0008_job_history_applications.sql` applied to production D1 (**[OPERATOR CHANGE]**, idempotent).
+      `d1/migrations/0009_job_history_applications.sql` applied to production D1 (**[OPERATOR CHANGE]**, idempotent).
       Per site, from the same final export: `strategies_import.py --site S --report jobs --csv ... --emit-sql
       ~/gj/sql/S_2_jobs.sql` and `--report applications --csv ... --jobs-csv ... --emit-sql ~/gj/sql/S_5_apps.sql`
       (EVERY job, live and closed, and EVERY application: no retention cut, no consent filter; every source row is

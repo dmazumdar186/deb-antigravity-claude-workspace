@@ -12,7 +12,7 @@ description: Validates one Strategies report type (recruiters, candidates, profi
   change): EVERY job (live and expired) and EVERY application is emitted, with no retention cut and no consent
   filter (an application is the employer's record); closed jobs stay 410 on the board and visible to their
   employer. Every source row of those two reports, kept or refused, is also written verbatim to
-  strategies_source_rows (migration 0008), plus job_strategies_meta (JobRef, counters), job_history (LastChange /
+  strategies_source_rows (migration 0009), plus job_strategies_meta (JobRef, counters), job_history (LastChange /
   EditedBy) and application_accounts (the member's own history); reconcile_jobs.py is the gate.
   Personal data (candidates, profiles) is OFF by default: --emit-sql for those reports needs
   --candidate-config (Keith's retention choice: reports, categories, date range, fields). Only consented rows
@@ -72,7 +72,7 @@ RETENTION_MIN, RETENTION_MAX = 6, 84
 STDOUT_ISSUE_CAP = 50
 SITE_CURRENCY = {"ie": "EUR", "uk": "GBP"}
 DEFAULT_UPSERTS_0003 = DEFAULT_UPSERTS.parent / "upserts_0003.sql"
-DEFAULT_UPSERTS_0008 = DEFAULT_UPSERTS.parent / "upserts_0008.sql"
+DEFAULT_UPSERTS_0009 = DEFAULT_UPSERTS.parent / "upserts_0009.sql"
 PERSONAL_REPORTS = ("candidates", "profiles", "applications")
 CONSENT_GATED_REPORTS = (
     "candidates",
@@ -81,7 +81,7 @@ CONSENT_GATED_REPORTS = (
 FULL_HISTORY_REPORTS = (
     "jobs",
     "applications",
-)  # no retention cut, every source row kept verbatim (0008)
+)  # no retention cut, every source row kept verbatim (0009)
 SOURCE_ENTITY = {"jobs": "job", "applications": "application"}
 CANDIDATE_FIELDS = ("first_name", "last_name", "phone", "home_location", "preferred_region", "headline", "sectors",
                     "cover_note")
@@ -909,7 +909,7 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
                 int(v["hide_contact"]) if v.get("hide_contact") is not None else None
             ),
         }
-        # E03/E07/E08 (migration 0008): the employer's reference, source status, counters and last edit
+        # E03/E07/E08 (migration 0009): the employer's reference, source status, counters and last edit
         rec["_meta"] = {
             "job_ref": v.get("job_ref"),
             "source_status": v.get("job_status"),
@@ -1363,7 +1363,7 @@ def job_event_id(
 def history_sql(
     report: str, site: str, r: dict, t8: dict, src_table: str, now: str
 ) -> list[str]:
-    """Migration 0008 rows of one kept job / application: the verbatim source row, then (jobs) the Strategies-only
+    """Migration 0009 rows of one kept job / application: the verbatim source row, then (jobs) the Strategies-only
     fields + the LastChange/EditedBy event, (applications) the link to the member's account.
     """
     out = [
@@ -1451,15 +1451,15 @@ def emit_sql(
              "-- Apply: npx wrangler@4 d1 execute greenjobs --file=THIS_FILE   (order: recruiters, jobs, candidates, profiles, applications, alerts)"]
     if report == "jobs":
         lines.append(
-            "-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review), 0005 (job_flags), 0007 (job_promotions) and 0008 (history)."
+            "-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review), 0005 (job_flags), 0007 (job_promotions) and 0009 (history)."
         )
     # include_closed is kept for callers only: since 2026-11-22 every job, live AND closed, is emitted (zero data loss;
     # a closed job is 410 on the board and stays in its employer's console).
-    t8 = load_named(DEFAULT_UPSERTS_0008) if report in FULL_HISTORY_REPORTS else None
+    t8 = load_named(DEFAULT_UPSERTS_0009) if report in FULL_HISTORY_REPORTS else None
     src_table = result.get("source_table") or report
     if t8 is not None:
         lines.append(
-            "-- Every source row verbatim -> strategies_source_rows (migration 0008), refused rows included."
+            "-- Every source row verbatim -> strategies_source_rows (migration 0009), refused rows included."
         )
         for h in result.get("held", []):
             lines.append(

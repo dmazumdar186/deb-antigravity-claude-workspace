@@ -1,4 +1,4 @@
--- Statements for the migration-0008 tables (jobs + applications history, files, answers, account links).
+-- Statements for the migration-0009 tables (jobs + applications history, files, answers, account links).
 -- Each block is `-- name: key` then one statement; strategies_import.load_named() reads them. Every statement is
 -- idempotent: a re-run of the same SQL file changes nothing.
 

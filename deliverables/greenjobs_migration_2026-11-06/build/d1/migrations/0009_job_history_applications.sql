@@ -1,7 +1,7 @@
--- 0008 (2026-11-22): every job, every application, their history and files (operator ruling: zero data loss;
+-- 0009 (2026-11-22): every job, every application, their history and files (operator ruling: zero data loss;
 -- customers see no change except the UI). Additive only: new tables, no rebuild, no data touched. Idempotent
 -- (IF NOT EXISTS everywhere): safe to run twice, as one transaction (D1 --file).
--- Statements: d1/upserts_0008.sql. Writers: strategies_import.py (report CSVs), strategies_full_import.py (the full
+-- Statements: d1/upserts_0009.sql. Writers: strategies_import.py (report CSVs), strategies_full_import.py (the full
 -- database export). Readers: routes/employer.js (applicants per job), routes/applications.js (a member's own
 -- history), reconcile_jobs.py (the cutover hard gate).
 

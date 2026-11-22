@@ -4,7 +4,7 @@ description: Operator ruling 2026-11-22 (zero data loss; customers see no change
   only, built on the REAL Strategies header names (REAL_HEADERS_2026-11-19.json) for the report CSVs, and on the
   provisional full-export names of strategies_full_export_mapping.json for the dump. Covers: no retention cut for
   jobs / applications (a 2012 job and a 2013 application are imported), closed jobs emitted, two applications of
-  one person to one job both kept, every source row verbatim (migration 0008), job meta + history, SQL applied twice
+  one person to one job both kept, every source row verbatim (migration 0009), job meta + history, SQL applied twice
   converges; the full export as a CSV directory and as an MSSQL / MySQL dump; the schema-discovery gate failing on an
   unmapped table / column holding data, on a stated row count that differs, and passing after an archive_ok ruling;
   application files checked against the manifest, the download and the store; reconcile_jobs exit 0 on a faithful
