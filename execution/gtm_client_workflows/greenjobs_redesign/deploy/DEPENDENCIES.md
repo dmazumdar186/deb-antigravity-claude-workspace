@@ -14,7 +14,7 @@ Promise (proposal v1.0 line 127, RECORD.md P25): "security patches and dependenc
 | requests 2.34.2 | same | strategies_export_bot.py | us |
 | jsonschema 4.26.0 | same | ops tests/validation | us |
 | pytest 9.1.1 | same | all Python tests | us |
-| pillow 12.3.0 | same | scrape_greenjobs.py (optional), build assets | us |
+| pillow 13.0.0 (was 12.3.0: 42 advisories, QA 2026-11-22 Q-DEPS) | same | scrape_greenjobs.py (optional), build assets | us |
 | imageio-ffmpeg 0.8.1 | same | generate_hero_footage.py (one-off) | us |
 | pip-audit 2.10.1 | same and audit workflow | weekly audit | us |
 | build_site.py, ops/*, deploy/* | stdlib only | static build, ops | n/a |

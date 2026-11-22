@@ -127,6 +127,55 @@ def switch_flag_problems(vars_: dict[str, Any], name: str) -> list[str]:
     ]
 
 
+RATE_COUNTER_BINDING = {"name": "RATE_COUNTER", "class_name": "RateCounter"}
+
+
+def rate_counter_problems(sec: dict[str, Any], name: str) -> list[str]:
+    """QA 2026-11-22 Q-RL: every Worker env binds the shared rate-limit Durable Object (src/rate_counter.js) and
+    declares its class in a migration; without it every limit silently falls back to a per-isolate Map.
+    """
+    out = []
+    raw = (sec.get("durable_objects") or {}).get("bindings") or []
+    binds = [{k: b.get(k) for k in ("name", "class_name")} for b in raw]
+    if RATE_COUNTER_BINDING not in binds or any(b.get("script_name") for b in raw):
+        out.append(
+            f"env.{name}.durable_objects.bindings must bind RATE_COUNTER -> RateCounter (own script; shared rate limits)"
+        )
+    classes = [
+        c
+        for m in sec.get("migrations") or []
+        for c in (m.get("new_sqlite_classes") or []) + (m.get("new_classes") or [])
+    ]
+    if "RateCounter" not in classes:
+        out.append(
+            f"env.{name}.migrations must declare RateCounter (new_sqlite_classes)"
+        )
+    return out
+
+
+# UID E3 (QA 2026-11-22): Resend sends ONLY from the dedicated sending subdomains. mail.greenjobs.ie / mail.greenjobs.co.uk
+# are the existing mail-server hosts (A 185.43.232.13; mail.greenjobs.co.uk is the .co.uk MX), so DKIM / SPF /
+# return-path records there would collide with the mailboxes (build/dns/ZONE_INVENTORY_2026-11-20.md).
+RESEND_SENDER_DOMAINS = frozenset({"send.greenjobs.ie", "send.greenjobs.co.uk"})
+SENDER_VARS = ("MAIL_FROM", "LIST_FROM_IE", "LIST_FROM_UK")
+
+
+def sender_problems(vars_: dict[str, Any], name: str) -> list[str]:
+    """Every non-empty sender var is an address on a RESEND_SENDER_DOMAINS host (empty = never sent live)."""
+    out = []
+    for k in SENDER_VARS:
+        v = str(vars_.get(k) or "").strip()
+        if not v:
+            continue
+        m = re.search(r"@([A-Za-z0-9.-]+)>?\s*$", v)
+        dom = m.group(1).lower() if m else ""
+        if dom not in RESEND_SENDER_DOMAINS:
+            out.append(
+                f"env.{name}.vars.{k} must send from {' or '.join(sorted(RESEND_SENDER_DOMAINS))} (got {dom or v!r}; never mail.*: UID E3)"
+            )
+    return out
+
+
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -162,6 +211,8 @@ def check_wrangler_toml(
         problems.append(f'env.{env}.vars.MAIL_PROVIDER must be "none"')
     problems += allowed_origins_problems(vars_, ec, ec["wrangler_env"])
     problems += switch_flag_problems(vars_, ec["wrangler_env"])
+    problems += rate_counter_problems(sec, ec["wrangler_env"])
+    problems += sender_problems(vars_, ec["wrangler_env"])
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
     # keeps CVs in R2 and never has the hook (src/accounts/admin.js debugHookOn also needs the dry-run pins)
     if not ec.get("require_dry_run"):
@@ -215,6 +266,8 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
         out.append(f"env.{name}.vars is missing {', '.join(missing)}")
     out += allowed_origins_problems(vars_, ec, name)
     out += switch_flag_problems(vars_, name)
+    out += rate_counter_problems(sec, name)
+    out += sender_problems(vars_, name)
     site, url = xw.get("site"), (ec.get("worker_urls") or {}).get(xw.get("site"), "")
     host = re.sub(r"^https://", "", url).split("/")[0]
     try:
@@ -603,10 +656,10 @@ def summary_md(r: dict[str, Any]) -> str:
         or "-"
     )
     return (
-        f"### GreenJobs deploy: {r['env']}\n\n| field | value |\n|---|---|\n"
-        f"| sha | `{r['sha']}` |\n| executed | {r['executed']} |\n| status | {r['status']} |\n"
+        f"### GreenJobs deploy: {r.get('env')}\n\n| field | value |\n|---|---|\n"
+        f"| sha | `{r.get('sha')}` |\n| executed | {r.get('executed')} |\n| status | {r.get('status')} |\n"
         f"| Worker version | {r.get('worker_version_id') or '-'} |\n| Pages deployments | {pages} |\n"
-        f"| D1 migration level | {r.get('d1_migration_level') or '-'} |\n| smoke | {r['smoke'].get('status')} |\n"
+        f"| D1 migration level | {r.get('d1_migration_level') or '-'} |\n| smoke | {(r.get('smoke') or {}).get('status', 'not_run')} |\n"
         f"| previous Worker | {prev.get('worker_version_id') or '-'} |\n| previous Pages | {prev_pages} |\n"
         f"| backup | {(r.get('backup') or {}).get('object') or '-'} |\n| rollback | {(r.get('rollback') or {}).get('status') or '-'} |\n"
         + (
@@ -616,7 +669,17 @@ def summary_md(r: dict[str, Any]) -> str:
             if (gf := r.get("gaia_feed"))
             else ""
         )
-        + f"| started / finished | {r['started_at']} / {r.get('finished_at') or '-'} |\n"
+        + (
+            f"| extra Workers | {', '.join(f'{k}={v}' for k, v in sorted(xw.items()))} |\n"
+            if (xw := r.get("extra_worker_versions"))
+            else ""
+        )
+        + (
+            f"| previous extra Workers | {', '.join(f'{k}={v}' for k, v in sorted(pxw.items()))} |\n"
+            if (pxw := prev.get("extra_worker_versions"))
+            else ""
+        )
+        + f"| started / finished | {r.get('started_at') or '-'} / {r.get('finished_at') or '-'} |\n"
     )
 
 
@@ -1106,6 +1169,15 @@ class Release:
         )
         prev = DRY if not self.execute else parse_deployment_status(out)
         self.record["previous"]["worker_version_id"] = prev
+        # QA 2026-11-22 RB-1: every extra Worker (staging-uk) gets its own previous version, so rollback restores it too
+        for xw in self.ec.get("extra_workers") or []:
+            out = self.run(
+                f"record previous {xw['worker']} version",
+                self.wr("deployments", "status", wrangler_env=xw["wrangler_env"]),
+            )
+            self.record["previous"].setdefault("extra_worker_versions", {})[
+                xw["worker"]
+            ] = (DRY if not self.execute else parse_deployment_status(out))
         for site, project in sorted(self.ec["pages"].items()):
             self.record["previous"]["pages_deployments"][site] = (
                 self.latest_pages_deployment(project)
@@ -1196,6 +1268,8 @@ class Release:
             )
         self.preflight()
         try:
+            # QA 2026-11-22 RB-3: a staging record carries its rollback target too (it was all null before)
+            self.record_previous()
             self.apply_schema_and_migrations()
             self.seed()
             self.seed_accounts()
@@ -1239,15 +1313,19 @@ class Release:
         self.record = record
         prev = record.get("previous") or {}
         wv, pages = prev.get("worker_version_id"), prev.get("pages_deployments") or {}
+        extra = prev.get("extra_worker_versions") or {}
+        wants_extra = [xw["worker"] for xw in self.ec.get("extra_workers") or []]
         if (
             not wv
             or wv == DRY
             or not pages
             or any(not v or v == DRY for v in pages.values())
+            # RB-1: every extra Worker this env deploys needs its own recorded target, else the rollback is partial
+            or any(not extra.get(w) or extra.get(w) == DRY for w in wants_extra)
         ):
             record["rollback"] = {
                 "status": "impossible",
-                "reason": "no recorded previous Worker version / Pages deployment",
+                "reason": "no recorded previous Worker version / Pages deployment / extra Worker version",
             }
             self.finish("rollback", "rollback_impossible")
             raise GateError(
@@ -1267,6 +1345,20 @@ class Release:
                 ),
             )
             done.append("worker")
+            for xw in self.ec.get("extra_workers") or []:
+                xv = extra[xw["worker"]]
+                self.run(
+                    f"Worker rollback {xw['worker']} -> {xv}",
+                    self.wr(
+                        "rollback",
+                        xv,
+                        "--message",
+                        f"auto-rollback of {record['sha'][:12]}",
+                        "--yes",
+                        wrangler_env=xw["wrangler_env"],
+                    ),
+                )
+                done.append(f"worker:{xw['worker']}")
             for site, dep in sorted(pages.items()):
                 self.call_api(
                     f"Pages rollback {site} -> {dep}",

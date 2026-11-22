@@ -9,6 +9,7 @@ import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, tools
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
 import { createRateLimiter } from './ratelimit.js';
+import { withSecurityHeaders } from './security_headers.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
@@ -267,7 +268,11 @@ export function createHandler(deps = {}) {
     // A browser form posted without JS (Accept: text/html) gets the site's HTML result page, never raw JSON (eye r3 R3-2).
     const page = (kind, res) => (method === 'POST' && wantsHtml(request)
       ? formResultResponse({ env, site: signupSite(url, site, cors), url, today: todayUtc(now), kind, res }) : res);
-    if (method === 'POST' && path === '/api/apply') return page('apply', await apply({ env, site: signupSite(url, site, cors), now, request, cors, rate, mailer }));
+    if (method === 'POST' && path === '/api/apply') {
+      // waitUntil: the delivery (mail + status update) runs after the 201 (QA 2026-11-22 Q-PERF-APPLY); src/routes/apply.js
+      const waitUntil = ctx && typeof ctx.waitUntil === 'function' ? (p) => ctx.waitUntil(p) : null;
+      return page('apply', await apply({ env, site: signupSite(url, site, cors), now, request, cors, rate, mailer, waitUntil }));
+    }
     if (path === '/api/alerts' || path.startsWith('/api/alerts/')) {
       if (env.ALERTS_ENABLED !== '1') return page('alerts', err('not_found', 404, cors));
       const clientKey = await sha256Hex(clientIp(request));
@@ -284,10 +289,10 @@ export function createHandler(deps = {}) {
   return {
     async fetch(request, env, ctx) {
       try {
-        return await route(request, env, ctx);
+        return await withSecurityHeaders(await route(request, env, ctx));
       } catch (e) {
         console.error('worker: unhandled', e && e.name ? e.name : 'Error');
-        return err('internal', 500);
+        return withSecurityHeaders(err('internal', 500));
       }
     },
 
@@ -326,6 +331,9 @@ export function createHandler(deps = {}) {
     },
   };
 }
+
+// The shared rate-limit counter class (wrangler.toml durable_objects binding RATE_COUNTER, QA 2026-11-22 Q-RL).
+export { RateCounter } from './rate_counter.js';
 
 const handler = createHandler();
 export default { fetch: (req, env, ctx) => handler.fetch(req, env, ctx), scheduled: (ev, env, ctx) => handler.scheduled(ev, env, ctx) };

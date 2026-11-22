@@ -145,7 +145,7 @@ for a closed job.
 
 On at the switch (`ALERTS_ENABLED="1"`, operator ruling 2026-11-21); daily digests, as live, up to 10 alerts per address. If kept: sign-up writes `alert_subscriptions` with status `pending` and a
 hashed confirm token (double opt-in); the cron handler builds digests from live jobs and sends through Resend
-from a sender subdomain (for example `mail.greenjobs.ie`). An unsubscribe is never undone by a re-subscribe
+from the dedicated sending subdomain `send.greenjobs.ie` / `send.greenjobs.co.uk` (never the existing `mail.*` mail-server hosts, UID E3). An unsubscribe is never undone by a re-subscribe
 upsert. If trimmed, the flag stays `0` and nothing else changes. Newsletter follows the same pattern behind
 `NEWSLETTER_ENABLED="0"` and is the last item in the trim order.
 

@@ -380,9 +380,34 @@ def test_stage_execute_records_versions(cfg, tmp_path, no_toml_placeholders):
     assert any("staging_seed/seed.sql" in c and "d1 execute" in c for c in order)
     rows = release.read_ledger(tmp_path / "ledger")
     assert rows[-1]["event"] == "deploy" and rows[-1]["sha"] == SHA
-    assert (tmp_path / "ledger" / "summary.md").read_text(encoding="utf-8").count(
-        V_NEW
-    ) == 1
+    summary = (tmp_path / "ledger" / "summary.md").read_text(encoding="utf-8")
+    # once for the primary Worker, once for the staging-uk extra Worker (QA 2026-11-22 RB-1: both are in the record)
+    assert (
+        summary.count(V_NEW) == 2
+        and "| extra Workers | greenjobs-platform-staging-uk=" in summary
+    )
+    # RB-3: a staging record now carries its rollback target, the UK Worker included
+    assert rec["previous"]["worker_version_id"] == V_OLD
+    assert rec["previous"]["extra_worker_versions"] == {
+        "greenjobs-platform-staging-uk": V_OLD
+    }
+    assert all(
+        v == "dep-" + p + "-latest"
+        for v, p in zip(
+            (rec["previous"]["pages_deployments"][s] for s in ("ie", "uk")),
+            ("greenjobs-stg-ie", "greenjobs-stg-uk"),
+        )
+    )
+    # recorded BEFORE the new Worker goes out
+    order = [" ".join(c) for c in fake.calls]
+    first_deploy = next(
+        i
+        for i, c in enumerate(order)
+        if " deploy " in f" {c} " and "wrangler" in c and "pages" not in c
+    )
+    assert (
+        max(i for i, c in enumerate(order) if "deployments status" in c) < first_deploy
+    )
 
 
 def test_stage_refuses_production(cfg, tmp_path):
