@@ -90,3 +90,4 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - The record-by-record check does not gate the switch on Strategies' delivery: missing records are reported to Keith that day, chased, and loaded on arrival; nothing is deleted on our side.
 - Employer sign-in wording everywhere: same email address and current password where Strategies supplies the password data; otherwise the sign-in page emails a one-time link (accounts/routes.js:112-126).
 - Domain click guides go to Diana once the Cloudflare account is open (nameservers come from that account); target Mon 30 Nov.
+- Diana's two data items (the default inbox for applications when a job gives none, checklist P3; current banner and sponsorship end dates, E23/E24) are due Mon 30 Nov, the same day as the other pre-switch items, so the final checks before 3 Dec run on complete settings.
