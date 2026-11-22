@@ -2,21 +2,20 @@ Subject: GreenJobs: full data and file export before the switch-off
 
 Hello <Strategies account contact>,
 
-As we move our sites off your platform before 6 December, we need a complete copy of our data so that no member or advertiser loses anything. This covers our ten sites: greenjobs.ie, greenjobs.co.uk and the eight sector sites (environmentaljobsuk.com, renewableenergyjobsuk.com, solarjobsuk.com, windjobsuk.com, conservationjobsuk.com, wastejobsuk.com, waterjobsuk.com and ecologyjobsuk.com).
+As we move our sites off your platform before 6 December, we need a complete copy of our data so that no member or advertiser loses anything. This covers greenjobs.ie, greenjobs.co.uk and the eight sector sites (environmentaljobsuk.com, renewableenergyjobsuk.com, solarjobsuk.com, windjobsuk.com, conservationjobsuk.com, wastejobsuk.com, waterjobsuk.com and ecologyjobsuk.com).
 
-Could you please send the following by Fri 27 Nov 2026, then the same again refreshed on Wed 2 Dec 2026, and jobs and applications only once more on Thu 3 Dec 2026:
+Could you please send the following by Fri 27 Nov 2026; then the same again, taken after 17:00 on Wed 2 Dec 2026; and jobs and applications only once more, taken by 09:00 on Thu 3 Dec 2026:
 
-1. A full export of every table that holds our data, with the schema (table and column names and types), as CSV or a SQL dump. This should include jobs (live and expired), job history, filter questions and answers, applications (with their ids), members and all profile fields, saved jobs, jobs-by-email alerts with frequency and last-sent date, newsletter recipients, unsubscribes and bounces, recruiters, all recruiter users, credits and credit history, saved-candidate folders, banners and sponsorships with dates and clicks, company profiles, CMS pages and email templates.
+1. A full export of every table that holds our data, with the schema (table and column names and types), as CSV or a SQL dump. The six Download Reports in our admin do not cover this (they have no application ids or files, filter questions, credit history or saved-candidate folders), so we need the database itself. This should include jobs (live and expired), job history, filter questions and answers, applications (with their ids), members and all profile fields, saved jobs, jobs-by-email alerts with frequency and last-sent date, newsletter recipients, unsubscribes and bounces, recruiters, all recruiter users, credits and credit history, saved-candidate folders, banners and sponsorships with dates and clicks, company profiles, CMS pages and email templates.
 2. Every file stored for our sites: CVs, any cover letters or covering notes you keep, application attachments, recruiter and job logos, banners, CMS images and files uploaded through our forms.
 3. A file-by-file manifest: path, the record it belongs to (for example the member or application id), size and a SHA-256 checksum, so our new provider can check the copy is complete.
-4. Row counts per table, per site.
-5. How member and recruiter passwords are stored (hashing method, salt and parameters), with the stored hashes; if the hashes cannot be released, the method and parameters alone.
-6. The site ID or tag values used by our ten sites, with row counts per site.
+4. Row counts per table.
+5. How member and recruiter passwords are stored (hashing method, salt and parameters), and whether the stored hashes can be included in the export.
+6. Every site ID or tag value in the database for our domains, with row counts per value and which domain each one serves.
 
-Please send it as an encrypted archive through a download link that expires within 7 days, addressed only to diana@greenjobs.ie, with the archive password sent separately by phone or text.
+Please send it as an encrypted archive through a download link that expires within 7 days, addressed to diana@greenjobs.ie and rashieda.ely@greenjobs.ie, with the archive password sent separately by text to <Diana's mobile number>.
 
-If any item cannot be provided, carries a charge, or cannot meet these dates, please tell us which, why and the amount by Tue 24 Nov.
+If any item cannot be provided or cannot meet these dates, please tell us which and why by Tue 24 Nov. Please do not start anything you would charge for without first telling us the amount.
 
 Thank you,
 Keith, GreenJobs
-(cc Diana and Rashieda)
