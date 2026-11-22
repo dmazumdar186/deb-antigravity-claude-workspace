@@ -557,7 +557,6 @@ def base(report, *csvs, site="ie"):
     [
         ("candidates", []),
         ("profiles", ["--candidates-csv", ST / "candidates_batch1.csv"]),
-        ("applications", ["--jobs-csv", ST / "jobs.csv"]),
     ],
 )
 def test_personal_data_is_off_by_default(capsys, tmp_path, report, extra):
@@ -581,6 +580,25 @@ def test_personal_data_is_off_by_default(capsys, tmp_path, report, extra):
         capsys, *base("candidates", ST / "candidates_batch1.csv")
     )  # dry-run validation still works
     assert code == 0 and d["candidate_import"] == "off: raw archive only"
+
+
+def test_applications_import_without_config(capsys, tmp_path):
+    # operator ruling 2026-11-22: an application is the employer's record; every one is imported, no consent filter
+    out = tmp_path / "a.sql"
+    code, d = imp(
+        capsys,
+        *base("applications", ST / "applications.csv"),
+        "--jobs-csv",
+        ST / "jobs.csv",
+        "--emit-sql",
+        out,
+    )
+    assert (
+        code == 0
+        and d["sql_written"]
+        and d["candidate_import"].startswith("all applications")
+    )
+    assert d["retention_applied"] is False
 
 
 def write_cfg(tmp_path, **kw) -> Path:
@@ -695,17 +713,19 @@ def test_config_date_range_and_categories(capsys, tmp_path):
     assert code == 2 and "--candidates-csv" in d["error"]
 
 
-def test_jobs_live_only_and_classified(capsys, tmp_path):
+def test_jobs_all_history_and_classified(capsys, tmp_path):
+    # operator ruling 2026-11-22 (zero data loss): live AND closed jobs are imported; a closed one is 410 publicly
     out = tmp_path / "j.sql"
     code, d = imp(capsys, *base("jobs", ST / "jobs.csv"), "--emit-sql", out)
-    assert code == 0 and d["closed_jobs_not_emitted"] >= 1
+    assert code == 0 and d["closed_jobs_emitted"] == 2 and d["source_rows_held"] == 1
     sql = out.read_text(encoding="utf-8")
-    assert "'7002'" not in sql  # closed on 01/09/2026: archive only
     con = fresh_db()
     con.executescript(sql)
     con.executescript(sql)
     jobs = dict(table(con, "SELECT source_id, sectors_json FROM jobs"))
-    assert set(jobs) == {"7001", "7004", "7005", "7007"}  # 7002, 7003 closed; 7006 rejected (short)
+    assert set(jobs) == {"7001", "7002", "7003", "7004", "7005", "7007"}  # 7006 refused (short): kept verbatim
+    assert table(con, "SELECT disposition FROM strategies_source_rows WHERE source_id = '7006'") == [("rejected:too_short",)]
+    assert dict(table(con, "SELECT source_id, status FROM jobs WHERE status = 'closed'")) == {"7002": "closed", "7003": "closed"}
     assert (
         json.loads(jobs["7001"])[0] == "Solar energy"
     )  # classified into the board vocabulary
@@ -714,7 +734,7 @@ def test_jobs_live_only_and_classified(capsys, tmp_path):
     assert all(
         h == (0,) for h in held
     )  # a live Strategies job stays live while its sector is reviewed
-    assert set(r[0] for r in table(con, "SELECT status FROM jobs")) == {"live"}
+    assert set(r[0] for r in table(con, "SELECT status FROM jobs")) == {"live", "closed"}
     code, d = imp(
         capsys, *base("candidates", ST / "candidates_batch1.csv"), "--include-closed"
     )

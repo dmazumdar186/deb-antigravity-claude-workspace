@@ -12,6 +12,10 @@
 //   POST /api/employer/jobs/:id/close     close (admin.js closeJob after the scope check)
 //   POST /api/employer/jobs/:id/promote   Featured / Premium within allowance (accounts/entitlements.js, migration 0007)
 //   GET  /employer/tools/, /api/employer/entitlements, /api/employer/cvs[/:account]   balances + CV search (same module)
+//   GET  /employer/applications/[?job=ID], /api/employer/jobs/:id/applications, /api/employer/applications/:id/files/:n
+//        past and new applicants per job (live AND closed jobs: every imported job stays in its employer's console),
+//        /api/employer/application-files/manifest (staff): routes/applications.js, read only (migration 0008)
+//   GET  /api/employer/jobs?offset=N          own jobs, 200 per page (next_offset), each with its application count
 // Job credits: an employer-posted job uses one JobCredit (NULL = not metered); staff never pay.
 // Also (operator ruling 2026-11-21, migration 0006): an employer user signed in with the one-time email link
 // (/{site}/account/, accounts/core.js session cookie) is authorised exactly as an Access identity with that email:
@@ -26,6 +30,7 @@ import { closeJob, editJob, parseJobId, readJson, SQL_AUDIT } from './admin.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession } from '../accounts/core.js';
 import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
+import { employerApplicationsRoute } from './applications.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
@@ -66,26 +71,33 @@ async function jobInScope(db, site, id, who) {
   return { ok: true };
 }
 
+const LIST_PAGE = 200;
+
 async function listOwn(ctx, who) {
   const { env, site } = ctx;
   const ids = who.staff ? null : JSON.stringify(who.employers.map((e) => e.employer_id));
-  const { results } = await env.DB.prepare(
+  // every imported job, closed ones included (zero data loss, 2026-11-22): paged so a long history is never cut off
+  const offset = Math.max(0, Math.min(1e6, Number.parseInt(new URL(ctx.request.url).searchParams.get('offset') || '0', 10) || 0));
+  const { results: rows } = await env.DB.prepare(
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
             j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
-            COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium
+            COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium,
+            (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS applications
        FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
        LEFT JOIN job_flags f ON f.job_id = j.id LEFT JOIN job_promotions p ON p.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
-      ORDER BY j.updated_at DESC, j.id LIMIT 200`,
+      ORDER BY j.updated_at DESC, j.id LIMIT ${LIST_PAGE + 1} OFFSET ?3`,
   )
-    .bind(site, ids)
+    .bind(site, ids, offset)
     .all();
+  const results = rows.slice(0, LIST_PAGE);
   return json({
+    next_offset: rows.length > LIST_PAGE ? offset + LIST_PAGE : null,
     jobs: results.map((r) => ({
       id: r.id, title: r.title, employer: r.employer || '', location: r.location, status: r.status, version: r.version,
       closing: r.closing_at ? r.closing_at.slice(0, 10) : '', apply_mode: r.apply_mode, apply_url: r.apply_url,
       job_type: r.job_type, sal_text: r.sal_text, summary: r.summary, description: r.description,
-      employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1,
+      employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, applications: r.applications,
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
     employers: who.staff ? null : who.employers.map((e) => ({ id: e.employer_id, name: e.name })),
@@ -167,7 +179,7 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
       const page = await consoleHtml(site, who.email).text();
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
-        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a></p></header>');
+        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a></p></header>');
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
@@ -177,6 +189,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     }
     if (path === '/employer/console.css') return consoleAsset('console.css');
     if (path === '/api/employer/jobs') return listOwn(ctx, who);
+    const apps = await employerApplicationsRoute({ ...ctx, path }, who, path, new URL(request.url));
+    if (apps) return apps;
     const ent = await employerEntitlementRoute(ctx, who, path, method, new URL(request.url));
     if (ent) return ent;
     return err('not_found', 404);

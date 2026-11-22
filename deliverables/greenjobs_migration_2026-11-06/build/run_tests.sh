@@ -37,6 +37,13 @@ for name, body in zip(parts[1::2], parts[2::2]):
     n = max([int(x) for x in re.findall(r"\?(\d+)", s)] or [0])
     c.execute("EXPLAIN " + s, [None] * n); named += 1
 assert named >= 13, named
+# migration-0008 statements (upserts_0008.sql: verbatim source rows, job meta + history, application files / answers / links)
+parts8 = re.split(r"^-- name: (\w+)\s*$", open(base + "upserts_0008.sql", encoding="utf-8").read(), flags=re.M)
+for name, body in zip(parts8[1::2], parts8[2::2]):
+    s = re.sub(r"--[^\n]*", "", body).strip().rstrip(";")
+    n = max([int(x) for x in re.findall(r"\?(\d+)", s)] or [0])
+    c.execute("EXPLAIN " + s, [None] * n); named += 1
+assert named >= 20, named
 # the OLD schema (as deployed before 2026-11-20): every migration in order 0001 -> 000N, twice, keeps the data
 old = sqlite3.connect(":memory:"); old.isolation_level = None
 old.executescript(open("tests/greenjobs_redesign/fixtures/d1/schema_pre_2026-11-20.sql", encoding="utf-8").read())
@@ -52,7 +59,7 @@ for _ in range(2):
 assert old.execute("SELECT id, title FROM jobs").fetchall() == [("ie:strat:1", "Ecologist")]
 assert old.execute("PRAGMA foreign_key_check").fetchall() == []
 tables = {r[0] for r in old.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-assert {"job_facets", "job_review", "job_links", "employer_accounts", "alert_meta", "newsletter_subscribers", "accounts", "account_sources", "account_cvs", "account_login_tokens", "account_recoveries", "account_profile_fields", "employer_entitlements", "employer_entitlement_ledger", "employer_source_fields", "job_promotions"} <= tables, tables
+assert {"job_facets", "job_review", "job_links", "employer_accounts", "alert_meta", "newsletter_subscribers", "accounts", "account_sources", "account_cvs", "account_login_tokens", "account_recoveries", "account_profile_fields", "employer_entitlements", "employer_entitlement_ledger", "employer_source_fields", "job_promotions", "strategies_source_rows", "job_strategies_meta", "job_history", "application_files", "application_answers", "application_accounts"} <= tables, tables
 assert "taxonomy_terms" not in tables  # the vocabulary is taxonomy.json only
 fcols = [r[1] for r in old.execute("PRAGMA table_info(job_facets)")]
 assert {"level", "search_text", "sector_confidence", "sector_method", "source_sectors_json"} <= set(fcols), fcols
@@ -61,7 +68,7 @@ print(f"ok: schema x2, {len(stmts)} upserts, {len(migs)} migration(s) x2 + schem
 EOF
 
 echo "== 2/6 import validator + accounts import + reconciliation gate + apply mode + Gaia feed sync + classifier / D1 import + frozen taxonomy + export bot (pytest)"
-"$PY" -m pytest -q tests/greenjobs_redesign/test_strategies_import.py tests/greenjobs_redesign/test_strategies_real_headers.py tests/greenjobs_redesign/test_apply_mode_site.py tests/greenjobs_redesign/test_gaia_feed_sync.py tests/greenjobs_redesign/test_d1_classifier_import.py tests/greenjobs_redesign/test_platform_taxonomy.py tests/greenjobs_redesign/test_strategies_export_bot.py tests/greenjobs_redesign/test_analytics.py tests/greenjobs_redesign/test_eye_review_fixes.py tests/greenjobs_redesign/test_eye_review_r2.py tests/greenjobs_redesign/test_eye_review_r3.py tests/greenjobs_redesign/test_brand_live.py tests/greenjobs_redesign/test_eye_review_r5.py tests/greenjobs_redesign/test_accounts_import.py tests/greenjobs_redesign/test_parity_gaps.py || fail=1
+"$PY" -m pytest -q tests/greenjobs_redesign/test_strategies_import.py tests/greenjobs_redesign/test_strategies_real_headers.py tests/greenjobs_redesign/test_apply_mode_site.py tests/greenjobs_redesign/test_gaia_feed_sync.py tests/greenjobs_redesign/test_d1_classifier_import.py tests/greenjobs_redesign/test_platform_taxonomy.py tests/greenjobs_redesign/test_strategies_export_bot.py tests/greenjobs_redesign/test_analytics.py tests/greenjobs_redesign/test_eye_review_fixes.py tests/greenjobs_redesign/test_eye_review_r2.py tests/greenjobs_redesign/test_eye_review_r3.py tests/greenjobs_redesign/test_brand_live.py tests/greenjobs_redesign/test_eye_review_r5.py tests/greenjobs_redesign/test_accounts_import.py tests/greenjobs_redesign/test_parity_gaps.py tests/greenjobs_redesign/test_jobs_applications_history.py || fail=1
 
 echo "== 3/6 Worker unit tests + BDD features + D1-rendered board: parity with build_site.py and the E2E deploy gate (node --test)"
 node --no-warnings --test 'tests/greenjobs_redesign/platform/*.test.mjs' || fail=1
