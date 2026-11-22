@@ -38,12 +38,16 @@
     "from": "DateFrom",
     "to": "DateTo"
   },
+  "admin_totals": {
+    "_comment": "E47 (2026-11-22). The admin reports page layout is unseen, so no total_regex can be written yet (admin_totals_from still honours a total_regex string added to a report here after --discover). Until then the reconciler takes each report's admin total from the FULL EXPORT's stated row counts (--row-counts SITE=FILE, the same table,rows CSV strategies_full_import.py --row-counts reads): the stated rows of the first listed total_from_tables present. Precedence: --admin-totals (typed) > total_regex (live page) > row counts.",
+    "source": "full_export_row_counts"
+  },
   "reports": {
-    "recruiters": {"option_label": "Recruiters", "header_sheet": "Recruiters", "dated": true, "total_regex": null},
-    "candidates": {"option_label": "Members registration", "header_sheet": "Members registration", "dated": true, "total_regex": null},
-    "profiles": {"option_label": "Members profile", "header_sheet": "Members profile", "dated": true, "quiet_hours_utc": [9, 17], "total_regex": null},
-    "jobs": {"option_label": "Jobs (All", "header_sheet": "Jobs (All", "dated": true, "total_regex": null},
-    "applications": {"option_label": "Job Applications", "header_sheet": "Job Applications", "dated": true, "total_regex": null},
-    "alerts": {"option_label": "Jobs By Email", "header_sheet": "Jobs By Email", "dated": false, "total_regex": null}
+    "recruiters": {"option_label": "Recruiters", "header_sheet": "Recruiters", "dated": true, "total_from_tables": ["Clients", "tblClients", "Client", "Recruiters"]},
+    "candidates": {"option_label": "Members registration", "header_sheet": "Members registration", "dated": true, "total_from_tables": ["Candidates", "tblCandidates", "Candidate", "Members", "Member"]},
+    "profiles": {"option_label": "Members profile", "header_sheet": "Members profile", "dated": true, "quiet_hours_utc": [9, 17], "total_from_tables": ["CandidateProfiles", "Profiles"]},
+    "jobs": {"option_label": "Jobs (All", "header_sheet": "Jobs (All", "dated": true, "total_from_tables": ["Jobs", "Job", "tblJobs", "tblJob", "JobAdverts"]},
+    "applications": {"option_label": "Job Applications", "header_sheet": "Job Applications", "dated": true, "total_from_tables": ["Applications", "Application", "tblApplications", "JobApplications", "tblJobApplications"]},
+    "alerts": {"option_label": "Jobs By Email", "header_sheet": "Jobs By Email", "dated": false, "total_from_tables": ["JobsByEmail", "JobAlerts", "SavedSearches"]}
   }
 }

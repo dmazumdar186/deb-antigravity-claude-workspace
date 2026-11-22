@@ -12,7 +12,8 @@ inputs: env STRATEGIES_USER_IE / STRATEGIES_PASS_IE / STRATEGIES_USER_UK / STRAT
   stored); optional emailed login code from env STRATEGIES_CODE_IE / _UK, --code-file PATH (polled) or a hidden
   stdin prompt; R2 upload env R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ENDPOINT or
   CLOUDFLARE_ACCOUNT_ID. CLI: --out DIR (outside any git checkout), --r2, --live, --discover, --sites, --reports,
-  --months, --since, --until, --pace, --config, --admin-totals FILE, --reconcile.
+  --months, --since, --until, --pace, --config, --admin-totals FILE, --row-counts SITE=FILE (the full export's
+  stated row counts: the admin totals while the report page layout, hence total_regex, is unknown), --reconcile.
 outputs: CSVs + manifest.json + reconciliation.{json,md} under --out and/or R2 <prefix>/; discover_<site>.json
   under --out; stdout progress lines with counts only (no cell value, no secret). No other file is written.
 exit codes: 0 ok / no-op, 2 usage or refusal, 3 data contract failure (header mismatch, not a CSV),
@@ -889,6 +890,49 @@ def admin_totals_from(html: str, cfg: dict, site: str) -> dict[str, int]:
     return found
 
 
+def _tkey(name: str) -> str:
+    """Table key as strategies_full_import.tkey: schema prefix and quoting dropped, case / punctuation ignored."""
+    return re.sub(r"[^a-z0-9]", "", name.strip().split(".")[-1].strip('[]`"').lower())
+
+
+def read_row_counts(path: Path) -> dict[str, int]:
+    """The full export's stated row counts (CSV table,rows; strategies_full_import.py --row-counts format)."""
+    try:
+        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig"))))
+    except OSError as e:
+        raise Refusal(f"--row-counts unreadable: {path.name}: {type(e).__name__}") from e
+    if not rows:
+        raise Refusal(f"--row-counts empty: {path.name}")
+    hdr = [re.sub(r"[^a-z]", "", h.lower()) for h in rows[0]]
+    try:
+        ti = next(i for i, h in enumerate(hdr) if h in ("table", "tablename", "name"))
+        ci = next(i for i, h in enumerate(hdr) if h in ("rows", "rowcount", "count", "n"))
+    except StopIteration as e:
+        raise Refusal("--row-counts needs columns 'table' and 'rows'") from e
+    out: dict[str, int] = {}
+    for r in rows[1:]:
+        if not any(c.strip() for c in r):
+            continue
+        try:
+            out[_tkey(r[ti])] = int(re.sub(r"[ ,]", "", r[ci]))
+        except (ValueError, IndexError) as e:
+            raise Refusal(f"--row-counts: a row count is not an integer ({path.name})") from e
+    return out
+
+
+def totals_from_row_counts(cfg: dict, counts: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
+    """E47: {site: {report: total}} from the full export's stated row counts, per report's total_from_tables (the
+    first listed table present). A report with no listed table present has no total (NO_ADMIN_TOTAL, never a guess)."""
+    out: dict[str, dict[str, int]] = {}
+    for site, tc in counts.items():
+        for rep_name, rc in cfg["reports"].items():
+            for t in rc.get("total_from_tables") or []:
+                if _tkey(t) in tc:
+                    out.setdefault(site, {})[rep_name] = tc[_tkey(t)]
+                    break
+    return out
+
+
 def fetch_to(admin: Admin, part: Path, form: dict, ov: dict[str, str], key: str) -> tuple[str, int]:
     """Stream one download into `part`. Retries transport errors and short bodies; raises NotCsv on HTML."""
     for attempt in range(TRIES):
@@ -1011,8 +1055,11 @@ def run_live(
 
 
 def reconcile(
-    ctx: Ctx, items: list, sites: list[str], reports: list[str], manual: dict
+    ctx: Ctx, items: list, sites: list[str], reports: list[str], manual: dict, stated: dict | None = None
 ) -> tuple[dict, bool]:
+    """Rows downloaded vs the admin total: typed (--admin-totals) > the live page (total_regex) > the full export's
+    stated row counts (--row-counts, E47). admin_total_source names which one was used."""
+    stated = stated or {}
     ents = ctx.store.manifest["entries"]
     live_tot = ctx.store.manifest.get("admin_totals", {})
     rows_out, bad = [], False
@@ -1030,7 +1077,12 @@ def reconcile(
             ]
             done = sum(1 for k in planned if k in ents)
             total = sum(e["rows"] for e in active)
-            admin_total = manual.get(site, {}).get(rep, live_tot.get(site, {}).get(rep))
+            src = None
+            admin_total = None
+            for name, tot in (("typed", manual), ("admin_page", live_tot), ("full_export_row_counts", stated)):
+                if tot.get(site, {}).get(rep) is not None:
+                    admin_total, src = tot[site][rep], name
+                    break
             if done < len(planned):
                 status = "INCOMPLETE"
             elif admin_total is None:
@@ -1049,6 +1101,7 @@ def reconcile(
                     "rows": total,
                     "bytes": sum(e["bytes"] for e in active),
                     "admin_total": admin_total,
+                    "admin_total_source": src,
                     "delta": None if admin_total is None else total - int(admin_total),
                     "status": status,
                 }
@@ -1152,6 +1205,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="JSON {site: {report: total}} typed from the admin screens",
     )
     ap.add_argument(
+        "--row-counts",
+        action="append",
+        default=[],
+        metavar="SITE=FILE",
+        help="the full export's stated row counts (CSV table,rows) per site: the admin totals until total_regex is known",
+    )
+    ap.add_argument(
         "--code-file",
         help="file the operator writes the emailed login code into (read once, then deleted)",
     )
@@ -1212,6 +1272,13 @@ def main(
             if a.admin_totals
             else {}
         )
+        rc_files: dict[str, dict[str, int]] = {}
+        for spec in a.row_counts:
+            site_k, sep, fpath = spec.partition("=")
+            if not sep or site_k not in cfg["sites"]:
+                raise Refusal("--row-counts takes SITE=FILE (site ie or uk)")
+            rc_files[site_k] = read_row_counts(Path(fpath).expanduser())
+        stated = totals_from_row_counts(cfg, rc_files)
 
         if not a.live:  # offline: no network, no R2, no credentials read
             store = Store(out_dir, None)
@@ -1241,6 +1308,7 @@ def main(
                     sites,
                     reports,
                     manual,
+                    stated,
                 )
                 return EXIT_INCOMPLETE if bad else EXIT_OK
             out.say("dry run: nothing contacted (add --live to download)")
@@ -1277,7 +1345,7 @@ def main(
                     discover(ctx, factory(s))
                 return EXIT_OK
             deferred = run_live(ctx, factory, items, sites)
-            _, bad = reconcile(ctx, items, sites, reports, manual)
+            _, bad = reconcile(ctx, items, sites, reports, manual, stated)
         if deferred or bad:
             out.say("INCOMPLETE: see reconciliation (exit 4)")
             return EXIT_INCOMPLETE

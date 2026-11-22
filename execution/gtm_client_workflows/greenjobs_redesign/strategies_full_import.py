@@ -419,9 +419,26 @@ def owned_known_columns(smap: dict) -> set[str]:
 
         for spec in getattr(ai, "SAVED_JOBS_SPEC", {}).get("fields", {}).values():
             names |= {si.norm_header(a) for a in spec.get("aliases", [])}
+        # migration 0010: credit history, saved-candidate folders, newsletter recipients, suppression (accounts_import)
+        names |= {
+            si.norm_header(a) for a in getattr(ai, "owned_aliases", lambda: set())()
+        }
     except ImportError as e:  # same: advice only
         print(f"warning: accounts_import not importable ({e})", file=sys.stderr)
     return names
+
+
+def _ai_owned_tables() -> list[str]:
+    """Tables accounts_import.py imports since migration 0010 (credit history, CV folders, newsletter recipients)."""
+    try:
+        import accounts_import as ai  # noqa: PLC0415
+
+        return list(getattr(ai, "OWNED_TABLES", []))
+    except (
+        ImportError
+    ) as e:  # advice only: those tables then show as unmapped (a loud gate failure, never a loss)
+        print(f"warning: accounts_import not importable ({e})", file=sys.stderr)
+        return []
 
 
 def entity_columns(ent: str, fmap: dict, merged: dict) -> tuple[set[str], set[str]]:
@@ -459,6 +476,7 @@ def discover(
         tkey(t): ent for ent, e in fmap["entities"].items() for t in e["tables"]
     }
     owned = {tkey(t) for t in (fmap.get("owned_elsewhere") or {}).get("tables", [])}
+    owned |= {tkey(t) for t in _ai_owned_tables()}
     arch = fmap.get("archive_ok") or {}
     arch_tables = {tkey(t): r for t, r in (arch.get("tables") or {}).items()}
     arch_cols = {
