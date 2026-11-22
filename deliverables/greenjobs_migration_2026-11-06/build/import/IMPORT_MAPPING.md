@@ -24,6 +24,12 @@ differently. Recruiters, registration, Jobs By Email and Applications are identi
 - **Dates:** day-first only (`06/11/2026`, `06/11/2026 14:32`, `2026-11-06`, `6 Nov 2026` ...). Stored as ISO UTC.
 - **Retention:** keep a row only if its activity date (first non-empty field in the report's chain) is on or after
   `--as-of` minus `--retention-months` (default 24; allowed 6..84). No date at all: excluded `no_activity_date`.
+  **Not for jobs or applications** (operator ruling 2026-11-22, zero data loss): every job, live and closed, and
+  every application is imported, with no consent filter on applications (the employer's record). Every source row of
+  those two reports, kept or refused, is also written verbatim (all columns, keys sorted) to `strategies_source_rows`
+  (migration 0008); `NoApplications/NoViews/NoSearches/JobRef/JobStatus/LastChange/EditedBy` go to
+  `job_strategies_meta` and `job_history`. Two applications of one person to one job on different dates are both kept
+  (the earliest takes the canonical `dedupe_key`). See "Full database export" below and `reconcile_jobs.py`.
 - **Hostile input:** formula cells (`= + - @`, leading tab/CR) are flagged (warning `formula_injection_flagged`,
   masked evidence); in text fields the raw text is kept unchanged in D1 (no leading `'` on the live board), in typed
   fields (email, id, date, url, filename) they are invalid. Neutralising happens only when a CSV is written: this
@@ -305,6 +311,24 @@ Passwords (2026-11-22): needed. Ask Strategies for each holder's stored password
 and where it goes, iterations, text encoding) and recruiter usernames: `CandidatePK|ClientPK, Username, PasswordHash,
 Salt, Iterations`. Until it arrives every holder signs in by email link. Also ask for unsubscribes, bounces and
 complaints (alerts and newsletter): `Email, Type, List, Date`.
+
+## Full database export (`strategies_full_import.py`, migration 0008)
+
+When Strategies sends the full database (CSV per table, or one SQL dump, MSSQL or MySQL quoting), a **schema
+discovery** step runs first: every table and column gets a verdict (`mapped`, `ignored` = real report header kept
+verbatim, `preserved_verbatim`, `archived`, `unmapped_empty`, `UNMAPPED_DATA`). The gate fails (exit 3, nothing is
+emitted) on any unmapped table or column holding data, on a stated row count that differs (`--row-counts`), on two
+tables claiming one entity, or on a missing required column. Names are provisional
+(`strategies_full_export_mapping.json`); add the real name as an alias, or record an `archive_ok` ruling (reason,
+operator's word). Jobs and applications reuse this mapping (REAL names) plus the dump's aliases and extra columns
+(application id, CandidateFK, cover letter, phone); filter questions + answers -> `application_answers`; application
+files -> `application_files` (each checked against the manifest: path, record id, size, sha256, and the downloaded
+bytes; only a verified file gets an R2 key and a line in the upload plan); job history -> `job_history`. Manifest lines
+of other records (member CVs) are counted and left to `accounts_import.py`.
+
+Reconciliation: `reconcile_jobs.py` (CUTOVER_RUNBOOK T-1 hard gate) rebuilds the expectation with the same code and
+exits 1 unless missing == 0 and mismatched == 0 (jobs per status, applications, answers, history, verbatim source rows,
+files: D1 = manifest = download = stored object via `GET /api/employer/application-files/manifest`).
 
 ## How to run
 

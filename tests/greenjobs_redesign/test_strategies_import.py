@@ -173,7 +173,8 @@ def test_jobs_status_and_retention(capsys):
     code, d, _ = run(capsys, *base("jobs", FIX / "jobs.csv"))
     assert code == 0
     f = d["files"][0]
-    assert f["excluded"] == {"outside_retention": 1}
+    # 2026-11-22 (zero data loss): no retention cut for jobs; the old advert is imported, closed
+    assert f["excluded"] == {} and d["retention_applied"] is False
     assert d["reject_reasons"] == {"too_short": 1}
     assert d["totals"]["live_jobs"] == 4  # 7002 closed on 01/09/2026
 
@@ -192,7 +193,9 @@ def test_profiles_without_email_source_is_usage_error(capsys):
 def test_applications_orphan_and_dedupe(capsys):
     code, d, _ = run(capsys, *base("applications", FIX / "applications.csv"), "--jobs-csv", FIX / "jobs.csv")
     assert code == 0 and d["reject_reasons"] == {"orphan_job": 1}
-    assert d["totals"]["duplicates_collapsed"] == 1
+    # 2026-11-22 zero data loss: the two 7001 applications of one person on different days are both kept
+    assert d["totals"]["duplicates_collapsed"] == 0 and d["totals"]["records_out"] == 7
+    assert "source_rows_held" not in d  # dry run: nothing emitted
 
 
 def test_applications_without_jobs_warns_dry_and_refuses_sql(capsys, tmp_path):
@@ -331,9 +334,12 @@ def test_emitted_sql_idempotent(capsys, tmp_path):
     for f in files:
         con.executescript(f.read_text(encoding="utf-8"))
     first = counts(con)
-    # Only consented candidates (Marketing/Consent 1, no explicit 0) reach D1: 1001, 1010, 1021 of 23; the
-    # applications of everyone else stay in the raw archive (engagement record §2, exec_CTO_CDO.md).
-    assert first == {"employers": 4, "jobs": 5, "candidates": 3, "applications": 1, "import_batches": 6}
+    # Only consented candidates (Marketing/Consent 1, no explicit 0) reach D1: 1001, 1010, 1021 of 23. Jobs and
+    # applications are ALL imported (operator ruling 2026-11-22, zero data loss): 6 jobs (7006 refused: too short,
+    # kept verbatim in strategies_source_rows), 7 applications (7999 is an orphan: refused, kept verbatim).
+    assert first == {"employers": 4, "jobs": 6, "candidates": 3, "applications": 7, "import_batches": 6}
+    held = dict(con.execute("SELECT source_id, disposition FROM strategies_source_rows WHERE disposition <> 'imported'").fetchall())
+    assert held == {"7006": "rejected:too_short", next(k for k in held if k.startswith("row-")): "rejected:orphan_job"}
     for f in files:
         con.executescript(f.read_text(encoding="utf-8"))
     assert counts(con) == first
@@ -352,7 +358,7 @@ def test_emitted_sql_idempotent(capsys, tmp_path):
     assert modes["7001"] == ("email", "jobs@example.com", None)            # Email set, AppLink empty
     assert modes["7002"] == ("link", None, "https://apply.example.com/7002")  # AppLink https wins
     app = con.execute("SELECT source_id, candidate_id, delivery_status, dedupe_key FROM applications "
-                      "WHERE job_id='ie:strat:7001' AND applicant_email='test.candidate.one@example.com'").fetchone()
+                      "WHERE job_id='ie:strat:7001' AND applicant_email='test.candidate.one@example.com' ORDER BY submitted_at").fetchone()
     assert app[0] is None and app[1] == "ie:strat:1001" and app[2] == "imported"  # the export has no application id
     assert app[3] == si.hashlib.sha256(b"ie|ie:strat:7001|test.candidate.one@example.com").hexdigest()
 

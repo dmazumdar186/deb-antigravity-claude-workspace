@@ -6,7 +6,6 @@ No network, no Cloudflare: commands go to a fake runner, API calls to a fake.
 
 from __future__ import annotations
 
-import re
 import json
 import sqlite3
 import sys
@@ -219,8 +218,7 @@ def test_staging_toml_must_pin_dry_run(cfg, tmp_path):
 def test_env_missing_a_top_level_var_is_reported(cfg, tmp_path):
     src = (ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8")
     start = src.index("[env.production.vars]")
-    bad = src[:start] + re.sub(r'(?m)^MAIL_DAILY_CAP = "\d+"[^\n]*\n', "", src[start:], count=1)
-    assert bad != src
+    bad = src[:start] + src[start:].replace('MAIL_DAILY_CAP = "200"\n', "", 1)
     p = tmp_path / "wrangler.toml"
     p.write_text(bad, encoding="utf-8")
     assert any(
@@ -370,7 +368,7 @@ def test_stage_execute_records_versions(cfg, tmp_path, no_toml_placeholders):
         "uk": "dep-greenjobs-stg-uk-latest",
     }
     latest = sorted(p.name for p in (ROOT / "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations").glob("*.sql"))[-1]
-    assert rec["d1_migration_level"] == latest == "0008_legacy_auth_suppression.sql"
+    assert rec["d1_migration_level"] == latest == "0008_job_history_applications.sql"
     order = [" ".join(c) for c in fake.calls]
     assert order.index(next(c for c in order if "schema.sql" in c)) < order.index(
         next(c for c in order if "migrations apply" in c)
