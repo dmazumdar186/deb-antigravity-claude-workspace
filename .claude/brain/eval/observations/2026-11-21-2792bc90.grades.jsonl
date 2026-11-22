@@ -5,3 +5,4 @@
 {"date": "2026-11-21", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-answer-client-asked-move-detail-date": 1, "2026-11-20-planning-changing-client-system-reconstruct-engagement": 1}, "sid": "2792bc90", "turn": "2063d522898e-7", "v": 1}
 {"date": "2026-11-21", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-hand-operator-client-decision-engineering": 0, "2026-11-20-never-step-depend-live-call-screen-share": 0, "2026-11-20-smoke-test-user-facing-flow-through-real-page": 0}, "sid": "2792bc90", "turn": "3bf9116fadc3-8", "v": 1}
 {"date": "2026-11-21", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-21-greenjobs-ship-nothing-below-97-scored": 1}, "sid": "2792bc90", "turn": "1375c4988228-9", "v": 1}
+{"date": "2026-11-21", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-21-greenjobs-existing-candidate-employer-account-keeps": 1}, "sid": "2792bc90", "turn": "565a2c0d5169-10", "v": 1}
