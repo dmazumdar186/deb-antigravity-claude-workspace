@@ -84,3 +84,9 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Scope includes deactivated members, pending recruiters, lookup/reference tables, stored form submissions and job-feed accounts; each archive is downloaded the day it arrives.
 - Password hashes are requested with the storage method so existing passwords keep working (operator ruling 21 Nov: no change for customers); 'me' in the request means the sending address, Keith's own.
 - Sender: Keith Molony, Owner, GreenJobs (owner of both boards per research/build_spec.md:3).
+
+### Gate round 1 outcomes (22 Nov)
+- The Strategies request is signed "Keith Molony, Managing Director, GreenJobs Ltd", the client's own styling (proposal line 6).
+- The record-by-record check does not gate the switch on Strategies' delivery: missing records are reported to Keith that day, chased, and loaded on arrival; nothing is deleted on our side.
+- Employer sign-in wording everywhere: same email address and current password where Strategies supplies the password data; otherwise the sign-in page emails a one-time link (accounts/routes.js:112-126).
+- Domain click guides go to Diana once the Cloudflare account is open (nameservers come from that account); target Mon 30 Nov.

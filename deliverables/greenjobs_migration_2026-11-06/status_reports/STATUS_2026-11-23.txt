@@ -3,24 +3,28 @@ Subject: GreenJobs move: status, Mon 23 Nov
 Hi Keith, Diana and Rashieda,
 
 Where we stand
-- The new GreenJobs sites are built and running on the test address.
-- The switch is set for Thu 3 Dec. Strategies switches the old sites off on Sun 6 Dec.
+- The new GreenJobs sites are built and running on the test address (links in my email to Keith).
+- The switch is planned for Thu 3 Dec, once the items under Left are done. Strategies switches the old sites off on Sun 6 Dec.
 
-Done
-- Jobs, employers, logos, banners and featured jobs carry over.
-- The new sites are built so everyone with an account keeps it, and employers keep posting their own jobs.
-- Job alerts keep going out daily.
-- Old web addresses lead to the right new page.
+Built and tested
+- Bringing jobs, employers, logos, banners and featured jobs across from Strategies' copy.
+- Everyone with an account keeps it; anyone whose password cannot be carried over gets a one-time sign-in link.
+- Employers keep posting their own jobs.
+- Daily job alerts, ready to start once the Resend account is open.
+- Old greenjobs.ie and greenjobs.co.uk addresses lead to the right new page.
 
 Left
-- A full copy of our data from Strategies (Keith's request is ready to send today).
-- GreenJobs' own Cloudflare and Resend accounts.
-- Diana's domain steps (guides coming tomorrow).
+- A full copy of GreenJobs' data from Strategies: Keith sends the request today (attached to my email to him).
+- GreenJobs' own Cloudflare and Resend accounts, open by Mon 30 Nov.
+- Diana's domain steps, from short guides I'll send, done by Mon 30 Nov.
+- Diana: the inbox for applications to jobs that name none, and the end dates of current banners and sponsorships.
 - Keith's sign-off on the test site by Fri 27 Nov.
 
 Tomorrow
-- Diana gets the step-by-step domain guides.
-- We check Strategies' reply to the data request.
+- I check Strategies' reply to the data request.
+- Rashieda gets the CHM Recruit and Mattinson notices to forward, unless Keith says otherwise.
 
 Thanks,
 Debanjan
+Founder, ProdCraft
+debanjan@prodcraft.fyi
