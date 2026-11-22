@@ -1,42 +1,70 @@
-# Hosting Ireland: your steps (greenjobs.ie)
+# greenjobs.ie at Hosting Ireland: your two steps
 
-For Diana. Use your own login. Never share your password with anyone, including us.
-Log in at https://clients.hostingireland.ie/clientarea.php (read 2026-11-20 in the official article, see SOURCES.md).
-A nameserver is the address book that tells the internet where your website and email live. Cloudflare will give us two new ones: {NS1} and {NS2}.
+Hi Diana,
 
-## A. Add a recovery email (on a different domain)
-Pick an address that is NOT @greenjobs.ie: {RECOVERY_EMAIL}.
-Due by: {DATE}
-1. UNVERIFIED — confirm on screen. (Hosting Ireland's help pages searched on 2026-11-20 show no article for this.) Look in the client area for your name or "Account Details" or "Contact Details" and add {RECOVERY_EMAIL}.
-2. UNVERIFIED — confirm on screen. Save, then check that {RECOVERY_EMAIL} receives a test message.
+This guide moves greenjobs.ie to the new site in two steps. You do both on your own, in your own Hosting Ireland login. I will never ask for your password, so please don't send it to anyone, me included.
 
-## B. Download the current DNS records
-DNS records are the settings that point your web and email to the right places.
-Due by: {DATE}
-1. Log in at https://clients.hostingireland.ie/clientarea.php. (Read 2026-11-20, https://clients.hostingireland.ie/index.php/knowledgebase/2231/DNS-Record-and-Nameserver-Amendments.html)
-2. Top menu: **Domain** then **My Domains**. (same article, 2026-11-20)
-3. Find greenjobs.ie and click **Manage Domain**. (same article)
-4. Under **Management Tools** click **DNS Manager**. This shows the zone file (the full list of records). (same article)
-5. Export: UNVERIFIED — confirm on screen. The article does not mention an export button.
-6. Fallback: take clear screenshots of every page of the list, scrolling down, and save them. Send them to Debanjan.
-Note from the article: this only works while the domain uses Hosting Ireland's nameservers (it does today).
+**Step 1** you can do today. **Step 2** waits until I email you "go ahead".
 
-## C. Change the nameservers
-Due by: {DATE}
-1. Log in, then **Domain** then **My Domains** then **Manage Domain** for greenjobs.ie. (2026-11-20, same article)
-2. Find the nameserver details. The article says nameservers can be changed "from the same location". Exact button name: UNVERIFIED — confirm on screen.
-3. Replace all four current entries with {NS1} and {NS2} only. Exact fields: UNVERIFIED — confirm on screen.
-4. Save. Take a screenshot of the old values BEFORE you save.
+If a screen ever looks different from what is described here, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-Do NOT touch: MX or any email settings, Autorenew/renewal, any domain lock or transfer settings, hosting or mailbox settings.
+## Step 1: send me a copy of the current settings (you can do this now)
 
-## Notes
-- Confirmation code by email? Not mentioned in the article. UNVERIFIED — confirm on screen.
-- How long? The article does not say. UNVERIFIED — confirm on screen. (Ask Hosting Ireland. Allow up to 48 hours as a precaution; this is our estimate, not from their docs.)
-- .ie domains: IEDR registers the change. Another provider, LetsHost, says .ie changes only apply after an IEDR reload (10:00, 12:00, 17:00, 22:00 daily) and the new nameservers must already hold the zone (https://www.letshost.ie/blog/why-am-i-having-issues-repointing-dns-for-a-ie-domain/, via search summary 2026-11-20; page itself returned 503). Not Hosting Ireland's own docs. Cloudflare must have the zone set up first.
-- Undo: put the old nameservers back (same screen):
-  - ns1.webhostingireland.ie
-  - ns2.webhostingireland.ie
-  - ns3.webhostingireland.ie
-  - ns4.webhostingireland.eu
-  (Source: ZONE_INVENTORY_2026-11-20.md.)
+These settings (called "DNS records") tell the internet where the website and the email for greenjobs.ie live. I copy every one of them into the new system first, so your email keeps working when the site moves.
+
+1. Go to https://clients.hostingireland.ie/clientarea.php and log in as usual.
+   You should see your Hosting Ireland client area.
+2. In the top menu, click **Domain**, then **My Domains**.
+   You should see a list that includes greenjobs.ie.
+3. Next to greenjobs.ie, click **Manage Domain**.
+   You should see a page about greenjobs.ie.
+4. Under **Management Tools**, click **DNS Manager**.
+   You should see a list of records (lines with names such as MX, TXT or A).
+5. If you see a button to export or download the list, click it and save the file.
+   If there is no such button, take screenshots of the whole list instead, scrolling down until you reach the end.
+6. Email the file (or the screenshots) to debanjan@prodcraft.fyi.
+7. In the same email, tell me whether anyone uses an email address ending in @greenjobs.ie (for example yours or Keith's), and which addresses. If you're not sure, just say so.
+
+That's Step 1 done. Please don't change anything on these screens.
+
+## Step 2: change the nameservers (only after my "go ahead" email)
+
+Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. The aim is to have this done by **Mon 30 Nov**.
+
+1. Before you start, take a screenshot of the page in point 3 below, so we have the old settings.
+2. Log in, click **Domain**, then **My Domains**, then **Manage Domain** next to greenjobs.ie.
+3. Find the nameservers on this page. Hosting Ireland's help says they are changed "from the same location" but does not name the button, so look for the word "Nameservers" in the DNS or Domains section.
+   You should see four names, ending in webhostingireland.ie or webhostingireland.eu.
+4. Replace them with the two names from my go-ahead email:
+   - first box: {NS1} (the first name in my go-ahead email)
+   - second box: {NS2} (the second name in my go-ahead email)
+   - leave any other boxes empty.
+5. Click save.
+   You should see the two new names on the page.
+6. Reply to my go-ahead email with "done" and a screenshot of the page.
+
+The change can take a day or two to show everywhere. I'll email you when I can see it working.
+
+**Please don't touch:** email or MX settings, renewal settings, domain lock or transfer settings, hosting or mailbox settings.
+
+## The site's own emails
+
+The new site sends its emails (job applications, job alerts) from send.greenjobs.ie. You don't need to set anything up for that; I add it myself.
+
+## If something goes wrong
+
+Reply to me with a screenshot. If I ask you to undo Step 2, go back to the same page and put the four old names back:
+- ns1.webhostingireland.ie
+- ns2.webhostingireland.ie
+- ns3.webhostingireland.ie
+- ns4.webhostingireland.eu
+
+Thanks,
+Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
+
+<!--
+Sources (read 2026-11-22):
+- https://clients.hostingireland.ie/index.php/knowledgebase/2231/DNS-Record-and-Nameserver-Amendments.html : Domain > My Domains > Manage Domain > Management Tools > DNS Manager; nameservers amended "from the same location" (no button name, no export option documented).
+- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md.
+- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24; qa/ACCEPTANCE_CHECKLIST.md P1-DNS.
+-->
