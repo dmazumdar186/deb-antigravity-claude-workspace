@@ -87,7 +87,9 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 
 ### Gate round 1 outcomes (22 Nov)
 - The Strategies request is signed "Keith Molony, Managing Director, GreenJobs Ltd", the client's own styling (proposal line 6).
-- The record-by-record check does not gate the switch on Strategies' delivery: missing records are reported to Keith that day, chased, and loaded on arrival; nothing is deleted on our side.
+- The record-by-record check does not gate the switch on Strategies' delivery: missing records are reported to Keith that day, chased, and loaded on arrival; nothing is deleted on our side. This covers every copy, the first included: Strategies switches off on 6 Dec whatever we do, so a late copy never moves the date (a switch with partial data beats dark boards). The date moves day for day only for GreenJobs' own inputs (proposal line 103): the accounts by Mon 30 Nov, and Diana's nameserver change within one working day of the go-ahead.
+- Domain guides: the DNS-settings download guide goes to Diana by Wed 25 Nov; the nameserver step waits for the go-ahead email, sent once the accounts are open and email records are copied into Cloudflare.
+- Silence on the test site by Fri 27 Nov is taken as sign-off (9 Nov plan default, overriding proposal line 84's written sign-off).
 - Employer sign-in wording everywhere: same email address and current password where Strategies supplies the password data; otherwise the sign-in page emails a one-time link (accounts/routes.js:112-126).
 - Domain click guides go to Diana once the Cloudflare account is open (nameservers come from that account); target Mon 30 Nov.
 - Diana's two data items (the default inbox for applications when a job gives none, checklist P3; current banner and sponsorship end dates, E23/E24) are due Mon 30 Nov, the same day as the other pre-switch items, so the final checks before 3 Dec run on complete settings.

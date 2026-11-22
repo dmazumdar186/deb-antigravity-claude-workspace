@@ -4,20 +4,20 @@ Hi Keith, Diana and Rashieda,
 
 Where we stand
 - The new GreenJobs sites are built and running on the test address: https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/
-- The switch is planned for Thu 3 Dec, once GreenJobs' accounts, Diana's domain steps and Strategies' first full copy are in (as in my email to Keith). Strategies switches the old sites off on Sun 6 Dec.
+- The switch is planned for Thu 3 Dec, once GreenJobs' Cloudflare and Resend accounts are open and Diana's domain steps are done. Strategies switches the old sites off on Sun 6 Dec.
 
 Built and tested
 - Bringing jobs, employers, logos, banners and featured jobs across, tested on what is on the current boards; it runs on Strategies' copy when it arrives.
-- Everyone with an account keeps it; anyone whose password cannot be carried over gets a one-time sign-in link.
+- Everyone with an account keeps it, once Strategies' copy is in; anyone whose password cannot be carried over gets a one-time sign-in link.
 - Employers keep posting their own jobs.
-- Daily job alerts, starting at the switch once the Resend account is open and Diana's domain steps are done.
-- Old greenjobs.ie and greenjobs.co.uk addresses lead to the right new page.
+- Daily job alerts, on from the switch once the Resend account is open and Diana's domain steps are done.
+- Old greenjobs.ie and greenjobs.co.uk addresses that Google indexed lead to the right new page.
 
 Left
 - A full copy of GreenJobs' data from Strategies: Keith is asked to send the request today (attached to my email to him).
 - GreenJobs' own Cloudflare and Resend accounts, open by Mon 30 Nov.
-- Diana's domain steps, from short guides I send by Wed 25 Nov, done by Mon 30 Nov.
-- Diana, by Mon 30 Nov: which email address receives applications when a job gives none, and the end dates of the current banners and sponsorships.
+- Diana's domain steps: click guides by Wed 25 Nov; the nameserver step waits for my go-ahead, once the accounts are open.
+- Diana, by Mon 30 Nov, by reply to this email: which email address receives applications when a job gives none, and the end dates of the current banners and sponsorships.
 - Keith's sign-off on the test site by Fri 27 Nov.
 
 Tomorrow
