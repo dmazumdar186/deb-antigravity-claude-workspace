@@ -8,12 +8,12 @@ Where we stand
 
 Done
 - Jobs, employers, logos, banners and featured jobs carry over.
-- Everyone with an account keeps it, and employers keep posting their own jobs.
+- The new sites are built so everyone with an account keeps it, and employers keep posting their own jobs.
 - Job alerts keep going out daily.
 - Old web addresses lead to the right new page.
 
 Left
-- A full copy of our data from Strategies (Keith's request goes today).
+- A full copy of our data from Strategies (Keith's request is ready to send today).
 - GreenJobs' own Cloudflare and Resend accounts.
 - Diana's domain steps (guides coming tomorrow).
 - Keith's sign-off on the test site by Fri 27 Nov.
