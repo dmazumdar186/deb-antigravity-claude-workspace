@@ -475,7 +475,9 @@ def test_keith_pages_and_copy(tmp_root: Path):
     emp_uk = (out / "uk" / "employers" / "index.html").read_text(encoding="utf-8")
     check("Request advertising rates" in emp_ie and 'href="mailto:' in emp_ie and emp_ie.index("Request advertising rates") < emp_ie.index('id="h-orgs"'), "keith E1: rate CTA high on the employers page")
     check('<table class="evid cmp">' in emp_ie and "<th scope=\"col\">Standard</th>" not in emp_ie and "Premium posting" in emp_ie and "Membership" in emp_ie and "Ask us" in emp_ie, "keith E4: comparison table with Standard / Premium / Membership")
-    check("Trusted across the UK" in emp_uk and "testimonial" not in emp_uk.lower() and "<blockquote>" not in emp_uk and "Trusted across the UK" not in emp_ie, "keith E7: UK-only trust block; no testimonial line until real testimonials exist in data (rule 2026-11-21)")
+    # main content only: the footer links the live board's attributed Client testimonials page (E49, ops/cms_pages.json)
+    emp_uk_main = emp_uk.split('<footer class="ftr">', 1)[0]
+    check("Trusted across the UK" in emp_uk and "testimonial" not in emp_uk_main.lower() and "<blockquote>" not in emp_uk and "Trusted across the UK" not in emp_ie, "keith E7: UK-only trust block; no testimonial line until real testimonials exist in data (rule 2026-11-21)")
     check("Preview exactly how your vacancy will appear to candidates." in emp_ie, "keith E6: one-line preview explanation")
     check("Organisations GreenJobs has helped with talent attraction" in emp_ie, "keith E3: recruiting organisations block")
     if real:

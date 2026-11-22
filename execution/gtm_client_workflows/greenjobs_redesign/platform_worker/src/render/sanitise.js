@@ -172,3 +172,22 @@ export function descriptionHtml(text, baseUrl, renderPlain) {
   const s = String(text || '');
   return LOOKS_HTML.test(s) ? sanitiseHtml(s, baseUrl) : renderPlain(s);
 }
+
+// E06 / D-06: Strategies' HideContactDetails (job_promotions.hide_contact = 1). The employer asked for its contact
+// details not to be shown, so the rendered advert loses every e-mail address, mailto:/tel: link and phone number;
+// candidates apply through the board (the on-site form or the employer's own apply link). Mirrors build_site.py
+// redact_contacts(). Phone: a run that starts with +, 0 or (0 and holds 9-15 digits (dates and salaries do not).
+export const CONTACT_WITHHELD = '[contact details withheld: apply through GreenJobs]';
+const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
+const PHONE_RE = /(?<!\d)(?:\+|\(?0)[\d\s().-]{8,22}\d/g;
+const CONTACT_LINK = /<a\b[^>]*\bhref\s*=\s*["']?\s*(?:mailto|tel):[^>]*>[\s\S]*?<\/a\s*>/gi;
+function phoneHit(m) {
+  const n = m.replace(/\D/g, '').length;
+  return n >= 9 && n <= 15;
+}
+export function redactContacts(markup) {
+  return String(markup ?? '')
+    .replace(CONTACT_LINK, CONTACT_WITHHELD)
+    .replace(EMAIL_RE, CONTACT_WITHHELD)
+    .replace(PHONE_RE, (m) => (phoneHit(m) ? CONTACT_WITHHELD : m));
+}

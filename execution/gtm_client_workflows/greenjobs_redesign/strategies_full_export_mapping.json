@@ -84,6 +84,20 @@
       },
       "required": ["job_id", "action"],
       "preserved_verbatim": []
+    },
+    "company_profiles": {
+      "note": "E15: company profile text per client (no column in the Recruiters report). A table of its own, or a profile column on the Clients table (profile_columns_on_clients) -> employer_profiles (migration 0011).",
+      "tables": ["ClientProfiles", "CompanyProfiles", "tblClientProfiles", "RecruiterProfiles", "ClientDescriptions"],
+      "columns": {
+        "profile_id": ["ProfilePK", "ClientProfilePK", "ProfileID"],
+        "employer_id": ["ClientFK", "ClientPK", "ClientID", "RecruiterFK"],
+        "profile_text": ["ProfileText", "CompanyProfile", "ClientProfile", "Profile", "CompanyDescription", "ClientDescription", "Description", "AboutUs", "CompanyInfo"]
+      },
+      "required": ["employer_id", "profile_text"],
+      "profile_columns_on_clients": ["ProfileText", "CompanyProfile", "ClientProfile", "CompanyDescription", "ClientDescription", "AboutUs", "CompanyInfo"],
+      "client_tables": ["Clients", "tblClients", "Client", "Recruiters"],
+      "client_id": ["ClientPK", "ClientID", "RecruiterPK"],
+      "preserved_verbatim": []
     }
   },
   "owned_elsewhere": {

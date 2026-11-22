@@ -12,9 +12,9 @@
 // <slug> is the Strategies id for an imported job (/ie/jobs/11488772/, the URL the static demo already
 // published) and "<source>-<ref>" otherwise (/ie/jobs/gj-<uuid>/).
 
-import { descriptionHtml, stripTags } from '../render/sanitise.js';
+import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
 import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
-import { datasetFacets, gonePage, jobPage, listPage, sitemap, slim } from '../render/pages.js';
+import { datasetFacets, employerPage, employerSlug, gonePage, jobPage, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
@@ -48,17 +48,18 @@ const parseList = (s) => { try { const v = JSON.parse(s || '[]'); return Array.i
 
 const SELECT = `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text, j.summary, j.description,
   j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.name_norm AS employer_norm, e.logo_key,
-  COALESCE(fl.featured, 0) AS featured,
+  COALESCE(fl.featured, 0) AS featured, COALESCE(pr.hide_contact, 0) AS hide_contact,
   f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
   f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, f.search_text AS f_text
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id`;
+  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id`;
 
 // Per-isolate memo of sanitised descriptions, keyed on id + updated_at (an edit changes the key). Bounded.
 const MEMO = new Map();
 const MEMO_MAX = 4000;
 function derived(r, origin) {
-  const key = `${r.id}|${r.updated_at}|${origin}`;
+  const hide = r.hide_contact === 1 || r.hide_contact === true;
+  const key = `${r.id}|${r.updated_at}|${origin}|${hide ? 1 : 0}`;
   let html = null;
   let text = null;
   const get = () => {
@@ -67,6 +68,7 @@ function derived(r, origin) {
       if (hit) html = hit;
       else {
         html = descriptionHtml(r.description, `${origin}/`, renderDescription);
+        if (hide) html = redactContacts(html); // E06: the employer chose HideContactDetails
         if (MEMO.size >= MEMO_MAX) MEMO.delete(MEMO.keys().next().value);
         MEMO.set(key, html);
       }
@@ -81,7 +83,8 @@ function derived(r, origin) {
 export function toJob(r, site, origin) {
   const slug = slugOf(r.id);
   const d = derived(r, origin);
-  const text = r.f_text != null ? r.f_text : d.text();
+  const hide = r.hide_contact === 1 || r.hide_contact === true;
+  const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
   const sectors = parseList(r.f_sectors);
   const lg = logoFor(site, slug, r.employer_norm, r.employer);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
@@ -92,7 +95,7 @@ export function toJob(r, site, origin) {
     period: r.period || null, sal_text: (r.sal_text || '').trim(), sectors, color: sectors[0] ? sectorColor(sectors[0]) : '',
     // The source's own posted date (Strategies LiveDate/CreateDate, Gaia date_gmt); never the import time.
     posted: (r.posted_at || '').slice(0, 10), closing: r.closing_at ? r.closing_at.slice(0, 10) : '',
-    summary: (r.summary || '').trim() || text.slice(0, 180), text: text.slice(0, 1500),
+    summary: (hide ? redactContacts((r.summary || '').trim()) : (r.summary || '').trim()) || text.slice(0, 180), text: text.slice(0, 1500),
     // Sanitised on demand: a page renders one description, not the whole board's (Workers CPU budget).
     get description_html() { return d.html(); },
     // GAP 4: the live boards' logo (Pages assets/logos/, captured by capture_live_brand.py) by Strategies job id,
@@ -149,7 +152,7 @@ function htmlResponse(body, status, extra = {}) {
 }
 const redirect = (location) => new Response(null, { status: 301, headers: { Location: location, 'Cache-Control': 'public, max-age=3600' } });
 
-const BOARD = /^\/(ie|uk)\/(jobs|sectors)\/(?:([^/]+)\/(?:index\.html)?)?(index\.html)?$/;
+const BOARD = /^\/(ie|uk)\/(jobs|sectors|employers)\/(?:([^/]+)\/(?:index\.html)?)?(index\.html)?$/;
 const SHORT = /^\/(jobs|sectors)(\/.*)?$/;
 
 /** Returns a Response for a board path, or null when the path is not a board page. */
@@ -164,7 +167,7 @@ export async function boardRoute(request, env, hostSite, now) {
   const m = BOARD.exec(path);
   if (!m) return null;
   const [, site, kind, slug] = m;
-  if (kind === 'sectors' && !slug) return null; // /{site}/sectors/ is the static sectors page
+  if ((kind === 'sectors' || kind === 'employers') && !slug) return null; // the static sectors / employers pages
   if (site !== hostSite) {
     const other = String(env[`CANONICAL_ORIGIN_${site.toUpperCase()}`] || '');
     return /^https:\/\//.test(other) ? redirect(`${other.replace(/\/+$/, '')}${path}${url.search}`) : null;
@@ -183,6 +186,8 @@ export async function boardRoute(request, env, hostSite, now) {
     const status = gone && gone.status !== 'draft' ? 410 : 404;
     return htmlResponse(gonePage({ site, today, status, title: status === 410 ? gone.title : '', nJobs: jobs.length, indexable, reqHost: url.hostname, jobs }), status);
   }
+
+  if (kind === 'employers') return employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost: url.hostname });
 
   const q = url.searchParams;
   const filters = { q: (q.get('q') || '').slice(0, 200), sector: (q.get('sector') || '').slice(0, 200), loc: (q.get('loc') || q.get('region') || '').slice(0, 120), type: (q.get('type') || '').slice(0, 60) };
@@ -206,6 +211,27 @@ export async function boardRoute(request, env, hostSite, now) {
     tally, canonical, indexable, heading, samePath, reqHost: url.hostname,
   });
   return htmlResponse(html, 200);
+}
+
+// E15 / D-15: the public profile page per employer (live: /browse-jobs/<employer>/ = the name and its live jobs; the
+// company profile text from employer_profiles, migration 0011, when Strategies held one). <slug> = employerSlug(name).
+// An employer with no live job and no profile text is a 404 (nothing to show, as on the live board).
+export const EMPLOYER_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
+async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost }) {
+  const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, jobs }), 404);
+  if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
+  const { results } = await env.DB.prepare(
+    `SELECT e.id, e.name, e.website, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
+     WHERE e.site = ?1 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 5000`,
+  ).bind(site).all();
+  const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
+  if (!rows.length) return notFound();
+  const name = rows[0].name;
+  const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
+  const own = jobs.filter((j) => employerSlug(j.employer) === slug);
+  if (!own.length && !profile) return notFound();
+  const canonical = `${origin}/${site}/employers/${slug}/`;
+  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards
