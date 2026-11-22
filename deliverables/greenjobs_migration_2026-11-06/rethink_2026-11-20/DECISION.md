@@ -83,3 +83,4 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Strategies to confirm by Tue 24 Nov which items come on each date and which cannot be provided.
 - Scope includes deactivated members, pending recruiters, lookup/reference tables, stored form submissions and job-feed accounts; each archive is downloaded the day it arrives.
 - Password hashes are requested with the storage method so existing passwords keep working (operator ruling 21 Nov: no change for customers); 'me' in the request means the sending address, Keith's own.
+- Sender: Keith Molony, Owner, GreenJobs (owner of both boards per research/build_spec.md:3).
