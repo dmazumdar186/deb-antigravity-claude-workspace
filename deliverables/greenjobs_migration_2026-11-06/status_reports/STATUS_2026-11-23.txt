@@ -4,18 +4,18 @@ Hi Keith, Diana and Rashieda,
 
 Where we stand
 - The new GreenJobs sites are built and running on the test address: https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/
-- The switch is planned for Thu 3 Dec, once GreenJobs' Cloudflare and Resend accounts are open and Diana's domain steps are done. Strategies switches the old sites off on Sun 6 Dec.
+- The switch is planned for Thu 3 Dec, once GreenJobs' Cloudflare and Resend accounts are open, Diana's domain steps are done and my final checks pass. Strategies switches the old sites off on Sun 6 Dec.
 
 Built and tested
 - Bringing jobs, employers, logos, banners and featured jobs across, tested on what is on the current boards; it runs on Strategies' copy when it arrives.
-- Everyone with an account keeps it, once Strategies' copy is in; anyone whose password cannot be carried over gets a one-time sign-in link.
+- Everyone with an account in Strategies' copy keeps it; anyone whose password cannot be carried over gets a one-time sign-in link.
 - Employers keep posting their own jobs.
-- Old greenjobs.ie and greenjobs.co.uk addresses that Google indexed lead to the right new page.
+- Old greenjobs.ie and greenjobs.co.uk addresses that Google indexed lead to the matching new page.
 
 Left
 - A full copy of GreenJobs' data from Strategies: Keith is asked to send the request today (attached to my email to him).
 - GreenJobs' own Cloudflare and Resend accounts, open by Mon 30 Nov.
-- Diana's domain steps: click guides by Wed 25 Nov; the nameserver step waits for my go-ahead, once the accounts are open.
+- Diana's domain steps: click guides by Wed 25 Nov; the nameserver step waits for my go-ahead, once the accounts are open and the email records are copied across.
 - Diana, by Mon 30 Nov, by reply to this email: which email address receives applications when a job gives none, and the end dates of the current banners and sponsorships.
 - Daily job alerts: built; the test site check runs by Mon 30 Nov, and they go on from the switch once the Resend account is open and Diana's domain steps are done.
 - Keith's sign-off on the test site by Fri 27 Nov (no reply by then counts as sign-off).
