@@ -7,7 +7,7 @@ As we move our sites off your platform before 6 December 2026, we need a complet
 Could you please send the items below on three dates, each with the row count per table at the time it is taken:
 - a full copy, sent by Fri 27 Nov 2026;
 - a full copy again, taken after 17:00 UK time on Wed 2 Dec 2026 and sent the same evening;
-- the jobs and applications tables (items 1 to 3 below for those tables, including every application file added since the 2 Dec copy), taken at 08:00 UK time on Thu 3 Dec 2026 and sent by 09:00 UK time.
+- the jobs, applications and members tables only (items 1 to 3 below for those tables, including every file for them added since the 2 Dec copy), taken at 08:00 UK time on Thu 3 Dec 2026 and sent by 09:00 UK time.
 
 1. A full export of every table that holds our data, limited to the rows for our sites plus any lookup or reference table those rows point to, with the schema (table and column names and types), as CSV or a SQL dump. This should include jobs (live and expired), job history, filter questions and answers, applications (with their ids), members (active and deactivated) and all profile fields, saved jobs, jobs-by-email alerts with frequency and last-sent date, newsletter recipients, unsubscribes and bounces, recruiters (approved and pending), all recruiter users, credits and credit history, saved-candidate folders, banners and sponsorships with dates and clicks, company profiles, CMS pages, email templates, stored form submissions (contact, concern and advertising enquiries) and any job-feed accounts (Broadbean or similar) per recruiter.
 2. Every file stored for our sites: CVs, any cover letters or covering notes you keep, application attachments, recruiter and job logos, banners, CMS images and files uploaded through our forms.
@@ -15,9 +15,9 @@ Could you please send the items below on three dates, each with the row count pe
 4. How member and recruiter passwords are stored (hashing method, salt and parameters), with the stored hashes included in the export.
 5. Every site ID or tag value in the database for our domains, with row counts per value and which domain each one serves.
 
-Please send it as an encrypted archive through a download link that stays valid for 7 days, addressed only to me, diana@greenjobs.ie and rashieda.ely@greenjobs.ie, with the archive password sent separately by text to <Diana's mobile number>.
+Please send each copy as an encrypted archive through a download link that stays valid for 7 days, addressed only to me, diana@greenjobs.ie and rashieda.ely@greenjobs.ie, with the archive password sent separately by text to <Diana's mobile number>.
 
 Please confirm by Tue 24 Nov 2026 which items you will send on each date, and tell us which cannot be provided and why. If you consider any item chargeable, please say which, and the amount, in that reply. Nothing chargeable starts until we have agreed the amount in writing; please go ahead now with every item that carries no charge.
 
 Thank you,
-Keith <surname>, GreenJobs
+Keith <surname>, Owner, GreenJobs

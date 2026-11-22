@@ -77,7 +77,7 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 
 ## Strategies data transfer (engineering decision, 22 Nov)
 
-- Requested from Strategies in writing by Keith: full export of every table holding GreenJobs' rows, every stored file with a SHA-256 manifest, row counts, and password-storage details; first copy Fri 27 Nov, full copy again taken after 17:00 UK time Wed 2 Dec and sent the same evening, jobs and applications tables with their files and manifest taken at 08:00 UK time Thu 3 Dec and sent by 09:00 UK time (operator ruling 21 Nov: zero data loss).
+- Requested from Strategies in writing by Keith: full export of every table holding GreenJobs' rows, every stored file with a SHA-256 manifest, row counts, and password-storage details; first copy Fri 27 Nov, full copy again taken after 17:00 UK time Wed 2 Dec and sent the same evening, jobs, applications and members tables with their files and manifest taken at 08:00 UK time Thu 3 Dec and sent by 09:00 UK time (operator ruling 21 Nov: zero data loss).
 - Transfer: encrypted archive via a download link valid for 7 days, to Keith, Diana and Rashieda only; archive password sent separately by text.
 - No chargeable work without the amount agreed in writing.
 - Strategies to confirm by Tue 24 Nov which items come on each date and which cannot be provided.
