@@ -1,31 +1,26 @@
 {
  "metric": "M2 (static pre-check; the graded M2 is the live crawl)",
- "old_urls": 1232,
- "targets_served": 1232,
+ "old_urls": 1254,
+ "targets_served": 1254,
  "served_pct": 100.0,
- "specific_match_pct": 58.12,
+ "specific_match_pct": 59.17,
  "facets": 986,
  "facets_specific": 511,
  "by_class": {
   "exact:job": 165,
   "exact:landing": 12,
-  "exact:page": 40,
+  "exact:listing": 14,
+  "exact:page": 50,
   "fallback:board": 476,
   "fallback:employers": 20,
-  "fallback:home": 20,
+  "fallback:home": 16,
   "filter:employer": 6,
-  "filter:region": 58,
+  "filter:region": 60,
   "filter:sector": 428,
   "filter:type": 7
  },
  "unserved": [],
  "leftovers": [
-  {
-   "site": "ie",
-   "old": "/about-us.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
   {
    "site": "ie",
    "old": "/browse-jobs/Antrim/",
@@ -1486,12 +1481,6 @@
   },
   {
    "site": "ie",
-   "old": "/client-testimonials.cms.asp",
-   "kind": "static",
-   "target": "/ie/"
-  },
-  {
-   "site": "ie",
    "old": "/cv-writing-service.cms.asp",
    "kind": "static",
    "target": "/ie/"
@@ -1537,12 +1526,6 @@
    "old": "/the-greenjobs-network-of-websites.cms.asp",
    "kind": "static",
    "target": "/ie/"
-  },
-  {
-   "site": "uk",
-   "old": "/about-us.cms.asp",
-   "kind": "static",
-   "target": "/uk/"
   },
   {
    "site": "uk",
@@ -2935,12 +2918,6 @@
    "old": "/browse-jobs/zoology-jobs/",
    "kind": "sector",
    "target": "/uk/jobs/"
-  },
-  {
-   "site": "uk",
-   "old": "/client-testimonials.cms.asp",
-   "kind": "static",
-   "target": "/uk/"
   },
   {
    "site": "uk",

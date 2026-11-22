@@ -16,6 +16,7 @@
 --   0008_legacy_auth_suppression.sql (2026-11-22) legacy password sign-in, imported suppression, imported alert consent (also below)
 --   0009_job_history_applications.sql (2026-11-22) verbatim source rows, job meta + history, application files /
 --                                      answers / account links (also below; statements: upserts_0009.sql)
+--   0011_employer_profiles.sql (2026-11-22) employer_profiles: company profile text for the public profile page (E15; also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -500,3 +501,11 @@ CREATE TABLE IF NOT EXISTS application_accounts (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS application_accounts_account ON application_accounts (account_id);
 CREATE INDEX IF NOT EXISTS applications_email ON applications (applicant_email);
+
+-- Company profile text per employer (E15, migration 0011_employer_profiles.sql holds the same statement for an existing DB).
+CREATE TABLE IF NOT EXISTS employer_profiles (
+  employer_id  TEXT PRIMARY KEY REFERENCES employers (id) ON DELETE CASCADE,
+  profile_text TEXT NOT NULL CHECK (length(profile_text) BETWEEN 1 AND 20000),
+  source       TEXT NOT NULL CHECK (source IN ('import','console')),
+  updated_at   TEXT NOT NULL
+) STRICT;

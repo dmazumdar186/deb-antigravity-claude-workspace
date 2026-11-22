@@ -414,6 +414,8 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .ftr__brand p{max-width:48ch}.ftr__brand+.ftr__bottom{border-top:0;padding-top:8px}
 .ftr__bottom{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px 24px;padding-top:24px;border-top:1px solid var(--dark-3);align-items:center}
 .ftr__social{display:flex;gap:6px}
+.ftr__legal{display:flex;flex-wrap:wrap;gap:4px 16px}.ftr__legal a{color:inherit}
+.doc .quote{margin:0 0 20px}.doc .quote blockquote{margin:0}.doc .quote figcaption{font-size:.9em;opacity:.75}
 .ftr__social a{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--dark-3);padding:0}
 .ftr__social svg{width:18px;height:18px;fill:currentColor}
 .logo--ftr{color:#f3ece1;gap:8px}.logo--ftr b{color:var(--honey)}.logo--ftr small{color:var(--dark-fg-2);margin-left:0;padding-bottom:2px}

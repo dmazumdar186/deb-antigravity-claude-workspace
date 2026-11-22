@@ -51,6 +51,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import validate_site  # noqa: E402
 from ops import legacy_pages  # noqa: E402  (account / contact / report-a-concern bodies + site-verification meta, GAP J12/J17/O3)
+from ops import cms_pages  # noqa: E402  (about / testimonials / privacy / terms / cookies text from the live boards, D-49)
 
 MARKER = ".greenjobs-build"
 OK_MARKER = ".greenjobs-build-ok"  # written only after validate passes; holds the sha256 of the site tree (deploy gate)
@@ -177,7 +178,7 @@ CONTRACT_LABEL: dict[str, str] = dict(FROZEN_TAXONOMY["contract"])
 
 NAV = [("jobs/index.html", "Jobs"), ("sectors/index.html", "Sectors"), ("insights/index.html", "Salary explorer"),
        ("compass/index.html", "Career compass"), ("employers/index.html", "Employers")]
-PAGES_FOR_SITEMAP = ["index.html", "jobs/index.html", "sectors/index.html", "insights/index.html", "compass/index.html", "employers/index.html", "guides/index.html", "guides/salary-guide/index.html"]
+PAGES_FOR_SITEMAP = ["index.html", "jobs/index.html", "sectors/index.html", "insights/index.html", "compass/index.html", "employers/index.html", "guides/index.html", "guides/salary-guide/index.html"] + [f"{s}/index.html" for s in cms_pages.PAGES]  # + about/testimonials/privacy/terms/cookies (D-49)
 # Pages that exist at the same path in both editions get hreflang pairs (G1).
 SHARED_PATHS = set(PAGES_FOR_SITEMAP)
 
@@ -251,6 +252,20 @@ def json_ld(payload: Any) -> str:
 def json_embed(payload: Any) -> str:
     """JSON inside a <script type=application/json>: only `<` needs neutralising."""
     return json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c")
+
+
+# E06 / D-06: Strategies' HideContactDetails. Mirrors platform_worker/src/render/sanitise.js redactContacts(): every
+# e-mail address, mailto:/tel: link and phone number (a run from +, 0 or (0 with 9-15 digits) leaves the advert.
+CONTACT_WITHHELD = "[contact details withheld: apply through GreenJobs]"
+_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_PHONE_RE = re.compile(r"(?<!\d)(?:\+|\(?0)[\d\s().-]{8,22}\d")
+_CONTACT_LINK_RE = re.compile(r"""<a\b[^>]*\bhref\s*=\s*["']?\s*(?:mailto|tel):[^>]*>[\s\S]*?</a\s*>""", re.I)
+
+
+def redact_contacts(markup: str) -> str:
+    out = _CONTACT_LINK_RE.sub(CONTACT_WITHHELD, str(markup or ""))
+    out = _EMAIL_RE.sub(CONTACT_WITHHELD, out)
+    return _PHONE_RE.sub(lambda m: CONTACT_WITHHELD if 9 <= sum(c.isdigit() for c in m.group(0)) <= 15 else m.group(0), out)
 
 
 def slugify(text: str) -> str:
@@ -927,6 +942,9 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
         # the job's own logo by public id, else the employer's by normalised name (eye r5 R5-1).
         logo, lw, lh = logo_lookup(lmaps, jid, str(j.get("employer") or ""))
         desc = sanitise_html(str(j.get("description_html") or ""), str(j.get("url")))
+        if j.get("hide_contact") in (1, True, "1"):  # E06: the employer chose HideContactDetails (job_promotions)
+            desc = redact_contacts(desc)
+            j = {**j, "summary": redact_contacts(str(j.get("summary") or ""))}
         text = strip_tags(desc)
         lc = loc_class(j, ie_places, uk_places, ed_key, ni_places)
         if lc not in EDITION_INCLUDES[ed_key]:
@@ -2974,6 +2992,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         "demo_note": demo_note(),
         "canonical": esc(f"{site_base}{data['ed']}/{same_path or 'index.html'}") if site_base else "",
         "nav_list": "".join(f'<li><a href="{home}{href}">{label}</a></li>' for href, label in NAV),
+        "legal_links": cms_pages.footer_links(home),
         "onepct": onepct, "scripts": "", "page": page, "country": esc(ed["name"]),
         "bcorp_footer": bcorp_line(brief, root, "footer"),
         **banner_slots(data.get("brand") or {}, data["ed"], root, {name_norm(j["employer"]) for j in data["jobs"]}),
@@ -3335,6 +3354,9 @@ def build_edition(
     # GAP J12/J17: candidate-account, contact and report-a-concern pages (ops/redirects.py points the old URLs here)
     for name, (rel, title, desc, body) in legacy_pages.bodies(ed_key, ed["short"]).items():
         write(rel, page(name, 2, "info", title, desc, body, same_path=rel))
+    # D-49 / E49: the live boards' CMS pages (about, testimonials, privacy, terms, cookies), linked in every footer
+    for _slug, (rel, title, desc, body) in cms_pages.bodies(ed_key, ed["short"]).items():
+        write(rel, page("cms", 2, "info", title, desc, body, same_path=rel))
 
     # ---- sectors, insights, compass, employers
     sec_rows = "".join(
@@ -3415,6 +3437,15 @@ def build_edition(
             same_path="employers/index.html",
         ),
     )
+    # E15 / D-15: a public profile page per employer with live roles (live: /browse-jobs/<employer>/), plus the
+    # company profile text when the data carries it (data["employer_profiles"]: name -> text; D1 employer_profiles).
+    profiles = {name_norm(k): str(v) for k, v in (data.get("employer_profiles") or {}).items() if str(v).strip()}
+    by_emp: dict[str, list[dict[str, Any]]] = {}
+    for j in jobs:
+        by_emp.setdefault(slugify(j["employer"]), []).append(j)
+    for eslug, ejobs in sorted(by_emp.items()):
+        rel = f"employers/{eslug}/index.html"
+        write(rel, employer_profile_page(page, ejobs, profiles.get(name_norm(ejobs[0]["employer"]), ""), ed, today, len(jobs), rel))
 
     # ---- evidence page (rendered after measuring; filled in by build())
     evidence[ed_key] = {"n_jobs": len(jobs), "n_emp": n_emp, "n_sal": n_sal, "n_sectors": sum(1 for s in data["sectors"] if s["n"]), "n_regions": len(top_regions),
@@ -3422,6 +3453,24 @@ def build_edition(
 
     # No per-edition 404: GitHub Pages and Cloudflare Pages only ever serve the
     # root 404.html (src/templates/404root.html), which is self-contained.
+
+
+def profile_paragraphs(text: str) -> str:
+    """Plain profile text -> escaped paragraphs (blank line = new paragraph, newline = <br>); pages.js profileParagraphs()."""
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", str(text or "")) if b.strip()]
+    return "".join("<p>" + "<br>".join(esc(ln.strip()) for ln in b.split("\n")) + "</p>" for b in blocks)
+
+
+def employer_profile_page(page: Any, ejobs: list[dict[str, Any]], profile: str, ed: dict[str, Any], today: date, n_all: int, rel: str) -> str:
+    """E15: one employer's public page: name, company profile text (when known), its live roles (role cards)."""
+    name = ejobs[0]["employer"]
+    n = len(ejobs)
+    about = f'<section class="emp-profile__about" aria-label="About {esc(name)}">{profile_paragraphs(profile)}</section>' if profile else ""
+    return page("employer_profile", 3, "employers", f"{name} jobs | GreenJobs {ed['short']}",
+                f"{name}: company profile and live green jobs on GreenJobs {ed['short']}.",
+                {"emp_name": esc(name), "n": str(n), "n_label": "role" if n == 1 else "roles", "short": esc(ed["short"]), "profile": about,
+                 "roles": "".join(role_card(j, "../../../", "../../jobs/", today, ed["currency"]) for j in ejobs), "n_all": str(n_all)},
+                same_path=rel, switch_path="employers/index.html")
 
 
 def render_evidence(out: Path, src: Path, data_by_ed: dict[str, dict[str, Any]], tests: tuple[int, int] | None, today: date) -> dict[str, str]:
@@ -3916,6 +3965,10 @@ def analytics_csp(src: Path, ga: dict[str, Any]) -> dict[str, list[str]]:
 OPS_BULK_REDIRECTS = Path(__file__).resolve().parent / "ops" / "generated" / "bulk_redirects.json"
 BOARD_APEX = {"ie": "greenjobs.ie", "uk": "greenjobs.co.uk"}
 PAGES_MAX_REDIRECTS = 2000  # Cloudflare Pages static redirect ceiling (_redirects)
+# Old search-results scripts whose live links carry a query (JobResults.asp?lstVicinity=Dublin, county lists on both
+# live homepages). Pages _redirects matches the path only, so one path rule per spelling sends every such link to the
+# board list (ops/redirects.py PAGES_PATH_ONLY, via "pages"); on production the Worker maps the query to ?loc= first.
+PAGES_QUERY_PATHS = ("/JobResults.asp", "/jobresults.asp", "/jobboard/cands/JobResults.asp", "/jobboard/cands/jobresults.asp")
 # Internal-only pages (the Keith pitch / evidence pages): demo builds only, never on a client board. Matched on the
 # first one or two path segments ([ie|uk]/<name>/...). Cache fix 2026-11-21: a stale edge copy of /ie/for-keith/ kept
 # answering 200 after the page left the deploy, so the board also answers 404 on these paths explicitly.
@@ -3942,7 +3995,8 @@ def internal_page_rules() -> list[str]:
     return [f"{prefix}/{name}/" for name in INTERNAL_PAGE_NAMES for prefix in ("", "/ie", "/uk")]
 
 
-def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | None = None) -> list[tuple[str, str]]:
+def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | None = None,
+                         query_paths: tuple[str, ...] = ()) -> list[tuple[str, str]]:
     """(old path, board path) pairs for one board from ops/redirects.py's Bulk Redirects list.
 
     The ops list is written for the production zone (targets drop the edition prefix: www.greenjobs.ie/jobs/);
@@ -3951,6 +4005,7 @@ def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | No
     zone rules, not this board's. Floor: at least one rule; ceiling: PAGES_MAX_REDIRECTS.
     job_ids: the job pages this board actually serves; a legacy job URL whose job is not among them goes to the
     board list instead (the ops rule "/jobs/<id>/ when live, else /jobs/"), never to a 404.
+    query_paths: old script paths whose links carry a query (PAGES_QUERY_PATHS) -> the board list, one path rule each.
     """
     if site not in BOARD_APEX:
         raise ValueError(f"site must be ie|uk, got {site!r}")
@@ -3973,6 +4028,8 @@ def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | No
         target = path + (f"?{t.query}" if t.query else "")
         if target != old:
             out.setdefault(old, target)
+    for old in query_paths:
+        out.setdefault(old, f"/{site}/jobs/")
     rules = sorted(out.items())
     if not rules or len(rules) > PAGES_MAX_REDIRECTS:
         raise ValueError(f"{site}: {len(rules)} Pages redirect rules (floor 1, ceiling {PAGES_MAX_REDIRECTS})")
@@ -4035,7 +4092,7 @@ def write_pages_files(out: Path, board_site: str | None, robots_index: bool, sit
         bulk = json.loads(OPS_BULK_REDIRECTS.read_text(encoding="utf-8"))
         jobs_json = out / board_site / "data" / "jobs.json"
         ids = {str(j["id"]) for j in json.loads(jobs_json.read_text(encoding="utf-8")).get("jobs", [])} if jobs_json.exists() else None
-        rules = pages_redirect_rules(bulk, board_site, ids)
+        rules = pages_redirect_rules(bulk, board_site, ids, PAGES_QUERY_PATHS)
         (out / "_redirects").write_text(
             f"# generated by build_site.py from ops/generated/bulk_redirects.json ({board_site}); {len(rules)} rules\n"
             + "# internal-only paths (no file ships; Pages answers 404): " + " ".join(internal_page_rules()) + "\n"

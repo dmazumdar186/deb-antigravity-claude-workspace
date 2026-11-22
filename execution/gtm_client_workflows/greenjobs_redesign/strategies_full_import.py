@@ -48,7 +48,14 @@ OTHER_ENTITIES = (
     "filter_questions",
     "application_answers",
     "job_history",
+    "company_profiles",
 )
+# E15 (migration 0011): an import never overwrites a staff edit; only for an employer the Recruiters import created.
+EMPLOYER_PROFILE_UPSERT = """INSERT INTO employer_profiles (employer_id, profile_text, source, updated_at)
+SELECT ?1, ?2, 'import', ?3 WHERE EXISTS (SELECT 1 FROM employers WHERE id = ?1)
+ON CONFLICT (employer_id) DO UPDATE SET profile_text = excluded.profile_text, updated_at = excluded.updated_at
+  WHERE employer_profiles.source = 'import' AND employer_profiles.profile_text IS NOT excluded.profile_text"""
+PROFILE_MAX = 20000
 FILE_EXT = {"pdf", "doc", "docx", "rtf", "txt", "odt", "jpg", "jpeg", "png", "gif"}
 CONTENT_TYPES = {
     "pdf": "application/pdf",
@@ -453,6 +460,27 @@ def entity_columns(ent: str, fmap: dict, merged: dict) -> tuple[set[str], set[st
     return {si.norm_header(a) for al in e["columns"].values() for a in al}, set()
 
 
+def client_profile_columns(fmap: dict, table_key: str) -> set[str]:
+    """E15: profile-text columns that count as mapped on a Clients table (the importer reads them into employer_profiles)."""
+    cp = fmap["entities"].get("company_profiles") or {}
+    if table_key not in {tkey(t) for t in cp.get("client_tables", [])}:
+        return set()
+    return {si.norm_header(c) for c in cp.get("profile_columns_on_clients", [])}
+
+
+def profile_text(s: str | None) -> str | None:
+    """Plain text of a profile cell: tags dropped, entities decoded, whitespace tidied, capped at PROFILE_MAX."""
+    if not s:
+        return None
+    import html as _html  # noqa: PLC0415
+
+    t = re.sub(r"(?i)<\s*(br|/p|/div|/li)\b[^>]*>", "\n", s)
+    t = _html.unescape(re.sub(r"<[^>]*>", " ", t))
+    t = "\n".join(re.sub(r"[ \t\u00a0]+", " ", ln).strip() for ln in t.splitlines())
+    t = re.sub(r"\n{3,}", "\n\n", t).strip()
+    return t[:PROFILE_MAX] or None
+
+
 def col_index(t: Table, aliases: list[str]) -> int | None:
     keys = [si.norm_header(c) for c in t.columns]
     for a in aliases:
@@ -502,7 +530,7 @@ def discover(
                 for c in fmap["entities"][ent].get("preserved_verbatim", [])
             }
         elif role == "owned_elsewhere":
-            mapped, ignored, verbatim = owned_cols, set(), set()
+            mapped, ignored, verbatim = owned_cols | client_profile_columns(fmap, k), set(), set()
         else:
             mapped, ignored, verbatim = set(), set(), set()
         cols = []
@@ -812,6 +840,7 @@ def build_all(
         "files": [],
         "events": [],
         "source_rows": [],
+        "profiles": [],
         "manifest_other_records": 0,
     }
     jobs_ids: set[str] = set()
@@ -1110,7 +1139,34 @@ def build_all(
             out["source_rows"].append(
                 _src("job_event", t, row, cols["event_id"], job, disp)
             )
+    out["profiles"] = company_profiles(tables, fmap, site)
     return out
+
+
+def company_profiles(tables: dict[str, Table], fmap: dict, site: str) -> list[dict]:
+    """E15: {employer_id, text} per client, from the profiles table and / or a profile column on the Clients table.
+    A later non-empty text for the same employer wins (the Clients column is read last)."""
+    cp = fmap["entities"].get("company_profiles") or {}
+    found: dict[str, str] = {}
+    sources: list[tuple[Table, list[str], list[str]]] = []
+    for name in cp.get("tables", []):
+        if tkey(name) in tables:
+            sources.append((tables[tkey(name)], cp["columns"]["employer_id"], cp["columns"]["profile_text"]))
+            break
+    for name in cp.get("client_tables", []):
+        if tkey(name) in tables:
+            sources.append((tables[tkey(name)], cp.get("client_id", []), cp.get("profile_columns_on_clients", [])))
+            break
+    for t, id_al, txt_al in sources:
+        ii, ti = col_index(t, id_al), col_index(t, txt_al)
+        if ii is None or ti is None:
+            continue
+        for row in t.cells():
+            cid = row[ii].strip() if ii < len(row) else ""
+            text = profile_text(row[ti] if ti < len(row) else None)
+            if cid and text:
+                found[si.stable_id(site, cid)] = text
+    return [{"employer_id": k, "text": v} for k, v in sorted(found.items())]
 
 
 def emit_all(site: str, built: dict, now: str) -> str:
@@ -1197,6 +1253,10 @@ def emit_all(site: str, built: dict, now: str) -> str:
                 ],
             )
         )
+    if built.get("profiles"):
+        lines.append("-- company profile text (E15, migration 0011)")
+        for pr in built["profiles"]:
+            lines.append(si.render(EMPLOYER_PROFILE_UPSERT, [pr["employer_id"], pr["text"], now]))
     parts.append("\n".join(lines) + "\n")
     return "\n".join(parts)
 
@@ -1219,6 +1279,7 @@ def summarize(built: dict) -> dict:
         "answers": len(built["answers"]),
         "files": _count(f["status"] for f in built["files"]),
         "events": len(built["events"]),
+        "profiles": len(built.get("profiles") or []),
         "source_rows_other": _count(s["disposition"] for s in built["source_rows"]),
         "manifest_other_records": built["manifest_other_records"],
     }

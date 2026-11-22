@@ -17,6 +17,12 @@ const BCORP_ALT = 'Certified B Corporation';
 const BCORP_NOTE = 'B Corps are businesses independently certified for social and environmental performance, accountability and transparency.';
 const MULTI_COUNT_NOTE = 'A role advertised in several {units} or sectors is counted in each, so totals can exceed the number of live roles.';
 export const ROOT = '/';
+// D-49 / E49: the footer's About / Testimonials / Privacy / Terms / Cookies links (ops/cms_pages.py PAGES, same order;
+// the pages themselves are static, rendered by build_site.py from the live boards' text).
+export const LEGAL_LINKS = [['about', 'About us'], ['testimonials', 'Testimonials'], ['privacy', 'Privacy'], ['terms', 'Terms'], ['cookies', 'Cookies']];
+export const legalLinks = (home) => LEGAL_LINKS.map(([slug, label]) => `<a href="${home}${slug}/index.html">${label}</a>`).join('');
+/** build_site.slugify(): lower-case, every run of other characters one hyphen (the employer profile URL). */
+export const employerSlug = (name) => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'x';
 
 /** render(): {{key}} substitution; values are already HTML; an unknown key throws (as in build_site.py). */
 export function render(template, ctx) {
@@ -93,7 +99,7 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
     hdr_cls: '', body_attrs: bodyAttrs, live_api: '1', api_base: '', net_sites: net, phones, emails, bcorp, hdr_bcorp: hdrBcorp, social,
     year: today.slice(0, 4), n_jobs: String(nJobs), fetched: esc(today), fetched_long: esc(dateLong(today)),
     social_wrap: social ? `<div class="ftr__social">${social}</div>` : '', demo_note: '', // a client board: no demo wording (eye r2 m1) canonical: canonical ? esc(canonical) : '',
-    nav_list: NAV.map(([href, label]) => `<li><a href="${home}${href}">${label}</a></li>`).join(''),
+    nav_list: NAV.map(([href, label]) => `<li><a href="${home}${href}">${label}</a></li>`).join(''), legal_links: legalLinks(home),
     onepct, scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
     // GAP 5: the live boards' banner slots (build_site.banner_slot_parts, root "/"); hrefs decided per request from
     // the live jobs (eye r5 R5-3): employer search only while it has live roles, else the advertiser's own site
@@ -301,6 +307,29 @@ export function gonePage({ site, today, status, title, nJobs, reqHost = '', jobs
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${nJobs} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
   const ctx = shellCtx(site, { page: 'jobs', title: `${status === 410 ? 'Role closed' : 'Not found'} | GreenJobs ${ed.short}`, desc: lede, samePath: 'jobs/index.html', nJobs, today, indexable: false, reqHost, liveJobs: jobs });
   return shellPage(ctx, content, []); // always noindex: a gone or missing role is never indexed
+}
+
+/** E15: an employer's public profile (live /browse-jobs/<employer>/): name, company profile text (plain text, escaped,
+ * one paragraph per blank-line block), its live roles. Mirrors build_site.py employer_profile_page(). */
+export function profileParagraphs(text) {
+  return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
+    .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
+}
+export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '' }) {
+  const ed = edition(site);
+  const n = jobs.length;
+  const rows = jobs.map((j) => listRow(j, today, ed.currency)).join('');
+  const content = `<div class="wrap pagehead"><h1>${esc(name)}</h1>`
+    + `<p class="lede">${n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`}</p></div>`
+    + `<div class="wrap doc emp-profile" style="padding-bottom:var(--pad-y)">`
+    + (profile ? `<section class="emp-profile__about" aria-label="About ${esc(name)}">${profileParagraphs(profile)}</section>` : '')
+    + (rows ? `<div class="list">${rows}</div>` : '')
+    + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${all.length} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
+  const ctx = shellCtx(site, {
+    page: 'employers', title: `${name} jobs | GreenJobs ${ed.short}`, desc: `${name}: company profile and live green jobs on GreenJobs ${ed.short}.`,
+    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, liveJobs: all,
+  });
+  return shellPage(ctx, content, []);
 }
 
 export function sitemap(urls) {

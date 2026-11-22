@@ -142,6 +142,42 @@ LEGACY_PAGES = {
 }
 SITE_OUT = C.REPO / "deliverables" / "greenjobs_redesign_2026-09-22" / "site"
 
+# The live CMS pages (about, testimonials, privacy, terms, cookies; footer of https://www.greenjobs.ie/ and
+# https://www.greenjobs.co.uk/, fetched 2026-11-22) -> the copies build_site.py renders from ops/cms_pages.json (D-49).
+from cms_pages import PAGES as _CMS  # noqa: E402
+
+CMS_PAGES = {old: f"/{slug}/" for slug, (old, *_r) in _CMS.items()}
+
+# Live URLs the 2026-11-20 redirect_map.json does not record (D-P7 / U-A5b / U-J14b). Seen in the live headers and
+# county lists of https://www.greenjobs.ie/ and https://www.greenjobs.co.uk/ (fetched 2026-11-22; capture_live_brand.py
+# crawls /latest-jobs/ and /featured-jobs/ on 21 Nov). old URL -> (kind, board-relative target or None = from query).
+LIVE_EXTRA: dict[str, tuple[str, str | None]] = {
+    "/featured-jobs/": ("listing", "/jobs/"),
+    "/latest-jobs/": ("listing", "/jobs/"),
+    "/job-index/": ("listing", "/jobs/"),
+    # Pages matches the path only, so the bare script path carries every county link on the Pages board (via
+    # "pages": build_site.py PAGES_QUERY_PATHS writes them to _redirects). They stay out of the Bulk list so that
+    # production's Worker still maps lstVicinity / lstRegion to the board's loc filter.
+    "/JobResults.asp": ("listing", "/jobs/"),
+    "/jobboard/cands/JobResults.asp": ("listing", "/jobs/"),
+    "/JobResults.asp?lstVicinity=Dublin": ("listing", None),
+    "/jobboard/cands/JobResults.asp?c=1&lstRegion=Ireland&lstVicinity=Dublin": ("listing", None),
+    "/jobboard/cands/JobResults.asp?c=1&lstRegion=United+Kingdom": ("listing", None),
+}
+
+PAGES_PATH_ONLY = frozenset({"/JobResults.asp", "/jobboard/cands/JobResults.asp"})
+
+
+def query_target(old: str, ed: str) -> tuple[str, str]:
+    """jobresults.asp?lstVicinity|lstRegion=<r> -> loc filter when <r> is a region of this board, else the board."""
+    q = urllib.parse.parse_qs(urllib.parse.urlsplit(old).query)
+    for key in ("lstVicinity", "lstRegion"):
+        for v in q.get(key, []):
+            r = region_for(v, ed)
+            if r:
+                return board_filter("loc", r), "filter:region"
+    return "/jobs/", "exact:listing"
+
 
 def new_page_ready(ed: str, rel: str, site: Path | None = None) -> bool:
     """A NEW_PAGES page is a target only when the built site has it (build_site.py renders the template)."""
@@ -216,7 +252,11 @@ def plan(
         recorded = {e["old"] for e in site["entries"]}
         extra = [
             {"old": old, "kind": "static", "status": "unmapped"}
-            for old in LEGACY_PAGES
+            for old in [*LEGACY_PAGES, *CMS_PAGES]
+            if old not in recorded
+        ] + [
+            {"old": old, "kind": kind, "status": "live_extra"}
+            for old, (kind, _t) in LIVE_EXTRA.items()
             if old not in recorded
         ]
         for e in [*site["entries"], *extra]:
@@ -244,6 +284,11 @@ def plan(
                     target, cls = facet_target(
                         slug, e.get("facet_kind") or "unknown", ed, emp
                     )
+            elif old in LIVE_EXTRA:
+                fixed = LIVE_EXTRA[old][1]
+                target, cls = (fixed, "exact:listing") if fixed else query_target(old, ed)
+            elif old in CMS_PAGES and routes[ed].serves(C.prefixed(ed, CMS_PAGES[old])):
+                target, cls = CMS_PAGES[old], "exact:page"
             elif old in LEGACY_PAGES and "/" + LEGACY_PAGES[old] in pages.get(ed, set()):
                 target, cls = "/" + LEGACY_PAGES[old], "exact:page"
             elif prior and routes[ed].serves(C.prefixed(ed, prior)):
@@ -251,7 +296,7 @@ def plan(
             else:
                 target, cls = "/", "fallback:home"
             target = C.prefixed(ed, target)  # the real path on the production host (GAP X3)
-            via = "worker" if "?" in old else "bulk"
+            via = "worker" if "?" in old else "pages" if old in PAGES_PATH_ONLY else "bulk"
             rows.append(
                 {
                     "site": ed,
