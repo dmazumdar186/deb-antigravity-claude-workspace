@@ -91,5 +91,5 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Domain guides: the DNS-settings download guide goes to Diana by Wed 25 Nov; the nameserver step waits for the go-ahead email, sent once the accounts are open and email records are copied into Cloudflare.
 - Silence on the test site by Fri 27 Nov is taken as sign-off (9 Nov plan default, overriding proposal line 84's written sign-off).
 - Employer sign-in wording everywhere: same email address and current password where Strategies supplies the password data; otherwise the sign-in page emails a one-time link (accounts/routes.js:112-126).
-- Domain click guides go to Diana once the Cloudflare account is open (nameservers come from that account); target Mon 30 Nov.
+- Domain click guides (one per host, both steps) go to Diana by Wed 25 Nov; the two nameserver names arrive in the go-ahead email once the Cloudflare account is open and the email records are copied (superseded the earlier 30 Nov target).
 - Diana's two data items (the default inbox for applications when a job gives none, checklist P3; current banner and sponsorship end dates, E23/E24) are due Mon 30 Nov, the same day as the other pre-switch items, so the final checks before 3 Dec run on complete settings.
