@@ -1,7 +1,8 @@
 // Accounts core (migration 0006): one-time sign-in links, sessions, CSRF, the CV store and the sign-in mail.
 //
-// Operator ruling 2026-11-21: nobody loses access to their account at the switch. Old Strategies passwords cannot be
-// migrated, so every account (candidate or employer user) signs in with a one-time link mailed to its address:
+// Operator ruling 2026-11-21: nobody loses access to their account at the switch. Every account (candidate or employer
+// user) can sign in with a one-time link mailed to its address; an imported Strategies password works too
+// (passwords.js, migration 0008, behind PASSWORD_SIGNIN_ENABLED) and this link is its fallback:
 //   token  = signLink(ACCOUNT_SIGNING_KEY, ['si', nonce, exp])  (HMAC-SHA256; a forged or altered token fails before D1)
 //   stored = sha256(token) only, 15 minutes, single use (UPDATE ... WHERE used_at IS NULL: a replay changes 0 rows)
 // Enumeration: an address with no account gets the same work (a token row with account_id NULL) and the same answer;

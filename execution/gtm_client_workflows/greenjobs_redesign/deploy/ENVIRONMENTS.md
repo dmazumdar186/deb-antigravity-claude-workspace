@@ -217,3 +217,52 @@ Switch flags (2026-11-22): `ALERTS_ENABLED`, `NEWSLETTER_ENABLED`, `EMPLOYER_POS
 `"1"` in every Worker section of staging and production (`release.py` `SWITCH_FLAGS`; check-config refuses a
 difference), so a staging smoke PASS covers the production feature set. Staging mail stays off through `DRY_RUN="1"`
 and `MAIL_PROVIDER="none"`.
+
+## Mail capacity (2026-11-22, production caps in `wrangler.toml`)
+
+**Inputs.** No live "Jobs By Email" count exists yet: `DATA_INVENTORY_2026-11-21.md` E38 has no figure and
+`rethink_2026-11-20/FACTS.md:20` says the alert subscriber count is unknown. Until the full export arrives the
+ratio comes from the REAL_HEADERS fixtures (`tests/greenjobs_redesign/fixtures/strategies/accounts/`: IE + UK = 7
+members, 2 subscribers, 3 alerts = 0.4286 alerts per member) times the live membership (KA:24: 147,681 UK + 30,097 IE
+= 177,778 candidates). Re-run on the real export, per site, and replace the numbers below:
+`python3 execution/gtm_client_workflows/greenjobs_redesign/accounts_import.py --site ie --registration-csv ... --alerts-csv ... --mail-capacity [--members-total N]`
+(test: `test_accounts_import.py::test_mail_capacity_from_the_real_header_fixtures`).
+
+| Figure | Value | How |
+|---|---|---|
+| Alerts at the switch | 76,191 | 3 / 7 x 177,778 |
+| Peak digests per day | 76,191 | one daily digest per alert (as live), every alert with a match that day |
+| `LIST_MAIL_DAILY_CAP` | 95,239 | peak x 1.25 headroom |
+| Transactional per day (switch week) | 8,889 | sign-in links: 5% of members a day, plus applications |
+| `MAIL_DAILY_CAP` | 106,350 | (76,191 + 8,889) x 1.25 |
+| `LIST_MAIL_RUN_CAP` | 95 per tick | cron `* * * * *` in production: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900 a day >= 95,239 |
+| `LIST_MAIL_SEND_INTERVAL_MS` | 600 | 95 x 0.6 s = 57 s, inside the minute; ~1.7 requests/s, under Resend's default 2/s |
+| D1 per tick | ~7 queries per mail, ~665 | under the 1,000 queries per Worker invocation (Workers Paid); Free (50) cannot run this |
+| Peak per month | 2,285,730 | 76,191 x 30 (+ ~62,000 one-off sign-in links in the switch week = 2,347,953) |
+
+A day's digests the cap cuts are not lost: the watermark (`alert_meta.last_digest_at`) only moves when a digest goes,
+so the next day's digest carries those jobs. Application retries now run every minute too (still inside their 48 h
+window, `Idempotency-Key` = application id: never a double send).
+
+**Resend plan check (pricing page read 2026-11-22).** Pro $20/month = 50,000 emails/month, no daily limit. Peak need
+2,285,730 a month is **2,235,730 over Pro**. The plan that covers it is **Scale 2.5M: $1,150/month for 2,500,000
+emails** (Scale 1.5M, $825, is 785,730 short at peak; Enterprise is custom above 2.5M). The average month is lower
+(a digest with no new matching job is never sent; ~15 hand-posted jobs a month, KA:24, plus the feed), so: start on
+the plan the measured month needs, keep the caps as the ceiling, and re-check the first live week from the
+`mail.send` audit rows. Also ask Resend to raise the API rate limit above 2 requests/s before the switch (the
+600 ms interval keeps us under it meanwhile). Spend is a go-live decision with the operator's word; nothing here is
+deployed.
+
+## Password sign-in and suppression (migration 0008, 2026-11-22)
+
+- `PASSWORD_SIGNIN_ENABLED="1"` on staging and production: members and recruiters sign in with their Strategies
+  password (email or recruiter username); the email link stays as fallback; an account with no imported hash uses
+  the link only. `LEGACY_PASSWORD_SCHEMES=""` until Strategies states its scheme (then e.g. `"sha1"`, with
+  `LEGACY_PASSWORD_TEXT_ENCODING` / `LEGACY_PASSWORD_SALT_ENCODING`); the importer takes the same scheme
+  (`--passwords-csv ... --legacy-hash-scheme <scheme>`). First good sign-in re-hashes to PBKDF2-SHA256 at 100,000
+  iterations (the Workers WebCrypto maximum) and deletes every legacy hash of the account. 5 failures per login per
+  15 min, 10 attempts per IP per 10 min, one answer for every miss.
+- Suppression: `accounts_import.py --suppression-csv` (email + type [+ list, date]) -> `mail_suppression`. Hard
+  bounces block every mail (sign-in links and applications included); unsubscribes and complaints block every list
+  mail (alerts, confirmations, newsletter) but never a sign-in link the holder asks for. Import the suppression file
+  before (or with) the alerts: a suppressed address's alerts are kept as 'unsubscribed'.

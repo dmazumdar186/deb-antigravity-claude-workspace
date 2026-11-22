@@ -80,9 +80,9 @@ def test_every_holder_imported_no_retention_no_consent_filter(tmp_path):
         st["candidates"] == 6 and st["employers"] == 2
     )  # incl. the 2013 login (outside any retention) and Consent=0
     assert st["needs_recovery"] == {"email_absent": 2, "email_invalid": 1}
-    assert (
-        st["alerts_emitted"] == 2 and st["alerts_withheld_no_consent"] == 1
-    )  # alerts keep the consent rule
+    # recorded consent (5001) -> 2 active alerts, no re-confirmation; Consent=0 (5002) -> kept pending, no mail
+    assert st["alerts_emitted"] == 3 and st["alerts_active"] == 2
+    assert st["alerts_pending_no_mail"] == 1 and st["alerts_pending_confirm_mail"] == 0
     assert st["cv_found"] == 1 and st["cv_not_supplied"] == 1
     out = json.dumps(s)
     for pii in ("ana.test@example.com", "shared@example.com", "Ana", "+353"):
@@ -127,13 +127,14 @@ def test_sql_idempotent_and_cross_site_one_account(tmp_path):
                 )
             ]
         )
-    assert counts[0] == counts[1] == [8, 9, 2, 2, 1, 1]
+    assert counts[0] == counts[1] == [8, 9, 2, 3, 1, 1]
     shared = c.execute(
         "SELECT a.id, COUNT(*) FROM accounts a JOIN account_sources s ON s.account_id = a.id WHERE a.email_norm = 'shared@example.com'"
     ).fetchone()
     assert shared[1] == 2  # IE 5002 + UK 7001: one login identity reaches both boards
-    assert c.execute("SELECT status FROM alert_subscriptions").fetchall() == [
-        ("pending",),
+    assert sorted(c.execute("SELECT status FROM alert_subscriptions").fetchall()) == [
+        ("active",),
+        ("active",),
         ("pending",),
     ]
     # a holder's own edit and deletion survive a re-import
@@ -327,3 +328,254 @@ def test_cv_manifest_plan(tmp_path):
         and doc["cvs"][0]["key"].endswith(".pdf")
         and "ana" not in doc["cvs"][0]["key"]
     )
+# --------------------------------------------------------------------------- migration 0008
+
+FM = ROOT / "tests/greenjobs_redesign/fixtures/strategies/accounts_mail"
+MAIL_ARGS = [
+    "--site",
+    "ie",
+    "--registration-csv",
+    str(FM / "ie_registration.csv"),
+    "--alerts-csv",
+    str(FM / "ie_alerts.csv"),
+    "--recruiters-csv",
+    str(FM / "ie_recruiters.csv"),
+    "--passwords-csv",
+    str(FM / "ie_passwords_sha1.csv"),
+    "--legacy-hash-scheme",
+    "sha1",
+    "--suppression-csv",
+    str(FM / "ie_suppression.csv"),
+]
+
+
+def test_mail_fixture_headers_are_the_real_ones():
+    jbe = next(k for k in HEADERS["ie"] if k.startswith("Jobs By Email"))
+    assert (FM / "ie_alerts.csv").read_text().splitlines()[0].split(",") == HEADERS[
+        "ie"
+    ][jbe]
+    assert (FM / "ie_registration.csv").read_text().splitlines()[0].split(
+        ","
+    ) == HEADERS["ie"]["Members registration details"]
+
+
+def test_0008_sql_idempotent_hashes_never_in_summary(tmp_path):
+    code, s, sql = run_import(tmp_path, args=MAIL_ARGS)
+    assert code == 0, s
+    st = s["stats"]
+    assert (
+        st["passwords"] == 2
+        and st["passwords_unusable"] == {"password_unreadable": 1}
+        and st["login_names"] == 1
+    )
+    assert (
+        st["alerts_active"] == 14
+        and st["alerts_pending_confirm_mail"] == 1
+        and st["alerts_over_cap"] == 1
+    )
+    assert st["suppressed"] == {
+        "unsubscribe:alerts": 1,
+        "hard_bounce:all": 1,
+        "complaint:list": 1,
+        "unsubscribe:list": 1,
+    }
+    assert (
+        st["suppression_not_suppressed_soft_bounce"] == 1
+        and st["suppression_email_unreadable"] == 1
+    )
+    out = json.dumps(s)
+    sha1 = hashlib.sha1(b"Keen-pass-1").hexdigest()
+    for secret in (sha1, "not-a-sha1", "gone@example.com", "greenboss"):
+        assert secret.lower() not in out.lower(), secret
+    c = fresh_db(tmp_path / "d1.sqlite")
+    counts = []
+    for _ in range(2):
+        c.executescript(sql.read_text())
+        counts.append(
+            [
+                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                for t in (
+                    "account_passwords",
+                    "account_login_names",
+                    "mail_suppression",
+                    "alert_subscriptions",
+                    "alert_import_consent",
+                    "alert_meta",
+                )
+            ]
+        )
+    assert counts[0] == counts[1] == [2, 1, 4, 17, 17, 12]  # 14 consented, 2 of them suppressed (imported unsubscribed: no meta)
+
+
+def test_plaintext_is_hashed_at_import_and_never_written(tmp_path):
+    import base64
+
+    pw = tmp_path / "pw.csv"
+    pw.write_text("CandidatePK,Password\n6101,Plain-Text-Secret\n", encoding="utf-8")
+    code, s, sql = run_import(
+        tmp_path,
+        args=[
+            "--site",
+            "ie",
+            "--registration-csv",
+            str(FM / "ie_registration.csv"),
+            "--passwords-csv",
+            str(pw),
+            "--legacy-hash-scheme",
+            "plaintext",
+        ],
+    )
+    assert code == 0 and s["stats"]["passwords"] == 1
+    text = sql.read_text()
+    assert "Plain-Text-Secret" not in text and "'gj-pbkdf2-sha256'" in text
+    c = fresh_db(tmp_path / "d1.sqlite")
+    c.executescript(text)
+    h, salt, it = c.execute(
+        "SELECT hash, salt, iterations FROM account_passwords"
+    ).fetchone()
+    assert it == 100000
+    assert base64.b64decode(h) == hashlib.pbkdf2_hmac(
+        "sha256", b"Plain-Text-Secret", base64.b64decode(salt), it, 32
+    )
+
+
+@pytest.mark.parametrize(
+    "scheme,value,salt,iters,ok",
+    [
+        ("md5", hashlib.md5(b"x").hexdigest(), None, None, True),
+        (
+            "md5",
+            hashlib.sha1(b"x").hexdigest(),
+            None,
+            None,
+            False,
+        ),  # wrong length for md5
+        ("sha256", hashlib.sha256(b"x").hexdigest().upper(), None, None, True),
+        (
+            "sha1-salt-pre",
+            hashlib.sha1(b"x").hexdigest(),
+            None,
+            None,
+            False,
+        ),  # salt missing
+        ("sha1-salt-pre", hashlib.sha1(b"x").hexdigest(), "NaCl", None, True),
+        (
+            "bcrypt",
+            "$2b$04$manymanymanymanymanymuzGccho6/WJm/IvxaF.O8J8F/ITuKNAy",
+            None,
+            None,
+            True,
+        ),
+        ("bcrypt", "$2x$04$abc", None, None, False),
+        ("pbkdf2-sha256", "q83vEjRWeJA=", "s", "1000", True),
+        (
+            "pbkdf2-sha256",
+            "q83vEjRWeJA=",
+            "s",
+            "200000",
+            False,
+        ),  # above the Workers PBKDF2 limit: email link
+        ("pbkdf2-sha256", "q83vEjRWeJA=", None, "1000", False),
+    ],
+)
+def test_password_record_formats(scheme, value, salt, iters, ok):
+    rec, why = ai.password_record(scheme, value, salt, iters)
+    assert (rec is not None) == ok, why
+    if not ok:
+        assert value not in (why or "")
+
+
+def test_passwords_need_a_scheme_and_suppression_needs_a_type(tmp_path):
+    assert (
+        ai.main(["--site", "ie", "--passwords-csv", str(FM / "ie_passwords_sha1.csv")])
+        == 2
+    )
+    sup = tmp_path / "s.csv"
+    sup.write_text("Email\nx@example.com\n", encoding="utf-8")
+    assert ai.main(["--site", "ie", "--suppression-csv", str(sup)]) == 2
+    code, s = ai.run(
+        [
+            "--site",
+            "ie",
+            "--suppression-csv",
+            str(sup),
+            "--suppression-default",
+            "hard_bounce",
+        ]
+    )
+    assert code == 0 and s["stats"]["suppressed"] == {"hard_bounce:all": 1}
+
+
+@pytest.mark.parametrize(
+    "raw,kind",
+    [
+        ("Unsubscribed", "unsubscribe"),
+        ("opt-out", "unsubscribe"),
+        ("Hard Bounce", "hard_bounce"),
+        ("bounced", "hard_bounce"),
+        ("Soft bounce", "soft_bounce"),
+        ("Spam complaint", "complaint"),
+        ("weird-type", "unknown"),
+        ("", None),
+    ],
+)
+def test_suppression_kinds(raw, kind):
+    assert ai.sup_kind(raw) == kind
+
+
+def test_mail_capacity_from_the_real_header_fixtures():
+    """Sends/day from the REAL_HEADERS fixtures (IE + UK: 7 members, 2 subscribers, 3 alerts) scaled to the live
+    membership (REVIEW_2026-11-16_keith_answers.md: 147,681 UK + 30,097 IE candidates). deploy/ENVIRONMENTS.md
+    "Mail capacity" and the wrangler.toml production caps quote these numbers."""
+    import tomllib
+
+    _c, ie = ai.run(
+        [*IE_ARGS[:6], "--alerts-csv", str(F / "ie_alerts.csv"), "--mail-capacity"]
+    )
+    _c, uk = ai.run(
+        [
+            "--site",
+            "uk",
+            "--registration-csv",
+            str(F / "uk_registration.csv"),
+            "--mail-capacity",
+        ]
+    )
+    members = (
+        ie["mail_capacity"]["sample"]["members"]
+        + uk["mail_capacity"]["sample"]["members"]
+    )
+    subs = (
+        ie["mail_capacity"]["sample"]["subscribers"]
+        + uk["mail_capacity"]["sample"]["subscribers"]
+    )
+    alerts = (
+        ie["mail_capacity"]["sample"]["alerts"]
+        + uk["mail_capacity"]["sample"]["alerts"]
+    )
+    assert (members, subs, alerts) == (7, 2, 3)
+    cap = ai.mail_capacity(members, subs, alerts, members_total=147_681 + 30_097)
+    assert cap["peak_digests_per_day"] == 76_191
+    assert cap["daily_cap_with_headroom"] == 95_239
+    assert cap["peak_sends_per_month"] == 2_285_730
+    assert cap["within_resend_pro"] is False and cap["over_resend_pro_by"] == 2_235_730
+    assert cap["plan_needed"] == {
+        "plan": "Scale 2.5M",
+        "emails_per_month": 2_500_000,
+        "usd_per_month": 1150,
+    }
+    prod = tomllib.loads((PKG / "platform_worker/wrangler.toml").read_text())["env"][
+        "production"
+    ]
+    v = prod["vars"]
+    assert int(v["LIST_MAIL_DAILY_CAP"]) == cap["daily_cap_with_headroom"]
+    assert int(v["MAIL_DAILY_CAP"]) == -(-((76_191 + 8_889) * 125) // 100) == 106_350
+    ticks = (
+        24 - int(v["LIST_DIGEST_HOUR_UTC"])
+    ) * 60  # one tick a minute from the digest hour
+    assert prod["triggers"]["crons"] == ["* * * * *"]
+    assert int(v["LIST_MAIL_RUN_CAP"]) * ticks >= cap["daily_cap_with_headroom"]
+    assert (
+        int(v["LIST_MAIL_RUN_CAP"]) * int(v["LIST_MAIL_SEND_INTERVAL_MS"]) < 60_000
+    )  # a run fits in its minute
+    assert int(v["LIST_MAIL_RUN_CAP"]) * 8 < 1000  # D1: 1,000 queries per invocation

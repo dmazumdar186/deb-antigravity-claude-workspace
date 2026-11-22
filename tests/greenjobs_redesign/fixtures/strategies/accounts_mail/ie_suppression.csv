@@ -1,0 +1,7 @@
+Email,Type,List,Date
+gone@example.com,Unsubscribed,Jobs By Email,01/09/2026
+bounced@example.com,Hard bounce,,02/09/2026
+soft@example.com,Soft bounce,,
+complainer@example.com,Spam complaint,Newsletter,
+odd@example.com,weird-type,,
+not an email,Unsubscribed,,

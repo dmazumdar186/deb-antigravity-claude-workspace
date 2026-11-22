@@ -220,13 +220,15 @@ test('saved jobs: save, list, remove; an unknown job is refused', async () => {
   assert.ok(!page.includes('<script>alert'));
 });
 
-test('alerts: imported alerts are pending; confirming needs the consent tick; unsubscribe stops one', async () => {
+test('alerts: consented imports stay active; an unconsented one confirms with the tick; unsubscribe stops one', async () => {
   const w = await world();
   const s = await signIn(w, 'ana.test@example.com');
-  assert.deepEqual(s.me.alerts.map((a) => a.status), ['pending', 'pending']);
-  const id = s.me.alerts[0].id;
-  assert.equal((await post(w, '/ie/account/alerts', { alert_id: id, action: 'confirm' }, s)).status, 400);
-  assert.equal((await post(w, '/ie/account/alerts', { alert_id: id, action: 'confirm', consent: 'yes' }, s)).status, 200);
+  assert.deepEqual(s.me.alerts.map((a) => a.status), ['active', 'active'], 'recorded consent: no re-confirmation');
+  const sh = await signIn(w, 'shared@example.com');
+  assert.deepEqual(sh.me.alerts.map((a) => a.status), ['pending'], 'Consent=0: kept, waits for the holder');
+  const id = sh.me.alerts[0].id;
+  assert.equal((await post(w, '/ie/account/alerts', { alert_id: id, action: 'confirm' }, sh)).status, 400);
+  assert.equal((await post(w, '/ie/account/alerts', { alert_id: id, action: 'confirm', consent: 'yes' }, sh)).status, 200);
   const row = w.db.q('SELECT status, consent_at FROM alert_subscriptions WHERE id = ?1', id)[0];
   assert.equal(row.status, 'active');
   assert.ok(row.consent_at);

@@ -8,12 +8,17 @@
 //   LIST_MAIL_RUN_CAP   (default 20)  mails per cron run / request
 //   LIST_MAIL_DAILY_CAP (default 100) list mails per UTC day (sent + dry_run + in flight)
 //   MAIL_DAILY_CAP      (mail.js)     every live mail the Worker sends, applications included
+//   LIST_MAIL_SEND_INTERVAL_MS (default 0) minimum gap between two live sends in one run (production 600: under
+//                                 the Resend default of 2 requests/second; deploy/ENVIRONMENTS.md "Mail capacity")
+//   suppression: every built list mail is checked against mail_suppression + list_suppression (suppression.js)
+//     before it is sent or recorded dry_run; a suppressed recipient = ledger 'skipped' (reason 'suppressed'), never sent
 //   provider failure: retried once in the same call, then logged ('list.mail_failed' audit row, ledger 'failed');
 //   a later run retries while attempts < 4. Provider Idempotency-Key = ledger key, so a retry cannot double-send.
 
 import { headerSafe, isLive, resendTransport } from '../mail.js';
 import { intVar, nowIso, sha256Hex, todayUtc } from '../util.js';
 import { slugOf } from '../routes/board.js';
+import { blockedFor } from './suppression.js';
 
 export const DAY_MS = 86400000;
 export const CONFIRM_TTL_DAYS = 30;
@@ -180,17 +185,23 @@ export async function ledgerStatus(db, kind, key, period) {
 export const DONE_SQL = (alias, live) =>
   `(${alias}.status IN ('sent','sending','empty','skipped') OR (${alias}.status = 'dry_run' AND ${live ? 0 : 1} = 1) OR (${alias}.status = 'failed' AND ${alias}.attempts >= ${MAX_ATTEMPTS}))`;
 
-async function underCaps(env, db, now, live) {
+// The day's counts are read once per run and then counted in memory (D1 allows 1,000 queries per Worker invocation:
+// two COUNT(*) per mail would halve a run's throughput). run.base = {day, list, all} at the first send of the run.
+async function underCaps(env, db, now, live, run) {
   const day = todayUtc(now);
   const listCap = intVar(env, 'LIST_MAIL_DAILY_CAP', 100);
-  const n = await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','dry_run','sending')").bind(day).first();
-  if ((n?.n || 0) >= listCap) return 'daily_cap';
-  if (live) {
-    const all = await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND at >= ?1").bind(`${day}T00:00:00Z`).first();
-    if ((all?.n || 0) >= intVar(env, 'MAIL_DAILY_CAP', 200)) return 'daily_cap';
+  if (!run.base || run.base.day !== day) {
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','dry_run','sending')").bind(day).first();
+    const all = live ? await db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND at >= ?1").bind(`${day}T00:00:00Z`).first() : null;
+    run.base = { day, list: n?.n || 0, all: all?.n || 0, used: run.count };
   }
+  const extra = run.count - run.base.used;
+  if (run.base.list + extra >= listCap) return 'daily_cap';
+  if (live && run.base.all + extra >= intVar(env, 'MAIL_DAILY_CAP', 200)) return 'daily_cap';
   return null;
 }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Send one list mail through the ledger. build() runs only after the claim succeeds (so a link is rotated only
@@ -204,7 +215,7 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
     return { status: 'run_cap' };
   }
   const live = channelLive(env, channel);
-  const capHit = await underCaps(env, db, now, live);
+  const capHit = await underCaps(env, db, now, live, run);
   if (capHit) {
     run.capped = true;
     return { status: capHit };
@@ -230,6 +241,10 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
     console.error('listmail: build_failed', kind);
     return { status: 'failed', reason: 'build' };
   }
+  if (await blockedFor(db, site, payload && payload.to, kind === 'reconfirm' ? 'reconfirm' : channel)) {
+    await setStatus('skipped', 0, 'suppressed');
+    return { status: 'skipped', reason: 'suppressed' };
+  }
   if (!live) {
     await setStatus('dry_run', 0);
     return { status: 'dry_run', payload };
@@ -240,6 +255,12 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
     await db.prepare(AUDIT).bind(t, 'system', 'list.mail_failed', kind, key, `${idem}:no_sender`, JSON.stringify({ reason: 'no_sender' })).run();
     return { status: 'failed', reason: 'no_sender' };
   }
+  const gap = intVar(env, 'LIST_MAIL_SEND_INTERVAL_MS', 0);
+  if (gap > 0 && run.lastSendAt) {
+    const wait = run.lastSendAt + gap - Date.now();
+    if (wait > 0) await sleep(Math.min(wait, gap));
+  }
+  run.lastSendAt = Date.now();
   const send = ctx.transport || resendTransport();
   let reason = null;
   let tries = 0;

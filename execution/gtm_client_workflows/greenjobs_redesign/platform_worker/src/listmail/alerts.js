@@ -7,8 +7,12 @@
 // Cron (runAlerts, every scheduled tick; idempotent, a tick with nothing new is a no-op):
 //   1. expire: pending rows past confirm_expires_at (30 days) are deleted; an expired import also gets a
 //      'reconfirm_expired' suppression so a later import never mails that person again
-//   2. re-confirm: ONE mail per imported person (site + email), only with candidates.consent_marketing = 1 and
-//      strategies_consent <> 0 (no candidate row = no mail: fail closed); never to a suppressed address
+//   2. re-confirm: ONE mail per imported person (site + email) for pending imports only. accounts_import.py (migration
+//      0008 alert_import_consent): consent recorded -> imported 'active', never re-confirmed; no consent recorded ->
+//      'pending' + mail_ok 1 (this mail); Consent = 0 exported -> mail_ok 0 (no mail; confirm in the account).
+//      Rows without an alert_import_consent row (strategies_import.py --report alerts) keep the old rule:
+//      candidates.consent_marketing = 1 and strategies_consent <> 0 (no candidate row = no mail: fail closed).
+//      Never to a suppressed address (suppression.js, also checked again in sendListMail).
 //   3. digest: one mail per active subscriber per period with jobs posted since the last digest that match; an
 //      empty digest is recorded and not sent. frequency 'daily' (the live boards: jobsbyemail.asp "emailed to you on
 //      a daily basis"; every sign-up and import since 2026-11-21): each day from LIST_DIGEST_HOUR_UTC (default 7),
@@ -312,11 +316,12 @@ async function reconfirmImports(ctx, secret, stats) {
   const { env, db, now, run } = ctx;
   const live = channelLive(env, 'alerts');
   // Consent gate (exec_CTO_CDO M9): Jobs By Email has no Marketing column, so join candidates on (site, email).
-  const rows = (await db.prepare(`SELECT s.id, s.site, s.email_norm, s.query_json FROM alert_subscriptions s
-    JOIN candidates c ON c.site = s.site AND c.email_norm = s.email_norm
+  const rows = (await db.prepare(`SELECT DISTINCT s.id, s.site, s.email_norm, s.query_json FROM alert_subscriptions s
+    LEFT JOIN alert_import_consent ic ON ic.sub_id = s.id
+    LEFT JOIN candidates c ON ic.sub_id IS NULL AND c.site = s.site AND c.email_norm = s.email_norm
     LEFT JOIN alert_meta m ON m.sub_id = s.id
     WHERE s.status = 'pending' AND (m.origin IS NULL OR m.origin = 'import') AND m.confirm_expires_at IS NULL
-      AND c.consent_marketing = 1 AND COALESCE(c.strategies_consent, 1) <> 0
+      AND (ic.mail_ok = 1 OR (ic.sub_id IS NULL AND c.consent_marketing = 1 AND COALESCE(c.strategies_consent, 1) <> 0))
     ORDER BY s.site, s.email_norm, s.id LIMIT 2000`).all()).results;
   const people = new Map();
   for (const r of rows) {

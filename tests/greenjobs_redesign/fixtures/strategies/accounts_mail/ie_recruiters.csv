@@ -1,0 +1,2 @@
+ClientPK,SiteTag,CompanyName,email,expiryEmail,CreateDate,Pending,contactName,telephone,fax,website,address1,address2,address3,address4,postcode,country,RemotePostID,featureScore,FeaturedAllowance,AdAccess,AdExpiry,CVAccess,CVExpiry,NoJobs,NoLiveJobs,NoApps,JobCredits,CVCredits,LastJobPK,LastJobLiveDate
+910,IE,GreenCo Test,boss@greenco.example,,01/01/2020,,Bo Boss,,,,,,,,,,,,,,,,,,,,,,,

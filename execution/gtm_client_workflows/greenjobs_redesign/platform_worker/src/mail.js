@@ -6,9 +6,12 @@
 // Alert channel (#21): any live delivery failure (cap, timeout, transport, provider) writes one audit_log
 // 'delivery.failed' row per application (ids + reason only, no PII) and, the first time only, attempts one
 // alert mail to OPS_ALERT_EMAIL (if set). The alert counts against MAIL_DAILY_CAP like any other send.
+// Suppression (migration 0008): a recipient with a scope-'all' mail_suppression row (an imported hard bounce) is never
+// sent anything: deliver() fails with reason 'suppressed' (alerted like any failure). listmail/suppression.js.
 
 import { intVar, nowIso, todayUtc } from './util.js';
 import { isValidEmail } from './validate.js';
+import { blockedFor } from './listmail/suppression.js';
 
 export const SEND_TIMEOUT_MS = 10000;
 
@@ -126,6 +129,7 @@ export function createMailer({ transport } = {}) {
         await onFailure(env, db, send, idempotencyKey, reason, now);
         return { status: 'failed', reason };
       };
+      if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
       if (!(await underCap(env, db, now))) return fail('daily_cap');
       let r;
       try {

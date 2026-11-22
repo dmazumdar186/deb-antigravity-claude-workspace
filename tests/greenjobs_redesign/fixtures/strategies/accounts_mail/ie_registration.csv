@@ -1,0 +1,8 @@
+SiteTag,CandidatePK,FullName,FirstName,LastName,ReferenceNo,email,registerDate,LastLoggedIn,address1,address2,town,county,postcode,country,HomePhone,Mobile,anon,Marketing,HTML,HasCV,CVName,HasJobsByEmail,Consent
+IE,6101,,Test,6101,,keen@example.com,01/02/2020,01/10/2026,,,,,,,,,,1,,,,1,1
+IE,6102,,Test,6102,,quiet@example.com,01/02/2020,01/10/2026,,,,,,,,,,,,,,1,
+IE,6103,,Test,6103,,refuser@example.com,01/02/2020,01/10/2026,,,,,,,,,,,,,,1,0
+IE,6104,,Test,6104,,gone@example.com,01/02/2020,01/10/2026,,,,,,,,,,1,,,,1,1
+IE,6105,,Test,6105,,bounced@example.com,01/02/2020,01/10/2026,,,,,,,,,,1,,,,1,1
+IE,6106,,Test,6106,,many@example.com,01/02/2020,01/10/2026,,,,,,,,,,1,,,,1,1
+IE,6107,,Test,6107,,nopass@example.com,01/02/2020,01/10/2026,,,,,,,,,,1,,,,,1

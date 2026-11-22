@@ -11,11 +11,19 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   Same email on IE and UK (or on a candidate and an employer row) = one account. Zero data loss (2026-11-22, migration
   0007): every registration/profile column of a holder -> account_profile_fields (profile_fields.json); Recruiters
   entitlement columns -> employer_entitlements, every Recruiters column raw -> employer_source_fields; Jobs By Email
-  rows are daily (as live). Dry run by default: a JSON summary
+  rows are daily (as live). Migration 0008 (2026-11-22): Jobs By Email rows with recorded consent are imported
+  'active' (no re-confirmation; watermark = import time, so the first digest has only new jobs); rows without get
+  'pending' + one confirm mail (none when Consent = 0 was exported); at most 10 per address per board (as live).
+  --passwords-csv + --legacy-hash-scheme: each holder's Strategies password hash -> account_passwords (the Worker
+  verifies it and re-hashes on first sign-in; 'plaintext' is hashed here, never written). --suppression-csv:
+  unsubscribes, bounces, complaints -> mail_suppression (honoured by every send). --mail-capacity: sends/day and the
+  Resend plan for the given alert export. Dry run by default: a JSON summary
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
   from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (CV files named as CVName),
-  --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE
+  --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
+  --passwords-csv (repeat) + --legacy-hash-scheme, --suppression-csv (repeat) [+ --suppression-default],
+  --mail-capacity [--members-total N]
 outputs: stdout JSON summary; optional SQL (outside the repo; under <repo>/.tmp/ only when every input is a
   tests/**/fixtures/ synthetic file), CV manifest JSON, report JSON. No network, no D1 call.
 exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiable rows above --max-reject-rate)
@@ -24,8 +32,11 @@ exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiabl
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import date, datetime, timezone
@@ -85,6 +96,16 @@ MUST_REQUEST = [
         "ask": "ClientPK, user email, LastLoggedIn",
     },
     {
+        "field": "password hashes",
+        "why": "members and recruiters keep their password (no report carries it); without it they sign in by email link",
+        "ask": "CandidatePK or ClientPK, Username, PasswordHash, Salt, Iterations + the scheme (algorithm, salt position, text encoding)",
+    },
+    {
+        "field": "unsubscribes, bounces, complaints",
+        "why": "no suppressed address may ever be mailed again (alerts and newsletter)",
+        "ask": "Email, Type (unsubscribe / hard bounce / soft bounce / complaint), List, Date",
+    },
+    {
         "field": "alert frequency",
         "why": "Jobs By Email has no frequency column (daily is assumed: the live jobsbyemail.asp page says matching jobs are emailed 'on a daily basis')",
         "ask": "Jobs By Email + Frequency",
@@ -95,6 +116,178 @@ MUST_REQUEST = [
         "ask": "per column: unit (count, flag or date), what decrements it (post, feature, CV view), whether blank means none or unlimited; which allowance PremiumJob uses",
     },
 ]
+
+# --------------------------------------------------------------------------- migration 0008
+
+MAX_ALERTS_PER_EMAIL = 10  # live jobsbyemail.asp: "create up to 10 Job Alerts by Email" (listmail/alerts.js)
+LEGACY_SCHEMES = [
+    "md5", "sha1", "sha256", "md5-salt-pre", "md5-salt-post", "sha1-salt-pre", "sha1-salt-post",
+    "sha256-salt-pre", "sha256-salt-post", "bcrypt", "pbkdf2-sha1", "pbkdf2-sha256", "pbkdf2-sha512",
+]
+MODERN = "gj-pbkdf2-sha256"
+PBKDF2_ITERATIONS = 100000  # the Workers WebCrypto maximum (src/accounts/passwords.js)
+DIGEST_LEN = {"md5": 16, "sha1": 20, "sha256": 32}
+BCRYPT_RE = re.compile(r"^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$")
+
+# Passwords: NOT in the 19 Nov header rows. The format we request from Strategies (one CSV per site): CandidatePK
+# or ClientPK, the hash, its salt and iterations when the scheme has them, the recruiter username.
+PASSWORDS_SPEC = {
+    "require_one_of": [],
+    "fields": {
+        "candidate_id": {"type": "id", "required": False, "max_len": 40, "aliases": ["CandidatePK", "CandidateFK"]},
+        "client_id": {"type": "id", "required": False, "max_len": 40, "aliases": ["ClientPK", "ClientFK"]},
+    },
+}
+PW_HASH_ALIASES = ["PasswordHash", "Password", "strPassword", "Hash", "Pwd"]
+PW_SALT_ALIASES = ["PasswordSalt", "Salt"]
+PW_ITER_ALIASES = ["Iterations", "PasswordIterations"]
+PW_USER_ALIASES = ["Username", "UserName", "LoginName", "Login", "strClientLoginUsername"]
+
+# Unsubscribes / bounces / complaints: NOT in the 19 Nov header rows ("full export" request). Accepted CSV: an email
+# column, and a type column (or --suppression-default for a file of one kind), optional list and date columns.
+SUPPRESSION_SPEC = {
+    "require_one_of": [],
+    "fields": {
+        "email": {"type": "email", "required": False, "on_invalid": "drop_value", "max_len": 254,
+                  "aliases": ["Email", "EmailAddress", "Email Address", "CandEmail", "Address", "Recipient"]},
+    },
+}
+SUP_TYPE_ALIASES = ["Type", "Reason", "Event", "Status", "SuppressionType"]
+SUP_LIST_ALIASES = ["List", "Channel", "ListName", "Mailing"]
+SUP_DATE_ALIASES = ["Date", "DateAdded", "CreatedAt", "Timestamp", "When"]
+SUP_KINDS = {  # normalised type -> (reason, scope, site); site None = the run's site, 'all' = both boards
+    "unsubscribe": ("unsubscribe", "list", None),
+    "hard_bounce": ("hard_bounce", "all", "all"),
+    "complaint": ("complaint", "list", "all"),
+    "soft_bounce": None,  # a temporary failure: the address may work; counted, not suppressed
+}
+
+
+def sup_kind(raw: str | None) -> str | None:
+    t = re.sub(r"[^a-z]", "", (raw or "").lower())
+    if not t:
+        return None
+    if t in {"softbounce", "soft", "transient", "temporary", "deferred"}:
+        return "soft_bounce"
+    if "complain" in t or "spam" in t or t == "abuse":
+        return "complaint"
+    if "bounce" in t or t in {"hard", "invalid", "undeliverable", "permanent", "dead"}:
+        return "hard_bounce"
+    if "unsub" in t or "optout" in t or t in {"removed", "cancelled", "canceled"}:
+        return "unsubscribe"
+    return "unknown"
+
+
+def sup_scope_for_list(raw: str | None) -> str | None:
+    t = re.sub(r"[^a-z]", "", (raw or "").lower())
+    if "newsletter" in t or "weekly" in t:
+        return "newsletter"
+    if "alert" in t or "jobsbyemail" in t or "jobbyemail" in t:
+        return "alerts"
+    return None  # blank, 'all' or unknown: every list mail
+
+
+def list_hash(email: str) -> str:
+    """The Worker's suppression hash (listmail/suppression.js listHash)."""
+    return hashlib.sha256(f"gj-list|{email.strip().lower()}".encode("utf-8")).hexdigest()
+
+
+def raw_get(raw: dict, aliases: list[str]) -> str | None:
+    idx = {si.norm_header(h): v for h, v in (raw or {}).items()}
+    for a in aliases:
+        v = idx.get(si.norm_header(a))
+        if v is not None and str(v).strip() != "":
+            return str(v).strip()
+    return None
+
+
+def _decode_digest(s: str, length: int | None) -> bytes | None:
+    t = s.strip()
+    if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", t):
+        b = bytes.fromhex(t)
+        if length is None or len(b) == length:
+            return b
+    try:
+        b = base64.b64decode(t.replace("-", "+").replace("_", "/") + "=" * (-len(t) % 4), validate=True)
+    except (ValueError, binascii.Error):
+        return None
+    return b if (length is None or len(b) == length) else None
+
+
+def password_record(scheme: str, h: str | None, salt: str | None, iters: str | None) -> tuple[dict | None, str | None]:
+    """(record, None) or (None, reason). The record is what account_passwords stores; 'plaintext' becomes a
+    gj-pbkdf2-sha256 hash here, so a clear password never reaches the SQL file. A reason never carries a value."""
+    if not h:
+        return None, "password_absent"
+    if len(h) > 512:
+        return None, "password_unreadable"
+    if scheme == "plaintext":
+        s = os.urandom(16)
+        dk = hashlib.pbkdf2_hmac("sha256", h.encode("utf-8"), s, PBKDF2_ITERATIONS, 32)
+        return {"scheme": MODERN, "hash": base64.b64encode(dk).decode(), "salt": base64.b64encode(s).decode(),
+                "iterations": PBKDF2_ITERATIONS}, None
+    it = None
+    if iters:
+        try:
+            it = int(iters)
+        except ValueError:
+            return None, "password_unreadable"
+        if not 1 <= it <= 10_000_000:
+            return None, "password_unreadable"
+    if scheme == "bcrypt":
+        if BCRYPT_RE.match(h):
+            return {"scheme": scheme, "hash": h, "salt": None, "iterations": None}, None
+        return None, "password_unreadable"
+    if scheme.startswith("pbkdf2-"):
+        dk = _decode_digest(h, None)
+        if not salt or not it or dk is None or len(dk) < 8:
+            return None, "password_unreadable"
+        if it > PBKDF2_ITERATIONS:
+            return None, "password_iterations_above_worker_limit"
+        return {"scheme": scheme, "hash": h, "salt": salt, "iterations": it}, None
+    alg = scheme.split("-")[0]
+    if _decode_digest(h, DIGEST_LEN[alg]) is None:
+        return None, "password_unreadable"
+    if "-salt-" in scheme and not salt:
+        return None, "password_salt_absent"
+    return {"scheme": scheme, "hash": h, "salt": salt if "-salt-" in scheme else None, "iterations": None}, None
+
+
+# Resend plans (the Resend pricing page, read 2026-11-22): emails per month -> (plan, USD per month). No daily limit on
+# any paid plan.
+RESEND_PLANS = [
+    (3_000, "Free", 0), (50_000, "Pro", 20), (100_000, "Pro 100k", 35), (200_000, "Scale 200k", 160),
+    (500_000, "Scale 500k", 350), (1_000_000, "Scale 1M", 650), (1_500_000, "Scale 1.5M", 825),
+    (2_500_000, "Scale 2.5M", 1150),
+]
+
+
+def mail_capacity(members: int, subscribers: int, alerts: int, members_total: int | None = None, headroom: float = 1.25,
+                  days: int = 30, transactional_per_day: int = 0, plan_limit: int = 50_000) -> dict:
+    """Sends per day at peak (every alert has a match that day: one digest per alert, as live) and the Resend plan.
+    With members_total, the sample's alerts-per-member ratio is scaled to the whole membership."""
+    ratio = (alerts / members) if members else 0.0
+    peak_alerts = round(ratio * members_total) if members_total else alerts
+    peak_day = peak_alerts + transactional_per_day
+    cap = -(-int(peak_day * headroom * 100) // 100)
+    month = peak_day * days
+    plan = next((p for p in RESEND_PLANS if p[0] >= month), None)
+    return {
+        "sample": {"members": members, "subscribers": subscribers, "alerts": alerts, "alerts_per_member": round(ratio, 4)},
+        "members_total": members_total,
+        "peak_digests_per_day": peak_alerts,
+        "transactional_per_day": transactional_per_day,
+        "peak_sends_per_day": peak_day,
+        "daily_cap_with_headroom": cap,
+        "headroom": headroom,
+        "peak_sends_per_month": month,
+        "resend_pro_monthly_limit": plan_limit,
+        "within_resend_pro": month <= plan_limit,
+        "over_resend_pro_by": max(0, month - plan_limit),
+        "plan_needed": ({"plan": plan[1], "emails_per_month": plan[0], "usd_per_month": plan[2]} if plan
+                        else {"plan": "Enterprise (custom)", "emails_per_month": None, "usd_per_month": None}),
+    }
+
 
 PROFILE_FIELDS_PATH = HERE / "platform_worker" / "src" / "accounts" / "profile_fields.json"
 PROFILE_VALUE_MAX = 20000
@@ -423,7 +616,18 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "employers": 0,
         "needs_recovery": {},
         "alerts_emitted": 0,
-        "alerts_withheld_no_consent": 0,
+        "alerts_active": 0,
+        "alerts_pending_confirm_mail": 0,
+        "alerts_pending_no_mail": 0,
+        "alerts_over_cap": 0,
+        "alerts_withheld_no_email": 0,
+        "passwords": 0,
+        "passwords_unusable": {},
+        "login_names": 0,
+        "suppressed": {},
+        "suppression_not_suppressed_soft_bounce": 0,
+        "suppression_email_unreadable": 0,
+        "suppression_type_unknown_as_unsubscribe": 0,
         "saved_jobs": 0,
         "cv_referenced": 0,
         "cv_found": 0,
@@ -464,6 +668,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
     cvs: list[dict] = []
     alert_rows: list[dict] = []
     saved_rows: list[dict] = []
+    per_addr: dict[str, int] = {}
     for sid in sorted(cands):
         c = cands[sid]
         p = profiles.get(sid, {})
@@ -530,9 +735,15 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         for al in alerts.get(sid, []):
             why = si.consent_verdict(c.get("consent"), c.get("consent_marketing"))
             aemail = al.get("email") or email
-            if why or not aemail:
-                stats["alerts_withheld_no_consent"] += 1
+            if not aemail:
+                stats["alerts_withheld_no_email"] += 1
                 continue
+            # recorded consent -> active (no re-confirmation); none -> pending + one confirm mail; Consent = 0 ->
+            # pending, no mail (the holder confirms in the account). Nothing is withheld (zero data loss).
+            verdict = "recorded" if why is None else ("refused" if c.get("consent") == 0 else "none")
+            n_addr = per_addr.get(aemail, 0) + 1
+            per_addr[aemail] = n_addr
+            over = n_addr > MAX_ALERTS_PER_EMAIL
             rec = si.build(
                 "alerts",
                 R["alerts"],
@@ -541,15 +752,23 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                 {
                     "candidates": {
                         sid: {
-                            "consent": c.get("consent"),
-                            "marketing": c.get("consent_marketing"),
+                            # the consent decision is `verdict` above (status + mail); si.build only shapes the query
+                            "consent": 1,
+                            "marketing": 1,
                             "act": "9999",
                         }
                     }
                 },
             )
-            alert_rows.append({"sid": sid, **rec})
+            status = "pending" if (over or verdict != "recorded") else "active"
+            mail_ok = 1 if (status == "pending" and verdict == "none" and not over) else 0
+            alert_rows.append({"sid": sid, **rec, "_status": status, "_verdict": verdict, "_mail_ok": mail_ok,
+                               "_list_hash": list_hash(rec["email_norm"])})
             stats["alerts_emitted"] += 1
+            stats["alerts_active"] += status == "active"
+            stats["alerts_pending_confirm_mail"] += mail_ok
+            stats["alerts_pending_no_mail"] += status == "pending" and not mail_ok
+            stats["alerts_over_cap"] += over
     for sid in sorted(recs):
         r = recs[sid]
         email = r.get("contact_email")
@@ -584,7 +803,56 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                 "source_fields": raw if ent is not None else {},
             }
         )
+    passwords: list[dict] = []
+    for _f, _l, v in read_rows(getattr(args, "passwords_csv", []), PASSWORDS_SPEC, ctx, "passwords", done, files):
+        raw = v.get("_raw") or {}
+        kind, pk = ("candidate", v.get("candidate_id")) if v.get("candidate_id") else ("employer", v.get("client_id"))
+        if not pk:
+            ctx.rejects.append({"file": ctx.file, "row": ctx.line, "column": None, "reason": "missing_id", "evidence": ""})
+            files[-1]["rejected"] += 1
+            files[-1]["rows_kept"] -= 1
+            continue
+        rec, why = password_record(
+            args.legacy_hash_scheme, raw_get(raw, PW_HASH_ALIASES), raw_get(raw, PW_SALT_ALIASES), raw_get(raw, PW_ITER_ALIASES)
+        )
+        user = (raw_get(raw, PW_USER_ALIASES) or "").strip().lower()[:254] or None
+        if why:
+            stats["passwords_unusable"][why] = stats["passwords_unusable"].get(why, 0) + 1
+            ctx.warn("password", why)  # never the value
+        else:
+            stats["passwords"] += 1
+        passwords.append({"kind": kind, "sid": pk, "rec": rec, "login": user})
+        stats["login_names"] += bool(user)
+    suppression: list[dict] = []
+    for _f, _l, v in read_rows(getattr(args, "suppression_csv", []), SUPPRESSION_SPEC, ctx, "suppression", done, files):
+        raw = v.get("_raw") or {}
+        em = v.get("email")
+        if not em:
+            stats["suppression_email_unreadable"] += 1
+            ctx.warn("email", "suppression_email_unreadable")
+            continue
+        t = raw_get(raw, SUP_TYPE_ALIASES)
+        k = sup_kind(t) if t else getattr(args, "suppression_default", None)
+        if k is None:
+            raise si.UsageError(f"{ctx.file}: a row has no type ({', '.join(SUP_TYPE_ALIASES)}); give --suppression-default")
+        if k == "unknown":
+            stats["suppression_type_unknown_as_unsubscribe"] += 1
+            ctx.warn("type", "suppression_type_unknown_as_unsubscribe", si.safe_text_evidence(t or ""))
+            k = "unsubscribe"  # fail safe: an unreadable kind still stops every list mail
+        if SUP_KINDS[k] is None:
+            stats["suppression_not_suppressed_soft_bounce"] += 1
+            continue
+        reason, scope, ssite = SUP_KINDS[k]
+        if reason == "unsubscribe":
+            scope = sup_scope_for_list(raw_get(raw, SUP_LIST_ALIASES)) or scope
+        when = raw_get(raw, SUP_DATE_ALIASES)
+        when = si.parse_date(when, ctx.date_formats) if when else None
+        suppression.append({"email": em, "hash": list_hash(em), "reason": reason, "scope": scope, "site": ssite or site, "at": when})
+        key = f"{reason}:{scope}"
+        stats["suppressed"][key] = stats["suppressed"].get(key, 0) + 1
     return {
+        "passwords": passwords,
+        "suppression": suppression,
         "ctx": ctx,
         "files": files,
         "accounts": accounts,
@@ -712,6 +980,23 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
                     "ON CONFLICT (employer_id, field) DO UPDATE SET value = excluded.value, imported_at = excluded.imported_at "
                     "WHERE employer_source_fields.value IS NOT excluded.value;"
                 )
+    for sp in res["suppression"]:
+        out.append(
+            "INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, source_at, created_at) "
+            f"VALUES ({L(sp['site'])}, {L(sp['hash'])}, {L(sp['scope'])}, {L(sp['reason'])}, 'import', {L(sp['at'])}, {L(now)}) "
+            "ON CONFLICT (site, email_hash, scope) DO NOTHING;"
+        )
+        where_site = "" if sp["site"] == "all" else f"site = {L(sp['site'])} AND "
+        if sp["scope"] in ("all", "list", "alerts"):
+            out.append(
+                f"UPDATE alert_subscriptions SET status = 'unsubscribed', confirm_token_hash = NULL, updated_at = {L(now)} "
+                f"WHERE {where_site}email_norm = {L(sp['email'])} AND status <> 'unsubscribed';"
+            )
+        if sp["scope"] in ("all", "list", "newsletter"):
+            out.append(
+                f"UPDATE newsletter_subscribers SET status = 'unsubscribed', updated_at = {L(now)} "
+                f"WHERE {where_site}email_norm = {L(sp['email'])} AND status <> 'unsubscribed';"
+            )
     live = lambda sid: (
         f"(SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = 'candidate' AND source_id = {L(sid)})"
     )
@@ -725,11 +1010,69 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
             "ON CONFLICT (account_id, job_id) DO NOTHING;"
         )
     for r in res["alerts"]:
-        out.append(
-            "INSERT INTO alert_subscriptions (id, site, email_norm, query_json, query_hash, frequency, status, created_at, updated_at) "
-            f"SELECT {L(r['id'])}, {L(site)}, {L(r['email_norm'])}, {L(r['query_json'])}, {L(r['query_hash'])}, 'daily', 'pending', {L(now)}, {L(now)} "
-            f"WHERE {not_deleted(r['sid'])} ON CONFLICT (site, email_norm, query_hash) DO NOTHING;"
+        sup = (
+            f"(EXISTS (SELECT 1 FROM mail_suppression WHERE site IN ({L(site)}, 'all') AND email_hash = {L(r['_list_hash'])} "
+            "AND scope IN ('all','list','alerts')) OR EXISTS (SELECT 1 FROM list_suppression WHERE "
+            f"site = {L(site)} AND email_hash = {L(r['_list_hash'])} AND reason IN ('alerts_unsubscribed','reconfirm_expired')))"
         )
+        active = r["_status"] == "active"
+        st = f"CASE WHEN {sup} THEN 'unsubscribed' ELSE {L(r['_status'])} END"
+        consent_at = f"CASE WHEN {sup} THEN NULL ELSE {L(now)} END" if active else "NULL"
+        # a suppressed address is imported 'unsubscribed' (kept, never mailed); recorded consent upgrades a 'pending'
+        # row of an earlier import to 'active'; an unsubscribed or signup row is never touched
+        out.append(
+            "INSERT INTO alert_subscriptions (id, site, email_norm, query_json, query_hash, frequency, status, consent_at, created_at, updated_at) "
+            f"SELECT {L(r['id'])}, {L(site)}, {L(r['email_norm'])}, {L(r['query_json'])}, {L(r['query_hash'])}, 'daily', {st}, {consent_at}, {L(now)}, {L(now)} "
+            f"WHERE {not_deleted(r['sid'])} ON CONFLICT (site, email_norm, query_hash) DO "
+            + (
+                "UPDATE SET status = 'active', consent_at = excluded.consent_at, confirm_token_hash = NULL, updated_at = excluded.updated_at "
+                "WHERE alert_subscriptions.status = 'pending' AND excluded.status = 'active' "
+                "AND NOT EXISTS (SELECT 1 FROM alert_meta m WHERE m.sub_id = alert_subscriptions.id AND m.origin = 'signup');"
+                if active
+                else "NOTHING;"
+            )
+        )
+        out.append(
+            "INSERT INTO alert_import_consent (sub_id, verdict, mail_ok, created_at) "
+            f"SELECT s.id, {L(r['_verdict'])}, {r['_mail_ok']}, {L(now)} FROM alert_subscriptions s WHERE s.site = {L(site)} "
+            f"AND s.email_norm = {L(r['email_norm'])} AND s.query_hash = {L(r['query_hash'])} "
+            "ON CONFLICT (sub_id) DO UPDATE SET verdict = excluded.verdict, mail_ok = excluded.mail_ok "
+            "WHERE alert_import_consent.verdict IS NOT excluded.verdict OR alert_import_consent.mail_ok IS NOT excluded.mail_ok;"
+        )
+        if active:
+            # digest watermark = the import: the first daily digest lists only jobs posted after the switch
+            out.append(
+                "INSERT INTO alert_meta (sub_id, origin, confirmed_at, last_digest_at, created_at, updated_at) "
+                f"SELECT s.id, 'import', {L(now)}, {L(now)}, {L(now)}, {L(now)} FROM alert_subscriptions s WHERE s.site = {L(site)} "
+                f"AND s.email_norm = {L(r['email_norm'])} AND s.query_hash = {L(r['query_hash'])} AND s.status = 'active' "
+                "ON CONFLICT (sub_id) DO UPDATE SET confirmed_at = COALESCE(alert_meta.confirmed_at, excluded.confirmed_at), "
+                "last_digest_at = COALESCE(alert_meta.last_digest_at, excluded.last_digest_at), updated_at = excluded.updated_at "
+                "WHERE alert_meta.confirmed_at IS NULL OR alert_meta.last_digest_at IS NULL;"
+            )
+    for pw in res["passwords"]:
+        src = (
+            f"(SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = {L(pw['kind'])} AND source_id = {L(pw['sid'])})"
+        )
+        ok = f"EXISTS (SELECT 1 FROM accounts WHERE id = {src} AND status <> 'deleted')"
+        if pw["rec"]:
+            p = pw["rec"]
+            cred = f"{site}:{pw['kind']}:{pw['sid']}"
+            # never over a re-hash (the holder already signed in on the new site: their legacy hashes are gone)
+            out.append(
+                "INSERT INTO account_passwords (account_id, cred_id, scheme, hash, salt, iterations, origin, created_at, updated_at) "
+                f"SELECT {src}, {L(cred)}, {L(p['scheme'])}, {L(p['hash'])}, {L(p['salt'])}, {L(p['iterations'])}, 'import', {L(now)}, {L(now)} "
+                f"WHERE {ok} AND NOT EXISTS (SELECT 1 FROM account_passwords WHERE account_id = {src} AND origin = 'rehash') "
+                "ON CONFLICT (account_id, cred_id) DO UPDATE SET scheme = excluded.scheme, hash = excluded.hash, salt = excluded.salt, "
+                "iterations = excluded.iterations, updated_at = excluded.updated_at WHERE account_passwords.origin = 'import' "
+                + ("AND 0 " if p["scheme"] == MODERN else "")
+                + "AND (account_passwords.scheme IS NOT excluded.scheme OR account_passwords.hash IS NOT excluded.hash "
+                "OR account_passwords.salt IS NOT excluded.salt OR account_passwords.iterations IS NOT excluded.iterations);"
+            )
+        if pw["login"]:
+            out.append(
+                "INSERT INTO account_login_names (site, login_norm, account_id, created_at) "
+                f"SELECT {L(site)}, {L(pw['login'])}, {src}, {L(now)} WHERE {ok} ON CONFLICT (site, login_norm) DO NOTHING;"
+            )
     for c in res["cvs"]:
         aid = live(c["sid"])
         out.append(
@@ -764,8 +1107,23 @@ def parser() -> argparse.ArgumentParser:
         "alerts-csv",
         "saved-jobs-csv",
         "recruiters-csv",
+        "passwords-csv",
+        "suppression-csv",
     ):
         ap.add_argument(f"--{name}", action="append", default=[])
+    ap.add_argument(
+        "--legacy-hash-scheme",
+        choices=[*LEGACY_SCHEMES, "plaintext"],
+        help="the Strategies password scheme (required with --passwords-csv; Strategies to state it)",
+    )
+    ap.add_argument(
+        "--suppression-default",
+        choices=["unsubscribe", "hard_bounce", "complaint", "soft_bounce"],
+        help="kind of every row of a --suppression-csv with no type column",
+    )
+    ap.add_argument("--mail-capacity", action="store_true", help="add sends/day + the Resend plan to the summary")
+    ap.add_argument("--members-total", type=int, help="scale the sample's alerts-per-member to this membership")
+    ap.add_argument("--transactional-per-day", type=int, default=0)
     ap.add_argument("--cv-dir")
     ap.add_argument("--as-of")
     ap.add_argument(
@@ -791,14 +1149,18 @@ def synthetic_only(paths: list[Path]) -> bool:
 
 def run(argv: list[str]) -> tuple[int, dict]:
     args = parser().parse_args(argv)
-    if not args.registration_csv and not args.recruiters_csv and not args.profiles_csv:
-        raise si.UsageError("give --registration-csv and/or --recruiters-csv")
+    if not (args.registration_csv or args.recruiters_csv or args.profiles_csv or args.suppression_csv or args.passwords_csv):
+        raise si.UsageError("give --registration-csv and/or --recruiters-csv (or --suppression-csv / --passwords-csv)")
+    if args.passwords_csv and not args.legacy_hash_scheme:
+        raise si.UsageError("--passwords-csv needs --legacy-hash-scheme (the scheme Strategies states)")
     for k in (
         "registration_csv",
         "profiles_csv",
         "alerts_csv",
         "saved_jobs_csv",
         "recruiters_csv",
+        "passwords_csv",
+        "suppression_csv",
     ):
         setattr(args, k, [si.check_input(p) for p in getattr(args, k)])
     inputs = [
@@ -807,6 +1169,8 @@ def run(argv: list[str]) -> tuple[int, dict]:
         *args.alerts_csv,
         *args.saved_jobs_csv,
         *args.recruiters_csv,
+        *args.passwords_csv,
+        *args.suppression_csv,
     ]
     if args.alerts_csv and not args.registration_csv:
         raise si.UsageError(
@@ -828,6 +1192,12 @@ def run(argv: list[str]) -> tuple[int, dict]:
         "warnings_total": len(ctx.warnings),
         "must_request_from_strategies": MUST_REQUEST,
     }
+    if args.mail_capacity:
+        members = res["stats"]["candidates"]
+        subs = len({r["email_norm"] for r in res["alerts"]})
+        summary["mail_capacity"] = mail_capacity(
+            members, subs, len(res["alerts"]), args.members_total, transactional_per_day=args.transactional_per_day
+        )
     code = EXIT_OK
     if rows_in and rejected / rows_in > args.max_reject_rate:
         summary["status"] = "gate_failed"
@@ -839,7 +1209,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
         summary["status"] = "ok"
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         allow_tmp = synthetic_only(inputs)
-        if args.emit_sql and res["accounts"]:
+        if args.emit_sql and (res["accounts"] or res["suppression"] or res["passwords"]):
             out = si.check_output(args.emit_sql, allow_tmp, inputs)
             si.atomic_write(
                 out, emit(res, args.site, now, si.load_upserts(Path(args.upserts)))

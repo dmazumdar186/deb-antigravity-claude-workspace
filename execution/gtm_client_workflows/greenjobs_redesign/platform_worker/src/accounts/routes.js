@@ -2,6 +2,8 @@
 // Accept: application/json gets JSON instead, which the staging smoke and the tests use).
 //   GET  /{site}/account/              signed in: profile, saved jobs, alerts, CV, apply, delete; else the sign-in form
 //   POST /{site}/account/sign-in       {email}: one answer whatever the address (no account enumeration)
+//   POST /{site}/account/password      {login, password}: the Strategies password (passwords.js, migration 0008); login =
+//                                      email or recruiter username; one answer for every miss (no enumeration)
 //   GET  /{site}/account/verify?t=     a "Sign in" button (a mail scanner's GET never spends the single-use link)
 //   POST /{site}/account/verify        {t}: consumes the link, sets the session cookie
 //   POST /{site}/account/sign-out | profile | saved-jobs | alerts | cv | cv/delete | apply | delete
@@ -27,6 +29,7 @@ import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
 import { recoverVerified } from './admin.js';
 import { loadProfile, profileFormHtml, profileView, profileWrites, readProfileEdits } from './profile.js';
+import { MODERN, PASSWORD_MAX, allowedLegacy, dummyWork, hashModern, passwordSignInEnabled, verifyCredential } from './passwords.js';
 
 const PATH = /^\/(ie|uk)\/account(\/.*)?$/;
 const FORM_MAX = 16 * 1024;
@@ -38,6 +41,8 @@ const MESSAGES = {
   sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
+  password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
+  password_locked: 'Too many attempts. Wait 15 minutes, or email yourself a sign-in link below.',
   saved: 'Saved.',
   profile: 'Your profile is saved.',
   cv: 'Your CV is saved.',
@@ -102,9 +107,18 @@ const audit = (env, now, actor, action, entityId, requestId, detail) =>
 // ---------- sign-in ----------
 
 function signInForm(c, note = '') {
+  const pw = passwordSignInEnabled(c.env);
   return `<h1>Sign in to your account</h1>
-<p class="lede">GreenJobs has moved to a new site. Your candidate or employer account came with it: there is no password any more. Enter the email address of your account and we will email you a sign-in link.</p>
+<p class="lede">GreenJobs has moved to a new site. Your candidate or employer account came with it. ${pw
+    ? 'Sign in with your usual email address (or employer username) and password, or ask us to email you a sign-in link.'
+    : 'Enter the email address of your account and we will email you a sign-in link.'}</p>
 ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
+${pw ? `<form method="post" action="/${c.site}/account/password" class="account__form">
+<div class="field"><label for="ac-login">Email address or username</label><input class="in" id="ac-login" name="login" type="text" required maxlength="254" autocomplete="username"></div>
+<div class="field"><label for="ac-password">Password</label><input class="in" id="ac-password" name="password" type="password" required maxlength="${PASSWORD_MAX}" autocomplete="current-password"></div>
+<button class="btn btn--lime" type="submit">Sign in</button>
+</form>
+<h2>Or sign in with an email link</h2>` : ''}
 <form method="post" action="/${c.site}/account/sign-in" class="account__form">
 <div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
 <button class="btn btn--lime" type="submit">Email me a sign-in link</button>
@@ -135,6 +149,98 @@ async function signIn(c) {
   }
   void delivery; // never part of the answer: the same 200 page / JSON for every address (no enumeration)
   return done(c, 'sent', {}, 200);
+}
+
+// ---------- password sign-in (migration 0008) ----------
+
+const PW_FAIL_LIMIT = 5;
+const PW_WINDOW_MS = 15 * 60 * 1000;
+
+async function pwFailures(env, identHash, now) {
+  const r = await env.DB.prepare('SELECT failures, window_start FROM account_password_failures WHERE ident_hash = ?1').bind(identHash).first();
+  if (!r || Date.parse(r.window_start) + PW_WINDOW_MS <= now.getTime()) return 0;
+  return r.failures;
+}
+
+async function pwFailed(env, identHash, now) {
+  const t = nowIso(now);
+  const reset = nowIso(new Date(now.getTime() - PW_WINDOW_MS));
+  await env.DB.prepare(`INSERT INTO account_password_failures (ident_hash, failures, window_start, updated_at) VALUES (?1, 1, ?2, ?2)
+    ON CONFLICT (ident_hash) DO UPDATE SET failures = CASE WHEN account_password_failures.window_start <= ?3 THEN 1 ELSE account_password_failures.failures + 1 END,
+      window_start = CASE WHEN account_password_failures.window_start <= ?3 THEN ?2 ELSE account_password_failures.window_start END, updated_at = ?2`)
+    .bind(identHash, t, reset).run();
+}
+
+/** The active account a typed login names: an email address, else a Strategies recruiter username. */
+async function accountForLogin(env, site, login) {
+  if (isValidEmail(login)) {
+    const a = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(normEmail(login)).first();
+    if (a) return a;
+  }
+  return env.DB.prepare(`SELECT a.id FROM account_login_names n JOIN accounts a ON a.id = n.account_id
+    WHERE n.site = ?1 AND n.login_norm = ?2 AND a.status = 'active' AND a.email_norm IS NOT NULL`).bind(site, login).first();
+}
+
+async function passwordSignIn(c) {
+  const { env, site, request, now, rate } = c;
+  if (!passwordSignInEnabled(env)) return err('not_found', 404);
+  if (!accountKey(env)) return fail(c, 'auth_unavailable', 503, 'Sign-in is not available right now. Please try again later.');
+  const ipKey = await sha256Hex(clientIp(request));
+  if (!(await rate(env, { scope: 'password-ip', key: ipKey, limit: intVar(env, 'RATE_PASSWORD_PER_10MIN', 10), windowSec: 600, nowMs: now.getTime() }))) {
+    return fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.');
+  }
+  const b = await readBody(request);
+  if (!b.ok) return fail(c, 'invalid_form', b.status);
+  const login = str(b.get('login'), 254).toLowerCase();
+  const password = typeof b.get('password') === 'string' ? b.get('password') : '';
+  const wrong = (status = 401, key = 'password_wrong') => (wantsJson(request)
+    ? json({ error: key }, status)
+    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, MESSAGES[key]), status));
+  if (!login || !password || password.length > PASSWORD_MAX) return wrong(400);
+  // Keyed on the typed identifier, known or not: a locked and an unknown login look the same.
+  const identHash = await sha256Hex(`gj-pw|${login}`);
+  if ((await pwFailures(env, identHash, now)) >= PW_FAIL_LIMIT) {
+    await dummyWork(env, { bcrypt: true });
+    return wrong(429, 'password_locked');
+  }
+  const acct = await accountForLogin(env, site, login);
+  const creds = acct ? (await env.DB.prepare('SELECT cred_id, scheme, hash, salt, iterations FROM account_passwords WHERE account_id = ?1 ORDER BY cred_id').bind(acct.id).all()).results : [];
+  const legacyOk = allowedLegacy(env);
+  let matched = null;
+  let ranPbkdf2 = false;
+  let ranBcrypt = false;
+  for (const cr of creds) {
+    if (cr.scheme !== MODERN && !legacyOk.has(cr.scheme)) continue;
+    if (cr.scheme === MODERN || cr.scheme.startsWith('pbkdf2-')) ranPbkdf2 = true;
+    if (cr.scheme === 'bcrypt') ranBcrypt = true;
+    if (await verifyCredential(env, cr, password)) {
+      matched = cr;
+      break;
+    }
+  }
+  if (!matched) {
+    await dummyWork(env, { pbkdf2: !ranPbkdf2, bcrypt: !ranBcrypt });
+    await pwFailed(env, identHash, now);
+    return wrong();
+  }
+  const t = nowIso(now);
+  const stmts = [env.DB.prepare('DELETE FROM account_password_failures WHERE ident_hash = ?1').bind(identHash)];
+  const rehash = matched.scheme !== MODERN;
+  if (rehash) {
+    // first good legacy sign-in: every legacy hash of the account goes, one modern hash stays
+    const h = await hashModern(password);
+    stmts.push(
+      env.DB.prepare('DELETE FROM account_passwords WHERE account_id = ?1').bind(acct.id),
+      env.DB.prepare(`INSERT INTO account_passwords (account_id, cred_id, scheme, hash, salt, iterations, origin, created_at, updated_at)
+        VALUES (?1, 'gj', ?2, ?3, ?4, ?5, 'rehash', ?6, ?6)`).bind(acct.id, h.scheme, h.hash, h.salt, h.iterations, t),
+    );
+  } else {
+    await dummyWork(env, { pbkdf2: false, bcrypt: !ranBcrypt });
+  }
+  stmts.push(audit(env, now, 'account', 'account.sign_in', acct.id, `signin:${randomToken(9)}`, { site, via: 'password', rehashed: rehash }));
+  await env.DB.batch(stmts);
+  const s = await createSession(env, acct.id, site, now);
+  return done(c, 'signed_in', {}, 200, { 'Set-Cookie': s.cookie });
 }
 
 async function verifyPage(c) {
@@ -483,6 +589,8 @@ export async function deleteAccount(env, account, now, actor = 'account') {
     db.prepare('DELETE FROM account_profile_fields WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_sessions WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_login_tokens WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_passwords WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_login_names WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_cv_blobs WHERE store_key IN (SELECT store_key FROM account_cvs WHERE account_id = ?1)').bind(aid),
     db.prepare('UPDATE account_sources SET source_email_hash = NULL, cv_filename = NULL WHERE account_id = ?1').bind(aid),
     db.prepare(`UPDATE accounts SET email_norm = NULL, first_name = NULL, last_name = NULL, phone = NULL, location = NULL, headline = NULL,
@@ -533,6 +641,7 @@ export async function accountRoute({ request, env, site, url, now, rate, mailer 
   switch (sub) {
     case '/sign-in': return signIn(c);
     case '/verify': return verify(c);
+    case '/password': return passwordSignIn(c);
     case '/sign-out': return signOut(c);
     case '/profile': return profile(c);
     case '/saved-jobs': return savedJobs(c);

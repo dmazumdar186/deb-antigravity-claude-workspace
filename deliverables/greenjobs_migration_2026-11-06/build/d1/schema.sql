@@ -13,6 +13,7 @@
 --   0005_job_flags_featured.sql (2026-11-21) job_flags: the featured flag per job (GAP 7); also below, so a fresh DB has it
 --   0006_accounts.sql (2026-11-21)      accounts + sign-in (also below)
 --   0007_profile_entitlements.sql (2026-11-21) account profile fields, employer entitlements + ledger, job promotions (also below)
+--   0008_legacy_auth_suppression.sql (2026-11-22) legacy password sign-in, imported suppression, imported alert consent (also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -360,4 +361,56 @@ CREATE TABLE IF NOT EXISTS job_promotions (
   hide_contact  INTEGER CHECK (hide_contact IS NULL OR hide_contact IN (0, 1)),
   source        TEXT NOT NULL CHECK (source IN ('import','console')),
   updated_at    TEXT NOT NULL
+) STRICT;
+
+-- Legacy password sign-in, imported suppression, imported alert consent (migration 0008_legacy_auth_suppression.sql holds the same statements for an existing DB).
+CREATE TABLE IF NOT EXISTS account_passwords (
+  account_id  TEXT NOT NULL,
+  cred_id     TEXT NOT NULL,                       -- 'gj' (the modern re-hash) | '{site}:{kind}:{source_id}' (imported)
+  scheme      TEXT NOT NULL CHECK (scheme IN ('gj-pbkdf2-sha256','md5','sha1','sha256','md5-salt-pre','md5-salt-post',
+                'sha1-salt-pre','sha1-salt-post','sha256-salt-pre','sha256-salt-post','bcrypt','pbkdf2-sha1',
+                'pbkdf2-sha256','pbkdf2-sha512')),
+  hash        TEXT NOT NULL CHECK (length(hash) BETWEEN 8 AND 512),
+  salt        TEXT CHECK (salt IS NULL OR length(salt) <= 512),
+  iterations  INTEGER CHECK (iterations IS NULL OR iterations BETWEEN 1 AND 10000000),
+  origin      TEXT NOT NULL CHECK (origin IN ('import','rehash')),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  PRIMARY KEY (account_id, cred_id)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS account_login_names (
+  site        TEXT NOT NULL CHECK (site IN ('ie','uk')),  -- usernames are per board (clientLogin.asp on each site)
+  login_norm  TEXT NOT NULL CHECK (length(login_norm) BETWEEN 1 AND 254 AND login_norm = lower(trim(login_norm))),
+  account_id  TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (site, login_norm)
+) STRICT;
+CREATE INDEX IF NOT EXISTS account_login_names_account ON account_login_names (account_id);
+
+CREATE TABLE IF NOT EXISTS account_password_failures (
+  ident_hash   TEXT PRIMARY KEY,                    -- sha256('gj-pw|' + lower(trim(typed identifier))): known or not
+  failures     INTEGER NOT NULL DEFAULT 0,
+  window_start TEXT NOT NULL,
+  updated_at   TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS mail_suppression (
+  site        TEXT NOT NULL CHECK (site IN ('ie','uk','all')),     -- 'all' = both boards (bounces, complaints)
+  email_hash  TEXT NOT NULL,                                       -- sha256('gj-list|' + lower(trim(email)))
+  scope       TEXT NOT NULL CHECK (scope IN ('all','list','alerts','newsletter')),
+                                   -- all: every mail (hard bounce); list: every list mail; alerts | newsletter: that list
+  reason      TEXT NOT NULL CHECK (reason IN ('unsubscribe','hard_bounce','complaint')),
+  origin      TEXT NOT NULL CHECK (origin IN ('import','webhook','staff')),
+  source_at   TEXT,                                                -- the export's date, when given
+  created_at  TEXT NOT NULL,
+  PRIMARY KEY (site, email_hash, scope)
+) STRICT;
+CREATE INDEX IF NOT EXISTS mail_suppression_hash ON mail_suppression (email_hash);
+
+CREATE TABLE IF NOT EXISTS alert_import_consent (
+  sub_id      TEXT PRIMARY KEY,                    -- alert_subscriptions.id
+  verdict     TEXT NOT NULL CHECK (verdict IN ('recorded','none','refused')),
+  mail_ok     INTEGER NOT NULL CHECK (mail_ok IN (0, 1)),   -- 1: a pending row may get one confirm mail
+  created_at  TEXT NOT NULL
 ) STRICT;

@@ -71,6 +71,12 @@ ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-con
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "0"  # password sign-in (migration 0008); an account with no hash uses the email link
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "0"  # min gap between live list sends in a run (Resend default: 2 requests/s)
 ALLOWED_ORIGINS = "https://greenjobs.ie,https://www.greenjobs.ie,https://greenjobs.co.uk,https://www.greenjobs.co.uk"
 
 [[d1_databases]]
@@ -142,6 +148,12 @@ ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-con
 ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "1"  # staging: password sign-in testable (no legacy scheme yet: imported hashes wait for LEGACY_PASSWORD_SCHEMES)
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "0"  # min gap between live list sends in a run (Resend default: 2 requests/s)
 ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.pages.dev"
 
 [env.staging.version_metadata]
@@ -208,6 +220,12 @@ ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-con
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "1"  # UK staging host: as staging
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "0"  # min gap between live list sends in a run (Resend default: 2 requests/s)
 ALLOWED_ORIGINS = "https://greenjobs-stg-ie.pages.dev,https://greenjobs-stg-uk.pages.dev"
 
 [env.staging-uk.version_metadata]
@@ -269,6 +287,9 @@ routes = [
   { pattern = "greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
 ]
 
+[env.production.triggers]
+crons = ["* * * * *"]   # list mail drains 95 per tick (Mail capacity); application retries stay bounded to 48 h and idempotent
+
 [env.production.vars]
 DRY_RUN = "1"              # flipping to "0" is a go-live decision with the operator's word (CUTOVER_RUNBOOK)
 LIVE_CONFIRM = ""
@@ -282,7 +303,7 @@ APPLY_INBOX_IE = ""
 APPLY_INBOX_UK = ""
 MAIL_PROVIDER = "none"
 MAIL_FROM = ""
-MAIL_DAILY_CAP = "200"
+MAIL_DAILY_CAP = "106350"   # every live send per UTC day: list peak 76,191 + 8,889 transactional, x1.25 (deploy/ENVIRONMENTS.md "Mail capacity")
 OPS_ALERT_EMAIL = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
@@ -295,8 +316,8 @@ CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live 
 CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"
 LIST_FROM_IE = ""
 LIST_FROM_UK = ""
-LIST_MAIL_RUN_CAP = "20"
-LIST_MAIL_DAILY_CAP = "100"
+LIST_MAIL_RUN_CAP = "95"   # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
+LIST_MAIL_DAILY_CAP = "95239" # peak 76,191 digests/day x 1.25 headroom (deploy/ENVIRONMENTS.md "Mail capacity")
 LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
@@ -307,6 +328,12 @@ ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-con
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "1"  # ON at the switch (operator ruling: members and recruiters keep their password); email link stays as fallback
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "600"  # min gap between live list sends in a run (Resend default: 2 requests/s)
 ALLOWED_ORIGINS = "https://greenjobs.ie,https://www.greenjobs.ie,https://greenjobs.co.uk,https://www.greenjobs.co.uk"
 
 [env.production.version_metadata]

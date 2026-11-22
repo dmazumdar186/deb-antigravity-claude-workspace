@@ -317,7 +317,7 @@ test('alerts: a sign-up is daily (as live) and the digest goes once per day; at 
   assert.equal(w.mail.calls.length, n0 + 2);
   assert.match(w.mail.calls.at(-1).payload.text, /Wind Analyst/);
   assert.doesNotMatch(w.mail.calls.at(-1).payload.text, /Wind Engineer/);
-  const periods = w.db.q("SELECT period FROM list_mail_ledger WHERE kind = 'digest' ORDER BY period").map((x) => x.period);
+  const periods = w.db.q("SELECT period FROM list_mail_ledger WHERE kind = 'digest' AND key = ?1 ORDER BY period", row.id).map((x) => x.period);
   assert.deepEqual(periods, ['2026-11-10', '2026-11-11']);
   // 10 alerts per address per board (live: "create up to 10 Job Alerts by Email")
   for (let i = 0; i < 12; i++) await w.fetch(alertReq({ email: 'many@example.ie', keywords: `term${i}` }, `198.51.100.${20 + i}`));
@@ -332,6 +332,7 @@ test('alerts: a sign-up is daily (as live) and the digest goes once per day; at 
 });
 
 test('imported Jobs By Email rows are daily', () => {
-  assert.match(importSql(), /'daily', 'pending'/);
-  assert.doesNotMatch(importSql(), /'weekly', 'pending'/);
+  assert.match(importSql(), /'daily', CASE WHEN .*? ELSE 'active' END/);
+  assert.match(importSql(), /'daily', CASE WHEN .*? ELSE 'pending' END/);
+  assert.doesNotMatch(importSql(), /'weekly'/);
 });

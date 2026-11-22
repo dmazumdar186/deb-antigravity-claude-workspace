@@ -271,8 +271,21 @@ Operator ruling 2026-11-21: nobody loses access to their account at the switch. 
   `CVCredits`, `AdAccess`, `AdExpiry`, `featureScore`, `Pending`) -> `employer_entitlements`, every Recruiters column
   but `ClientPK` raw -> `employer_source_fields`. A re-run fills and refreshes imported values only: the holder's own
   edits, deletions, recoveries, staff adjustments and spent balances win.
-- **Alerts:** Jobs By Email rows of the holder, under today's rule: recorded consent (`Consent`/`Marketing`, the
-  `consent_verdict` rule) and always `pending` (re-confirmed by the emailed opt-in or by the holder in their account).
+- **Alerts (migration 0008, 2026-11-22, operator ruling: customers see no change):** every Jobs By Email row of the
+  holder is imported, daily, at most 10 per address per board (an 11th is kept `pending`, never mailed). Recorded
+  consent (`Consent`/`Marketing`, the `consent_verdict` rule) -> `active`, no re-confirmation; the digest watermark is
+  the import, so the first digest lists only new jobs. No consent recorded -> `pending` + ONE confirm mail
+  (`alert_import_consent.mail_ok = 1`). `Consent = 0` exported -> `pending`, no mail (the holder confirms in the
+  account). A suppressed address -> `unsubscribed` (kept, never mailed).
+- **Passwords (migration 0008):** `--passwords-csv` (`CandidatePK` or `ClientPK`, `Password`/`PasswordHash`,
+  optional `Salt`, `Iterations`, `Username`) + `--legacy-hash-scheme` (md5, sha1, sha256, their `-salt-pre` /
+  `-salt-post` forms, bcrypt, pbkdf2-sha1/256/512, or plaintext, which is PBKDF2-hashed at import and never written)
+  -> `account_passwords`; recruiter usernames -> `account_login_names`. An unreadable hash = that holder signs in by
+  email link (counted, no value printed). A re-import never brings a legacy hash back over a re-hash.
+- **Suppression (migration 0008):** `--suppression-csv` (`Email` + `Type`, optional `List`, `Date`; or
+  `--suppression-default` for a one-kind file) -> `mail_suppression` (sha256 only). Hard bounce: every mail, both
+  boards. Unsubscribe: every list mail of the board (or only alerts / newsletter when `List` says so). Complaint:
+  every list mail, both boards. Soft bounce: counted, not suppressed. Unknown type: treated as an unsubscribe.
 - **Saved jobs / CV files:** see below; with `--saved-jobs-csv` and `--cv-dir` they are imported (CVs: sha256 in D1,
   the upload plan in `--cv-manifest-out`, objects to R2 by the operator).
 - **Release gate:** `reconcile_accounts.py` (CUTOVER_RUNBOOK T-1).
@@ -288,7 +301,10 @@ Operator ruling 2026-11-21: nobody loses access to their account at the switch. 
 | Alert frequency | Jobs By Email has no frequency column (daily assumed: the live page says daily) | Jobs By Email + `Frequency` |
 | Entitlement rules | Recruiters has the balances, not the spending rules | CUTOVER_RUNBOOK §6 E1-E6 |
 
-Passwords are not needed (and are not migrated): sign-in is a one-time email link.
+Passwords (2026-11-22): needed. Ask Strategies for each holder's stored password hash, its scheme (algorithm, salt
+and where it goes, iterations, text encoding) and recruiter usernames: `CandidatePK|ClientPK, Username, PasswordHash,
+Salt, Iterations`. Until it arrives every holder signs in by email link. Also ask for unsubscribes, bounces and
+complaints (alerts and newsletter): `Email, Type, List, Date`.
 
 ## How to run
 
