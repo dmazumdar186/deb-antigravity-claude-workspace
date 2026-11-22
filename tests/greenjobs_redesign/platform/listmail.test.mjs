@@ -222,9 +222,10 @@ test('import: a dry run records the re-confirmation but never starts the 30-day 
 
 // ---------- weekly digest ----------
 
-test('digest: matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send', async () => {
+test('digest (weekly rows, created before the daily default): matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send', async () => {
   const w = await world();
   const s = await confirmedAlert(w, 'digest@example.ie', { keywords: 'wind', sectors: ['Wind'] });
+  w.db.sqlite.prepare("UPDATE alert_subscriptions SET frequency = 'weekly' WHERE id = ?1").run(s.id);
   const mailsAfterConfirm = w.mail.calls.length;
   seedJob(w, { id: 'ie:strat:old', title: 'Wind Tech (old)', posted_at: '2026-11-01T09:00:00Z' });
   seedJob(w, { id: 'ie:strat:new', title: 'Wind Turbine Engineer', posted_at: '2026-11-08T09:00:00Z' });

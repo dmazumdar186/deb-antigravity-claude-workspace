@@ -93,8 +93,17 @@ and the current mail host**. Only the web records change on switch day. This spl
       the import or open the tickets, re-run until 0. Until Strategies sends the CV files every holder with a CV is
       `needs-staff-recovery` (reason `cv_not_in_export`), so the gate cannot pass on tickets alone without the
       operator's explicit word.
-- [ ] Employer self-posting stays OFF in production (`EMPLOYER_POSTING_ENABLED="0"`) until the operator says so;
-      employer users still sign in (their account page), and staff post for them. Staging has it ON.
+- [ ] Switch flags ON in production and staging alike (operator rulings 21/22 Nov; `release.py check-config` refuses
+      anything else): `ALERTS_ENABLED`, `NEWSLETTER_ENABLED`, `EMPLOYER_POSTING_ENABLED`, `ACCOUNTS_ENABLED` = `"1"`.
+      Employers keep self-posting, with their imported allowances (below). Secrets: `LIST_MAIL_SIGNING_KEY`,
+      `ACCOUNT_SIGNING_KEY`.
+- [ ] **Mail caps vs daily alerts.** Job alerts go out daily (as live). `LIST_MAIL_DAILY_CAP` (100) and `MAIL_DAILY_CAP`
+      (200) must be at least the number of active alert subscribers + expected sign-in and application mails, or some
+      subscribers miss a day. Count: `SELECT COUNT(DISTINCT site || email_norm) FROM alert_subscriptions WHERE status =
+      'active'` (after re-confirmations) and raise both caps with the operator's word (they are spend guards).
+- [ ] Reconciliation also checks, per holder, every profile field (`profile_fields_missing` and
+      `profile_fields_mismatched` must be 0, `profile_hash_mismatch` 0) and, per employer, the entitlements and every
+      raw Recruiters column (migration 0007).
 - [ ] Freeze: from 17:00, staff post on the new console only (on staging hostnames). Old board content is frozen.
 - [ ] Production Pages deploy built from production D1; `robots.txt` allows crawling; sitemap absolute.
 - [ ] Go/no-go call at 17:00 against §3.
@@ -166,3 +175,23 @@ Fri 4 Dec, Mon 7 to Fri 11 Dec, Mon 14 to Thu 17 Dec. Each day, both sites, repo
 - [ ] 5 random old URLs still 301.
 - [ ] Search Console: coverage and Google for Jobs errors; GA4 traffic in line with the day before.
 - [ ] After Sun 6 Dec: TTL raised back to the original values (**[OPERATOR CHANGE]**, Mon 7 Dec).
+
+## 6. Employer entitlements and newsletter: open questions for Strategies / Keith (written 2026-11-22)
+
+Built (migration 0007, `src/accounts/entitlements.js`): the Recruiters columns FeaturedAllowance, JobCredits, CVAccess,
+CVExpiry, CVCredits, AdAccess, AdExpiry, featureScore, Pending are imported per employer (`employer_entitlements`);
+every other Recruiters column is kept raw (`employer_source_fields`); the Jobs columns PremiumJob, FeatureScore,
+HideContactDetails per job (`job_promotions`). The employer console (`/employer/tools/`) shows balances, marks a live
+job Featured / Premium within allowance, spends a job credit per posted job and searches / opens CVs when CV access is
+on; staff adjust every balance in `/admin/entitlements` (version lock, audit log, ledger). Rules we had to choose,
+because the export carries balances but not how Strategies spends them (each is one line to change once answered):
+
+| # | Question | What the build does until answered |
+|---|---|---|
+| E1 | FeaturedAllowance: a count of featured jobs that decrements on use, or a cap on jobs featured at once? Does un-featuring give it back? | Decrements by 1 the first time a job is featured; never twice for the same job; no refund. |
+| E2 | PremiumJob: which allowance pays for it (there is no Premium column on Recruiters)? What does Premium change on the live board (no public mark was seen on 21 Nov)? | `premium_allowance` starts empty; staff set it; Premium is stored and shown in the console only. |
+| E3 | JobCredits: does posting a job (or only making it live) use one? Does a blank cell mean none or unlimited? | One credit per employer-posted job (any status); blank = not metered, so no employer is blocked at the switch. |
+| E4 | CVAccess / CVExpiry / CVCredits: is CVAccess a 1/0 flag? Is CVExpiry the last day of access? Does a CV view use a credit (per candidate or per view)? Blank credits = none or unlimited? | Access when CVAccess = 1 and CVExpiry not passed; one credit per candidate (repeat views free); blank credits = not metered while access is on. |
+| E5 | Which candidates does the live CV search show? What do `anon` / `bAnon` and `bActive` mean exactly (hidden from search, or listed without contact details)? | Listed only with a stored CV, `anonymous` not set and `active` not 0; holders can hide themselves on their account page. Until CV files arrive from Strategies (MUST_REQUEST), the search lists only candidates who upload a CV on the new site. |
+| E6 | AdAccess / AdExpiry (banner advertising) and Pending: what do they gate? | Stored and editable by staff; nothing is blocked on them. |
+| N1 | Is a weekly newsletter sent today (the live home page offers "Sign Up For Our Weekly Newsletters"; the UK site sells newsletter sponsorship), from which tool and to which list? Should members with Marketing = 1 get it without a fresh opt-in? | `NEWSLETTER_ENABLED="1"`: staff compose and queue it weekly in `/admin/newsletter`; recipients are people who opt in on the new site (double opt-in). No member is subscribed from the import. The live sign-up page itself leads to job alerts, which are on and now daily. |

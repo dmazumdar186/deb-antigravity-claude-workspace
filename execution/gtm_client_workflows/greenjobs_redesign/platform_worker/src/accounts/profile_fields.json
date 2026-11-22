@@ -1,0 +1,867 @@
+{
+ "_doc": "Candidate account-holder profile fields (migration 0007 account_profile_fields). Every column of the Strategies 'Members registration details' and 'Members profile data' reports (REAL_HEADERS_2026-11-19.json, IE + UK) is a field here, except the identity columns in 'identity' (CandidatePK = account_sources.source_id; registration email = accounts.email_norm). Read by accounts_import.py (import), reconcile_accounts.py (field-level gate) and the Worker (src/accounts/profile.js: /{site}/account/ show + edit). When registration and profile give one field different values, both are kept: the profile value under 'key', the registration value under 'key__reg' (read-only). No value is ever in this file.",
+ "version": 1,
+ "identity": {
+  "registration": [
+   "CandidatePK",
+   "email"
+  ],
+  "profiles": [
+   "CandidatePK"
+  ]
+ },
+ "groups": [
+  "About you",
+  "Contact details and home address",
+  "Salary",
+  "Current role and experience",
+  "Education",
+  "Certifications",
+  "What you are looking for",
+  "Right to work",
+  "Account settings (from your old account)"
+ ],
+ "fields": [
+  {
+   "key": "first_name",
+   "label": "First name",
+   "group": "About you",
+   "editable": true,
+   "kind": "text",
+   "max": 60,
+   "registration": [
+    "FirstName"
+   ],
+   "profiles": [
+    "FirstName"
+   ]
+  },
+  {
+   "key": "last_name",
+   "label": "Last name",
+   "group": "About you",
+   "editable": true,
+   "kind": "text",
+   "max": 60,
+   "registration": [
+    "LastName"
+   ],
+   "profiles": [
+    "LastName"
+   ]
+  },
+  {
+   "key": "full_name",
+   "label": "Full name (as on your old account)",
+   "group": "About you",
+   "editable": false,
+   "kind": "text",
+   "max": 200,
+   "registration": [
+    "FullName"
+   ],
+   "profiles": [
+    "FullName"
+   ]
+  },
+  {
+   "key": "synopsis",
+   "label": "About me / profile summary",
+   "group": "About you",
+   "editable": true,
+   "kind": "textarea",
+   "max": 20000,
+   "registration": [],
+   "profiles": [
+    "sSynopsis"
+   ]
+  },
+  {
+   "key": "reference_no",
+   "label": "Member reference number",
+   "group": "About you",
+   "editable": false,
+   "kind": "text",
+   "max": 80,
+   "registration": [
+    "ReferenceNo"
+   ],
+   "profiles": [
+    "sReferenceNo"
+   ]
+  },
+  {
+   "key": "address1",
+   "label": "Address line 1",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 200,
+   "registration": [
+    "address1"
+   ],
+   "profiles": [
+    "sAddress1"
+   ]
+  },
+  {
+   "key": "address2",
+   "label": "Address line 2",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 200,
+   "registration": [
+    "address2"
+   ],
+   "profiles": [
+    "sAddress2"
+   ]
+  },
+  {
+   "key": "town",
+   "label": "Town / city",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 120,
+   "registration": [
+    "town"
+   ],
+   "profiles": [
+    "sTown"
+   ]
+  },
+  {
+   "key": "county",
+   "label": "County",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 120,
+   "registration": [
+    "county"
+   ],
+   "profiles": [
+    "sCounty"
+   ]
+  },
+  {
+   "key": "postcode",
+   "label": "Postcode / Eircode",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 20,
+   "registration": [
+    "postcode"
+   ],
+   "profiles": [
+    "sPostCode"
+   ]
+  },
+  {
+   "key": "country",
+   "label": "Country",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 80,
+   "registration": [
+    "country"
+   ],
+   "profiles": [
+    "sCountry"
+   ]
+  },
+  {
+   "key": "home_phone",
+   "label": "Home phone",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 40,
+   "registration": [
+    "HomePhone"
+   ],
+   "profiles": [
+    "sHomePhone"
+   ]
+  },
+  {
+   "key": "mobile",
+   "label": "Mobile",
+   "group": "Contact details and home address",
+   "editable": true,
+   "kind": "text",
+   "max": 40,
+   "registration": [
+    "Mobile"
+   ],
+   "profiles": [
+    "sMobile"
+   ]
+  },
+  {
+   "key": "profile_email",
+   "label": "Email on your old profile",
+   "group": "Contact details and home address",
+   "editable": false,
+   "kind": "text",
+   "max": 254,
+   "registration": [],
+   "profiles": [
+    "sEmail"
+   ]
+  },
+  {
+   "key": "salary_min",
+   "label": "Minimum salary",
+   "group": "Salary",
+   "editable": true,
+   "kind": "text",
+   "max": 40,
+   "registration": [],
+   "profiles": [
+    "nSalaryMin"
+   ]
+  },
+  {
+   "key": "salary_max",
+   "label": "Maximum salary",
+   "group": "Salary",
+   "editable": true,
+   "kind": "text",
+   "max": 40,
+   "registration": [],
+   "profiles": [
+    "nSalaryMax"
+   ]
+  },
+  {
+   "key": "salary_frame",
+   "label": "Salary per",
+   "group": "Salary",
+   "editable": true,
+   "kind": "text",
+   "max": 40,
+   "registration": [],
+   "profiles": [
+    "nSalaryFrame"
+   ]
+  },
+  {
+   "key": "salary",
+   "label": "Salary",
+   "group": "Salary",
+   "editable": true,
+   "kind": "text",
+   "max": 120,
+   "registration": [],
+   "profiles": [
+    "sSalary"
+   ]
+  },
+  {
+   "key": "current_job_title",
+   "label": "Current job title",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 200,
+   "registration": [],
+   "profiles": [
+    "sCurrentJobTitleDesc"
+   ]
+  },
+  {
+   "key": "current_job_type",
+   "label": "Current job type",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "scurrent_job_typeDesc"
+   ]
+  },
+  {
+   "key": "time_in_current_role",
+   "label": "Time in current role",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sTimeInCurrentRoleDesc"
+   ]
+  },
+  {
+   "key": "current_salary",
+   "label": "Current salary",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCurrentSalaryDesc"
+   ]
+  },
+  {
+   "key": "organisation_name",
+   "label": "Current organisation",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sOrganisationNameDesc"
+   ]
+  },
+  {
+   "key": "current_region",
+   "label": "Current region",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "scurrent_regionDesc"
+   ]
+  },
+  {
+   "key": "current_vicinity",
+   "label": "Current area",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "scurrent_vicinityDesc"
+   ]
+  },
+  {
+   "key": "career_level",
+   "label": "Career level",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCareerLevelDesc"
+   ]
+  },
+  {
+   "key": "management_experience",
+   "label": "Management experience",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sManagementExperienceDesc"
+   ]
+  },
+  {
+   "key": "experience_sector",
+   "label": "Experience: sector",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "scareer_experience_sectorDesc"
+   ]
+  },
+  {
+   "key": "experience_job_category",
+   "label": "Experience: job category",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "scareer_experience_job_categoryDesc"
+   ]
+  },
+  {
+   "key": "notice_period",
+   "label": "Notice period",
+   "group": "Current role and experience",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sNoticePeriodDesc"
+   ]
+  },
+  {
+   "key": "education_level",
+   "label": "Education level",
+   "group": "Education",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sEducationLevelDesc"
+   ]
+  },
+  {
+   "key": "institution",
+   "label": "Institution",
+   "group": "Education",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sInstitutionDesc"
+   ]
+  },
+  {
+   "key": "course_title",
+   "label": "Course title",
+   "group": "Education",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCourseTitleDesc"
+   ]
+  },
+  {
+   "key": "last_year_of_study",
+   "label": "Last year of study",
+   "group": "Education",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sLastYearofStudyDesc"
+   ]
+  },
+  {
+   "key": "professional_associations",
+   "label": "Professional associations",
+   "group": "Education",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "sProfessionalAssociationsDesc"
+   ]
+  },
+  {
+   "key": "certification_1",
+   "label": "Certification 1",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCertification_1Desc"
+   ]
+  },
+  {
+   "key": "certification_1_body",
+   "label": "Certification 1: awarding body / college",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sAwardingBodyCollege_1Desc"
+   ]
+  },
+  {
+   "key": "certification_1_date",
+   "label": "Certification 1: date awarded",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 60,
+   "registration": [],
+   "profiles": [
+    "sDateAwarded_1Desc"
+   ]
+  },
+  {
+   "key": "certification_2",
+   "label": "Certification 2",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCertification_2Desc"
+   ]
+  },
+  {
+   "key": "certification_2_body",
+   "label": "Certification 2: awarding body / college",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sAwardingBodyCollege_2Desc"
+   ]
+  },
+  {
+   "key": "certification_2_date",
+   "label": "Certification 2: date awarded",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 60,
+   "registration": [],
+   "profiles": [
+    "sDateAwarded_2Desc"
+   ]
+  },
+  {
+   "key": "certification_3",
+   "label": "Certification 3",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sCertification_3Desc"
+   ]
+  },
+  {
+   "key": "certification_3_body",
+   "label": "Certification 3: awarding body / college",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sAwardingBodyCollege_3Desc"
+   ]
+  },
+  {
+   "key": "certification_3_date",
+   "label": "Certification 3: date awarded",
+   "group": "Certifications",
+   "editable": true,
+   "kind": "text",
+   "max": 60,
+   "registration": [],
+   "profiles": [
+    "sDateAwarded_3Desc"
+   ]
+  },
+  {
+   "key": "desired_job_title",
+   "label": "Desired job title",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 200,
+   "registration": [],
+   "profiles": [
+    "sDesiredJobTitleDesc"
+   ]
+  },
+  {
+   "key": "desired_job_type",
+   "label": "Desired job type",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sDesiredJobTypeDesc"
+   ]
+  },
+  {
+   "key": "preferred_salary",
+   "label": "Preferred salary",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sPreferredSalaryDesc"
+   ]
+  },
+  {
+   "key": "preferred_work_region",
+   "label": "Preferred work region",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "sPreferredWorkRegionDesc",
+    "sPreferredWorkLocationDesc"
+   ]
+  },
+  {
+   "key": "preferred_work_vicinity",
+   "label": "Preferred work area",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "sPreferredWorkVicinityDesc"
+   ]
+  },
+  {
+   "key": "preferred_industry_sector",
+   "label": "Preferred sectors",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "sPreferredIndustrySectorDesc"
+   ]
+  },
+  {
+   "key": "preferred_job_category",
+   "label": "Preferred job categories",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "text",
+   "max": 2000,
+   "registration": [],
+   "profiles": [
+    "sPreferredJobCategoryDesc"
+   ]
+  },
+  {
+   "key": "willing_to_relocate",
+   "label": "Willing to relocate",
+   "group": "What you are looking for",
+   "editable": true,
+   "kind": "bool",
+   "max": 20,
+   "registration": [],
+   "profiles": [
+    "bWillingToRelocateVal"
+   ]
+  },
+  {
+   "key": "uk_eligible",
+   "label": "Eligible to work in the UK",
+   "group": "Right to work",
+   "editable": true,
+   "kind": "bool",
+   "max": 20,
+   "registration": [],
+   "profiles": [
+    "bukEligableVal"
+   ]
+  },
+  {
+   "key": "eu_eligible",
+   "label": "Eligible to work in the EU",
+   "group": "Right to work",
+   "editable": true,
+   "kind": "bool",
+   "max": 20,
+   "registration": [],
+   "profiles": [
+    "beuEligableVal"
+   ]
+  },
+  {
+   "key": "anonymous",
+   "label": "Hide my profile and CV from employer CV search",
+   "group": "Account settings (from your old account)",
+   "editable": true,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "anon"
+   ],
+   "profiles": [
+    "bAnon"
+   ]
+  },
+  {
+   "key": "marketing",
+   "label": "Marketing emails (as recorded)",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "Marketing"
+   ],
+   "profiles": [
+    "bMarketing"
+   ]
+  },
+  {
+   "key": "new_marketing",
+   "label": "Marketing opt-in (new form, as recorded)",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [],
+   "profiles": [
+    "bnew_marketingVal"
+   ]
+  },
+  {
+   "key": "html_email",
+   "label": "HTML emails",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "HTML"
+   ],
+   "profiles": []
+  },
+  {
+   "key": "consent",
+   "label": "Consent (as recorded)",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "Consent"
+   ],
+   "profiles": []
+  },
+  {
+   "key": "active",
+   "label": "Profile active",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [],
+   "profiles": [
+    "bActive"
+   ]
+  },
+  {
+   "key": "has_cv",
+   "label": "CV on file",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "HasCV"
+   ],
+   "profiles": [
+    "bHasCV"
+   ]
+  },
+  {
+   "key": "cv_name",
+   "label": "CV file name",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "text",
+   "max": 200,
+   "registration": [
+    "CVName"
+   ],
+   "profiles": [
+    "sCVName"
+   ]
+  },
+  {
+   "key": "has_jobs_by_email",
+   "label": "Job alerts by email",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "bool",
+   "max": 20,
+   "registration": [
+    "HasJobsByEmail"
+   ],
+   "profiles": []
+  },
+  {
+   "key": "where_heard",
+   "label": "Where you heard about us",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "text",
+   "max": 500,
+   "registration": [],
+   "profiles": [
+    "sWhereHeardAboutDesc"
+   ]
+  },
+  {
+   "key": "registered",
+   "label": "Member since",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "text",
+   "max": 40,
+   "registration": [
+    "registerDate"
+   ],
+   "profiles": [
+    "dRegisterDate"
+   ]
+  },
+  {
+   "key": "last_logged_in",
+   "label": "Last signed in (old site)",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "text",
+   "max": 40,
+   "registration": [
+    "LastLoggedIn"
+   ],
+   "profiles": [
+    "dLastLoggedIn"
+   ]
+  },
+  {
+   "key": "site_tag",
+   "label": "Site",
+   "group": "Account settings (from your old account)",
+   "editable": false,
+   "kind": "text",
+   "max": 40,
+   "registration": [
+    "SiteTag"
+   ],
+   "profiles": []
+  }
+ ]
+}

@@ -210,5 +210,10 @@ Access service token and the dry-run pins). `release.py stage` imports the synth
 (`tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/`, every address @example.com or the step stops)
 through the real accounts importer; `smoke.py` then signs in, saves the smoke job, uploads a CV and applies with it
 (DRY_RUN) on the board host (`/ie/account/*` is a production route, so the Pages proxy sends it to the Worker).
-Production: `ACCOUNTS_ENABLED="1"`, `ACCOUNT_CV_STORE="r2"`, `ACCOUNT_DEBUG_HOOK="0"`, `EMPLOYER_POSTING_ENABLED="0"`
+Production: `ACCOUNTS_ENABLED="1"`, `ACCOUNT_CV_STORE="r2"`, `ACCOUNT_DEBUG_HOOK="0"`, `EMPLOYER_POSTING_ENABLED="1"`
 (check-config refuses the hook or the D1 store there).
+
+Switch flags (2026-11-22): `ALERTS_ENABLED`, `NEWSLETTER_ENABLED`, `EMPLOYER_POSTING_ENABLED` and `ACCOUNTS_ENABLED` are
+`"1"` in every Worker section of staging and production (`release.py` `SWITCH_FLAGS`; check-config refuses a
+difference), so a staging smoke PASS covers the production feature set. Staging mail stays off through `DRY_RUN="1"`
+and `MAIL_PROVIDER="none"`.

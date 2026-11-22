@@ -8,7 +8,10 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   account (they hold one). Alerts keep today's rule: only with recorded consent (strategies_import.consent_verdict)
   and always 'pending' (re-confirmed before any send). An absent or invalid email does not drop the account: it is
   imported as status 'needs_recovery' (staff re-attach it to a verified address; reconcile_accounts.py lists it).
-  Same email on IE and UK (or on a candidate and an employer row) = one account. Dry run by default: a JSON summary
+  Same email on IE and UK (or on a candidate and an employer row) = one account. Zero data loss (2026-11-22, migration
+  0007): every registration/profile column of a holder -> account_profile_fields (profile_fields.json); Recruiters
+  entitlement columns -> employer_entitlements, every Recruiters column raw -> employer_source_fields; Jobs By Email
+  rows are daily (as live). Dry run by default: a JSON summary
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
   from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (CV files named as CVName),
@@ -23,6 +26,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import re
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -82,10 +86,122 @@ MUST_REQUEST = [
     },
     {
         "field": "alert frequency",
-        "why": "Jobs By Email has no frequency column (weekly is assumed)",
+        "why": "Jobs By Email has no frequency column (daily is assumed: the live jobsbyemail.asp page says matching jobs are emailed 'on a daily basis')",
         "ask": "Jobs By Email + Frequency",
     },
+    {
+        "field": "entitlement rules",
+        "why": "Recruiters carries FeaturedAllowance, JobCredits, CVAccess, CVExpiry, CVCredits, AdAccess, AdExpiry, featureScore, Pending but not how Strategies spends them",
+        "ask": "per column: unit (count, flag or date), what decrements it (post, feature, CV view), whether blank means none or unlimited; which allowance PremiumJob uses",
+    },
 ]
+
+PROFILE_FIELDS_PATH = HERE / "platform_worker" / "src" / "accounts" / "profile_fields.json"
+PROFILE_VALUE_MAX = 20000
+_CTRL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+# Recruiters entitlement columns (REAL_HEADERS 19 Nov) -> employer_entitlements (migration 0007). Every Recruiters
+# column (these included) is also kept raw in employer_source_fields.
+ENTITLEMENT_COLUMNS = {
+    "featured_allowance": ("FeaturedAllowance", "int"),
+    "job_credits": ("JobCredits", "int"),
+    "cv_access": ("CVAccess", "bool"),
+    "cv_expiry": ("CVExpiry", "date"),
+    "cv_credits": ("CVCredits", "int"),
+    "ad_access": ("AdAccess", "bool"),
+    "ad_expiry": ("AdExpiry", "date"),
+    "feature_score": ("featureScore", "int"),
+    "pending": ("Pending", "bool"),
+}
+TRUE_WORDS, FALSE_WORDS = {"1", "-1", "true", "yes", "y", "t", "on"}, {"0", "false", "no", "n", "f", "off"}
+
+
+def load_profile_fields(path: Path = PROFILE_FIELDS_PATH) -> dict:
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for rep in ("registration", "profiles"):
+        doc[f"_by_{rep}"] = {
+            si.norm_header(h): f["key"] for f in doc["fields"] for h in f[rep]
+        }
+        doc[f"_identity_{rep}"] = {si.norm_header(h) for h in doc["identity"][rep]}
+    return doc
+
+
+def clean_value(v: str | None) -> str:
+    """The stored form of an export cell: control characters out, newlines kept (CRLF -> LF), ends trimmed."""
+    if v is None:
+        return ""
+    return _CTRL.sub("", str(v).replace("\r\n", "\n").replace("\r", "\n")).strip()
+
+
+def profile_values(reg_raw: dict | None, prof_raw: dict | None, reg_doc: dict, ctx: si.Ctx | None = None) -> dict[str, str]:
+    """Every non-empty export cell of one holder (registration + profile rows of one site) -> {field key: value}.
+    The profile row wins a shared key; a different registration value is kept as key__reg (zero data loss).
+    A header not in profile_fields.json is kept under 'x_' + its normalised name (a column added later is never lost)."""
+    out: dict[str, str] = {}
+    reg: dict[str, str] = {}
+    for rep, raw, dest in (("profiles", prof_raw, out), ("registration", reg_raw, reg)):
+        by, ident = reg_doc[f"_by_{rep}"], reg_doc[f"_identity_{rep}"]
+        for h, cell in (raw or {}).items():
+            n = si.norm_header(h)
+            if not n or n in ident:
+                continue
+            v = clean_value(cell)
+            if not v:
+                continue
+            if len(v) > PROFILE_VALUE_MAX:
+                if ctx is not None:
+                    ctx.warn(by.get(n, n), "profile_value_truncated", f"len={len(v)}")
+                v = v[:PROFILE_VALUE_MAX]
+            key = by.get(n) or f"x_{n}"[:64]
+            dest.setdefault(key, v)
+    for k, v in reg.items():
+        if k not in out:
+            out[k] = v
+        elif out[k].casefold() != v.casefold():
+            out[f"{k}__reg"] = v
+    return out
+
+
+def profile_hash(values: dict[str, str]) -> str:
+    return hashlib.sha256(
+        json.dumps(values, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+
+def _int(v: str) -> int | None:
+    v = v.strip().replace(",", "")
+    if not v:
+        return None
+    try:
+        f = float(v)
+    except ValueError:
+        return None
+    return int(f) if f == int(f) and 0 <= f <= 100000 else None
+
+
+def _bool(v: str) -> int | None:
+    w = v.strip().lower()
+    return 1 if w in TRUE_WORDS else 0 if w in FALSE_WORDS else None
+
+
+def entitlements_of(raw: dict, ctx: si.Ctx) -> dict:
+    """Recruiters cells -> typed entitlements. A non-empty cell that does not parse is None + a warning (the raw value
+    stays in employer_source_fields), never a guess."""
+    by = {si.norm_header(h): clean_value(c) for h, c in (raw or {}).items()}
+    out: dict = {}
+    for k, (h, kind) in ENTITLEMENT_COLUMNS.items():
+        v = by.get(si.norm_header(h), "")
+        if kind == "int":
+            val = _int(v)
+        elif kind == "bool":
+            val = _bool(v)
+        else:
+            val = si.parse_date(v, ctx.date_formats) if v else None
+            val = val[:10] if val else None
+        if v and val is None:
+            ctx.warn(k, "entitlement_unreadable", si.safe_text_evidence(v))
+        out[k] = val
+    return out
 
 
 def acct_id(seed: str) -> str:
@@ -206,6 +322,7 @@ def read_rows(
                 summ["rejected"] += 1
                 continue
             summ["rows_kept"] += 1
+            vals["_raw"] = dict(zip(data["header"], cells))  # every cell, by header: profile fields + entitlements
             yield path.name, line, vals
 
 
@@ -300,6 +417,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
 
     accounts: dict[str, dict] = {}  # id -> account
     sources: list[dict] = []
+    reg_doc = load_profile_fields()
     stats = {
         "candidates": 0,
         "employers": 0,
@@ -312,6 +430,10 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "cv_not_supplied": 0,
         "cv_bad_file": 0,
         "shared_email_accounts": 0,
+        "profile_fields": 0,
+        "profile_fields_kept_twice": 0,
+        "employer_entitlements": 0,
+        "employer_source_fields": 0,
     }
 
     def account_for(kind: str, sid: str, email: str | None, raw_present: bool) -> dict:
@@ -361,6 +483,9 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             if val and not a.get(k):
                 a[k] = val
         cv_name = c.get("cv_filename") or p.get("cv_filename")
+        prof = profile_values(c.get("_raw"), p.get("_raw"), reg_doc, ctx)
+        stats["profile_fields"] += len(prof)
+        stats["profile_fields_kept_twice"] += sum(1 for k in prof if k.endswith("__reg"))
         src = {
             "kind": "candidate",
             "sid": sid,
@@ -368,6 +493,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             "employer_id": None,
             "email_hash": email_hash(email) if email else None,
             "cv_filename": cv_name,
+            "profile": prof,
         }
         sources.append(src)
         if cv_name:
@@ -436,6 +562,15 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             a["first_name"], a["last_name"] = parts[0][:60], (
                 parts[1][:60] if len(parts) > 1 else None
             )
+        raw = {
+            h: clean_value(v)[:PROFILE_VALUE_MAX]
+            for h, v in (r.get("_raw") or {}).items()
+            if clean_value(v) and si.norm_header(h) != si.norm_header("ClientPK")
+        }
+        ent = entitlements_of(r.get("_raw") or {}, ctx) if r.get("name") else None
+        if ent is not None:
+            stats["employer_entitlements"] += 1
+            stats["employer_source_fields"] += len(raw)
         sources.append(
             {
                 "kind": "employer",
@@ -445,6 +580,8 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                 "email_hash": email_hash(email) if email else None,
                 "cv_filename": None,
                 "rec": r,
+                "entitlements": ent,
+                "source_fields": raw if ent is not None else {},
             }
         )
     return {
@@ -540,6 +677,41 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
                 f"AND NOT EXISTS (SELECT 1 FROM accounts WHERE id = {acc} AND status = 'deleted') "
                 "ON CONFLICT (email_norm, employer_id) DO NOTHING;"
             )
+    for s in res["sources"]:
+        if s["kind"] == "candidate" and s.get("profile"):
+            # one statement per holder: every profile field; a holder's own edit (origin 'account') is never overwritten
+            vals = ", ".join(f"({L(k)}, {L(v)})" for k, v in sorted(s["profile"].items()))
+            out.append(
+                "INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at) "
+                f"SELECT a.id, {L(site)}, f.column1, f.column2, 'import', {L(now)} FROM (VALUES {vals}) AS f, "
+                f"(SELECT id FROM accounts WHERE id = (SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = 'candidate' AND source_id = {L(s['sid'])}) "
+                "AND status <> 'deleted') AS a WHERE 1 "
+                "ON CONFLICT (account_id, site, field) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at "
+                "WHERE account_profile_fields.origin = 'import' AND account_profile_fields.value IS NOT excluded.value;"
+            )
+        if s["kind"] == "employer" and s.get("entitlements") is not None:
+            e, emp = s["entitlements"], s["employer_id"]
+            cols = ["featured_allowance", "job_credits", "cv_access", "cv_expiry", "cv_credits", "ad_access", "ad_expiry", "feature_score", "pending"]
+            # staff adjustments (source 'console') and any spend (a ledger row) win over a re-import
+            out.append(
+                f"INSERT INTO employer_entitlements (employer_id, site, {', '.join(cols)}, source, version, created_at, updated_at) "
+                f"SELECT {L(emp)}, {L(site)}, {', '.join(L(e[c]) for c in cols)}, 'import', 1, {L(now)}, {L(now)} "
+                f"WHERE EXISTS (SELECT 1 FROM employers WHERE id = {L(emp)}) "
+                "ON CONFLICT (employer_id) DO UPDATE SET "
+                + ", ".join(f"{c} = excluded.{c}" for c in cols)
+                + ", updated_at = excluded.updated_at WHERE employer_entitlements.source = 'import' "
+                "AND NOT EXISTS (SELECT 1 FROM employer_entitlement_ledger l WHERE l.employer_id = employer_entitlements.employer_id) AND ("
+                + " OR ".join(f"employer_entitlements.{c} IS NOT excluded.{c}" for c in cols)
+                + ");"
+            )
+            if s.get("source_fields"):
+                vals = ", ".join(f"({L(k)}, {L(v)})" for k, v in sorted(s["source_fields"].items()))
+                out.append(
+                    "INSERT INTO employer_source_fields (employer_id, field, value, imported_at) "
+                    f"SELECT {L(emp)}, f.column1, f.column2, {L(now)} FROM (VALUES {vals}) AS f WHERE EXISTS (SELECT 1 FROM employers WHERE id = {L(emp)}) "
+                    "ON CONFLICT (employer_id, field) DO UPDATE SET value = excluded.value, imported_at = excluded.imported_at "
+                    "WHERE employer_source_fields.value IS NOT excluded.value;"
+                )
     live = lambda sid: (
         f"(SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = 'candidate' AND source_id = {L(sid)})"
     )
@@ -555,7 +727,7 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
     for r in res["alerts"]:
         out.append(
             "INSERT INTO alert_subscriptions (id, site, email_norm, query_json, query_hash, frequency, status, created_at, updated_at) "
-            f"SELECT {L(r['id'])}, {L(site)}, {L(r['email_norm'])}, {L(r['query_json'])}, {L(r['query_hash'])}, 'weekly', 'pending', {L(now)}, {L(now)} "
+            f"SELECT {L(r['id'])}, {L(site)}, {L(r['email_norm'])}, {L(r['query_json'])}, {L(r['query_hash'])}, 'daily', 'pending', {L(now)}, {L(now)} "
             f"WHERE {not_deleted(r['sid'])} ON CONFLICT (site, email_norm, query_hash) DO NOTHING;"
         )
     for c in res["cvs"]:

@@ -31,7 +31,7 @@ test('M2: staging vars + ALERTS_ENABLED="1" -> sign-up works end to end, DRY_RUN
   const w = await makeWorld({ ...vars, ALERTS_ENABLED: '1', LIST_MAIL_SIGNING_KEY: 'test-signing-key-0123456789abcdef-not-real' });
   w.db.sqlite.exec(MIGRATION);
   const cfg = await (await w.fetch(new Request(`https://${host}/api/config?site=ie`, { headers: { Origin: origin } }))).json();
-  assert.deepEqual(cfg, { site: 'ie', alerts: true, newsletter: false });
+  assert.deepEqual(cfg, { site: 'ie', alerts: true, newsletter: true }); // newsletter ON as production (parity, 2026-11-22)
   const r = await w.fetch(new Request(`https://${host}/api/alerts?site=ie`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', Origin: origin, 'CF-Connecting-IP': '198.51.100.8' },
     body: JSON.stringify({ email: 'staff-test@example.com', consent: true, sectors: ['Wind energy'] }),

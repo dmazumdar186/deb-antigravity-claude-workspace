@@ -544,7 +544,7 @@ def test_end_to_end_keys_apply_mode_consent_alerts(capsys, tmp_path, site):
     ).fetchall()
     assert len(alerts) == 1
     email, status, freq, q = alerts[0]
-    assert (email, status, freq) == ("one@example.com", "pending", "weekly")
+    assert (email, status, freq) == ("one@example.com", "pending", "daily")  # live: alerts are emailed daily
     assert json.loads(q) == {
         "label": "Wind in Cork",
         "keywords": "wind",

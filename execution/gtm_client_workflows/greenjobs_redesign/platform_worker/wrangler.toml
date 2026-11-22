@@ -124,7 +124,7 @@ RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
 CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
-NEWSLETTER_ENABLED = "0"
+NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
 CANONICAL_ORIGIN_IE = "https://greenjobs-stg-ie.pages.dev"   # the board hosts: Worker HTML pages on workers.dev 301 here (eye r3 R3-2)
 CANONICAL_ORIGIN_UK = "https://greenjobs-stg-uk.pages.dev"
@@ -136,7 +136,7 @@ LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
-EMPLOYER_POSTING_ENABLED = "1"  # staging: employer email-link sign-in + posting testable (production stays "0" until the operator says)
+EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
 ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
@@ -190,7 +190,7 @@ RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
 CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
-NEWSLETTER_ENABLED = "0"
+NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
 CANONICAL_ORIGIN_IE = "https://greenjobs-stg-ie.pages.dev"
 CANONICAL_ORIGIN_UK = "https://greenjobs-stg-uk.pages.dev"
@@ -289,7 +289,7 @@ RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
 CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
 ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts stay pending until each holder re-confirms; needs secret LIST_MAIL_SIGNING_KEY
-NEWSLETTER_ENABLED = "0"
+NEWSLETTER_ENABLED = "1"   # ON at the switch: the live boards advertise a weekly newsletter (+ newsletter sponsorship); staff compose + queue it weekly in /admin/newsletter; double opt-in; needs LIST_MAIL_SIGNING_KEY
 ROBOTS_INDEX = "1"         # production is indexed (go-live)
 CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live today; the apex twin 301s here (GAP 2)
 CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"

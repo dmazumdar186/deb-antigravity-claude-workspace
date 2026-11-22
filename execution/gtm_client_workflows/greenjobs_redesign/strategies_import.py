@@ -880,6 +880,10 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         rec["_employer"] = v.get("company_name") or ""
         feat = v.get("featured")
         rec["_featured"] = int(feat) if feat is not None else live_featured(site, sid)
+        fs = re.sub(r"[^0-9-]", "", v.get("feature_score") or "")
+        rec["_promo"] = {"premium": int(v["premium"]) if v.get("premium") is not None else 0,
+                         "feature_score": int(fs) if re.fullmatch(r"-?\d{1,6}", fs) else None,
+                         "hide_contact": int(v["hide_contact"]) if v.get("hide_contact") is not None else None}
         rec["_key"], rec["_key2"] = sid, None
     elif report == "alerts":
         email = v["email"]
@@ -1113,7 +1117,7 @@ def params_for(report: str, site: str, r: dict, now: str) -> tuple[str, list]:
                               r["consent_marketing"], r["consent_at"], r["registered_at"], r["last_active_at"], now,
                               r["strategies_consent"]]
     if report == "alerts":
-        return "alert_subscriptions", [r["id"], site, r["email_norm"], r["query_json"], r["query_hash"], "weekly",
+        return "alert_subscriptions", [r["id"], site, r["email_norm"], r["query_json"], r["query_hash"], "daily",  # live jobsbyemail.asp: "emailed to you on a daily basis"
                                        None, None, None, now]
     if report == "jobs":
         return "jobs", [r["id"], site, "strategies", r["source_id"], r["employer_id"], r["title"], r["location"],
@@ -1154,7 +1158,7 @@ def emit_sql(report: str, site: str, result: dict, templates: dict, now: str, in
              "-- Idempotent: canonical upserts from d1/upserts.sql; re-running converges. Contains PII: never commit.",
              "-- Apply: npx wrangler@4 d1 execute greenjobs --file=THIS_FILE   (order: recruiters, jobs, candidates, profiles, applications, alerts)"]
     if report == "jobs":
-        lines.append("-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review) and 0005 (job_flags).")
+        lines.append("-- Jobs need migrations/0002_job_facets.sql (job_facets), 0003 (job_review), 0005 (job_flags) and 0007 (job_promotions).")
     for r in result["records"]:
         if report == "jobs" and r.get("status") != "live" and not include_closed:
             continue  # live jobs only: a closed Strategies advert stays in the raw archive
@@ -1164,6 +1168,9 @@ def emit_sql(report: str, site: str, result: dict, templates: dict, now: str, in
             lines += class_sql(site, r, t3, now)
             if "job_flags_upsert" in t3:  # GAP 7 (migration 0005); never overwrites a console choice
                 lines.append(render(t3["job_flags_upsert"], [r["id"], int(r.get("_featured") or 0), "import", now]))
+            if "job_promotions_upsert" in t3 and r.get("_promo"):  # migration 0007; never overwrites a console choice
+                pr = r["_promo"]
+                lines.append(render(t3["job_promotions_upsert"], [r["id"], pr["premium"], pr["feature_score"], pr["hide_contact"], "import", now]))
     for f in result["files"]:
         if f["skipped"]:
             continue

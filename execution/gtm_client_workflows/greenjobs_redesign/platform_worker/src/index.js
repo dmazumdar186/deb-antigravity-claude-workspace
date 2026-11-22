@@ -5,6 +5,7 @@
 // createHandler(deps) lets tests inject: jwksFetcher (host -> async () => JWKS), mailTransport
 // (async (payload, env, key) => {ok}), now (() => Date). The default export uses the real ones.
 
+import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, toolsHtml } from './accounts/entitlements.js';
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
 import { createRateLimiter } from './ratelimit.js';
@@ -128,6 +129,8 @@ export function markWorkerRender(res) {
   return out;
 }
 
+const ADMIN_ENT_PATH = /^\/api\/admin\/entitlements\/([^/]+)$/;
+
 export function createHandler(deps = {}) {
   const getKey = createJwksCache(deps.jwksFetcher || defaultJwksFetcher);
   const rate = createRateLimiter();
@@ -159,6 +162,9 @@ export function createHandler(deps = {}) {
       if (path === '/admin/accounts.js') return accountsConsoleJs();
       if (path === '/api/admin/accounts') return accountLookup(ctx);
       if (path === CV_MANIFEST_PATH) return cvManifest(ctx);
+      if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
+      if (path === '/admin/entitlements.js') return staffEntitlementsJs();
+      if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
       const m = ADMIN_JOB_PATH.exec(path);
@@ -176,6 +182,11 @@ export function createHandler(deps = {}) {
 
     if (method === 'POST' && path === '/api/admin/jobs') return createJob(ctx);
     if (method === 'POST' && path === '/api/admin/accounts/recover') return accountRecover(ctx, mailer);
+    const ent = ADMIN_ENT_PATH.exec(path);
+    if (method === 'PUT' && ent) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person adjusts balances, never a service token
+      return staffPutEntitlements(ctx, decodeURIComponent(ent[1]));
+    }
     if (method === 'POST' && path === SMOKE_LINK_PATH) return smokeLink(ctx);
     if (NEWSLETTER_ADMIN.test(path)) return newsletterAdmin({ ...ctx, transport: deps.mailTransport }, path);
     const review = REVIEW_DECIDE_PATH.exec(path);

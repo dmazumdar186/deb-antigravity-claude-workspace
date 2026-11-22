@@ -11,6 +11,8 @@
 --                                      taxonomy_terms (statements: upserts_0003.sql)
 --   0004_job_alerts_newsletter.sql (2026-11-20) alert_meta, newsletter_* (listmail)
 --   0005_job_flags_featured.sql (2026-11-21) job_flags: the featured flag per job (GAP 7); also below, so a fresh DB has it
+--   0006_accounts.sql (2026-11-21)      accounts + sign-in (also below)
+--   0007_profile_entitlements.sql (2026-11-21) account profile fields, employer entitlements + ledger, job promotions (also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -295,4 +297,67 @@ CREATE TABLE IF NOT EXISTS account_import_batches (
   rows_in     INTEGER NOT NULL,
   rows_kept   INTEGER NOT NULL,
   imported_at TEXT NOT NULL
+) STRICT;
+
+-- Profile fields, employer entitlements, job promotions (migration 0007_profile_entitlements.sql holds the same statements for an existing DB).
+CREATE TABLE IF NOT EXISTS account_profile_fields (
+  account_id TEXT NOT NULL,
+  site       TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  field      TEXT NOT NULL CHECK (length(field) BETWEEN 1 AND 64),   -- profile_fields.json key (or key__reg)
+  value      TEXT NOT NULL CHECK (length(value) <= 20000),            -- '' = cleared by the holder (origin 'account')
+  origin     TEXT NOT NULL CHECK (origin IN ('import','account')),    -- 'account' = the holder's own edit: an import never overwrites it
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (account_id, site, field)
+) STRICT;
+
+-- Current balances. NULL = the export cell was blank: featured / premium / CV credits NULL = none (0); job_credits NULL =
+-- not metered (posting is not blocked, as before the switch). Open questions: CUTOVER_RUNBOOK "Employer entitlements".
+CREATE TABLE IF NOT EXISTS employer_entitlements (
+  employer_id        TEXT PRIMARY KEY,                -- employers.id ('{site}:strat:{ClientPK}')
+  site               TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  featured_allowance INTEGER CHECK (featured_allowance IS NULL OR featured_allowance BETWEEN 0 AND 100000),
+  premium_allowance  INTEGER CHECK (premium_allowance IS NULL OR premium_allowance BETWEEN 0 AND 100000),  -- no export column: staff set it
+  job_credits        INTEGER CHECK (job_credits IS NULL OR job_credits BETWEEN 0 AND 100000),
+  cv_access          INTEGER CHECK (cv_access IS NULL OR cv_access IN (0, 1)),
+  cv_expiry          TEXT,                            -- 'YYYY-MM-DD' (last day of access) or NULL
+  cv_credits         INTEGER CHECK (cv_credits IS NULL OR cv_credits BETWEEN 0 AND 100000),
+  ad_access          INTEGER CHECK (ad_access IS NULL OR ad_access IN (0, 1)),
+  ad_expiry          TEXT,
+  feature_score      INTEGER,
+  pending            INTEGER CHECK (pending IS NULL OR pending IN (0, 1)),
+  source             TEXT NOT NULL CHECK (source IN ('import','console')),  -- 'console' = staff adjusted: an import never overwrites it
+  version            INTEGER NOT NULL DEFAULT 1,
+  created_at         TEXT NOT NULL,
+  updated_at         TEXT NOT NULL
+) STRICT;
+
+-- Every spend and every staff adjustment. UNIQUE (employer_id, kind, ref): a job is charged once per kind, a CV view
+-- once per candidate, an adjustment once per Idempotency-Key, so a retry never double-charges.
+CREATE TABLE IF NOT EXISTS employer_entitlement_ledger (
+  id          INTEGER PRIMARY KEY,
+  employer_id TEXT NOT NULL,
+  kind        TEXT NOT NULL CHECK (kind IN ('featured','premium','job_credit','cv_view','adjust')),
+  ref         TEXT NOT NULL,                          -- job id | account id | idempotency key
+  delta       INTEGER NOT NULL,
+  actor       TEXT NOT NULL,
+  created_at  TEXT NOT NULL,
+  UNIQUE (employer_id, kind, ref)
+) STRICT;
+CREATE INDEX IF NOT EXISTS employer_entitlement_ledger_emp ON employer_entitlement_ledger (employer_id, created_at);
+
+CREATE TABLE IF NOT EXISTS employer_source_fields (
+  employer_id TEXT NOT NULL,
+  field       TEXT NOT NULL CHECK (length(field) BETWEEN 1 AND 64),   -- the Recruiters header, as exported
+  value       TEXT NOT NULL CHECK (length(value) <= 20000),
+  imported_at TEXT NOT NULL,
+  PRIMARY KEY (employer_id, field)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS job_promotions (
+  job_id        TEXT PRIMARY KEY REFERENCES jobs (id) ON DELETE CASCADE,
+  premium       INTEGER NOT NULL DEFAULT 0 CHECK (premium IN (0, 1)),
+  feature_score INTEGER,
+  hide_contact  INTEGER CHECK (hide_contact IS NULL OR hide_contact IN (0, 1)),
+  source        TEXT NOT NULL CHECK (source IN ('import','console')),
+  updated_at    TEXT NOT NULL
 ) STRICT;

@@ -108,6 +108,25 @@ def allowed_origins_problems(vars_: dict[str, Any], ec: dict[str, Any], name: st
     return []
 
 
+# Customer-facing feature flags at the switch (operator rulings 2026-11-21/22: nobody loses access, customers see no
+# change). Staging runs exactly what production runs (its mail is pinned off by DRY_RUN + MAIL_PROVIDER instead), so a
+# smoke PASS on staging covers the production feature set. Every Worker section (primary + extra) is checked.
+SWITCH_FLAGS = {
+    "ALERTS_ENABLED": "1",
+    "NEWSLETTER_ENABLED": "1",
+    "EMPLOYER_POSTING_ENABLED": "1",
+    "ACCOUNTS_ENABLED": "1",
+}
+
+
+def switch_flag_problems(vars_: dict[str, Any], name: str) -> list[str]:
+    return [
+        f'env.{name}.vars.{k} must be "{v}" (switch parity: staging = production)'
+        for k, v in SWITCH_FLAGS.items()
+        if vars_.get(k) != v
+    ]
+
+
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -142,6 +161,7 @@ def check_wrangler_toml(
     if ec.get("require_dry_run") and vars_.get("MAIL_PROVIDER", "none") != "none":
         problems.append(f'env.{env}.vars.MAIL_PROVIDER must be "none"')
     problems += allowed_origins_problems(vars_, ec, ec["wrangler_env"])
+    problems += switch_flag_problems(vars_, ec["wrangler_env"])
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
     # keeps CVs in R2 and never has the hook (src/accounts/admin.js debugHookOn also needs the dry-run pins)
     if not ec.get("require_dry_run"):
@@ -194,6 +214,7 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
     if missing:
         out.append(f"env.{name}.vars is missing {', '.join(missing)}")
     out += allowed_origins_problems(vars_, ec, name)
+    out += switch_flag_problems(vars_, name)
     site, url = xw.get("site"), (ec.get("worker_urls") or {}).get(xw.get("site"), "")
     host = re.sub(r"^https://", "", url).split("/")[0]
     try:

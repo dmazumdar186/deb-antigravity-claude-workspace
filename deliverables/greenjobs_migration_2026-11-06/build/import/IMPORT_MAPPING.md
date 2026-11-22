@@ -61,7 +61,7 @@ Dedupe: site + strategies_id (ClientPK); warn on duplicate name_norm. Activity d
 
 At least one header of each group must exist: last_job_live / registered.
 
-Real columns deliberately not imported (22): `expiryEmail`, `Pending`, `fax`, `address1`, `address2`, `address3`, `address4`, `postcode`, `country`, `RemotePostID`, `featureScore`, `FeaturedAllowance`, `AdAccess`, `AdExpiry`, `CVAccess`, `CVExpiry`, `NoJobs`, `NoLiveJobs`, `NoApps`, `JobCredits`, `CVCredits`, `LastJobPK`.
+Not imported by `--report recruiters` (22; the accounts import keeps all of them: the entitlement columns typed in `employer_entitlements`, every column raw in `employer_source_fields`, migration 0007): `expiryEmail`, `Pending`, `fax`, `address1`, `address2`, `address3`, `address4`, `postcode`, `country`, `RemotePostID`, `featureScore`, `FeaturedAllowance`, `AdAccess`, `AdExpiry`, `CVAccess`, `CVExpiry`, `NoJobs`, `NoLiveJobs`, `NoApps`, `JobCredits`, `CVCredits`, `LastJobPK`.
 
 ### candidates (Members registration details) → `candidates`
 
@@ -105,7 +105,7 @@ Dedupe: site + CandidatePK, latest wins. Activity date chain: updated → regist
 
 At least one header of each group must exist: updated / registered.
 
-Real columns deliberately not imported (56): `FullName`, `FirstName`, `LastName`, `sAddress1`, `sAddress2`, `sTown`, `sCounty`, `sPostCode`, `sCountry`, `sHomePhone`, `sMobile`, `nSalaryMin`, `nSalaryMax`, `nSalaryFrame`, `sSynopsis`, `sSalary`, `sReferenceNo`, `bAnon`, `bMarketing`, `bHasCV`, `bActive`, `bnew_marketingVal`, `bukEligableVal`, `sCareerLevelDesc`, `beuEligableVal`, `sWhereHeardAboutDesc`, `sManagementExperienceDesc`, `scareer_experience_sectorDesc`, `scareer_experience_job_categoryDesc`, `sEducationLevelDesc`, `sInstitutionDesc`, `sCourseTitleDesc`, `sLastYearofStudyDesc`, `sCertification_1Desc`, `sAwardingBodyCollege_1Desc`, `sDateAwarded_1Desc`, `sCertification_2Desc`, `sAwardingBodyCollege_2Desc`, `sDateAwarded_2Desc`, `sCertification_3Desc`, `sAwardingBodyCollege_3Desc`, `sDateAwarded_3Desc`, `sProfessionalAssociationsDesc`, `sDesiredJobTitleDesc`, `scurrent_job_typeDesc`, `sTimeInCurrentRoleDesc`, `sCurrentSalaryDesc`, `sOrganisationNameDesc`, `scurrent_regionDesc`, `scurrent_vicinityDesc`, `sDesiredJobTypeDesc`, `sPreferredSalaryDesc`, `sPreferredWorkVicinityDesc`, `sPreferredJobCategoryDesc`, `sNoticePeriodDesc`, `bWillingToRelocateVal`.
+Not imported into non-account `candidates` rows (56; data minimisation). An account holder keeps every one of them in `account_profile_fields`, see Accounts below): `FullName`, `FirstName`, `LastName`, `sAddress1`, `sAddress2`, `sTown`, `sCounty`, `sPostCode`, `sCountry`, `sHomePhone`, `sMobile`, `nSalaryMin`, `nSalaryMax`, `nSalaryFrame`, `sSynopsis`, `sSalary`, `sReferenceNo`, `bAnon`, `bMarketing`, `bHasCV`, `bActive`, `bnew_marketingVal`, `bukEligableVal`, `sCareerLevelDesc`, `beuEligableVal`, `sWhereHeardAboutDesc`, `sManagementExperienceDesc`, `scareer_experience_sectorDesc`, `scareer_experience_job_categoryDesc`, `sEducationLevelDesc`, `sInstitutionDesc`, `sCourseTitleDesc`, `sLastYearofStudyDesc`, `sCertification_1Desc`, `sAwardingBodyCollege_1Desc`, `sDateAwarded_1Desc`, `sCertification_2Desc`, `sAwardingBodyCollege_2Desc`, `sDateAwarded_2Desc`, `sCertification_3Desc`, `sAwardingBodyCollege_3Desc`, `sDateAwarded_3Desc`, `sProfessionalAssociationsDesc`, `sDesiredJobTitleDesc`, `scurrent_job_typeDesc`, `sTimeInCurrentRoleDesc`, `sCurrentSalaryDesc`, `sOrganisationNameDesc`, `scurrent_regionDesc`, `scurrent_vicinityDesc`, `sDesiredJobTypeDesc`, `sPreferredSalaryDesc`, `sPreferredWorkVicinityDesc`, `sPreferredJobCategoryDesc`, `sNoticePeriodDesc`, `bWillingToRelocateVal`.
 
 ### jobs (Jobs (All jobs only)) → `jobs`
 
@@ -138,7 +138,9 @@ Dedupe: site + JobPK, latest wins. Activity date chain: updated → posted → c
 
 At least one header of each group must exist: updated / posted / closing; location / region.
 
-Real columns deliberately not imported (17): `FeatureScore`, `PremiumJob`, `CreateDate`, `HideContactDetails`, `JobLogo`, `nIndustrySectorVal`, `nEducationLevelVal`, `sEducationLevelDesc`, `nRegionVal`, `nJobTypeVal`, `nVicinityVal`, `nJobCategoryVal`, `sJobCategoryDesc`, `NoApplications`, `NoSearches`, `NoViews`, `EditedBy`.
+`PremiumJob`, `FeatureScore`, `HideContactDetails` -> `job_promotions` (migration 0007; a console choice is never overwritten).
+
+Real columns deliberately not imported (14): `CreateDate`, `JobLogo`, `nIndustrySectorVal`, `nEducationLevelVal`, `sEducationLevelDesc`, `nRegionVal`, `nJobTypeVal`, `nVicinityVal`, `nJobCategoryVal`, `sJobCategoryDesc`, `NoApplications`, `NoSearches`, `NoViews`, `EditedBy`.
 
 **Employer logos and paid banners (GAP 4/5, operator ruling 2026-11-21: they stay on, exactly as live).** No column carries
 them: `JobLogo` is unseen (header row only) and the Recruiters export has no logo column, and the files live on the
@@ -206,7 +208,8 @@ Derived values and rules:
 - **profiles:** merged into `candidates` by `CandidatePK` → email (from `--candidates-csv` kept rows) or the profile's
   own `sEmail`. Unresolved: rejected `unknown_candidate`. IE `sPreferredWorkRegionDesc` and UK
   `sPreferredWorkLocationDesc` are the same field and both fill `location` (the preferred work area); home address,
-  phone and the education/career history are not imported (data minimisation).
+  phone and the education/career history are not imported into `candidates` (data minimisation for non-account
+  records). Account holders keep them all (`--report accounts`, `account_profile_fields`).
 - **applications:** no application id and no CV in the export, only `Name` + `CandEmail`. `job_id` =
   `'{site}:strat:{JobPk}'`; `dedupe_key = sha256(site|job_id|CandEmail)` (the key the Worker uses); the row id is
   derived from it. `candidate_id` is a sub-select on (site, email). `delivery_status = 'imported'`. Without
@@ -215,8 +218,8 @@ Derived values and rules:
   column, so retention and the Consent gate come from the candidate row). A candidate outside retention or unknown is
   excluded (`candidate_not_retained`); `Consent = 0` is excluded (`candidate_consent_0`). `query_json` holds the search
   (`SearchName` as label, keywords, salary, type, sectors, category, region, vicinity), `query_hash` its sha256. Every
-  imported row is `status='pending'`: it is re-confirmed (double opt-in) before any send, and `ALERTS_ENABLED="0"` at
-  go-live. `Name` is read, never stored.
+  imported row is `status='pending'`, `frequency='daily'` (the live jobsbyemail.asp: "emailed to you on a daily
+  basis"): it is re-confirmed (double opt-in) before any send; `ALERTS_ENABLED="1"` at the switch. `Name` is read, never stored.
 
 ## Gates (per input file)
 
@@ -255,10 +258,19 @@ Operator ruling 2026-11-21: nobody loses access to their account at the switch. 
 - **Identity:** one account per email (lower-cased) across IE and UK and across candidate / employer rows. Absent or
   invalid email: the account is imported with `status='needs_recovery'` (`email_absent` / `email_invalid`); staff
   re-attach it to a verified address in `/admin/accounts`.
-- **Fields:** `email`, `FirstName`, `LastName`, `Mobile`/`HomePhone`, `town` (registration); `sCurrentJobTitleDesc`,
-  `sPreferredWorkRegionDesc`/`sPreferredWorkLocationDesc`, `sPreferredIndustrySectorDesc`, `sEmail` (profile);
-  `CVName`/`sCVName` (CV reference); Recruiters `email`, `contactName`, `CompanyName` -> employer user mapped to
-  `{site}:strat:{ClientPK}`. A re-run only fills blanks: the holder's own edits, deletions and recoveries win.
+- **Fields (operator rulings 21/22 Nov: zero data loss for account holders):** EVERY column of Members registration
+  details and Members profile data except the identity (`CandidatePK`, registration `email`) goes to
+  `account_profile_fields` (migration 0007), per site, keyed by `platform_worker/src/accounts/profile_fields.json`
+  (67 fields: home address, phones, salary, synopsis, current role and experience, education, three certifications,
+  preferences, right to work, settings such as `anon`, `Marketing`, `bActive`, dates). A registration value that differs
+  from the profile's is kept as `key__reg`; an unknown later column as `x_<name>`. The holder sees and edits them on
+  `/{site}/account/` (an edit is origin `account`: never overwritten by a re-import). `accounts` keeps the summary
+  columns (`FirstName`, `LastName`, `Mobile`/`HomePhone`, `town`, `sCurrentJobTitleDesc`, preferred area, sectors) for
+  sign-in and apply. Recruiters `email`, `contactName`, `CompanyName` -> employer user mapped to
+  `{site}:strat:{ClientPK}`; the entitlement columns (`FeaturedAllowance`, `JobCredits`, `CVAccess`, `CVExpiry`,
+  `CVCredits`, `AdAccess`, `AdExpiry`, `featureScore`, `Pending`) -> `employer_entitlements`, every Recruiters column
+  but `ClientPK` raw -> `employer_source_fields`. A re-run fills and refreshes imported values only: the holder's own
+  edits, deletions, recoveries, staff adjustments and spent balances win.
 - **Alerts:** Jobs By Email rows of the holder, under today's rule: recorded consent (`Consent`/`Marketing`, the
   `consent_verdict` rule) and always `pending` (re-confirmed by the emailed opt-in or by the holder in their account).
 - **Saved jobs / CV files:** see below; with `--saved-jobs-csv` and `--cv-dir` they are imported (CVs: sha256 in D1,
@@ -273,7 +285,8 @@ Operator ruling 2026-11-21: nobody loses access to their account at the switch. 
 | CV files | registration/profile carry only `CVName` (a file name) | the files of every candidate with `HasCV=1`, named as `CVName` (or an index `CandidatePK, file name`) |
 | Employer users beyond the main contact | Recruiters has one `email` + `contactName` per company | every login user per recruiter: `ClientPK, user email, user name` |
 | Employer user status / last sign-in | Recruiters has no login date | `ClientPK, user email, LastLoggedIn` |
-| Alert frequency | Jobs By Email has no frequency column (weekly assumed) | Jobs By Email + `Frequency` |
+| Alert frequency | Jobs By Email has no frequency column (daily assumed: the live page says daily) | Jobs By Email + `Frequency` |
+| Entitlement rules | Recruiters has the balances, not the spending rules | CUTOVER_RUNBOOK §6 E1-E6 |
 
 Passwords are not needed (and are not migrated): sign-in is a one-time email link.
 

@@ -100,3 +100,11 @@ VALUES (?1, ?2, ?3, ?4)
 ON CONFLICT (job_id) DO UPDATE SET featured = excluded.featured, source = excluded.source, updated_at = excluded.updated_at
 WHERE (excluded.source = 'console' OR job_flags.source = 'import')
   AND (job_flags.featured IS NOT excluded.featured OR job_flags.source IS NOT excluded.source)`;
+
+export const JOB_PROMOTIONS_UPSERT = `INSERT INTO job_promotions (job_id, premium, feature_score, hide_contact, source, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+ON CONFLICT (job_id) DO UPDATE SET premium = excluded.premium, feature_score = excluded.feature_score,
+  hide_contact = excluded.hide_contact, source = excluded.source, updated_at = excluded.updated_at
+WHERE (excluded.source = 'console' OR job_promotions.source = 'import')
+  AND (job_promotions.premium IS NOT excluded.premium OR job_promotions.feature_score IS NOT excluded.feature_score
+       OR job_promotions.hide_contact IS NOT excluded.hide_contact OR job_promotions.source IS NOT excluded.source)`;
