@@ -1,0 +1,245 @@
+{
+  "at": "2026-11-22T15:34:41Z",
+  "bases": {
+    "ie": "https://greenjobs-stg-ie.pages.dev",
+    "uk": "https://greenjobs-stg-uk.pages.dev"
+  },
+  "items": [
+    {
+      "id": "A1",
+      "requirement": "h1 'Work that works for the planet.' + plain sub-line",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "A2",
+      "requirement": "IE hero: no employer count; since 2008, 10 specialist sites, roles across N sectors, B Corp; UK keeps employer count",
+      "status": "PASS",
+      "evidence": "/ie/ 200; /uk/ 200"
+    },
+    {
+      "id": "A3",
+      "requirement": "B Corp mark carries a one-line explainer",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "A4",
+      "requirement": "logo wall: employers hiring badge only with a live role (validator) ",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "data rule enforced by validate_site.py; not a text check"
+    },
+    {
+      "id": "B1",
+      "requirement": "new sectors present in the taxonomy (0-role sectors are not rendered)",
+      "status": "PASS",
+      "evidence": "ie: 4/4 new sectors rendered ['Environmental engineering', 'Sustainable infrastructure & transport', 'Climate & carbon', 'Health, safety & environment']; uk: 3/4 new sectors rendered ['Sustainable infrastructure & transport', 'Climate & carbon', 'Health, safety & environment']"
+    },
+    {
+      "id": "B2",
+      "requirement": "salaries in the advertised currency, sterling labelled on IE",
+      "status": "PASS",
+      "evidence": "IE list dataset carries 21 roles with cur GBP (label rendered client-side by lib.js CUR_NAME)"
+    },
+    {
+      "id": "B3",
+      "requirement": "location class on every role (ie/uk/ni/remote/cross/intl)",
+      "status": "PASS",
+      "evidence": "ie: /ie/jobs/ 200; uk: /uk/jobs/ 200"
+    },
+    {
+      "id": "B4",
+      "requirement": "hide-UK toggle on IE, hide-Ireland toggle on UK",
+      "status": "PASS",
+      "evidence": "/ie/jobs/ 200; /uk/jobs/ 200"
+    },
+    {
+      "id": "B5",
+      "requirement": "IE keeps every role labelled; UK shows UK/remote/IE+UK only",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "data inclusion rule (validate_site.py + tests/test_build.py); not a text check"
+    },
+    {
+      "id": "B6",
+      "requirement": "multi-county / multi-sector note where totals show",
+      "status": "PASS",
+      "evidence": "ie: /ie/sectors/ 200; uk: /uk/sectors/ 200"
+    },
+    {
+      "id": "B7",
+      "requirement": "Northern Ireland a first-class UK region",
+      "status": "PASS",
+      "evidence": "/uk/ 200"
+    },
+    {
+      "id": "C1",
+      "requirement": "home section order per edition",
+      "status": "PASS",
+      "evidence": "ie: section ids in order ['h-latest', 'h-sectors', 'h-insight', 'h-why', 'h-emp', 'h-alert']: [9354, 18785, 26053, 27727, 28689, 80006]; uk: section ids in order ['h-latest', 'h-sectors', 'h-map', 'h-insight', 'h-why', 'h-emp', 'h-alert']: [9923, 19589, 27188, 53333, 55002, 55964, 107753]"
+    },
+    {
+      "id": "C2",
+      "requirement": "county/region, sector, salary once each on home; CV match on jobs page only",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "C3",
+      "requirement": "film removed (no film.js)",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "C4",
+      "requirement": "UK region heading + sub-line",
+      "status": "PASS",
+      "evidence": "/uk/ 200"
+    },
+    {
+      "id": "D1",
+      "requirement": "filters: workplace, career level, salary, contract, closing date, advertised by, hide toggle",
+      "status": "PASS",
+      "evidence": "ie: /ie/jobs/ 200; uk: /uk/jobs/ 200"
+    },
+    {
+      "id": "D2",
+      "requirement": "similar roles block on each job page (Worker render)",
+      "status": "PASS",
+      "evidence": "ie: /ie/jobs/11501646/ 200; uk: /uk/jobs/11501639/ 200"
+    },
+    {
+      "id": "D3",
+      "requirement": "'Quick job match' + on-device / keyword-matching notes",
+      "status": "PASS",
+      "evidence": "ie: /ie/jobs/ 200; uk: /uk/jobs/ 200"
+    },
+    {
+      "id": "D4",
+      "requirement": "UK match examples, no Dublin example",
+      "status": "PASS",
+      "evidence": "/uk/jobs/ 200"
+    },
+    {
+      "id": "E1",
+      "requirement": "'Request advertising rates' CTA, no published prices",
+      "status": "PASS",
+      "evidence": "ie: /ie/employers/ 200; uk: /uk/employers/ 200"
+    },
+    {
+      "id": "E2",
+      "requirement": "audience & reach block only with real figures",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "hidden until figures exist; absence is the specified state, not a text proof"
+    },
+    {
+      "id": "E3",
+      "requirement": "client logo wall >= 24 tiles",
+      "status": "PASS",
+      "evidence": "ie: 224 client logo refs; uk: 224 client logo refs"
+    },
+    {
+      "id": "E4 (SM1)",
+      "requirement": "comparison table: Premium posting / Membership, no Standard column",
+      "status": "PASS",
+      "evidence": "ie: /ie/employers/ 200; uk: /uk/employers/ 200"
+    },
+    {
+      "id": "E5",
+      "requirement": "network line 'Advertise once' on employers page and home",
+      "status": "PASS",
+      "evidence": "ie: employers + home; uk: employers + home"
+    },
+    {
+      "id": "E6 (SM2)",
+      "requirement": "vacancy preview: 'See your vacancy as candidates see it'",
+      "status": "PASS",
+      "evidence": "ie: /ie/employers/ 200; uk: /uk/employers/ 200"
+    },
+    {
+      "id": "E7",
+      "requirement": "UK credibility signals (testimonials, placements)",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "partial by design: shown only once real figures exist"
+    },
+    {
+      "id": "F1",
+      "requirement": "builder-speak removed; 'classified consistently' line present",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "F2",
+      "requirement": "salary framing 'greater pay transparency'",
+      "status": "PASS",
+      "evidence": "ie: /ie/ 200; uk: /uk/ 200"
+    },
+    {
+      "id": "F3",
+      "requirement": "UK footer: Calling from the UK +44 28 4303 2055 / from Ireland (01) 912 5247",
+      "status": "PASS",
+      "evidence": "/uk/ 200"
+    },
+    {
+      "id": "G1",
+      "requirement": "JobPosting JSON-LD, canonical, IE/UK hreflang on a job page",
+      "status": "PASS",
+      "evidence": "ie: /ie/jobs/11501646/ 200; uk: /uk/jobs/11501639/ 200"
+    },
+    {
+      "id": "G2",
+      "requirement": ">= 4 SEO landing pages per edition in the sitemap",
+      "status": "PASS",
+      "evidence": "ie: 4 landing pages in sitemap.xml; uk: 4 landing pages in sitemap.xml"
+    },
+    {
+      "id": "G3",
+      "requirement": "guides index + salary guide",
+      "status": "PASS",
+      "evidence": "ie: guides + salary-guide 200; uk: guides + salary-guide 200"
+    },
+    {
+      "id": "G4",
+      "requirement": "keyboard / reduced-motion / mobile manual runs",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "manual runs; checklist says still to be recorded"
+    },
+    {
+      "id": "H1",
+      "requirement": "/dashboard/ per edition with KPIs",
+      "status": "PASS",
+      "evidence": "ie: /ie/dashboard/ 200; uk: /uk/dashboard/ 200"
+    },
+    {
+      "id": "H2",
+      "requirement": "dashboard test cases + evidence entry",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "process item (tests/greenjobs_redesign/dashboard_dom.test.mjs)"
+    },
+    {
+      "id": "I1",
+      "requirement": "validator + tests green",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "process gate, evidenced in git history / qa/evidence, not on a page"
+    },
+    {
+      "id": "I2",
+      "requirement": "panel pass",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "process gate, evidenced in git history / qa/evidence, not on a page"
+    },
+    {
+      "id": "I3",
+      "requirement": "commit/push/deploy",
+      "status": "NOT_VERIFIABLE",
+      "evidence": "process gate, evidenced in git history / qa/evidence, not on a page"
+    }
+  ],
+  "pass": 29,
+  "fail": 0,
+  "not_verifiable": 9,
+  "site_manager": {
+    "E4 (SM1)": "PASS",
+    "E6 (SM2)": "PASS"
+  },
+  "site_manager_pass": true
+}
