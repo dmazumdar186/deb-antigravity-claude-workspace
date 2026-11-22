@@ -1,0 +1,213 @@
+# GreenJobs go-live acceptance checklist (scored), 2026-11-22
+
+Switch: Thu 3 Dec 2026 (greenjobs.ie, greenjobs.co.uk). Strategies off: Sun 6 Dec. Ship bar (operator): **nothing
+ships below 97%** weighted PASS; zero data loss; customers see no change except the UI.
+
+**How it is scored.** `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/acceptance_score.py --write`
+runs every Check below (code greps with file:line, test names plus the last full-suite run, saved evidence JSON,
+live staging GETs), rewrites the Status column, and prints two scores: weighted PASS / all weight, and weighted
+PASS / weight not blocked by an external party. A BLOCKED item never counts as PASS. Weights: **5** a customer
+notices on 3 Dec or data is lost; **3** noticed in week 1, or a contract promise; **2** staff-facing or a guardrail;
+**1** minor or archive-only. Code state: `wt-qa` at 461e25c8 (staging runs the same release, `/api/health`).
+
+Sources: RECORD = `deliverables/engagement_record_2026-11-20/RECORD.md` (P1-P29); INV =
+`build/import/DATA_INVENTORY_2026-11-21.md` (E01-E54); UID = `qa/USER_IMPACT_DIFF_2026-11-21.md` (gaps);
+RUL = operator rulings 21-22 Nov (commits a97776f3, fa37ec2a, 353aee0a, 976e378c, e6460817, 23de590e);
+QA = this pass (perf, security, rollback evidence in `qa/evidence/`).
+
+Check syntax is documented in the scorer's docstring. `¦` stands for `|` inside a regex.
+
+## 1. Engagement promises (RECORD P1-P29)
+
+| ID | Requirement | Source | W | Check | Status | Evidence |
+|---|---|---|---|---|---|---|
+| P1 | Both boards serve current jobs in the new design (staging = production render path) | RECORD P1 | 5 | `url https://greenjobs-stg-ie.pages.dev/ie/jobs/ ~ 200 ~ x-gj-render¦role__ ; url https://greenjobs-stg-uk.pages.dev/uk/jobs/ ~ 200 ~ role__ ; json $QA/evidence/smoke_staging_read_only_2026-11-22.json ~ d['status']=='pass'` | **PASS** | Smoke read-only PASS after the rollback drill |
+| P1-DNS | Both boards answer on greenjobs.ie / greenjobs.co.uk (apex + www) | RECORD P1; UID X1 | 5 | `grep $PW/wrangler.toml ~ pattern = "www.greenjobs.ie/api/\*" ; blocked ~ Keith/Diana (zones in GreenJobs' Cloudflare account, NS change) ~ production routes exist but the zones are not on Cloudflare yet; production D1 id is REPLACE_WITH_PRODUCTION_D1_ID` | **BLOCKED(Keith/Diana (zones in GreenJobs' Cloudflare account, NS change))** | wrangler.toml:345 placeholder |
+| P2 | Staff console: post, edit, close, reopen | RECORD P2 | 5 | `test $T/platform/e2e_board.test.mjs ~ close ; grep $PW/src/index.js ~ closeJob\(ctx` | **PASS** | e2e post -> edit -> close 410 -> reopen |
+| P3 | Applications reach the inbox Keith chooses (per-job email or link) | RECORD P3 | 5 | `grep $PW/src/routes/apply.js ~ export function routeApplication¦function routeApplication ; blocked ~ Diana (default inbox) ~ production APPLY_INBOX_IE/UK are empty (wrangler.toml:302-303)` | **BLOCKED(Diana (default inbox))** | apply routing built; inbox address not given |
+| P4 | Job alert emails live on 3 Dec (operator: alerts ON) | RECORD P4; RUL | 5 | `grep $PW/wrangler.toml ~ ALERTS_ENABLED = "1" ; grep $W/deploy/release.py ~ ALERTS ; blocked ~ operator (Resend account + sender domain DNS) ~ production MAIL_FROM / LIST_FROM_* empty (wrangler.toml:305,317-318)` | **BLOCKED(operator (Resend account + sender domain DNS))** | check-config pins the flag to 1 |
+| P5a | Candidate records kept (operator: every account kept) | RECORD P5a; RUL | 5 | `file $W/accounts_import.py ; file $W/reconcile_accounts.py ; blocked ~ Strategies via Keith (full export) ~ import + reconcile gate built; no real export received yet` | **BLOCKED(Strategies via Keith (full export))** | reconcile_accounts exit 1 unless missing = 0 |
+| P5b | Candidate accounts: stored CV, one-click apply, saved roles (brought forward from phase 2 by ruling) | RECORD P5b; RUL | 3 | `grep $PW/src/accounts/routes.js ~ case '/apply': return applyStored ; grep $PW/src/accounts/routes.js ~ case '/saved-jobs' ; json $QA/evidence/security_2026-11-22.json ~ any(c['name'].startswith('account: a sign-in link works once') and c['status']=='PASS' for c in d['checks'])` | **PASS** | sign-in once, CV, apply-with-stored-CV in smoke |
+| P6 | KPI dashboard from live job data | RECORD P6 | 3 | `url https://greenjobs-stg-uk.pages.dev/uk/dashboard/ ~ 200 ; test $T/platform/parity.test.mjs ~ stats` | **PASS** | smoke stats_parity |
+| P7 | 301 for every indexed URL; full export and import | RECORD P7 | 5 | `json $W/ops/generated/redirect_coverage.json ~ d['served_pct']==100.0 ; fail ~ map built from the 28 Sep snapshot: live URLs /featured-jobs/ and /latest-jobs/ (crawled 21 Nov by capture_live_brand.py) answer 404 on staging (see U-A5b)` | **FAIL** | 1,232 old URLs served, but not every live URL |
+| P8 | Weekly update and monthly report | RECORD P8 | 3 | `file $W/ops/keith_weekly.py ; file $W/ops/monthly_report.py` | **PASS** | both scripts present |
+| P9 | Daily backups, quarterly restore drill, uptime monitoring | RECORD P9 | 3 | `file $W/ops/d1_backup.py ; file $W/ops/d1_restore_drill.py ; file $W/ops/uptime_probe.py ; blocked ~ Keith (GreenJobs-owned R2 bucket) ~ environments.json backup_bucket is empty for staging; R2 not enabled (API 10042)` | **BLOCKED(Keith (GreenJobs-owned R2 bucket))** | scripts tested (tests/greenjobs_redesign/ops/test_backup_acceptance.py) |
+| P10 | Broadbean, Idibu, LogicMelon, one CRM | RECORD P10 | 1 | `blocked ~ contract (phase 2) ~ RECORD P10: phase 2` | **BLOCKED(contract (phase 2))** | out of 3 Dec scope |
+| P11 | Employer logins and self-posting ON at the switch | RECORD P11; RUL | 5 | `grep $PW/wrangler.toml ~ EMPLOYER_POSTING_ENABLED = "1"  # ON at the switch ; test $T/platform/feed_review_employer.test.mjs ~ employer` | **PASS** | operator ruling 2026-11-21 |
+| P12 | 8 network domains | RECORD P12 | 2 | `file $W/ops/generated/bulk_redirects.json ; blocked ~ Keith (scope of the 8 domains) ~ RECORD P12 question for Keith` | **BLOCKED(Keith (scope of the 8 domains))** | forwards generated |
+| P13 | Gaia jobs fed in automatically (offer) | RECORD P13 | 1 | `file $W/gaia_feed_sync.py` | **PASS** | standalone sync |
+| P14 | Platform costs as proposed | RECORD P14 | 1 | `grep $M/rethink_2026-11-20/DECISION.md ~ Resend` | **PASS** | DECISION.md |
+| P15 | Newsletter sends | RECORD P15; RUL | 3 | `grep $PW/wrangler.toml ~ NEWSLETTER_ENABLED = "1" ; blocked ~ operator (Resend sender domain) ~ shares the P4 mail blocker` | **BLOCKED(operator (Resend sender domain))** | flag on in staging + production |
+| P16 | Export archive in GreenJobs' storage before 6 Dec | RECORD P16 | 5 | `file $W/strategies_export_bot.py ; blocked ~ Keith (DPA signed + R2 in GreenJobs' name) ~ RECORD P16 after the DPA` | **BLOCKED(Keith (DPA signed + R2 in GreenJobs' name))** | bot writes a sha256 manifest |
+| P17 | 10 working days of daily checks after 3 Dec | RECORD P17 | 3 | `grep $W/ops/acceptance_list.json ~ "working_days": 10 ; file $W/ops/acceptance_check.py` | **PASS** | acceptance_check.py |
+| P18 | JobPosting structured data on every role, plus sitemaps | RECORD P18 | 3 | `url https://greenjobs-stg-uk.pages.dev/sitemap-jobs.xml ~ 200 ~ <urlset ; json $QA/evidence/rollback_drill_2026-11-22.json ~ d['roll_forward']['smoke']['checks']['job_page[uk]']` | **PASS** | drill smoke checks JobPosting on a job page per edition |
+| P19 | Handover: runbook, test register, source, all in GreenJobs-owned accounts | RECORD P19 | 3 | `file $M/handover/RUNBOOK.md ; file $M/handover/TEST_REGISTER.md ; blocked ~ Keith (GreenJobs-owned Cloudflare / GitHub / Resend accounts) ~ production still targets our account` | **BLOCKED(Keith (GreenJobs-owned Cloudflare / GitHub / Resend accounts))** | pack exists |
+| P20 | Service levels: 99.9% uptime, 4 h posting outage | RECORD P20 | 2 | `grep $W/ops/incidents.py ~ 99.9% ; grep $W/ops/incidents.py ~ 4 hours` | **PASS** | thresholds in incidents.py |
+| P21 | 100 change-document items re-verified on the new build | RECORD P21 | 2 | `fail ~ no per-item re-verification record of the 100 change-document items exists in qa/ (RECORD P21 "Re-verify on the new build")` | **FAIL** | open |
+| P22 | 5-working-day go-live guarantee | RECORD P22 | 1 | `grep deliverables/engagement_record_2026-11-20/RECORD.md ~ Superseded by the 9 Nov plan dates` | **PASS** | recorded as superseded |
+| P23 | The two site-manager fixes | RECORD P23 | 2 | `fail ~ RECORD P23 asks to re-verify the two site-manager fixes; no test or eye-review entry names them` | **FAIL** | open |
+| P24 | GA4 and Search Console kept | RECORD P24 | 3 | `grep $S/analytics.json ~ G-ZQPJGM484J ; grep $S/analytics.json ~ G-ZFW03XQE2N ; file $W/ops/site_verification.json` | **PASS** | same GA4 ids; live verification tags |
+| P25 | EU data region, firewall/DDoS/SSL, patches | RECORD P25 | 3 | `grep $W/deploy/ENVIRONMENTS.md ~ WEUR ; json $QA/evidence/security_2026-11-22.json ~ d['fail_by_severity']['critical']==0 and d['fail_by_severity']['high']==0` | **FAIL** | security probe: 0 critical; high = rate limits (SEC-RL) |
+| P26 | Daily test job through each posting route | RECORD P26 | 1 | `blocked ~ contract (phase 2, with P10) ~ RECORD P26` | **BLOCKED(contract (phase 2, with P10))** | |
+| P27 | Keith signs off on the test address by Fri 27 Nov | RECORD P27 | 3 | `blocked ~ Keith (sign-off) ~ scheduled 27 Nov` | **BLOCKED(Keith (sign-off))** | |
+| P28 | Phase-2 dates in the contract | RECORD P28 | 1 | `blocked ~ operator (contract) ~ RECORD P28` | **BLOCKED(operator (contract))** | |
+| P29 | Maintenance: CWV green, Search Console health in status | RECORD P29 | 1 | `file $W/ops/metrics.py` | **PASS** | status metrics |
+
+## 2. Data inventory (INV E01-E54): zero data loss
+
+| ID | Requirement | Source | W | Check | Status | Evidence |
+|---|---|---|---|---|---|---|
+| E01 | Live jobs imported with every field; reconcile_jobs hard gate | INV E01 | 5 | `file $W/reconcile_jobs.py ; grep $M/build/CUTOVER_RUNBOOK.md ~ reconcile_jobs` | **PASS** | gate in runbook |
+| E02 | Closed / expired job history kept (no retention cut) | INV E02; RUL 22 Nov | 5 | `grep $W/strategies_import.py ~ closed` | **PASS** | 23de590e: no retention cut |
+| E03 | Job edit history (LastChange / EditedBy) | INV E03 | 2 | `grep $W/strategies_import.py ~ LastChange ; grep $W/reconcile_jobs.py ~ job_history` | **PASS** | job_history table (0009) |
+| E04 | Featured flag carried, featured-first + tag | INV E04; UID A5 | 5 | `grep $W/strategies_import.py ~ FeaturedAdvert ; url https://greenjobs-stg-uk.pages.dev/uk/jobs/ ~ 200 ~ Featured` | **PASS** | 27 Featured tags on the UK list |
+| E05 | Premium job / feature score ordering | INV E05 | 2 | `grep $PW/src/sql_0003.js ~ feature_score` | **PASS** | job_promotions |
+| E06 | Hide contact details honoured by the renderer | INV E06 | 3 | `grep $PW/src/sql_0003.js ~ hide_contact ; fail ~ hide_contact is stored (sql_0003.js JOB_PROMOTIONS_UPSERT) but no renderer reads it (no use in platform_worker/src/render or build_site.py): an employer who hid contacts would have them shown` | **FAIL** | defect D-06 |
+| E07 | Job reference stored and searchable by employers | INV E07 | 2 | `grep $W/strategies_import.py ~ "job_ref"` | **PASS** | job_strategies_meta |
+| E08 | Per-job views / searches / applications kept as baseline | INV E08 | 2 | `grep $W/strategies_import.py ~ "no_views"` | **PASS** | stored; display is U-S2 |
+| E09 | Category / education vocabulary archived raw | INV E09 | 1 | `grep $W/strategies_import.py ~ strategies_source_rows` | **PASS** | verbatim source rows |
+| E10 | Logo files of every employer (incl. no live job / closed jobs) | INV E10 | 3 | `grep $W/strategies_full_import.py ~ files ; blocked ~ Strategies via Keith (file store export) ~ only logos of jobs live on 21 Nov were captured` | **BLOCKED(Strategies via Keith (file store export))** | 58 logo files today |
+| E11 | Filter (screening) questions and answers | INV E11 | 3 | `grep $W/strategies_full_import.py ~ answers ; blocked ~ Strategies via Keith (full export) ~ not in any report` | **BLOCKED(Strategies via Keith (full export))** | importer + employer view built |
+| E12 | Posting channel / multiposter feeds listed | INV E12 | 2 | `blocked ~ Strategies (active feed accounts per recruiter) ~ INV E12 NEED` | **BLOCKED(Strategies (active feed accounts per recruiter))** | |
+| E13 | Employer company record | INV E13 | 5 | `grep $W/reconcile_accounts.py ~ employer` | **PASS** | OK in INV |
+| E14 | Employer address / fax / postcode / RemotePostID kept | INV E14 | 2 | `grep $W/reconcile_accounts.py ~ employer_source_fields` | **PASS** | every Recruiters column raw |
+| E15 | Company profile text + public profile page | INV E15 | 3 | `fail ~ no table, importer mapping or page for company profile text (grep company_profile / profile_text: none); the full import fail-stops on an unmapped table, so the data would block the import rather than load` | **FAIL** | defect D-15 |
+| E16 | Recruiter login users (several per company, usernames) | INV E16 | 3 | `grep $PW/src/accounts/routes.js ~ login_name ; blocked ~ Strategies via Keith (users per ClientPK) ~ only the main contact is in the report` | **BLOCKED(Strategies via Keith (users per ClientPK))** | username sign-in built (976e378c) |
+| E17 | Pending status honoured; expiry reminder email kept | INV E17 | 2 | `grep $W/accounts_import.py ~ Pending ; fail ~ expiryEmail is not stored or acted on anywhere (grep expiry_email / expiryEmail in code: none); recruiters' expiry reminders stop` | **FAIL** | defect D-17 |
+| E18 | Credits, allowances, access windows shown and editable | INV E18; UID A7 | 3 | `grep $W/reconcile_accounts.py ~ employer_entitlements ; grep $PW/src/index.js ~ /api/admin/entitlements` | **PASS** | 67967601 |
+| E19 | Job / CV credit usage history | INV E19 | 2 | `fail ~ no table or import for credit usage history (grep credit_history: none); recruiters run this report today` | **FAIL** | defect D-19 |
+| E20 | Employer counters used as reconciliation totals | INV E20 | 1 | `grep $W/reconcile_jobs.py ~ missing` | **PASS** | recomputed |
+| E21 | Saved-candidate folders (Manage Folders) | INV E21 | 2 | `fail ~ no table, import or UI for recruiter candidate folders (grep folders: none)` | **FAIL** | defect D-21 |
+| E22 | CV search / CV alerts | INV E22 | 2 | `grep $PW/src/accounts/entitlements.js ~ async function cvSearch` | **PASS** | built behind CV access |
+| E23 | Paid banners: image, target, rotation (dates + clicks) | INV E23; UID A4; RUL | 5 | `grep $PW/src/site_assets.gen.js ~ __GJ_AD_HREF_0__ ; blocked ~ Strategies/Diana (campaign end dates, click counts) ~ images + targets live; dates and stats not exported` | **BLOCKED(Strategies/Diana (campaign end dates, click counts))** | 23 banners carried |
+| E24 | Sponsorships (Featured Employer, alert logo, Job of the week) | INV E24 | 3 | `blocked ~ Diana (active orders) ~ INV E24 NEED` | **BLOCKED(Diana (active orders))** | tiles captured |
+| E25 | Invoices / payments | INV E25 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ ARCHIVE \(offline today` | **PASS** | offline, unchanged |
+| E26 | Candidate identity imported | INV E26 | 5 | `grep $W/reconcile_accounts.py ~ missing` | **PASS** | OK in INV |
+| E27 | Passwords kept (operator ruling) | INV E27; RUL | 5 | `grep $PW/src/accounts/passwords.js ~ LEGACY¦legacy ; blocked ~ Strategies via Keith (hash scheme + hashes) ~ staging LEGACY_PASSWORD_SCHEMES is empty: the scheme is not known yet` | **BLOCKED(Strategies via Keith (hash scheme + hashes))** | verifier built (976e378c) |
+| E28 | Address / phone / ReferenceNo kept on the profile | INV E28 | 3 | `grep $W/reconcile_accounts.py ~ account_profile_fields` | **PASS** | 0007 profile fields |
+| E29 | Full member profile kept and shown | INV E29 | 3 | `grep $PW/src/accounts/profile.js ~ profileFormHtml` | **PASS** | shown + edited |
+| E30 | Deactivated / anonymous flags honoured | INV E30 | 3 | `grep $PW/src/accounts/entitlements.js ~ bAnon` | **PASS** | never listed |
+| E31 | CV searchable flag | INV E31 | 1 | `blocked ~ Strategies (flag not in any report) ~ INV E31` | **BLOCKED(Strategies (flag not in any report))** | |
+| E32 | Marketing + consent flags carried | INV E32 | 5 | `grep $W/reconcile_accounts.py ~ alert` | **PASS** | alert_import_consent (0008) |
+| E33 | CV files migrated with sha256 | INV E33 | 5 | `grep $W/reconcile_accounts.py ~ account_cvs ; blocked ~ Strategies via Keith (CV files) ~ files are not in any export` | **BLOCKED(Strategies via Keith (CV files))** | |
+| E34 | Cover letters | INV E34 | 3 | `grep $W/strategies_full_import.py ~ cover ; blocked ~ Strategies via Keith (full export) ~ not in any report` | **BLOCKED(Strategies via Keith (full export))** | |
+| E35 | Applications: employers see name, email, CV, answers | INV E35 | 5 | `grep $PW/src/routes/applications.js ~ application ; blocked ~ Strategies via Keith (application ids, CVs, answers) ~ the report has 8 columns only` | **BLOCKED(Strategies via Keith (application ids, CVs, answers))** | /employer/applications/ built |
+| E36 | Candidate's own application history | INV E36 | 3 | `grep $PW/src/accounts/routes.js ~ candidateApplications` | **PASS** | application_accounts links |
+| E37 | Saved jobs (wish list) | INV E37 | 3 | `grep $W/reconcile_accounts.py ~ account_saved_jobs ; blocked ~ Strategies via Keith (wish-list file) ~ file not supplied` | **BLOCKED(Strategies via Keith (wish-list file))** | |
+| E38 | Job alerts stay active where consented (operator ruling) | INV E38; RUL | 5 | `grep $W/accounts_import.py ~ consent` | **PASS** | 976e378c consented alerts active |
+| E39 | Alert frequency daily as live; last-sent | INV E39 | 3 | `grep $PW/src/listmail/alerts.js ~ daily ; grep $PW/src/listmail/alerts.js ~ last_digest_at` | **PASS** | daily default + watermark |
+| E40 | Candidate stats (counter) | INV E40 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ ARCHIVE \(a counter` | **PASS** | archive |
+| E41 | Report-a-Concern / contact submissions and files | INV E41 | 2 | `blocked ~ Strategies (stored submissions, if kept) ~ INV E41 NEED` | **BLOCKED(Strategies (stored submissions, if kept))** | |
+| E42 | Newsletter recipients imported | INV E42 | 3 | `fail ~ newsletter_subscribers still has no importer (no newsletter import in accounts_import.py / strategies_import.py); recipients not in any report either` | **FAIL** | defect D-42 |
+| E43 | Unsubscribes / bounces / suppression honoured on every send | INV E43 | 5 | `grep $PW/src/mail.js ~ Suppression ; grep $W/accounts_import.py ~ suppression ; blocked ~ Strategies via Keith (suppression list) ~ gate built; the list has not been exported` | **BLOCKED(Strategies via Keith (suppression list))** | |
+| E44 | Past newsletters (archive) | INV E44 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ E44` | **PASS** | archive |
+| E45 | Email templates keep the wording customers know | INV E45 | 2 | `blocked ~ Strategies (template copies) ~ INV E45 NEED` | **BLOCKED(Strategies (template copies))** | |
+| E46 | Admin users and roles | INV E46 | 1 | `grep $PW/wrangler.toml ~ STAFF_EMAILS` | **PASS** | Cloudflare Access |
+| E47 | Admin report totals reconcile (total_regex) | INV E47 | 2 | `nogrep $W/strategies_export_config.json ~ "total_regex": null` | **FAIL** | all six reports still null |
+| E48 | GA4 / Search Console continuity | INV E48 | 2 | `file $W/ops/site_verification.json` | **PASS** | O3 fixed; O2 see U-O2 |
+| E49 | CMS pages: about, privacy, terms, cookies, testimonials | INV E49 | 5 | `nogrep $S/templates/_shell.html ~ (?i)privacy ; fail ~ no privacy, terms or cookie page on either board (no template; home page has no such link; /privacy-policy.cms.asp 404 on staging). The boards collect applications and set an analytics consent banner without a privacy notice` | **FAIL** | defect D-49 |
+| E50 | CMS images / media library | INV E50 | 1 | `blocked ~ Strategies (file store) ~ INV E50 NEED` | **BLOCKED(Strategies (file store))** | |
+| E51 | Blog (already gone) | INV E51 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ blog.greenjobs.co.uk` | **PASS** | archive |
+| E52 | Redirects / old URLs prefixed and resolving | INV E52; UID X3 | 5 | `test $T/ops/test_redirect_targets_resolve.py ~ def test ; url https://greenjobs-stg-uk.pages.dev/jobboard/cands/candLogin.asp ~ 301` | **PASS** | 0 targets 404 |
+| E53 | RSS feed continues | INV E53; UID J16 | 3 | `url https://greenjobs-stg-uk.pages.dev/jobboard/xmlfeeds/jobfeed.asp?type=RSS ~ 200 ~ <rss` | **PASS** | RSS 2.0 |
+| E54 | 8 sector sites: members / alerts / jobs | INV E54 | 3 | `blocked ~ Strategies (SiteTag list with row counts) ~ INV E54 NEED` | **BLOCKED(Strategies (SiteTag list with row counts))** | --expect-site-tag gate exists |
+| E-REC | Zero-loss proof on the real export: reconcile_accounts + reconcile_jobs missing = 0, mismatched = 0 | INV section 4; RUL | 5 | `blocked ~ Strategies via Keith (full export, request gate PASS a84904b4) ~ no real export received` | **BLOCKED(Strategies via Keith (full export, request gate PASS a84904b4))** | the defining zero-loss gate |
+
+## 3. User-impact gaps (UID, ranked list and table)
+
+| ID | Requirement | Source | W | Check | Status | Evidence |
+|---|---|---|---|---|---|---|
+| U-X2 | Staging board host is the production render path | UID X2 | 5 | `url https://greenjobs-stg-uk.pages.dev/uk/jobs/ ~ 200 ~ role__logo` | **PASS** | x-gj-render: worker |
+| U-X1 | www hosts routed to the Worker; apex 301 to www | UID X1 | 5 | `test $T/platform/routes.test.mjs ~ www ; grep $PW/src/index.js ~ twinRedirect` | **PASS** | bc81afdc |
+| U-X3 | Bulk redirects + sector forwards carry the edition prefix | UID X3 | 5 | `test $T/ops/test_redirect_targets_resolve.py ~ def test` | **PASS** | 3d53634a |
+| U-A3 | Employer logos on job pages and cards (operator ruling) | UID A3; RUL | 5 | `url https://greenjobs-stg-uk.pages.dev/uk/jobs/11501461/ ~ 200 ~ class="job__logo" src="/assets/logos/` | **PASS** | Mattinson logo rendered |
+| U-A4 | Paid banners run of site, labelled (operator ruling) | UID A4; RUL | 5 | `url https://greenjobs-stg-uk.pages.dev/uk/ ~ 200 ~ Advertisement ; test $T/platform/brand_featured.test.mjs ~ banner` | **PASS** | e6460817, 7c503198 |
+| U-J12 | Returning members land on the account page with an explanation | UID J12 | 5 | `url https://greenjobs-stg-uk.pages.dev/jobboard/cands/candLogin.asp ~ 301 ; url https://greenjobs-stg-uk.pages.dev/uk/account/ ~ 200 ~ password` | **PASS** | old login -> /uk/account/ |
+| U-A5 | Featured placement kept | UID A5; RUL | 5 | `url https://greenjobs-stg-uk.pages.dev/uk/jobs/ ~ 200 ~ Featured` | **PASS** | |
+| U-A5b | Live /featured-jobs/ and /latest-jobs/ URLs redirect | UID A5; INV E52 | 3 | `url https://greenjobs-stg-uk.pages.dev/featured-jobs/ ~ 301 ; url https://greenjobs-stg-uk.pages.dev/latest-jobs/ ~ 301` | **FAIL** | 404 on staging (not in the Sept-based map) |
+| U-J14 | Old county / employer links keep their filter | UID J14 | 3 | `url https://greenjobs-stg-uk.pages.dev/browse-jobs/mattinson-partnership/ ~ 301` | **PASS** | -> ?q=Mattinson+Partnership |
+| U-J14b | JobResults.asp?lstVicinity= county links redirect | UID J3/J14 | 2 | `url https://greenjobs-stg-ie.pages.dev/JobResults.asp?lstVicinity=Dublin ~ 301` | **FAIL** | 404 on staging root |
+| U-J9 | Alerts flag on in production with a runbook step | UID J9 | 5 | `grep $W/deploy/release.py ~ ALERTS_ENABLED` | **PASS** | check-config pins "1" |
+| U-J16 | RSS feed and widgets | UID J16 | 3 | `url https://greenjobs-stg-ie.pages.dev/jobboard/xmlfeeds/jobfeed.asp?type=RSS ~ 200 ~ <item>` | **PASS** | |
+| U-O2 | GA4 counts drop under consent mode: Keith told | UID O2 | 2 | `grep $S/js/analytics.js ~ gtag\('consent', 'default' ; blocked ~ Keith (accept the consent-mode drop, notice in the Keith email) ~ legal default is correct; perception gap` | **BLOCKED(Keith (accept the consent-mode drop, notice in the Keith email))** | |
+| U-A7 | Credit / package balances carried | UID A7 | 3 | `grep $W/reconcile_accounts.py ~ employer_entitlement_ledger` | **PASS** | |
+| U-J17 | Contact and Report-a-Concern pages | UID J17 | 2 | `url https://greenjobs-stg-uk.pages.dev/contact-us.cms.asp ~ 301 ; url https://greenjobs-stg-uk.pages.dev/uk/report-a-concern/ ~ 200` | **PASS** | |
+| U-O3 | Search Console meta verification kept | UID O3 | 2 | `grep $W/ops/site_verification.json ~ google-site-verification¦content` | **PASS** | |
+| U-E3 | Resend sender host does not collide with mail. hosts | UID E3 | 3 | `grep $M/build/CUTOVER_RUNBOOK.md ~ mail\.greenjobs\.ie ; fail ~ CUTOVER_RUNBOOK.md:67 still proposes mail.greenjobs.ie / mail.greenjobs.co.uk, which UID E3 found are the existing mail-server hosts (MX mail.greenjobs.co.uk)` | **FAIL** | defect D-E3 |
+| U-E1 | Existing mailboxes untouched through the NS move | UID E1 | 5 | `grep $M/build/CUTOVER_RUNBOOK.md ~ Do \*\*not\*\* lower or touch MX` | **PASS** | |
+| U-S2 | Staff / employers see per-job views and applications | UID S2 | 2 | `grep $PW/src/routes/employer.js ~ no_views¦views` | **FAIL** | counters stored, not shown |
+| U-N1 | 8 sector sites forward to prefixed targets | UID N1 | 2 | `test $T/ops/test_redirect_targets_resolve.py ~ network¦forward` | **PASS** | network_forward_map |
+| U-J13 | Old bookmarked job URLs 301 to the job page | UID J13 | 5 | `url https://greenjobs-stg-uk.pages.dev/jobs/11501461/senior-health-and-safety-consultant.asp ~ 301` | **PASS** | |
+
+## 4. Operator rulings (21-22 Nov)
+
+| ID | Requirement | Source | W | Check | Status | Evidence |
+|---|---|---|---|---|---|---|
+| R1 | Every account kept: nobody loses access (email-link sign-in for every holder) | RUL a97776f3 | 5 | `grep $PW/wrangler.toml ~ ACCOUNTS_ENABLED = "1" ; grep $M/build/CUTOVER_RUNBOOK.md ~ reconcile_accounts` | **PASS** | |
+| R2 | Passwords kept (legacy hash verifier, re-hash on first sign-in) | RUL 976e378c | 5 | `test $T/platform/legacy_auth_mail.test.mjs ~ password ; json $QA/evidence/security_2026-11-22.json ~ any('password: locked' in c['name'] and c['status']=='PASS' for c in d['checks'])` | **PASS** | lockout verified live |
+| R3 | Employer self-posting ON at the switch | RUL fa37ec2a | 5 | `grep $W/deploy/release.py ~ EMPLOYER_POSTING` | **PASS** | pinned by check-config |
+| R4 | Alerts and newsletter ON | RUL 353aee0a, 67967601 | 5 | `grep $W/deploy/release.py ~ NEWSLETTER` | **PASS** | pinned by check-config |
+| R5 | Logos, banners and featured carried exactly as live | RUL e6460817 | 5 | `test $T/test_brand_live.py ~ def test` | **PASS** | |
+| R6 | Every job and application to D1, no retention cut | RUL 23de590e | 5 | `grep $W/strategies_import.py ~ strategies_source_rows` | **PASS** | |
+
+## 5. Failsafes, guardrails, KPIs, performance, security (QA, 22 Nov)
+
+| ID | Requirement | Source | W | Check | Status | Evidence |
+|---|---|---|---|---|---|---|
+| Q-TEST | Full offline suite green | QA | 5 | `test $M/build/run_tests.sh ~ ALL GREEN` | **PASS** | run_tests.sh exit 0 |
+| Q-PERF-GET | 10x peak on list / job / search: p95 < 800 ms, errors < 0.5% | QA | 5 | `json $QA/evidence/perf_2026-11-22.json ~ all(d['results'][k]['p95_ms']<800 for k in ('job_list','job_page','search')) and d['results']['overall']['error_rate']<0.005` | **PASS** | PERF_TEST_2026-11-22.md |
+| Q-PERF-APPLY | Apply POST p95 < 800 ms | QA | 3 | `json $QA/evidence/perf_2026-11-22.json ~ d['results']['apply_post']['p95_ms']<800` | **FAIL** | p95 993 ms (p50 769) |
+| Q-CPU | Worker CPU within the paid plan budget (p99 < 50 ms) | QA | 2 | `json $QA/evidence/perf_2026-11-22.json ~ all(r['quantiles']['cpuTimeP99']<50000 for r in d['worker_cpu']['rows'])` | **PASS** | p99 26 / 22 ms |
+| Q-HDR | Security headers (CSP, HSTS, framing, referrer) on every page | QA | 3 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='headers' and c['status']=='FAIL' for c in d['checks'])` | **FAIL** | Worker pages: no CSP, no HSTS |
+| Q-XSS | No reflected / stored XSS on forms and params | QA | 5 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='xss' and c['status']=='FAIL' for c in d['checks'])` | **PASS** | |
+| Q-SQLI | No SQL injection on search / filter / API | QA | 5 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='sqli' and c['status']=='FAIL' for c in d['checks'])` | **PASS** | |
+| Q-AUTH | No auth bypass on /admin, /api/admin, /employer, /account | QA | 5 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='auth' and c['status']=='FAIL' and c['severity'] in ('critical','high') for c in d['checks'])` | **PASS** | link single-use, forged JWT/cookie refused |
+| Q-ENUM | No account enumeration | QA | 3 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='enumeration' and c['status']=='FAIL' and c['severity']!='low' for c in d['checks'])` | **PASS** | |
+| Q-CSRF | CSRF / CORS refused from foreign origins | QA | 5 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='csrf' and c['status']=='FAIL' for c in d['checks'])` | **PASS** | |
+| Q-RL | Rate limits hold across Cloudflare isolates (apply, sign-in, alerts) | QA | 5 | `grep $PW/wrangler.toml ~ ^\[\[env\.production\.kv_namespaces\]\] ; json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='rate_limit' and c['status']=='FAIL' for c in d['checks'])` | **FAIL** | no RATE KV / limiter binding in any env: per-isolate only |
+| Q-REDIR | No open redirects on the redirect map / next= | QA | 3 | `json $QA/evidence/security_2026-11-22.json ~ not any(c['area']=='open_redirect' and c['status']=='FAIL' for c in d['checks'])` | **PASS** | 45 probes |
+| Q-DEPS | Dependency audit clean (npm + pip) | QA | 2 | `json $QA/evidence/dependency_audit_2026-11-22.json ~ d['npm']['total']==0 and d['pip']['vulnerable']==0` | **FAIL** | pillow 12.3.0: 42 advisories (fix 13.0.0) |
+| Q-SECRETS | No secret in the repo or its GreenJobs history | QA | 5 | `json $QA/evidence/secret_scan_2026-11-22.json ~ not d['value_hits_tree'] and not d['value_hits_history']` | **PASS** | |
+| Q-RB | Rollback to the previous release < 5 min with smoke green, roll forward | QA | 5 | `json $QA/evidence/rollback_drill_2026-11-22.json ~ d['pass'] and d['rollback']['time_to_previous_s']<300` | **PASS** | 7.6 s to previous, 13.1 s incl. smoke |
+| Q-RB-UK | rollback.sh restores every Worker it deploys (incl. staging-uk extra Worker) | QA | 3 | `grep $W/deploy/release.py ~ extra_worker_versions\[ ; fail ~ release.py rollback() rolls back only the primary Worker + Pages; the drill had to run wrangler rollback --env staging-uk by hand` | **FAIL** | defect D-RB |
+| Q-RB-D1 | D1 restore path documented (Time Travel bookmark recorded per deploy) | QA | 3 | `grep $W/deploy/release.py ~ record D1 Time Travel bookmark` | **PASS** | printed, never automatic |
+| Q-SMOKE | Post-deploy smoke incl. real browser on staging | QA | 3 | `json $QA/evidence/smoke_staging_read_only_2026-11-22.json ~ d['status']=='pass'` | **PASS** | |
+| Q-DRY | Staging can never send mail (DRY_RUN + MAIL_PROVIDER none pinned) | QA | 3 | `grep $PW/wrangler.toml ~ DRY_RUN = "1"              # pinned ; json $QA/evidence/perf_2026-11-22.json ~ 'dry_run' in d['results']['apply_post']['first_detail']` | **PASS** | apply answered delivery dry_run |
+| Q-KPI | KPI metrics + uptime probe + incidents (SLA) wired | QA | 2 | `file $W/ops/metrics.py ; file $W/ops/uptime_probe.py ; file $W/ops/incidents.py` | **PASS** | |
+| Q-PROD | Production environment provisioned (D1, Access, inboxes, mail sender) | QA | 5 | `blocked ~ Keith/Diana/operator (GreenJobs Cloudflare account, Access team, inbox, Resend) ~ wrangler.toml:297-305,345 empty / REPLACE_ values` | **BLOCKED(Keith/Diana/operator (GreenJobs Cloudflare account, Access team, inbox, Resend))** | release.py refuses --execute until set |
+
+## Result, 2026-11-22 (scorer run on wt-qa; per-item output in `qa/evidence/acceptance_score_2026-11-22.json`)
+
+| | Weight | Score |
+|---|---|---|
+| All 130 items (79 PASS, 19 FAIL, 32 BLOCKED) | 272 / 430 | **63.3%** |
+| Excluding the 32 externally blocked items | 272 / 327 | **83.2%** |
+| Ship bar | | **97%: NOT MET** either way |
+
+Even with every external blocker cleared and passing, the 19 FAILs (weight 55) cap the score at 87.2%; engineering
+must close FAILs worth at least 43 weight points (all 19 = 55) before 97% is reachable.
+
+**FAILs by weight (defects; product code was not changed in this pass):**
+
+| Weight | ID | Defect |
+|---|---|---|
+| 5 | P7 / U-A5b / U-J14b | Redirect map built from the 28 Sep snapshot: live `/featured-jobs/`, `/latest-jobs/`, `JobResults.asp?lstVicinity=` 404 on staging |
+| 5 | E49 | No privacy, terms or cookie page on either board (applications and the analytics banner have no privacy notice) |
+| 5 | Q-RL (+P25) | No shared rate-limit store (no RATE KV / limiter binding in any env): apply, sign-in-link and alert limits are per isolate |
+| 3 | E06 | `hide_contact` imported but never honoured by a renderer |
+| 3 | E15 | Company profile text has no table, import or page |
+| 3 | E42 | Newsletter recipients have no importer |
+| 3 | U-E3 | Runbook still proposes Resend on `mail.greenjobs.*`, the existing mail-server hosts |
+| 3 | Q-PERF-APPLY | Apply POST p95 993 ms at 10x (bar 800) |
+| 3 | Q-HDR | Worker-rendered HTML has no CSP; Worker responses have no HSTS |
+| 3 | Q-RB-UK | rollback.sh does not roll back extra Workers (staging-uk) |
+| 2 | E17, E19, E21 | expiryEmail reminders, credit-usage history, recruiter candidate folders: not built |
+| 2 | E47 | `total_regex` null for all 6 admin reports (no admin-total reconciliation) |
+| 2 | U-S2 | Per-job views / applications stored but not shown to employers |
+| 2 | P21, P23 | No re-verification record of the 100 change-document items or the two site-manager fixes |
+| 2 | Q-DEPS | pillow 12.3.0 (42 advisories; fix 13.0.0) |
+
+**Externally blocked (who):** Strategies via Keith (full export incl. CVs, applications, hashes, suppression, wish
+lists, users, files: 17 items), Keith (Cloudflare/R2/GitHub accounts in GreenJobs' name, DPA, sign-off, 8-domain scope,
+consent-mode notice), Diana (default inbox, active sponsorship orders, banner dates), operator (Resend account and
+sender DNS, contract).

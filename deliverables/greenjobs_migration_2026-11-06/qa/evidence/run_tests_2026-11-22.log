@@ -1,0 +1,16 @@
+== 1/6 D1 schema: applies twice (idempotent), all upserts compile, migrations 0001..000N apply twice on a fresh DB and on the old schema
+ok: schema x2, 9 upserts, 9 migration(s) x2 + schema again, 22 0002/0003 statements; old schema + 0001_apply_mode_consent_alerts.sql..0009_job_history_applications.sql x2 keeps data
+== 2/6 import validator + accounts import + reconciliation gate + apply mode + Gaia feed sync + classifier / D1 import + frozen taxonomy + export bot (pytest)
+== 1/6 D1 schema: applies twice (idempotent), all upserts compile, migrations 0001..000N apply twice on a fresh DB and on the old schema
+== 2/6 import validator + accounts import + reconciliation gate + apply mode + Gaia feed sync + classifier / D1 import + frozen taxonomy + export bot (pytest)
+282 passed, 13 warnings in 282.86s (0:04:42)
+== 3/6 Worker unit tests + BDD features + D1-rendered board: parity with build_site.py and the E2E deploy gate (node --test)
+== 4/6 ops: redirects, DNS watcher, probe + incidents, metrics + status page, backups, acceptance, reports
+77 passed in 1.70s
+== 5/6 static boards + release pipeline: build + validator, sanitiser XSS port, Pages _redirects/_headers/robots, dashboard DOM, release + smoke client
+Unit+Integration: 1277 passed, 0 failed, 0 skipped
+132 passed, 3 warnings in 124.33s (0:02:04)
+# Dashboard DOM: 15 passed, 0 failed
+== 6/6 no candidate data staged
+ALL GREEN
+EXIT=0

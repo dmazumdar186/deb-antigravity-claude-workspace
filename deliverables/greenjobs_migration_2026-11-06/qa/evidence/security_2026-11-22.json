@@ -1,0 +1,646 @@
+{
+  "target": "staging",
+  "runs": {
+    "1": "2026-11-22T12:02:30Z",
+    "2": "2026-11-22T12:05:53Z"
+  },
+  "note": "merged: run 2 primary; enumeration, rate-limit and account-session checks from run 1 (run 2 hit run 1's password lockout and the smoke-link hook limit)",
+  "checks": [
+    {
+      "id": "S001",
+      "area": "headers",
+      "name": "HSTS on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/ -> 200; strict-transport-security='max-age=31536000; includeSubDomains'",
+      "run": 2
+    },
+    {
+      "id": "S002",
+      "area": "headers",
+      "name": "CSP on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/ -> 200; content-security-policy=\"default-src 'self'; script-src 'self' 'sha256-Rk+xIGk5fKsqIUmYwK+O67qPSsCNXG2TUcVWm0+Et1w=' 'sha256-dt2NJKTnUW5rArE21TxRQd0Pafs1LZqjQwjvar8rEF0=' 'sha256-egK3p1\"",
+      "run": 2
+    },
+    {
+      "id": "S003",
+      "area": "headers",
+      "name": "CSP has no 'unsafe-inline' script on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "script-src part:  'self' 'sha256-Rk+xIGk5fKsqIUmYwK+O67qPSsCNXG2TUcVWm0+Et1w=' 'sha256-dt2NJKTnUW5rArE21TxRQd0Pafs1LZqjQwjvar8rEF0=' 'sha256-egK3p1BoZ/JD2RAsSlZYkd2f5rS+m/pcJYhz",
+      "run": 2
+    },
+    {
+      "id": "S004",
+      "area": "headers",
+      "name": "anti-framing on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-frame-options='DENY'",
+      "run": 2
+    },
+    {
+      "id": "S005",
+      "area": "headers",
+      "name": "Referrer-Policy on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='strict-origin-when-cross-origin'",
+      "run": 2
+    },
+    {
+      "id": "S006",
+      "area": "headers",
+      "name": "X-Content-Type-Options on board home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S007",
+      "area": "headers",
+      "name": "HSTS on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "https://greenjobs-stg-uk.pages.dev/uk/ -> 200; strict-transport-security='max-age=31536000; includeSubDomains'",
+      "run": 2
+    },
+    {
+      "id": "S008",
+      "area": "headers",
+      "name": "CSP on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "https://greenjobs-stg-uk.pages.dev/uk/ -> 200; content-security-policy=\"default-src 'self'; script-src 'self' 'sha256-Rk+xIGk5fKsqIUmYwK+O67qPSsCNXG2TUcVWm0+Et1w=' 'sha256-dt2NJKTnUW5rArE21TxRQd0Pafs1LZqjQwjvar8rEF0=' 'sha256-egK3p1\"",
+      "run": 2
+    },
+    {
+      "id": "S009",
+      "area": "headers",
+      "name": "CSP has no 'unsafe-inline' script on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "script-src part:  'self' 'sha256-Rk+xIGk5fKsqIUmYwK+O67qPSsCNXG2TUcVWm0+Et1w=' 'sha256-dt2NJKTnUW5rArE21TxRQd0Pafs1LZqjQwjvar8rEF0=' 'sha256-egK3p1BoZ/JD2RAsSlZYkd2f5rS+m/pcJYhz",
+      "run": 2
+    },
+    {
+      "id": "S010",
+      "area": "headers",
+      "name": "anti-framing on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-frame-options='DENY'",
+      "run": 2
+    },
+    {
+      "id": "S011",
+      "area": "headers",
+      "name": "Referrer-Policy on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='strict-origin-when-cross-origin'",
+      "run": 2
+    },
+    {
+      "id": "S012",
+      "area": "headers",
+      "name": "X-Content-Type-Options on board UK home (static Pages)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S013",
+      "area": "headers",
+      "name": "HSTS on job list (Worker via Pages proxy)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/jobs/ -> 200; strict-transport-security='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S014",
+      "area": "headers",
+      "name": "CSP on job list (Worker via Pages proxy)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/jobs/ -> 200; content-security-policy='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S015",
+      "area": "headers",
+      "name": "anti-framing on job list (Worker via Pages proxy)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-frame-options='SAMEORIGIN'",
+      "run": 2
+    },
+    {
+      "id": "S016",
+      "area": "headers",
+      "name": "Referrer-Policy on job list (Worker via Pages proxy)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='strict-origin-when-cross-origin'",
+      "run": 2
+    },
+    {
+      "id": "S017",
+      "area": "headers",
+      "name": "X-Content-Type-Options on job list (Worker via Pages proxy)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S018",
+      "area": "headers",
+      "name": "HSTS on job page (Worker)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/jobs/11501460/ -> 200; strict-transport-security='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S019",
+      "area": "headers",
+      "name": "CSP on job page (Worker)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/jobs/11501460/ -> 200; content-security-policy='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S020",
+      "area": "headers",
+      "name": "anti-framing on job page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-frame-options='SAMEORIGIN'",
+      "run": 2
+    },
+    {
+      "id": "S021",
+      "area": "headers",
+      "name": "Referrer-Policy on job page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='strict-origin-when-cross-origin'",
+      "run": 2
+    },
+    {
+      "id": "S022",
+      "area": "headers",
+      "name": "X-Content-Type-Options on job page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S023",
+      "area": "headers",
+      "name": "HSTS on account page (Worker)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/account/ -> 200; strict-transport-security='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S024",
+      "area": "headers",
+      "name": "CSP on account page (Worker)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-ie.pages.dev/ie/account/ -> 200; content-security-policy='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S025",
+      "area": "headers",
+      "name": "anti-framing on account page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-frame-options='DENY'",
+      "run": 2
+    },
+    {
+      "id": "S026",
+      "area": "headers",
+      "name": "Referrer-Policy on account page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='no-referrer'",
+      "run": 2
+    },
+    {
+      "id": "S027",
+      "area": "headers",
+      "name": "X-Content-Type-Options on account page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S028",
+      "area": "headers",
+      "name": "no-store on account page (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "cache-control='no-store' status 200",
+      "run": 2
+    },
+    {
+      "id": "S029",
+      "area": "headers",
+      "name": "HSTS on Worker API",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-platform-staging.debanjan186.workers.dev/api/jobs?limit=1 -> 200; strict-transport-security='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S030",
+      "area": "headers",
+      "name": "Referrer-Policy on Worker API",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='no-referrer'",
+      "run": 2
+    },
+    {
+      "id": "S031",
+      "area": "headers",
+      "name": "X-Content-Type-Options on Worker API",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S032",
+      "area": "headers",
+      "name": "HSTS on employer console (Worker)",
+      "status": "FAIL",
+      "severity": "medium",
+      "evidence": "https://greenjobs-stg-uk.pages.dev/employer/ -> 401; strict-transport-security='(missing)'",
+      "run": 2
+    },
+    {
+      "id": "S033",
+      "area": "headers",
+      "name": "Referrer-Policy on employer console (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "referrer-policy='no-referrer'",
+      "run": 2
+    },
+    {
+      "id": "S034",
+      "area": "headers",
+      "name": "X-Content-Type-Options on employer console (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "x-content-type-options='nosniff'",
+      "run": 2
+    },
+    {
+      "id": "S035",
+      "area": "headers",
+      "name": "no-store on employer console (Worker)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "cache-control='no-store' status 401",
+      "run": 2
+    },
+    {
+      "id": "S036",
+      "area": "xss",
+      "name": "query params on job list (40 probes, 10 params x 2 payloads x 2 editions)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no raw payload reflected; all < 500",
+      "run": 2
+    },
+    {
+      "id": "S037",
+      "area": "xss",
+      "name": "API params (raw only inside JSON, never HTML)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "JSON only, < 500",
+      "run": 2
+    },
+    {
+      "id": "S038",
+      "area": "xss",
+      "name": "path segments and account params",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no reflection, < 500",
+      "run": 2
+    },
+    {
+      "id": "S039",
+      "area": "xss",
+      "name": "form posts (sign-in, password, alerts, newsletter, apply) never echo payload raw",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no raw echo; apply answered 200 (name with <> is rejected by validateApplication or stored escaped)",
+      "run": 2
+    },
+    {
+      "id": "S040",
+      "area": "xss",
+      "name": "stored-XSS sink: application/alert render (offline evidence)",
+      "status": "INFO",
+      "severity": "info",
+      "evidence": "Worker renders through render/lib.js esc(); tests/greenjobs_redesign/test_sanitise_xss.py + platform/sanitise.test.mjs cover stored HTML",
+      "run": 2
+    },
+    {
+      "id": "S041",
+      "area": "sqli",
+      "name": "search / filter / job-id params (81 probes; baseline 141 jobs)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no 5xx, no SQL error text, no filter returned the full set",
+      "run": 2
+    },
+    {
+      "id": "S042",
+      "area": "auth",
+      "name": "admin / employer / export refuse anonymous and forged credentials (board host, 60 requests)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "all 401/403/404, Access login redirect, or fail-closed 503",
+      "run": 2
+    },
+    {
+      "id": "S043",
+      "area": "auth",
+      "name": "forged Access JWT answers 503 auth_unavailable instead of 401 (board host)",
+      "status": "FAIL",
+      "severity": "low",
+      "evidence": "24 requests, e.g. ['no token /api/export/jobs', 'forged alg=none Access JWT /admin/', 'forged alg=none Access JWT /api/admin/jobs']: fail-closed (no bypass), but a 5xx per forged header is uptime-alert noise and lets anyone force JWKS lookups",
+      "run": 2
+    },
+    {
+      "id": "S044",
+      "area": "auth",
+      "name": "admin / employer / export refuse anonymous and forged credentials (Worker host, 60 requests)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "all 401/403/404, Access login redirect, or fail-closed 503",
+      "run": 2
+    },
+    {
+      "id": "S045",
+      "area": "auth",
+      "name": "forged Access JWT answers 503 auth_unavailable instead of 401 (Worker host)",
+      "status": "FAIL",
+      "severity": "low",
+      "evidence": "24 requests, e.g. ['no token /api/export/jobs', 'forged alg=none Access JWT /admin/', 'forged alg=none Access JWT /api/admin/jobs']: fail-closed (no bypass), but a 5xx per forged header is uptime-alert noise and lets anyone force JWKS lookups",
+      "run": 2
+    },
+    {
+      "id": "S046",
+      "area": "auth",
+      "name": "account: forged session cookie is not signed in",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "GET /ie/account/ -> 200, signed_in=False",
+      "run": 2
+    },
+    {
+      "id": "S047",
+      "area": "auth",
+      "name": "account: profile write without a session is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "POST /ie/account/profile -> 401 {\"error\":\"unauthenticated\"}",
+      "run": 2
+    },
+    {
+      "id": "S048",
+      "area": "auth",
+      "name": "account: delete without a session is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "POST /ie/account/delete -> 401 {\"error\":\"unauthenticated\"}",
+      "run": 2
+    },
+    {
+      "id": "S049",
+      "area": "auth",
+      "name": "account: CV download without a session is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "GET /ie/account/cv -> 401",
+      "run": 2
+    },
+    {
+      "id": "S050",
+      "area": "auth",
+      "name": "account: random sign-in token is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "POST verify random -> 400 set-cookie=no",
+      "run": 2
+    },
+    {
+      "id": "S051",
+      "area": "csrf",
+      "name": "POST /api/alerts from a foreign Origin is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "Origin evil.example -> 403 {\"error\":\"origin_not_allowed\"}",
+      "run": 2
+    },
+    {
+      "id": "S052",
+      "area": "csrf",
+      "name": "POST /api/newsletter from a foreign Origin is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "Origin evil.example -> 403 {\"error\":\"origin_not_allowed\"}",
+      "run": 2
+    },
+    {
+      "id": "S053",
+      "area": "csrf",
+      "name": "POST /api/apply from a foreign Origin is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "Origin evil.example -> 403 {\"error\":\"origin_not_allowed\"}",
+      "run": 2
+    },
+    {
+      "id": "S054",
+      "area": "csrf",
+      "name": "CORS does not reflect a foreign Origin",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "GET /api/jobs Origin evil -> 403 ACAO=''",
+      "run": 2
+    },
+    {
+      "id": "S055",
+      "area": "csrf",
+      "name": "account sign-in form from a foreign Origin is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "Origin evil -> 403",
+      "run": 2
+    },
+    {
+      "id": "S056",
+      "area": "open_redirect",
+      "name": "legacy redirect map and account next= never send off-site (45 probes)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no Location points to evil.example",
+      "run": 2
+    },
+    {
+      "id": "S057",
+      "area": "auth",
+      "name": "account: a sign-in link works once (reuse refused)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "first use 200 cookie=set; second use 400 cookie=none",
+      "run": 1
+    },
+    {
+      "id": "S058",
+      "area": "auth",
+      "name": "account: session cookie is __Host-, Secure, HttpOnly, SameSite",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "set-cookie attributes: __Host-gj_acct=\u2026; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=2592000",
+      "run": 1
+    },
+    {
+      "id": "S059",
+      "area": "csrf",
+      "name": "account write from a foreign Origin is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "Origin evil.example -> 403 {\"error\":\"csrf\"}",
+      "run": 1
+    },
+    {
+      "id": "S060",
+      "area": "csrf",
+      "name": "account write without the csrf token is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no csrf -> 403 {\"error\":\"csrf\"}",
+      "run": 1
+    },
+    {
+      "id": "S061",
+      "area": "csrf",
+      "name": "account write with no Origin/Referer is refused",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "no Origin -> 403 {\"error\":\"csrf\"}",
+      "run": 1
+    },
+    {
+      "id": "S062",
+      "area": "auth",
+      "name": "account: session is dead after sign-out (cookie replay)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "sign-out 200; replay signed_in=False",
+      "run": 1
+    },
+    {
+      "id": "S063",
+      "area": "enumeration",
+      "name": "sign-in link request: same answer for a known and an unknown address",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "known 200 '{\"ok\":true,\"message\":\"sent\"}' / unknown 200 '{\"ok\":true,\"message\":\"sent\"}'",
+      "run": 1
+    },
+    {
+      "id": "S064",
+      "area": "enumeration",
+      "name": "password sign-in: same answer for a known and an unknown login",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "known 401 '{\"error\":\"password_wrong\"}' (730 ms) / unknown 401 '{\"error\":\"password_wrong\"}' (692 ms)",
+      "run": 1
+    },
+    {
+      "id": "S065",
+      "area": "enumeration",
+      "name": "password sign-in timing gap known vs unknown < 300 ms (one sample each)",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "730 ms vs 692 ms (dummyWork() equalises hashing)",
+      "run": 1
+    },
+    {
+      "id": "S066",
+      "area": "enumeration",
+      "name": "alert sign-up: same answer for a known and a new address",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "known 202 / new 202",
+      "run": 1
+    },
+    {
+      "id": "S067",
+      "area": "rate_limit",
+      "name": "sign-in link: 3 per address per hour (4th+ refused or silently capped)",
+      "status": "FAIL",
+      "severity": "high",
+      "evidence": "same address x5 -> [200, 200, 200, 200, 200] (a 200 on every call can still be a silent cap: the message is identical by design) | triage: same per-isolate store; in production every accepted request sends a real sign-in mail (mail-bomb / Resend cost)",
+      "run": 1
+    },
+    {
+      "id": "S068",
+      "area": "rate_limit",
+      "name": "alert sign-ups: 429 within 12 from one runner (RATE_ALERTS_PER_10MIN=5 per IP; egress rotates)",
+      "status": "FAIL",
+      "severity": "low",
+      "evidence": "codes [202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202, 202]",
+      "run": 1
+    },
+    {
+      "id": "S069",
+      "area": "rate_limit",
+      "name": "password: locked after 5 failures per login / 15 min",
+      "status": "PASS",
+      "severity": "info",
+      "evidence": "codes [401, 401, 401, 401, 429, 429, 429, 429]",
+      "run": 1
+    },
+    {
+      "id": "S070",
+      "area": "rate_limit",
+      "name": "apply: one address is refused after 5 applications / 10 min (per-email limit)",
+      "status": "FAIL",
+      "severity": "high",
+      "evidence": "same address, 7 different jobs -> [201, 201, 201, 201, 201, 201, 201] | triage: wrangler.toml binds no RATE KV and no APPLY_LIMITER in any env, so ratelimit.js falls back to a per-isolate Map",
+      "run": 1
+    }
+  ],
+  "fail_by_severity": {
+    "critical": 0,
+    "high": 2,
+    "medium": 8,
+    "low": 3
+  }
+}

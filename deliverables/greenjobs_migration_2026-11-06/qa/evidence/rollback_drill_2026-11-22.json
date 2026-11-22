@@ -1,0 +1,98 @@
+{
+  "started": "2026-11-22T12:10:29Z",
+  "execute": true,
+  "before": {
+    "ie": {
+      "release": "461e25c8140213eeef3068f437a439cb9ad1cce8",
+      "worker_version": "bf43f225-4aae-411c-95c5-03857f5e9930"
+    },
+    "uk": {
+      "release": "461e25c8140213eeef3068f437a439cb9ad1cce8",
+      "worker_version": "234c2897-c4ce-4faa-97d4-cdce7b5c3966"
+    }
+  },
+  "rollback": {
+    "rollback_sh_s": 3.8,
+    "rollback_sh_exit": 0,
+    "rollback_sh_tail": " for fetch requests.\u001b[0m\n\n\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProcessing execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml configuration:\u001b[0m\n\n  \n    - \"env.staging\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging\".\n\n\n[staging] Pages rollback ie -> 6b81948c-f276-49b2-909f-63d95a86a8e9\n  $ curl -fsS -X POST -H \"Authorization: Bearer $CLOUDFLARE_API_TOKEN\" https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-stg-ie/deployments/6b81948c-f276-49b2-909f-63d95a86a8e9/rollback\n[staging] Pages rollback uk -> d10b6e14-74be-4c8c-9354-9804459df834\n  $ curl -fsS -X POST -H \"Authorization: Bearer $CLOUDFLARE_API_TOKEN\" https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-stg-uk/deployments/d10b6e14-74be-4c8c-9354-9804459df834/rollback\n\nrecord: /tmp/claude-0/-home-user-deb-antigravity-claude-workspace/2792bc90-e2ed-5c8a-b9c2-eaf4b7567fa4/scratchpad/drill/ledger/deploy_record.json\n",
+    "uk_worker_rollback_s": 2.4,
+    "uk_worker_rollback_exit": 0,
+    "uk_worker_rollback_tail": "7df-4d31-8a9f-74f0f321895c\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProxy environment variables detected. We'll use your proxy for fetch requests.\u001b[0m\n\n\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProcessing execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml configuration:\u001b[0m\n\n  \n    - \"env.staging-uk\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging-uk\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging-uk\".\n\n\n",
+    "converged": true,
+    "converge_wait_s": 0.7,
+    "health_release_seen": {
+      "ie": "67967601fc906cf9f35bf3e91a5cf0825b33a6c9",
+      "uk": "67967601fc906cf9f35bf3e91a5cf0825b33a6c9"
+    },
+    "pages_canonical": {
+      "ie": "6b81948c-f276-49b2-909f-63d95a86a8e9",
+      "uk": "d10b6e14-74be-4c8c-9354-9804459df834"
+    },
+    "time_to_previous_s": 7.6,
+    "smoke": {
+      "pass": true,
+      "checks": {
+        "health[ie]": true,
+        "api_jobs[ie]": true,
+        "board_home[ie]": true,
+        "board_list[ie]": true,
+        "job_page[ie]": true,
+        "health[uk]": true,
+        "api_jobs[uk]": true,
+        "board_home[uk]": true,
+        "board_list[uk]": true,
+        "job_page[uk]": true
+      }
+    },
+    "smoke_s": 5.5,
+    "total_s": 13.1
+  },
+  "roll_forward": {
+    "rollback_sh_s": 3.9,
+    "rollback_sh_exit": 0,
+    "rollback_sh_tail": " for fetch requests.\u001b[0m\n\n\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProcessing execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml configuration:\u001b[0m\n\n  \n    - \"env.staging\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging\".\n\n\n[staging] Pages rollback ie -> 267d5dfa-57d3-46b1-a153-b202f6004990\n  $ curl -fsS -X POST -H \"Authorization: Bearer $CLOUDFLARE_API_TOKEN\" https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-stg-ie/deployments/267d5dfa-57d3-46b1-a153-b202f6004990/rollback\n[staging] Pages rollback uk -> 77ce8878-332c-4242-8a4e-96fa89c45351\n  $ curl -fsS -X POST -H \"Authorization: Bearer $CLOUDFLARE_API_TOKEN\" https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-stg-uk/deployments/77ce8878-332c-4242-8a4e-96fa89c45351/rollback\n\nrecord: /tmp/claude-0/-home-user-deb-antigravity-claude-workspace/2792bc90-e2ed-5c8a-b9c2-eaf4b7567fa4/scratchpad/drill/ledger/deploy_record.json\n",
+    "uk_worker_rollback_s": 2.3,
+    "uk_worker_rollback_exit": 0,
+    "uk_worker_rollback_tail": "4ce-4faa-97d4-cdce7b5c3966\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProxy environment variables detected. We'll use your proxy for fetch requests.\u001b[0m\n\n\n\u001b[33m\u25b2 \u001b[43;33m[\u001b[43;30mWARNING\u001b[43;33m]\u001b[0m \u001b[1mProcessing execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml configuration:\u001b[0m\n\n  \n    - \"env.staging-uk\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging-uk\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging-uk\".\n\n\n",
+    "converged": true,
+    "converge_wait_s": 4.1,
+    "health_release_seen": {
+      "ie": "461e25c8140213eeef3068f437a439cb9ad1cce8",
+      "uk": "461e25c8140213eeef3068f437a439cb9ad1cce8"
+    },
+    "pages_canonical": {
+      "ie": "267d5dfa-57d3-46b1-a153-b202f6004990",
+      "uk": "77ce8878-332c-4242-8a4e-96fa89c45351"
+    },
+    "time_to_previous_s": 10.8,
+    "smoke": {
+      "pass": true,
+      "checks": {
+        "health[ie]": true,
+        "api_jobs[ie]": true,
+        "board_home[ie]": true,
+        "board_list[ie]": true,
+        "job_page[ie]": true,
+        "health[uk]": true,
+        "api_jobs[uk]": true,
+        "board_home[uk]": true,
+        "board_list[uk]": true,
+        "job_page[uk]": true
+      }
+    },
+    "smoke_s": 2.6,
+    "total_s": 13.4
+  },
+  "after": {
+    "ie": {
+      "release": "461e25c8140213eeef3068f437a439cb9ad1cce8",
+      "worker_version": "bf43f225-4aae-411c-95c5-03857f5e9930"
+    },
+    "uk": {
+      "release": "461e25c8140213eeef3068f437a439cb9ad1cce8",
+      "worker_version": "234c2897-c4ce-4faa-97d4-cdce7b5c3966"
+    }
+  },
+  "ended": "2026-11-22T12:10:56Z",
+  "pass": true
+}
