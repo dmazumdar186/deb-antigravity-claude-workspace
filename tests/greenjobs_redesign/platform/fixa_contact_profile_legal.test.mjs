@@ -72,3 +72,27 @@ test('E49: every Worker page footer links About, Testimonials, Privacy, Terms an
   const html = await page(w, 'greenjobs.ie', '/ie/jobs/');
   for (const slug of ['about', 'testimonials', 'privacy', 'terms', 'cookies']) assert.ok(html.includes(`href="/ie/${slug}/index.html"`), slug);
 });
+
+test('U-S2: a human GET of a live job page counts one view (job_counters); HEAD, bots, no UA, prefetch and misses do not', async () => {
+  const w = await makeWorld();
+  const id = seedJob(w, { site: 'ie', title: 'Counted Role' });
+  const path = `/ie/jobs/${id.split(':')[2]}/`;
+  const views = () => (w.db.sqlite.prepare('SELECT views FROM job_counters WHERE job_id = ?1').get(id) || { views: 0 }).views;
+  const human = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36';
+  const send = (o = {}) => w.fetch(new Request(`https://greenjobs.ie${path}`, { method: o.method || 'GET', headers: o.headers || {} }));
+  assert.equal((await send({ headers: { 'User-Agent': human } })).status, 200);
+  assert.equal(views(), 1);
+  for (const o of [{ method: 'HEAD', headers: { 'User-Agent': human } }, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' } },
+    { headers: {} }, { headers: { 'User-Agent': human, 'Sec-Purpose': 'prefetch' } }, { headers: { 'User-Agent': 'UptimeRobot/2.0' } }]) await send(o);
+  assert.equal(views(), 1, 'none of those counted');
+  await w.fetch(new Request('https://greenjobs.ie/ie/jobs/999999/', { headers: { 'User-Agent': human } }));
+  assert.equal(w.db.sqlite.prepare('SELECT COUNT(*) AS n FROM job_counters').get().n, 1, 'a 404 counts nothing');
+  // with the Worker ctx the count is handed to waitUntil (after the response), not awaited inline
+  const { boardRoute } = await workerModule('routes/board.js');
+  const pending = [];
+  const res = await boardRoute(new Request(`https://greenjobs.ie${path}`, { headers: { 'User-Agent': human } }), w.env, 'ie', new Date('2026-11-07T10:00:00Z'), { waitUntil: (p) => pending.push(p) });
+  assert.equal(res.status, 200);
+  assert.equal(pending.length, 1);
+  await Promise.all(pending);
+  assert.equal(views(), 2);
+});

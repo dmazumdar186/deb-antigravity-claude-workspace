@@ -155,8 +155,30 @@ const redirect = (location) => new Response(null, { status: 301, headers: { Loca
 const BOARD = /^\/(ie|uk)\/(jobs|sectors|employers)\/(?:([^/]+)\/(?:index\.html)?)?(index\.html)?$/;
 const SHORT = /^\/(jobs|sectors)(\/.*)?$/;
 
-/** Returns a Response for a board path, or null when the path is not a board page. */
-export async function boardRoute(request, env, hostSite, now) {
+// U-S2: per-job views since the switch (job_counters, migration 0010). Counted for a human GET of a live job page only:
+// never HEAD, never a crawler / monitor / link-preview fetch (User-Agent below, or none at all). Non-blocking through
+// ctx.waitUntil when the caller passes the Worker's ctx; otherwise awaited, and recordJobView never throws, so a failed
+// count never breaks the page. An edge-cached page is not re-rendered, so a cache hit is not counted (under-count only).
+export const BOT_UA = /bot|crawl|spider|slurp|preview|monitor|uptime|pingdom|headless|lighthouse|curl|wget|python|httpclient|go-http|axios|node-fetch|facebookexternalhit|embedly|whatsapp|telegram|discord|skype|bingpreview|semrush|ahrefs|mj12|yandex|baidu|duckduck|petal/i;
+export function isCountableView(request) {
+  if (request.method !== 'GET') return false;
+  const ua = request.headers.get('User-Agent') || '';
+  if (!ua || BOT_UA.test(ua)) return false;
+  const purpose = `${request.headers.get('Purpose') || ''} ${request.headers.get('Sec-Purpose') || ''} ${request.headers.get('X-Moz') || ''}`;
+  return !/prefetch|prerender/i.test(purpose);
+}
+async function countView(request, env, site, jobId, now, ctx) {
+  if (!isCountableView(request)) return;
+  // employer.js imports admin.js, which imports this module: a lazy import breaks the cycle (bundled by wrangler)
+  const { recordJobView } = await import('./employer.js');
+  const p = recordJobView(env, site, jobId, now);
+  if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(p);
+  else await p;
+}
+
+/** Returns a Response for a board path, or null when the path is not a board page. `ctx` (optional): the Worker's
+ * ExecutionContext, so the job-view count runs after the response (waitUntil). */
+export async function boardRoute(request, env, hostSite, now, ctx = null) {
   if (request.method !== 'GET' && request.method !== 'HEAD') return null;
   const url = new URL(request.url);
   const path = url.pathname;
@@ -180,7 +202,11 @@ export async function boardRoute(request, env, hostSite, now) {
   if (kind === 'jobs' && slug) {
     const id = idOfSlug(site, slug);
     const hit = id && jobs.find((j) => j.id === id);
-    if (hit) return htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname }), 200);
+    if (hit) {
+      const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname }), 200);
+      await countView(request, env, site, hit.id, now, ctx);
+      return res;
+    }
     let gone = null;
     if (id) gone = await env.DB.prepare(`SELECT title, status FROM jobs WHERE id = ?1 AND site = ?2`).bind(id, site).first();
     const status = gone && gone.status !== 'draft' ? 410 : 404;
