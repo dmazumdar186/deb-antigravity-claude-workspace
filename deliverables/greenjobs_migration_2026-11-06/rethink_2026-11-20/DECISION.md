@@ -74,3 +74,9 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - It passed 48 of 48 smoke checks and independent visual review r4 (qa/EYE_REVIEW_2026-11-21_r4.md).
 - Staging data: September jobs re-dated and titled "[Test data]", plus Gaia's current public jobs.
 - Applications and alerts run in dry-run, so no email is sent.
+
+## Strategies data transfer (engineering decision, 22 Nov)
+
+- Requested from Strategies in writing by Keith: full export of every table holding GreenJobs' rows, every stored file with a SHA-256 manifest, row counts, and password-storage details; first copy Fri 27 Nov, refresh after 17:00 Wed 2 Dec (full or added/changed/deleted), jobs and applications by 09:00 Thu 3 Dec (operator ruling 21 Nov: zero data loss).
+- Transfer: encrypted archive via a download link that expires within 7 days, to Keith, Diana and Rashieda only; archive password sent separately by text.
+- No chargeable work without the amount agreed in writing.
