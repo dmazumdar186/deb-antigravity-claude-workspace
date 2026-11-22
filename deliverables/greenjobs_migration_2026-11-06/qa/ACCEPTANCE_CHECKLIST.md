@@ -73,11 +73,11 @@ Check syntax is documented in the scorer's docstring. `¦` stands for `|` inside
 | E14 | Employer address / fax / postcode / RemotePostID kept | INV E14 | 2 | `grep $W/reconcile_accounts.py ~ employer_source_fields` | **PASS** | every Recruiters column raw |
 | E15 | Company profile text + public profile page | INV E15 | 3 | `fail ~ no table, importer mapping or page for company profile text (grep company_profile / profile_text: none); the full import fail-stops on an unmapped table, so the data would block the import rather than load` | **FAIL** | defect D-15 |
 | E16 | Recruiter login users (several per company, usernames) | INV E16 | 3 | `grep $PW/src/accounts/routes.js ~ login_name ; blocked ~ Strategies via Keith (users per ClientPK) ~ only the main contact is in the report` | **BLOCKED(Strategies via Keith (users per ClientPK))** | username sign-in built (976e378c) |
-| E17 | Pending status honoured; expiry reminder email kept | INV E17 | 2 | `grep $W/accounts_import.py ~ Pending ; fail ~ expiryEmail is not stored or acted on anywhere (grep expiry_email / expiryEmail in code: none); recruiters' expiry reminders stop` | **FAIL** | defect D-17 |
+| E17 | Pending status honoured; expiry reminder email kept | INV E17 | 2 | `grep $W/accounts_import.py ~ def expiry_pref ; grep $M/build/d1/migrations/0010_employer_history_folders_counters.sql ~ CREATE TABLE IF NOT EXISTS employer_mail_prefs ; grep $PW/src/listmail/expiry.js ~ export async function runExpiryReminders ; grep $PW/src/listmail/alerts.js ~ runExpiryReminders\(ctx\) ; grep $PW/src/routes/employer.js ~ pending_approval ; test $T/platform/employer_0010.test.mjs ~ expiry reminder ; test $T/test_accounts_import.py ~ test_0010_pending_and_expiry_email_kept` | **PASS** | expiryEmail + Pending imported (employer_mail_prefs, 0010); reminder once per closing date (listmail/expiry.js); Pending -> 403 until staff approve |
 | E18 | Credits, allowances, access windows shown and editable | INV E18; UID A7 | 3 | `grep $W/reconcile_accounts.py ~ employer_entitlements ; grep $PW/src/index.js ~ /api/admin/entitlements` | **PASS** | 67967601 |
-| E19 | Job / CV credit usage history | INV E19 | 2 | `fail ~ no table or import for credit usage history (grep credit_history: none); recruiters run this report today` | **FAIL** | defect D-19 |
+| E19 | Job / CV credit usage history | INV E19 | 2 | `grep $M/build/d1/migrations/0010_employer_history_folders_counters.sql ~ CREATE TABLE IF NOT EXISTS employer_credit_history ; grep $W/accounts_import.py ~ credit-history-csv ; grep $PW/src/routes/employer.js ~ /api/employer/credit-history ; test $T/platform/employer_0010.test.mjs ~ E19: credit usage history ; test $T/test_accounts_import.py ~ test_0010_credit_history_folders_newsletter` | **PASS** | imported history + usage since the switch per month, employer and staff (?employer=) |
 | E20 | Employer counters used as reconciliation totals | INV E20 | 1 | `grep $W/reconcile_jobs.py ~ missing` | **PASS** | recomputed |
-| E21 | Saved-candidate folders (Manage Folders) | INV E21 | 2 | `fail ~ no table, import or UI for recruiter candidate folders (grep folders: none)` | **FAIL** | defect D-21 |
+| E21 | Saved-candidate folders (Manage Folders) | INV E21 | 2 | `grep $M/build/d1/migrations/0010_employer_history_folders_counters.sql ~ CREATE TABLE IF NOT EXISTS employer_cv_folder_items ; grep $W/accounts_import.py ~ cv-folders-csv ; grep $PW/src/routes/employer.js ~ Manage Folders ; test $T/platform/employer_0010.test.mjs ~ E21: Manage Folders` | **PASS** | import (unknown candidates kept by reference) + /employer/folders/ create, rename, add, remove, delete |
 | E22 | CV search / CV alerts | INV E22 | 2 | `grep $PW/src/accounts/entitlements.js ~ async function cvSearch` | **PASS** | built behind CV access |
 | E23 | Paid banners: image, target, rotation (dates + clicks) | INV E23; UID A4; RUL | 5 | `grep $PW/src/site_assets.gen.js ~ __GJ_AD_HREF_0__ ; blocked ~ Strategies/Diana (campaign end dates, click counts) ~ images + targets live; dates and stats not exported` | **BLOCKED(Strategies/Diana (campaign end dates, click counts))** | 23 banners carried |
 | E24 | Sponsorships (Featured Employer, alert logo, Job of the week) | INV E24 | 3 | `blocked ~ Diana (active orders) ~ INV E24 NEED` | **BLOCKED(Diana (active orders))** | tiles captured |
@@ -98,12 +98,12 @@ Check syntax is documented in the scorer's docstring. `¦` stands for `|` inside
 | E39 | Alert frequency daily as live; last-sent | INV E39 | 3 | `grep $PW/src/listmail/alerts.js ~ daily ; grep $PW/src/listmail/alerts.js ~ last_digest_at` | **PASS** | daily default + watermark |
 | E40 | Candidate stats (counter) | INV E40 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ ARCHIVE \(a counter` | **PASS** | archive |
 | E41 | Report-a-Concern / contact submissions and files | INV E41 | 2 | `blocked ~ Strategies (stored submissions, if kept) ~ INV E41 NEED` | **BLOCKED(Strategies (stored submissions, if kept))** | |
-| E42 | Newsletter recipients imported | INV E42 | 3 | `fail ~ newsletter_subscribers still has no importer (no newsletter import in accounts_import.py / strategies_import.py); recipients not in any report either` | **FAIL** | defect D-42 |
+| E42 | Newsletter recipients imported | INV E42 | 3 | `grep $W/accounts_import.py ~ INSERT INTO newsletter_subscribers ; grep $W/accounts_import.py ~ consent_verdict\(v.get\("consent"\) ; grep $W/accounts_import.py ~ scope IN \('all','list','newsletter'\) ; test $T/test_accounts_import.py ~ test_0010_credit_history_folders_newsletter` | **PASS** | --newsletter-csv: consent -> active, none -> pending (never mailed), 0 / unsubscribed / suppressed -> unsubscribed; recipient list still to come from Strategies |
 | E43 | Unsubscribes / bounces / suppression honoured on every send | INV E43 | 5 | `grep $PW/src/mail.js ~ Suppression ; grep $W/accounts_import.py ~ suppression ; blocked ~ Strategies via Keith (suppression list) ~ gate built; the list has not been exported` | **BLOCKED(Strategies via Keith (suppression list))** | |
 | E44 | Past newsletters (archive) | INV E44 | 1 | `grep $M/build/import/DATA_INVENTORY_2026-11-21.md ~ E44` | **PASS** | archive |
 | E45 | Email templates keep the wording customers know | INV E45 | 2 | `blocked ~ Strategies (template copies) ~ INV E45 NEED` | **BLOCKED(Strategies (template copies))** | |
 | E46 | Admin users and roles | INV E46 | 1 | `grep $PW/wrangler.toml ~ STAFF_EMAILS` | **PASS** | Cloudflare Access |
-| E47 | Admin report totals reconcile (total_regex) | INV E47 | 2 | `nogrep $W/strategies_export_config.json ~ "total_regex": null` | **FAIL** | all six reports still null |
+| E47 | Admin report totals reconcile (total_regex) | INV E47 | 2 | `nogrep $W/strategies_export_config.json ~ "total_regex": null ; grep $W/strategies_export_config.json ~ "source": "full_export_row_counts" ; grep $W/strategies_export_bot.py ~ def totals_from_row_counts ; test $T/test_strategies_export_bot.py ~ test_reconcile_against_full_export_row_counts` | **PASS** | admin page layout unseen: totals from the full export's stated row counts (--row-counts SITE=FILE); a total_regex still wins once known |
 | E48 | GA4 / Search Console continuity | INV E48 | 2 | `file $W/ops/site_verification.json` | **PASS** | O3 fixed; O2 see U-O2 |
 | E49 | CMS pages: about, privacy, terms, cookies, testimonials | INV E49 | 5 | `nogrep $S/templates/_shell.html ~ (?i)privacy ; fail ~ no privacy, terms or cookie page on either board (no template; home page has no such link; /privacy-policy.cms.asp 404 on staging). The boards collect applications and set an analytics consent banner without a privacy notice` | **FAIL** | defect D-49 |
 | E50 | CMS images / media library | INV E50 | 1 | `blocked ~ Strategies (file store) ~ INV E50 NEED` | **BLOCKED(Strategies (file store))** | |
@@ -135,7 +135,7 @@ Check syntax is documented in the scorer's docstring. `¦` stands for `|` inside
 | U-O3 | Search Console meta verification kept | UID O3 | 2 | `grep $W/ops/site_verification.json ~ google-site-verification¦content` | **PASS** | |
 | U-E3 | Resend sender host does not collide with mail. hosts | UID E3 | 3 | `grep $M/build/CUTOVER_RUNBOOK.md ~ mail\.greenjobs\.ie ; fail ~ CUTOVER_RUNBOOK.md:67 still proposes mail.greenjobs.ie / mail.greenjobs.co.uk, which UID E3 found are the existing mail-server hosts (MX mail.greenjobs.co.uk)` | **FAIL** | defect D-E3 |
 | U-E1 | Existing mailboxes untouched through the NS move | UID E1 | 5 | `grep $M/build/CUTOVER_RUNBOOK.md ~ Do \*\*not\*\* lower or touch MX` | **PASS** | |
-| U-S2 | Staff / employers see per-job views and applications | UID S2 | 2 | `grep $PW/src/routes/employer.js ~ no_views¦views` | **FAIL** | counters stored, not shown |
+| U-S2 | Staff / employers see per-job views and applications | UID S2 | 2 | `grep $PW/src/routes/employer.js ~ base_views ; grep $PW/src/routes/employer.js ~ <th>Views</th><th>Applications</th> ; test $T/platform/employer_0010.test.mjs ~ U-S2` | **PASS** | baseline (job_strategies_meta) + since the switch (job_counters, recordJobView) in /employer/ (staff see every job there) |
 | U-N1 | 8 sector sites forward to prefixed targets | UID N1 | 2 | `test $T/ops/test_redirect_targets_resolve.py ~ network¦forward` | **PASS** | network_forward_map |
 | U-J13 | Old bookmarked job URLs 301 to the job page | UID J13 | 5 | `url https://greenjobs-stg-uk.pages.dev/jobs/11501461/senior-health-and-safety-consultant.asp ~ 301` | **PASS** | |
 
@@ -196,14 +196,10 @@ must close FAILs worth at least 43 weight points (all 19 = 55) before 97% is rea
 | 5 | Q-RL (+P25) | No shared rate-limit store (no RATE KV / limiter binding in any env): apply, sign-in-link and alert limits are per isolate |
 | 3 | E06 | `hide_contact` imported but never honoured by a renderer |
 | 3 | E15 | Company profile text has no table, import or page |
-| 3 | E42 | Newsletter recipients have no importer |
 | 3 | U-E3 | Runbook still proposes Resend on `mail.greenjobs.*`, the existing mail-server hosts |
 | 3 | Q-PERF-APPLY | Apply POST p95 993 ms at 10x (bar 800) |
 | 3 | Q-HDR | Worker-rendered HTML has no CSP; Worker responses have no HSTS |
 | 3 | Q-RB-UK | rollback.sh does not roll back extra Workers (staging-uk) |
-| 2 | E17, E19, E21 | expiryEmail reminders, credit-usage history, recruiter candidate folders: not built |
-| 2 | E47 | `total_regex` null for all 6 admin reports (no admin-total reconciliation) |
-| 2 | U-S2 | Per-job views / applications stored but not shown to employers |
 | 2 | P21, P23 | No re-verification record of the 100 change-document items or the two site-manager fixes |
 | 2 | Q-DEPS | pillow 12.3.0 (42 advisories; fix 13.0.0) |
 

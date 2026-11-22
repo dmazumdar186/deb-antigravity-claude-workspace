@@ -26,6 +26,7 @@ import {
   CONFIRM_TTL_DAYS, DAY_MS, DONE_SQL, addDays, board, channelLive, emailHash, esc, isSuppressed, isoWeek, ledgerMark,
   listEmail, newRun, page, randomNonce, sendListMail, signLink, signingKey, suppress, verifyLink, weekStart,
 } from './core.js';
+import { runExpiryReminders } from './expiry.js';
 
 export const MAX_ALERTS_PER_EMAIL = 10;
 const CTRL = new RegExp('[\\u0000-\\u001F\\u007F\\u2028\\u2029<>]', 'g');
@@ -440,6 +441,8 @@ async function digests(ctx, secret, stats) {
 /** One cron tick. ctx = {env, db, now, run, transport}. Never throws (a failing helper must not break deliveries). */
 export async function runAlerts(ctx) {
   const out = { expired: 0, reconfirm: { skipped: 0 }, digest: { skipped: 0, empty: 0 } };
+  // the employers' job expiry reminder (expiry.js, E17) rides on this cron hook; it has its own flag and never throws
+  out.expiry = await runExpiryReminders(ctx);
   if (ctx.env.ALERTS_ENABLED !== '1') return { ...out, skipped: 'disabled' };
   const secret = signingKey(ctx.env);
   if (!secret) return { ...out, skipped: 'no_signing_key' };

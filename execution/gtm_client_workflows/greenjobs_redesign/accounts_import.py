@@ -17,13 +17,17 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   --passwords-csv + --legacy-hash-scheme: each holder's Strategies password hash -> account_passwords (the Worker
   verifies it and re-hashes on first sign-in; 'plaintext' is hashed here, never written). --suppression-csv:
   unsubscribes, bounces, complaints -> mail_suppression (honoured by every send). --mail-capacity: sends/day and the
-  Resend plan for the given alert export. Dry run by default: a JSON summary
+  Resend plan for the given alert export. Migration 0010 (2026-11-22): Recruiters expiryEmail + Pending ->
+  employer_mail_prefs (the job expiry reminder, listmail/expiry.js; a pending recruiter cannot post until staff
+  approve); --credit-history-csv -> employer_credit_history (E19); --cv-folders-csv -> employer_cv_folders + items
+  (E21, "Manage Folders"); --newsletter-csv -> newsletter_subscribers (E42: recorded consent -> active, none ->
+  pending and never mailed, an explicit 0 / unsubscribed / suppressed address -> unsubscribed). Dry run by default: a JSON summary
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
   from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (CV files named as CVName),
   --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
   --passwords-csv (repeat) + --legacy-hash-scheme, --suppression-csv (repeat) [+ --suppression-default],
-  --mail-capacity [--members-total N]
+  --mail-capacity [--members-total N], --credit-history-csv, --cv-folders-csv, --newsletter-csv (each repeatable)
 outputs: stdout JSON summary; optional SQL (outside the repo; under <repo>/.tmp/ only when every input is a
   tests/**/fixtures/ synthetic file), CV manifest JSON, report JSON. No network, no D1 call.
 exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiable rows above --max-reject-rate)
@@ -115,6 +119,26 @@ MUST_REQUEST = [
         "why": "Recruiters carries FeaturedAllowance, JobCredits, CVAccess, CVExpiry, CVCredits, AdAccess, AdExpiry, featureScore, Pending but not how Strategies spends them",
         "ask": "per column: unit (count, flag or date), what decrements it (post, feature, CV view), whether blank means none or unlimited; which allowance PremiumJob uses",
     },
+    {
+        "field": "job / CV credit usage history",
+        "why": "recruiters run a credit history report today (E19); no report in the 19 Nov export carries it",
+        "ask": "ClientPK, Date, Type (Job / CV), Credits used, Ref (or JobCreditsUsed, CVCreditsUsed per month)",
+    },
+    {
+        "field": "saved-candidate folders (Manage Folders)",
+        "why": "recruiters' shortlists (E21) are in no report",
+        "ask": "ClientPK, FolderPK, FolderName, CandidatePK, DateAdded, Notes",
+    },
+    {
+        "field": "weekly newsletter recipients",
+        "why": "who receives the newsletter today (E42) is in no report",
+        "ask": "Email, Consent (or Marketing), Status (subscribed / unsubscribed), Date, and the sending system",
+    },
+    {
+        "field": "expiryEmail meaning and the reminder timing",
+        "why": "Recruiters carries expiryEmail (E17); read as an address or a yes/no flag, reminder sent EXPIRY_REMINDER_DAYS (default 3) before closing",
+        "ask": "what expiryEmail holds, how many days before expiry Strategies sends the reminder, and its wording",
+    },
 ]
 
 # --------------------------------------------------------------------------- migration 0008
@@ -161,6 +185,214 @@ SUP_KINDS = {  # normalised type -> (reason, scope, site); site None = the run's
     "complaint": ("complaint", "list", "all"),
     "soft_bounce": None,  # a temporary failure: the address may work; counted, not suppressed
 }
+
+# --------------------------------------------------------------------------- migration 0010 (E17, E19, E21, E42)
+# None of these is in the 19 Nov header rows: the formats below are what we request from Strategies (MUST_REQUEST);
+# the aliases are not real headers yet. strategies_full_import.py treats the OWNED_TABLES as owned here.
+
+# Credit usage history (recruiter "credit history" report): one row per event or per month. A row has a kind column
+# (Job / CV) and a quantity column, or one quantity column per kind (JobCreditsUsed, CVCreditsUsed): two rows.
+CREDIT_HISTORY_SPEC = {
+    "require_one_of": [],
+    "fields": {
+        "client_id": {
+            "type": "id",
+            "required": True,
+            "max_len": 40,
+            "aliases": ["ClientPK", "ClientFK", "RecruiterPK", "ClientID"],
+        },
+        "at": {
+            "type": "date",
+            "required": True,
+            "on_invalid": "reject_row",
+            "aliases": [
+                "Date",
+                "Month",
+                "UsageDate",
+                "DateUsed",
+                "CreateDate",
+                "Period",
+            ],
+        },
+    },
+}
+CH_KIND_ALIASES = ["Type", "CreditType", "Kind", "Credit"]
+CH_QTY_ALIASES = [
+    "Credits",
+    "Quantity",
+    "Qty",
+    "Used",
+    "CreditsUsed",
+    "Amount",
+    "Number",
+]
+CH_WIDE = {
+    "job": ["JobCreditsUsed", "JobCredits", "JobsUsed", "Jobs"],
+    "cv": ["CVCreditsUsed", "CVCredits", "CVsUsed", "CVs"],
+}
+CH_REF_ALIASES = ["Ref", "Reference", "JobPK", "JobRef", "CandidatePK", "Description"]
+
+# Saved-candidate folders ("Manage Folders"): one row per (folder, candidate); a folder with no candidate is a row
+# with CandidatePK blank.
+CV_FOLDERS_SPEC = {
+    "require_one_of": [],
+    "fields": {
+        "client_id": {
+            "type": "id",
+            "required": True,
+            "max_len": 40,
+            "aliases": ["ClientPK", "ClientFK", "RecruiterPK"],
+        },
+        "folder": {
+            "type": "text",
+            "required": True,
+            "on_invalid": "reject_row",
+            "max_len": 120,
+            "on_too_long": "truncate",
+            "aliases": ["FolderName", "Folder", "Name"],
+        },
+        "folder_id": {
+            "type": "id",
+            "required": False,
+            "on_invalid": "drop_value",
+            "max_len": 40,
+            "aliases": ["FolderPK", "FolderID", "FolderFK"],
+        },
+        "candidate_id": {
+            "type": "id",
+            "required": False,
+            "on_invalid": "drop_value",
+            "max_len": 40,
+            "aliases": ["CandidatePK", "CandidateFK", "MemberPK"],
+        },
+        "added": {
+            "type": "date",
+            "on_invalid": "drop_value",
+            "aliases": ["DateAdded", "AddedDate", "CreateDate", "Date"],
+        },
+        "note": {
+            "type": "text",
+            "on_invalid": "drop_value",
+            "max_len": 2000,
+            "on_too_long": "truncate",
+            "aliases": ["Notes", "Note", "Comment"],
+        },
+    },
+}
+
+# Weekly newsletter recipients: Email + consent (Consent / Marketing / OptIn) + optional Status (Subscribed /
+# Unsubscribed) and Date. Consent rule = strategies_import.consent_verdict (an explicit 0 always wins).
+NEWSLETTER_SPEC = {
+    "require_one_of": [],
+    "fields": {
+        "email": {
+            "type": "email",
+            "required": False,
+            "on_invalid": "drop_value",
+            "max_len": 254,
+            "aliases": [
+                "Email",
+                "EmailAddress",
+                "Email Address",
+                "CandEmail",
+                "Recipient",
+            ],
+        },
+        "consent": {
+            "type": "bool",
+            "on_invalid": "drop_value",
+            "aliases": ["Consent", "OptIn", "Opted In", "Subscribed"],
+        },
+        "marketing": {
+            "type": "bool",
+            "on_invalid": "drop_value",
+            "aliases": ["Marketing", "MarketingConsent"],
+        },
+        "at": {
+            "type": "date",
+            "on_invalid": "drop_value",
+            "aliases": [
+                "Date",
+                "DateAdded",
+                "SubscribedDate",
+                "ConsentDate",
+                "CreateDate",
+            ],
+        },
+    },
+}
+NL_STATUS_ALIASES = ["Status", "State"]
+OWNED_TABLES = [
+    "CreditHistory",
+    "tblCreditHistory",
+    "CreditUsage",
+    "ClientCredits",
+    "CreditLog",
+    "Folders",
+    "tblFolders",
+    "CVFolders",
+    "ClientFolders",
+    "FolderCandidates",
+    "FolderItems",
+    "tblFolderCandidates",
+    "Newsletter",
+    "NewsletterSubscribers",
+    "tblNewsletter",
+    "NewsletterRecipients",
+    "MailingList",
+]
+
+
+def owned_aliases() -> set[str]:
+    """Every header this module reads beyond strategies_mapping.json (strategies_full_import's owned-column check)."""
+    out: set[str] = set()
+    for spec in (
+        CREDIT_HISTORY_SPEC,
+        CV_FOLDERS_SPEC,
+        NEWSLETTER_SPEC,
+        SUPPRESSION_SPEC,
+    ):
+        for f in spec["fields"].values():
+            out |= set(f["aliases"])
+    for al in (
+        CH_KIND_ALIASES,
+        CH_QTY_ALIASES,
+        CH_REF_ALIASES,
+        NL_STATUS_ALIASES,
+        *CH_WIDE.values(),
+        SUP_TYPE_ALIASES,
+        SUP_LIST_ALIASES,
+        SUP_DATE_ALIASES,
+    ):
+        out |= set(al)
+    return out
+
+
+def ch_kind(raw: str | None) -> str | None:
+    t = re.sub(r"[^a-z]", "", (raw or "").lower())
+    if t.startswith("cv") or "cv" in t or "candidate" in t:
+        return "cv"
+    if "job" in t or "post" in t or "advert" in t:
+        return "job"
+    return None
+
+
+def ch_qty(raw: str | None) -> int | None:
+    s = (raw or "").strip().replace(",", "")
+    return int(s) if re.fullmatch(r"-?\d{1,6}", s) else None
+
+
+def expiry_pref(raw: dict, contact: str | None) -> tuple[int, str | None]:
+    """Recruiters expiryEmail -> (reminder on?, address). An address = reminders to it; a yes flag = to the employer's
+    own login addresses; a no flag or blank = no reminder (what the recruiter gets today: nothing new is sent).
+    """
+    v = clean_value(raw_get(raw, ["expiryEmail", "ExpiryEmail"])).lower()
+    if not v:
+        return 0, None
+    if len(v) <= 254 and si.EMAIL_RE.fullmatch(v):
+        return 1, (None if v == (contact or "") else v)
+    b = _bool(v)
+    return (1 if b == 1 else 0), None
 
 
 def sup_kind(raw: str | None) -> str | None:
@@ -638,6 +870,14 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "profile_fields_kept_twice": 0,
         "employer_entitlements": 0,
         "employer_source_fields": 0,
+        "employers_pending": 0,
+        "expiry_reminders_on": 0,
+        "credit_history_rows": 0,
+        "credit_history_unreadable": 0,
+        "cv_folders": 0,
+        "cv_folder_items": 0,
+        "newsletter": {},
+        "newsletter_email_unreadable": 0,
     }
 
     def account_for(kind: str, sid: str, email: str | None, raw_present: bool) -> dict:
@@ -790,6 +1030,13 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         if ent is not None:
             stats["employer_entitlements"] += 1
             stats["employer_source_fields"] += len(raw)
+        pref = None
+        if r.get("name"):
+            on, to = expiry_pref(r.get("_raw") or {}, email)
+            pending = 1 if (ent or {}).get("pending") == 1 else 0
+            pref = {"expiry_reminder": on, "expiry_to": to, "pending": pending}
+            stats["employers_pending"] += pending
+            stats["expiry_reminders_on"] += on
         sources.append(
             {
                 "kind": "employer",
@@ -801,6 +1048,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                 "rec": r,
                 "entitlements": ent,
                 "source_fields": raw if ent is not None else {},
+                "mail_prefs": pref,
             }
         )
     passwords: list[dict] = []
@@ -850,7 +1098,95 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         suppression.append({"email": em, "hash": list_hash(em), "reason": reason, "scope": scope, "site": ssite or site, "at": when})
         key = f"{reason}:{scope}"
         stats["suppressed"][key] = stats["suppressed"].get(key, 0) + 1
+    sup_hashes = {(sp["site"], sp["hash"]) for sp in suppression if sp["scope"] in ("all", "list", "newsletter")}
+
+    # E19 credit usage history: every row kept as exported (raw_json), typed into kind / month / quantity
+    credit_rows: list[dict] = []
+    seen_ch: dict[str, int] = {}
+    for _f, line, v in read_rows(getattr(args, "credit_history_csv", []), CREDIT_HISTORY_SPEC, ctx, "credit_history", done, files):
+        raw = v.get("_raw") or {}
+        at = v.get("at")
+        parts: list[tuple[str, int]] = []
+        k = ch_kind(raw_get(raw, CH_KIND_ALIASES))
+        q = ch_qty(raw_get(raw, CH_QTY_ALIASES))
+        if k and q is not None:
+            parts.append((k, q))
+        else:
+            for kind, al in CH_WIDE.items():
+                wq = ch_qty(raw_get(raw, al))
+                if wq is not None:
+                    parts.append((kind, wq))
+        if not at or not parts:
+            # never silently dropped: a loud reject with the row number (the reject-rate gate counts it)
+            ctx.rejects.append({"file": ctx.file, "row": line, "column": None,
+                                "reason": "credit_history_unreadable", "evidence": "no date" if not at else "no kind/quantity"})
+            files[-1]["rejected"] += 1
+            files[-1]["rows_kept"] -= 1
+            stats["credit_history_unreadable"] += 1
+            continue
+        cells = {h: clean_value(c)[:2000] for h, c in raw.items() if clean_value(c)}
+        ref = raw_get(raw, CH_REF_ALIASES)
+        for kind, qty in parts:
+            seed = json.dumps([site, v["client_id"], kind, at, qty, ref, sorted(cells.items())], ensure_ascii=False)
+            n = seen_ch.get(seed, 0)
+            seen_ch[seed] = n + 1  # identical rows stay distinct (occurrence index); re-runs converge
+            rid = f"{site}:strat:ch-" + hashlib.sha256(f"{seed}|{n}".encode("utf-8")).hexdigest()[:24]
+            credit_rows.append({"id": rid, "employer_id": si.stable_id(site, v["client_id"]), "kind": kind,
+                                "period": at[:7], "at": at[:10], "quantity": qty, "ref": ref[:200] if ref else None,
+                                "raw_json": json.dumps(cells, ensure_ascii=False, sort_keys=True)})
+            stats["credit_history_rows"] += 1
+
+    # E21 saved-candidate folders
+    folders: dict[tuple[str, str], dict] = {}
+    for _f, line, v in read_rows(getattr(args, "cv_folders_csv", []), CV_FOLDERS_SPEC, ctx, "cv_folders", done, files):
+        name = (v.get("folder") or "").strip()
+        if not name:
+            ctx.rejects.append({"file": ctx.file, "row": line, "column": "folder", "reason": "folder_name_missing", "evidence": ""})
+            files[-1]["rejected"] += 1
+            files[-1]["rows_kept"] -= 1
+            continue
+        emp = si.stable_id(site, v["client_id"])
+        f = folders.setdefault((emp, name.casefold()), {
+            "id": f"{site}:fld:" + hashlib.sha256(f"{emp}|{name.casefold()}".encode("utf-8")).hexdigest()[:24],
+            "employer_id": emp, "name": name, "source_id": v.get("folder_id"), "items": {}, "at": v.get("added")})
+        if v.get("candidate_id"):
+            it = f["items"].setdefault(v["candidate_id"], {"sid": v["candidate_id"], "note": None, "added": v.get("added")})
+            if v.get("note") and not it["note"]:
+                it["note"] = v["note"]
+    stats["cv_folders"] = len(folders)
+    stats["cv_folder_items"] = sum(len(f["items"]) for f in folders.values())
+
+    # E42 newsletter recipients: consent honoured (strategies_import.consent_verdict), suppression honoured
+    newsletter: dict[str, dict] = {}
+    rank = {"unsubscribed": 2, "active": 1, "pending": 0}
+    for _f, _l, v in read_rows(getattr(args, "newsletter_csv", []), NEWSLETTER_SPEC, ctx, "newsletter", done, files):
+        raw = v.get("_raw") or {}
+        em = v.get("email")
+        if not em:
+            stats["newsletter_email_unreadable"] += 1
+            ctx.warn("email", "newsletter_email_unreadable")
+            continue
+        st_raw = re.sub(r"[^a-z]", "", (raw_get(raw, NL_STATUS_ALIASES) or "").lower())
+        verdict = si.consent_verdict(v.get("consent"), v.get("marketing"))
+        h = list_hash(em)
+        if ("unsub" in st_raw or st_raw in {"optedout", "optout", "removed", "cancelled", "canceled", "inactive"}
+                or verdict in ("candidate_consent_0", "candidate_marketing_0")):
+            status = "unsubscribed"
+        elif (site, h) in sup_hashes or ("all", h) in sup_hashes:
+            status = "unsubscribed"
+        elif verdict is None:
+            status = "active"
+        else:
+            status = "pending"  # kept, never mailed (no confirm token, no expiry): consent was not recorded
+        prev = newsletter.get(em)
+        if prev is None or rank[status] > rank[prev["status"]]:
+            newsletter[em] = {"email": em, "hash": h, "status": status, "at": v.get("at")}
+    for r in newsletter.values():
+        stats["newsletter"][r["status"]] = stats["newsletter"].get(r["status"], 0) + 1
     return {
+        "credit_history": credit_rows,
+        "cv_folders": list(folders.values()),
+        "newsletter": list(newsletter.values()),
         "passwords": passwords,
         "suppression": suppression,
         "ctx": ctx,
@@ -980,6 +1316,64 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
                     "ON CONFLICT (employer_id, field) DO UPDATE SET value = excluded.value, imported_at = excluded.imported_at "
                     "WHERE employer_source_fields.value IS NOT excluded.value;"
                 )
+    for s in res["sources"]:
+        pf = s.get("mail_prefs") if s["kind"] == "employer" else None
+        if pf is None:
+            continue
+        emp = s["employer_id"]
+        # E17: a staff change (source 'console') is never overwritten by a re-import
+        out.append(
+            "INSERT INTO employer_mail_prefs (employer_id, site, expiry_reminder, expiry_to, pending, source, created_at, updated_at) "
+            f"SELECT {L(emp)}, {L(site)}, {pf['expiry_reminder']}, {L(pf['expiry_to'])}, {pf['pending']}, 'import', {L(now)}, {L(now)} "
+            f"WHERE EXISTS (SELECT 1 FROM employers WHERE id = {L(emp)}) "
+            "ON CONFLICT (employer_id) DO UPDATE SET expiry_reminder = excluded.expiry_reminder, expiry_to = excluded.expiry_to, "
+            "pending = excluded.pending, updated_at = excluded.updated_at WHERE employer_mail_prefs.source = 'import' AND ("
+            "employer_mail_prefs.expiry_reminder IS NOT excluded.expiry_reminder OR employer_mail_prefs.expiry_to IS NOT excluded.expiry_to "
+            "OR employer_mail_prefs.pending IS NOT excluded.pending);"
+        )
+    for c in res.get("credit_history", []):
+        out.append(
+            "INSERT INTO employer_credit_history (id, employer_id, site, kind, period, at, quantity, ref, raw_json, origin, imported_at) "
+            f"VALUES ({L(c['id'])}, {L(c['employer_id'])}, {L(site)}, {L(c['kind'])}, {L(c['period'])}, {L(c['at'])}, {c['quantity']}, "
+            f"{L(c['ref'])}, {L(c['raw_json'])}, 'import', {L(now)}) ON CONFLICT (id) DO NOTHING;"
+        )
+    for f in res.get("cv_folders", []):
+        # a folder the employer renamed or deleted in the new console stays as they left it (DO NOTHING)
+        out.append(
+            "INSERT INTO employer_cv_folders (id, employer_id, site, name, origin, source_id, created_at, updated_at) "
+            f"VALUES ({L(f['id'])}, {L(f['employer_id'])}, {L(site)}, {L(f['name'])}, 'import', {L(f['source_id'])}, "
+            f"{L(f['at'] or now)}, {L(now)}) ON CONFLICT DO NOTHING;"
+        )
+        for it in f["items"].values():
+            acc = f"(SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = 'candidate' AND source_id = {L(it['sid'])})"
+            out.append(
+                "INSERT INTO employer_cv_folder_items (folder_id, item_key, account_id, candidate_source_id, note, origin, added_at) "
+                f"SELECT {L(f['id'])}, {L('src:' + it['sid'])}, {acc}, {L(it['sid'])}, {L(it['note'])}, 'import', {L(it['added'] or now)} "
+                f"WHERE EXISTS (SELECT 1 FROM employer_cv_folders WHERE id = {L(f['id'])} AND origin = 'import') "
+                "ON CONFLICT (folder_id, item_key) DO UPDATE SET account_id = COALESCE(employer_cv_folder_items.account_id, excluded.account_id) "
+                "WHERE employer_cv_folder_items.account_id IS NULL AND excluded.account_id IS NOT NULL;"
+            )
+    for n in res.get("newsletter", []):
+        nid = f"{site}:nl:" + hashlib.sha256(f"{site}|{n['email']}".encode("utf-8")).hexdigest()[:24]
+        sup = (
+            f"(EXISTS (SELECT 1 FROM mail_suppression WHERE site IN ({L(site)}, 'all') AND email_hash = {L(n['hash'])} "
+            "AND scope IN ('all','list','newsletter')) OR EXISTS (SELECT 1 FROM list_suppression WHERE "
+            f"site = {L(site)} AND email_hash = {L(n['hash'])} AND reason = 'newsletter_unsubscribed'))"
+        )
+        st = f"CASE WHEN {sup} THEN 'unsubscribed' ELSE {L(n['status'])} END"
+        consent = f"CASE WHEN {sup} THEN NULL ELSE {L(n['at'] or now)} END" if n["status"] == "active" else "NULL"
+        unsub = f"CASE WHEN {sup} OR {L(n['status'])} = 'unsubscribed' THEN {L(n['at'] or now)} ELSE NULL END"
+        # an unsubscribe (in the source or the suppression list) always wins; recorded consent upgrades a 'pending'
+        # row; an unsubscribed row is never re-activated
+        out.append(
+            "INSERT INTO newsletter_subscribers (id, site, email_norm, status, consent_at, unsubscribed_at, created_at, updated_at) "
+            f"VALUES ({L(nid)}, {L(site)}, {L(n['email'])}, {st}, {consent}, {unsub}, {L(now)}, {L(now)}) "
+            "ON CONFLICT (site, email_norm) DO UPDATE SET status = excluded.status, "
+            "consent_at = COALESCE(newsletter_subscribers.consent_at, excluded.consent_at), "
+            "unsubscribed_at = COALESCE(newsletter_subscribers.unsubscribed_at, excluded.unsubscribed_at), confirm_token_hash = NULL, "
+            "updated_at = excluded.updated_at WHERE newsletter_subscribers.status <> 'unsubscribed' AND ("
+            "excluded.status = 'unsubscribed' OR (newsletter_subscribers.status = 'pending' AND excluded.status = 'active'));"
+        )
     for sp in res["suppression"]:
         out.append(
             "INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, source_at, created_at) "
@@ -1109,6 +1503,9 @@ def parser() -> argparse.ArgumentParser:
         "recruiters-csv",
         "passwords-csv",
         "suppression-csv",
+        "credit-history-csv",
+        "cv-folders-csv",
+        "newsletter-csv",
     ):
         ap.add_argument(f"--{name}", action="append", default=[])
     ap.add_argument(
@@ -1149,7 +1546,8 @@ def synthetic_only(paths: list[Path]) -> bool:
 
 def run(argv: list[str]) -> tuple[int, dict]:
     args = parser().parse_args(argv)
-    if not (args.registration_csv or args.recruiters_csv or args.profiles_csv or args.suppression_csv or args.passwords_csv):
+    if not (args.registration_csv or args.recruiters_csv or args.profiles_csv or args.suppression_csv or args.passwords_csv
+            or args.credit_history_csv or args.cv_folders_csv or args.newsletter_csv):
         raise si.UsageError("give --registration-csv and/or --recruiters-csv (or --suppression-csv / --passwords-csv)")
     if args.passwords_csv and not args.legacy_hash_scheme:
         raise si.UsageError("--passwords-csv needs --legacy-hash-scheme (the scheme Strategies states)")
@@ -1161,6 +1559,9 @@ def run(argv: list[str]) -> tuple[int, dict]:
         "recruiters_csv",
         "passwords_csv",
         "suppression_csv",
+        "credit_history_csv",
+        "cv_folders_csv",
+        "newsletter_csv",
     ):
         setattr(args, k, [si.check_input(p) for p in getattr(args, k)])
     inputs = [
@@ -1171,6 +1572,9 @@ def run(argv: list[str]) -> tuple[int, dict]:
         *args.recruiters_csv,
         *args.passwords_csv,
         *args.suppression_csv,
+        *args.credit_history_csv,
+        *args.cv_folders_csv,
+        *args.newsletter_csv,
     ]
     if args.alerts_csv and not args.registration_csv:
         raise si.UsageError(
@@ -1209,7 +1613,8 @@ def run(argv: list[str]) -> tuple[int, dict]:
         summary["status"] = "ok"
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         allow_tmp = synthetic_only(inputs)
-        if args.emit_sql and (res["accounts"] or res["suppression"] or res["passwords"]):
+        if args.emit_sql and (res["accounts"] or res["suppression"] or res["passwords"] or res["credit_history"]
+                              or res["cv_folders"] or res["newsletter"]):
             out = si.check_output(args.emit_sql, allow_tmp, inputs)
             si.atomic_write(
                 out, emit(res, args.site, now, si.load_upserts(Path(args.upserts)))

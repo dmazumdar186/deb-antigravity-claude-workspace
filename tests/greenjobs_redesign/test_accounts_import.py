@@ -579,3 +579,227 @@ def test_mail_capacity_from_the_real_header_fixtures():
         int(v["LIST_MAIL_RUN_CAP"]) * int(v["LIST_MAIL_SEND_INTERVAL_MS"]) < 60_000
     )  # a run fits in its minute
     assert int(v["LIST_MAIL_RUN_CAP"]) * 8 < 1000  # D1: 1,000 queries per invocation
+
+
+# --------------------------------------------------------------------------- migration 0010 (E17, E19, E21, E42)
+
+
+def _csv(path: Path, header: list[str], rows: list[list[str]]) -> Path:
+    import csv as _c
+
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = _c.writer(fh)
+        w.writerow(header)
+        w.writerows(rows)
+    return path
+
+
+def _recruiters(tmp_path: Path) -> Path:
+    hdr = HEADERS["ie"]["Recruiters"]
+
+    def row(pk, name, email, expiry, pending):
+        r = {h: "" for h in hdr}
+        r.update(
+            {
+                "ClientPK": pk,
+                "SiteTag": "IE",
+                "CompanyName": name,
+                "email": email,
+                "expiryEmail": expiry,
+                "Pending": pending,
+                "CreateDate": "01/02/2020",
+            }
+        )
+        return [r[h] for h in hdr]
+
+    return _csv(
+        tmp_path / "rec.csv",
+        hdr,
+        [
+            row(
+                "900",
+                "Acme Ecology Ltd",
+                "jobs@acme-ecology.example",
+                "ads@acme-ecology.example",
+                "0",
+            ),
+            row("902", "Pending Partners", "hello@pending.example", "1", "1"),
+            row("903", "Quiet Co", "quiet@quiet.example", "", "0"),
+        ],
+    )
+
+
+def test_0010_pending_and_expiry_email_kept(tmp_path):
+    code, s, sql = run_import(
+        tmp_path, args=["--site", "ie", "--recruiters-csv", str(_recruiters(tmp_path))]
+    )
+    assert code == 0, s
+    assert (
+        s["stats"]["employers_pending"] == 1 and s["stats"]["expiry_reminders_on"] == 2
+    )
+    c = fresh_db(tmp_path / "d1.sqlite")
+    for _ in range(2):
+        c.executescript(sql.read_text())
+    prefs = {
+        r[0]: r[1:]
+        for r in c.execute(
+            "SELECT employer_id, expiry_reminder, expiry_to, pending FROM employer_mail_prefs"
+        )
+    }
+    assert prefs == {
+        "ie:strat:900": (1, "ads@acme-ecology.example", 0),
+        "ie:strat:902": (1, None, 1),
+        "ie:strat:903": (0, None, 0),
+    }
+    assert (
+        c.execute(
+            "SELECT pending FROM employer_entitlements WHERE employer_id = 'ie:strat:902'"
+        ).fetchone()[0]
+        == 1
+    )
+    # a staff change is never undone by a re-import
+    c.execute(
+        "UPDATE employer_mail_prefs SET expiry_reminder = 0, source = 'console' WHERE employer_id = 'ie:strat:900'"
+    )
+    c.executescript(sql.read_text())
+    assert (
+        c.execute(
+            "SELECT expiry_reminder FROM employer_mail_prefs WHERE employer_id = 'ie:strat:900'"
+        ).fetchone()[0]
+        == 0
+    )
+
+
+def test_0010_credit_history_folders_newsletter(tmp_path):
+    ch = _csv(
+        tmp_path / "ch.csv",
+        ["ClientPK", "Date", "Type", "Credits", "Ref"],
+        [
+            ["900", "03/09/2026", "Job", "1", "J-1"],
+            ["900", "03/09/2026", "Job", "1", "J-1"],  # two identical uses: both kept
+            ["900", "10/10/2026", "CV", "2", ""],
+            ["900", "", "Job", "1", ""],  # no date: a loud reject
+        ],
+    )
+    wide = _csv(
+        tmp_path / "chw.csv",
+        ["ClientPK", "Month", "JobCreditsUsed", "CVCreditsUsed"],
+        [["900", "01/08/2026", "3", "4"]],
+    )
+    fo = _csv(
+        tmp_path / "fo.csv",
+        ["ClientPK", "FolderPK", "FolderName", "CandidatePK", "DateAdded", "Notes"],
+        [
+            ["900", "1", "Ecologists", "5001", "02/02/2026", "strong"],
+            ["900", "1", "Ecologists", "5999", "", ""],
+            ["900", "2", "Empty one", "", "", ""],
+        ],
+    )
+    nl = _csv(
+        tmp_path / "nl.csv",
+        ["Email", "Consent", "Status", "Date"],
+        [
+            ["yes@example.com", "1", "Subscribed", "01/01/2025"],
+            ["maybe@example.com", "", "", ""],
+            ["no@example.com", "0", "", ""],
+            ["left@example.com", "1", "Unsubscribed", ""],
+            ["gone@example.com", "1", "", ""],
+        ],
+    )
+    sup = _csv(
+        tmp_path / "sup.csv", ["Email", "Type"], [["gone@example.com", "hard bounce"]]
+    )
+    args = [
+        *IE_ARGS,
+        "--credit-history-csv",
+        str(ch),
+        "--credit-history-csv",
+        str(wide),
+        "--cv-folders-csv",
+        str(fo),
+        "--newsletter-csv",
+        str(nl),
+        "--suppression-csv",
+        str(sup),
+        "--max-reject-rate",
+        "0.5",
+    ]
+    code, s, sql = run_import(tmp_path, args=args)
+    assert code == 0, s
+    st = s["stats"]
+    assert st["credit_history_rows"] == 5 and st["credit_history_unreadable"] == 1
+    assert any(r["reason"] == "credit_history_unreadable" for r in s["rejects"])
+    assert st["cv_folders"] == 2 and st["cv_folder_items"] == 2
+    assert st["newsletter"] == {"active": 1, "pending": 1, "unsubscribed": 3}
+    assert "yes@example.com" not in json.dumps(s)
+    c = fresh_db(tmp_path / "d1.sqlite")
+    counts = []
+    for _ in range(2):
+        c.executescript(sql.read_text())
+        counts.append(
+            [
+                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                for t in (
+                    "employer_credit_history",
+                    "employer_cv_folders",
+                    "employer_cv_folder_items",
+                    "newsletter_subscribers",
+                )
+            ]
+        )
+    assert counts[0] == counts[1] == [5, 2, 2, 5]
+    months = dict(
+        c.execute(
+            "SELECT period || kind, SUM(quantity) FROM employer_credit_history GROUP BY 1"
+        )
+    )
+    assert months == {"2026-09job": 2, "2026-10cv": 2, "2026-08job": 3, "2026-08cv": 4}
+    item = dict(
+        c.execute(
+            "SELECT candidate_source_id, account_id IS NOT NULL FROM employer_cv_folder_items"
+        )
+    )
+    assert item == {
+        "5001": 1,
+        "5999": 0,
+    }  # an unknown candidate is kept by its reference
+    nls = dict(c.execute("SELECT email_norm, status FROM newsletter_subscribers"))
+    assert nls == {
+        "yes@example.com": "active",
+        "maybe@example.com": "pending",
+        "no@example.com": "unsubscribed",
+        "left@example.com": "unsubscribed",
+        "gone@example.com": "unsubscribed",
+    }
+    # an unsubscribe in a later export wins; an unsubscribed row is never re-activated
+    nl2 = _csv(
+        tmp_path / "nl2.csv",
+        ["Email", "Consent", "Status"],
+        [["yes@example.com", "1", "Unsubscribed"], ["no@example.com", "1", ""]],
+    )
+    sql2 = tmp_path / "nl2.sql"
+    assert (
+        ai.run(["--site", "ie", "--newsletter-csv", str(nl2), "--emit-sql", str(sql2)])[
+            0
+        ]
+        == 0
+    )
+    c.executescript(sql2.read_text())
+    got = dict(
+        c.execute(
+            "SELECT email_norm, status FROM newsletter_subscribers WHERE email_norm IN ('yes@example.com','no@example.com')"
+        )
+    )
+    assert got == {"yes@example.com": "unsubscribed", "no@example.com": "unsubscribed"}
+
+
+def test_0010_full_export_treats_new_tables_as_owned():
+    import strategies_full_import as fi
+
+    assert {"credithistory", "cvfolders", "newslettersubscribers"} <= {
+        fi.tkey(t) for t in fi._ai_owned_tables()
+    }
+    known = fi.owned_known_columns(si.load_mapping(si.DEFAULT_MAPPING))
+    assert {
+        si.norm_header(h) for h in ("FolderName", "CVCreditsUsed", "Consent")
+    } <= known

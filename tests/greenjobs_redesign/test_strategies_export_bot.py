@@ -824,3 +824,74 @@ def test_no_secret_or_cell_value_anywhere(tmp_path, mock, capsys, monkeypatch):
     for k, (body, _) in mock.s3.items():
         if k.endswith(".json"):
             assert_clean(body.decode())
+
+
+def test_shipped_config_takes_admin_totals_from_full_export_row_counts():
+    """E47: no total_regex is guessed for the unseen admin page; every report names its full-export table(s)."""
+    cfg = json.loads(
+        (SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8")
+    )
+    assert cfg["admin_totals"]["source"] == "full_export_row_counts"
+    for rep, rc in cfg["reports"].items():
+        assert rc.get("total_regex") is None and rc["total_from_tables"], rep
+    got = bot.totals_from_row_counts(
+        cfg, {"ie": {"tblclients": 7, "jobs": 9, "jobsbyemail": 3}}
+    )
+    assert got == {
+        "ie": {"recruiters": 7, "jobs": 9, "alerts": 3}
+    }  # no listed table -> no total (never a guess)
+
+
+def test_reconcile_against_full_export_row_counts(tmp_path, mock, capsys):
+    for rep in mock.cfg[
+        "reports"
+    ]:  # the admin page shows no totals: the row counts are the only source
+        mock.cfg["reports"][rep].pop("total_regex", None)
+    mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
+    out = tmp_path / "gj"
+    assert run(mock, out, "--sites", "ie", "--reports", "recruiters,alerts") == 0
+    lines = {
+        r["report"]: r
+        for r in json.loads((out / "reconciliation.json").read_text(encoding="utf-8"))[
+            "lines"
+        ]
+    }
+    assert lines["recruiters"]["status"] == "NO_ADMIN_TOTAL"
+    rc = tmp_path / "rc.csv"
+    for rec_rows, want, code in (
+        (lines["recruiters"]["rows"], "MATCH", 0),
+        (lines["recruiters"]["rows"] + 2, "MISMATCH", 4),
+    ):
+        rc.write_text(
+            f"table,rows\ndbo.[Clients],{rec_rows}\nJobsByEmail,{lines['alerts']['rows']}\n",
+            encoding="utf-8",
+        )
+        assert (
+            run(
+                mock,
+                out,
+                "--sites",
+                "ie",
+                "--reports",
+                "recruiters,alerts",
+                "--reconcile",
+                "--row-counts",
+                f"ie={rc}",
+                live=False,
+            )
+            == code
+        )
+        got = {
+            r["report"]: r
+            for r in json.loads(
+                (out / "reconciliation.json").read_text(encoding="utf-8")
+            )["lines"]
+        }
+        assert (
+            got["recruiters"]["status"] == want
+            and got["recruiters"]["admin_total_source"] == "full_export_row_counts"
+        )
+        assert got["alerts"]["status"] == "MATCH"
+    assert (
+        run(mock, out, "--reconcile", "--row-counts", "xx=" + str(rc), live=False) == 2
+    )

@@ -15,7 +15,17 @@
 //   GET  /employer/applications/[?job=ID], /api/employer/jobs/:id/applications, /api/employer/applications/:id/files/:n
 //        past and new applicants per job (live AND closed jobs: every imported job stays in its employer's console),
 //        /api/employer/application-files/manifest (staff): routes/applications.js, read only (migration 0009)
-//   GET  /api/employer/jobs?offset=N          own jobs, 200 per page (next_offset), each with its application count
+//   GET  /api/employer/jobs?offset=N          own jobs, 200 per page (next_offset), each with its views, searches and
+//        application counts as the Strategies Job Manager shows them (U-S2): imported baseline (job_strategies_meta,
+//        migration 0009) + counted since the switch (job_counters / applications, migration 0010)
+// Migration 0010 (2026-11-22), staff (Access) may use every path below for any employer of the site (?employer=ID):
+//   GET  /employer/credits/, /api/employer/credit-history[?employer=ID]     job / CV credit usage per month (E19):
+//        imported history (employer_credit_history) + usage since the switch (employer_entitlement_ledger)
+//   GET  /employer/folders/, /api/employer/folders[/:id]                    saved-candidate folders, "Manage Folders" (E21)
+//   POST /api/employer/folders {name}  PUT /api/employer/folders/:id {name}  POST /api/employer/folders/:id/delete
+//   POST /api/employer/folders/:id/items {account_id, note}  POST /api/employer/folders/:id/items/remove {item_key}
+//   A recruiter whose Recruiters row is Pending (employer_entitlements.pending = 1, imported by accounts_import.py)
+//   is refused (403 pending_approval) until staff approve it (pending = 0 in the staff allowances console) (E17).
 // Job credits: an employer-posted job uses one JobCredit (NULL = not metered); staff never pay.
 // Also (operator ruling 2026-11-21, migration 0006): an employer user signed in with the one-time email link
 // (/{site}/account/, accounts/core.js session cookie) is authorised exactly as an Access identity with that email:
@@ -23,7 +33,7 @@
 // Writes need the same CSRF (same-origin Origin), JSON content type and Idempotency-Key as the staff console.
 
 import { verifyAccessJwt } from '../auth.js';
-import { clientIp, csvList, err, intVar, json, nowIso, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
+import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { closeJob, editJob, parseJobId, readJson, SQL_AUDIT } from './admin.js';
@@ -42,6 +52,18 @@ export function employerPostingEnabled(env) {
 }
 
 /** {ok, email, staff, employers: [{employer_id, name}]} or {ok:false, status, code}. */
+// E17: employers whose Recruiters row is Pending (awaiting GreenJobs approval) are not usable until staff approve.
+async function approvedOnly(db, results) {
+  if (!results.length) return { employers: results, pending: false };
+  const ids = JSON.stringify(results.map((r) => r.employer_id));
+  const { results: p } = await db.prepare(
+    'SELECT employer_id FROM employer_entitlements WHERE pending = 1 AND employer_id IN (SELECT value FROM json_each(?1))',
+  ).bind(ids).all();
+  const held = new Set(p.map((r) => r.employer_id));
+  const employers = results.filter((r) => !held.has(r.employer_id));
+  return { employers, pending: held.size > 0 && !employers.length };
+}
+
 export async function authenticateEmployer(request, env, { getKey, nowMs, site }) {
   const token = request.headers.get('Cf-Access-Jwt-Assertion');
   if (!token) {
@@ -49,7 +71,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
     if (!sess) return { ok: false, status: 401, code: 'unauthenticated' };
     const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(sess.account.email_norm, nowIso(new Date(nowMs)), site).all();
     if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
-    return { ok: true, email: sess.account.email_norm, staff: false, employers: results, via: 'account' };
+    const ap = await approvedOnly(env.DB, results);
+    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+    return { ok: true, email: sess.account.email_norm, staff: false, employers: ap.employers, via: 'account' };
   }
   const r = await verifyAccessJwt(token, env, { getKey, nowMs });
   if (!r.ok) {
@@ -61,7 +85,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
   if (staff) return { ok: true, email: r.email, staff: true, employers: [] };
   const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(r.email, nowIso(new Date(nowMs)), site).all();
   if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
-  return { ok: true, email: r.email, staff: false, employers: results };
+  const ap = await approvedOnly(env.DB, results);
+  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+  return { ok: true, email: r.email, staff: false, employers: ap.employers };
 }
 
 async function jobInScope(db, site, id, who) {
@@ -73,6 +99,35 @@ async function jobInScope(db, site, id, who) {
 
 const LIST_PAGE = 200;
 
+/**
+ * U-S2: the counts the Strategies Job Manager shows per job. Views / searches = the imported baseline (NoViews,
+ * NoSearches) + counted on the new board since the switch (job_counters). Applications = the larger of every stored
+ * application and the imported NoApplications + applications made since the switch (an imported job whose
+ * applications are only partly in the export still shows the number the employer saw).
+ */
+export function jobCounts(r) {
+  const appsAll = Number(r.apps_all || 0);
+  const apps = Math.max(appsAll, Number(r.base_apps || 0) + Number(r.apps_new || 0));
+  return {
+    views: Number(r.base_views || 0) + Number(r.new_views || 0),
+    searches: Number(r.base_searches || 0) + Number(r.new_searches || 0),
+    applications: apps,
+  };
+}
+
+/** Count one job-page view / search appearance after the switch (call from the board's job page). Never throws. */
+export async function recordJobView(env, site, jobId, now, { searches = 0, views = 1 } = {}) {
+  try {
+    await env.DB.prepare(`INSERT INTO job_counters (job_id, site, views, searches, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+      ON CONFLICT (job_id) DO UPDATE SET views = job_counters.views + excluded.views, searches = job_counters.searches + excluded.searches,
+      updated_at = excluded.updated_at`).bind(jobId, site, views, searches, nowIso(now)).run();
+    return true;
+  } catch {
+    console.error('employer: job_counter_failed'); // advice only: a missed count never breaks a job page
+    return false;
+  }
+}
+
 async function listOwn(ctx, who) {
   const { env, site } = ctx;
   const ids = who.staff ? null : JSON.stringify(who.employers.map((e) => e.employer_id));
@@ -82,9 +137,13 @@ async function listOwn(ctx, who) {
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
             j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
             COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium,
-            (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS applications
+            (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS apps_all,
+            (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id AND a.source = 'apply') AS apps_new,
+            m.no_applications AS base_apps, m.no_views AS base_views, m.no_searches AS base_searches,
+            COALESCE(c.views, 0) AS new_views, COALESCE(c.searches, 0) AS new_searches
        FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
        LEFT JOIN job_flags f ON f.job_id = j.id LEFT JOIN job_promotions p ON p.job_id = j.id
+       LEFT JOIN job_strategies_meta m ON m.job_id = j.id LEFT JOIN job_counters c ON c.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
       ORDER BY j.updated_at DESC, j.id LIMIT ${LIST_PAGE + 1} OFFSET ?3`,
   )
@@ -97,7 +156,7 @@ async function listOwn(ctx, who) {
       id: r.id, title: r.title, employer: r.employer || '', location: r.location, status: r.status, version: r.version,
       closing: r.closing_at ? r.closing_at.slice(0, 10) : '', apply_mode: r.apply_mode, apply_url: r.apply_url,
       job_type: r.job_type, sal_text: r.sal_text, summary: r.summary, description: r.description,
-      employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, applications: r.applications,
+      employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, ...jobCounts(r),
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
     employers: who.staff ? null : who.employers.map((e) => ({ id: e.employer_id, name: e.name })),
@@ -179,16 +238,19 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
       const page = await consoleHtml(site, who.email).text();
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
-        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a></p></header>');
+        .replace('<th>Closing</th><th></th>', '<th>Closing</th><th>Views</th><th>Applications</th><th></th>')
+        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>');
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
       const a = consoleAsset('console.js');
-      const js = (await a.text()).replaceAll('/api/admin/jobs', '/api/employer/jobs');
+      const js = consoleCountsJs((await a.text()).replaceAll('/api/admin/jobs', '/api/employer/jobs'));
       return new Response(js, { status: 200, headers: a.headers });
     }
     if (path === '/employer/console.css') return consoleAsset('console.css');
     if (path === '/api/employer/jobs') return listOwn(ctx, who);
+    const extra = await extrasGet(ctx, who, path, new URL(request.url));
+    if (extra) return extra;
     const apps = await employerApplicationsRoute({ ...ctx, path }, who, path, new URL(request.url));
     if (apps) return apps;
     const ent = await employerEntitlementRoute(ctx, who, path, method, new URL(request.url));
@@ -203,6 +265,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   ctx.idemKey = idemKey.toLowerCase();
 
   if (method === 'POST' && path === '/api/employer/jobs') return createOwn(ctx, who);
+  const fw = await foldersWrite(ctx, who, method, path);
+  if (fw) return fw;
   const promote = PROMOTE_PATH.exec(path);
   if (method === 'POST' && promote) {
     const pp = parseJobId(promote[1], site);
@@ -221,3 +285,268 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   if (!scope.ok) return scope.res;
   return close ? closeJob(ctx, raw) : editJob(ctx, raw);
 }
+
+
+// ---------- migration 0010: per-job counts in the console, credit history, saved-candidate folders ----------
+
+const COUNTS_FROM = 'cell(j.status), cell(j.closing));';
+/** The posting console's job row + the Views and Applications columns (fails loud: a console.js change breaks a test). */
+export function consoleCountsJs(js) {
+  if (!js.includes(COUNTS_FROM)) {
+    console.error('employer: console row shape changed; counts not shown');
+    return js;
+  }
+  return js.replace(COUNTS_FROM, "cell(j.status), cell(j.closing), cell(String(j.views ?? '')), cell(String(j.applications ?? '')));");
+}
+
+const PAGE_HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store', 'Content-Type': 'text/html; charset=utf-8' };
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+const EMP_RE = /^(ie|uk):[a-z]{1,12}:[A-Za-z0-9-]{1,64}$/;
+const FOLDER_RE = /^(ie|uk):fld:[0-9a-f]{24,32}$/;
+const ACCT_RE = /^acct:[0-9a-f]{24}$/;
+const FOLDER_PATH = /^\/api\/employer\/folders\/([^/]+)$/;
+const FOLDER_ACTION = /^\/api\/employer\/folders\/([^/]+)\/(delete|items|items\/remove)$/;
+
+/** The employer the request is about: own (one, or ?employer= among own), or any employer of the site for staff. */
+async function targetEmployer(ctx, who, raw) {
+  if (raw) {
+    const p = safeParam(raw, EMP_RE);
+    if (!p.ok) return null;
+    if (who.staff) return ctx.env.DB.prepare('SELECT id AS employer_id, name FROM employers WHERE id = ?1 AND site = ?2').bind(p.value, ctx.site).first();
+    return who.employers.find((e) => e.employer_id === p.value) || null;
+  }
+  return !who.staff && who.employers.length === 1 ? who.employers[0] : null;
+}
+
+function extrasPage(site, email, title, bodyHtml) {
+  return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GreenJobs ${esc(title)} (${esc(site)})</title><link rel="stylesheet" href="/employer/console.css"></head>
+<body data-site="${esc(site)}"><header><h1>${esc(title)}</h1><p>Site <strong>${esc(site)}</strong> &middot; signed in as ${esc(email)} &middot; <a href="/employer/">Posting console</a></p></header>
+<main>${bodyHtml}</main><script src="/employer/extras.js" defer></script></body></html>`, { status: 200, headers: PAGE_HEADERS });
+}
+
+const EMP_PICK = '<form id="pick"><label>Employer (staff: employer id; employers with one company leave it blank) <input name="employer" maxlength="80"></label><button type="submit">Show</button></form>';
+
+async function creditHistory(ctx, who, url) {
+  const emp = await targetEmployer(ctx, who, url.searchParams.get('employer'));
+  if (!emp) return json({ error: 'invalid_input', fields: ['employer'] }, 400);
+  const db = ctx.env.DB;
+  const { results: imp } = await db.prepare(`SELECT period, kind, SUM(quantity) AS used, COUNT(*) AS n FROM employer_credit_history
+    WHERE employer_id = ?1 GROUP BY period, kind`).bind(emp.employer_id).all();
+  const { results: live } = await db.prepare(`SELECT substr(created_at, 1, 7) AS period,
+      CASE kind WHEN 'job_credit' THEN 'job' ELSE 'cv' END AS kind, -SUM(delta) AS used, COUNT(*) AS n
+    FROM employer_entitlement_ledger WHERE employer_id = ?1 AND kind IN ('job_credit','cv_view') GROUP BY 1, 2`).bind(emp.employer_id).all();
+  const months = new Map();
+  for (const [rows, origin] of [[imp, 'imported'], [live, 'new']]) {
+    for (const r of rows) {
+      const m = months.get(r.period) || { month: r.period, job_credits_used: 0, cv_credits_used: 0, sources: [] };
+      m[r.kind === 'job' ? 'job_credits_used' : 'cv_credits_used'] += Number(r.used || 0);
+      if (!m.sources.includes(origin)) m.sources.push(origin);
+      months.set(r.period, m);
+    }
+  }
+  const { results: events } = await db.prepare(`SELECT at, kind, quantity, ref FROM employer_credit_history WHERE employer_id = ?1
+    ORDER BY at DESC, id LIMIT 500`).bind(emp.employer_id).all();
+  return json({
+    employer_id: emp.employer_id,
+    months: [...months.values()].sort((a, b) => (a.month < b.month ? 1 : -1)),
+    imported_events: events,
+  });
+}
+
+async function folderInScope(ctx, who, raw) {
+  const p = safeParam(raw, FOLDER_RE);
+  if (!p.ok) return { ok: false, res: json({ error: 'invalid_input', fields: ['folder'] }, 400) };
+  const f = await ctx.env.DB.prepare('SELECT * FROM employer_cv_folders WHERE id = ?1 AND site = ?2').bind(p.value, ctx.site).first();
+  if (!f) return { ok: false, res: err('not_found', 404) };
+  if (!who.staff && !who.employers.some((e) => e.employer_id === f.employer_id)) return { ok: false, res: err('forbidden', 403) };
+  return { ok: true, folder: f };
+}
+
+async function listFolders(ctx, who, url) {
+  const emp = await targetEmployer(ctx, who, url.searchParams.get('employer'));
+  if (!emp) return json({ error: 'invalid_input', fields: ['employer'] }, 400);
+  const { results } = await ctx.env.DB.prepare(`SELECT f.id, f.name, f.origin, f.created_at,
+      (SELECT COUNT(*) FROM employer_cv_folder_items i WHERE i.folder_id = f.id) AS items
+    FROM employer_cv_folders f WHERE f.employer_id = ?1 AND f.site = ?2 ORDER BY lower(f.name), f.id LIMIT 500`).bind(emp.employer_id, ctx.site).all();
+  return json({ employer_id: emp.employer_id, folders: results });
+}
+
+async function getFolder(ctx, who, raw) {
+  const sc = await folderInScope(ctx, who, raw);
+  if (!sc.ok) return sc.res;
+  const { results } = await ctx.env.DB.prepare(`SELECT i.item_key, i.account_id, i.candidate_source_id, i.note, i.added_at, i.origin,
+      a.first_name, a.last_name, a.headline, a.status AS account_status
+    FROM employer_cv_folder_items i LEFT JOIN accounts a ON a.id = i.account_id
+    WHERE i.folder_id = ?1 ORDER BY i.added_at DESC, i.item_key LIMIT 2000`).bind(sc.folder.id).all();
+  return json({
+    folder: { id: sc.folder.id, name: sc.folder.name, employer_id: sc.folder.employer_id, origin: sc.folder.origin },
+    items: results.map((r) => ({
+      item_key: r.item_key, account_id: r.account_status === 'deleted' ? null : r.account_id,
+      candidate_ref: r.candidate_source_id, note: r.note || '', added_at: (r.added_at || '').slice(0, 10), origin: r.origin,
+      // as CV search shows a candidate: first name + initial (a deleted account shows nothing)
+      name: r.account_status === 'deleted' ? '' : [r.first_name, r.last_name ? `${r.last_name.slice(0, 1)}.` : ''].filter(Boolean).join(' '),
+      headline: r.account_status === 'deleted' ? '' : r.headline || '',
+    })),
+  });
+}
+
+async function extrasGet(ctx, who, path, url) {
+  if (path === '/employer/credits' || path === '/employer/folders') return new Response(null, { status: 301, headers: { Location: `${path}/` } });
+  if (path === '/employer/credits/') {
+    return extrasPage(ctx.site, who.email, 'Credit history', `${who.staff ? EMP_PICK : ''}<section><h2>Job and CV credits used per month</h2>
+<table><thead><tr><th>Month</th><th>Job credits used</th><th>CV credits used</th></tr></thead><tbody id="credits"></tbody></table><p id="msg" role="status"></p></section>`);
+  }
+  if (path === '/employer/folders/') {
+    return extrasPage(ctx.site, who.email, 'Manage Folders', `${who.staff ? EMP_PICK : ''}<section><h2>Your candidate folders</h2>
+<form id="newfolder"><label>New folder name <input name="name" maxlength="120" required></label><button type="submit">Create folder</button></form>
+<ul id="folders"></ul><p id="msg" role="status"></p></section><section id="folder" hidden><h2 id="fname"></h2>
+<form id="rename"><label>Rename <input name="name" maxlength="120" required></label><button type="submit">Rename</button> <button type="button" id="delfolder">Delete folder</button></form>
+<form id="additem"><label>Add a candidate (candidate id from CV search) <input name="account_id" maxlength="40" required></label><label>Note <input name="note" maxlength="2000"></label><button type="submit">Add</button></form>
+<table><thead><tr><th>Candidate</th><th>Headline</th><th>Note</th><th>Added</th><th></th></tr></thead><tbody id="items"></tbody></table></section>`);
+  }
+  if (path === '/employer/extras.js') return new Response(EXTRAS_JS, { status: 200, headers: { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
+  if (path === '/api/employer/credit-history') return creditHistory(ctx, who, url);
+  if (path === '/api/employer/folders') return listFolders(ctx, who, url);
+  const m = FOLDER_PATH.exec(path);
+  if (m) return getFolder(ctx, who, m[1]);
+  return null;
+}
+
+function folderName(v) {
+  const n = typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, '').trim() : '';
+  return n.length >= 1 && n.length <= 120 ? n : null;
+}
+
+const AUDIT = SQL_AUDIT;
+
+async function foldersWrite(ctx, who, method, path) {
+  const { env, site, now, idemKey } = ctx;
+  const db = env.DB;
+  const create = method === 'POST' && path === '/api/employer/folders';
+  const one = FOLDER_PATH.exec(path);
+  const act = FOLDER_ACTION.exec(path);
+  if (!create && !(method === 'PUT' && one) && !(method === 'POST' && act)) return null;
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  const body = rb.body;
+  const ts = nowIso(now);
+  const audit = (action, id, detail) => db.prepare(AUDIT).bind(ts, who.email, action, 'cv_folder', id, idemKey, JSON.stringify(detail));
+  if (create) {
+    const emp = await targetEmployer(ctx, who, body.employer_id);
+    if (!emp) return json({ error: 'invalid_input', fields: ['employer_id'] }, 400);
+    const name = folderName(body.name);
+    if (!name) return json({ error: 'invalid_input', fields: ['name'] }, 400);
+    const id = `${site}:fld:${(await uuidFromSeed(`employer.folder|${site}|${who.email}|${idemKey}`)).replace(/-/g, '')}`;
+    const dup = await db.prepare('SELECT id FROM employer_cv_folders WHERE employer_id = ?1 AND name = ?2').bind(emp.employer_id, name).first();
+    if (dup) return json({ id: dup.id, replayed: dup.id === id }, dup.id === id ? 200 : 409);
+    await db.batch([
+      db.prepare(`INSERT INTO employer_cv_folders (id, employer_id, site, name, origin, source_id, created_at, updated_at)
+        VALUES (?1, ?2, ?3, ?4, 'console', NULL, ?5, ?5) ON CONFLICT DO NOTHING`).bind(id, emp.employer_id, site, name, ts),
+      audit('folder.create', id, { employer_id: emp.employer_id }),
+    ]);
+    return json({ id, name }, 201);
+  }
+  const sc = await folderInScope(ctx, who, (one || act)[1]);
+  if (!sc.ok) return sc.res;
+  const f = sc.folder;
+  if (one) {
+    const name = folderName(body.name);
+    if (!name) return json({ error: 'invalid_input', fields: ['name'] }, 400);
+    const dup = await db.prepare('SELECT id FROM employer_cv_folders WHERE employer_id = ?1 AND name = ?2 AND id <> ?3').bind(f.employer_id, name, f.id).first();
+    if (dup) return json({ error: 'name_taken' }, 409);
+    await db.batch([
+      db.prepare('UPDATE employer_cv_folders SET name = ?2, updated_at = ?3 WHERE id = ?1').bind(f.id, name, ts),
+      audit('folder.rename', f.id, { from: f.name.length, to: name.length }),
+    ]);
+    return json({ id: f.id, name });
+  }
+  if (act[2] === 'delete') {
+    await db.batch([
+      db.prepare('DELETE FROM employer_cv_folder_items WHERE folder_id = ?1').bind(f.id),
+      db.prepare('DELETE FROM employer_cv_folders WHERE id = ?1').bind(f.id),
+      audit('folder.delete', f.id, { employer_id: f.employer_id }),
+    ]);
+    return json({ id: f.id, deleted: true });
+  }
+  if (act[2] === 'items') {
+    const acct = safeParam(body.account_id, ACCT_RE);
+    if (!acct.ok) return json({ error: 'invalid_input', fields: ['account_id'] }, 400);
+    const note = body.note === undefined || body.note === null ? null : typeof body.note === 'string' && body.note.length <= 2000 ? body.note.trim() : undefined;
+    if (note === undefined) return json({ error: 'invalid_input', fields: ['note'] }, 400);
+    const a = await db.prepare("SELECT id FROM accounts WHERE id = ?1 AND status <> 'deleted'").bind(acct.value).first();
+    if (!a) return err('not_found', 404);
+    const have = await db.prepare('SELECT item_key FROM employer_cv_folder_items WHERE folder_id = ?1 AND account_id = ?2').bind(f.id, acct.value).first();
+    if (have) return json({ item_key: have.item_key, replayed: true });
+    await db.batch([
+      db.prepare(`INSERT INTO employer_cv_folder_items (folder_id, item_key, account_id, candidate_source_id, note, origin, added_at)
+        VALUES (?1, ?2, ?2, NULL, ?3, 'console', ?4) ON CONFLICT DO NOTHING`).bind(f.id, acct.value, note || null, ts),
+      audit('folder.add', f.id, { item: acct.value }),
+    ]);
+    return json({ item_key: acct.value }, 201);
+  }
+  const key = typeof body.item_key === 'string' && body.item_key.length <= 80 ? body.item_key : null;
+  if (!key) return json({ error: 'invalid_input', fields: ['item_key'] }, 400);
+  const del = await db.prepare('DELETE FROM employer_cv_folder_items WHERE folder_id = ?1 AND item_key = ?2').bind(f.id, key).run();
+  await audit('folder.remove', f.id, { removed: (del.meta?.changes ?? 0) > 0 }).run();
+  return json({ item_key: key, removed: (del.meta?.changes ?? 0) > 0 });
+}
+
+const EXTRAS_JS = `(() => {
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, text) => { const n = document.createElement(tag); if (text !== undefined) n.textContent = String(text); return n; };
+  const say = (t) => { const m = $('#msg'); if (m) m.textContent = t; };
+  let employer = '';
+  const q = () => (employer ? '?employer=' + encodeURIComponent(employer) : '');
+  async function get(p) { const r = await fetch(p, { credentials: 'same-origin' }); return { status: r.status, data: await r.json().catch(() => ({})) }; }
+  async function send(method, p, body) {
+    const r = await fetch(p, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(body) });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  }
+  async function credits() {
+    const r = await get('/api/employer/credit-history' + q());
+    const tb = $('#credits'); tb.textContent = '';
+    if (r.status !== 200) { say('Choose an employer.'); return; }
+    for (const m of r.data.months) { const tr = el('tr'); tr.append(el('td', m.month), el('td', m.job_credits_used), el('td', m.cv_credits_used)); tb.append(tr); }
+    say(r.data.months.length ? '' : 'No credits used yet.');
+  }
+  let current = null;
+  async function folders() {
+    const r = await get('/api/employer/folders' + q());
+    const ul = $('#folders'); ul.textContent = '';
+    if (r.status !== 200) { say('Choose an employer.'); return; }
+    for (const f of r.data.folders) {
+      const li = el('li'); const b = el('button', f.name + ' (' + f.items + ')'); b.type = 'button';
+      b.addEventListener('click', () => open(f.id)); li.append(b); ul.append(li);
+    }
+    say(r.data.folders.length ? '' : 'No folders yet.');
+  }
+  async function open(id) {
+    const r = await get('/api/employer/folders/' + encodeURIComponent(id));
+    if (r.status !== 200) { say('Folder not found.'); return; }
+    current = r.data.folder; $('#folder').hidden = false; $('#fname').textContent = current.name;
+    const tb = $('#items'); tb.textContent = '';
+    for (const it of r.data.items) {
+      const tr = el('tr'); const rm = el('button', 'Remove'); rm.type = 'button';
+      rm.addEventListener('click', async () => { await send('POST', '/api/employer/folders/' + encodeURIComponent(current.id) + '/items/remove', { item_key: it.item_key }); open(current.id); folders(); });
+      const td = el('td'); td.append(rm);
+      tr.append(el('td', it.name || it.candidate_ref || it.account_id || ''), el('td', it.headline), el('td', it.note), el('td', it.added_at), td); tb.append(tr);
+    }
+  }
+  const pick = $('#pick');
+  if (pick) pick.addEventListener('submit', (e) => { e.preventDefault(); employer = pick.elements.employer.value.trim(); if ($('#credits')) credits(); else folders(); });
+  if ($('#credits')) credits();
+  if ($('#folders')) {
+    folders();
+    $('#newfolder').addEventListener('submit', async (e) => { e.preventDefault(); const body = { name: e.target.elements.name.value }; if (employer) body.employer_id = employer;
+      const r = await send('POST', '/api/employer/folders', body); say(r.status === 201 ? 'Folder created.' : r.status === 409 ? 'A folder with that name exists.' : 'Not created.'); folders(); });
+    $('#rename').addEventListener('submit', async (e) => { e.preventDefault(); if (!current) return;
+      const r = await send('PUT', '/api/employer/folders/' + encodeURIComponent(current.id), { name: e.target.elements.name.value }); say(r.status === 200 ? 'Renamed.' : 'Not renamed.'); open(current.id); folders(); });
+    $('#delfolder').addEventListener('click', async () => { if (!current || !confirm('Delete this folder and its list?')) return;
+      await send('POST', '/api/employer/folders/' + encodeURIComponent(current.id) + '/delete', {}); current = null; $('#folder').hidden = true; folders(); });
+    $('#additem').addEventListener('submit', async (e) => { e.preventDefault(); if (!current) return;
+      const r = await send('POST', '/api/employer/folders/' + encodeURIComponent(current.id) + '/items', { account_id: e.target.elements.account_id.value.trim(), note: e.target.elements.note.value });
+      say(r.status === 201 || r.status === 200 ? 'Added.' : 'Not added (check the candidate id).'); open(current.id); folders(); });
+  }
+})();
+`;
