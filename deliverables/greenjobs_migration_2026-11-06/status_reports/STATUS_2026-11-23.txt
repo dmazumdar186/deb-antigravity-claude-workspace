@@ -1,0 +1,26 @@
+Subject: GreenJobs move: status, Mon 23 Nov
+
+Hi Keith, Diana and Rashieda,
+
+Where we stand
+- The new GreenJobs sites are built and running on the test address.
+- The switch is set for Thu 3 Dec. Strategies switches the old sites off on Sun 6 Dec.
+
+Done
+- Jobs, employers, logos, banners and featured jobs carry over.
+- Everyone with an account keeps it, and employers keep posting their own jobs.
+- Job alerts keep going out daily.
+- Old web addresses lead to the right new page.
+
+Left
+- A full copy of our data from Strategies (Keith's request goes today).
+- GreenJobs' own Cloudflare and Resend accounts.
+- Diana's domain steps (guides coming tomorrow).
+- Keith's sign-off on the test site by Fri 27 Nov.
+
+Tomorrow
+- Diana gets the step-by-step domain guides.
+- We check Strategies' reply to the data request.
+
+Thanks,
+Debanjan
