@@ -144,7 +144,7 @@ def main() -> int:
             sys.executable,
             str(ROOT / "execution/infrastructure/redteam_gate.py"),
             "check",
-            "--draft",
+            "--file",
             str(a.draft),
         ],
         capture_output=True,
