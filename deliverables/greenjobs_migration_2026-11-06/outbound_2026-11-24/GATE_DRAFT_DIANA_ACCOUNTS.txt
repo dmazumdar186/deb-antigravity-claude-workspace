@@ -1,0 +1,133 @@
+Subject: GreenJobs: opening the Cloudflare and Resend accounts
+
+Hi Diana,
+
+My email to Keith of Sun 22 Nov said that if no one was named to open GreenJobs' Cloudflare and Resend accounts by Tue 24 Nov, I'd send the guides to you. Attached are two short guides, one for each account.
+
+Cloudflare hosts the boards. Resend sends the site's emails (applications and job alerts). Both are opened in GreenJobs' name, on the plans in the proposal (Cloudflare $5 and Resend $20 a month), so GreenJobs owns them and pays for them; each needs a GreenJobs email address and payment card. Each guide ends by inviting debanjan@prodcraft.fyi without billing access, and you can remove me at any time.
+
+Could both be open by Mon 30 Nov? If they open later, the switch moves day for day.
+
+Neither guide touches the domains or email settings; that still waits for my "go ahead" email. If someone else at GreenJobs is better placed to do this, please forward the guides to them.
+
+You do everything in your own logins; I will never ask for a password.
+
+Thanks,
+Debanjan
+Founder, ProdCraft
+debanjan@prodcraft.fyi
+
+
+----- file: cloudflare_account.md -----
+
+# GreenJobs' Cloudflare account: how to open it
+
+Hi Diana,
+
+Cloudflare will host the new GreenJobs boards. This guide opens the account in GreenJobs' name, puts it on the plan in the proposal (Workers Paid, $5 a month), and invites me so I can set the boards up. You do it all in your own login. I will never ask for your password, so please don't send it to anyone, me included.
+
+You will need: a GreenJobs email address (not a personal one), so the account belongs to the company, and a GreenJobs payment card for the plan.
+
+If a screen ever looks different from what is described here, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
+
+## 1. Open the account
+
+1. Go to https://dash.cloudflare.com/sign-up
+2. Enter the GreenJobs email address and a new password, then click **Create Account**.
+3. Cloudflare emails that address. Open the email and click the link in it to confirm the address.
+   You should see the Cloudflare dashboard.
+
+## 2. Turn on two-factor sign-in
+
+This stops anyone who learns the password from getting in.
+
+1. Open the **My Profile** menu and click **My Profile**.
+2. Click **Authentication**.
+3. Click **Add** next to **Mobile App Authentication** and follow the steps with an authenticator app on your phone.
+4. Save the backup codes Cloudflare shows you somewhere safe at GreenJobs. They are the way back in if the phone is lost.
+
+## 3. Choose the plan
+
+1. Go to the **Workers & Pages** page.
+2. Look for the option to upgrade to **Workers Paid**. Cloudflare's price is a minimum of $5 a month for the account.
+3. Choose Workers Paid and enter the GreenJobs payment card.
+   If you can't find the upgrade option, stop and send me a screenshot of the page.
+
+## 4. Invite me
+
+1. Go to the **Members** page of the account.
+2. Click **Invite members**.
+3. Under **Add email addresses**, enter: debanjan@prodcraft.fyi
+4. Under **Add permission policies**:
+   - Scope: the entire account.
+   - Roles: search for and tick **Workers Platform Admin** and **Cloudflare Access**. Tick nothing else.
+   - Click **Create policy**.
+5. Click **Invite members**.
+   You should see debanjan@prodcraft.fyi on the Members page marked **Pending** until I accept.
+
+Please don't give me **Super Administrator**, **Administrator** or **Billing**. GreenJobs keeps full control of the account and the bill, and you can remove me from the Members page at any time.
+
+## 5. Tell me
+
+Reply to my email with "Cloudflare done" and a screenshot of the Members page.
+
+## Please don't, for now
+
+- Don't add greenjobs.ie, greenjobs.co.uk or any other domain or website to the account.
+- Don't change nameservers or DNS settings anywhere, at Cloudflare or at your domain companies.
+
+That all waits for my "go ahead" email.
+
+Thanks,
+Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
+
+
+----- file: resend_account.md -----
+
+# GreenJobs' Resend account: how to open it
+
+Hi Diana,
+
+Resend will send the new site's emails (job applications and job alerts). This guide opens the account in GreenJobs' name, puts it on the plan in the proposal (Pro, $20 a month), and invites me so I can set up the sending. You do it all in your own login. I will never ask for your password, so please don't send it to anyone, me included.
+
+You will need: a GreenJobs email address (not a personal one), so the account belongs to the company, and a GreenJobs payment card for the plan.
+
+If a screen ever looks different from what is described here, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
+
+## 1. Open the account
+
+1. Go to https://resend.com/signup
+2. Enter the GreenJobs email address and a new password, then click **Create account**.
+   Please use the email and password boxes, not "Log in with Google" or "Log in with GitHub", so the account is tied to the GreenJobs address.
+3. If Resend emails you a link to confirm the address, click it.
+   You should see the Resend dashboard.
+
+## 2. Choose the plan
+
+1. Go to https://resend.com/settings/billing (the **Billing** page under **Settings**).
+2. Choose the **Pro** plan at $20 a month (50,000 emails a month).
+3. Enter the GreenJobs payment card.
+   If you can't see the Pro plan, stop and send me a screenshot of the page.
+
+## 3. Invite me
+
+1. Go to https://resend.com/settings/team (the **Team** page under **Settings**).
+2. Click **Invite**.
+3. Enter: debanjan@prodcraft.fyi
+4. Choose the role **Member**, not Admin, and send the invitation.
+
+A Member can work on the emails and their settings but cannot invite people, change payments or delete the account. GreenJobs keeps control, and you can remove me at any time.
+
+## 4. Tell me
+
+Reply to my email with "Resend done" and a screenshot of the Team page.
+
+## Please don't, for now
+
+- Don't add a domain in Resend.
+- Don't change nameservers or DNS settings anywhere, at your domain companies or elsewhere.
+
+I set up the sending domain myself later, and nothing changes on your domains until my "go ahead" email.
+
+Thanks,
+Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
