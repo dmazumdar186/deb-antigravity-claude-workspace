@@ -177,7 +177,7 @@ the repo, logs or chat. Names and users are from `GJ/deploy/ENVIRONMENTS.md` and
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` | GitHub environment `staging` | Create a new API token in Cloudflare (Workers Scripts Edit, D1 Edit, Pages Edit, R2 Edit), replace the secret, delete the old token |
 | `GREENJOBS_PROD_CLOUDFLARE_API_TOKEN`, `GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID` | GitHub environment `production` | Same, on the GreenJobs account |
-| `GREENJOBS_STAGING_ACCESS_CLIENT_ID`, `GREENJOBS_STAGING_ACCESS_CLIENT_SECRET` | `staging` | Create a new Access service token; update both secrets and `ACCESS_SERVICE_TOKEN_IDS` in `wrangler.toml` `[env.staging.vars]`; deploy; delete the old token |
+| `GREENJOBS_SMOKE_ACCESS_CLIENT_ID`, `GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET` | `staging` | Create a new Access service token; update both secrets and `ACCESS_SERVICE_TOKEN_IDS` in `wrangler.toml` `[env.staging.vars]`; deploy; delete the old token |
 | `GREENJOBS_PROD_ACCESS_CLIENT_ID`, `GREENJOBS_PROD_ACCESS_CLIENT_SECRET` | `production` (optional) | Same, only if the hidden canary is used |
 | `BUILD_TOKEN` (Worker secret) and `GREENJOBS_STAGING_BUILD_TOKEN` / `GREENJOBS_PROD_BUILD_TOKEN` (GitHub) | Worker and GitHub | Generate a long random value; `cd GJ/platform_worker && npx wrangler secret put BUILD_TOKEN --env production` (or `staging`); set the same value in the GitHub secret |
 | `RESEND_API_KEY` | Worker secret (and the ops machine environment) | New key in Resend; `npx wrangler secret put RESEND_API_KEY --env production`; revoke the old key |

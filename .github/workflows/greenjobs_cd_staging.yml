@@ -60,8 +60,8 @@ jobs:
       - name: Smoke tests against staging (full mode, read + write flow, DRY_RUN)
         id: smoke
         env:
-          GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_STAGING_ACCESS_CLIENT_ID }}
-          GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_STAGING_ACCESS_CLIENT_SECRET }}
+          GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_ID }}
+          GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET }}
           GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
         run: python execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env staging --mode full --sha "$SHA" --out "$LEDGER/smoke.json"
 

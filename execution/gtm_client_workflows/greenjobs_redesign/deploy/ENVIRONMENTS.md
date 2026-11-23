@@ -50,7 +50,7 @@ keeps its single Worker with zone routes (no production config changes).
 |---|---|---|
 | `CLOUDFLARE_API_TOKEN` | `staging` | stage: Workers Scripts Edit, D1 Edit, Pages Edit, R2 Edit on OUR account |
 | `CLOUDFLARE_ACCOUNT_ID` | `staging` | stage |
-| `GREENJOBS_STAGING_ACCESS_CLIENT_ID` / `GREENJOBS_STAGING_ACCESS_CLIENT_SECRET` | `staging` | smoke write flow: Cloudflare Access service token for the staging admin API only |
+| `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET` | `staging` | smoke write flow: Cloudflare Access service token for the staging admin API only |
 | `GREENJOBS_STAGING_BUILD_TOKEN` | `staging` | smoke export check; same value as the staging Worker's `BUILD_TOKEN` secret |
 | `GREENJOBS_PROD_CLOUDFLARE_API_TOKEN` | `production` | promote / rollback, scoped to the client's account |
 | `GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID` | `production` | promote / rollback (the client's account id) |
