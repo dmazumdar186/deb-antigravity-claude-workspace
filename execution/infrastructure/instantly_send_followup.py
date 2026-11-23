@@ -165,17 +165,23 @@ def main() -> int:
 
     s = session()
     emails = thread(s, a.campaign_id, a.lead_email)
-    outs = [
-        e
-        for e in emails
-        if (e.get("from_address_email") or "").lower() != a.lead_email.lower()
-    ]
-    if not outs:
-        sys.exit("no email of ours in this thread: nothing to reply to")
     if already_sent(emails, text):
         print("skip: this follow-up is already in the thread")
         return 0
-    last = outs[-1]
+    # Instantly /emails/reply addresses the reply to the SENDER of reply_to_uuid. Replying to our
+    # own outbound email sends the follow-up to ourselves (incident 2026-11-23, JT/Alfa). So the
+    # anchor must be an email the lead sent us; with no reply from the lead, this path cannot work.
+    theirs = [
+        e
+        for e in emails
+        if (e.get("from_address_email") or "").lower() == a.lead_email.lower()
+    ]
+    if not theirs:
+        sys.exit(
+            "REFUSED: the lead has not replied, so /emails/reply would address our own inbox. "
+            "Use a campaign follow-up step instead (see directive)."
+        )
+    last = theirs[-1]
     payload = {
         "reply_to_uuid": last["id"],
         "eaccount": last.get("eaccount") or last.get("from_address_email"),

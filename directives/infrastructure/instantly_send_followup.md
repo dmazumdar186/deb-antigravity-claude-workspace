@@ -15,6 +15,7 @@
 **Outputs:** payload on stdout (dry run); live: one reply sent, ledger row after confirmation.
 
 **Edge cases:**
+- **Only for leads who have replied.** `/emails/reply` sends to the sender of `reply_to_uuid`. Anchoring on our own outbound email delivers the follow-up to our own inbox (2026-11-23: JT/Alfa follow-up landed in debanjan@prodcrafttech.com, not the prospect). The script now refuses when the lead has no email in the thread; a no-reply follow-up must go out as a campaign sequence step.
 - Dry run is the default; nothing sends without `--live`.
 - `/emails` reads are limited to 20 req/min; pages are spaced 3.2 s.
 - Sent but not yet visible after ~20 s: exits non-zero without a ledger row; the thread check prevents a double send on re-run.
