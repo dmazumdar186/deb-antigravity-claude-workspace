@@ -1815,9 +1815,6 @@ def test_r1_pages_agree_and_job_ctx(tmp_root: Path):
         check(len(chips) == len({c.strip().lower() for c in chips}), f"r1 #32: {j['id']} has no duplicate chip ({chips})")
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
 
 def test_r2_defects(tmp_root: Path):
     """Human-eye r2 (2026-09-29): separator nowrap, normalisation, chips, map labels, 404, treemap."""
@@ -1829,10 +1826,10 @@ def test_r2_defects(tmp_root: Path):
     check(".hero__trust{" in css and "background:var(--paper);border:1px solid var(--line)" in css.split(".hero__trust{")[1].split("}")[0], "r2 #8: hero B Corp card is opaque with a border")
     check("if (W >= 720) TURB.forEach" in _read(SRC / "js" / "landscape.js"), "r2 #8: turbines are skipped on narrow viewports")
     # 7: div-per-line adverts, bold-only line breaks, facts list; 14: plain headings
-    raw = "<div><strong>Title – UK</strong></div><div><strong><br></strong></div><div><strong>Location: Remote</strong></div><div><br></div><div><strong>Hours: 32-40</strong></div><div><br></div><div>Long body paragraph that runs on for a while and ends with a full stop.</div><div><br></div><div>The Role</div><div>You will do things.</div>"
+    raw = "<div><strong>Title – UK</strong></div><div><strong><br></strong></div><div><strong>Location: Remote</strong></div><div><br></div><div><strong>Hours: 32-40</strong></div><div><br></div><div>Long body paragraph that runs on for a while and ends with a full stop.</div><div><br></div><div>The Role</div><div>You will do things on site.</div>"
     out = build_site.sanitise_html(raw, "https://x.test/")
     check(out.startswith('<ul class="facts"><li>Title – UK</li><li>Location: Remote</li><li>Hours: 32-40</li></ul>') and "<strong>" not in out, f"r2 #7: bold div lines unwrap and the opening block becomes a facts list ({out[:120]!r})")
-    check("<h3>The Role</h3><p>You will do things.</p>" in out, f"r2 #14: a short capitalised line before body copy is an h3 ({out[-80:]!r})")
+    check("<h3>The Role</h3><p>You will do things on site.</p>" in out, f"r2 #14: a short capitalised line before body copy is an h3 ({out[-80:]!r})")
     check(build_site.plain_headings("<p>Location: Remote</p><p>Body.</p>") == "<p>Location: Remote</p><p>Body.</p>", "r2 #14: 'Label: value' lines are never headings")
     # 5 sterling source line; 6 map labels
     check(build_site.salary_source_line({"currency_source": build_site.STERLING_SOURCE}) == build_site.STERLING_NOTE and "same advert on greenjobs.co.uk" in build_site.STERLING_NOTE, "r2 #5: sterling source line names the same advert")
@@ -1847,3 +1844,9 @@ def test_r2_defects(tmp_root: Path):
     check("• Lead site investigations" in _read(SRC / "js" / "adbuilder.js"), "r2 #11: example text carries a three-line bullet block")
     check(".hbar__v{font-size:var(--small);font-weight:600;width:6ch;min-width:6ch" in css and "min-height:40px" in css.split(".role__meta{")[1].split("}")[0] and ".adb__card .role{min-height:0}" in css, "r2 #18/#19/#20: fixed value column, chip-row min-height, no forced preview card height")
     check('style="max-width:760px"' in _read(SRC / "templates" / "compass.html") and ".fit .sec-head h2{margin-bottom:12px}" in css, "r2 #16: compass intro shares the quiz width; fit heading gap")
+
+
+# Last, so script mode (build/run_tests.sh) also runs every test defined above, test_r2_defects included
+# (it sat after this block and only ran under pytest until 2026-11-23).
+if __name__ == "__main__":
+    raise SystemExit(main())

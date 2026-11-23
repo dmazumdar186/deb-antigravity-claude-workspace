@@ -378,6 +378,9 @@ def facts_list(markup: str) -> str:
         m = _SHORT_LINE.match(markup, pos)
         if not m or "<" in re.sub(r"</?(?:strong|b|em|i)>", "", m.group(1)):
             break
+        # a sentence of body copy (no 'Label:', ends . ! ?) ends the block; it is never a fact (test_build r2 #7)
+        if ":" not in m.group(1) and re.search(r"[.!?]\s*$", re.sub(r"<[^>]+>", "", m.group(1))):
+            break
         items.append(m.group(1).strip())
         pos = m.end()
     if len(items) < 3 or not any(":" in i for i in items):  # a 'Label: value' block, not three short sentences

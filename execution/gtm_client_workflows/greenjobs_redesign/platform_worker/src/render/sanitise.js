@@ -103,6 +103,8 @@ export function factsList(markup) {
     SHORT_LINE.lastIndex = pos;
     const m = SHORT_LINE.exec(markup);
     if (!m || m[1].replace(/<\/?(?:strong|b|em|i)>/g, '').includes('<')) break;
+    // a sentence of body copy (no 'Label:', ends . ! ?) ends the block; it is never a fact (mirrors build_site.py)
+    if (!m[1].includes(':') && /[.!?]\s*$/.test(m[1].replace(/<[^>]+>/g, ''))) break;
     items.push(m[1].trim());
     pos = SHORT_LINE.lastIndex;
   }
