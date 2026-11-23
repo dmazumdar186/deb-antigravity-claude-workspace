@@ -29,7 +29,7 @@ That's Step 1 done. Please don't change anything on these screens.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. The aim is to have this done by **Mon 30 Nov**.
+Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
 
 1. Before you start, take a screenshot of the page in point 3 below, so we have the old settings.
 2. Log in, click **Domain**, then **My Domains**, then **Manage Domain** next to greenjobs.ie.
@@ -61,10 +61,3 @@ Reply to me with a screenshot. If I ask you to undo Step 2, go back to the same 
 
 Thanks,
 Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
-
-<!--
-Sources (read 2026-11-22):
-- https://clients.hostingireland.ie/index.php/knowledgebase/2231/DNS-Record-and-Nameserver-Amendments.html : Domain > My Domains > Manage Domain > Management Tools > DNS Manager; nameservers amended "from the same location" (no button name, no export option documented).
-- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md.
-- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24; qa/ACCEPTANCE_CHECKLIST.md P1-DNS.
--->

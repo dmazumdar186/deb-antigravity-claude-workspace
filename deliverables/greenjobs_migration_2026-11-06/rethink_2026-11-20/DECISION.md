@@ -95,3 +95,9 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Diana's two data items (the default inbox for applications when a job gives none, checklist P3; current banner and sponsorship end dates, E23/E24) are due Mon 30 Nov, the same day as the other pre-switch items, so the final checks before 3 Dec run on complete settings.
 - The switch also waits for the final checks to pass (operator ruling: nothing goes unchecked on client production); 3 Dec is the earliest day. This is kept in client text even though it makes 3 Dec conditional on our side.
 - Strategies is Keith's supplier: missing-record lists go to Keith to pass on; we do not chase Strategies directly.
+
+### Gate round 2 (23 Nov)
+- Recovery-address step (client ask 2 above) dropped from Diana's guides. Claim: it protects her login mid-move. Objection: it is not part of the move, its 123 Reg source never loaded (unverified clicks), and each extra step is friction; every guide already says "stop, screenshot, reply" and gives the undo. Resolution: drop; client ask 2 is superseded.
+- Guides: Step 2 is done "within one working day of that email" (the go-ahead), matching the day-for-day rule; the old "by Mon 30 Nov" aim is gone.
+- Internal source notes moved out of the guides into guides/SOURCES.md; the guides go to Diana as attachments to one cover email (outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt).
+- Rashieda's cover email (outbound_2026-11-24/EMAIL_RASHIEDA_NOTICES.txt) is sent Tue 24 Nov unless Keith objected; she forwards by Wed 25 Nov (DECISION:21, REVIEW:21).

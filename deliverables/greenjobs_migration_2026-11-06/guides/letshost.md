@@ -18,7 +18,7 @@ These settings (called "DNS records") tell the internet where the website and th
    You should see a list of records (lines with names such as MX, TXT or A).
 3. If you see a button to export or download the list, click it and save the file.
    If there is no such button, take screenshots of the whole list instead, scrolling down until you reach the end.
-4. If you can't find the list at all, that's fine: open a support ticket at https://www.letshostbilling.com/submitticket.php and ask: "Please email me the full DNS zone file for greenjobs.co.uk." Forward their reply to me.
+4. If you can't find the list at all, that's fine: open a support ticket at https://www.letshostbilling.com/submitticket.php and ask them to email you the full DNS zone file for greenjobs.co.uk. Forward their reply to me.
 5. Email the file (or the screenshots) to debanjan@prodcraft.fyi.
 6. In the same email, tell me whether anyone uses an email address ending in @greenjobs.co.uk, and which addresses. If you're not sure, just say so.
 
@@ -26,7 +26,7 @@ That's Step 1 done. Please don't change anything on these screens.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. The aim is to have this done by **Mon 30 Nov**.
+Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
 
 1. Log in to your LetsHost client area.
 2. Click **Domains**, then **My Domains**.
@@ -60,11 +60,3 @@ Reply to me with a screenshot. If I ask you to undo Step 2, go back to **Manage 
 
 Thanks,
 Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
-
-<!--
-Sources (read 2026-11-22):
-- https://kb.letshost.ie/how-do-i-change-my-domains-nameservers/ (legacy page; points to https://billing.letshost.ie/index.php?rp=/knowledgebase): Domains > My Domains, blue drop-down, Manage Nameservers, Save; Registrar Lock tab, Disable Registrar Lock; 24-48h, rarely 72h; ticket link.
-- https://kb.letshost.ie/how-do-i-edit-the-dns-record-for-my-domain/ (legacy page): Domains > Managed DNS. No export option documented.
-- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md.
-- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24; qa/ACCEPTANCE_CHECKLIST.md P1-DNS.
--->
