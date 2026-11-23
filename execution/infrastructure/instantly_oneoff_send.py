@@ -25,6 +25,7 @@ import argparse
 import html
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -61,6 +62,45 @@ def to_html(text: str) -> str:
             else "<div><br /></div>"
         )
     return "".join(parts)
+
+
+STEP_RE = re.compile(r"^=== STEP (\d+) \| delay (\d+) \| subject:(.*)===\s*$", re.M)
+
+
+def parse_steps(text: str, subject: str) -> list[dict]:
+    """A draft is either one email (subject from --subject) or a sequence of blocks headed
+    `=== STEP n | delay d | subject: <text or blank> ===`. Step 1's subject must equal --subject,
+    the envelope recorded at red-team. `delay` = days to wait after this step before the next.
+    """
+    marks = list(STEP_RE.finditer(text))
+    if not marks:
+        return [
+            {
+                "type": "email",
+                "delay": 0,
+                "variants": [{"subject": subject, "body": to_html(text)}],
+            }
+        ]
+    steps = []
+    for i, m in enumerate(marks):
+        if int(m.group(1)) != i + 1:
+            sys.exit(f"draft error: step headers out of order at '{m.group(0)}'")
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(text)
+        body = text[m.end() : end].strip("\n")
+        if not body.strip():
+            sys.exit(f"draft error: step {i + 1} is empty")
+        steps.append(
+            {
+                "type": "email",
+                "delay": int(m.group(2)),
+                "variants": [{"subject": m.group(3).strip(), "body": to_html(body)}],
+            }
+        )
+    if steps[0]["variants"][0]["subject"] != subject:
+        sys.exit(
+            "draft error: step 1 subject differs from --subject (the recorded envelope)"
+        )
+    return steps
 
 
 def call(s: requests.Session, method: str, path: str, **kw) -> dict:
@@ -133,18 +173,11 @@ def main() -> int:
     )
     if any((m.get("from_address_email") or "").lower() == lead for m in mails):
         sys.exit("REFUSED: the lead has replied; answer in the thread instead")
-    first_body = " ".join(text.split())[:60].lower()
-    if any(
-        first_body
-        in " ".join(
-            html.unescape((m.get("body") or {}).get("html") or "").split()
-        ).lower()
-        and (m.get("to_address_email_list") or "").lower().find(lead) >= 0
-        for m in mails
-    ):
-        out["result"] = "already sent to the lead (no-op)"
-        print(json.dumps(out, indent=1))
-        return 0
+
+    steps = parse_steps(text, a.subject)
+    out["steps"] = [
+        {"delay": st["delay"], "subject": st["variants"][0]["subject"]} for st in steps
+    ]
 
     src = call(s, "GET", f"/campaigns/{a.source_campaign_id}")
     found = [
@@ -157,31 +190,19 @@ def main() -> int:
     if found:
         camp = found[0]
         out["campaign"] = f"reused {camp['id']} (status {camp['status']})"
+        # Idempotency: once this campaign has emailed the lead, never add the lead again.
+        if any(m.get("campaign_id") == camp["id"] for m in mails):
+            out["result"] = "this campaign already emailed the lead (no-op)"
+            print(json.dumps(out, indent=1))
+            return 0
     else:
         body = {k: src[k] for k in COPY_KEYS if src.get(k) is not None}
-        body.update(
-            {
-                "name": a.name,
-                "daily_limit": 1,
-                "sequences": [
-                    {
-                        "steps": [
-                            {
-                                "type": "email",
-                                "delay": 0,
-                                "variants": [
-                                    {"subject": a.subject, "body": to_html(text)}
-                                ],
-                            }
-                        ]
-                    }
-                ],
-            }
-        )
+        body.update({"name": a.name, "daily_limit": 1, "sequences": [{"steps": steps}]})
         out["campaign"] = (
             f"would create '{a.name}' from {src['name']} inboxes {src.get('email_list')}"
         )
         if not a.live:
+            out["bodies"] = [st["variants"][0]["body"] for st in steps]
             print(json.dumps(out, indent=1))
             return 0
         camp = call(s, "POST", "/campaigns", json=body)
