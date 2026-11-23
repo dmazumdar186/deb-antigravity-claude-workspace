@@ -49,3 +49,9 @@ python3 execution/lead_sourcing/instantly_bounce_fix.py --campaign-name "<exact 
 - Inline Bash calls to Instantly leads/campaign endpoints are blocked by the redteam hook: commit the script, then run it.
 - Held leads stay in the workspace (`skip_if_in_workspace` keeps them out of future uploads). Re-verify catchall
   or unknown ones later and move `main` ones back by hand if wanted.
+
+## Run log
+- 2026-11-23: NY 10 Nov (537 unsent: 496 kept, 41 held), SF 13 Oct (0 unsent; 2 domains blocklisted), Agencies
+  GB_FR_BE_NL_DE (1,147 unsent: 674 kept, 473 held, 434 of them catch-all). 1,684 Reoon credits (1,848 -> 234).
+  `POST /leads/move` with ids + campaign + filter + limit + to_list_id worked (background job, polled via
+  `GET /background-jobs/{id}`); fallback path was not needed. Second `--live` run: all three no-op.
