@@ -2457,3 +2457,4 @@ ok 1 - tests/greenjobs_redesign/dashboard_dom.test.mjs
 == 6/6 no candidate data staged
 ok: no CSV in the migration deliverable
 ALL GREEN
+EXIT=0

@@ -14,8 +14,10 @@ Ruling: operator 2026-11-21 (commit fa37ec2a), employer logins and self-posting 
 | handover/TEST_REGISTER.md:962 and :23 (summary row, same text) | P11 "phase 2, flag off" | "ON at the switch" with the ruling |
 | ops/test_register.py:52 (generator of that heading, else a regeneration reverts it) | same | same |
 
-Still stale, not in the brief (left as found): `ops/test_register.py:46,54` and their TEST_REGISTER headings call P4 job
-alerts and P15 newsletter "flag off"; production has `ALERTS_ENABLED = "1"` and `NEWSLETTER_ENABLED = "1"`.
+Follow-up (same day, commit 9496fbbd): `ops/test_register.py:46,54` P4 job alerts and P15 newsletter headings no longer say
+"flag off" (production has `ALERTS_ENABLED = "1"` and `NEWSLETTER_ENABLED = "1"`), and `handover/TEST_REGISTER.md` was
+regenerated with `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/test_register.py --run --out ...`: 942 tests in
+72 files, suite PASS (exit 0, ALL GREEN); its rows 17 (P4), 25 (P15) and the P11 heading come from the generator.
 
 Check: `grep -n 'EMPLOYER_POSTING_ENABLED="0"\|phase 2, flag off\|staff post for them\|staff post their jobs' <files>` returns
 nothing in the five corrected places.

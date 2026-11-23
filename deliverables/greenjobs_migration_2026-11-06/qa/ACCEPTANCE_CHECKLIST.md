@@ -8,7 +8,7 @@ runs every Check below (code greps with file:line, test names plus the last full
 live staging GETs), rewrites the Status column, and prints two scores: weighted PASS / all weight, and weighted
 PASS / weight not blocked by an external party. A BLOCKED item never counts as PASS. Weights: **5** a customer
 notices on 3 Dec or data is lost; **3** noticed in week 1, or a contract promise; **2** staff-facing or a guardrail;
-**1** minor or archive-only. Code state: `claude/dazzling-feynman-4efqcb` at 6fa61e43, deployed to staging 22 Nov with smoke full PASS (59/59; `/api/health` reports the release).
+**1** minor or archive-only. Code state: `claude/dazzling-feynman-4efqcb` at 9496fbbd, deployed to staging 23 Nov via stage.sh (read-only smoke 36 PASS / 1 SKIP; full smoke needs the smoke secrets, see `qa/evidence/stage_release_2026-11-23.json`; `/api/health` reports the release).
 
 Sources: RECORD = `deliverables/engagement_record_2026-11-20/RECORD.md` (P1-P29); INV =
 `build/import/DATA_INVENTORY_2026-11-21.md` (E01-E54); UID = `qa/USER_IMPACT_DIFF_2026-11-21.md` (gaps);
@@ -62,7 +62,7 @@ Check syntax is documented in the scorer's docstring. `¦` stands for `|` inside
 | E03 | Job edit history (LastChange / EditedBy) | INV E03 | 2 | `grep $W/strategies_import.py ~ LastChange ; grep $W/reconcile_jobs.py ~ job_history` | **PASS** | job_history table (0009) |
 | E04 | Featured flag carried, featured-first + tag | INV E04; UID A5 | 5 | `grep $W/strategies_import.py ~ FeaturedAdvert ; url https://greenjobs-stg-uk.pages.dev/uk/jobs/ ~ 200 ~ Featured` | **PASS** | 27 Featured tags on the UK list |
 | E05 | Premium job / feature score ordering | INV E05 | 2 | `grep $PW/src/sql_0003.js ~ feature_score` | **PASS** | job_promotions |
-| E06 | Hide contact details honoured by the renderer | INV E06 | 3 | `grep $PW/src/routes/board.js ~ COALESCE\(pr\.hide_contact, 0\) AS hide_contact ; grep $PW/src/render/sanitise.js ~ export function redactContacts ; grep $W/build_site.py ~ def redact_contacts ; test $T/platform/fixa_contact_profile_legal.test.mjs ~ E06: a job with hide_contact = 1 renders no contact details ; test $T/ops/test_fixa_live_parity.py ~ def test_redact_contacts_matches_worker_cases` | **PASS** | renderer reads job_promotions.hide_contact; Worker test seeds hide_contact 1 / 0 / no row and asserts page + list dataset; live proof 23 Nov: a seeded staging job with hide_contact = 1 rendered 0 emails / 0 phones and the withheld marker, its control kept them (job deleted after): `qa/evidence/e06_hide_contact_staging_2026-11-23.json`. Defect found: /api/jobs and /api/jobs/<id> still returned the contacts; fixed in `src/routes/public.js` + test, not yet deployed to staging |
+| E06 | Hide contact details honoured by the renderer | INV E06 | 3 | `grep $PW/src/routes/board.js ~ COALESCE\(pr\.hide_contact, 0\) AS hide_contact ; grep $PW/src/render/sanitise.js ~ export function redactContacts ; grep $W/build_site.py ~ def redact_contacts ; test $T/platform/fixa_contact_profile_legal.test.mjs ~ E06: a job with hide_contact = 1 renders no contact details ; test $T/ops/test_fixa_live_parity.py ~ def test_redact_contacts_matches_worker_cases` | **PASS** | renderer reads job_promotions.hide_contact; Worker test seeds hide_contact 1 / 0 / no row and asserts page + list dataset; live proof 23 Nov: a seeded staging job with hide_contact = 1 rendered 0 emails / 0 phones and the withheld marker, its control kept them (job deleted after): `qa/evidence/e06_hide_contact_staging_2026-11-23.json`. Defect found: /api/jobs and /api/jobs/<id> still returned the contacts; fixed in `src/routes/public.js` + test, released to staging 23 Nov (9496fbbd) and re-proven live |
 | E07 | Job reference stored and searchable by employers | INV E07 | 2 | `grep $W/strategies_import.py ~ "job_ref"` | **PASS** | job_strategies_meta |
 | E08 | Per-job views / searches / applications kept as baseline | INV E08 | 2 | `grep $W/strategies_import.py ~ "no_views"` | **PASS** | stored; display is U-S2 |
 | E09 | Category / education vocabulary archived raw | INV E09 | 1 | `grep $W/strategies_import.py ~ strategies_source_rows` | **PASS** | verbatim source rows |
@@ -207,13 +207,24 @@ run accepted all 8 apply POSTs with no 429 because the runner's egress rotates I
 exercised there (the probe's per-address apply limit and the per-IP sign-in limit did answer 429); the 2 low security
 findings (forged Access JWT answers 503 instead of 401) are open.
 
-**Update 2026-11-23 (QA items on staging; Status column not re-scored):** Q-DEPS is resolved (`dependency_audit_2026-11-23.json`).
-The E06 caveat is replaced by a live page proof; the same run found the public JSON API leaking hidden contacts (fixed
-in code, staging still serves 6fa61e43: re-probe after the next stage.sh). Job alerts: sign-up and digest proven on
-staging from D1 + the dry-run ledger, confirmation only partly (the endpoint answered; activation applied in D1).
-Rollback rehearsal with Durable Object checks PASS both ways. Open: the 23 Nov read-only smoke fails stats_parity on
-both editions because the static dashboard's 7-day KPIs are a day stale (no Pages rebuild since 22 Nov); test_build
-check `r2 #7` fails on Python 3.13.18 here (sanitise_html facts list swallows body lines; green in the 22 Nov run).
+## Result, 2026-11-23 (scorer run ONLINE at 9496fbbd, released to staging the same day; per-item output in `qa/evidence/acceptance_score_2026-11-23.json`)
+
+| | Weight | Score |
+|---|---|---|
+| All 134 items (101 PASS, 0 FAIL, 33 BLOCKED) | 335 / 443 | **75.6%** |
+| Excluding the 33 externally blocked items | 335 / 335 | **100.0%** |
+| Ship bar | | **97%: MET excluding external blockers; NOT MET over all items** |
+
+What changed since 22 Nov: Q-DEPS resolved (`dependency_audit_2026-11-23.json`: pip-audit 0 of 37 with pillow 13.0.0,
+npm 0). P21 now scores PASS on its own check. Full offline suite ALL GREEN (`run_tests_2026-11-23.log`, 1,325 build checks: test_build's
+`__main__` block had sat above `test_r2_defects`, so script mode never ran it; the facts-list defect it caught is fixed
+in `build_site.py` and the Worker). Release 9496fbbd went to staging through stage.sh (`stage_release_2026-11-23.json`:
+the full smoke fails only export_auth / write_flow for want of the smoke secrets); read-only smoke after it 36 PASS,
+1 SKIP (export_auth: anonymous 401 checked, authorised half needs GREENJOBS_SMOKE_BUILD_TOKEN), stats_parity green
+again after the boards and dashboard were rebuilt. E06: page, board dataset, `/api/jobs` and `/api/jobs/<id>` all withhold
+a hidden job's contacts on live staging (the JSON readers leaked them before this release). Job alerts: sign-up and digest
+proven on staging from D1 + the dry-run ledger, confirmation only partly (the endpoint answered; activation applied in
+D1, the signed token being unobtainable in dry run). Rollback rehearsal with Durable Object checks PASS both ways.
 
 **Externally blocked (who):** Strategies via Keith (full export incl. CVs, applications, hashes, suppression, wish
 lists, users, files: 17 items), Keith (Cloudflare/R2/GitHub accounts in GreenJobs' name, DPA, sign-off, 8-domain scope,

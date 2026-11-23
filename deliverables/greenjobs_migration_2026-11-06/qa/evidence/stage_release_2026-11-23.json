@@ -1,0 +1,86 @@
+{
+ "item": "Release 9496fbbd to staging via stage.sh (E06 JSON redaction, facts list, rebuilt boards + dashboard figures)",
+ "date": "2026-11-23",
+ "command": "GREENJOBS_RELEASE_TARGET=staging bash execution/gtm_client_workflows/greenjobs_redesign/deploy/stage.sh --execute",
+ "window": "2026-11-23T10:26:03Z .. 10:29:47Z",
+ "exit": 1,
+ "exit_reason": "full-mode smoke: export_auth and write_flow need GREENJOBS_SMOKE_BUILD_TOKEN / GREENJOBS_SMOKE_ACCESS_CLIENT_ID+SECRET, not set in this environment; every other check passed",
+ "deploy_record": {
+  "sha": "9496fbbd40915b9c1b38c8c8b1e9c437c22812d0",
+  "env": "staging",
+  "status": "deployed",
+  "worker_version_id": "2f9676e3-fd6c-4372-87a4-cd8d6159263c",
+  "extra_worker_versions": {
+   "greenjobs-platform-staging-uk": "f7371f05-c5f5-4059-9127-85216d4b5451"
+  },
+  "pages_deployments": {
+   "ie": "580205bb-faea-49ce-b406-70890956c1e2",
+   "uk": "4f88951c-7e7b-4d5a-871f-c31d97e33e87"
+  },
+  "previous": {
+   "d1_bookmark": "000001b5-00000000-0000512c-76e6e8cb8c655e0a96d144826a40fd9f",
+   "extra_worker_versions": {
+    "greenjobs-platform-staging-uk": "936773a5-5615-419c-a611-9596cc487209"
+   },
+   "pages_deployments": {
+    "ie": "072edef2-42e2-4c81-90de-effa25624444",
+    "uk": "1d967dc9-1008-48d3-a024-da2103548b4f"
+   },
+   "worker_version_id": "45b64125-2185-4d85-ac95-763de205b5cb"
+  },
+  "started_at": "2026-11-23T10:26:03Z",
+  "finished_at": "2026-11-23T10:28:18Z",
+  "d1_migration_level": "0011_employer_profiles.sql"
+ },
+ "dashboard": "build_site.py rebuilt both boards with --today 2026-11-23 and --stats-json from live /api/stats (the normal stage.sh step), so the dashboard's 7-day KPIs match the Worker again",
+ "smoke_full": {
+  "status": "fail",
+  "counts": {
+   "pass": 36,
+   "fail": 2
+  },
+  "failed": [
+   {
+    "name": "export_auth",
+    "status": "fail",
+    "detail": "anon HTTP 401; GREENJOBS_SMOKE_BUILD_TOKEN not set"
+   },
+   {
+    "name": "write_flow",
+    "status": "fail",
+    "detail": "GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET not set (required for staging full mode)"
+   }
+  ]
+ },
+ "smoke_read_only": {
+  "file": "qa/evidence/smoke_staging_read_only_2026-11-23_r2.json",
+  "command": "python3 execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env staging --mode read_only --sha 9496fbbd40915b9c1b38c8c8b1e9c437c22812d0 --out ...",
+  "status": "pass",
+  "counts": {
+   "pass": 36,
+   "skip": 1
+  },
+  "stats_parity": [
+   {
+    "name": "stats_parity[ie]",
+    "status": "pass",
+    "detail": "stats 141 vs list 141; figures compared: 22 (0 differ)"
+   },
+   {
+    "name": "stats_parity[uk]",
+    "status": "pass",
+    "detail": "stats 77 vs list 77; figures compared: 22 (0 differ)"
+   }
+  ],
+  "skip": [
+   {
+    "name": "export_auth",
+    "status": "skip",
+    "detail": "anon HTTP 401; GREENJOBS_SMOKE_BUILD_TOKEN not set"
+   }
+  ],
+  "skip_reason": "export_auth: the anonymous request is refused (401) as required; the authorised half needs GREENJOBS_SMOKE_BUILD_TOKEN, which this environment does not hold (ENVIRONMENTS.md lists it as an allowed skip)"
+ },
+ "cleanup": "the full smoke's browser CV apply created ie:apply:03d0229d-... (delivery_status dry_run: nothing sent); deleted with its application_files/answers/accounts rows; applications since 10:00 = 0",
+ "spend": "0.00 (DRY_RUN pinned, MAIL_PROVIDER none, Gaia feed public read with --no-jev)"
+}
