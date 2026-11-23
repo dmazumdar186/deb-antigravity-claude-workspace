@@ -7,7 +7,7 @@
 **Inputs:** draft text file (sent byte for byte; HTML is generated one `<div>` per line like the original), exact subject recorded at red-team, env `INSTANTLY_API_KEY`.
 
 **Steps:**
-1. `redteam_gate.py check --draft` must exit 0 (a recorded `/redteam` pass or an operator waiver), else REFUSED.
+1. `redteam_gate.py check --file` must exit 0 (a recorded `/redteam` pass or an operator waiver), else REFUSED.
 2. Skip if the ledger already has (campaign, lead, draft sha), or the thread already contains this text.
 3. Reply to our latest email in the thread from the same `eaccount` (POST `/api/v2/emails/reply`).
 4. Re-read the thread until the reply shows; only then append the ledger row (`.tmp/instantly_followups/sent.jsonl`).
