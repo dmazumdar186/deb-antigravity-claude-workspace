@@ -12,7 +12,7 @@ If a screen ever looks different from what is described here, stop, take a scree
 
 These settings (called "DNS records") tell the internet where the website and the email for greenjobs.ie live. I copy every one of them into the new system first, so your email keeps working when the site moves.
 
-1. Go to https://clients.hostingireland.ie/clientarea.php and log in as usual.
+1. Log in to your Hosting Ireland client area as usual.
    You should see your Hosting Ireland client area.
 2. In the top menu, click **Domain**, then **My Domains**.
    You should see a list that includes greenjobs.ie.
@@ -29,27 +29,28 @@ That's Step 1 done. Please don't change anything on these screens.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
+Please wait for my email that says "go ahead". It will contain two names. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
 
-1. Before you start, take a screenshot of the page in point 3 below, so we have the old settings.
-2. Log in, click **Domain**, then **My Domains**, then **Manage Domain** next to greenjobs.ie.
-3. Find the nameservers on this page. Hosting Ireland's help says they are changed "from the same location" but does not name the button, so look for the word "Nameservers" in the DNS or Domains section.
+1. Log in, click **Domain**, then **My Domains**, then **Manage Domain** next to greenjobs.ie.
+2. Find the nameservers on this page. Hosting Ireland's help says they are changed "from the same location" but does not name the button, so look for the word "Nameservers" in the DNS or Domains section.
    You should see four names, ending in webhostingireland.ie or webhostingireland.eu.
+3. Take a screenshot of this page before changing anything.
 4. Replace them with the two names from my go-ahead email:
-   - first box: {NS1} (the first name in my go-ahead email)
-   - second box: {NS2} (the second name in my go-ahead email)
-   - leave any other boxes empty.
+   - first box: the first name in my go-ahead email
+   - second box: the second name in my go-ahead email
+   - delete the names in the third and fourth boxes, so only the two new names remain.
 5. Click save.
    You should see the two new names on the page.
-6. Reply to my go-ahead email with "done" and a screenshot of the page.
+6. If instead you see a message that the domain is locked: turn the lock off, do points 4 and 5, then turn the lock back on.
+7. Reply to my go-ahead email with "done", a screenshot of the page and, if you used point 6, a screenshot showing the lock is back on.
 
-The change can take a day or two to show everywhere. I'll email you when I can see it working.
+The change takes some time to show everywhere. I'll email you when I can see it working.
 
-**Please don't touch:** email or MX settings, renewal settings, domain lock or transfer settings, hosting or mailbox settings.
+**Please don't touch:** email or MX settings, renewal settings, transfer settings, hosting or mailbox settings. Leave the domain lock on unless point 6 applies.
 
 ## The site's own emails
 
-The new site sends its emails (job applications, job alerts) from send.greenjobs.ie. You don't need to set anything up for that; I add it myself.
+The new site sends its own emails (job applications, job alerts). You don't need to set anything up for that; I add it myself.
 
 ## If something goes wrong
 

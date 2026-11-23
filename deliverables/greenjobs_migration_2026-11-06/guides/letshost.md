@@ -6,7 +6,7 @@ This guide moves greenjobs.co.uk to the new site in two steps. You do both on yo
 
 **Step 1** you can do today. **Step 2** waits until I email you "go ahead".
 
-If a screen ever looks different from what is described here, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping. (LetsHost's own help pages say some of them are out of date, so menu names may differ a little.)
+If a screen ever looks different from what is described here, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping. (LetsHost's help pages are older than its current client area, so menu names may differ a little.)
 
 ## Step 1: send me a copy of the current settings (you can do this now)
 
@@ -18,7 +18,7 @@ These settings (called "DNS records") tell the internet where the website and th
    You should see a list of records (lines with names such as MX, TXT or A).
 3. If you see a button to export or download the list, click it and save the file.
    If there is no such button, take screenshots of the whole list instead, scrolling down until you reach the end.
-4. If you can't find the list at all, that's fine: open a support ticket at https://www.letshostbilling.com/submitticket.php and ask them to email you the full DNS zone file for greenjobs.co.uk. Forward their reply to me.
+4. If you can't find the list at all, that's fine: open a support ticket from your LetsHost client area and ask them to email you the full DNS zone file for greenjobs.co.uk. Forward their reply to me.
 5. Email the file (or the screenshots) to debanjan@prodcraft.fyi.
 6. In the same email, tell me whether anyone uses an email address ending in @greenjobs.co.uk, and which addresses. If you're not sure, just say so.
 
@@ -26,7 +26,7 @@ That's Step 1 done. Please don't change anything on these screens.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". It will contain two names, which this guide calls **NS1** and **NS2**: they are the two names in my go-ahead email. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
+Please wait for my email that says "go ahead". It will contain two names. I'll send it once the records from Step 1 are copied across. Please do Step 2 within one working day of that email.
 
 1. Log in to your LetsHost client area.
 2. Click **Domains**, then **My Domains**.
@@ -35,13 +35,13 @@ Please wait for my email that says "go ahead". It will contain two names, which 
    You should see three names: ns5.dnsireland.com, ns6.dnsireland.com and ns7.dnsireland.ie.
 4. Take a screenshot of this page before changing anything.
 5. Replace them with the two names from my go-ahead email:
-   - first box: {NS1} (the first name in my go-ahead email)
-   - second box: {NS2} (the second name in my go-ahead email)
+   - first box: the first name in my go-ahead email
+   - second box: the second name in my go-ahead email
    - clear any other boxes.
 6. Click **Save**.
    You should see the two new names on the page.
-7. If instead you see a message that the domain is locked: open the **Registrar Lock** tab, click **Disable Registrar Lock**, go back and do points 5 and 6, then turn the lock back on. Only do this if you see that message.
-8. Reply to my go-ahead email with "done" and a screenshot of the page.
+7. If instead you see a message that the domain is locked: open the **Registrar Lock** tab, click **Disable Registrar Lock**, go back and do points 5 and 6, then open the **Registrar Lock** tab again and turn the lock back on. Only do this if you see that message.
+8. Reply to my go-ahead email with "done", a screenshot of the page and, if you used point 7, a screenshot showing the lock is back on.
 
 LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up to 72 hours. I'll email you when I can see it working.
 
@@ -49,7 +49,7 @@ LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up 
 
 ## The site's own emails
 
-The new site sends its emails (job applications, job alerts) from send.greenjobs.co.uk. You don't need to set anything up for that; I add it myself.
+The new site sends its own emails (job applications, job alerts). You don't need to set anything up for that; I add it myself.
 
 ## If something goes wrong
 

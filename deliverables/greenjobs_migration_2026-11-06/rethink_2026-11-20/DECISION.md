@@ -18,7 +18,7 @@ v1 (buy a hosted job board, Cavuno) is **withdrawn**. The operator's ruling: the
   3. **Apply per job:** by email (on-site form) or by the client's own link. This is already built.
   4. **Staff console fixes:** post to IE, UK or both in one form; every field editable; close asks to confirm; a closed job can be reopened.
   5. **Gaia job feed:** a standalone sync script (writes a feed file and a review queue), **not wired to the board**. It is offered to Keith as a time saver and was not promised (RECORD P13).
-  6. **CHM Recruit and Mattinson:** staff post for them from 3 Dec, and they are told by 25 Nov (REVIEW:21). Employer logins are phase 2 (Plan:31), built behind a flag, **off** (RECORD P11).
+  6. **CHM Recruit and Mattinson:** staff post for them from 3 Dec, and they are told by 25 Nov (REVIEW:21). Employer logins are phase 2 (Plan:31), built behind a flag, **off** (RECORD P11). **Superseded by operator ruling 2026-11-21:** employer logins and self-posting are ON at the switch (checklist P11, wrangler.toml EMPLOYER_POSTING_ENABLED="1"); CHM and Mattinson post their own jobs from 3 Dec, as the notices say.
   7. **Data minimisation.** Live jobs and employers are imported. Alert subscribers are imported only where consent allows, and they re-confirm. Candidate records Keith chooses to keep are imported, consent-gated and minimised (RECORD P5a; Keith decides retention in writing). Everything else goes to GreenJobs' own raw archive.
   8. **About 1,200 old URLs** get 301 redirects. Forwarding config for the 8 sector domains is prepared but out of scope until Keith answers (RECORD P12).
   9. **Maintainability:** directives, runbook and tests in the repo, and a status page any operator can read.
@@ -101,3 +101,5 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Guides: Step 2 is done "within one working day of that email" (the go-ahead), matching the day-for-day rule; the old "by Mon 30 Nov" aim is gone.
 - Internal source notes moved out of the guides into guides/SOURCES.md; the guides go to Diana as attachments to one cover email (outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt).
 - Rashieda's cover email (outbound_2026-11-24/EMAIL_RASHIEDA_NOTICES.txt) is sent Tue 24 Nov unless Keith objected; she forwards by Wed 25 Nov (DECISION:21, REVIEW:21).
+- Rashieda's cover email: the notices fix 3 Dec, but the switch waits for the accounts, Diana's step and the final checks; the cover tells her I'll say straight away if the date moves, and that I'll email her when the site is live (downside lens, 23 Nov).
+- Registrar lock, one rule for all three guides: if a lock message appears, Diana turns the lock off, makes the change, turns it back on and sends a screenshot showing it is on (123 Reg's help says unlocking is required, so stopping would cost a round and the one-working-day target). Supersedes the 22 Nov "don't unlock it yourself" line (downside/reputation lenses, 23 Nov).
