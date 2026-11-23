@@ -683,3 +683,31 @@ def test_abort_releases_the_lock(wired, tmp_path):
     with pytest.raises(SystemExit):
         guard.run(_args(tmp_path, dry_run=False))
     assert not state.with_suffix(state.suffix + ".lock").exists()
+
+
+# ── shared / free-mail providers are never domain-blocklisted (2026-11-23) ───
+
+@pytest.mark.parametrize("domain", ["gmail.com", "outlook.com", "hotmail.co.uk", "yahoo.fr",
+                                    "icloud.com", "gmx.de", "live.nl", "orange.fr", "googlemail.com"])
+def test_shared_mail_domains_detected(domain):
+    assert guard.is_shared_mail_domain(domain)
+
+
+@pytest.mark.parametrize("domain", ["deadco.com", "acme-recruitment.co.uk", "gmailer.io",
+                                    "outlookconsulting.com", "mail.acme.co.uk.example"])
+def test_company_domains_not_shared(domain):
+    assert not guard.is_shared_mail_domain(domain)
+
+
+def test_free_mail_bounce_blocklists_address_not_domain(wired, tmp_path):
+    wired.bounced = wired.bounced + [
+        {"id": "b4", "email": "Jane.Doe@Gmail.com", "status": -1},
+        {"id": "b5", "email": "bob@hotmail.co.uk", "status": -1},
+    ]
+    summary = guard.run(_args(tmp_path, dry_run=False))
+    calls = [r for r in wired.recorded if r[1] == "/block-lists-entries/bulk-create"]
+    values = sorted(calls[0][2]["bl_values"])
+    assert "gmail.com" not in values and "hotmail.co.uk" not in values
+    assert values == ["bob@hotmail.co.uk", "deadco.com", "jane.doe@gmail.com", "othergone.net"]
+    assert sorted(summary["shared_domains_skipped"]) == ["gmail.com", "hotmail.co.uk"]
+    assert sorted(summary["domains_to_blocklist"]) == ["deadco.com", "othergone.net"]

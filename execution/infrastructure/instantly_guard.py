@@ -3,7 +3,8 @@ instantly_guard -- cron-able bounce/deliverability guard for one Instantly campa
 
 purpose: keep a campaign's bounce rate down without manual babysitting. Each run
          (a) finds bounces new since the last run, (b) blocklists their domains
-         workspace-wide, (c) MX-screens leads that have NOT been contacted yet,
+         workspace-wide (free-mail/shared providers such as gmail.com: only the
+         bounced address, never the domain), (c) MX-screens leads that have NOT been contacted yet,
          (d) deletes leads whose domain cannot receive mail, (e) writes a dated log.
 
 inputs:  CLI: campaign_id (positional); --no-dry-run (default is DRY RUN),
@@ -73,6 +74,36 @@ DEAD_VERDICTS = ("NXDOMAIN", "NO_MX", "NULL_MX")
 
 BULK_BLOCKLIST_MAX = 1000   # documented API cap
 BULK_DELETE_MAX = 10000     # documented API cap
+
+# Shared / free-mail providers. A bounce at gmail.com says one MAILBOX is dead, not
+# the provider: blocklisting the domain would block every gmail/outlook lead in
+# EVERY campaign of the workspace. For these, only the bounced address is
+# blocklisted. Added 2026-11-23 (bounce-fix run on three recruitment campaigns).
+SHARED_MAIL_DOMAINS = frozenset({
+    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com",
+    "yahoo.com", "ymail.com", "rocketmail.com", "aol.com", "icloud.com", "me.com", "mac.com",
+    "protonmail.com", "proton.me", "pm.me", "gmx.com", "gmx.net", "gmx.de", "web.de",
+    "mail.com", "yandex.com", "yandex.ru", "zoho.com", "zohomail.com", "fastmail.com",
+    "hey.com", "tutanota.com", "mail.ru", "qq.com", "163.com", "126.com", "comcast.net",
+    "verizon.net", "att.net", "sbcglobal.net", "orange.fr", "wanadoo.fr", "free.fr",
+    "laposte.net", "sfr.fr", "t-online.de", "freenet.de", "libero.it", "btinternet.com",
+    "sky.com", "virginmedia.com", "ntlworld.com", "talktalk.net", "telenet.be",
+    "skynet.be", "ziggo.nl", "kpnmail.nl", "planet.nl", "home.nl", "hetnet.nl",
+})
+# Providers that register the same brand under many country TLDs
+# (yahoo.co.uk, hotmail.fr, outlook.de, gmx.at, ...).
+SHARED_MAIL_BRANDS = frozenset({"gmail", "googlemail", "yahoo", "ymail", "hotmail", "outlook",
+                                "live", "msn", "aol", "gmx", "yandex"})
+
+
+def is_shared_mail_domain(domain: str) -> bool:
+    """True for free-mail / ISP domains, which must never be blocklisted as a whole."""
+    domain = (domain or "").strip().lower()
+    if domain in SHARED_MAIL_DOMAINS:
+        return True
+    labels = domain.split(".")
+    return 2 <= len(labels) <= 3 and labels[0] in SHARED_MAIL_BRANDS
+
 
 _DOMAIN_RE = re.compile(
     r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)+$"
@@ -191,12 +222,13 @@ class Instantly:
         return leads
 
     def already_blocklisted(self, candidates: list[str]) -> set[str]:
-        """Return the subset of candidates already present on the blocklist."""
+        """Return the subset of candidates (domains or emails) already on the blocklist."""
         present = set()
         for domain in candidates:
             query = urllib.parse.quote(domain, safe="")
+            only = "false" if "@" in domain else "true"
             status, payload = self.call(
-                "GET", f"/block-lists-entries?domains_only=true&search={query}")
+                "GET", f"/block-lists-entries?domains_only={only}&search={query}")
             if status == 200 and isinstance(payload, dict):
                 for item in payload.get("items", []):
                     if (item.get("bl_value") or "").lower() == domain:
@@ -506,13 +538,20 @@ def _run_inner(args: argparse.Namespace, summary: dict, started: datetime) -> di
 
     # (b) blocklist their domains --------------------------------------------
     new_domains = sorted({d for d in (domain_of(l.get("email", "")) for l in new_bounces) if d})
-    to_block = [d for d in new_domains if d not in known_blocked]
+    # Shared providers (gmail, outlook, ...): block the bounced ADDRESS, never the domain.
+    shared = [d for d in new_domains if is_shared_mail_domain(d)]
+    new_domains = [d for d in new_domains if d not in shared]
+    shared_emails = sorted({(l.get("email") or "").strip().lower() for l in new_bounces
+                            if domain_of(l.get("email", "")) in shared})
+    summary["shared_domains_skipped"] = shared
+    summary["emails_to_blocklist"] = [e for e in shared_emails if e not in known_blocked]
+    to_block = [d for d in new_domains + shared_emails if d not in known_blocked]
     if to_block:
         already = api.already_blocklisted(to_block)
         to_block = [d for d in to_block if d not in already]
         known_blocked |= already
     summary["bounced_domains_new"] = new_domains
-    summary["domains_to_blocklist"] = to_block
+    summary["domains_to_blocklist"] = [d for d in to_block if "@" not in d]
 
     blocked_ok: list[str] = []
     if to_block and not args.dry_run:
