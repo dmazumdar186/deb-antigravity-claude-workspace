@@ -14,7 +14,6 @@ If a screen ever looks different from what is described here, stop, take a scree
 2. Enter the GreenJobs email address and a new password, then click **Create account**.
    Please use the email and password boxes, not "Log in with Google" or "Log in with GitHub", so the account is tied to the GreenJobs address.
 3. If Resend emails you a link to confirm the address, click it.
-   You should see the Resend dashboard.
 
 ## 2. Choose the plan
 
@@ -41,7 +40,7 @@ Reply to my email with "Resend done" and a screenshot of the Team page.
 - Don't add a domain in Resend.
 - Don't change nameservers or DNS settings anywhere, at your domain companies or elsewhere.
 
-I set up the sending domain myself later, and nothing changes on your domains until my "go ahead" email.
+I add the sending domain in Resend later, and nothing changes on your domains until my "go ahead" email.
 
 Thanks,
 Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi

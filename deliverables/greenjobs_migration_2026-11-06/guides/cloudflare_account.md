@@ -13,7 +13,6 @@ If a screen ever looks different from what is described here, stop, take a scree
 1. Go to https://dash.cloudflare.com/sign-up
 2. Enter the GreenJobs email address and a new password, then click **Create Account**.
 3. Cloudflare emails that address. Open the email and click the link in it to confirm the address.
-   You should see the Cloudflare dashboard.
 
 ## 2. Turn on two-factor sign-in
 
