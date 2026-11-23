@@ -46,6 +46,26 @@ test('E06: a job with hide_contact = 1 renders no contact details on its page or
   assert.match(JSON.stringify(rows.find((j) => j.title === 'Shown Contact Role')), /jane\.doe@acme/, 'a shown job keeps them');
 });
 
+test('E06: the public JSON readers (/api/jobs, /api/jobs/<id>) withhold a hidden job\'s contacts too; a shown job keeps them (QA 2026-11-23)', async () => {
+  const w = await makeWorld();
+  const hidden = seedJob(w, { site: 'ie', title: 'Hidden Api Role', description: CONTACT, summary: 'Call 087 123 4567 today.' });
+  hide(w, hidden, 1);
+  const shown = seedJob(w, { site: 'ie', title: 'Shown Api Role', description: CONTACT, summary: 'Call 087 123 4567 today.' });
+  const body = async (path) => {
+    const r = await w.fetch(get('greenjobs.ie', path));
+    assert.equal(r.status, 200, path);
+    return r.text();
+  };
+  const leak = /087 123 4567|\+44 20 7946 0958|jane\.doe@acme/;
+  const list = JSON.parse(await body('/api/jobs')).jobs;
+  assert.doesNotMatch(JSON.stringify(list.find((j) => j.id === hidden)), leak, '/api/jobs: hidden job');
+  assert.match(JSON.stringify(list.find((j) => j.id === shown)), /087 123 4567/, '/api/jobs: shown job keeps them');
+  const one = await body(`/api/jobs/${encodeURIComponent(hidden)}`);
+  assert.doesNotMatch(one, leak, '/api/jobs/<id>: hidden job');
+  assert.ok(one.includes('contact details withheld'));
+  assert.match(await body(`/api/jobs/${encodeURIComponent(shown)}`), /jane\.doe@acme/, '/api/jobs/<id>: shown job keeps them');
+});
+
 test('E15: /{site}/employers/<slug>/ shows the employer, its profile text (escaped) and its live roles; unknown -> 404', async () => {
   const w = await makeWorld();
   const id = seedJob(w, { site: 'uk', employer: 'Mattinson Partnership', title: 'Senior Landscape Architect' });

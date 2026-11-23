@@ -1,0 +1,80 @@
+{
+ "item": "E06 hide-contact on a live staging job page",
+ "date": "2026-11-23",
+ "seed": {
+  "at": "2026-11-23T09:46:16Z",
+  "command": "npx wrangler d1 execute greenjobs-staging --env staging --remote --json --command \"<SQL>\" (cwd $PW) with seed.sql (below)",
+  "jobs": [
+   "ie:gj:qa-e06-hide-20261123 (job_promotions.hide_contact = 1)",
+   "ie:gj:qa-e06-control-20261123 (hide_contact = 0, control)"
+  ],
+  "description": "Contact Jane Murphy at jane.murphy@qa-employer.example or call 01 234 5678 (mobile +353 87 123 4567). Closing 20 December 2026, salary 45000 EUR.",
+  "d1_rows": [
+   {
+    "id": "ie:gj:qa-e06-hide-20261123",
+    "status": "live",
+    "posted_at": "2026-11-23T09:46:16Z",
+    "hide_contact": 1
+   },
+   {
+    "id": "ie:gj:qa-e06-control-20261123",
+    "status": "live",
+    "posted_at": "2026-11-23T09:46:16Z",
+    "hide_contact": 0
+   }
+  ]
+ },
+ "page_fetch": {
+  "command": "curl -sS https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-qa-e06-{hide,control}-20261123/ ; grep -c for the email, the two phone numbers and 'contact details withheld: apply through GreenJobs'",
+  "results": [
+   {
+    "url": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-qa-e06-hide-20261123/",
+    "http": 200,
+    "x-gj-render": "worker",
+    "email_hits": 0,
+    "phone_hits": 0,
+    "withheld_markers": 10
+   },
+   {
+    "url": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-qa-e06-control-20261123/",
+    "http": 200,
+    "x-gj-render": "worker",
+    "email_hits": 4,
+    "phone_hits": 6,
+    "withheld_markers": 0
+   },
+   {
+    "url": "workers.dev host /ie/jobs/gj-qa-e06-*/",
+    "http": 301,
+    "location": "the Pages board URL above (canonical host)"
+   }
+  ],
+  "board_dataset": "GET /api/jobs?site=ie&view=board: hidden job summary 'Call [contact details withheld: apply through GreenJobs] or email [contact details withheld: apply through GreenJobs]', text without the email; control keeps them",
+  "status": "PASS"
+ },
+ "defect_found": {
+  "id": "E06-API (QA 2026-11-23)",
+  "severity": "medium (privacy: the employer asked for its contacts to be hidden)",
+  "what": "The public JSON readers ignored hide_contact: GET /api/jobs (default view) returned the hidden job's summary with the email and phone; GET /api/jobs/ie:gj:qa-e06-hide-20261123 returned description and description_html with every contact (live staging: email in JSON True, phone True, withheld marker False). The authenticated export did not carry hide_contact either.",
+  "fix": "platform_worker/src/routes/public.js: LIVE_SQL joins job_promotions (COALESCE(pr.hide_contact, 0)); toJobsJson redacts summary, getJob redacts description + description_html, export redacts description and carries hide_contact (build_site.py already honours it).",
+  "test": "tests/greenjobs_redesign/platform/fixa_contact_profile_legal.test.mjs 'E06: the public JSON readers ...' fails on the old public.js, passes on the fix (6/6 in the file).",
+  "staging": "NOT deployed in this pass (staging still serves 6fa61e43): needs the next stage.sh release; re-probe /api/jobs/<id> of a hide_contact job after it."
+ },
+ "cleanup": {
+  "at": "2026-11-23T09:59:49Z",
+  "verify": [
+   {
+    "subs": 0,
+    "meta": 0,
+    "ledger": 0,
+    "jobs": 0,
+    "promos": 0,
+    "counters": 0,
+    "subs_total": 49
+   }
+  ],
+  "after": "GET /api/jobs/ie:gj:qa-e06-hide-20261123 -> 404"
+ },
+ "seed_sql": "INSERT INTO jobs (id, site, source, source_id, employer_id, title, location, region, job_type, sectors_json, summary, description, apply_mode, status, posted_at, closing_at, created_by, created_at, updated_at) VALUES\n('ie:gj:qa-e06-hide-20261123','ie','console','qa-e06-hide-20261123','ie:seed-emp-commonland','QA E06 hide contact qaalertzq','Dublin','Dublin','Permanent','[]','Call 01 234 5678 or email jane.murphy@qa-employer.example','Contact Jane Murphy at jane.murphy@qa-employer.example or call 01 234 5678 (mobile +353 87 123 4567). Closing 20 December 2026, salary 45000 EUR.','email','live','{{T}}','2026-11-30','qa-2026-11-23','{{T}}','{{T}}'),\n('ie:gj:qa-e06-control-20261123','ie','console','qa-e06-control-20261123','ie:seed-emp-commonland','QA E06 control contact visible','Dublin','Dublin','Permanent','[]','Call 01 234 5678 or email jane.murphy@qa-employer.example','Contact Jane Murphy at jane.murphy@qa-employer.example or call 01 234 5678 (mobile +353 87 123 4567). Closing 20 December 2026, salary 45000 EUR.','email','live','{{T}}','2026-11-30','qa-2026-11-23','{{T}}','{{T}}');\nINSERT INTO job_promotions (job_id, premium, hide_contact, source, updated_at) VALUES ('ie:gj:qa-e06-hide-20261123',0,1,'console','{{T}}'), ('ie:gj:qa-e06-control-20261123',0,0,'console','{{T}}');\nSELECT j.id, j.status, j.posted_at, p.hide_contact FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.id LIKE 'ie:gj:qa-e06-%';\n",
+ "verdict": "PASS for the job page (live proof replaces the test-only caveat); DEFECT in the JSON API, fixed in code + test, pending staging deploy."
+}

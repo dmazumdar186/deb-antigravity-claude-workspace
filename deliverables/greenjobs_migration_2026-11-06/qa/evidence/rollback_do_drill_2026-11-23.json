@@ -1,0 +1,518 @@
+{
+ "item": "Rollback rehearsal on staging (CUTOVER_RUNBOOK §4) + Durable Object compatibility (Q-RL)",
+ "date": "2026-11-23",
+ "staging_only": true,
+ "versions": {
+  "ie": {
+   "current": "45b64125 (release 6fa61e43)",
+   "previous": "44c12d09 (release 5e3122fa, first with RATE_COUNTER)"
+  },
+  "uk": {
+   "current": "936773a5 (release 6fa61e43)",
+   "previous": "b4fc6670 (release 5e3122fa)"
+  }
+ },
+ "bindings_checked": "npx wrangler versions view <id> --env staging --json: both versions bind RATE_COUNTER (durable_object_namespace, class RateCounter) and D1 DB; migration tag v1-rate-counter is shared",
+ "method": "scratchpad do_drill.py: npx wrangler rollback <version> --env staging|staging-uk --message ... -y, timed to /api/health reporting the target worker_version; then 30 POST /api/newsletter '{}' per edition (scope newsletter-ip, 5 per 10 min per IP; 400 consent before the limit, 429 after; nothing written). The runner's egress rotates over 4 IPs, so 429 appears after ~5 per IP.",
+ "timings_s": {
+  "rollback": {
+   "ie": {
+    "wrangler_s": 3.9,
+    "to_target_s": 4.4
+   },
+   "uk": {
+    "wrangler_s": 3.8,
+    "to_target_s": 5.6
+   }
+  },
+  "rollback_total_s": 10.4,
+  "roll_forward": {
+   "ie": {
+    "wrangler_s": 2.8,
+    "to_target_s": 4.5
+   },
+   "uk": {
+    "wrangler_s": 3.3,
+    "to_target_s": 5.0
+   }
+  },
+  "roll_forward_total_s": 10.0
+ },
+ "durable_object": {
+  "baseline_current": {
+   "ie": {
+    "count_400": 25,
+    "count_429": 5,
+    "first_429_at_request": 24,
+    "other": []
+   },
+   "uk": {
+    "count_400": 24,
+    "count_429": 6,
+    "first_429_at_request": 14,
+    "other": []
+   }
+  },
+  "on_previous": {
+   "ie": {
+    "count_400": 10,
+    "count_429": 20,
+    "first_429_at_request": 1,
+    "other": []
+   },
+   "uk": {
+    "count_400": 15,
+    "count_429": 15,
+    "first_429_at_request": 1,
+    "other": []
+   }
+  },
+  "after_forward": {
+   "ie": {
+    "count_400": 5,
+    "count_429": 25,
+    "first_429_at_request": 1,
+    "other": []
+   },
+   "uk": {
+    "count_400": 3,
+    "count_429": 27,
+    "first_429_at_request": 1,
+    "other": []
+   }
+  },
+  "reading": "On the previous version the very first request answered 429: the window spent on the current version was still counted, i.e. the old code reads the same RateCounter Durable Object storage (a per-isolate Map would start empty in the fresh isolates). The same carry-over holds after rolling forward. No 5xx, no other status: the DO binding and migration are compatible in both directions."
+ },
+ "smoke_after_forward": {
+  "command": "python3 execution/gtm_client_workflows/greenjobs_redesign/deploy/smoke.py --env staging --mode read_only --sha 6fa61e43... --out qa/evidence/smoke_staging_read_only_2026-11-23.json",
+  "status": "fail",
+  "counts": {
+   "pass": 34,
+   "fail": 2,
+   "skip": 1
+  },
+  "failed": [
+   {
+    "name": "stats_parity[ie]",
+    "status": "fail",
+    "detail": "stats 141 vs list 141; dashboard kpis.new7=15 vs stats 13; dashboard kpis.closing7=6 vs stats 25; figures compared: 22 (2 differ)"
+   },
+   {
+    "name": "stats_parity[uk]",
+    "status": "fail",
+    "detail": "stats 77 vs list 77; dashboard kpis.new7=9 vs stats 7; dashboard kpis.closing7=10 vs stats 41; figures compared: 22 (2 differ)"
+   }
+  ],
+  "reading": "The 2 FAILs are stats_parity: the static dashboard (asof 2026-11-22, Pages build of 22 Nov) shows 7-day KPIs (new7, closing7) one day stale against live /api/stats. Pages was not touched by the drill (Worker-only rollback); the same checks passed on 22 Nov when the build was same-day. Defect: the dashboard's date-window KPIs drift until the next Pages rebuild. The other 34 checks PASS; export_auth SKIP (no build token in this environment). The smoke left no new rows (applications since 10:01 = 0; the alert sign-up converges on the existing smoke row)."
+ },
+ "drill_pass": true,
+ "raw": {
+  "started": "2026-11-23T10:00:42Z",
+  "staging_only": true,
+  "before": {
+   "ie": {
+    "http": 200,
+    "ok": true,
+    "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+    "worker_version": "45b64125-2185-4d85-ac95-763de205b5cb",
+    "d1": {
+     "reachable": true,
+     "migrated": true,
+     "ms": 123
+    }
+   },
+   "uk": {
+    "http": 200,
+    "ok": true,
+    "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+    "worker_version": "936773a5-5615-419c-a611-9596cc487209",
+    "d1": {
+     "reachable": true,
+     "migrated": true,
+     "ms": 109
+    }
+   }
+  },
+  "baseline_probes": {
+   "ie": {
+    "at": "2026-11-23T10:00:48Z",
+    "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+    "n": 30,
+    "codes": [
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     429,
+     429,
+     429,
+     429,
+     429,
+     400,
+     400
+    ],
+    "count_400": 25,
+    "count_429": 5,
+    "other": [],
+    "first_429_at_request": 24,
+    "pass": true
+   },
+   "uk": {
+    "at": "2026-11-23T10:00:54Z",
+    "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+    "n": 30,
+    "codes": [
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     429,
+     429,
+     400,
+     400,
+     429,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     400,
+     429,
+     429,
+     429
+    ],
+    "count_400": 24,
+    "count_429": 6,
+    "other": [],
+    "first_429_at_request": 14,
+    "pass": true
+   }
+  },
+  "back": {
+   "name": "rollback",
+   "started": "2026-11-23T10:00:54Z",
+   "rollbacks": [
+    {
+     "site": "ie",
+     "target": "44c12d09-2af6-4b9c-b60e-c1f08800434c",
+     "command": "npx wrangler rollback 44c12d09-2af6-4b9c-b60e-c1f08800434c --env staging --message 'QA drill 2026-11-23 rollback' -y",
+     "exit": 0,
+     "command_s": 3.9,
+     "time_to_target_s": 4.4,
+     "health": {
+      "http": 200,
+      "ok": true,
+      "release": "5e3122fa32b17cb114b412b4018e523202df5dc3",
+      "worker_version": "44c12d09-2af6-4b9c-b60e-c1f08800434c",
+      "d1": {
+       "reachable": true,
+       "migrated": true,
+       "ms": 107
+      }
+     },
+     "out_tail": "\n│       Message:  -\n│\n? Are you sure you want to deploy this Worker Version to 100% of traffic?\n🤖 Using fallback value in non-interactive context: yes\nPerforming rollback...\n│\n╰  SUCCESS  Worker Version 44c12d09-2af6-4b9c-b60e-c1f08800434c has been deployed to 100% of traffic.\nCurrent Version ID: 44c12d09-2af6-4b9c-b60e-c1f08800434c\n    - \"env.staging\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging\"."
+    },
+    {
+     "site": "uk",
+     "target": "b4fc6670-d672-4484-a409-b90a1d7df4d7",
+     "command": "npx wrangler rollback b4fc6670-d672-4484-a409-b90a1d7df4d7 --env staging-uk --message 'QA drill 2026-11-23 rollback' -y",
+     "exit": 0,
+     "command_s": 3.8,
+     "time_to_target_s": 5.6,
+     "health": {
+      "http": 200,
+      "ok": true,
+      "release": "5e3122fa32b17cb114b412b4018e523202df5dc3",
+      "worker_version": "b4fc6670-d672-4484-a409-b90a1d7df4d7",
+      "d1": {
+       "reachable": true,
+       "migrated": true,
+       "ms": 110
+      }
+     },
+     "out_tail": "Message:  -\n│\n? Are you sure you want to deploy this Worker Version to 100% of traffic?\n🤖 Using fallback value in non-interactive context: yes\nPerforming rollback...\n│\n╰  SUCCESS  Worker Version b4fc6670-d672-4484-a409-b90a1d7df4d7 has been deployed to 100% of traffic.\nCurrent Version ID: b4fc6670-d672-4484-a409-b90a1d7df4d7\n    - \"env.staging-uk\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging-uk\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging-uk\"."
+    }
+   ],
+   "total_rollback_s": 10.4,
+   "probes": {
+    "ie": {
+     "at": "2026-11-23T10:01:09Z",
+     "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+     "n": 30,
+     "codes": [
+      429,
+      429,
+      429,
+      400,
+      400,
+      400,
+      400,
+      400,
+      400,
+      429,
+      400,
+      400,
+      400,
+      429,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429
+     ],
+     "count_400": 10,
+     "count_429": 20,
+     "other": [],
+     "first_429_at_request": 1,
+     "pass": true
+    },
+    "uk": {
+     "at": "2026-11-23T10:01:13Z",
+     "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+     "n": 30,
+     "codes": [
+      429,
+      429,
+      400,
+      400,
+      400,
+      400,
+      400,
+      429,
+      429,
+      400,
+      429,
+      429,
+      429,
+      400,
+      400,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      400,
+      400,
+      400,
+      400,
+      400,
+      429,
+      429,
+      400
+     ],
+     "count_400": 15,
+     "count_429": 15,
+     "other": [],
+     "first_429_at_request": 1,
+     "pass": true
+    }
+   },
+   "pass": true
+  },
+  "forward": {
+   "name": "roll_forward",
+   "started": "2026-11-23T10:01:13Z",
+   "rollbacks": [
+    {
+     "site": "ie",
+     "target": "45b64125-2185-4d85-ac95-763de205b5cb",
+     "command": "npx wrangler rollback 45b64125-2185-4d85-ac95-763de205b5cb --env staging --message 'QA drill 2026-11-23 roll_forward' -y",
+     "exit": 0,
+     "command_s": 2.8,
+     "time_to_target_s": 4.5,
+     "health": {
+      "http": 200,
+      "ok": true,
+      "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+      "worker_version": "45b64125-2185-4d85-ac95-763de205b5cb",
+      "d1": {
+       "reachable": true,
+       "migrated": true,
+       "ms": 116
+      }
+     },
+     "out_tail": "\n│       Message:  -\n│\n? Are you sure you want to deploy this Worker Version to 100% of traffic?\n🤖 Using fallback value in non-interactive context: yes\nPerforming rollback...\n│\n╰  SUCCESS  Worker Version 45b64125-2185-4d85-ac95-763de205b5cb has been deployed to 100% of traffic.\nCurrent Version ID: 45b64125-2185-4d85-ac95-763de205b5cb\n    - \"env.staging\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging\"."
+    },
+    {
+     "site": "uk",
+     "target": "936773a5-5615-419c-a611-9596cc487209",
+     "command": "npx wrangler rollback 936773a5-5615-419c-a611-9596cc487209 --env staging-uk --message 'QA drill 2026-11-23 roll_forward' -y",
+     "exit": 0,
+     "command_s": 3.3,
+     "time_to_target_s": 5.0,
+     "health": {
+      "http": 200,
+      "ok": true,
+      "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+      "worker_version": "936773a5-5615-419c-a611-9596cc487209",
+      "d1": {
+       "reachable": true,
+       "migrated": true,
+       "ms": 102
+      }
+     },
+     "out_tail": "Message:  -\n│\n? Are you sure you want to deploy this Worker Version to 100% of traffic?\n🤖 Using fallback value in non-interactive context: yes\nPerforming rollback...\n│\n╰  SUCCESS  Worker Version 936773a5-5615-419c-a611-9596cc487209 has been deployed to 100% of traffic.\nCurrent Version ID: 936773a5-5615-419c-a611-9596cc487209\n    - \"env.staging-uk\" environment configuration\n      - \"r2_buckets\" exists at the top level, but not on \"env.staging-uk\".\n        This is not what you probably want, since \"r2_buckets\" is not inherited by environments.\n        Please add \"r2_buckets\" to \"env.staging-uk\"."
+    }
+   ],
+   "total_rollback_s": 10.0,
+   "probes": {
+    "ie": {
+     "at": "2026-11-23T10:01:26Z",
+     "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+     "n": 30,
+     "codes": [
+      429,
+      429,
+      400,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      400,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429
+     ],
+     "count_400": 5,
+     "count_429": 25,
+     "other": [],
+     "first_429_at_request": 1,
+     "pass": true
+    },
+    "uk": {
+     "at": "2026-11-23T10:01:30Z",
+     "endpoint": "POST /api/newsletter {} (scope newsletter-ip, limit 5 / 10 min / IP)",
+     "n": 30,
+     "codes": [
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      400,
+      429,
+      429,
+      429,
+      400,
+      400,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429,
+      429
+     ],
+     "count_400": 3,
+     "count_429": 27,
+     "other": [],
+     "first_429_at_request": 1,
+     "pass": true
+    }
+   },
+   "pass": true
+  },
+  "after": {
+   "ie": {
+    "http": 200,
+    "ok": true,
+    "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+    "worker_version": "45b64125-2185-4d85-ac95-763de205b5cb",
+    "d1": {
+     "reachable": true,
+     "migrated": true,
+     "ms": 125
+    }
+   },
+   "uk": {
+    "http": 200,
+    "ok": true,
+    "release": "6fa61e433394bb08d8ccd8bd30f36af0a890d829",
+    "worker_version": "936773a5-5615-419c-a611-9596cc487209",
+    "d1": {
+     "reachable": true,
+     "migrated": true,
+     "ms": 109
+    }
+   }
+  },
+  "ended": "2026-11-23T10:01:31Z",
+  "pass": true
+ },
+ "verdict": "Rollback + roll forward PASS (IE 4.4 s / 4.5 s, UK 5.6 s / 5.0 s to the target version), DO PASS on both versions; post-forward smoke FAIL 2/37 (stats_parity, stale static dashboard; not caused by the rollback)."
+}

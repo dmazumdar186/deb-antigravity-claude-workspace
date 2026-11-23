@@ -1,0 +1,31 @@
+{
+ "at": "2026-11-23",
+ "npm": {
+  "package": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker (wrangler 4.166.0)",
+  "info": 0,
+  "low": 0,
+  "moderate": 0,
+  "high": 0,
+  "critical": 0,
+  "total": 0,
+  "command": "npm audit --json"
+ },
+ "pip": {
+  "vulnerable": 0,
+  "packages": [],
+  "audited": 37,
+  "command": "python3 -m pip_audit -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt --format json",
+  "pillow": {
+   "pinned": "pillow==13.0.0 (requirements-greenjobs.txt:8, since 5e3122fa)",
+   "installed_before": "12.3.0 (this environment)",
+   "installed_now": "13.0.0",
+   "pillow_12_3_0_advisories": 42,
+   "fix_version": "13.0.0",
+   "other_pins": "requirements.txt:26 Pillow>=10.0.0 -> >=13.0.0 (workspace-wide floor); execution/personal_workflows/prodcraft_medspa/requirements.txt:31 Pillow>=10.0.0 left (not GreenJobs)"
+  }
+ },
+ "tests": {
+  "command": "python3 -m pytest -q tests/greenjobs_redesign/test_eye_review_r5.py tests/greenjobs_redesign/test_build.py (PIL users: build_site.py, scrape_greenjobs.py, test_eye_review_r5.py)",
+  "result": "68 passed, 1 failed: test_build.py::test_all_via_pytest, check 'r2 #7: bold div lines unwrap ...' (build_site.sanitise_html puts body lines into the facts list). Not image code, no PIL in the path; reproduced standalone on Python 3.13.18; the 22 Nov QA full run (run_tests_2026-11-22_qa.log) was ALL GREEN, so it is environment-dependent (html.parser) and open."
+ }
+}

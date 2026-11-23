@@ -1,0 +1,156 @@
+{
+ "item": "Job alerts on staging: sign-up, confirmation, daily digest (DECISION.md:34)",
+ "date": "2026-11-23",
+ "env": "staging (greenjobs-platform-staging, D1 greenjobs-staging); DRY_RUN=1, MAIL_PROVIDER=none",
+ "test_address": "qa-alerts-20261123@example.com (reserved domain; nothing is sent in dry run)",
+ "spend": "0.00 (no paid API; no mail provider; every ledger row is dry_run, alert_subscriptions.last_sent_at stays NULL)",
+ "steps": [
+  {
+   "step": "1. sign-up",
+   "status": "PASS",
+   "at": "2026-11-23T09:45:20Z",
+   "command": "curl -X POST 'https://greenjobs-platform-staging.debanjan186.workers.dev/api/alerts?site=ie' -H 'Origin: https://greenjobs-stg-ie.pages.dev' -H 'Content-Type: application/json' --data '{\"email\":\"qa-alerts-20261123@example.com\",\"keywords\":\"qaalertzq\",\"consent\":true,\"website\":\"\"}'",
+   "response": "HTTP 202 {\"ok\":true,\"next\":\"check_email\"}",
+   "d1_command": "npx wrangler d1 execute greenjobs-staging --env staging --remote --json --command \"<SQL>\" (cwd $PW) (alert_subscriptions, list_mail_ledger, alert_meta for the address)",
+   "d1_rows": [
+    [
+     {
+      "id": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "site": "ie",
+      "email_norm": "qa-alerts-20261123@example.com",
+      "query_json": "{\"keywords\":\"qaalertzq\"}",
+      "frequency": "daily",
+      "status": "pending",
+      "consent_at": null,
+      "has_token_hash": 1,
+      "created_at": "2026-11-23T09:45:21Z"
+     }
+    ],
+    [
+     {
+      "kind": "confirm",
+      "key": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "period": "2026-11-23",
+      "site": "ie",
+      "status": "dry_run",
+      "attempts": 0,
+      "reason": null,
+      "day": "2026-11-23",
+      "created_at": "2026-11-23T09:45:21Z"
+     }
+    ],
+    [
+     {
+      "sub_id": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "origin": "signup",
+      "confirmed_at": null,
+      "confirm_expires_at": "2026-12-23T09:45:21Z",
+      "last_digest_at": null
+     }
+    ]
+   ],
+   "proves": "pending subscription with a confirm token hash, frequency daily; confirmation mail recorded in list_mail_ledger as kind=confirm status=dry_run (the dry-run mail log); alert_meta origin=signup, 30-day expiry"
+  },
+  {
+   "step": "2. confirmation",
+   "status": "PARTIAL",
+   "endpoint_probe": [
+    "GET confirm forged token: HTTP 400",
+    "POST confirm forged token: <h1 style=\"font-size:22px\">Link not valid</h1>",
+    "POST confirm forged token: HTTP 400",
+    "confirm_at=2026-11-23T09:45:50Z"
+   ],
+   "why_partial": "The confirm link is an HMAC token signed with the Worker secret LIST_MAIL_SIGNING_KEY. In dry run the mail payload (and so the token) is never stored or logged: D1 keeps only its sha256, and the secret cannot be read back from Cloudflare. A real link click therefore cannot be replayed from outside. The endpoint was probed live (a forged token answers 400 'Link not valid') and the activation was applied in D1 with the exact statements of confirmAlert() (src/listmail/alerts.js:276-280), guarded by status='pending' AND confirm_token_hash IS NOT NULL. The token path itself is covered by the Worker unit tests, not by this staging run.",
+   "d1_statements": [
+    "UPDATE alert_subscriptions SET status='active', consent_at='2026-11-23T09:45:50Z', confirm_token_hash=NULL, updated_at=... WHERE id='ie:gj:alert-fffe0f0233ef6b42bba0b7b1' AND status='pending' AND confirm_token_hash IS NOT NULL",
+    "INSERT INTO alert_meta (sub_id, confirmed_at, last_digest_at, created_at, updated_at) VALUES ('ie:gj:alert-fffe0f0233ef6b42bba0b7b1', T, T, T, T) ON CONFLICT (sub_id) DO UPDATE SET confirmed_at=..., last_digest_at=..., confirm_expires_at=NULL"
+   ],
+   "d1_rows_after": [
+    {
+     "id": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+     "status": "active",
+     "consent_at": "2026-11-23T09:45:50Z",
+     "confirm_token_hash": null,
+     "confirmed_at": "2026-11-23T09:45:50Z",
+     "last_digest_at": "2026-11-23T09:45:50Z",
+     "confirm_expires_at": null
+    }
+   ]
+  },
+  {
+   "step": "3. daily digest (staging cron */10, digest window open from 07:00 UTC)",
+   "status": "PASS",
+   "setup": "a live IE job whose title contains the alert keyword 'qaalertzq' was seeded at 2026-11-23T09:46:16Z (the E06 test job, see e06_hide_contact_staging_2026-11-23.json), after the confirmation watermark",
+   "trigger": "the staging Worker's own scheduled tick at 09:50 UTC (runAlerts -> digests); no manual endpoint exists",
+   "d1_rows": [
+    [
+     {
+      "kind": "confirm",
+      "key": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "period": "2026-11-23",
+      "status": "dry_run",
+      "attempts": 0,
+      "reason": null,
+      "created_at": "2026-11-23T09:45:21Z",
+      "updated_at": "2026-11-23T09:45:21Z"
+     },
+     {
+      "kind": "digest",
+      "key": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "period": "2026-11-23",
+      "status": "dry_run",
+      "attempts": 0,
+      "reason": null,
+      "created_at": "2026-11-23T09:50:30Z",
+      "updated_at": "2026-11-23T09:50:30Z"
+     }
+    ],
+    [
+     {
+      "sub_id": "ie:gj:alert-fffe0f0233ef6b42bba0b7b1",
+      "confirmed_at": "2026-11-23T09:45:50Z",
+      "last_digest_at": "2026-11-23T09:50:30Z",
+      "updated_at": "2026-11-23T09:50:30Z"
+     }
+    ],
+    [
+     {
+      "last_sent_at": null
+     }
+    ],
+    [
+     {
+      "kind": "confirm",
+      "status": "dry_run",
+      "n": 1,
+      "last": "2026-11-23T09:45:21Z"
+     },
+     {
+      "kind": "digest",
+      "status": "dry_run",
+      "n": 1,
+      "last": "2026-11-23T09:50:30Z"
+     }
+    ]
+   ],
+   "proves": "list_mail_ledger kind=digest period=2026-11-23 status=dry_run created 09:50:30Z; alert_meta.last_digest_at advanced 09:45:50Z -> 09:50:30Z (advance() runs only when the digest had matching jobs and was recorded sent/dry_run; an empty digest would be status 'empty'); last_sent_at NULL: nothing left the Worker"
+  }
+ ],
+ "cleanup": {
+  "at": "2026-11-23T09:59:49Z",
+  "sql_file": "DELETE ledger, alert_meta, alert_subscriptions rows for the address; DELETE the two qa-e06 jobs + job_promotions/job_counters/job_facets/job_flags",
+  "verify": [
+   {
+    "subs": 0,
+    "meta": 0,
+    "ledger": 0,
+    "jobs": 0,
+    "promos": 0,
+    "counters": 0,
+    "subs_total": 49
+   }
+  ],
+  "note": "alert_subscriptions back to 49 rows (all pre-existing pending)"
+ },
+ "verdict": "Sign-up PASS and digest PASS from D1 rows and the dry-run mail ledger; confirmation PARTIAL (endpoint live, activation applied in D1 because the signed token is unobtainable in dry run)."
+}

@@ -4,11 +4,12 @@ import { err, json, safeEqual, todayUtc } from '../util.js';
 import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
+import { redactContacts } from '../render/sanitise.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
   j.currency, j.period, j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary,
-  j.description, j.apply_mode, j.apply_url
-  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
+  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact
+  FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_promotions pr ON pr.job_id = j.id
   WHERE j.site = ?1 AND ${liveWhere('j', '?2')}`;
 // Keyset pagination (#22): ?limit= (default 500, floor 1, ceiling 1000) and ?after=<job id> cursor.
 // Every page returns `next` (the last id on the page) or null at the end; callers follow it until null.
@@ -44,6 +45,11 @@ export function publicApply(r) {
   return { apply_mode: link ? 'link' : 'email', apply_url: link ? r.apply_url : null };
 }
 
+// E06 (QA 2026-11-23): the JSON readers honour HideContactDetails like the job page (board.js), so a hidden
+// employer's e-mail / phone never leaves through /api/jobs, /api/jobs/<id> or the export.
+const hidden = (r) => r.hide_contact === 1 || r.hide_contact === true;
+const shown = (r, s) => (hidden(r) ? redactContacts(s) : s);
+
 /** Shape of one entry in the static site's data/jobs.json. */
 export function toJobsJson(r) {
   return {
@@ -56,7 +62,7 @@ export function toJobsJson(r) {
     sectors: parseSectors(r.sectors_json),
     posted: (r.posted_at || '').slice(0, 10), // the source's posted date, never the import time
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '',
-    summary: r.summary || '',
+    summary: shown(r, r.summary || ''),
   };
 }
 
@@ -96,8 +102,8 @@ export async function getJob(env, site, rawId, now, cors) {
   return json(
     {
       ...toJobsJson(r),
-      description: r.description,
-      description_html: renderDescription(r.description),
+      description: shown(r, r.description),
+      description_html: shown(r, renderDescription(r.description)),
       ...publicApply(r),
     },
     200,
@@ -132,7 +138,8 @@ export async function exportJobs(request, env, now) {
       sal_max: r.sal_max,
       cur: r.currency || '',
       period: r.period || '',
-      description: r.description,
+      description: shown(r, r.description),
+      hide_contact: hidden(r) ? 1 : 0,
       ...publicApply(r),
     })),
   });

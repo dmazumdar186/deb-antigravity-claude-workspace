@@ -61,7 +61,7 @@ Path keys:
 | 63 | Sign-off by Fri 27 Nov | PLAN:22; RECORD:71 (P27); DECISION:39; STATUS:53 |
 | 64 | Link to follow | RECORD:71 ("Staging URL to Keith via the operator") |
 | 65 | Write the same day saying which items move | PLAN:33 |
-| 67 | CHM and Mattinson: staff post for them from 3 Dec | DECISION:21; REVIEW:21; RECORD:55 (P11) |
+| 67 | CHM and Mattinson: keep posting their own jobs from 3 Dec (superseded "staff post for them") | operator ruling 2026-11-21, commit fa37ec2a; checklist P11 PASS; RECORD:55 (P11); wrangler.toml EMPLOYER_POSTING_ENABLED="1" |
 | 68 | Notice by Wed 25 Nov | REVIEW:21; STATUS:59 (O9) |
 | 69 | Jobs go to Rashieda | Operator brief ("email to Rashieda") |
 
@@ -69,8 +69,8 @@ Path keys:
 
 | Line | Claim | Source |
 |---|---|---|
-| 1, 5 | From Thursday 3 December, GreenJobs staff post their jobs | DECISION:21; REVIEW:21, :49; RECORD:55 (P11) |
-| 6 | They stop posting themselves | REVIEW:21 ("Those two lose self-posting on 3 Dec") |
+| 1, 5 | From Thursday 3 December they keep posting their own jobs on the new site (superseded "staff post their jobs"; now NOTICE_CHM.txt / NOTICE_MATTINSON.txt:5) | operator ruling 2026-11-21, commit fa37ec2a; checklist P11 PASS; RECORD:55 (P11) |
+| 6 | Sign in on the new site and post, edit, close (superseded "they stop posting themselves", REVIEW:21) | operator ruling 2026-11-21, commit fa37ec2a; checklist P11 PASS; NOTICE_CHM.txt / NOTICE_MATTINSON.txt:7 |
 | 8 | Email jobs to rashieda.ely@greenjobs.ie | Operator brief; address from DIANA:11 |
 | 10 | Apply by each job's email or own link | DECISION:18; REVIEW:23; RECORD:46 (P3); STATUS:23 (B3) |
 | 12 | Nothing else changes | Operator brief only. See note below |

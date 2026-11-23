@@ -196,7 +196,8 @@ Two places must agree, or the user is locked out (fail closed):
 2. `STAFF_EMAILS` (comma list) in the Worker vars, `GJ/platform_worker/wrangler.toml`, `[env.production.vars]` (and
    staging); then deploy through the pipeline (section 7). Remove a user from both.
 
-Employer logins (CHM Recruit, Mattinson) are phase 2 and off (`EMPLOYER_POSTING_ENABLED="0"`). The grant statement is
+Employer logins and self-posting (CHM Recruit, Mattinson and every other employer account) are ON at the switch
+(`EMPLOYER_POSTING_ENABLED="1"` in staging and production; operator ruling 2026-11-21, commit fa37ec2a; checklist P11 PASS). The grant statement is
 in `platform_worker/README.md` "Feed import, review queue, employer posting". Production `STAFF_EMAILS`, `ACCESS_AUD`
 and `ACCESS_TEAM_DOMAIN` are empty in `wrangler.toml` today: **not yet done** (needs the production Access application).
 

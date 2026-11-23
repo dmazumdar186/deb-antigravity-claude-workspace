@@ -49,7 +49,7 @@ PROMISE_TITLES = OrderedDict(
         ("P7", "301 for every indexed URL; export and import"),
         ("P8", "Weekly update and monthly report"),
         ("P9", "Daily backups, quarterly restore drill, uptime monitoring"),
-        ("P11", "Employer logins (phase 2, flag off)"),
+        ("P11", "Employer logins and self-posting (ON at the switch: operator ruling 2026-11-21, commit fa37ec2a; checklist P11 PASS)"),
         ("P13", "Gaia feed (standalone, not wired to the board)"),
         ("P15", "Newsletter sends (flag off)"),
         ("P16", "Export archive (Strategies export bot)"),
