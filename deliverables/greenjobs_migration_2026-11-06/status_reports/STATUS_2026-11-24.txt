@@ -4,16 +4,16 @@ Hi Keith, Diana and Rashieda,
 
 Where we stand
 - The switch is still planned for Thu 3 Dec. Strategies switches the old sites off on Sun 6 Dec.
-- Thanks, Keith. You expect Strategies' answer on Wed 25 Nov; their first full copy is due Fri 27 Nov.
+- Thanks, Keith. You expect Strategies' answer on Wed 25 Nov; our request asks for their first full copy on Fri 27 Nov.
 
 Built and tested since Monday's update
-- Job alerts: sign-up and the daily email work on the test site, without sending real email.
-- An employer's hidden contact details could be read from the test site's job data; fixed and checked.
-- Going back to the previous version of the site works and takes under 6 seconds.
+- Job alerts: sign-up and the daily email were tested on the test site in a dry run, so no real email was sent. The confirm link is checked once the Resend account is open.
+- Found and fixed on the test site: a job's hidden contact details could be read from its job data. Only a test job showed it; it is fixed and re-checked.
 
 Left
 - Strategies' answer and first full copy (above).
-- GreenJobs' own Cloudflare and Resend accounts, open by Mon 30 Nov: Diana, the two guides come in a separate email today.
+- GreenJobs' own Cloudflare and Resend accounts, open by Mon 30 Nov: as set out in my email of Sun 22 Nov, the two guides go to Diana today in a separate email.
+- Diana, by Mon 30 Nov, by reply to Monday's update: which email address receives applications when a job gives none, and the end dates of the current banners and sponsorships.
 - Diana's domain steps: click guides by Wed 25 Nov; the nameserver step waits for my go-ahead.
 - Keith's sign-off on the test site by Fri 27 Nov (no reply by then counts as sign-off).
 
