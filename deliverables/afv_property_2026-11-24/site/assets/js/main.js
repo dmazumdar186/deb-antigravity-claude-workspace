@@ -102,6 +102,7 @@
         li.classList.toggle('is-on', i === idx);
         li.style.setProperty('--p', i < idx ? 1 : i === idx ? local.toFixed(3) : 0);
       });
+      hero.style.setProperty('--exit', Math.max(0, Math.min(1, (p - 0.93) / 0.06)).toFixed(3));
       if (scene) scene.setProgress(p);
     };
     var onScroll = function () { if (!ticking) { ticking = true; w.requestAnimationFrame(frame); } };

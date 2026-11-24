@@ -110,5 +110,13 @@
   "alt": "Two hands shaking over a kitchen table with a set of house keys",
   "model": "google/gemini-3.1-flash-image",
   "cost_usd": 0.1009
+ },
+ {
+  "name": "repossession-kitchen",
+  "file": "assets/img/gen/repossession-kitchen.webp",
+  "file_800": "assets/img/gen/repossession-kitchen-800.webp",
+  "alt": "Kitchen table with a kettle, cups and paperwork by a sunny window",
+  "model": "crop of repossession.webp (right half, single frame)",
+  "cost_usd": 0
  }
 ]

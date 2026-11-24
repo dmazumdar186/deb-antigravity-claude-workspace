@@ -16,7 +16,7 @@
       }
     ],
     "primary": {
-      "label": "Get a callback",
+      "label": "Request a callback",
       "href": "/contact"
     },
     "secondary": {
@@ -80,6 +80,6 @@
   "final": {
     "title": "Talk it through with us",
     "text": "Tell us a little about your situation and we will call you back at a time that suits you.",
-    "label": "Get a callback"
+    "label": "Request a callback"
   }
 }

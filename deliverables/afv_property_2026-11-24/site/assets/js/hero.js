@@ -224,7 +224,10 @@ export function init(canvas, opts = {}) {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, max(uModel, 1.0 - smoothstep(0.0, 0.1, h)));
+        // horizon haze: fade to the fog colour as the meshes show it (three uploads mesh fog in output space), feathered over a wide
+        // band so the sky never meets the fogged ground in a hard line
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, uModel);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, sRGBTransferOETF(vec4(uFog, 1.0)).rgb, 1.0 - smoothstep(-0.01, 0.3, h));
       }`
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2200, 32, 16), skyMat(0)); scene.add(sky);
@@ -682,12 +685,15 @@ export function init(canvas, opts = {}) {
   };
   placeCars(0);
 
-  [[wallMat, 0xf2ede4], [slateMat, 0xe4ddd1], [lawnMat, 0xb3bea4], [paveMat, 0xe8e2d6], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
+  // phones: the masterplan model is tinted on purpose (cool ivory walls, navy-slate roofs, sage lawns, gold accents), not bare clay
+  const MC = (desk, phone) => (mobile ? phone : desk);
+  [[wallMat, MC(0xf2ede4, 0xe8ebf2)], [slateMat, MC(0xe4ddd1, 0x3e5283)], [lawnMat, MC(0xb3bea4, 0xb9c4a8)], [paveMat, 0xe8e2d6], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
    [capMat, 0xf2ede4], [shopMat, 0xc9d2dc], [plantMat, 0xe8e2d6], [crownMat, 0xd49a3a], [hedgeM.material, 0x9aa98c],
    [leafMat, 0xf6f3ec], [trunkM.material, 0xf0ece4], [poleL.material, 0xdcd6cb], [headMat, 0xf2ede4], [miscM.material, 0xcfc8bb]].forEach(([mt, hx]) => modelize(mt, hx));
   const GRID = 'mix(vec3(0.33, 0.37, 0.44), uModelCol, smoothstep(0.3, 0.6, texture2D(roughnessMap, vRoughnessMapUv).g))';
   modelize(towerMat, 0xf2ede4, GRID); modelize(heroTowerMat, 0xf4efe6, GRID);
-  modelize(houseMat, 0xf4efe6); modelize(asphMat, 0x13275a, 'mix(uModelCol, vec3(0.807, 0.757, 0.672), step(0.58, abs(vLat)))');
+  // phones: the dark parts of the facade atlas (roofs, glazing, doors) read as navy on the model, the walls as cool ivory
+  modelize(houseMat, MC(0xf4efe6, 0xedf0f6), mobile ? 'mix(vec3(0.05, 0.09, 0.22), uModelCol, smoothstep(0.04, 0.16, dot(sdc.rgb, vec3(0.3, 0.59, 0.11))))' : 'uModelCol'); modelize(asphMat, 0x13275a, 'mix(uModelCol, vec3(0.807, 0.757, 0.672), step(0.58, abs(vLat)))');
   const posCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[1])), false, 'centripetal');
   const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[2])), false, 'centripetal');
   const keyT = (p) => { for (let i = 0; i < KEYS.length - 1; i++) if (p <= KEYS[i + 1][0]) { const a = KEYS[i][0], b = KEYS[i + 1][0], u = (p - a) / (b - a); return (i + smooth(0, 1, u) * 0.5 + u * 0.5) / (KEYS.length - 1); } return 1; };

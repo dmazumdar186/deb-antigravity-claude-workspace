@@ -161,8 +161,8 @@ function header(current) {
 const lpHeader = () => `<a class="skip" href="#main">Skip to content</a>
 <header class="hdr lp-hdr">
  <div class="wrap">
-  <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}"></a>
-  <a class="btn" href="#enquire">Request a callback</a>
+  <div class="lp-brand"><a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}"></a><a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
+  <a class="btn" href="#enquire">${esc(site.cta.label)}</a>
  </div>
 </header>`;
 
@@ -219,7 +219,7 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
  <form data-step="1" method="post" action="/api/enquiry" novalidate>
   <h2>${esc(title)}</h2>
   ${intro ? `<p>${esc(intro)}</p>` : ''}
-  ${select ? `<div class="field"><label for="${uid}-cat">What is your enquiry about?</label><select id="${uid}-cat" name="category" required><option value="">Choose one</option>${opts}</select></div>` : `<input type="hidden" name="category" value="${category}">`}
+  ${select ? `<div class="field"><label for="${uid}-cat">What is your enquiry about?</label><select id="${uid}-cat" name="category" required><option value="" disabled selected>Choose one</option>${opts}</select></div>` : `<input type="hidden" name="category" value="${category}">`}
   <div class="field"><label for="${uid}-name">Your name</label><input id="${uid}-name" name="name" type="text" autocomplete="name" autocapitalize="words" enterkeyhint="next" required maxlength="120"></div>
   <div class="field"><label for="${uid}-email">Email address</label><input id="${uid}-email" name="email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" enterkeyhint="next" required maxlength="200"></div>
   <div class="field"><label for="${uid}-msg">Message <span class="opt">(optional)</span></label><textarea id="${uid}-msg" name="message" maxlength="2000" enterkeyhint="send"></textarea></div>
@@ -322,8 +322,8 @@ ${finalCta()}`;
 const finalCta = () => `<section class="sec final" aria-labelledby="final-h"><div class="wrap"><div><h2 id="final-h">${esc(home.final.title)}</h2><p>${esc(home.final.text)}</p></div><a class="btn btn--gold" href="/contact" data-magnetic>${esc(home.final.label)}</a></div></section>`;
 const postCard = (p) => `<a class="card reveal" href="/blog/${p.slug}">${pic(p.meta.img, { sizes: '(max-width: 800px) 100vw, 33vw' })}<div class="body"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></div></a>`;
 
-function regionList() {
-  return `<ul class="regions">${areasData.regions.map((r) => `<li id="${r.id}"><h3>${esc(r.name)}</h3><p>${esc(r.intro)}</p><div class="links">${areasData.areas.filter((a) => a.region === r.id).map((a) => `<a href="/areas/${a.slug}">${esc(a.name)}</a>`).join('')}</div></li>`).join('')}</ul>`;
+function regionList(cls = '') {
+  return `<ul class="regions${cls ? ' ' + cls : ''}">${areasData.regions.map((r) => `<li id="${r.id}"><h3>${esc(r.name)}</h3><p>${esc(r.intro)}</p><div class="links">${areasData.areas.filter((a) => a.region === r.id).map((a) => `<a href="/areas/${a.slug}">${esc(a.name)}</a>`).join('')}</div></li>`).join('')}</ul>`;
 }
 function mapSvg() {
   const grid = Array.from({ length: 9 }, (_, i) => `<line class="grid-line" x1="${i * 12.5}" y1="0" x2="${i * 12.5}" y2="125"/><line class="grid-line" x1="0" y1="${i * 15.6}" x2="100" y2="${i * 15.6}"/>`).join('');
@@ -353,6 +353,8 @@ function founderPhoto(f) {
   return `<figure class="founder-photo"><img src="/assets/img/${esc(f.photo)}" width="${w}" height="${h}" alt="${esc(f.photo_alt || `${f.name}, founder of ${site.name}`)}" loading="lazy" decoding="async"></figure>`;
 }
 
+// the founder block shows only once surname, photo and bio all exist (HANDOFF pre-launch facts); nothing half-empty
+const founderReady = (f = {}) => !!(f.surname && f.photo && f.bio);
 function aboutPage() {
   const a = pages.about;
   const body = `${innerHero('', a.headline, a.intro)}
@@ -364,10 +366,13 @@ function aboutPage() {
  </div>
  ${pic('about', { sizes: '(max-width: 800px) 100vw, 45vw' })}
 </div></section>
-<section class="sec sec--alt"><div class="wrap split">
- <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}${a.founder.bio ? `<p>${esc(a.founder.bio)}</p>` : `<p>${esc(a.founder.name)} founded ${esc(site.name)} to give people a straight answer on buying, selling and renting homes.</p>`}${founderPhoto(a.founder)}</div>
+${founderReady(a.founder) ? `<section class="sec sec--alt"><div class="wrap split">
+ <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)} ${esc(a.founder.surname)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}<p>${esc(a.founder.bio)}</p>${founderPhoto(a.founder)}</div>
  <div><hr class="rule"><h2>Where we work</h2>${regionList()}</div>
-</div></section>
+</div></section>` : `<section class="sec sec--alt"><div class="wrap">
+ <div class="head"><div><hr class="rule"><h2>Where we work</h2></div><p>${esc(home.areas.intro)}</p></div>
+ ${regionList('regions--grid')}
+</div></section>`}
 ${finalCta()}`;
   page({ rel: 'about.html', title: a.title, description: a.description, body, current: '/about' });
 }
@@ -384,7 +389,7 @@ function sellPage() {
   <p>Three steps, at your pace.</p>
   <ol class="steps steps--stack">${s.steps.map((x) => `<li class="reveal"><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></li>`).join('')}</ol>
   <h2>Situations we can talk through</h2>
-  <ul class="ticks">${s.situations.map((x) => `<li>${x.includes('free-help') ? `${esc(x.split(' (')[0])} (<a href="/facing-repossession">please see our free-help page first</a>)` : esc(x)}</li>`).join('')}</ul>
+  <ul class="ticks">${s.situations.map((x) => `<li>${x.includes('free-help') ? `${esc(x.split(' (')[0])}: <a href="/facing-repossession">see free help first</a>` : esc(x)}</li>`).join('')}</ul>
   <p><a href="/blog/questions-to-ask-quick-sale-buyer">Read: questions to ask any quick-sale buyer</a></p>
  </div>
  <div>${form({ category: 'selling', title: 'Tell us about your property', guide: leads.find((l) => l.slug === 'sell-a-home').guide })}</div>
@@ -398,9 +403,9 @@ function contactPage() {
 <section class="sec"><div class="wrap split">
  <div>${form({ select: true, title: 'Send an enquiry' })}</div>
  <div>
-  <h2>Other ways to reach us</h2>
-  ${site.contact_email ? `<p>Email: <a href="mailto:${esc(site.contact_email)}">${esc(site.contact_email)}</a></p>` : ''}
-  <p>We do not publish a phone number yet. Leave yours in the form and we will call you back.</p>
+  ${site.contact_email ? `<h2>Other ways to reach us</h2>
+  <p>Email: <a href="mailto:${esc(site.contact_email)}">${esc(site.contact_email)}</a></p>` : '<h2>Prefer a call?</h2>'}
+  <p>Leave your details and we’ll call you back.</p>
   <h2 class="gap-top">Facing repossession?</h2>
   <p>Please speak to a free, independent adviser first. <a href="/facing-repossession">See where to get free help</a>.</p>
  </div>
@@ -436,7 +441,7 @@ function areasPages() {
   const a = pages.areas;
   const body = `${innerHero('', a.headline, a.intro)}
 <section class="sec"><div class="wrap">
- ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
+ ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
 </div></section>
 ${finalCta()}`;
   page({ rel: 'areas.html', title: a.title, description: a.description, body, current: '/areas' });
@@ -444,17 +449,17 @@ ${finalCta()}`;
     const r = areasData.regions.find((q) => q.id === x.region);
     const sib = areasData.areas.filter((q) => q.region === x.region && q.slug !== x.slug);
     const ld = { '@context': 'https://schema.org', '@type': 'Service', name: `Property services in ${x.name}`, provider: { '@type': 'Organization', name: site.name, url: site.url }, areaServed: { '@type': 'Place', name: x.name, containedInPlace: { '@type': 'Place', name: r.name } }, serviceType: 'Residential property: buying, selling, rentals, wholesaling and investing' };
-    const body2 = `${innerHero(`<a href="/areas">Areas</a> / ${esc(r.name)}`, `Property help in ${x.name}`, x.summary)}
+    const body2 = `${innerHero(`<a href="/areas">Areas</a> / ${esc(r.name)}`, `Property help ${x.prep || 'in'} ${x.name}`, x.summary)}
 <section class="sec"><div class="wrap split">
  <div>
   <hr class="rule"><h2>About the area</h2>
   <ul class="ticks">${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
   <p>Useful official links: ${x.links.map((l) => `<a href="${l.href}" rel="external noopener">${esc(l.label)}</a>`).join(', ')}.</p>
-  <h2>How we can help in ${esc(x.name)}</h2>
+  <h2>How we can help ${x.prep || 'in'} ${esc(x.name)}</h2>
   <ul class="ticks">${services.filter((s) => linkable(s.href)).map((s) => `<li><a href="${s.href}">${esc(s.title)}</a></li>`).join('')}</ul>
   ${sib.length ? `<p>Nearby: ${sib.map((q) => `<a href="/areas/${q.slug}">${esc(q.name)}</a>`).join(', ')}.</p>` : ''}
  </div>
- <div>${pic(r.img, { sizes: '(max-width: 800px) 100vw, 45vw', alt: `Illustrative photo: ${r.name}` })}<br>${form({ select: true, title: `Enquire about ${x.name}`, intro: '' })}</div>
+ <div>${pic(x.img || r.img, { sizes: '(max-width: 800px) 100vw, 45vw', alt: `Illustrative photo: ${x.img ? x.name : r.name}` })}<br>${form({ select: true, title: `Enquire about ${x.name}`, intro: '' })}</div>
 </div></section>`;
     page({ rel: `areas/${x.slug}.html`, title: `Property services in ${x.name} | ${site.name}`, description: firstFit(`${site.name} in ${x.name}: buying, selling, rentals and more. ${x.summary}`, `${x.summary} Buying, selling and more with AFV.`, x.summary), body: body2, current: '/areas', jsonld: [ld], barHref: '#enquire' });
   }
@@ -471,7 +476,7 @@ function blogPages() {
 }
 
 function legalPages() {
-  for (const [k, v] of Object.entries(legal)) page({ rel: `${k}.html`, title: `${v.meta.title} | ${site.name}`, description: v.meta.description, body: `${innerHero('', v.meta.title, '')}<section class="sec"><div class="wrap"><article class="prose">${v.html}<p class="crumbs">Last updated ${fmtDate(BUILD)}</p></article></div></section>` });
+  for (const [k, v] of Object.entries(legal)) page({ rel: `${k}.html`, title: `${v.meta.title} | ${site.name}`, description: v.meta.description, body: `${innerHero('', v.meta.title, '')}<section class="sec sec--legal"><div class="wrap"><article class="prose">${v.html}<p class="crumbs">Last updated ${fmtDate(BUILD)}</p></article></div></section>` });
 }
 
 const HELP = [
@@ -492,7 +497,7 @@ function leadPages() {
     const posterImg = pic(l.img, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
     const help = l.helpbox ? `<aside class="helpbox" aria-labelledby="help-${l.slug}"><h2 id="help-${l.slug}">Free, independent help first</h2><p>These organisations give free, confidential advice. Never pay for debt advice.</p><ul>${HELP.map(([n, u, d]) => `<li><a href="${u}" rel="external noopener">${n}<span>${d}</span></a></li>`).join('')}</ul><p>You may also be able to get temporary protection from creditors through the <a href="https://www.gov.uk/government/publications/debt-respite-scheme-breathing-space-guidance" rel="external noopener">Breathing Space scheme</a>, through a debt adviser.</p>${l.guide ? `<p><a class="dl" href="/assets/guides/${l.guide.file}" download>${esc(l.guide.label)}</a></p>` : ''}<p><strong>AFV is not a debt adviser or a mortgage adviser.</strong></p></aside>` : '';
     const video = film
-      ? `<figure class="vid"><div class="video" data-video data-webm="/assets/video/afv-film.webm"${mp4Ok ? ' data-mp4="/assets/video/afv-film.mp4"' : ''} data-label="A short animated film about AFV Property Services (16 seconds, no sound)">${posterImg}<button class="video__play" type="button" aria-label="Play a short film about AFV Property Services (16 seconds, no sound)"><span class="vh">Play</span></button></div><figcaption class="video-cap">A short animated film about AFV Property Services (16 seconds, no sound).</figcaption></figure>`
+      ? `<figure class="vid"><div class="video" data-video data-webm="/assets/video/afv-film.webm"${mp4Ok ? ' data-mp4="/assets/video/afv-film.mp4"' : ''} data-label="A 16-second animated film about AFV Property Services, with no sound">${posterImg}<button class="video__play" type="button" aria-label="Play a 16-second film about AFV Property Services, with no sound"><span class="vh">Play</span></button></div><figcaption class="video-cap">A 16-second animated film about AFV Property Services, with no sound.</figcaption></figure>`
       : `<figure class="vid"><div class="video video--still">${posterImg}</div></figure>`;
     // help-box pages: the h1 comes first in DOM and visual order, then the free-help box, then the form
     const titleBlock = `<h1>${esc(l.headline)}</h1>\n   <p class="lede">${esc(l.intro)}</p>`;
@@ -509,7 +514,7 @@ function leadPages() {
    <ul class="ticks">${l.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
    <p>We work in East Suffolk, west London, the West Midlands and west Cumbria. <a href="/areas">See our areas</a>.</p>
   </div>
-  <div class="lp-aside">${form({ category: l.category, followup: !l.helpbox, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}${l.side_img && l.side_img !== l.img ? `\n   ${pic(l.side_img, { cls: 'ph lp-side', sizes: '(max-width: 800px) 0px, 40vw' })}` : ''}</div>
+  <div class="lp-aside">${form({ category: l.category, followup: !l.helpbox, guide: l.helpbox ? null : (l.guide || null), title: site.cta.label, intro: l.guide && !l.helpbox ? 'Send your details and the free guide link appears straight away.' : '' })}${l.side_img && l.side_img !== l.img ? `\n   ${pic(l.side_img, { cls: 'ph lp-side', sizes: '(max-width: 800px) 0px, 40vw' })}` : ''}</div>
  </div>
 </div></section>`;
     const held = HELD.has('/' + l.slug); // built and reachable for the client, but not indexed, not in the sitemap, not linked

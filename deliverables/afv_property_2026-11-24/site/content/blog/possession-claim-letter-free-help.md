@@ -3,7 +3,7 @@ title: Received a possession claim letter? Where to get free help in England and
 seo_title: Possession claim letter: where to get free help
 description: A calm, practical list of the free, independent organisations that can help if you are behind on your mortgage or have court papers about your home.
 date: 2026-11-24
-img: repossession
+img: repossession-kitchen
 ---
 Receiving a letter about possession of your home is frightening. The most important thing to know is that **free, independent help is available**, and the earlier you use it, the more options you are likely to have.
 

@@ -38,7 +38,7 @@
       "summary": "The area around Birmingham Airport and the National Exhibition Centre, in the borough of Solihull.",
       "notes": ["Birmingham International station sits between the airport and the NEC.", "The area is close to the M42 and the planned HS2 Interchange station."],
       "links": [{ "label": "Solihull Council", "href": "https://www.solihull.gov.uk/" }] },
-    { "slug": "hs2-interchange", "name": "HS2 Interchange", "region": "west-midlands",
+    { "slug": "hs2-interchange", "name": "HS2 Interchange", "region": "west-midlands", "img": "london-west", "prep": "around",
       "summary": "The planned HS2 station in Solihull, near the NEC, Birmingham Airport and the M42.",
       "notes": ["Interchange is one of the stations planned for HS2 in the West Midlands.", "Local partners have published long-term development plans for the land around the station."],
       "links": [{ "label": "HS2", "href": "https://www.hs2.org.uk/" }, { "label": "Solihull Council", "href": "https://www.solihull.gov.uk/" }] },
@@ -50,7 +50,7 @@
       "summary": "The eastern edge of Birmingham city centre, where HS2's Birmingham terminus is being built.",
       "notes": ["The new Curzon Street station is being built next to the historic Curzon Street station building.", "The surrounding Eastside area is part of Birmingham's city-centre regeneration plans."],
       "links": [{ "label": "Birmingham City Council", "href": "https://www.birmingham.gov.uk/" }, { "label": "HS2", "href": "https://www.hs2.org.uk/" }] },
-    { "slug": "sellafield", "name": "Sellafield", "region": "west-cumbria",
+    { "slug": "sellafield", "name": "Sellafield", "region": "west-cumbria", "prep": "around",
       "summary": "The area around the Sellafield nuclear site on the West Cumbrian coast.",
       "notes": ["Sellafield is near the village of Seascale, with Egremont, Whitehaven and Cleator Moor within commuting distance.", "The site is one of the largest employers in the region. The area is in the Cumberland Council area."],
       "links": [{ "label": "Cumberland Council", "href": "https://www.cumberland.gov.uk/" }, { "label": "Sellafield Ltd", "href": "https://www.gov.uk/government/organisations/sellafield-ltd" }] }
