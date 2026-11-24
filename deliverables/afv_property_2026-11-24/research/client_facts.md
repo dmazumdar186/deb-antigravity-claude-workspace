@@ -23,7 +23,7 @@ Sources: `research/spec.txt` (client spec AFVPS-SPEC-WEB-001-R01, 3 pages, recei
 
 ## Operator decisions (2026-11-24)
 - Supplier: ProdCraft, signed "Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi". ProdCraft is head of operations and head of technology for AFV long-term.
-- Currency GBP. **No VAT charged by ProdCraft for now** (registration in progress); quote says so plainly.
+- Currency EUR (operator rule 2026-11-24: all prices always in euros, every client). **No VAT charged by ProdCraft for now** (registration in progress). Website: €1,599 (€750 now, €849 once live on AFV's own domain); domain registered by AFV; SEO priced separately.
 - Quote price point: between conservative and UK market standard (operator may add ~£100 himself).
 - All email alerts (enquiries, callbacks) go to **debanjan@prodcraft.fyi only** until handover; also Telegram (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID).
 - Imagery: Gemini / OpenAI image models (via OpenRouter, OPENROUTER_API_KEY) first; Higgsfield (HIGGSFIELD_API_KEY) only as fallback, hard cap €10 total media spend.
