@@ -109,12 +109,38 @@
   /* cards and tiles: a soft light follows the pointer */
   if (!reduced && finePtr) {
     d.addEventListener('pointermove', function (e) {
-      var c = e.target && e.target.closest ? e.target.closest('.card, .tile') : null;
+      var c = e.target && e.target.closest ? e.target.closest('.card, .tile, .feat, .strip__item') : null;
       if (!c) return;
       var r = c.getBoundingClientRect();
       c.style.setProperty('--mx', (e.clientX - r.left).toFixed(0) + 'px');
       c.style.setProperty('--my', (e.clientY - r.top).toFixed(0) + 'px');
     }, { passive: true });
+  }
+
+  /* who we help index: hovering a row title shows its photo, which follows the cursor (desktop, fine pointer) */
+  var idx = $('[data-index]');
+  if (idx && !reduced && finePtr && w.matchMedia('(min-width: 801px)').matches) {
+    var fl = d.createElement('div'), fi = d.createElement('img'), tx = 0, ty = 0, fx = 0, fy = 0, on = false, raf = 0;
+    fl.className = 'index__float'; fl.setAttribute('aria-hidden', 'true'); fi.alt = ''; fi.decoding = 'async'; fl.appendChild(fi); d.body.appendChild(fl);
+    var tick = function () {
+      fx += (tx - fx) * 0.2; fy += (ty - fy) * 0.2;
+      fl.style.transform = 'translate3d(' + (fx + 28).toFixed(1) + 'px,' + (fy - fl.offsetHeight / 2).toFixed(1) + 'px,0)';
+      raf = (on || Math.abs(tx - fx) + Math.abs(ty - fy) > 0.5) ? requestAnimationFrame(tick) : 0;
+    };
+    $$('.index__row', idx).forEach(function (r) {
+      var src = r.getAttribute('data-img');
+      if (!src) return;
+      r.addEventListener('pointerenter', function (e) {
+        if (e.pointerType !== 'mouse') return;
+        if (fi.getAttribute('src') !== src) fi.src = src;
+        if (!on) { fx = tx = e.clientX; fy = ty = e.clientY; }
+        on = true; fl.classList.add('is-on');
+        if (!raf) raf = requestAnimationFrame(tick);
+      });
+      r.addEventListener('pointermove', function (e) { tx = e.clientX; ty = e.clientY; }, { passive: true });
+      r.addEventListener('pointerleave', function () { on = false; fl.classList.toggle('is-on', false); });
+    });
+    idx.addEventListener('pointerenter', function () { $$('.index__row', idx).forEach(function (r) { var i = new Image(); i.src = r.getAttribute('data-img'); }); }, { once: true });
   }
 
   /* hero: the graded loop replaces its poster once it actually plays (after load, so the poster stays the LCP);

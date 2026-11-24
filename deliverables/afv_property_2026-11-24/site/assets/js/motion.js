@@ -32,16 +32,17 @@
     w.__afvLenis = lenis;
   }
 
-  /* hero: the film drifts slower than the page and the copy lifts away as you scroll past */
+  /* hero: the film drifts slower than the page and the copy lifts away as you scroll past (no scrubbed fade: nothing
+     ever rests half-transparent) */
   var hero = $('[data-hero]');
   if (hero) {
     G.to($('.hero__media', hero), { yPercent: 14, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true } });
-    G.to($('.hero__copy', hero), { y: -60, opacity: 0.2, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true } });
+    G.to($('.hero__copy', hero), { y: -60, ease: 'none', scrollTrigger: { trigger: hero, start: 'top top', end: 'bottom top', scrub: true } });
   }
 
   var run = function () {
     /* 1. section headings: masked line-by-line reveal; plain text is restored afterwards so it reflows on resize */
-    $$('main .sec h2, main .phero h1').forEach(function (h) {
+    $$('main .sec h2, main .band h2, main .phero h1').forEach(function (h) {
       if (h.closest('[data-hero], .reveal, .formcard, .helpbox') || h.children.length || !below(h)) return;
       var text = h.textContent, words = text.trim().split(/\s+/);
       h.innerHTML = words.map(function (x) { return '<span class="w">' + esc(x) + '</span>'; }).join(' ');
@@ -58,7 +59,7 @@
     var copy = $$('main .sec .head > p, main .sec .lede, main .phero .lede, main .final p, main .regions > li, main .prose > p').filter(function (el) { return !el.closest('.reveal, [data-hero]') && below(el); });
     if (copy.length) {
       G.set(copy, { autoAlpha: 0, y: 18 });
-      ST.batch(copy, { start: 'top 92%', once: true, onEnter: function (b) { G.to(b, { autoAlpha: 1, y: 0, duration: 0.9, ease: 'power3.out', stagger: 0.08, overwrite: true }); } });
+      ST.batch(copy, { start: 'top 92%', once: true, onEnter: function (b) { G.to(b, { autoAlpha: 1, y: 0, duration: 0.5, ease: 'power3.out', stagger: 0.06, overwrite: true }); } });
     }
 
     /* 2. photographs: slow parallax depth (<= 8% travel) and an inset wipe as they enter */
@@ -70,21 +71,16 @@
       if (below(ph)) G.fromTo(ph, { clipPath: 'inset(9% 9% 9% 9% round 14px)' }, { clipPath: 'inset(0% 0% 0% 0% round 0px)', duration: 1.3, ease: 'expo.out', clearProps: 'clipPath', scrollTrigger: { trigger: ph, start: 'top 90%', once: true } });
     });
 
-    /* 4. how it works: a gold line draws between the steps; each number counts in as its step lights up.
+    /* 4. how it works: a gold line draws between the steps and each step lights up; numbers are final from the start.
        Desktop pins the section for 70% of a viewport; phones play it in place as it scrolls through. */
     var how = $('[data-how]');
     if (how && below(how)) {
-      var wrap = $('.steps-wrap', how), lis = $$('[data-step]', how), nums = $$('.steps__n', how), lit = 0;
+      var wrap = $('.steps-wrap', how), lis = $$('[data-step]', how), lit = 0;
       var light = function (n) {
         lis.forEach(function (li, i) { li.classList.toggle('is-on', i < n); });
-        for (var i = lit; i < n; i++) (function (i) {
-          var o = { v: 0 };
-          G.to(o, { v: i + 1, duration: 0.7, ease: 'power2.out', onUpdate: function () { nums[i].textContent = String(Math.round(o.v)).padStart(2, '0'); } });
-        })(i);
         lit = Math.max(lit, n);
       };
       wrap.style.setProperty('--prog', 0);
-      nums.forEach(function (n) { n.textContent = '00'; });
       light(0);
       ST.create({ trigger: wrap, start: 'top 80%', once: true, onEnter: function () { light(1); } });
       var onUpd = function (self) {
@@ -96,15 +92,17 @@
       else ST.create({ trigger: wrap, start: 'top 70%', end: 'bottom 55%', scrub: 0.4, onUpdate: onUpd });
     }
 
-    /* 5. England map: corridors draw in on scroll, the lenses open, the points land */
+    /* 5. England map: once it enters, the corridors draw, the lenses open and the points land (played, not scrubbed,
+       so the map never rests half-drawn; each fade is <= 0.35 s) */
     var map = $('[data-map]');
     if (map && below(map)) {
       var routes = $$('[data-route]', map);
       G.set(routes, { strokeDasharray: '1 1', strokeDashoffset: 1 });
-      var tl = G.timeline({ scrollTrigger: { trigger: map, start: 'top 80%', end: 'center 45%', scrub: 0.8 } });
-      tl.to(routes, { strokeDashoffset: 0, ease: 'none', duration: 1, stagger: 0.35 }, 0)
-        .from($$('.lens', map), { opacity: 0, duration: 0.5, stagger: 0.2 }, 0.3)
-        .from($$('.pt__dot', map), { scale: 0, transformOrigin: '50% 50%', duration: 0.4, stagger: 0.05 }, 0.5);
+      var tl = G.timeline({ paused: true });
+      tl.to(routes, { strokeDashoffset: 0, ease: 'power2.inOut', duration: 0.9, stagger: 0.14 }, 0)
+        .from($$('.lens', map), { opacity: 0, scale: 0.6, transformOrigin: '50% 50%', duration: 0.35, ease: 'power2.out', stagger: 0.1 }, 0.25)
+        .from($$('.pt__dot', map), { scale: 0, transformOrigin: '50% 50%', duration: 0.3, ease: 'back.out(2)', stagger: 0.03 }, 0.4);
+      ST.create({ trigger: map, start: 'top 78%', once: true, onEnter: function () { tl.play(); } });
     }
 
     /* 8. areas marquee: GSAP loop whose speed follows scroll velocity; it eases to a stop on hover, focus or the pause button */

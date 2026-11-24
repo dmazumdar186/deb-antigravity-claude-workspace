@@ -146,12 +146,14 @@ ${[ORG, ...jsonld].map((j) => `<script type="application/ld+json">${JSON.stringi
 </head>`;
 }
 
+// header logo: the AFV mark (top of the raster, the tiny "Ltd" line is cropped) plus a live-text wordmark that stays legible
+const logoMark = (over) => `<a class="logo logo--hdr" href="/"><span class="logo__mark"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}">${over ? `<img class="logo__light" src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="" aria-hidden="true">` : ''}</span><span class="logo__word" aria-hidden="true"><span>Property</span><span>Services</span></span></a>`;
 function header(current, over = false) {
   const links = site.nav.map((n) => `<li><a href="${n.href}"${current === n.href ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`).join('');
   return `<a class="skip" href="#main">Skip to content</a>
 <header class="hdr"${over ? ' data-over' : ''}>
  <div class="wrap">
-  <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}">${over ? `<img class="logo__light" src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="" aria-hidden="true">` : ''}</a>
+  ${logoMark(over)}
   <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-btn>Menu</button>
   <nav class="nav" id="site-nav" aria-label="Main" data-nav><ul>${links}<li class="nav-cta"><a href="${site.cta.href}">${esc(site.cta.label)}</a></li></ul></nav>
   <a class="btn btn--cta" href="${site.cta.href}" data-magnetic>${esc(site.cta.label)}</a>
@@ -161,7 +163,7 @@ function header(current, over = false) {
 const lpHeader = (calm = false) => `<a class="skip" href="#main">Skip to content</a>
 <header class="hdr lp-hdr">
  <div class="wrap">
-  <div class="lp-brand"><a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}"></a><a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
+  <div class="lp-brand">${logoMark(false)}<a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
   <a class="btn" href="#enquire"${calm ? '' : ' data-magnetic'}>${esc(site.cta.label)}</a>
  </div>
 </header>`;
@@ -268,10 +270,16 @@ function homePage() {
   const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" poster="${HERO.d}" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
   // headline split at the comma into two masked lines (the reveal runs in CSS on first paint)
   const lines = h.stages[0].title.split(/(?<=,)\s+/).map((t) => `<span class="ln"><span>${esc(t)}</span></span>`).join(' ');
-  const tiles = services.filter((s) => linkable(s.href)).map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
-  const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true" data-n="${i + 1}">${String(i + 1).padStart(2, '0')}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
-  const why = home.why.items.map((s) => `<div class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('');
-  const names = areasData.areas.map((a) => `<span>${esc(a.name)}</span>`).join('');
+  // who we help (editorial): the first three services as alternating feature rows (photo sizes vary), the rest as a
+  // typographic index whose photo follows the cursor on desktop (main.js) and sits inline as a thumbnail on phones
+  const svc = services.filter((s) => linkable(s.href));
+  const num = (i) => String(i + 1).padStart(2, '0');
+  const feats = svc.slice(0, 3).map((s, i) => `<a class="feat feat--${i + 1}" href="${s.href}">${pic(s.img, { cls: 'ph feat__ph', sizes: '(max-width: 800px) 100vw, 55vw' })}<div class="feat__txt"><div><span class="feat__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3></div><div><p>${esc(s.text)}</p><span class="go">Start here</span></div></div></a>`).join('');
+  const idxImg = (name) => hasGen(name) ? `/assets/img/gen/${existsSync(join(GEN, `${name}-800.webp`)) ? name + '-800' : name}.webp` : '';
+  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '120px' })}</a></li>`).join('');
+  const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true">${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
+  const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
+  const st = home.statement;
   const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
   const body = `<section class="hero${vid ? '' : ' hero--still'}" data-hero aria-label="Introduction">
  <div class="hero__media">${poster}${video}</div>
@@ -283,43 +291,49 @@ function homePage() {
   <div class="hero__actions" data-mbar-after><a class="btn btn--gold btn--arrow" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>
  </div></div>
 </section>
-<section class="sec" id="help" aria-labelledby="help-h">
+<section class="band" aria-labelledby="band-h">
+ ${pic(st.img, { cls: 'ph band__ph', sizes: '100vw' })}
+ <div class="band__copy"><div class="wrap">
+  <h2 class="band__title" id="band-h">${esc(st.title)}</h2>
+  <p class="band__text">${esc(st.text)} <a href="#areas-h">${esc(st.link)}</a></p>
+ </div></div>
+</section>
+<section class="sec sec--help" id="help" aria-labelledby="help-h">
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="help-h">${esc(home.help.title)}</h2></div><p>${esc(home.help.intro)}</p></div>
-  <div class="bento">${tiles}</div>
+  <div class="head head--xl"><div><hr class="rule"><h2 id="help-h" class="display">${esc(home.help.title)}</h2></div><p>${esc(home.help.intro)}</p></div>
+  <div class="feats">${feats}</div>
+  ${index ? `<ul class="index" data-index>${index}</ul>` : ''}
  </div>
 </section>
 <section class="sec sec--alt sec--how" aria-labelledby="how-h" data-how>
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="how-h">${esc(home.steps.title)}</h2></div><p>Every enquiry follows the same three steps.</p></div>
+  <div class="head head--xl"><div><hr class="rule"><h2 id="how-h" class="display">${esc(home.steps.title)}</h2></div><p>Every enquiry follows the same three steps.</p></div>
   <div class="steps-wrap"><div class="steps__track" aria-hidden="true"><i data-steps-line></i></div><ol class="steps steps--seq">${steps}</ol></div>
  </div>
 </section>
-<section class="sec" aria-labelledby="areas-h">
+<section class="sec sec--areas" aria-labelledby="areas-h">
  <div class="wrap">
   <div class="areas-grid">
    ${mapSvg()}
    <div>
-    <hr class="rule"><h2 id="areas-h">${esc(home.areas.title)}</h2>
+    <hr class="rule"><h2 id="areas-h" class="display">${esc(home.areas.title)}</h2>
     <p class="lede">${esc(home.areas.intro)}</p>
     ${regionList()}
    </div>
   </div>
  </div>
- <div class="marquee-ctl wrap"><button class="marquee__btn" type="button" aria-pressed="false" data-marquee-btn>Pause scrolling</button></div>
- <div class="marquee" aria-label="Areas we cover" data-marquee><div class="marquee__row">${names}${areasData.areas.map((a) => `<span aria-hidden="true" class="dup">${esc(a.name)}</span>`).join('')}</div></div>
 </section>
-<section class="sec sec--alt" aria-labelledby="why-h">
- <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="why-h">${esc(home.why.title)}</h2></div><p>We are a new business, so we will not show you numbers we have not earned yet. This is how we work.</p></div>
-  <div class="why">${why}</div>
+<section class="sec sec--alt sec--why" aria-labelledby="why-h">
+ <div class="wrap why-grid">
+  <div class="why-grid__head"><hr class="rule"><h2 id="why-h" class="display">${esc(home.why.title)}</h2><p>We are a new business, so we will not show you numbers we have not earned yet. This is how we work.</p></div>
+  <ol class="why why--list">${why}</ol>
  </div>
 </section>
 ${cases}
-<section class="sec" aria-labelledby="blog-h">
+<section class="sec sec--guides" aria-labelledby="blog-h">
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="blog-h">${esc(home.blog.title)}</h2></div><p><a href="/blog">All guides</a></p></div>
-  <div class="cards cards--post">${posts.slice(0, 3).map(postCard).join('')}</div>
+  <div class="head head--xl"><div><hr class="rule"><h2 id="blog-h" class="display">${esc(home.blog.title)}</h2></div><p><a class="more" href="/blog">Read all guides</a></p></div>
+  <div class="strip" data-strip>${posts.slice(0, 3).map((p, i) => `<a class="strip__item" href="/blog/${p.slug}">${pic(p.meta.img, { cls: 'ph strip__ph', sizes: '(max-width: 800px) 80vw, 33vw' })}<span class="strip__meta"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></span><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></a>`).join('')}</div>
  </div>
 </section>
 ${finalCta()}`;

@@ -2,7 +2,8 @@
 // AFV "wow" round: load performance (long tasks, CLS, LCP, transfer) + motion captures for the eye review.
 // usage: node qa/wow.mjs --base http://127.0.0.1:8791 [--screens qa/screens/wow] [--json qa/results_wow_local.json]
 // Read-only (no form posts). Captures: hero at load and +2 s, home at 4 scroll positions (incl. mid-animation), how it works
-// mid-sequence, map with corridors drawn, a tile hover with the light, a lead page, and a page transition mid-frame.
+// mid-sequence, map with corridors drawn, a row hover with the light, the index photo following the cursor, a lead page,
+// and a page transition mid-frame. wow2: every still waits for its animations to finish, except the transition shot.
 import { chromium, devices, LAUNCH_OPTS } from './pw.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
@@ -37,38 +38,52 @@ for (const c of CONFIGS) {
   let bytes = 0, video = 0; const big = [];
   p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; if (/\/assets\/video\//.test(rq.url())) video += n; else bytes += n; if (n > 60000) big.push([rq.url().replace(BASE, '').slice(0, 70), n]); } catch {} });
   await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
-  await sleep(250); await shot(p, `${c.name}_01_hero-load`);
-  await sleep(2000); await shot(p, `${c.name}_02_hero-plus2s`);
+  await sleep(900);
+  const heroOp = await p.evaluate(() => ['.hero__sub', '.hero__actions', '.hero__title .ln > span'].map((q) => +getComputedStyle(document.querySelector(q)).opacity));
+  check(`${c.name}: hero subline, buttons and headline fully visible 900 ms after load`, heroOp.every((o) => o === 1), heroOp.join(','));
+  await shot(p, `${c.name}_01_hero-load`);
+  await sleep(1350); await shot(p, `${c.name}_02_hero-plus2s`);
   await p.waitForFunction(() => window.__afvLenis && window.ScrollTrigger, null, { timeout: 20000 }).catch(() => {});
   await sleep(1500);
   const perf = await p.evaluate(() => window.__perf);
   const longMax = perf.long.reduce((m, t) => Math.max(m, t.dur), 0);
   check(`${c.name}: LCP = hero poster`, perf.lcp && perf.lcp.tag === 'IMG' && /hero__poster/.test(perf.lcp.cls), JSON.stringify(perf.lcp));
   check(`${c.name}: long tasks on load (max ${longMax} ms)${c.name === 'desktop' ? ' none > 200 ms' : ''}`, c.name !== 'desktop' || longMax <= 200, JSON.stringify(perf.long));
-  // scroll positions (desktop through Lenis with the wheel, phone with native scroll), captured mid-animation
+  // scroll positions (desktop through Lenis with the wheel, phone with native scroll), captured once the reveals have finished
   const H = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
   const marks = [0.16, 0.38, 0.6, 0.84];
   for (let i = 0; i < marks.length; i++) {
     const target = Math.round(H * marks[i]);
-    if (c.name === 'desktop') { await p.mouse.move(700, 450); const cur = await p.evaluate(() => scrollY); await p.mouse.wheel(0, target - cur); await sleep(380); }
-    else { await p.evaluate((y) => scrollTo(0, y), target); await sleep(300); }
+    if (c.name === 'desktop') { await p.mouse.move(700, 450); const cur = await p.evaluate(() => scrollY); await p.mouse.wheel(0, target - cur); await sleep(2400); }
+    else { await p.evaluate((y) => scrollTo(0, y), target); await sleep(2000); }
     await shot(p, `${c.name}_0${3 + i}_scroll-${Math.round(marks[i] * 100)}pct`);
   }
   // how it works mid-sequence
   await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger && window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const y = st ? st.start + (st.end - st.start) * 0.55 : s.getBoundingClientRect().top + scrollY - innerHeight * 0.05; if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });
-  await sleep(900); await shot(p, `${c.name}_07_how-mid`);
+  await sleep(1600);
+  check(`${c.name}: step numbers are final (1,2,3), never 00`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',')) === '1,2,3');
+  await shot(p, `${c.name}_07_how-mid`);
   // map with corridors drawn
   await p.evaluate(() => { const m = document.querySelector('[data-map]'); const y = m.getBoundingClientRect().top + scrollY - (innerWidth > 800 ? 90 : 70); if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });
   await sleep(2200);
   if (c.name === 'desktop') { const pt = await p.$('[data-pt][href="/areas/sellafield"] .pt__hit'); if (pt) { await pt.hover(); await sleep(400); } }
   await shot(p, `${c.name}_08_map-drawn`);
-  // tile hover with the light (desktop)
+  // row hover with the gold light, then the index photo following the cursor (desktop)
   if (c.name === 'desktop') {
-    await p.evaluate(() => { const t = document.querySelector('.bento'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 120, { immediate: true }); });
-    await sleep(1400);
-    const tile = await p.$('.bento .tile:nth-child(2)'); const b = await tile.boundingBox();
-    await p.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.35, { steps: 8 }); await sleep(700);
+    await p.evaluate(() => { const t = document.querySelector('.strip'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 140, { immediate: true }); });
+    await sleep(2000);
+    const tile = await p.$('.strip .strip__item:nth-child(2)'); const b = await tile.boundingBox();
+    await p.mouse.move(b.x + b.width * 0.45, b.y + b.height * 0.62, { steps: 8 }); await sleep(700);
+    const lightOp = await p.evaluate(() => +getComputedStyle(document.querySelector('.strip .strip__item:nth-child(2)'), '::after').opacity);
+    check('desktop: hover light shows on a guide (gold radial at 12%)', lightOp === 1, String(lightOp));
     await shot(p, `${c.name}_09_tile-hover-light`);
+    await p.mouse.move(5, 5);
+    await p.evaluate(() => { const t = document.querySelector('[data-index]'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 260, { immediate: true }); });
+    await sleep(1800);
+    const row = await p.$('[data-index] li:nth-child(2) .index__row'); const rb = await row.boundingBox();
+    await p.mouse.move(rb.x + rb.width * 0.25, rb.y + rb.height / 2, { steps: 6 }); await p.mouse.move(rb.x + rb.width * 0.36, rb.y + rb.height / 2 - 6, { steps: 10 }); await sleep(800);
+    await shot(p, `${c.name}_09b_index-hover-photo`);
+    await p.mouse.move(5, 5); await sleep(400);
   }
   // full scroll for CLS + transfer, then totals
   await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
@@ -85,7 +100,7 @@ for (const c of CONFIGS) {
   const link = c.name === 'desktop' ? '.nav a[href="/areas"]' : '.ftr a[href="/contact"]';
   if (c.name !== 'desktop') await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await sleep(300);
-  await Promise.all([p.click(link, { noWaitAfter: true }), (async () => { await sleep(140); await shot(p, `${c.name}_11_page-transition-mid`); })()]);
+  await Promise.all([p.click(link, { noWaitAfter: true }), (async () => { await sleep(110); await shot(p, `${c.name}_11_page-transition-mid`); })()]);
   await p.waitForLoadState('load'); await sleep(300);
   await ctx.close();
 }

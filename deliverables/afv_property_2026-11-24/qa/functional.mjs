@@ -178,8 +178,9 @@ for (const c of CTX) {
       await p.evaluate(() => scrollTo(0, document.querySelector('#help').offsetTop + 400)); await p.waitForTimeout(500);
       check(`${c.name}: mobile callback bar appears after the hero`, await p.evaluate(() => document.querySelector('[data-mbar]').classList.contains('is-on')));
     }
+    check(`${c.name}: step numbers start at their final values (never "00")`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',')) === '1,2,3');
     const how = await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const w = s.querySelector('.steps-wrap'); const y = st ? st.start + (st.end - st.start) * 0.95 : w.getBoundingClientRect().bottom + scrollY - innerHeight * 0.4; window.__afvLenis.scrollTo(y, { immediate: true }); await new Promise((r) => setTimeout(r, 1500)); return { pinned: !!st, dist: st ? Math.round(st.end - st.start) : 0, vh: innerHeight, on: document.querySelectorAll('[data-how] li.is-on').length, nums: [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',') }; });
-    check(`${c.name}: how it works plays (3 steps lit, numbers counted in)${c.name === 'desktop' ? ', pinned <= 1 viewport' : ', not pinned'}`, how.on === 3 && how.nums === '01,02,03' && (c.name === 'desktop' ? how.pinned && how.dist <= how.vh : !how.pinned), JSON.stringify(how));
+    check(`${c.name}: how it works plays (3 steps lit, numbers final 1,2,3)${c.name === 'desktop' ? ', pinned <= 1 viewport' : ', not pinned'}`, how.on === 3 && how.nums === '1,2,3' && (c.name === 'desktop' ? how.pinned && how.dist <= how.vh : !how.pinned), JSON.stringify(how));
     const map = await p.evaluate(async () => { const m = document.querySelector('[data-map]'); window.__afvLenis.scrollTo(m.getBoundingClientRect().top + scrollY - innerHeight * 0.1, { immediate: true }); await new Promise((r) => setTimeout(r, 2000)); return { pts: [...m.querySelectorAll('[data-pt]')].map((a) => a.getAttribute('href')).filter((h) => /^\/areas\/[a-z0-9-]+$/.test(h)).length, drawn: [...m.querySelectorAll('[data-route]')].every((r) => parseFloat(getComputedStyle(r).strokeDashoffset || '0') < 0.02) }; });
     check(`${c.name}: map shows 11 linked area points and the corridors draw in`, map.pts === 11 && map.drawn, JSON.stringify(map));
   }
@@ -243,13 +244,20 @@ for (const c of CTX) {
     check('lead page: no motion libraries (calm, form-first)', await f.evaluate(() => !window.gsap && !window.Lenis && !document.querySelector('script[src*="gsap"]')));
     { const r = await fetch(BASE + '/assets/video/afv-film.webm'); check('old animated film file removed', r.status === 404 || !(r.headers.get('content-type') || '').includes('video'), String(r.status)); }
     await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
-    await f.click('[data-marquee-btn]');
-    await f.waitForTimeout(1500);
-    { const mq = await f.evaluate(() => { const row = document.querySelector('.marquee__row'), m = document.querySelector('[data-marquee]'); const tw = window.gsap && window.gsap.getTweensOf(row)[0]; return { css: getComputedStyle(row).animationPlayState, pressed: document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed'), js: m.classList.contains('is-js'), scale: tw ? +tw.timeScale().toFixed(3) : null }; });
-      check('marquee pause button pauses the animation (CSS loop and the GSAP loop eases to a stop)', mq.css === 'paused' && mq.pressed === 'true' && (!mq.js || (mq.scale !== null && mq.scale < 0.05)), JSON.stringify(mq)); }
-    const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
-    const wantTiles = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no tile while unregistered (layout of 6: visual round)
-    check(`who we help: ${wantTiles} equal-width cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0]), JSON.stringify(tiles.slice(0, 2)));
+    await f.waitForTimeout(800);
+    check('home: no areas marquee (removed in wow2; area names live in the map and region list)', await f.evaluate(() => !document.querySelector('[data-marquee], [data-marquee-btn]')));
+    const help = await f.evaluate(() => ({ feats: [...document.querySelectorAll('.feats .feat')].map((a) => [a.getAttribute('href'), !!a.querySelector('.feat__ph img'), a.querySelector('h3').textContent]), index: [...document.querySelectorAll('[data-index] .index__row')].map((a) => [a.getAttribute('href'), /^\/assets\/img\/gen\/[\w-]+\.webp\?v=[0-9a-f]{10}$/.test(a.getAttribute('data-img') || ''), !!a.querySelector('img')]) }));
+    const wantSvc = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no row while unregistered
+    check(`who we help: ${wantSvc} services as 3 alternating feature rows with photos + an index, every row linked`, help.feats.length === 3 && help.feats.every((x) => x[0] && x[1]) && help.feats.length + help.index.length === wantSvc && help.index.every((x) => x[0] && x[1] && x[2]), JSON.stringify(help));
+    if (c.name === 'desktop') {
+      const row = await f.$('[data-index] .index__row'); const rb = await row.boundingBox();
+      await f.evaluate((y) => window.__afvLenis ? window.__afvLenis.scrollTo(y, { immediate: true }) : scrollTo(0, y), rb.y + (await f.evaluate(() => scrollY)) - 300); await f.waitForTimeout(500);
+      const r2 = await row.boundingBox(); await f.mouse.move(r2.x + 200, r2.y + r2.height / 2, { steps: 6 }); await f.mouse.move(r2.x + 320, r2.y + r2.height / 2, { steps: 6 }); await f.waitForTimeout(700);
+      const fl = await f.evaluate(() => { const e = document.querySelector('.index__float'), i = e && e.querySelector('img'), b = e && e.getBoundingClientRect(); return e && { on: e.classList.contains('is-on'), op: +getComputedStyle(e).opacity, src: i.getAttribute('src'), want: document.querySelector('[data-index] .index__row').getAttribute('data-img'), loaded: i.complete && i.naturalWidth > 0, x: Math.round(b.left), y: Math.round(b.top + b.height / 2) }; });
+      check('who we help index: hovering a row shows its photo following the cursor', fl && fl.on && fl.op > 0.95 && fl.src === fl.want && fl.loaded && Math.abs(fl.x - (r2.x + 348)) < 40 && Math.abs(fl.y - (r2.y + r2.height / 2)) < 40, JSON.stringify(fl));
+      await f.mouse.move(5, 5); await f.waitForTimeout(500);
+      check('who we help index: the photo hides when the pointer leaves', await f.evaluate(() => !document.querySelector('.index__float').classList.contains('is-on')));
+    }
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);
@@ -278,7 +286,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { 
     check(`${tag} ${lp} columns equal height (<=12px), ${vp.width >= 1200 ? 'photo fills the rest' : 'form card stretches'}`, m.dt <= 12 && m.db <= 12 && (vp.width >= 1200 ? m.side >= 160 && m.fit === 'cover' : m.side === 0), JSON.stringify(m));
   }
   // card grids (operator 2026-11-24): per visual row, equal card heights, equal image heights (+-1px), equal title tops (+-2px)
-  if (vp.width !== 1280) for (const [path, sel] of [['/blog', '.cards--post'], ['/', '.cards--post'], ['/', '.bento'], ['/areas', '.cards--text']]) {
+  if (vp.width !== 1280) for (const [path, sel] of [['/blog', '.cards--post'], ['/', '.strip'], ['/areas', '.cards--text']]) {
     await settle(path);
     const g = await p.evaluate((sel) => [...document.querySelectorAll(sel)].map((grid) => { const rows = {}; for (const c of grid.children) { const r = c.getBoundingClientRect(); const k = Math.round(r.top); const img = c.querySelector('.ph img'); const ph = c.querySelector('.ph'); const t = c.querySelector('h3'); (rows[k] = rows[k] || []).push({ h: r.height, ih: img ? img.getBoundingClientRect().height : (ph ? ph.getBoundingClientRect().height : 0), it: img ? img.getBoundingClientRect().top : 0, tt: t ? t.getBoundingClientRect().top : 0, fit: img ? getComputedStyle(img).objectFit : 'cover' }); } return Object.values(rows); }), sel);
     const spread = (a, k) => Math.max(...a.map((x) => x[k])) - Math.min(...a.map((x) => x[k]));
@@ -288,6 +296,9 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { 
   }
   if (vp.width !== 1280) { await settle('/blog'); const ar = await p.evaluate(() => [...document.querySelectorAll('.cards--post .ph')].map((x) => { const r = x.getBoundingClientRect(); return +(r.width / r.height).toFixed(2); })); check(`${tag} /blog thumbnails are all 16:10`, ar.length >= 3 && ar.every((x) => Math.abs(x - 1.6) < 0.02), ar.join(',')); }
   await settle('/');
+  // who we help feature rows: the text column's numeral top and CTA bottom share the photo's top and bottom edges
+  const fr = await p.evaluate(() => [...document.querySelectorAll('.feats .feat')].map((a) => { const ph = a.querySelector('.feat__ph').getBoundingClientRect(), n = a.querySelector('.feat__n').getBoundingClientRect(), go = a.querySelector('.go').getBoundingClientRect(), im = a.querySelector('.feat__ph img'); return { dt: Math.round(Math.abs(n.top - ph.top)), db: Math.round(Math.abs(go.bottom - ph.bottom)), w: Math.round(ph.width), h: Math.round(ph.height), fit: getComputedStyle(im).objectFit, side: ph.left < a.querySelector('.feat__txt').getBoundingClientRect().left ? 'L' : 'R' }; }));
+  check(`${tag} home feature rows: text top/bottom level with the photo (<=12px), photos alternate sides and vary in size`, fr.length === 3 && fr.every((x) => x.dt <= 12 && x.db <= 12 && x.fit === 'cover') && fr.map((x) => x.side).join('') === 'LRL' && new Set(fr.map((x) => (x.w / x.h).toFixed(2))).size === 3, JSON.stringify(fr));
   const ar = await p.evaluate(() => { const [map, txt] = document.querySelector('.areas-grid').children; return Math.round(Math.abs(map.getBoundingClientRect().top - txt.getBoundingClientRect().top)); });
   check(`${tag} home areas map top-aligned with its text (<=12px)`, ar <= 12, `${ar}px`);
   await ctx.close();
