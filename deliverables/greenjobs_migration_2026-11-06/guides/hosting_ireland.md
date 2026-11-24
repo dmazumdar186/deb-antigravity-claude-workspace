@@ -8,7 +8,7 @@ This guide gets greenjobs.ie ready for the new site in two steps. You do both on
 
 Two words you will see below:
 1. **DNS records**: the settings that tell the internet where the website and the email for greenjobs.ie live.
-2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until the switch on Thu 3 Dec.
+2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until I switch it, planned for Thu 3 Dec.
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
@@ -57,7 +57,7 @@ To copy a name, select it with your mouse, right-click and choose copy; to paste
    You should see your Client Area dashboard.
 4. Click **My Domains** in the top menu.
    (Or click the **Domains** box on the dashboard and go straight to point 6.)
-5. In the list that opens under it, click **My Domains** again.
+5. In the list that opens under it, click **My Domains** again (if there is no such entry, the list you already see is fine).
    You should see a list of your domains that includes greenjobs.ie.
    If greenjobs.ie is not in the list, it may be in a different login. Stop, take a screenshot, and send it to me.
 6. On the greenjobs.ie line, click the small drop-down arrow beside the spanner icon.
@@ -76,14 +76,14 @@ To copy a name, select it with your mouse, right-click and choose copy; to paste
 15. Take a screenshot of this page.
 16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.
 
-Hosting Ireland says the change often starts working within a few hours and can take up to 24 hours. Nothing changes for visitors: the old site keeps working until the switch on Thu 3 Dec. I'll email you when I have checked that the change worked.
+Hosting Ireland says the change often starts working within a few hours and can take up to 24 hours. Nothing changes for visitors: the old site keeps working until I switch it, planned for Thu 3 Dec. I'll email you when I have checked that the change worked.
 
 ## If the domain is locked
 
 A "registrar lock" is a safety switch that stops changes to the domain. Only do this if Hosting Ireland shows you a message that the domain is locked.
 
 1. Click **My Domains** in the top menu.
-2. In the list that opens under it, click **My Domains** again.
+2. In the list that opens under it, click **My Domains** again (if there is no such entry, the list you already see is fine).
 3. Click the spanner icon next to greenjobs.ie.
 4. In the **Manage** menu on the left, click **Registrar Lock**.
    You should see the **Registrar Lock Status**.

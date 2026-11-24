@@ -8,7 +8,7 @@ This guide gets greenjobs.co.uk ready for the new site in two steps. You do both
 
 Two words you will see below:
 1. **DNS records**: the settings that tell the internet where the website and the email for greenjobs.co.uk live.
-2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until the switch on Thu 3 Dec.
+2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until I switch it, planned for Thu 3 Dec.
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
@@ -26,9 +26,7 @@ I copy every DNS record into the new system first, so your email and the website
 4. In the list that opens under it, click **Managed DNS**.
    You should see a page listing the domains whose DNS LetsHost manages, and a button called **Add New Zone**. Please don't click **Add New Zone**.
    If you can't find **Managed DNS**, go straight to point 9.
-5. If greenjobs.co.uk is in that list, click it and carry on with point 6.
-   If it is not in the list (this is quite likely), go straight to point 9.
-   You should see a list of lines, each with a type such as A, CNAME, MX or TXT.
+5. If greenjobs.co.uk is in that list, click it. You should see a list of lines, each with a type such as A, CNAME, MX or TXT. Then go to point 6. If it is not in the list, go straight to point 9.
 6. Please don't change anything on this page.
 7. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer. Then go to point 13.
 8. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot. Then go to point 13.
@@ -77,7 +75,7 @@ To copy a name, select it with your mouse, right-click and choose copy; to paste
 15. Take a screenshot of this page.
 16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.
 
-LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up to 72 hours. Nothing changes for visitors: the old site keeps working until the switch on Thu 3 Dec. I'll email you when I have checked that the change worked.
+LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up to 72 hours. Nothing changes for visitors: the old site keeps working until I switch it, planned for Thu 3 Dec. I'll email you when I have checked that the change worked.
 
 ## If the domain is locked
 
