@@ -1,0 +1,10 @@
+Keith Molony (Managing Director, GreenJobs Ltd), reply of Mon 23 Nov 2026, 18:58, to accounts, rashieda, Debanjan, on the thread "GreenJobs: 4 items before the 3 December switch" (sent Sun 22 Nov evening). Pasted by the operator 2026-11-24.
+
+Hi Deb,
+
+Yes but my guess is it'll be Wed as I haven't heard back yet. I will keep you posted.
+
+Best,
+Keith
+
+Mapping (operator session, 24 Nov): answers item 1 (Strategies request; "Could you send it on Mon 23 Nov? It asks Strategies to reply by Tue 24 Nov"). Read as: request sent; Strategies has not replied; Keith expects their answer Wed 25 Nov. Items 2 (who opens the accounts), 3 (sign-off, default Fri 27 Nov) and 4 (multi-posting, default Wed 25 Nov) unanswered. Consequences: Keith reminder (EMAIL_KEITH_REMINDER.txt) not sent; Diana accounts email goes Tue 24 Nov per item 2's fallback; Rashieda notices go Tue 24 Nov (no objection). A Strategies delay never moves the 3 Dec date (DECISION.md:90).
