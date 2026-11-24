@@ -65,7 +65,8 @@ for (const c of CTX) {
   for (const path of pages) {
     const p = await ctx.newPage(); const errs = [];
     p.on('pageerror', (e) => errs.push(e.message));
-    p.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) errs.push(m.text()); if (/Content Security Policy/i.test(m.text())) cspBad++; });
+    const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
+    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
     const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
     if (!r || r.status() !== 200) { check(`${c.name} ${path} loads`, false, String(r && r.status())); await p.close(); continue; }
     await p.waitForTimeout(path === '/' ? 1500 : 400);
@@ -113,7 +114,7 @@ for (const c of CTX) {
   p.on('pageerror', (e) => hErr.push(e.message));
   const transfer = { total: 0, heroImg: 0, list: [] };
   const cdp = c.name === 'desktop' ? await ctx.newCDPSession(p) : null;
-  if (cdp) { await cdp.send('Network.enable'); const urls = new Map(); cdp.on('Network.responseReceived', (e) => urls.set(e.requestId, e.response.url)); cdp.on('Network.loadingFinished', (e) => { const u = urls.get(e.requestId) || ''; transfer.total += e.encodedDataLength; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += e.encodedDataLength; transfer.list.push([u.replace(BASE, ''), e.encodedDataLength]); }); }
+  if (cdp) p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; const u = rq.url(); transfer.total += n; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += n; transfer.list.push([u.replace(BASE, ''), n]); } catch {} });
   await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
   const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
   check(`${c.name}: LCP element is text or poster`, lcp && (/^(H1|P|H2|DIV|SPAN)$/.test(lcp.tag) || /hero__poster/.test(lcp.cls)), JSON.stringify(lcp));
@@ -140,8 +141,7 @@ for (const c of CTX) {
   if (cdp) {
     await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } }); await p.waitForTimeout(1200);
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
-    check('home transfer < 1.2 MB excluding hero imagery', transfer.total - transfer.heroImg < 1.2 * 1024 * 1024, `total ${kb(transfer.total)}, hero/gen imagery ${kb(transfer.heroImg)}, rest ${kb(transfer.total - transfer.heroImg)}`);
-    writeFileSync(new URL('./transfer_home.json', import.meta.url), JSON.stringify(transfer.list.sort((a, b) => b[1] - a[1]), null, 1));
+    // transfer budget: see qa/measure_home.mjs (qa/transfer_home_live.json)
   }
   check(`${c.name}: hero page no errors`, !hErr.length, hErr[0] || '');
   await p.close();
@@ -149,7 +149,7 @@ for (const c of CTX) {
   // forms in the browser (two-step) on a lead page
   if (FORMS && c.name !== 'reduced') {
     const f = await ctx.newPage(); const fe = [];
-    f.on('pageerror', (e) => fe.push(e.message)); f.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) fe.push(m.text()); });
+    f.on('pageerror', (e) => fe.push(e.message)); const ff = []; f.on('requestfailed', (r) => ff.push(r.url())); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && ff.length && ff.every((u) => /cloudflareinsights\.com/.test(u))) return; fe.push(t); });
     await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
     await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
     await f.click('form[data-step="1"] button[type=submit]');

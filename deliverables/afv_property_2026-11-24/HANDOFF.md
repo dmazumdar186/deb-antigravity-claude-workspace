@@ -53,9 +53,14 @@ The redteam hook only lets `wrangler pages deploy` run from committed source: co
 
 ## Test evidence
 
-See `qa/results_local.json`, `qa/results_live.json`, `qa/e2e_live_result.json`, `qa/transfer_home.json`, screenshots in `qa/screens/` (deviceScaleFactor 1; not reviewed by this worker).
+See `qa/results_local.json`, `qa/results_live.json`, `qa/e2e_live_result.json`, `qa/transfer_home_live.json`, screenshots in `qa/screens/` (deviceScaleFactor 1; not reviewed by this worker).
 
-<!-- EVIDENCE -->
+- **Live E2E (real browser form, production, 2026-11-24 09:17 UTC)** `qa/e2e_live_result.json`: `/sell-a-home?utm_source=qa…`, name "TEST — ProdCraft QA". Step 1 saved enquiry **id 2** (page, category `selling`, UTM qa/e2e/live, 32-char ip_hash) in 1.6 s; step 2 saved the callback (07700 900000, "Any time") in 2.4 s. D1 `events`: `form_complete`, `alert:enquiry:telegram:ok`, `callback_request`, **`alert:callback:email:ok`** (Gmail SMTP accepted, ~1.5 s after the callback) and **`alert:callback:telegram:ok`** (Telegram 200). Rows **1 and 2** (both QA) are kept with `status='test'`.
+- **Live suite** `qa/results_live.json`: **82/82 pass**: 31 sitemap pages HTTP 200, 404 page, `_redirects`, security headers, 4 PDFs, API validation (bad email 422, unknown category 422, honeypot stores nothing, bad token 403, GET 405), 0 console errors and 0 CSP violations on all 31 pages at desktop 1440 and 8 key pages at iPhone 13, Pixel 7 and Pixel 7 reduced-motion, no horizontal overflow, tap targets ≥ 40 px, inputs ≥ 16 px, axe-core WCAG 2.2 AA **0 serious/critical** on 8 key pages (desktop + iPhone 13), LCP element = hero poster image, 3D hero initialises on desktop and phones, statements change at 5/50/95 % (0,1,2), draw calls 36, mobile callback bar appears after the hero, reduced motion = poster + one statement + no WebGL, category selector exactly the 7 values, `?category=` preselect, repossession help box above the form with 6 links, banned-claim grep clean, no ad pixels.
+- **Local suite with forms** (`wrangler pages dev`, local D1) `qa/results_local.json`: **97/97 pass**, adds: duplicate submit returns the same id, callback repeat is idempotent (no second alert), bad phone 422, two-step browser flow on `/first-time-buyers` at desktop, iPhone 13 and Pixel 7 (step 1 saves, guide link appears, step 2 confirms).
+- **Budget** `qa/transfer_home_live.json` (desktop, full scroll, live): 899 KB total over 22 requests; hero/photo imagery 600 KB; **everything else 299 KB** (three.js 133 KB, fonts 93 KB) against the 1.2 MB budget.
+- **Hallmark gate** (`bash qa/lint.sh`): PASS, 31 pages, 0 FAIL, 0 REFLEX, no waivers (static tier; render tier not run).
+- Screenshots: `qa/screens/` (62 PNGs: hero at 0/30/55/95 %, every key page top + full page at desktop 1440, iPhone 13, Pixel 7, reduced motion, form-done states).
 
 ## Placeholders to collect from AFV (all visible on the site in [brackets])
 
