@@ -273,7 +273,7 @@ I copy every DNS record into the new system first, so nothing that uses these do
    If 123 Reg asks for a code sent by text message or email, enter it. Please don't send it to anyone.
    You should now see either a page called **My Products**, or a list of your domains called **Domain Portfolio**. Either is fine.
 3. Open conservationjobsuk.com:
-   If you see **My Products**: scroll down to the Domains section, find conservationjobsuk.com and click **Manage** next to it.
+   If you see **My Products**: in the Domains section, click **Manage** next to conservationjobsuk.com.
    If you see the **Domain Portfolio** list: click conservationjobsuk.com.
    You should now see a page for that one domain (called **Domain Portfolio** on the older screens, **Domain Settings** on the newer ones), with a row of tabs along the top.
    If a domain is not in your list at all, it may be in a different login. Don't look further: skip it, and tell me in your reply which domains you do see.
