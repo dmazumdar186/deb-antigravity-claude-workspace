@@ -4,29 +4,60 @@
     "description": "AFV Property Services is a new UK property business helping people buy, sell and rent homes in four regions of England.",
     "headline": "A property business built on straight answers.",
     "intro": "AFV Property Services is a new property business, founded by Axel. We help people buy, sell and rent homes, and we work with investors and local trades, in East Suffolk, west London, the West Midlands and west Cumbria.",
-    "founder": { "name": "Axel [surname]", "role": "[Role title]", "bio": "[Founder biography and photo, to be supplied by AFV]" },
+    "founder": {
+      "name": "Axel",
+      "role": "",
+      "bio": ""
+    },
     "values": [
-      { "title": "Plain English", "text": "We explain prices, fees and timescales without jargon, and put them in writing." },
-      { "title": "No pressure", "text": "You decide what happens next. We never ask you to sign anything on the spot." },
-      { "title": "Honest signposting", "text": "If free, independent advice would help you more than we can, we will tell you where to find it." },
-      { "title": "Local focus", "text": "We concentrate on a short list of areas so we can know them properly." }
+      {
+        "title": "Plain English",
+        "text": "We explain prices, fees and timescales without jargon, and put them in writing."
+      },
+      {
+        "title": "No pressure",
+        "text": "You decide what happens next. We never ask you to sign anything on the spot."
+      },
+      {
+        "title": "Honest signposting",
+        "text": "If free, independent advice would help you more than we can, we will tell you where to find it."
+      },
+      {
+        "title": "Local focus",
+        "text": "We concentrate on a short list of areas so we can know them properly."
+      }
     ],
-    "role": "What AFV does: [to be confirmed by AFV: buying homes directly, introducing properties to investors, selling or letting homes for owners]. We will always tell you which role we are playing before you agree to anything."
+    "role": "Before you agree to anything, we set out in writing what AFV will do for you and any fee involved."
   },
   "sell": {
     "title": "Sell your home | AFV Property Services",
     "description": "Thinking of selling a home in East Suffolk, west London, the West Midlands or west Cumbria? Get a straight answer on your options.",
     "headline": "Sell your home with a clear view of your options.",
     "intro": "Every seller's situation is different: a move, an inheritance, a property that needs work, or a deadline. Tell us about yours and we will explain the routes open to you.",
-    "role": "AFV's role: AFV may buy your home directly or introduce you to a buyer [role to be confirmed]. We will tell you which, in writing, before you agree to anything.",
+    "role": "AFV's role: we may make an offer to buy your home directly. Any offer, and anything it depends on, is set out in writing before you agree to anything.",
     "advice": "A direct sale to a property company is usually below open-market value. We recommend you take independent advice and compare any offer with an estate agent's valuation.",
-    "fees": "Fees: [to be confirmed]. Any fee is shown up front, before you commit.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
     "steps": [
-      { "title": "Tell us about the property", "text": "Where it is, what condition it is in, and when you would like to move." },
-      { "title": "We talk it through", "text": "On a call at a time you choose, we explain the routes that fit your timescale and what each means for price, fees and timing." },
-      { "title": "You decide", "text": "Take your time, take independent advice and compare. There is no obligation to go ahead." }
+      {
+        "title": "Tell us about the property",
+        "text": "Where it is, what condition it is in, and when you would like to move."
+      },
+      {
+        "title": "We talk it through",
+        "text": "On a call at a time you choose, we explain the routes that fit your timescale and what each means for price, fees and timing."
+      },
+      {
+        "title": "You decide",
+        "text": "Take your time, take independent advice and compare. There is no obligation to go ahead."
+      }
     ],
-    "situations": ["Moving for work or family", "Inherited a property", "A home that needs repairs", "A chain that has broken down", "Behind on mortgage payments (please see our free-help page first)"]
+    "situations": [
+      "Moving for work or family",
+      "Inherited a property",
+      "A home that needs repairs",
+      "A chain that has broken down",
+      "Behind on mortgage payments (please see our free-help page first)"
+    ]
   },
   "contact": {
     "title": "Contact AFV Property Services",

@@ -1,10 +1,66 @@
 [
-  { "category": "selling", "title": "Selling", "text": "Need to sell, or thinking about it? Get a straight answer on your options and timescales.", "href": "/sell-a-home", "img": "sell", "size": "wide" },
-  { "category": "buying", "title": "Buying", "text": "Register what you are looking for in our areas and hear when something suitable comes up.", "href": "/buy-a-home", "img": "buy", "size": "tall" },
-  { "category": "buying", "title": "First-time buyers", "text": "A step-by-step plan and a free checklist for buying your first home.", "href": "/first-time-buyers", "img": "first-time-buyers", "size": "std" },
-  { "category": "repossession", "title": "Facing repossession", "text": "Calm, practical information and the free independent help available to you.", "href": "/facing-repossession", "img": "repossession", "size": "std" },
-  { "category": "wholesaling", "title": "Wholesaling", "text": "For investors looking for deals and owners who want a simple sale.", "href": "/property-wholesaling", "img": "wholesaling", "size": "std" },
-  { "category": "rentals", "title": "Rentals", "text": "Looking for a home to rent, or have a property to let? Start here.", "href": "/rentals", "img": "rentals", "size": "std" },
-  { "category": "investing", "title": "Investing", "text": "Talk to us about property investment in the areas we cover.", "href": "/contact?category=investing", "img": "investing", "size": "std" },
-  { "category": "contractor", "title": "Contractors", "text": "Builders and trades who would like to work with us on refurbishments.", "href": "/contact?category=contractor", "img": "contractor", "size": "std" }
+  {
+    "category": "selling",
+    "title": "Selling",
+    "text": "Need to sell, or thinking about it? Get a straight answer on your options and timescales.",
+    "href": "/sell-a-home",
+    "img": "sell",
+    "size": "std"
+  },
+  {
+    "category": "buying",
+    "title": "Buying",
+    "text": "Register what you are looking for in our areas and hear when something suitable comes up.",
+    "href": "/buy-a-home",
+    "img": "buy",
+    "size": "std"
+  },
+  {
+    "category": "buying",
+    "title": "First-time buyers",
+    "text": "A step-by-step plan and a free checklist for buying your first home.",
+    "href": "/first-time-buyers",
+    "img": "first-time-buyers",
+    "size": "std"
+  },
+  {
+    "category": "repossession",
+    "title": "Facing repossession",
+    "text": "Calm, practical information and the free independent help available to you.",
+    "href": "/facing-repossession",
+    "img": "repossession",
+    "size": "std"
+  },
+  {
+    "category": "wholesaling",
+    "title": "Wholesaling",
+    "text": "For investors looking for deals and owners who want a simple sale.",
+    "href": "/property-wholesaling",
+    "img": "wholesaling",
+    "size": "std"
+  },
+  {
+    "category": "rentals",
+    "title": "Rentals",
+    "text": "Looking for a home to rent, or have a property to let? Start here.",
+    "href": "/rentals",
+    "img": "rentals",
+    "size": "std"
+  },
+  {
+    "category": "investing",
+    "title": "Investing",
+    "text": "Talk to us about property investment in the areas we cover.",
+    "href": "/contact?category=investing",
+    "img": "investing",
+    "size": "std"
+  },
+  {
+    "category": "contractor",
+    "title": "Contractors",
+    "text": "Builders and trades who would like to work with us on refurbishments.",
+    "href": "/contact?category=contractor",
+    "img": "contractor",
+    "size": "std"
+  }
 ]

@@ -2,11 +2,9 @@
 title: Terms of use
 description: The terms that apply when you use the AFV Property Services website.
 ---
-**Draft for legal review.** These terms will be finalised before launch.
-
 ## About these terms
 
-This website is run by AFV Property Services, the trading name of [Registered company name, number and office]. By using the site you accept these terms.
+This website is run by AFV Property Services. By using the site you accept these terms.
 
 ## Information on this site
 
@@ -20,9 +18,9 @@ Any property we list will show its material information, such as price, tenure a
 
 Sending an enquiry does not create any obligation for you or for us. Any agreement will be set out in writing before you commit.
 
-## Complaints and redress
+## Complaints
 
-[Redress scheme name and membership number]. [Complaints procedure link to be added.]
+If you are unhappy with our service, please see [how to complain](/complaints).
 
 ## Law
 

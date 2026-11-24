@@ -1,65 +1,107 @@
 [
   {
-    "slug": "first-time-buyers", "category": "buying", "img": "first-time-buyers",
+    "slug": "first-time-buyers",
+    "category": "buying",
+    "img": "first-time-buyers",
     "title": "First-time buyers | AFV Property Services",
     "headline": "Buying your first home? Start with a plan you understand.",
     "intro": "Tell us where you would like to live and roughly what you can spend. We will call you back, talk through the steps and send you our free first-time buyer checklist.",
-    "role": "AFV's role: we help you find a home in our areas and explain the buying process. We do not give mortgage or financial advice. [Role to be confirmed: whether AFV acts as agent or seller for any home it introduces]",
-    "fees": "Fees: none for buyers [to be confirmed]",
-    "points": ["The steps from saving a deposit to collecting the keys", "The official schemes and tax reliefs to check on GOV.UK", "The questions to ask about any home before you offer"],
-    "guide": { "file": "first-time-buyer-checklist.pdf", "label": "First-time buyer checklist (PDF, 2 pages)" }
+    "role": "AFV's role: we talk you through the buying process and send you our free checklist. We do not give mortgage or financial advice.",
+    "points": [
+      "The steps from saving a deposit to collecting the keys",
+      "The official schemes and tax reliefs to check on GOV.UK",
+      "The questions to ask about any home before you offer"
+    ],
+    "guide": {
+      "file": "first-time-buyer-checklist.pdf",
+      "label": "First-time buyer checklist (PDF, 2 pages)"
+    }
   },
   {
-    "slug": "buy-a-home", "category": "buying", "img": "buy",
+    "slug": "buy-a-home",
+    "category": "buying",
+    "img": "buy",
     "title": "Buy a home | AFV Property Services",
     "headline": "Looking for a home in our areas? Tell us what you are after.",
     "intro": "Register what you are looking for and where. We will call you back to understand what matters to you, and get in touch when something suitable comes up.",
-    "role": "AFV's role: we introduce buyers to homes in our areas. [Role to be confirmed: whether AFV sells homes it owns, or markets homes for other owners]",
-    "fees": "Fees: none for buyers [to be confirmed]",
-    "points": ["Areas in East Suffolk, west London, the West Midlands and west Cumbria", "Every home we list carries its material information: price, tenure and council tax band", "No obligation: you decide whether to view"]
+    "role": "AFV's role: we note what you are looking for and call you back to talk it through. We do not give mortgage or financial advice.",
+    "points": [
+      "Areas in East Suffolk, west London, the West Midlands and west Cumbria",
+      "Every home we list carries its material information: price, tenure and council tax band",
+      "No obligation: you decide whether to view"
+    ]
   },
   {
-    "slug": "sell-a-home", "category": "selling", "img": "sell",
+    "slug": "sell-a-home",
+    "category": "selling",
+    "img": "sell",
     "title": "Sell a home | AFV Property Services",
     "headline": "Thinking of selling? Get a straight answer on your options.",
     "intro": "Tell us about the property and your timescale. We will call back at a time that suits you and explain the routes open to you, with no pressure to go ahead.",
-    "role": "AFV's role: AFV may buy your home directly or introduce you to a buyer [role to be confirmed]. We will tell you which, in writing, before you agree to anything.",
-    "fees": "Fees: [to be confirmed]. Any fee is shown up front, before you commit.",
+    "role": "AFV's role: we may make an offer to buy your home directly. Any offer, and anything it depends on, is set out in writing before you agree to anything.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
     "advice": "A direct sale to a property company is usually below open-market value. We recommend you take independent advice and compare any offer with an estate agent's valuation.",
-    "points": ["The selling routes that fit your timescale", "What each route means for price, fees and timing", "The questions to ask any quick-sale buyer, including us"],
-    "guide": { "file": "selling-your-home-guide.pdf", "label": "Selling your home: questions to ask (PDF, 2 pages)" }
+    "points": [
+      "The selling routes that fit your timescale",
+      "What each route means for price, fees and timing",
+      "The questions to ask any quick-sale buyer, including us"
+    ],
+    "guide": {
+      "file": "selling-your-home-guide.pdf",
+      "label": "Selling your home: questions to ask (PDF, 2 pages)"
+    }
   },
   {
-    "slug": "property-wholesaling", "category": "wholesaling", "img": "wholesaling",
+    "slug": "property-wholesaling",
+    "category": "wholesaling",
+    "img": "wholesaling",
     "title": "Property wholesaling | AFV Property Services",
     "headline": "Property wholesaling, explained plainly.",
     "intro": "For investors looking for opportunities, and for owners who want a simple sale. Register your interest and we will talk it through on a call.",
-    "role": "AFV's role: we find properties and introduce them to investors, who buy directly from the owner. [Role to be confirmed, with redress scheme and HMRC anti-money laundering registration]",
-    "fees": "Fees: [sourcing fee to be confirmed]. Any fee is shown up front, before you commit.",
-    "points": ["How a sourcing arrangement works, step by step", "The checks to make on any property sourcer, including us", "What an owner should know before agreeing to a sale"],
-    "guide": { "file": "property-wholesaling-guide.pdf", "label": "Property wholesaling: a plain guide (PDF, 2 pages)" },
+    "role": "On the call we explain how a wholesaling arrangement works and whether we can help. Any terms and fees are set out in writing before you agree to anything.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
+    "points": [
+      "How a wholesaling arrangement usually works, step by step",
+      "What an owner should know before agreeing to a sale",
+      "The figures an investor should check independently"
+    ],
     "regulated": true
   },
   {
-    "slug": "facing-repossession", "category": "repossession", "img": "repossession",
+    "slug": "facing-repossession",
+    "category": "repossession",
+    "img": "repossession",
     "title": "Facing repossession | AFV Property Services",
     "headline": "Worried about repossession? Free, independent help is available.",
     "intro": "If you are behind on mortgage payments or have received court papers, the most useful first step is to speak to a free, independent adviser. They can look at your whole situation.",
-    "role": "AFV's role: AFV is not a debt adviser, a mortgage adviser or a legal adviser. If, after free advice, you decide that selling might be right for you, we can explain how a sale could work. AFV may buy your home directly or introduce you to a buyer [role to be confirmed]. We do not offer sale-and-rent-back.",
-    "fees": "Fees: [to be confirmed]. Any fee is shown up front, before you commit.",
+    "role": "AFV's role: AFV is not a debt adviser, a mortgage adviser or a legal adviser. If, after free advice, you decide that selling might be right for you, we can explain how a sale could work, and we may make an offer to buy your home directly. We do not offer sale-and-rent-back.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
     "advice": "A direct sale to a property company is usually below open-market value. We recommend you take independent advice and compare any offer with an estate agent's valuation.",
-    "points": ["Free help is available from the organisations listed above", "Never pay for debt advice: it is free", "Talk to your lender as early as you can"],
-    "guide": { "file": "repossession-free-help-guide.pdf", "label": "Facing repossession: where to get free help (PDF, 2 pages)" },
+    "points": [
+      "Free help is available from the organisations listed above",
+      "Never pay for debt advice: it is free",
+      "Talk to your lender as early as you can"
+    ],
+    "guide": {
+      "file": "repossession-free-help-guide.pdf",
+      "label": "Facing repossession: where to get free help (PDF, 2 pages)"
+    },
     "helpbox": true
   },
   {
-    "slug": "rentals", "category": "rentals", "img": "rentals",
+    "slug": "rentals",
+    "category": "rentals",
+    "img": "rentals",
     "title": "Rentals | AFV Property Services",
     "headline": "Renting a home, or letting one out? Let's talk.",
     "intro": "Tell us whether you are looking for a home to rent or have a property to let, and where. We will call you back to talk it through.",
-    "role": "AFV's role: [to be confirmed: whether AFV lets homes it owns, or lets and manages homes for landlords]. Any home we advertise shows its rent, deposit and council tax band.",
-    "fees": "Fees: none for tenants. Advertised rent is the rent; we do not invite offers above it, and we do not ask for more than one month's rent in advance.",
-    "points": ["Homes to rent in the areas we cover", "For landlords: a conversation about letting your property", "Clear information on rent, deposit and council tax band"],
+    "role": "AFV's role: we will explain on the call how we can help, and set out any terms in writing before you agree to anything. Any home we advertise shows its rent, deposit and council tax band.",
+    "fees": "Tenants in England cannot be charged letting fees, other than those the Tenant Fees Act 2019 allows.",
+    "points": [
+      "Homes to rent in the areas we cover",
+      "For landlords: a conversation about letting your property",
+      "Clear information on rent, deposit and council tax band"
+    ],
     "regulated": true
   }
 ]

@@ -1,16 +1,15 @@
 {
   "name": "AFV Property Services",
   "url": "https://afv-property-services.pages.dev",
+  "launch": false,
+  "_launch_note": "launch:false = whole site noindex/nofollow, robots.txt Disallow: /. Set true only when AFV is live on its own domain (also update url).",
   "tagline": "Better homes, better value.",
   "tagline2": "We make property simpler.",
   "description": "AFV Property Services helps people buy, sell and rent homes in East Suffolk, west London, the West Midlands and west Cumbria. Tell us what you need and we will call you back.",
-  "legal_line": "[Registered company name, number and office]",
-  "contact_email": "[Business email address, being set up]",
   "social": {
     "facebook": "",
     "instagram": ""
   },
-  "social_placeholder": "[Facebook and Instagram links]",
   "nav": [
     {
       "label": "Sell your home",
@@ -73,6 +72,16 @@
     "Early evening (5pm to 7pm)",
     "Any time"
   ],
-  "consent": "We use your details only to reply to this enquiry. We never sell them. Read our privacy notice to see how we look after your data.",
-  "cf_analytics_token": "c30a667bf2554f599bdef1ae5c24c66c"
+  "consent": "We use your details to reply to this enquiry. We never sell them. Read our privacy notice to see how we look after your data.",
+  "cf_analytics_token": "c30a667bf2554f599bdef1ae5c24c66c",
+  "legal_name": "",
+  "contact_email": "",
+  "registrations": {
+    "redress_scheme": "",
+    "redress_number": "",
+    "hmrc_aml": ""
+  },
+  "turnstile_sitekey": "0x4AAAAAAGQb347YJ5bzq0e8",
+  "followup_consent": "I'm happy to receive occasional emails about property services from AFV; unsubscribe any time.",
+  "followup_consent_version": "2026-11-24"
 }

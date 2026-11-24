@@ -1,17 +1,25 @@
 ---
 title: Cookies
-description: This website does not use cookies.
+description: This website does not set cookies. Here is what it does use.
 ---
 ## This website does not set cookies
 
-AFV Property Services does not use cookies, advertising pixels or tracking scripts on this website. That is why you have not been asked to accept a cookie banner.
+AFV Property Services does not set cookies, use advertising pixels or load advertising or remarketing tags. That is why you have not been asked to accept a cookie banner.
 
-## What we measure instead
+## Cloudflare Web Analytics
 
-We count page views, completed enquiry forms and callback requests on our own server, without cookies and without identifying you. These counts help us understand which pages are useful.
+We use Cloudflare Web Analytics to see how the website is used. It runs a small script from Cloudflare that measures page views, load times, the page you came from and your browser type. It does not set cookies or use your device storage, and it does not build a profile of you. Read [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+
+## Our own visit counts
+
+We also count page views, forms started, completed forms and callback requests on our own server, together with the page and the website or campaign you came from. These counts do not use cookies and do not identify you.
 
 ## Form protection
 
-To protect our forms from spam, we may use Cloudflare Turnstile, which checks that a person, not a bot, is sending the form. Read [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/) to learn more.
+To protect our forms from spam, we use Cloudflare Turnstile, which checks that a person, not a bot, is sending the form. Turnstile does not set advertising cookies. It may use your browser's storage only as strictly necessary to run the check.
 
-If we ever add cookies that are not strictly necessary, we will ask for your consent first and update this page.
+## Fonts
+
+The fonts on this website are served from our own server, so no font service sees your visit.
+
+If we ever add cookies or tags that are not strictly necessary, we will ask for your consent first and update this page.
