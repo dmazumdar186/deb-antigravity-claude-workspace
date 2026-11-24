@@ -97,6 +97,17 @@ Three `wrangler pages dev` instances on one `--persist-to` dir (run `wrangler d1
 
 ## Test evidence
 
+**Fix round 1 (local, 2026-11-24):**
+- `npm run build`: PASS incl. the placeholder gate; negative test (a `[Registered company name]` value) fails the build with exit 1 on 32 files. `launch: true` dry build checked: robots `Allow`, no X-Robots-Tag, regulated pages still noindex and out of the sitemap.
+- API suite `qa/fix_r1_api.mjs` → `qa/results_fix_r1_api.json`: **40/40** (Turnstile pass/fail/missing token with the test keys, 503 for missing secrets on all three endpoints, session_key dedupe incl. "second distinct message is stored", consent stored with version, PRIORITY on both channels, Telegram failure → email fallback + `failed_alerts` row, callback cap 3 writes + 1 alert email, per-IP callback limit, enquiry rate limit, no-JS HTML flow, event allow-list + per-minute write guard + source).
+- Browser suite `qa/functional.mjs --forms` → `qa/results_local_r1.json`: **129/129** (29 sitemap pages, 0 console errors on desktop/iPhone 13/Pixel 7/reduced motion, axe-core WCAG 2.2 AA **0 serious/critical** on 8 key pages x 2 devices, no Google Fonts requests, no visible placeholders, meta noindex + complaints link on every page, two-step flow on 3 devices, forms POST to the API, film poster/play, marquee pause, 4x2 grid, map labels). That run used a build without a sitekey (server Turnstile in dev-skip mode); the earlier run with the Turnstile test widget passed widget + two-step on all 3 devices (`qa/results_local_r1_turnstile_run.txt`); a later repeat got HTTP 400 from challenges.cloudflare.com through the sandbox proxy.
+- Migration 0002 applied to a fresh local D1 and to a copy of the round-0 local data; re-apply = "No migrations to apply".
+- `afv-ops` (`wrangler dev --test-scheduled`): uptime up → silent; down → one alert; still down → no repeat; back up → RECOVERED; daily → deleted a 2024 test enquiry + its callback, recorded a restore point, alerted on 1 failed alert; weekly → counts-only heartbeat.
+- Hallmark gate `bash qa/lint.sh`: PASS, 32 pages, 0 FAIL, 0 REFLEX.
+- Guide PDFs: page footers sit in the bottom margin; measured gap between body text and footer on page 2 is 279-378 pt (`pdftotext -bbox`). Page renders at scale 1 for an eye check: `qa/screens/pdf/*.png` (not committed: `*.png` is gitignored).
+
+**Round 0:**
+
 See `qa/results_local.json`, `qa/results_live.json`, `qa/e2e_live_result.json`, `qa/transfer_home_live.json`, screenshots in `qa/screens/` (deviceScaleFactor 1; not reviewed by this worker).
 
 - **Live E2E (real browser form, production, 2026-11-24 09:17 UTC)** `qa/e2e_live_result.json`: `/sell-a-home?utm_source=qa…`, name "TEST — ProdCraft QA". Step 1 saved enquiry **id 2** (page, category `selling`, UTM qa/e2e/live, 32-char ip_hash) in 1.6 s; step 2 saved the callback (07700 900000, "Any time") in 2.4 s. D1 `events`: `form_complete`, `alert:enquiry:telegram:ok`, `callback_request`, **`alert:callback:email:ok`** (Gmail SMTP accepted, ~1.5 s after the callback) and **`alert:callback:telegram:ok`** (Telegram 200). Rows **1 and 2** (both QA) are kept with `status='test'`.

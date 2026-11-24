@@ -79,23 +79,29 @@ function houseFacade() { // 512x256 atlas: two 2-bay frontages (A | B); mask mar
   gm.fillStyle = '#000'; gm.fillRect(372, 140, 128, 104); g.fillStyle = '#d8cfbd'; g.fillRect(374, 142, 124, 102); win(384, 152, 104, 80, 1);
   return { map: toTex(c), emissive: toTex(ce), mask: toTex(cm, false) };
 }
-function towerFacade() { // 512px = 12.8 m square: 4 bays x 4 floors, one brick, regular punched windows, stone floor bands
-  const [c, g] = cnv(512, 512), [ce, ge] = cnv(512, 512), [cr, gr] = cnv(512, 512);
-  g.fillStyle = '#6e5a4c'; g.fillRect(0, 0, 512, 512); ge.fillStyle = '#000'; ge.fillRect(0, 0, 512, 512); gr.fillStyle = 'rgb(0,225,0)'; gr.fillRect(0, 0, 512, 512);
-  for (let r = 0, y = 0; y < 512; r++, y += 6) for (let x = -(r % 2) * 7; x < 512; x += 14) { const v = 0.9 + R0() * 0.16; g.fillStyle = `rgb(${172 * v | 0},${120 * v | 0},${92 * v | 0})`; g.fillRect(x + 1, y + 1, 13, 5); }
-  for (let f = 0; f < 4; f++) {
-    const y = f * 128; g.fillStyle = '#ddd6c8'; g.fillRect(0, y + 118, 512, 10);
-    for (let b = 0; b < 4; b++) {
-      const x = b * 128 + 26, w = 76, gy = y + 26, gh = 78;
-      g.fillStyle = '#3c4048'; g.fillRect(x - 4, gy - 4, w + 8, gh + 8);
-      const gl = g.createLinearGradient(0, gy, 0, gy + gh); gl.addColorStop(0, '#a9bccd'); gl.addColorStop(0.5, '#4d6078'); gl.addColorStop(1, '#222c3c');
-      g.fillStyle = gl; g.fillRect(x, gy, w, gh); g.fillStyle = '#3c4048'; g.fillRect(x + w / 2 - 2, gy, 4, gh);
-      g.fillStyle = '#ddd6c8'; g.fillRect(x - 6, gy + gh + 4, w + 12, 6);
-      gr.fillStyle = 'rgb(0,30,170)'; gr.fillRect(x, gy, w, gh);
-      if (R0() < 0.6) { const t = 0.8 + R0() * 0.2; ge.fillStyle = `rgb(${255 * t | 0},${200 * t | 0},${140 * t | 0})`; ge.fillRect(x, gy, w, gh); }
+function towerFacade() { // 1024px = 12.8 m: 4 bays x 4 floors of brick, recessed windows (reveal shadow + depth in the normal map), stone lintels and sills
+  const pal = [[150, 64, 44], [164, 76, 50], [138, 58, 40], [172, 88, 60], [128, 56, 42], [158, 70, 46], [112, 50, 38]];
+  const tone = []; for (let i = 0; i < 4096; i++) { const b = pal[(R0() * pal.length) | 0], t = 0.86 + R0() * 0.22; tone.push(b.map((v) => v * t)); }
+  const fac = pixTex(1024, 1024, (x, y) => {
+    const fy = y % 256, bx = x % 256, n = R0() - 0.5;
+    if (bx >= 60 && bx < 196 && fy >= 48 && fy < 200) {
+      if (fy < 62 || bx < 70) return [44 + n * 6, 38, 36, 0.0];
+      if (bx >= 188 || fy >= 192 || bx < 76 || fy < 68 || (bx >= 124 && bx < 132)) return [62, 66, 72, 0.12];
+      const t = (fy - 68) / 124; return [lerp(176, 36, t), lerp(190, 48, t), lerp(206, 68, t), 0.05];
     }
+    if (fy >= 32 && fy < 48 && bx >= 50 && bx < 206) return [216 + n * 10, 208 + n * 10, 194 + n * 10, 1.0];
+    if (fy >= 200 && fy < 212 && bx >= 52 && bx < 204) return [216 + n * 10, 208 + n * 10, 194 + n * 10, 1.1];
+    const r = (y / 6) | 0, off = r % 2 ? 9 : 0, k = ((x + off) / 18) | 0, lx = (x + off) % 18, ly = y % 6;
+    if (ly < 1 || lx < 1) { const m = 170 + n * 18; return [m, m - 6, m - 14, 0.62]; }
+    const c = tone[(r * 61 + k) % 4096], sc = 1 + n * 0.12; return [c[0] * sc, c[1] * sc, c[2] * sc, 0.9 + n * 0.04];
+  });
+  const [ce, ge] = cnv(1024, 1024), [cr, gr] = cnv(1024, 1024);
+  ge.fillStyle = '#000'; ge.fillRect(0, 0, 1024, 1024); gr.fillStyle = 'rgb(0,225,0)'; gr.fillRect(0, 0, 1024, 1024);
+  for (let f = 0; f < 4; f++) for (let b = 0; b < 4; b++) {
+    const x = b * 256 + 76, y = f * 256 + 68; gr.fillStyle = 'rgb(0,30,170)'; gr.fillRect(x, y, 112, 124);
+    if (R0() < 0.55) { const t = 0.8 + R0() * 0.2; ge.fillStyle = `rgb(${255 * t | 0},${200 * t | 0},${140 * t | 0})`; ge.fillRect(x, y, 112, 124); }
   }
-  return { map: toTex(c), emissive: toTex(ce), rm: toTex(cr, false) };
+  return { map: fac.map, normal: normalTex(fac, 2.4), emissive: toTex(ce), rm: toTex(cr, false) };
 }
 const glowTex = () => { const [c, g] = cnv(64, 64), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.35, 'rgba(255,255,255,0.35)'); r.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
 const nz = (x, y, z) => (Math.sin(x * 1.7 + y * 2.3) + Math.sin(y * 2.9 + z * 1.3) + Math.sin(z * 2.1 + x * 3.1) + 0.5 * Math.sin(x * 4.3 + z * 3.7 + y * 3.1)) / 3.5;
@@ -203,10 +209,10 @@ export function init(canvas, opts = {}) {
     uniforms: {
       uTop: { value: new THREE.Color(0x2e4f86) }, uMid: { value: new THREE.Color(0x86a3c6) }, uHor: { value: new THREE.Color(0xf0c79a) },
       uTopD: { value: new THREE.Color(0x24396e) }, uMidD: { value: new THREE.Color(0x7c7ca2) }, uHorD: { value: new THREE.Color(0xf2a272) },
-      uFog: { value: new THREE.Color(0xd2bfa6) }, uSun: { value: sunDir }, uDusk: { value: dusk }
+      uFog: { value: new THREE.Color(0xd2bfa6) }, uSun: { value: sunDir }, uDusk: { value: dusk }, uModel: { value: 0 }
     },
     vertexShader: 'varying vec3 vW; void main(){ vW = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-    fragmentShader: `uniform vec3 uTop,uMid,uHor,uTopD,uMidD,uHorD,uSun,uFog; uniform float uDusk; varying vec3 vW;
+    fragmentShader: `uniform vec3 uTop,uMid,uHor,uTopD,uMidD,uHorD,uSun,uFog; uniform float uDusk, uModel; varying vec3 vW;
       void main(){ float h = max(vW.y, -0.1);
         vec3 top = mix(uTop, uTopD, uDusk), mid = mix(uMid, uMidD, uDusk), hor = mix(uHor, uHorD, uDusk);
         float sd = max(dot(normalize(vec3(vW.x, 0.0, vW.z)), normalize(vec3(uSun.x, 0.0, uSun.z))), 0.0);
@@ -214,6 +220,7 @@ export function init(canvas, opts = {}) {
         c += vec3(1.0, 0.6, 0.3) * pow(sd, 3.0) * (1.0 - smoothstep(0.0, 0.35, h)) * 0.35;
         c += vec3(1.0, 0.8, 0.55) * pow(max(dot(vW, uSun), 0.0), 64.0) * 1.5;
         c = mix(uFog, c, smoothstep(-0.02, 0.06, h));
+        c = mix(c, mix(vec3(0.8, 0.78, 0.74), vec3(0.92, 0.9, 0.86), smoothstep(-0.05, 0.6, h)), uModel);
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -254,14 +261,26 @@ export function init(canvas, opts = {}) {
   const setI = (mesh, i, x, y, z, sx, sy, sz, ry = 0) => { q.setFromAxisAngle(Y, ry); m4.compose(v3.set(x, y, z), q, s3.set(sx || 1e-4, sy || 1e-4, sz || 1e-4)); mesh.setMatrixAt(i, m4); };
   const inst = (geo, mat, n, cast = true, recv = true) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.castShadow = cast; m.receiveShadow = recv; m.count = n; scene.add(m); return m; };
   const lin = (hex) => col2.set(hex).clone();
+  const uModel = { value: 0 };
+  const modelize = (mat, hex, gold = false) => {
+    const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey, mc = { value: new THREE.Color(hex) };
+    mat.onBeforeCompile = (sh, r) => {
+      if (prev) prev.call(mat, sh, r); sh.uniforms.uModel = uModel; sh.uniforms.uModelCol = mc;
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uModel; uniform vec3 uModelCol;')
+        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${gold ? 'mix(uModelCol, vec3(0.658, 0.323, 0.042), vGold)' : 'uModelCol'}, uModel);`)
+        .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, uModel); metalnessFactor = mix(metalnessFactor, 0.0, uModel);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - uModel;');
+    };
+    mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|mdl' + (gold ? 'g' : '');
+  };
 
   // ---------- camera path (desktop base; phones stand further back)
   const HZ = 6.6;
   const KEYS = [
     [0.00, [12.0, 5.8, 24.0], [-0.6, 1.6, HZ]], [0.10, [13.0, 6.6, 24.8], [-0.6, 2.7, HZ]], [0.20, [14.6, 7.4, 26.2], [-0.6, 3.8, HZ]],
-    [0.30, [16.4, 7.9, 28.4], [-0.9, 4.4, HZ]], [0.40, [36, 18, 58], [0, 13, HZ - 2]], [0.52, [52, 31, 82], [0, 22, HZ - 2]],
-    [0.64, [82, 56, 120], [6, 20, -4]], [0.80, [140, 128, 168], [34, 6, -20]], [1.00, [233, 280, 200], [66, 0, -42]]
-  ].map(([p, a, b], n) => { const k = mobile ? (n < 4 ? 1.75 : n < 7 ? 1.5 : n < 8 ? 1.25 : 1.55) : 1; return [p, [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k], b]; });
+    [0.30, [19, 8.4, 31], [3, 4.4, HZ]], [0.40, [40, 22, 60], [0, 12, HZ - 2]], [0.52, [56, 40, 84], [0, 15, HZ - 2]],
+    [0.64, [88, 70, 120], [6, 14, -4]], [0.80, [150, 150, 170], [30, 4, -20]], [1.00, [233, 280, 200], [66, 0, -42]]
+  ].map(([p, a, b], n) => { if (mobile && n === 6) b = [2, 14, 0]; if (mobile && n === 7) b = [20, 4, -12]; const k = mobile ? (n < 4 ? 1.75 : n < 7 ? 1.5 : n < 8 ? 1.25 : 1.55) : 1; return [p, [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k], b]; });
   const segs = KEYS.slice(0, 5).map((k) => [k[1][0], k[1][2], k[2][0], k[2][2]]);
   const clearOfLens = (x, z, r) => segs.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > r; });
   // anything tall that would sit behind the copy in the early frames is left out
@@ -281,24 +300,14 @@ export function init(canvas, opts = {}) {
     { pts: [[-320, -95], [-190, -22], [-100, 16], [-50, 20], [-25, 20], [0, 20], [25, 20], [50, 20], [100, 26], [150, 46], [250, 112]], half: 4.5, lanes: true },
     { pts: [[-80, 19], [-62, -8], [-40, -27], [0, -28], [40, -26], [66, -8], [84, 22]], half: 3.6, lanes: true },
     { pts: [[-190, -22], [-165, -92], [-85, -142], [20, -152], [95, -122], [132, -62], [150, 46]], half: 3.6, lanes: true },
+    { pts: [[0, -28], [8, -70], [4, -110], [18, -150]], half: 3.2 },
+    { pts: [[-62, -8], [-100, -40], [-130, -70], [-163, -88]], half: 3.2 },
+    { pts: [[-60, 20], [-70, 60], [-30, 95], [20, 92], [62, 60], [62, 21]], half: 3.2 },
+    { pts: [[-135, 2], [-150, 45], [-120, 75], [-70, 62]], half: 3.2 },
+    { pts: [[-85, -142], [-60, -100], [-40, -72], [-18, -62], [6, -66]], half: 3.2 },
+    { pts: [[112, 30], [110, 80], [62, 62]], half: 3.2 },
     { pts: [[40, -26], [64, -42], [80, -52]], half: 3.4, head: true },
-    { pts: [[-12, -28], [-18, -62], [-34, -88]], half: 3.2, head: true },
-    { pts: [[-62, 20], [-70, 58], [-58, 88]], half: 3.2, head: true },
-    { pts: [[62, 21], [74, 62], [66, 94]], half: 3.2, head: true },
-    { pts: [[-132, 4], [-150, 52], [-132, 92]], half: 3.2, head: true },
-    { pts: [[-120, -122], [-132, -178]], half: 3.2, head: true },
-    { pts: [[60, -140], [72, -196]], half: 3.2, head: true },
-    { pts: [[-232, -50], [-252, 8]], half: 3.2, head: true },
-    { pts: [[196, 75], [176, 134]], half: 3.2, head: true },
-    { pts: [[-45, -140], [-50, -200]], half: 3.2, head: true },
-    { pts: [[12, -28], [20, -68], [8, -112]], half: 3.2, head: true },
-    { pts: [[-100, 16], [-110, -30], [-96, -72]], half: 3.2, head: true },
-    { pts: [[95, -122], [58, -100]], half: 3.2, head: true },
-    { pts: [[132, -62], [176, -82], [205, -70]], half: 3.2, head: true },
-    { pts: [[-85, -142], [-96, -104]], half: 3.2, head: true },
-    { pts: [[-25, 20], [-32, 70], [-16, 112]], half: 3.2, head: true },
-    { pts: [[112, 30], [98, 84]], half: 3.2, head: true },
-    { pts: [[-160, -88], [-215, -110]], half: 3.2, head: true }
+    { pts: [[132, -62], [176, -82], [205, -70]], half: 3.2, head: true }
   ];
   const roads = roadDefs.map((d) => {
     const c = new THREE.CatmullRomCurve3(d.pts.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -349,9 +358,11 @@ export function init(canvas, opts = {}) {
   const fields = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), lawnMat); fields.rotation.x = -Math.PI / 2; fields.position.y = LAWN_Y - 0.001; fields.receiveShadow = true; scene.add(fields);
   // lane markings
   const marks = [];
-  roads.filter((r) => r.lanes).forEach((r) => { for (let a = 4; a < r.len - 4; a += 9) { const [x, z, tx, tz] = along(r, a); if (edgeDist(x, z, r) < 3 || Math.hypot(x, z) > LIM + 60) continue; marks.push([x, z, Math.atan2(tx, tz)]); } });
+  roads.filter((r) => r.lanes).forEach((r) => { for (let a = 4; a < r.len - 4; a += 9) { const [x, z, tx, tz] = along(r, a); if (edgeDist(x, z, r) < 3 || Math.hypot(x, z) > LIM + 60 || Math.hypot(x, z - 20) < 70) continue; marks.push([x, z, Math.atan2(tx, tz)]); } });
   const markM = inst(box, std({ color: 0xece9df, roughness: 0.6 }), marks.length, false);
   marks.forEach(([x, z, ry], k) => setI(markM, k, x, ROAD_Y + 0.006, z, 0.14, 0.012, 3, ry));
+  const rbDome = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.1, 0.12, 28), markM.material); rbDome.position.set(62, ROAD_Y + 0.06, 21); scene.add(rbDome);
+  const rbRing = new THREE.Mesh(new THREE.RingGeometry(4.6, 4.85, 40).rotateX(-Math.PI / 2), markM.material); rbRing.position.set(62, ROAD_Y + 0.008, 21); scene.add(rbRing);
 
   // ---------- the hero plot: foundations, brick walls course by course, windows, roof
   const W = 8, D = 6.6, EAVES = 5.4, RIDGE = 3.1, T = 0.28, BH = 0.075;
@@ -455,25 +466,27 @@ export function init(canvas, opts = {}) {
   const props = new THREE.Group(); hero.add(props);
   [[-2.6, 5.25], [-1.45, 5.3]].forEach(([x, z]) => { const p = new THREE.Mesh(box, wallMat); p.scale.set(1.0, 0.75, 0.9); p.position.set(x, LAWN_Y + 0.5, z); p.castShadow = p.receiveShadow = true; props.add(p); const pal = new THREE.Mesh(box, std({ color: 0x8a6a46 })); pal.scale.set(1.05, 0.12, 0.95); pal.position.set(x, LAWN_Y + 0.06, z); props.add(pal); });
 
-  // ---------- the tower that replaces the house: two-storey podium, regular punched windows, parapet, plant, gold band
+  // ---------- the tower that replaces the house: brick ground floor with a glazed entrance, brick body with recessed windows, parapet, plant
   const tf = towerFacade();
-  const towerMatFor = (oy) => worldUV(std({ map: tf.map, emissiveMap: tf.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tf.rm, metalnessMap: tf.rm, roughness: 1, metalness: 1 }), 12.8, 12.8, 0, oy);
-  const PODH = 7, TW = 17, TD = 12, TFLOORS = 12, FH = 3.2, TZ = HZ - 2;
+  const towerMatFor = (oy) => worldUV(std({ map: tf.map, normalMap: tf.normal, normalScale: new THREE.Vector2(1.3, 1.3), emissiveMap: tf.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughnessMap: tf.rm, metalnessMap: tf.rm, roughness: 1, metalness: 1 }), 12.8, 12.8, 0, oy);
+  const PODH = 4.2, TW = 17, TD = 12, TFLOORS = 10, FH = 3.2, TZ = HZ - 2;
   const heroTowerMat = towerMatFor(-(LAWN_Y + PODH) - 12.8 * 4);
   const capMat = std({ color: 0xd8d0c0, roughness: 0.7 });
   const shopMat = std({ color: 0x8fa4bb, roughness: 0.08, metalness: 0.85, emissive: 0xffd2a0, emissiveIntensity: 0 });
   const tg = new THREE.Group(); tg.position.set(0, 0, TZ); scene.add(tg);
-  const podium = new THREE.Mesh(box, capMat), shop = new THREE.Mesh(box, shopMat), body = new THREE.Mesh(box, heroTowerMat), tcap = new THREE.Mesh(box, capMat), plant = new THREE.Mesh(box, std({ color: 0x8b9096, roughness: 0.6, metalness: 0.4 })), crown = new THREE.Mesh(box, std({ color: 0xd49a3a, emissive: 0xd49a3a, emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.3 }));
-  [podium, shop, body, tcap, plant, crown].forEach((m) => { m.castShadow = m.receiveShadow = true; m.visible = false; tg.add(m); });
+  const plantMat = std({ color: 0x8b9096, roughness: 0.6, metalness: 0.4 }), crownMat = std({ color: 0xd49a3a, emissive: 0xd49a3a, emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.3 });
+  const podium = new THREE.Mesh(box, wallMat), entry = new THREE.Mesh(box, shopMat), canopyE = new THREE.Mesh(box, capMat), body = new THREE.Mesh(box, heroTowerMat), tcap = new THREE.Mesh(box, capMat), plant = new THREE.Mesh(box, plantMat), crown = new THREE.Mesh(box, crownMat);
+  [podium, entry, canopyE, body, tcap, plant, crown].forEach((m) => { m.castShadow = m.receiveShadow = true; m.visible = false; tg.add(m); });
+  entry.scale.set(6, 3.3, 0.5); entry.position.set(0, LAWN_Y + 1.7, (TD + 0.6) / 2 + 0.05); canopyE.scale.set(7.6, 0.22, 1.9); canopyE.position.set(0, LAWN_Y + 3.55, (TD + 0.6) / 2 + 0.85);
 
   // ---------- the estate: semis, short terraces and detached homes fronting curved roads
   const hf = houseFacade();
   const houseMat = std({ map: hf.map, emissiveMap: hf.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85 });
   houseMat.onBeforeCompile = (sh) => {
     sh.uniforms.tMask = { value: hf.mask };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOff;')
-      .replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vec2(vMapUv.x * 0.5 + aOff, vMapUv.y);\n#endif\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vec2(vEmissiveMapUv.x * 0.5 + aOff, vEmissiveMapUv.y);\n#endif');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask;')
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aOff; varying float vGold;')
+      .replace('#include <uv_vertex>', '#include <uv_vertex>\nvGold = step(1.5, aOff);\n#ifdef USE_MAP\nvMapUv = vec2(vMapUv.x * 0.5 + fract(aOff), vMapUv.y);\n#endif\n#ifdef USE_EMISSIVEMAP\nvEmissiveMapUv = vec2(vEmissiveMapUv.x * 0.5 + fract(aOff), vEmissiveMapUv.y);\n#endif');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tMask; varying float vGold;')
       .replace('#include <map_fragment>', 'vec4 sdc = texture2D(map, vMapUv); float bm = texture2D(tMask, vMapUv).r; diffuseColor.rgb *= sdc.rgb * mix(vec3(1.0), vColor, bm);')
       .replace('#include <color_fragment>', '');
     litVariation(sh);
@@ -486,7 +499,7 @@ export function init(canvas, opts = {}) {
   const rows = [], units = [], occ = [];
   const S = [100, -68], RD = [0.8, 0.6], RN = [-0.6, 0.8];
   const railDist = (x, z) => Math.abs((x - S[0]) * RN[0] + (z - S[1]) * RN[1]);
-  const PARK = [-70, -78, 24];
+  const PARK = [-112, -10, 18]; // village green
   const heroZone = (x, z) => x > -19 && x < 19 && z > -17 && z < 13;
   const zoneOK = (x, z) => Math.hypot(x, z) < LIM && Math.hypot(x - S[0], z - S[1]) > 50 && railDist(x, z) > 15 && Math.hypot(x - PARK[0], z - PARK[1]) > PARK[2] + 4 && !heroZone(x, z);
   const loc = (r, lx, lz) => [r.x + lx * Math.cos(r.ry) + lz * Math.sin(r.ry), r.z - lx * Math.sin(r.ry) + lz * Math.cos(r.ry)];
@@ -525,8 +538,9 @@ export function init(canvas, opts = {}) {
       if (segDist(r, r.hx + dx * (r.R + 3), r.hz + dz * (r.R + 3)) < r.half + 1) continue; tryRow(row);
     }
   }
+  { let gold = 0; rows.forEach((r) => { const d0 = Math.hypot(r.x, r.z); if (!r.sink && d0 > 35 && d0 < 170 && gold < 7 && rand() < 0.07) { r.gold = true; gold++; } }); }
   rows.forEach((r) => { for (let k = 0; k < r.n; k++) units.push({ r, k, lx: -r.L / 2 + r.uw * (k + 0.5), v: rand() < 0.5 ? 0 : 0.5, tone: r.n > 2 && rand() < 0.3 ? TONES[(rand() * TONES.length) | 0] : r.tone }); });
-  const houseGeo = box.clone(), aOff = new Float32Array(units.length); units.forEach((u, k) => { aOff[k] = u.v; }); houseGeo.setAttribute('aOff', new THREE.InstancedBufferAttribute(aOff, 1));
+  const houseGeo = box.clone(), aOff = new Float32Array(units.length); units.forEach((u, k) => { aOff[k] = u.v + (u.r.gold ? 2 : 0); }); houseGeo.setAttribute('aOff', new THREE.InstancedBufferAttribute(aOff, 1));
   const houseM = inst(houseGeo, houseMat, units.length);
   const roofM = inst(prismGeometry(), slateMat, rows.length), gableM = inst(gableTriGeometry(), wallMat, rows.length);
   const chims = []; rows.forEach((r, ri) => { if (r.n === 1) chims.push([ri, r.L / 2 - 1.2]); else for (let k = 1; k < r.n; k++) chims.push([ri, -r.L / 2 + r.uw * k]); });
@@ -570,27 +584,29 @@ export function init(canvas, opts = {}) {
   const fenceM = inst(box, std({ color: 0x7d6448, roughness: 0.9 }), fences.length);
   fences.forEach(([r, lx, lz, sx, sz], k) => { const [x, z] = loc(r, lx, lz); setI(fenceM, k, x, LAWN_Y + 0.9, z, sx, 1.8, sz, r.ry); });
 
-  // ---------- station quarter: rail line, platforms, a cluster of brick residential towers
-  const towers = [];
+  // ---------- station quarter: rail line, platforms and two mid-rise brick blocks
   const ry0 = Math.atan2(RD[0], RD[1]);
-  [[-1, -1], [-1, 0.2], [-1, 1.3], [1, -0.7], [1, 0.6], [1, 1.8]].slice(0, mobile ? 4 : 6).forEach(([side, k], i) => towers.push({ x: S[0] + RN[0] * side * 27 + RD[0] * k * 26, z: S[1] + RN[1] * side * 27 + RD[1] * k * 26, f: [11, 14, 9, 13, 10, 8][i], ry: ry0 }));
-  const towerM = inst(box, towerMat, towers.length), tcapM = inst(box, capMat, towers.length * 2);
+  const towers = [{ x: S[0] + RN[0] * -25, z: S[1] + RN[1] * -25, f: 6, w: 22, d: 12, ry: ry0, t: 0xffffff }, { x: S[0] + RN[0] * 25 + RD[0] * 16, z: S[1] + RN[1] * 25 + RD[1] * 16, f: 5, w: 17, d: 12, ry: ry0 + Math.PI, t: 0xf0d0b8 }];
+  const towerM = inst(box, towerMat, towers.length), podM = inst(box, wallMat, towers.length), entM = inst(box, shopMat, towers.length, false), tcapM = inst(box, capMat, towers.length * 2);
+  towers.forEach((t, k) => { towerM.setColorAt(k, col.set(t.t)); });
   const misc = []; // [x,y,z,sx,sy,sz,ry,colour]
   const RL = mobile ? 230 : 380;
   misc.push([S[0], 0.16, S[1], 8.5, 0.3, RL, ry0, 0x6f6a62]);
   [-2.6, -1.2, 1.2, 2.6].forEach((o) => misc.push([S[0] + RN[0] * o, 0.38, S[1] + RN[1] * o, 0.09, 0.14, RL, ry0, 0x9ea3a8]));
-  [-1, 1].forEach((s) => { misc.push([S[0] + RN[0] * s * 6.3, 0.5, S[1] + RN[1] * s * 6.3, 4, 0.9, 110, ry0, 0xbab4a8]); misc.push([S[0] + RN[0] * s * 6.6, 4.4, S[1] + RN[1] * s * 6.6, 4.8, 0.25, 60, ry0, 0x3e4450]); });
-  misc.push([S[0] + RN[0] * -13, 3.2, S[1] + RN[1] * -13, 9, 6.4, 22, ry0, 0x9a5a40]);
+  [-1, 1].forEach((s2) => { misc.push([S[0] + RN[0] * s2 * 6.3, 0.5, S[1] + RN[1] * s2 * 6.3, 4, 0.9, 110, ry0, 0xbab4a8]); misc.push([S[0] + RN[0] * s2 * 6.6, 4.4, S[1] + RN[1] * s2 * 6.6, 4.8, 0.25, 60, ry0, 0x3e4450]); });
+  misc.push([S[0] + RN[0] * -13, 3.2, S[1] + RN[1] * -13 + 0, 9, 6.4, 22, ry0, 0x9a5a40]);
   const miscM = inst(box, std({ color: 0xffffff, roughness: 0.75, metalness: 0.1 }), misc.length);
   misc.forEach(([x, y, z, sx, sy, sz, ry, c], k) => { setI(miscM, k, x, LAWN_Y + y, z, sx, sy, sz, ry); miscM.setColorAt(k, col.set(c)); });
   const growTowers = (g) => {
     towers.forEach((t, k) => {
-      const s = smooth(k * 0.08, 0.55 + k * 0.08, g), th = t.f * FH * s;
-      setI(towerM, k, t.x, LAWN_Y + th / 2, t.z, 16, th, 12, t.ry);
-      setI(tcapM, k * 2, t.x, LAWN_Y + th + 0.4, t.z, s ? 16.4 : 0, s ? 0.8 : 0, s ? 12.4 : 0, t.ry);
-      setI(tcapM, k * 2 + 1, t.x, LAWN_Y + th + 1.4, t.z, s ? 5 : 0, s ? 2 : 0, s ? 4 : 0, t.ry);
+      const s2 = smooth(k * 0.2, 0.7 + k * 0.2, g), ph = PODH * Math.min(1, s2 * 3), bh = t.f * FH * clamp((s2 - 0.33) / 0.67), fx = Math.sin(t.ry), fz = Math.cos(t.ry);
+      setI(podM, k, t.x, LAWN_Y + ph / 2, t.z, s2 ? t.w + 0.6 : 0, ph, t.d + 0.6, t.ry);
+      setI(towerM, k, t.x, LAWN_Y + PODH + bh / 2, t.z, bh ? t.w : 0, bh, t.d, t.ry);
+      setI(entM, k, t.x + fx * (t.d / 2 + 0.35), LAWN_Y + 1.7, t.z + fz * (t.d / 2 + 0.35), s2 > 0.33 ? 5 : 0, 3.3, 0.5, t.ry);
+      setI(tcapM, k * 2, t.x, LAWN_Y + PODH + bh + 0.4, t.z, bh ? t.w + 0.4 : 0, 0.8, t.d + 0.4, t.ry);
+      setI(tcapM, k * 2 + 1, t.x + 2, LAWN_Y + PODH + bh + 1.4, t.z, bh ? 5 : 0, 2, 4, t.ry);
     });
-    towerM.instanceMatrix.needsUpdate = tcapM.instanceMatrix.needsUpdate = true;
+    towerM.instanceMatrix.needsUpdate = podM.instanceMatrix.needsUpdate = entM.instanceMatrix.needsUpdate = tcapM.instanceMatrix.needsUpdate = true;
   };
 
   // ---------- trees: three species, street trees, gardens, park
@@ -603,8 +619,8 @@ export function init(canvas, opts = {}) {
     if (rand() < 0.6) { const [x, z] = loc(r, (rand() - 0.5) * r.L, -(r.d / 2 + r.back * 0.65)); addTree(x, z, 0.85 + rand() * 0.35, spPick()); }
   });
   roads.filter((r) => r.lanes).forEach((r) => { for (let a = 10; a < r.len; a += 24) { const [x, z, tx, tz] = along(r, a), s = ((a / 24) | 0) % 2 ? 1 : -1, o = r.half + 1.1; const X = x - tz * s * o, Z = z + tx * s * o; if (edgeDist(X, Z, r) > 1.5) addTree(X, Z, 0.9 + rand() * 0.25, 'round'); } });
-  for (let n = 0; n < (mobile ? 12 : 26); n++) { const an = rand() * Math.PI * 2, rr = 7 + rand() * (PARK[2] - 6); addTree(PARK[0] + Math.cos(an) * rr, PARK[1] + Math.sin(an) * rr, 1 + rand() * 0.5, spPick()); }
-  [[6.8, -1.8, 1.05, 'column'], [-20, 2, 1.1, 'broad'], [23, -3, 1.0, 'round']].forEach(([x, z, s, sp]) => addTree(x, z, s, sp));
+  for (let n = 0; n < (mobile ? 8 : 14); n++) { const an = rand() * Math.PI * 2, rr = PARK[2] - 2 + rand() * 3; addTree(PARK[0] + Math.cos(an) * rr, PARK[1] + Math.sin(an) * rr, 1 + rand() * 0.5, spPick()); }
+  [[6.8, -1.8, 1.05, 'column']].forEach(([x, z, s, sp]) => addTree(x, z, s, sp));
   let wood = 0; const WOOD = mobile ? 70 : 240;
   for (let gx = -LIM; gx < LIM && wood < WOOD; gx += 13) for (let gz = -LIM; gz < LIM && wood < WOOD; gz += 13) {
     const x = gx + (rand() - 0.5) * 9, z = gz + (rand() - 0.5) * 9;
@@ -618,7 +634,6 @@ export function init(canvas, opts = {}) {
   const greens = [0x6a8c44, 0x76984a, 0x5e8040, 0x82984c, 0x6c8650, 0x8a9a4e];
   trees.forEach((t, k) => { q.setFromAxisAngle(Y, t.r); m4.compose(v3.set(t.x, LAWN_Y, t.z), q, s3.set(t.s, t.s * (0.9 + rand() * 0.2), t.s)); trunkM.setMatrixAt(k, m4); t.m = m4.clone(); });
   Object.values(canopy).forEach(({ list, mesh }) => list.forEach((t, k) => { mesh.setMatrixAt(k, t.m); mesh.setColorAt(k, col.set(greens[(rand() * greens.length) | 0])); }));
-  const pond = new THREE.Mesh(new THREE.CircleGeometry(8, 48), std({ color: 0x3a5468, roughness: 0.04, metalness: 0.6 })); pond.rotation.x = -Math.PI / 2; pond.position.set(PARK[0], LAWN_Y + 0.02, PARK[1]); scene.add(pond);
 
   // ---------- street lights with glow and light pools
   const lamps = [];
@@ -630,11 +645,11 @@ export function init(canvas, opts = {}) {
   const glowL = inst(new THREE.SphereGeometry(2.4, 10, 8), glowMat, lamps.length, false, false);
   const poolMat = new THREE.MeshBasicMaterial({ map: glowTex(), color: 0xffb86a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 });
   const poolL = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), poolMat, lamps.length, false, false);
-  lamps.forEach(([x, z, nx, nz], k) => { setI(poleL, k, x, PAVE_Y, z, 1, 1, 1); const hx = x - nx * 0.6, hz = z - nz * 0.6; setI(headL, k, hx, PAVE_Y + 6.95, hz, 0.9, 0.12, 0.9); setI(glowL, k, hx, PAVE_Y + 6.7, hz, 1, 1, 1); setI(poolL, k, hx, PAVE_Y + 0.03, hz, 13, 1, 13); });
+  lamps.forEach(([x, z, nx, nz], k) => { setI(poleL, k, x, PAVE_Y, z, 1, 1, 1); const hx = x - nx * 0.6, hz = z - nz * 0.6; setI(headL, k, hx, PAVE_Y + 6.95, hz, 0.5, 0.1, 0.28); setI(glowL, k, hx, PAVE_Y + 6.7, hz, 1, 1, 1); setI(poolL, k, hx, PAVE_Y + 0.03, hz, 13, 1, 13); });
   glowL.visible = poolL.visible = false;
 
   // ---------- traffic (UK: keep left), only once the camera has lifted away
-  const drive = roads.filter((r) => r.half >= 3.6), NC = mobile ? 16 : 44, cars = [];
+  const drive = roads.filter((r) => r.half >= 3.6), NC = 0, cars = [];
   const carCols = [0x1b2a4e, 0xe8e4da, 0x7a1f1a, 0x3b3f46, 0x161618, 0xa7a9ad, 0x23465e, 0xcfd2d6];
   for (let n = 0; n < NC; n++) cars.push({ r: drive[(rand() * drive.length) | 0], o: rand() * 2000, v: 7 + rand() * 5, dir: rand() < 0.5 ? 1 : -1, c: carCols[(rand() * carCols.length) | 0] });
   const carM = inst(box, std({ roughness: 0.28, metalness: 0.55, color: 0xffffff }), NC), cabM = inst(box, std({ color: 0x18202c, roughness: 0.08, metalness: 0.9 }), NC, false);
@@ -655,6 +670,10 @@ export function init(canvas, opts = {}) {
   };
   placeCars(0);
 
+  [[wallMat, 0xf2ede4], [slateMat, 0xe4ddd1], [lawnMat, 0xb3bea4], [paveMat, 0xe8e2d6], [asphMat, 0x13275a], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
+   [towerMat, 0xf2ede4], [heroTowerMat, 0xd49a3a], [capMat, 0xf2ede4], [shopMat, 0xc9d2dc], [plantMat, 0xe8e2d6], [crownMat, 0xd49a3a], [hedgeM.material, 0x9aa98c],
+   [fenceM.material, 0xe8e2d6], [leafMat, 0xf6f3ec], [trunkM.material, 0xf0ece4], [poleL.material, 0xdcd6cb], [headMat, 0xf2ede4], [miscM.material, 0xcfc8bb]].forEach(([mt, hx]) => modelize(mt, hx));
+  modelize(houseMat, 0xf4efe6, true);
   const posCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[1])), false, 'centripetal');
   const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[2])), false, 'centripetal');
   const keyT = (p) => { for (let i = 0; i < KEYS.length - 1; i++) if (p <= KEYS[i + 1][0]) { const a = KEYS[i][0], b = KEYS[i + 1][0], u = (p - a) / (b - a); return (i + smooth(0, 1, u) * 0.5 + u * 0.5) / (KEYS.length - 1); } return 1; };
@@ -680,9 +699,9 @@ export function init(canvas, opts = {}) {
     const soilOut = smooth(0.26, 0.3, p); soil.visible = soilOut < 1; soil.scale.set(W + 6, 0.08, D + 5.5); soil.position.y = LAWN_Y - 0.03 - soilOut * 0.1;
     // the house and its two neighbours sink away cleanly, then the podium and tower rise on the cleared plot
     const sink = smooth(0.335, 0.39, p); hero.position.y = -sink * 12; hero.visible = sink < 1; placeHouses(sink);
-    const pod = smooth(0.39, 0.46, p), tH = smooth(0.45, 0.62, p) * TFLOORS * FH;
-    podium.visible = shop.visible = pod > 0;
-    if (pod > 0) { const ph = PODH * pod; podium.scale.set(24, ph, 16); podium.position.y = LAWN_Y + ph / 2; shop.scale.set(24.1, Math.min(ph, 3.2), 16.1); shop.position.y = LAWN_Y + Math.min(ph, 3.2) / 2 + 0.2; }
+    const pod = smooth(0.39, 0.45, p), tH = smooth(0.44, 0.6, p) * TFLOORS * FH;
+    podium.visible = pod > 0; entry.visible = canopyE.visible = pod > 0.98;
+    if (pod > 0) { const ph = PODH * pod; podium.scale.set(TW + 0.6, ph, TD + 0.6); podium.position.y = LAWN_Y + ph / 2; }
     body.visible = tcap.visible = plant.visible = crown.visible = tH > 0.05;
     if (body.visible) {
       body.scale.set(TW, tH, TD); body.position.y = LAWN_Y + PODH + tH / 2;
@@ -691,22 +710,22 @@ export function init(canvas, opts = {}) {
       plant.scale.set(6, 2.2 * smooth(0.58, 0.62, p) + 1e-4, 4); plant.position.set(2, LAWN_Y + PODH + tH + 0.9 + plant.scale.y / 2, -1);
     }
     growTowers(smooth(0.6, 0.9, p));
-    // light: warm late afternoon -> golden hour; exposure lifts ~1 stop for the aerial half
-    const dusk = smooth(0.42, 1, p) * 0.88, lampOn = smooth(0.5, 0.75, p);
+    // light: warm late afternoon -> golden hour, then the estate becomes a white card masterplan model (uniform crossfade)
+    const m = smooth(0.58, 0.68, p), dusk = smooth(0.42, 0.62, p) * 0.6, lampOn = smooth(0.5, 0.62, p);
+    uModel.value = m; sky.material.uniforms.uModel.value = m; if (heroEl) heroEl.style.setProperty('--model', m.toFixed(3));
     glassMat.emissiveIntensity = lerp(0, 1.1, smooth(0.3, 0.6, p));
-    heroTowerMat.emissiveIntensity = towerMat.emissiveIntensity = lerp(0, 3, smooth(0.5, 0.8, p));
-    shopMat.emissiveIntensity = lerp(0, 1.6, smooth(0.5, 0.8, p));
-    houseMat.emissiveIntensity = lerp(0, 4, smooth(0.52, 0.8, p));
-    headMat.emissiveIntensity = lerp(0, 8, lampOn);
-    glowL.visible = poolL.visible = lampOn > 0.01; glowMat.opacity = 0.8 * lampOn; poolMat.opacity = 0.55 * lampOn;
-    sun.intensity = lerp(3.2, 1.7, dusk); sun.color.setHex(0xffd0a0).lerp(col.setHex(0xff9a5c), dusk);
-    hemi.intensity = lerp(0.35, 0.4, dusk);
-    envMats.forEach((m) => { m.envMapIntensity = (m === glassMat ? 1.3 : 1) * lerp(1, 0.6, dusk); });
+    heroTowerMat.emissiveIntensity = towerMat.emissiveIntensity = lerp(0, 2.4, smooth(0.5, 0.62, p));
+    shopMat.emissiveIntensity = lerp(0, 1.6, smooth(0.5, 0.62, p));
+    houseMat.emissiveIntensity = lerp(0, 3, smooth(0.52, 0.62, p));
+    headMat.emissiveIntensity = lerp(0, 3, lampOn);
+    glowL.visible = false; poolL.visible = lampOn > 0.01; poolMat.opacity = 0.3 * lampOn * (1 - 0.4 * m);
+    sun.intensity = lerp(lerp(3.2, 2.4, dusk), 2.5, m); sun.color.setHex(0xffd0a0).lerp(col.setHex(0xff9a5c), dusk).lerp(col2.setHex(0xfff1e0), m);
+    hemi.intensity = lerp(0.35, 1.25, m); hemi.color.setHex(0xc4d4f2).lerp(col.setHex(0xffffff), m); hemi.groundColor.setHex(0x5a4a3a).lerp(col.setHex(0xb4ab9c), m);
+    envMats.forEach((mt) => { mt.envMapIntensity = (mt === glassMat ? 1.3 : 1) * lerp(1, 0.6, dusk) * lerp(1, 0.45, m); });
     sky.material.uniforms.uDusk.value = dusk;
-    scene.fog.color.setHex(0xd2bfa6).lerp(col.setHex(0xc09a8c), dusk); sky.material.uniforms.uFog.value.copy(scene.fog.color);
-    renderer.toneMappingExposure = lerp(1.0, 1.75, smooth(0.45, 0.72, p));
-    scene.fog.density = (mobile ? 0.0014 : 0.0012) * lerp(1, mobile ? 0.45 : 0.7, smooth(0.6, 1, p));
-    trafficOn = p > 0.62;
+    scene.fog.color.setHex(0xd2bfa6).lerp(col.setHex(0xc09a8c), dusk).lerp(col2.setHex(0xece6dc), m); sky.material.uniforms.uFog.value.copy(scene.fog.color);
+    renderer.toneMappingExposure = lerp(lerp(1.0, 1.5, smooth(0.45, 0.6, p)), 0.92, m);
+    scene.fog.density = (mobile ? 0.0014 : 0.0012) * lerp(1, mobile ? 0.45 : 0.6, smooth(0.6, 1, p));
     const ct = keyT(p); posCurve.getPoint(ct, wantPos); tgtCurve.getPoint(ct, wantTgt);
     const sp = smooth(0.35, 1, p); setShadow(lerp(26, 240, smooth(0.3, 0.9, p)), lerp(0, 40, sp), lerp(HZ, -25, sp));
   }

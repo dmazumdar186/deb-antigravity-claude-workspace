@@ -99,13 +99,17 @@ main { padding-top: var(--hdr); }
 .lp-hdr .wrap { justify-content: space-between; }
 
 /* hero */
-.hero { position: relative; height: 420svh; background: var(--navy-deep); }
+.hero { position: relative; height: 420svh; background: var(--navy-deep); margin-top: calc(-1 * var(--hdr)); }
 .hero__stage { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; }
 .hero__poster, .hero__canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .hero__poster { z-index: 0; }
 .hero__canvas { z-index: 1; opacity: 0; transition: opacity .6s ease; }
 .hero.is-live .hero__canvas { opacity: 1; }
-.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
+.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
+.hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; }
+/* photoreal stages: soft radial scrim; masterplan-model stage (--model set by hero.js): clean navy-to-transparent behind the text only */
+.hero__shade::after { opacity: var(--model, 0); background: linear-gradient(90deg, var(--shade-82) 0%, var(--shade-78) 26%, var(--shade-45) 38%, var(--shade-00) 48%); }
+.hero__shade::before { opacity: calc(1 - var(--model, 0)); background: radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
 .hero__copy { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--hdr) + 7svh); }
 .hero__beats { display: grid; max-width: 34rem; }
 .beat { grid-area: 1 / 1; }
@@ -316,7 +320,8 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
   .hero__copy { top: auto; bottom: 64px; }
   .hero__beats { align-items: end; }
   .hero__rail { bottom: 20px; }
-  .hero__shade { background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-82) 34%, var(--shade-45) 52%, var(--shade-00) 64%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 40px)); }
+  .hero__shade::before { background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-82) 34%, var(--shade-45) 52%, var(--shade-00) 64%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 40px)); }
+  .hero__shade::after { background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-82) 36%, var(--shade-00) 58%); }
   .beat h1, .beat h2 { font-size: clamp(2rem, 9vw, 2.6rem); }
   .head, .areas-grid, .split, .lp .split, .final .wrap { grid-template-columns: minmax(0, 1fr); }
   .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(190px, auto); }
