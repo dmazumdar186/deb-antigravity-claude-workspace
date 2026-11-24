@@ -3,14 +3,14 @@
 **Between**
 
 1. **GreenJobs Ltd**, company number **[fill in]**, registered office **[fill in]** (the **Controller**); and
-2. **Debanjan Mazumdar, entrepreneur individuel, trading as ProdCraft**, **[fill in address]**, France, debanjan@prodcraft.fyi (the **Processor**).
+2. **Debanjan Mazumdar, entrepreneur individuel, trading as ProdCraft**, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Processor**).
 
 This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and of the EU GDPR (greenjobs.ie members).
 
 ## 1. Subject matter
 
 1. The Processor builds, migrates and maintains the Controller's job boards greenjobs.ie and greenjobs.co.uk inside the Controller's own accounts, moving them from the current supplier, Strategies.
-2. The Controller holds the data. All member data stays in the Controller's own accounts at all times; the Processor keeps no copies on its own devices or accounts.
+2. The Controller holds the data. All member data stays in the Controller's own accounts. The Processor keeps no lasting copies on its own devices or accounts; the only exceptions are the temporary working folder and forwarded emails described in clause 8.2.
 3. The switch to the new boards is planned for Thursday 3 December 2026. Strategies switches the old sites off on Sunday 6 December 2026.
 4. The Processor downloads no personal data until both parties have signed this agreement.
 
@@ -47,7 +47,7 @@ The Processor is one person working inside the Controller's accounts. Its duties
 1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
 2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
 3. **Security.** Take the measures in clause 8.
-4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to the same data-protection duties, and remain liable for them. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
+4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
 5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
 6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond the routine operation of the boards is charged only if the Controller agrees the cost in writing first.
 7. **End of services.** Delete or return all personal data when the services end, as set out in clause 10.
@@ -63,19 +63,19 @@ The Processor is one person working inside the Controller's accounts. Its duties
 ## 8. Security measures
 
 1. **Where the data is held.** All member data is held in the Controller's own accounts: the database (Cloudflare D1), file storage (Cloudflare R2), and Resend or Amazon SES for email. Strategies exports are downloaded straight into the Controller's R2 storage. CV files go straight to the Controller's R2 storage. Backups are kept in the Controller's account.
-2. **Transient processing only.** While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, the same day. No other copy is kept on the Processor's devices or accounts, apart from emails the Controller forwards, which are deleted the same day (Schedule 2 and Schedule 3).
+2. **Transient processing only.** While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, including a failed run, the same day. Emails the Controller forwards that hold member data are deleted from the mailbox, including its bin, within 2 working days of receipt. The Controller sends member data by secure link, not by email, wherever possible. No other copy is kept on the Processor's devices or accounts (Schedule 2 and Schedule 3).
 3. **AI tools.** AI tools may run the migration scripts; they do not receive the content of the personal data. No member data is entered into an AI tool. The "Ask GreenJobs" assistant stays switched off for member data unless this agreement is first amended.
-4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and not kept. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
+4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and deleted from the Processor's mailbox, including its bin, within 7 days. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
 5. **Access.** Two-factor sign-in on every account the Processor controls that holds or reaches the data; the Controller turns on two-factor sign-in for its own accounts listed in Schedule 1. Least-privilege roles; credentials kept in a password manager and not shared further.
-6. **Set-up.** The Processor sets up the boards with encryption in transit (HTTPS/TLS), sign-in by single-use emailed link, the staff console behind Cloudflare Access limited to named staff emails, and daily database backups in the Controller's storage with a restore tested each quarter. Encryption at rest and the providers' own security are as provided by those providers under their terms with the Controller.
+6. **Set-up.** The Processor sets up the boards with encryption in transit (HTTPS/TLS), sign-in by single-use emailed link, the staff console behind Cloudflare Access limited to named staff emails, and daily database backups in the Controller's storage with a restore tested before switch-over, and later when the Controller asks, as paid work. Encryption at rest and the providers' own security are as provided by those providers under their terms with the Controller.
 
 ## 9. Personal data breach
 
-The Processor notifies the Controller without undue delay, and in any case within 48 hours of becoming aware of a breach affecting the data it processes, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty.
+The Processor notifies the Controller of a breach affecting the data it processes without undue delay after becoming aware, aiming for 24 hours, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty.
 
 ## 10. Return and deletion
 
-1. The data already sits in the Controller's own accounts, so nothing needs returning. When the services end, the Processor's access is removed, and within 30 days the Processor deletes anything it still holds (including the mailbox copies in Schedule 2) and confirms deletion in writing.
+The data already sits in the Controller's own accounts, so nothing needs returning. When the services end, the Processor's access is removed, and within 30 days the Processor deletes anything it still holds (including the mailbox copies in Schedule 2) and confirms deletion in writing.
 
 ## 11. International transfers
 
@@ -84,7 +84,7 @@ The Processor notifies the Controller without undue delay, and in any case withi
 
 ## 12. Liability and indemnity
 
-1. Each party's total liability for all claims under or in connection with this agreement is limited to the fees paid or payable by the Controller to the Processor in the 6 months before the first claim.
+1. The Processor's total liability for all claims under or in connection with this agreement is limited to the fees paid or payable by the Controller to the Processor in the 6 months before the first claim. This cap does not apply to the Controller's indemnity in 12.3 or to fees owed.
 2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Processor is not liable for regulatory fines and penalties imposed on the Controller.
 3. Each party answers for its own part. The Controller indemnifies the Processor against claims, fines and costs arising from: (a) the Controller's instructions; (b) data the Controller or Strategies supplies; (c) the Controller's own accounts, providers (Cloudflare, Resend, any Amazon SES) and staff; (d) Strategies; and (e) the Controller's own breach of data-protection law.
 
@@ -107,7 +107,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 
 | # | Sub-processor | Purpose |
 |---|---|---|
-| 1 | Google (Gmail mailbox debanjan@prodcraft.fyi) | the mailbox that receives Strategies sign-in codes and any email the Controller forwards; forwarded member emails are deleted the same day |
+| 1 | Google (Gmail mailbox debanjan@prodcraft.fyi) | the mailbox that receives Strategies sign-in codes and any email the Controller forwards; forwarded member emails are deleted from the mailbox, including its bin, within 2 working days of receipt |
 
 ## Schedule 3: Where each copy is held
 
@@ -119,7 +119,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | database backups and rollback exports | the Controller's R2 storage |
 | rehearsal and test imports | the Controller's own database; staging uses test data only |
 | temporary working folder of a script run | deleted at the end of the run, the same day |
-| emails forwarded by the Controller holding member data | the Processor's mailbox, deleted the same day |
+| emails forwarded by the Controller holding member data | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |
 
 ## Schedule 4: Record of processing
 
@@ -132,9 +132,9 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | Types of data | Clause 4, including CVs that may hold special-category data |
 | Service providers and sub-processors | Schedule 1 and Schedule 2 |
 | Transfers | Clause 11 |
-| Security | Clause 8: all data in the Controller's own accounts, transient processing only, two-factor sign-in, encryption in transit and at rest, daily backups, no member data in AI tools |
+| Security | Clause 8: all data in the Controller's own accounts, transient processing only, two-factor sign-in, encryption in transit; at rest as provided by the Controller's providers, daily backups, no member data in AI tools |
 | Each copy and where it is held | Schedule 3 |
-| Breach notice | to the Controller in 48 hours at most (clause 9) |
+| Breach notice | to the Controller without undue delay, aiming for 24 hours (clause 9) |
 
 ## Signatures
 
