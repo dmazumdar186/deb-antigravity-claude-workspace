@@ -127,3 +127,43 @@ Don't touch: clear. PASS.
 ## After the fixes
 
 Regenerate `outbound_2026-11-25/guides_pdf/` (html + pdf) from the edited .md files; the PDFs are what is attached. Send the guides email before the update email.
+
+---
+
+# Walkthrough 2 (revised guides and cover email, re-read 2026-11-24)
+
+Re-walked as Diana, point by point, against the same provider pages fetched for walkthrough 1 (Hosting Ireland 2440/2455/2456/2461; LetsHost 39/45/47/315; 123 Reg support + help 664/19239, lock page, nameservers page; GoDaddy 4166). Files: `guides/hosting_ireland.md`, `guides/letshost.md`, `guides/123reg.md` (all 15:25:58), `outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt`.
+
+## Verdicts
+
+| Item | Verdict | Note |
+|---|---|---|
+| Cover email | **SEND** | Numbered, no signature, Step 1 by Fri 27 Nov, one-reply option, 123 Reg waits for Keith. |
+| Hosting Ireland | **SEND** | All walkthrough 1 fixes applied; every label and path matches the help pages. |
+| LetsHost | **SEND** | All fixes applied; one optional reorder below. |
+| 123 Reg | **SEND** | All fixes applied; the undo now follows her own "before" screenshot, which settles the 123 Reg Nameservers question. |
+
+## Walkthrough 1 fixes: check
+
+1. HI double **My Domains** click: Step 2 points 4-5, lock points 1-2, Step 1 point 6 fallback. Applied.
+2. LH "not in Managed DNS" branch (points 4, 5 → 9) and ticket form boxes (point 10), "don't wait for their reply" (point 12). Applied.
+3. 123 Step 2 point 7 expects either option chosen, names optional. Applied. Step 1 point 9 says how to get back to the list. Applied. Login code (point 2), "names don't stay" lock trigger (point 15), "All Products and Services" stop (lock point 2). Applied.
+4. Cross-cutting: Step 1 date (all three + cover), screenshot help (phone photo is a simpler fix than key combinations, good), downloads folder, "not in your list / different login", success message softened to "you should see the two new names", one reply for all three. Applied.
+
+## Consistency (PASS)
+
+1. Update email: HI and LH Step 2 "within one working day ... by 12:00 on Tue 1 Dec" matches verbatim; 123 Reg has no date and waits for Keith.
+2. New line "Step 2 ... does not move the site; the old site keeps working until the switch on Thu 3 Dec" agrees with the update email ("nothing changes on the live sites until then"; "the switch on Thu 3 Dec is fixed") and with the accounts email ("Neither guide touches the domains"). No reversal: the earlier guides email was never sent.
+3. Every branch target (go to point N) points at the right point in all three guides; the lock sections' "do points X to Y of Step 2 again" and the undo sections' lock references match the renumbered points.
+4. Old names: HI 4 and LH 3 match ZONE_INVENTORY_2026-11-20.md:11-12.
+
+## Advice only (not blocking; send as is if not wanted)
+
+1. letshost.md Step 1 point 5: the "You should see a list of lines" line comes after the "go straight to point 9" branch. A literal reader still gets it, but it reads more clearly as:
+> 5. If greenjobs.co.uk is in that list, click it. You should see a list of lines, each with a type such as A, CNAME, MX or TXT. Carry on with point 6.
+>    If it is not in the list (this is quite likely), go straight to point 9.
+2. 123reg.md lock section point 7 says "Do points 4 to 16 of Step 2 for that domain again", and Step 2 point 4 says "Open the first domain listed". Clear enough in context; optional: change Step 2 point 4 to "Open the domain you are changing (start with the first one listed in my go-ahead email), as in point 3 of Step 1."
+
+## Before sending
+
+The PDFs/HTML in `outbound_2026-11-25/guides_pdf/` are from 12:21:06, older than the revised guides (15:25:58). Regenerate them before attaching, or the old text goes out. Send the guides email before the update email.
