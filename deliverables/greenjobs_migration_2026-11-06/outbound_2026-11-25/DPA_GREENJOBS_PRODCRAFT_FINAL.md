@@ -9,13 +9,13 @@ This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and 
 
 ## 1. Subject matter
 
-1. The Processor moves the Controller's job boards greenjobs.ie and greenjobs.co.uk (including the sector domains that are part of greenjobs.co.uk) from the current supplier, Strategies, to new boards in the Controller's own accounts, and then hosts, maintains and supports those boards.
+1. The Processor moves the Controller's job boards greenjobs.ie and greenjobs.co.uk from the current supplier, Strategies, to new boards in the Controller's own accounts, and then hosts, maintains and supports those boards.
 2. The switch to the new boards is planned for Thursday 3 December 2026. Strategies switches the old sites off on Sunday 6 December 2026.
 3. The Processor downloads no personal data until both parties have signed this agreement.
 
 ## 2. Duration
 
-From signature until the services end, plus the time needed to return and delete data under clause 10.
+From signature until either party ends the services by 30 days' written notice, plus the time needed to return and delete data under clause 10.
 
 ## 3. Nature and purpose of processing
 
@@ -44,11 +44,11 @@ Candidates and registered members of both boards; recruiters and their contact p
 The Processor shall:
 
 1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
-2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only.
+2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
 3. **Security.** Take the measures in clause 8.
 4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to the same data-protection duties, and remain liable for them. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
 5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
-6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond the routine operation of the boards is charged at the Processor's agreed rate.
+6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond the routine operation of the boards is charged only if the Controller agrees the cost in writing first.
 7. **End of services.** Delete or return all personal data when the services end, as set out in clause 10.
 8. **Information and audit.** Make available the information needed to show compliance with this clause. Audits are first by written questionnaire and documents. An inspection needs 30 days' notice and takes place at most once a year unless a breach or a regulator requires it, in working hours, at the Controller's cost.
 
@@ -65,7 +65,7 @@ The Processor shall:
 2. **Every copy is covered.** Clauses 8 and 10 apply to the downloads and to every file made from them: exports, SQL files, database backup files, scratch or test databases, rollback exports and forwarded emails. Each copy is listed, deleted under Schedule 3 and each deletion is logged.
 3. **AI tools.** AI tools may run the migration scripts; they do not receive the content of the personal data. No member data is entered into an AI tool. The "Ask GreenJobs" assistant stays switched off for member data unless this agreement is first amended.
 4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and not kept. Rehearsal imports run only on the encrypted volume or in the Controller's own database; staging and test sites use test data only.
-5. **Access.** Two-factor sign-in on every account holding the data; least-privilege roles; credentials kept in a password manager and not shared further.
+5. **Access.** Two-factor sign-in on every account the Processor controls that holds or reaches the data; the Controller turns on two-factor sign-in for its own accounts listed in Schedule 1. Least-privilege roles; credentials kept in a password manager and not shared further.
 6. **Encryption.** Encryption in transit (HTTPS/TLS) everywhere; encryption at rest as provided by Cloudflare.
 7. **Sign-in.** Sign-in by single-use emailed link; staff console behind Cloudflare Access limited to named staff emails.
 8. **Backups.** Daily database backups to the Controller's storage; a restore tested each quarter.
@@ -119,10 +119,10 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | CV files | the encrypted volume | once in the Controller's storage and the checksum matches |
 | backup files made during a database backup or restore test | the encrypted volume | at the end of that backup or test |
 | scratch or test databases holding member data | the encrypted volume | at the end of that rehearsal |
-| rollback exports | the encrypted volume | once the rollback window closes |
+| rollback exports | the encrypted volume | when the rollback window closes, which is Monday 7 December 2026 at the latest |
 | emails forwarded by the Controller holding member data | the Processor's mailbox | after use |
 
-All local copies are deleted by Monday 7 December 2026, and any copy made later is deleted the same way.
+All local copies are deleted by Monday 7 December 2026 unless the Controller asks in writing to keep a named copy longer; any copy made later is deleted the same way.
 
 ## Schedule 4: Record of processing
 
