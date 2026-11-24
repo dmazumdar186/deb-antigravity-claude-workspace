@@ -14,8 +14,8 @@ td, th { border: 1px solid #bbb; padding: 4pt 6pt; vertical-align: top; text-ali
 strong { font-weight: 700; }
 h2, h3 { page-break-after: avoid; }
 li, tr { page-break-inside: avoid; }
-ol, ul { break-inside: avoid-page; }
-h2 + ol, h3 + ol { break-before: avoid; }
+h2, h3, p:has(+ ol), p:has(+ ul) { break-after: avoid; }
+ol > li:first-child, ul > li:first-child { break-before: avoid; }
 </style></head><body><h1>greenjobs.ie at Hosting Ireland: your two steps</h1>
 <p>Hi Diana,</p>
 <p>This guide gets greenjobs.ie ready for the new site in two steps. You do both on your own, in your own Hosting Ireland login. I will never ask for your password, so please don't send it to anyone, me included.</p>
@@ -30,28 +30,30 @@ h2 + ol, h3 + ol { break-before: avoid; }
 <h2>Step 1: send me a copy of the current settings (you can do this now)</h2>
 <p>I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.</p>
 <ol>
-<li>Open your web browser and go to <strong>https://clients.hostingireland.ie/clientarea.php</strong>
-   You should see the Hosting Ireland Client Area login page.</li>
-<li>Type the email address and password you normally use for Hosting Ireland, then click <strong>Login</strong>.
-   If you have forgotten the password, click <strong>Forgot Password?</strong> on the same page.
-   You should now see your Client Area dashboard.</li>
-<li>In the menu along the top of the page, click <strong>My Domains</strong>.
-   On some screens this menu is called <strong>Domain</strong>. Either is fine.</li>
-<li>In the list that opens under it, click <strong>DNS Manager</strong>.
-   You should see a page with a drop-down list of your domains and a <strong>Continue</strong> button.</li>
-<li>In the drop-down list, choose <strong>greenjobs.ie</strong>.
-   If greenjobs.ie is not in the list at all, it may be in a different login. Don't look further: take a screenshot of the list, go to point 10, and tell me in your reply which domains you do see.</li>
-<li>Click <strong>Continue</strong>.
-   You should now see the DNS page for greenjobs.ie: a list of lines, each with a type such as A, CNAME, MX or TXT, and below it a section called <strong>Add New Record</strong>.
-   If you don't see that page: click <strong>My Domains</strong> in the top menu, then <strong>My Domains</strong> again in the list that opens, find greenjobs.ie, click <strong>Manage Domain</strong> (or the spanner icon) next to it, and under <strong>Management Tools</strong> click <strong>DNS Manager</strong>.
-   If you still can't find the list, take a screenshot of what you see and go to point 10.</li>
-<li>Please don't click <strong>Add</strong>, <strong>Save</strong> or <strong>Delete</strong> anywhere on this page.</li>
-<li>If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer.</li>
-<li>If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.</li>
-<li>Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.</li>
-<li>Attach the file or the screenshots.</li>
-<li>In the same reply, tell me which email addresses ending in @greenjobs.ie people use. In your email of 19 Nov you mentioned info@greenjobs.ie, rashieda.ely@greenjobs.ie and diana@greenjobs.ie. Please add any others, or write "that's all". If you're not sure, just say so.</li>
-<li>Send the reply.</li>
+<li>
+<p>Open your web browser and go to <strong>https://clients.hostingireland.ie/clientarea.php</strong></p>
+<p>You should see the Hosting Ireland Client Area login page.
+2. Type the email address and password you normally use for Hosting Ireland, then click <strong>Login</strong>.</p>
+<p>If you have forgotten the password, click <strong>Forgot Password?</strong> on the same page.</p>
+<p>You should now see your Client Area dashboard.
+3. In the menu along the top of the page, click <strong>My Domains</strong>.</p>
+<p>On some screens this menu is called <strong>Domain</strong>. Either is fine.
+4. In the list that opens under it, click <strong>DNS Manager</strong>.</p>
+<p>You should see a page with a drop-down list of your domains and a <strong>Continue</strong> button.
+5. In the drop-down list, choose <strong>greenjobs.ie</strong>.</p>
+<p>If greenjobs.ie is not in the list at all, it may be in a different login. Don't look further: take a screenshot of the list, go to point 10, and tell me in your reply which domains you do see.
+6. Click <strong>Continue</strong>.</p>
+<p>You should now see the DNS page for greenjobs.ie: a list of lines, each with a type such as A, CNAME, MX or TXT, and below it a section called <strong>Add New Record</strong>.</p>
+<p>If you don't see that page: click <strong>My Domains</strong> in the top menu, then <strong>My Domains</strong> again in the list that opens, find greenjobs.ie, click <strong>Manage Domain</strong> (or the spanner icon) next to it, and under <strong>Management Tools</strong> click <strong>DNS Manager</strong>.</p>
+<p>If you still can't find the list, take a screenshot of what you see and go to point 10.
+7. Please don't click <strong>Add</strong>, <strong>Save</strong> or <strong>Delete</strong> anywhere on this page.
+8. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer.
+9. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
+10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
+11. Attach the file or the screenshots.
+12. In the same reply, tell me which email addresses ending in @greenjobs.ie people use. In your email of 19 Nov you mentioned info@greenjobs.ie, rashieda.ely@greenjobs.ie and diana@greenjobs.ie. Please add any others, or write "that's all". If you're not sure, just say so.
+13. Send the reply.</p>
+</li>
 </ol>
 <p>That's Step 1 done.</p>
 <h2>Step 2: change the nameservers (only after my "go ahead" email)</h2>
@@ -61,28 +63,30 @@ h2 + ol, h3 + ol { break-before: avoid; }
 <ol>
 <li>Open my go-ahead email and leave it open. You will copy the two names from it.</li>
 <li>Open a new tab in your web browser and go to <strong>https://clients.hostingireland.ie/clientarea.php</strong></li>
-<li>Log in as in Step 1.
-   You should see your Client Area dashboard.</li>
-<li>Click <strong>My Domains</strong> in the top menu.
-   (Or click the <strong>Domains</strong> box on the dashboard and go straight to point 6.)</li>
-<li>In the list that opens under it, click <strong>My Domains</strong> again (if there is no such entry, the list you already see is fine).
-   You should see a list of your domains that includes greenjobs.ie.
-   If greenjobs.ie is not in the list, it may be in a different login. Stop, take a screenshot, and send it to me.</li>
-<li>On the greenjobs.ie line, click the small drop-down arrow beside the spanner icon.</li>
-<li>In the menu that opens, click <strong>Manage Nameservers</strong>.
-   You should see a page with two choices, <strong>Use default nameservers</strong> and <strong>Use custom nameservers (enter below)</strong>, and boxes with the current names, such as ns1.webhostingireland.ie.
-   If there is no <strong>Manage Nameservers</strong> in that menu: click the spanner icon itself, then look in the <strong>Manage</strong> menu on the left for <strong>Nameservers</strong>. If you can't find that either, stop, take a screenshot, and send it to me.</li>
-<li>Take a screenshot of this page before changing anything.</li>
-<li>Click <strong>Use custom nameservers (enter below)</strong>.</li>
-<li>In the <strong>Nameserver 1</strong> box, delete the name that is there, then paste in the first name from my go-ahead email.</li>
-<li>In the <strong>Nameserver 2</strong> box, delete the name that is there, then paste in the second name from my go-ahead email.</li>
-<li>Delete the names in all the other boxes, so they are empty. Only the two new names remain.</li>
-<li>Check that there are no spaces before or after either name.</li>
-<li>Click <strong>Change Nameservers</strong>.
-   If you see a message that the domain is locked, follow the section <strong>If the domain is locked</strong> below, then come back here.
-   Otherwise, you should see the two new names in the first two boxes. If you don't, stop, take a screenshot, and send it to me. Please don't click <strong>Change Nameservers</strong> again.</li>
-<li>Take a screenshot of this page.</li>
-<li>Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.</li>
+<li>
+<p>Log in as in Step 1.</p>
+<p>You should see your Client Area dashboard.
+4. Click <strong>My Domains</strong> in the top menu.</p>
+<p>(Or click the <strong>Domains</strong> box on the dashboard and go straight to point 6.)
+5. In the list that opens under it, click <strong>My Domains</strong> again (if there is no such entry, the list you already see is fine).</p>
+<p>You should see a list of your domains that includes greenjobs.ie.</p>
+<p>If greenjobs.ie is not in the list, it may be in a different login. Stop, take a screenshot, and send it to me.
+6. On the greenjobs.ie line, click the small drop-down arrow beside the spanner icon.
+7. In the menu that opens, click <strong>Manage Nameservers</strong>.</p>
+<p>You should see a page with two choices, <strong>Use default nameservers</strong> and <strong>Use custom nameservers (enter below)</strong>, and boxes with the current names, such as ns1.webhostingireland.ie.</p>
+<p>If there is no <strong>Manage Nameservers</strong> in that menu: click the spanner icon itself, then look in the <strong>Manage</strong> menu on the left for <strong>Nameservers</strong>. If you can't find that either, stop, take a screenshot, and send it to me.
+8. Take a screenshot of this page before changing anything.
+9. Click <strong>Use custom nameservers (enter below)</strong>.
+10. In the <strong>Nameserver 1</strong> box, delete the name that is there, then paste in the first name from my go-ahead email.
+11. In the <strong>Nameserver 2</strong> box, delete the name that is there, then paste in the second name from my go-ahead email.
+12. Delete the names in all the other boxes, so they are empty. Only the two new names remain.
+13. Check that there are no spaces before or after either name.
+14. Click <strong>Change Nameservers</strong>.</p>
+<p>If you see a message that the domain is locked, follow the section <strong>If the domain is locked</strong> below, then come back here.</p>
+<p>Otherwise, you should see the two new names in the first two boxes. If you don't, stop, take a screenshot, and send it to me. Please don't click <strong>Change Nameservers</strong> again.
+15. Take a screenshot of this page.
+16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.</p>
+</li>
 </ol>
 <p>Hosting Ireland says the change often starts working within a few hours and can take up to 24 hours. Nothing changes for visitors: the old site keeps working until I switch it, planned for Thu 3 Dec. I'll email you when I have checked that the change worked.</p>
 <h2>If the domain is locked</h2>
@@ -91,13 +95,15 @@ h2 + ol, h3 + ol { break-before: avoid; }
 <li>Click <strong>My Domains</strong> in the top menu.</li>
 <li>In the list that opens under it, click <strong>My Domains</strong> again (if there is no such entry, the list you already see is fine).</li>
 <li>Click the spanner icon next to greenjobs.ie.</li>
-<li>In the <strong>Manage</strong> menu on the left, click <strong>Registrar Lock</strong>.
-   You should see the <strong>Registrar Lock Status</strong>.
-   If you don't see <strong>Registrar Lock</strong>, stop, take a screenshot, and send it to me.</li>
-<li>Click <strong>Disable Registrar Lock</strong>.</li>
-<li>Do points 4 to 15 of Step 2 again.</li>
-<li>Come back to <strong>Registrar Lock</strong> (points 1 to 4 of this section) and click <strong>Enable Registrar Lock</strong>.</li>
-<li>Take a screenshot showing the lock is back on, and add it to your "done" reply.</li>
+<li>
+<p>In the <strong>Manage</strong> menu on the left, click <strong>Registrar Lock</strong>.</p>
+<p>You should see the <strong>Registrar Lock Status</strong>.</p>
+<p>If you don't see <strong>Registrar Lock</strong>, stop, take a screenshot, and send it to me.
+5. Click <strong>Disable Registrar Lock</strong>.
+6. Do points 4 to 15 of Step 2 again.
+7. Come back to <strong>Registrar Lock</strong> (points 1 to 4 of this section) and click <strong>Enable Registrar Lock</strong>.
+8. Take a screenshot showing the lock is back on, and add it to your "done" reply.</p>
+</li>
 </ol>
 <h2>Please don't touch</h2>
 <ol>
