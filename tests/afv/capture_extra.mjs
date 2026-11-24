@@ -6,7 +6,7 @@ fs.mkdirSync(plan.out, { recursive: true });
 const br = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium' });
 const log = [];
 const settle = async p => { await p.evaluate(async () => { const h = document.documentElement.scrollHeight; for (let y = 0; y < h; y += 400) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); } scrollTo(0, 0); document.querySelectorAll('img[loading=lazy]').forEach(i => i.loading = 'eager'); await document.fonts.ready; await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))); }); await p.waitForTimeout(300); };
-for (const vp of plan.viewports) for (const reduced of [false, true]) {
+for (const vp of plan.viewports.filter(v => !process.env.VP || v.name === process.env.VP)) for (const reduced of [false, true]) {
   const pages = plan.pages.filter(pg => !reduced || pg.reduced);
   const ctx = await br.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 1, isMobile: !!vp.mobile, hasTouch: !!vp.mobile, userAgent: vp.ua, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   for (const pg of pages) {
@@ -38,4 +38,4 @@ for (const vp of plan.viewports) for (const reduced of [false, true]) {
   }
   await ctx.close();
 }
-await br.close(); fs.writeFileSync(plan.out + '/capture_log.txt', log.join('\n')); console.log(log.filter(l => /FAIL|HTTP [45]|no form/.test(l)).join('\n'));
+await br.close(); fs.writeFileSync(plan.out + '/capture_log_' + (process.env.VP || 'all') + '.txt', log.join('\n')); console.log(log.filter(l => /FAIL|HTTP [45]|no form/.test(l)).join('\n'));
