@@ -474,7 +474,12 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .row .role__logo{width:52px;height:40px}
 .row__body{display:flex;flex-direction:column;gap:6px;min-width:0}
 .row h3{font-size:1.06rem;line-height:1.25;overflow-wrap:anywhere;text-wrap:balance}
-@media (max-width:639px){.row{padding-right:56px}}
+@media (max-width:639px){.row{padding-right:56px}
+  /* phones: the chip line runs under the logo at full row width; beside it a long sector chip
+     ("Sustainable infrastructure & transport") was squeezed to three lines (layout R2, 390px). Every body
+     child but the title spans the row: a role__note left to auto-place widened the logo column and
+     crushed the title link to 12px (eye r2 m2, phone_layout.mjs) */
+  .list .row__body{display:contents}.list .row__body>:not(h3){grid-column:1/-1}}
 .row h3 a{text-decoration:none}
 .row h3 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
 .row h3 mark,.hit mark{background:var(--honey-soft);color:var(--ink);border-radius:3px;padding:0 2px}
@@ -1056,5 +1061,6 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 .ad--ban img{width:468px}
 .ad--fea img{width:120px}
 .ad:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.tag--feat{border-color:transparent;background:var(--accent);color:var(--accent-fg)}
+/* .tag.tag--feat outranks [data-theme="dark"] .tag, which set dark-fg on the leaf green (1.54:1) */
+.tag.tag--feat{border-color:transparent;background:var(--accent);color:var(--accent-fg)}
 .row--feat,.role--feat{border-color:var(--accent)}

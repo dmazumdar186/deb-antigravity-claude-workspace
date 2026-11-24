@@ -4,14 +4,14 @@ Subject: GreenJobs: accounts update and a few asks
 
 Hi Diana,
 
-What changed since my accounts email of Tue 24 Nov: Strategies will not export their databases. I'll run the admin download reports myself once Strategies gives me admin access (I've asked Keith to request it), and Strategies has offered one export of the CV files per site (date and delivery still to be confirmed with them), so we need file storage on GreenJobs' Cloudflare account.
+What changed since my accounts email of Tue 24 Nov: Strategies will not export their databases directly. I'll run the admin download reports myself once Strategies gives me admin access (I've asked Keith to request it), and Strategies has offered one export of the CV files per site (date and delivery still to be confirmed with them), so we need file storage on GreenJobs' Cloudflare account.
 
-One change to that email: it said the switch moves day for day if the accounts open later. The switch date is fixed at Thu 3 Dec, so Mon 30 Nov is the latest I can work with.
+One change to that email: it said the switch moves day for day if the accounts open later. Strategies switches the old sites off on Sun 6 Dec and the switch on Thu 3 Dec is fixed, so 09:00 on Mon 30 Nov is the latest I can work with.
 
 Asks:
-1. Please open both accounts by Fri 27 Nov if you can, and by Mon 30 Nov at the latest. I set up the domain records and Resend the same day and send you the go-ahead email; nothing changes on the live sites until then.
+1. Please open both accounts by Fri 27 Nov if you can, and by 09:00 on Mon 30 Nov at the latest. I set up the domain records and Resend as soon as they are open and send you the go-ahead email; nothing changes on the live sites until then. Step 2 of the Hosting Ireland and LetsHost guides (the nameserver change) then follows within one working day of that email, and by 12:00 on Tue 1 Dec at the latest.
 2. When opening Cloudflare, please also turn on R2 (file storage) and add the role "Cloudflare R2 Admin" to my invite. The CV files from Strategies are stored there.
-3. By Thu 26 Nov, if you can: the number of job-alert sign-up records (Jobs By Email) on each site, from Download Reports. The number only, no data. If the page shows no total, tell me and skip it; please don't count rows from the file. It sizes the email plan I'll recommend to Keith.
-4. Still open from Monday, by Mon 30 Nov: which inbox receives applications when a job gives no address, and the end dates of the current banners and sponsorships.
+3. By Thu 26 Nov, if you can: the total number of rows in the Jobs By Email report (not the 13 columns) on each site, as shown on the Download Reports page. The number only: please don't download the file. If the page shows no total, tell me and skip it. It feeds the email plan I'll send Keith on Sat 28 Nov.
+4. By Mon 30 Nov: when a job has no apply address, should applications go to rashieda.ely@greenjobs.ie on both sites, or to another inbox? A one-line answer is enough. Also the end dates of the current banners and sponsorships.
 
 Thanks,

@@ -14,7 +14,7 @@
 //   is absent.
 // inputs: optional site dir argument or SITE env (default:
 //   deliverables/greenjobs_redesign_2026-09-22/site, built with build_site.py
-//   when missing); PORT env (default 8763); PW_CHROMIUM env (default
+//   when missing); PORT env (default 0: a free port); PW_CHROMIUM env (default
 //   /opt/pw-browsers/chromium); --update-baseline refreshes the committed
 //   JPEG baseline (1440-light and 390-dark sets only, quality 40);
 //   --only=<substring> restricts page keys; --quick runs 1440 light only.
@@ -31,7 +31,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, '..', '..');
 const DELIV = join(REPO, 'deliverables', 'greenjobs_redesign_2026-09-22');
 const CHROMIUM = process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium';
-const PORT = Number(process.env.PORT || 8763);
+const PORT = Number(process.env.PORT || 0);
 const ARGS = process.argv.slice(2);
 const UPDATE = ARGS.includes('--update-baseline');
 const QUICK = ARGS.includes('--quick');
@@ -73,6 +73,7 @@ if (!existsSync(join(site, 'ie', 'index.html'))) {
   const build = spawnSync('python3', [join(REPO, 'execution', 'gtm_client_workflows', 'greenjobs_redesign', 'build_site.py'), '--src', join(DELIV, 'src'), '--out', site, '--edition', 'both'], { encoding: 'utf8' });
   if (build.status !== 0) { console.log('FAIL  layout regression: site build failed\n' + build.stderr); process.exit(1); }
 }
+const SNAPSHOT_TIME = new Date(JSON.parse(readFileSync(join(DELIV, 'src', 'data', 'ie.json'), 'utf8')).fetched + 'T12:00:00Z');
 mkdirSync(SHOTS, { recursive: true });
 if (UPDATE) mkdirSync(BASELINE, { recursive: true });
 
@@ -372,10 +373,24 @@ async function pixelDiff(page, currentPng, baselineJpg) {
 }
 
 // ---- driver ------------------------------------------------------------------
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', site], { stdio: 'ignore' });
-const base = `http://127.0.0.1:${PORT}/`;
+// Port 0 lets the OS pick a free port, read back from http.server's banner. A fixed port silently tested whatever
+// already listened there: a server orphaned by a crashed run kept serving another checkout's site (2026-11-24).
+const server = spawn('python3', ['-u', '-m', 'http.server', String(PORT), '--bind', '127.0.0.1', '--directory', site], { stdio: ['ignore', 'pipe', 'pipe'] });
+process.on('exit', () => server.kill());
+const port = await new Promise((res) => {
+  let buf = '';
+  const done = (p) => { clearTimeout(t); res(p); };
+  const t = setTimeout(() => done(0), 10000);
+  server.stdout.on('data', (d) => { buf += d; const m = /port (\d+)/.exec(buf); if (m) done(Number(m[1])); });
+  server.stderr.on('data', (d) => { buf += d; });
+  server.on('exit', () => done(0));
+});
+if (!port) { console.log(`FAIL  layout regression: static server did not start on port ${PORT} (in use?)`); process.exit(1); }
+server.stdout.resume(); server.stderr.resume();
+const base = `http://127.0.0.1:${port}/`;
 for (let i = 0; i < 50; i++) {
-  try { const r = await fetch(base + 'ie/index.html'); if (r.ok) break; } catch { /* not up yet */ }
+  // Drain the body: an unread response left paused when http.server closes the socket trips undici's assert(!this.paused).
+  try { const r = await fetch(base + 'ie/index.html'); await r.arrayBuffer(); if (r.ok) break; } catch { /* not up yet */ }
   await new Promise((r) => setTimeout(r, 100));
 }
 
@@ -386,6 +401,14 @@ try {
   for (const [[width, height], theme] of combos) {
     const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme });
     await ctx.addInitScript((t) => { try { localStorage.setItem('gj-theme', t); } catch { /* ignore */ } }, theme);
+    // Render as of the snapshot, the same every run: the page clock is the dataset's fetched date (job pages
+    // otherwise flip to "Closed" as real days pass) and Math.random is seeded (main.js rotates the leaderboard
+    // and shuffles the Featured Employer tiles per view). Without both, R12 drifts with the calendar and the dice.
+    await ctx.clock.setFixedTime(SNAPSHOT_TIME);
+    await ctx.addInitScript(() => {
+      let s = 0x2f6b1d3;
+      Math.random = () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    });
     const page = await ctx.newPage();
     for (const p of PAGES) {
       const tag = `${p.key} @${width}x${height} ${theme}`;

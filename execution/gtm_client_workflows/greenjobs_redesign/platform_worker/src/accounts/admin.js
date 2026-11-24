@@ -8,6 +8,13 @@
 //        (staff or the allow-listed service token): the reconciliation gate's view of the CV store.
 //   POST /api/admin/accounts/smoke-link             {email} (service token, STAGING ONLY: ACCOUNT_DEBUG_HOOK="1" and
 //        the dry-run pins): returns a sign-in token for a synthetic @example.com account so the smoke can sign in.
+//   POST /api/admin/accounts/add-colleague          {recruiter, email, ticket, apply?, send_link?} (staff only, never a
+//        service token): adds a colleague's login to a recruiter account of THIS site (an accounts row for the email +
+//        an employer_accounts row). Dry run unless apply === true (answers what it would do, writes nothing).
+//        Idempotent: an existing active login for (email, employer) is a no-op. Refused: the email belongs to another
+//        account (409 email_in_use) or its login to this employer was disabled (409 login_disabled). Audit row
+//        account.colleague_add (account id, ticket, never the address). send_link: the normal sign-in link, only
+//        when the login was created now. Procedure: handover/RUNBOOK.md "Add a colleague to a recruiter account".
 // Writes carry index.js admin()'s CSRF (same-origin Origin), JSON body and Idempotency-Key.
 
 import { readJson, SQL_AUDIT } from '../routes/admin.js';
@@ -19,10 +26,12 @@ import * as Q from '../sql_0003.js';
 const TICKET_RE = /^[A-Za-z0-9._#-]{3,64}$/;
 const ACCT_RE = /^acct:[0-9a-f]{24}$/;
 const SRC_RE = /^(ie|uk):(candidate|employer):([A-Za-z0-9_.-]{1,40})$/;
+const RECRUITER_RE = /^(?:(ie|uk):strat:)?([A-Za-z0-9_.-]{1,40})$/;
 const PAGE = 50;
 
 export const SMOKE_LINK_PATH = '/api/admin/accounts/smoke-link';
 export const CV_MANIFEST_PATH = '/api/admin/accounts/cv-manifest';
+export const ADD_COLLEAGUE_PATH = '/api/admin/accounts/add-colleague';
 
 /** The staging-only hook is on only with the flag AND the dry-run mail pins (never on a live-mail environment). */
 export function debugHookOn(env) {
@@ -127,6 +136,68 @@ export async function recoverVerified(env, recoveryId, accountId, now) {
   return { ok: true };
 }
 
+/** Same id seed as accounts_import.py acct_id("email|<email>"), so a later re-import converges on this row. */
+async function acctIdFor(email) {
+  return `acct:${(await sha256Hex(`email|${email}`)).slice(0, 24)}`;
+}
+
+export async function addColleague(ctx, mailer) {
+  const { env, now, actor, idemKey, site } = ctx;
+  const db = env.DB;
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  const b = rb.body;
+  const bad = [];
+  const rm = typeof b.recruiter === 'string' ? RECRUITER_RE.exec(b.recruiter.trim()) : null;
+  if (!rm || (rm[1] && rm[1] !== site)) bad.push('recruiter'); // another site's recruiter is never touched from here
+  if (typeof b.email !== 'string' || !isValidEmail(b.email)) bad.push('email');
+  if (typeof b.ticket !== 'string' || !TICKET_RE.test(b.ticket)) bad.push('ticket');
+  for (const k of ['apply', 'send_link']) if (b[k] !== undefined && typeof b[k] !== 'boolean') bad.push(k);
+  if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+  const employerId = `${site}:strat:${rm[2]}`;
+  const emp = await db.prepare('SELECT id FROM employers WHERE id = ?1 AND site = ?2').bind(employerId, site).first();
+  if (!emp) return err('recruiter_not_found', 404);
+  const email = normEmail(b.email);
+  const id = await acctIdFor(email);
+  const holder = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(email).first();
+  const login = await db.prepare('SELECT status FROM employer_accounts WHERE email_norm = ?1 AND employer_id = ?2').bind(email, employerId).first();
+  if (login && login.status !== 'active') return err('login_disabled', 409); // re-enabling is a separate staff decision
+  if (holder && holder.status === 'active' && login) {
+    return json({ status: 'exists', dry_run: b.apply !== true, account_id: holder.id, employer_id: employerId, mail: null }, 200);
+  }
+  if (holder || (await db.prepare('SELECT 1 AS x FROM accounts WHERE id = ?1').bind(id).first())) {
+    return err('email_in_use', 409); // another account (candidate, other employer, or deleted) holds this address
+  }
+  // the colleague's access ends with the recruiter's contract: the latest end date of its active logins (none = open)
+  const ex = await db.prepare(`SELECT COUNT(*) AS n, SUM(expires_at IS NULL) AS open, MAX(expires_at) AS last
+    FROM employer_accounts WHERE employer_id = ?1 AND status = 'active'`).bind(employerId).first();
+  const expiresAt = ex && ex.n > 0 && !ex.open ? ex.last : null;
+  const plan = { account_id: id, employer_id: employerId, expires_at: expiresAt, send_link: b.send_link === true };
+  if (b.apply !== true) return json({ status: 'would_add', dry_run: true, ...plan, mail: null }, 200);
+  const t = nowIso(now);
+  const res = await db.batch([
+    db.prepare(`INSERT INTO accounts (id, email_norm, status, origin, created_at, updated_at)
+      VALUES (?1, ?2, 'active', 'signup', ?3, ?3) ON CONFLICT DO NOTHING`).bind(id, email, t),
+    db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
+      SELECT ?1, ?2, 'active', ?3, ?4, ?5, ?5 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?6 AND email_norm = ?1)
+      ON CONFLICT (email_norm, employer_id) DO NOTHING`).bind(email, employerId, expiresAt, actor, t, id),
+    db.prepare(SQL_AUDIT).bind(t, actor, 'account.colleague_add', 'employer', employerId, idemKey,
+      JSON.stringify({ account_id: id, ticket: b.ticket, email_hash: (await sha256Hex(email)).slice(0, 12), expires_at: expiresAt })),
+  ]);
+  const created = (res[1].meta?.changes ?? 0) > 0;
+  let mail = null;
+  if (created && b.send_link === true) {
+    if (!accountKey(env)) return json({ status: 'added', dry_run: false, ...plan, mail: 'auth_unavailable' }, 201);
+    const tk = await issueToken(env, { email, accountId: id, site, now });
+    if (tk.throttled) mail = 'throttled';
+    else {
+      const link = `${accountOrigin(env, site, new URL(ctx.request.url))}/${site}/account/verify?t=${encodeURIComponent(tk.token)}`;
+      mail = (await mailer.deliver(env, db, signInEmail(env, { to: email, link }), { idempotencyKey: `acct-colleague:${employerId}|${id}`, now })).status;
+    }
+  }
+  return json({ status: created ? 'added' : 'exists', dry_run: false, ...plan, mail }, created ? 201 : 200);
+}
+
 export async function cvManifest(ctx) {
   const { env } = ctx;
   const after = String(new URL(ctx.request.url).searchParams.get('after') || '');
@@ -182,7 +253,14 @@ export function accountsConsoleHtml(site, email) {
 <label>Kind <select name="kind"><option value="email">New email address (verified by a link)</option><option value="cv">CV file missing</option><option value="other">Other</option></select></label>
 <label>New email (kind email only) <input name="new_email" type="email" maxlength="254"></label>
 <button type="submit">Open recovery</button></form><p id="result" role="status"></p>
-<p>The account moves to the new address only when its holder opens the link sent there. Every step is in the audit log.</p></section></main>
+<p>The account moves to the new address only when its holder opens the link sent there. Every step is in the audit log.</p></section>
+<section><h2>Add a colleague to a recruiter account</h2><p>Only after the recruiter's main contact has confirmed the colleague's address by email (ticket = that email's reference). Preview first; tick Apply to write.</p><form id="colleague">
+<label>Recruiter (ClientPK or <code>${e(site)}:strat:ClientPK</code>) <input name="recruiter" required maxlength="60"></label>
+<label>Colleague email <input name="email" type="email" required maxlength="254"></label>
+<label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#-]{3,64}"></label>
+<label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
+<label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
+<button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section></main>
 <script src="/admin/accounts.js" defer></script></body></html>`, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } });
 }
 
@@ -204,6 +282,15 @@ const JS = `(() => {
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify(body) });
     const j = await r.json();
     $('#result').textContent = r.ok ? 'Recovery ' + j.recovery_id + ' opened (' + j.kind + ')' + (j.mail ? ', link: ' + j.mail : '') : 'Not done: ' + (j.error || r.status);
+  });
+  $('#colleague').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const body = { recruiter: f.get('recruiter'), email: f.get('email'), ticket: f.get('ticket'), apply: f.get('apply') === 'on', send_link: f.get('send_link') === 'on' };
+    const r = await fetch('/api/admin/accounts/add-colleague', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify(body) });
+    const j = await r.json();
+    $('#colleague-result').textContent = r.ok ? j.status + (j.dry_run ? ' (preview, nothing written)' : '') + ': ' + j.account_id + ' on ' + j.employer_id + (j.mail ? ', link: ' + j.mail : '') : 'Not done: ' + (j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '');
   });
 })();`;
 

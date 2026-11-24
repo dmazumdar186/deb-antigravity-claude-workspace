@@ -26,7 +26,7 @@ import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
-import { accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
+import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
@@ -184,6 +184,10 @@ export function createHandler(deps = {}) {
 
     if (method === 'POST' && path === '/api/admin/jobs') return createJob(ctx);
     if (method === 'POST' && path === '/api/admin/accounts/recover') return accountRecover(ctx, mailer);
+    if (method === 'POST' && path === ADD_COLLEAGUE_PATH) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person adds logins, never a service token
+      return addColleague(ctx, mailer);
+    }
     const ent = ADMIN_ENT_PATH.exec(path);
     if (method === 'PUT' && ent) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person adjusts balances, never a service token

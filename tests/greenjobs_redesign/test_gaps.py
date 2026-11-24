@@ -192,7 +192,12 @@ def test_escaping_in_rendered_html(tmp_root: Path):
     card = build_site.role_card(j, "../", "jobs/", t)
     check('data-title="Water &quot;Lead&quot; &amp; Ops &lt;x&gt;"' in card and 'aria-label="Save: Water &quot;Lead&quot; &amp; Ops &lt;x&gt;"' in card and "<h3><a href=\"jobs/q1/index.html\">Water &quot;Lead&quot; &amp; Ops &lt;x&gt;</a></h3>" in card and '<span class="row__emp">&#x27;Quote&#x27; <span class="row__pair">Co <span class="row__sep" aria-hidden="true">· </span>Cork</span></span>' in card and "<x>" not in card, "role_card: title quotes, ampersand and angle brackets are escaped in attributes and text; employer apostrophes too")
     row = build_site.home_row(j, "../", "jobs/", t)
-    check('data-title="Water &quot;Lead&quot; &amp; Ops &lt;x&gt;"' in row and '<i style="background:#3f7ea6"></i>Water &amp; flood</span>' in row, "home_row: escaped title in data-title, escaped sector name")
+    check(
+        'data-title="Water &quot;Lead&quot; &amp; Ops &lt;x&gt;"' in row
+        and '<i style="background:#3f7ea6"></i><span class="tag__t">Water &amp; flood</span></span>'
+        in row,
+        "home_row: escaped title in data-title, escaped sector name",
+    )
     check(build_site.logo_img({"logo": "", "employer": '"A'}, "../") == '<div class="role__logo role__logo--t" aria-hidden="true">&quot;</div>', "logo_img: the initial tile escapes a quote")
     sel = build_site.select_pairs("f-x", "Lbl", [('a"b', "A & B")], "Any")
     check(sel == '<div class="field"><label for="f-x">Lbl</label><select class="in" id="f-x" name="x"><option value="">Any</option><option value="a&quot;b">A &amp; B</option></select></div>', f"select_pairs: option value and text escaped ({sel})")
