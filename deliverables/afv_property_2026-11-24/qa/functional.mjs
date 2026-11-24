@@ -223,6 +223,31 @@ for (const c of CTX) {
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
   }
+  if (c.name !== 'reduced') { // wow4: steps column, feature-row spacing, index rows, map labels, nav state on click
+    const f = await ctx.newPage(); await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(1200);
+    const st = await f.evaluate(() => { const lis = [...document.querySelectorAll('[data-how] li')]; return { dx: lis.map((li) => Math.round(li.querySelector('h3').getBoundingClientRect().left - li.getBoundingClientRect().left)), dots: lis.filter((li) => !/none|normal/.test(getComputedStyle(li, '::after').content)).length }; });
+    check(`${c.name}: step headings start at the same x (fixed numeral column), no gutter dots`, Math.max(...st.dx) - Math.min(...st.dx) <= 1 && st.dots === 0, JSON.stringify(st));
+    const fg = await f.evaluate(() => [...document.querySelectorAll('.feats .feat')].map((a) => Math.round(a.querySelector('p').getBoundingClientRect().top - a.querySelector('h3').getBoundingClientRect().bottom)));
+    check(`${c.name}: feature rows have no dead gap between title and body (<= 40px)`, fg.every((g) => g >= 0 && g <= 40), fg.join(','));
+    const lb = await f.evaluate(() => { const t = document.querySelector('.map .rlabel[data-region="east-suffolk"]').getBBox(); const hit = [...document.querySelectorAll('.map .pt__dot')].filter((d) => { const x = +d.getAttribute('cx'), y = +d.getAttribute('cy'); return x + 1.4 > t.x && x - 1.4 < t.x + t.width && y + 1.4 > t.y && y - 1.4 < t.y + t.height; }).length; const L = document.querySelector('.map [data-england]'); return { hit, inland: L.isPointInFill(new DOMPoint(t.x + t.width - 2, t.y + t.height / 2)), lead: !!document.querySelector('.map .rlead') }; });
+    check(`${c.name}: map "East Suffolk" label sits inland on a leader, clear of every dot`, lb.hit === 0 && lb.inland && lb.lead, JSON.stringify(lb));
+    if (c.name === 'desktop') {
+      const rows = await f.$$('[data-index] .index__row'); const r = await rows[1].boundingBox();
+      await f.evaluate((y) => window.__afvLenis.scrollTo(y, { immediate: true }), r.y + (await f.evaluate(() => scrollY)) - 300); await f.waitForTimeout(500);
+      const before = await f.evaluate(() => [...document.querySelectorAll('.index__t')].map((t) => Math.round(t.getBoundingClientRect().left)));
+      const r2 = await rows[1].boundingBox(); await f.mouse.move(r2.x + 300, r2.y + r2.height / 2, { steps: 6 }); await f.waitForTimeout(700);
+      const after = await f.evaluate(() => [...document.querySelectorAll('.index__t')].map((t) => Math.round(t.getBoundingClientRect().left)));
+      check('desktop: index titles keep one x on hover (only the arrow moves)', new Set([...before, ...after]).size === 1, `${before} / ${after}`);
+      await f.mouse.move(5, 5);
+      await f.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await f.waitForTimeout(400);
+      const nav = await f.evaluate(() => { addEventListener('click', (e) => e.preventDefault()); document.querySelector('.nav a[href="/areas"]').click(); return [...document.querySelectorAll('.nav a[aria-current="page"]')].map((a) => a.getAttribute('href')); });
+      check('desktop: clicking a nav link moves the current-page state before the page changes (no double highlight)', nav.length === 1 && nav[0] === '/areas', JSON.stringify(nav));
+    } else {
+      const ix = await f.evaluate(() => ({ float: !!document.querySelector('.index__float'), rows: [...document.querySelectorAll('[data-index] .index__row')].map((r) => { const a = r.getBoundingClientRect(), ph = r.querySelector('.index__ph').getBoundingClientRect(), t = r.querySelector('.index__t').getBoundingClientRect(); return { full: Math.abs(ph.width - a.width) <= 2, above: ph.bottom <= t.top }; }) }));
+      check(`${c.name}: index rows stack a full-width photo above the text, no follow photo`, !ix.float && ix.rows.length >= 1 && ix.rows.every((x) => x.full && x.above), JSON.stringify(ix));
+    }
+    await f.close();
+  }
   if (c.name !== 'reduced') { // per device: the lead page header button, and on phones the guides strip
     const f = await ctx.newPage(); await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' }); await f.waitForTimeout(600);
     { const hb = await f.evaluate(() => { const b = document.querySelector('.lp-hdr .btn'), r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 20; return { h: Math.round(r.height), lines: b.getClientRects().length, wrap: b.scrollHeight > b.clientHeight + 1 || r.height > 2 * lh + 20, right: Math.round(innerWidth - r.right) }; });

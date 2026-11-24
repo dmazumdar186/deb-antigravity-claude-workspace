@@ -278,7 +278,7 @@ function homePage() {
   const num = (i) => String(i + 1).padStart(2, '0');
   const feats = svc.slice(0, 3).map((s, i) => `<a class="feat feat--${i + 1}" href="${s.href}">${pic(s.img, { cls: 'ph feat__ph', sizes: '(max-width: 800px) 100vw, 55vw' })}<div class="feat__txt"><div><span class="feat__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3></div><div><p>${esc(s.text)}</p><span class="go">Start here</span></div></div></a>`).join('');
   const idxImg = (name) => hasGen(name) ? `/assets/img/gen/${existsSync(join(GEN, `${name}-800.webp`)) ? name + '-800' : name}.webp` : '';
-  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__slot" aria-hidden="true"></span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '120px' })}</a></li>`).join('');
+  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__slot" aria-hidden="true"></span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '(max-width: 800px) 100vw, 240px' })}</a></li>`).join('');
   const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true">${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const st = home.statement;
@@ -361,11 +361,12 @@ function mapSvg() {
     return { ...r, c, rad };
   });
   // label placement per region (side of the halo that keeps clear of the coast and the other labels)
-  const SIDE = { 'west-cumbria': 'e', 'west-midlands': 'w', 'west-london': 's', 'east-suffolk': 'n' };
-  const lab = (r) => { const [x, y] = r.c, d = r.rad + 4; return { e: [x + d, y + 2.4, 'start'], w: [x - d, y + 2.4, 'end'], s: [x, y + d + 6, 'middle'], n: [x - 4, y - d - 1, 'middle'] }[SIDE[r.id] || 'e']; };
+  // East Suffolk sits on the coast, so its label goes inland (west) on a short leader, clear of the coastline and dots
+  const SIDE = { 'west-cumbria': 'e', 'west-midlands': 'w', 'west-london': 's', 'east-suffolk': 'wl' };
+  const lab = (r) => { const [x, y] = r.c, d = r.rad + 4; return { e: [x + d, y + 2.4, 'start'], w: [x - d, y + 2.4, 'end'], wl: [x - d - 12, y + 2.4, 'end', `M${r1(x - r.rad + 1)} ${r1(y)}H${r1(x - d - 10)}`], s: [x, y + d + 6, 'middle'], n: [x - 4, y - d - 1, 'middle'] }[SIDE[r.id] || 'e']; };
   const halos = reg.map((r) => `<circle class="halo" cx="${r1(r.c[0])}" cy="${r1(r.c[1])}" r="${r1(r.rad)}" fill="url(#halo-g)" data-halo/>`).join('');
   const pts = A.map((a) => { const [x, y] = a.p.map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}" data-region="${a.region}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__dot" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__hit" cx="${x}" cy="${y}" r="4"/></a>`; }).join('');
-  const labels = reg.map((r) => { const [x, y, an] = lab(r); return `<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}">${esc(r.name)}</text>`; }).join('');
+  const labels = reg.map((r) => { const [x, y, an, lead] = lab(r); return `${lead ? `<path class="rlead" d="${lead}"/>` : ''}<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}" data-region="${r.id}">${esc(r.name)}</text>`; }).join('');
   const [, , W, H] = MAP.viewBox;
   return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><defs><radialGradient id="halo-g"><stop offset="0" class="halo__in"/><stop offset="1" class="halo__out"/></radialGradient></defs><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}" data-england/><path class="coast" d="${MAP.outline}"/>${halos}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Hover or tap a point to see the area.</figcaption></figure>`;
 }

@@ -648,9 +648,9 @@ html.has-js .hdr[data-over].is-over .logo__word { color: var(--on-dark); border-
 .feat__ph { position: relative; align-self: stretch; overflow: hidden; border-radius: 4px; background: var(--paper-2); }
 .feat__ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: scale .9s var(--ease-out); }
 .feat:hover .feat__ph img { scale: 1.03; }
-.feat--1 .feat__ph { grid-column: 1 / span 7; aspect-ratio: 3 / 2; }
+.feat--1 .feat__ph { grid-column: 1 / span 7; aspect-ratio: 16 / 9; }
 .feat--1 .feat__txt { grid-column: 9 / span 4; }
-.feat--2 .feat__ph { grid-column: 7 / span 5; grid-row: 1; aspect-ratio: 4 / 5; }
+.feat--2 .feat__ph { grid-column: 7 / span 5; grid-row: 1; aspect-ratio: 4 / 3; }
 .feat--2 .feat__txt { grid-column: 1 / span 5; grid-row: 1; }
 .feat--3 .feat__ph { grid-column: 2 / span 6; aspect-ratio: 16 / 10; }
 .feat--3 .feat__txt { grid-column: 9 / span 4; }
@@ -670,10 +670,10 @@ html.has-js .hdr[data-over].is-over .logo__word { color: var(--on-dark); border-
 .index__row:hover { color: var(--ink-strong); }
 .index__n { color: var(--gold-ink); font: 700 .9rem/1 var(--sans); letter-spacing: .14em; }
 .index__t { font: 500 clamp(2rem, 4.6vw, 4.2rem)/1 var(--display); letter-spacing: -.025em; font-variation-settings: "opsz" 144; transition: transform .5s var(--ease-out), color .3s ease; }
-.index__row:hover .index__t, .index__row:focus-visible .index__t { transform: translateX(14px); color: var(--navy); }
+.index__row:focus-visible .index__t { color: var(--navy); }
 .index__d { color: var(--muted); max-width: 36ch; }
 .index__go { justify-self: end; font-size: 1.6rem; transition: transform .45s var(--ease-out); }
-.index__row:hover .index__go { transform: translateX(6px); }
+@media (hover: hover) and (pointer: fine) { .index__row:hover .index__t { color: var(--navy); } .index__row:hover .index__go { transform: translateX(6px); } }
 .index__ph { display: none; }
 .index__float { position: fixed; left: 0; top: 0; z-index: 40; width: clamp(220px, 19vw, 300px); aspect-ratio: 4 / 5; overflow: hidden; border-radius: 4px; pointer-events: none; opacity: 0; scale: .86; box-shadow: var(--shadow); transition: opacity .22s ease, scale .35s var(--ease-out); }
 .index__float.is-on { opacity: 1; scale: 1; }
@@ -786,3 +786,24 @@ html.is-motion .steps--seq li.is-on { border-color: transparent; box-shadow: non
 .map .pt__dot { stroke-width: .35; }
 .map .rlabel { font-size: 6.5px; }
 @media (max-width: 800px) { .map .rlabel { font-size: 8.5px; } }
+
+/* ==== wow4 (2026-11-24) ==== */
+/* feature rows: body follows the title directly; only the CTA is pinned to the photo's bottom edge */
+.feat__txt { justify-content: flex-start; gap: 0; }
+.feat__txt > div:last-child { display: flex; flex: 1; flex-direction: column; align-items: flex-start; margin-top: 24px; }
+.feat__txt .go { margin-top: auto; }
+/* how it works: numerals in one fixed-width column so every heading starts at the same x; no gutter dots */
+.steps--seq li { grid-template-columns: clamp(2.8rem, 4.6vw, 4.2rem) minmax(0, 1fr); }
+.steps--seq li .steps__n { font-variant-numeric: tabular-nums lining-nums; }
+.steps--seq li::after { content: none; }
+/* map: inland leader for East Suffolk; the area pill is tied to its point by a short leader */
+.map .rlead { fill: none; stroke: var(--on-dark-2); stroke-width: .3; transition: opacity .3s ease; }
+@media (hover: hover) and (pointer: fine) { .map .rlead { opacity: 0; } .map:hover .rlead, .map:focus-within .rlead { opacity: .85; } }
+.map__tip::before { content: ""; position: absolute; left: var(--lx, 50%); top: 100%; width: 1px; height: 14px; background: var(--paper); }
+/* phones and small tablets: no follow photo; each index row stacks its photo (full width) above the text */
+@media (max-width: 800px) {
+  .index__row { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ph" "n" "t" "d"; gap: 8px; padding: 28px 0; }
+  .index__ph { width: 100%; height: auto; aspect-ratio: 16 / 10; margin-bottom: 12px; }
+  .index__float { display: none; }
+}
+@media (hover: none) { .feat:hover .feat__ph img, .strip__item:hover .strip__ph img { scale: none; } .feat:hover .go { background-size: 0 1.5px; } }
