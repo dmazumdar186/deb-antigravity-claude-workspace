@@ -12,8 +12,6 @@ Two words you will see below:
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
-
 ## Step 1: send me a copy of the current settings (you can do this now)
 
 I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
@@ -28,7 +26,7 @@ I copy every DNS record into the new system first, so your email and the website
    If you can't find **Managed DNS**, go straight to point 9.
 5. If greenjobs.co.uk is in that list, click it. You should see a list of lines, each with a type such as A, CNAME, MX or TXT. Then go to point 6. If it is not in the list, go straight to point 9.
 6. Please don't change anything on this page.
-7. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer. Then go to point 13.
+7. If you see an export or download button, click it and save the file. Then go to point 13.
 8. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot. Then go to point 13.
 9. If greenjobs.co.uk was not in the Managed DNS list, or you couldn't find **Managed DNS**, that's fine: you can ask LetsHost support to send the settings instead. Go to **https://billing.letshost.ie/submitticket.php** (this opens a support ticket, a message to LetsHost support).
 10. If it asks you to choose a department, choose the one closest to support or technical help. If you're not sure which, stop, take a screenshot, and send it to me.

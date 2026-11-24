@@ -33,8 +33,6 @@ Two words you will see below:
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
-
 ## Step 1: send me a copy of the current settings (you can do this now)
 
 I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
@@ -55,7 +53,7 @@ I copy every DNS record into the new system first, so your email and the website
    If you don't see that page: click **My Domains** in the top menu, then **My Domains** again in the list that opens, find greenjobs.ie, click **Manage Domain** (or the spanner icon) next to it, and under **Management Tools** click **DNS Manager**.
    If you still can't find the list, take a screenshot of what you see and go to point 10.
 7. Please don't click **Add**, **Save** or **Delete** anywhere on this page.
-8. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer.
+8. If you see an export or download button, click it and save the file.
 9. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
 10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
 11. Attach the file or the screenshots.
@@ -164,8 +162,6 @@ Two words you will see below:
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
-
 ## Step 1: send me a copy of the current settings (you can do this now)
 
 I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
@@ -180,7 +176,7 @@ I copy every DNS record into the new system first, so your email and the website
    If you can't find **Managed DNS**, go straight to point 9.
 5. If greenjobs.co.uk is in that list, click it. You should see a list of lines, each with a type such as A, CNAME, MX or TXT. Then go to point 6. If it is not in the list, go straight to point 9.
 6. Please don't change anything on this page.
-7. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer. Then go to point 13.
+7. If you see an export or download button, click it and save the file. Then go to point 13.
 8. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot. Then go to point 13.
 9. If greenjobs.co.uk was not in the Managed DNS list, or you couldn't find **Managed DNS**, that's fine: you can ask LetsHost support to send the settings instead. Go to **https://billing.letshost.ie/submitticket.php** (this opens a support ticket, a message to LetsHost support).
 10. If it asks you to choose a department, choose the one closest to support or technical help. If you're not sure which, stop, take a screenshot, and send it to me.
@@ -299,8 +295,6 @@ Two words you will see below:
 
 123 Reg has an older and a newer version of its screens, so you may see either. Where they differ, this guide gives both. If a screen ever looks different from both, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
-
 ## Step 1: send me a copy of the current settings (you can do this now)
 
 I copy every DNS record into the new system first, so nothing that uses these domains breaks. In this step you only look and copy; please don't change anything.
@@ -320,7 +314,7 @@ I copy every DNS record into the new system first, so nothing that uses these do
    If you don't see a list of records at all, take a screenshot of what you see and go to point 9.
 5. Please don't click **Add**, **Edit**, **Delete** or **Save** anywhere on this page.
 6. If you see a menu called **Actions** on this page, click it. If there is no **Actions** menu, go to point 8.
-7. In that menu, click **Export Zone File** and nothing else. Your browser downloads a file; it usually goes into the downloads folder on your computer. Then go to point 9.
+7. In that menu, click **Export Zone File** and nothing else. Then go to point 9.
 8. Take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot, and the domain's name should be visible in each one.
 9. Go back to your list of domains: click your browser's back arrow until you see **My Products** or **Domain Portfolio** again (or go to **https://account.123-reg.co.uk/** again). Then do points 3 to 8 for each of the other 7 domains, in the order listed at the top of this guide. Tick each one off as you go.
 10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.

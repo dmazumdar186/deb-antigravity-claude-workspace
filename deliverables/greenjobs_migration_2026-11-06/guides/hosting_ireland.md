@@ -12,8 +12,6 @@ Two words you will see below:
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
-If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
-
 ## Step 1: send me a copy of the current settings (you can do this now)
 
 I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
@@ -34,7 +32,7 @@ I copy every DNS record into the new system first, so your email and the website
    If you don't see that page: click **My Domains** in the top menu, then **My Domains** again in the list that opens, find greenjobs.ie, click **Manage Domain** (or the spanner icon) next to it, and under **Management Tools** click **DNS Manager**.
    If you still can't find the list, take a screenshot of what you see and go to point 10.
 7. Please don't click **Add**, **Save** or **Delete** anywhere on this page.
-8. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer.
+8. If you see an export or download button, click it and save the file.
 9. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
 10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
 11. Attach the file or the screenshots.
