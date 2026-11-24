@@ -2,9 +2,11 @@ Subject: Re: GreenJobs migration – data exports and timing
 
 Hi Keith,
 
-As promised, the data processing agreement is attached, with the services agreement for the switch planned for Thu 3 Dec and the maintenance after it. Please return both signed by Thu 26 Nov if you can, and by Mon 30 Nov at the latest, by reply with the signed PDFs. They name GreenJobs Ltd, with you signing as Managing Director. All member data stays in GreenJobs' own accounts; I keep no lasting copies of it. I won't download anything until the data processing agreement is signed.
+Attached as promised: the data processing agreement, and a services agreement setting out what we agreed: €600 a month for 6 months from the switch on Thu 3 Dec, cancellable with 30 days' notice, and €1,500 due by Wed 31 Mar 2027. It replaces the proposal; its service levels become targets, since hosting is Cloudflare's, and changes are quoted before work.
 
-Please fill in, in both:
+Both name GreenJobs Ltd, as in my earlier email, with you signing as Managing Director. Please return them signed by Thu 26 Nov, or Mon 30 Nov at the latest. All member data stays in GreenJobs' accounts; I keep no lasting copies of it.
+
+Please fill in, in each:
 1. GreenJobs Ltd's country of incorporation, company number and registered office.
 2. Your signature and the date.
 

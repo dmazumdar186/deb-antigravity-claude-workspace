@@ -66,3 +66,7 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 3. **Where exports land.** PLAN_CONTINUITY_v2.md:100 (T11) stages exports and CVs on the operator's machine; DPA 8.1 says straight into the Client's R2, and DPA 8.2 allows only transient processing. The run plan must follow the DPA.
 4. **DPA 6.6 "rate in the Services Agreement".** No day rate exists in any source; SA 6.6 defines the rate as the price agreed in writing first.
 5. **Proposal service figures** (99.9% uptime, 4-hour response as commitments): now replaced by SA 11.1 and the targets in Sch 2.9.
+
+## Round 5 (24 Nov 2026, supersedes rows above where they differ)
+
+Clause numbers and terms changed in the coordinator's single fix round; the source for each change is `COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt`, "Round 5 (supersedes)", items 1-10, and the evidence for each promise is `OBLIGATIONS_REGISTER.md` (round 5). Key mappings: price lock and 30 days' notice SA 6.1, 7.2 (item 1); €1,500 SA 6.2 (item 2); party name (item 3); Schedule 2 (item 4); SA 4.1-4.4 (item 5); SA 8.1, 10, 11 and DPA 2, 10, 12 (item 6); SA 1.4 (item 7); SA 6.7 and DPA 6.6 (item 8); DPA 1.3, 3.5, 4, 8 (item 9).

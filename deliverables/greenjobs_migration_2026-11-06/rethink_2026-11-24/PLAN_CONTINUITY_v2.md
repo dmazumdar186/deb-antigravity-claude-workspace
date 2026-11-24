@@ -32,7 +32,7 @@ ramp and bounce/complaint suppression; C12 no `--expect-site-tag` on UK.
 | 4 | WA:70 "SRC-diana:39"; WA:36 "SRC-diana:43" (file has 11 lines) | Gaia posts its own jobs: SOURCE_diana_2026-11-19.txt:5. Jobs By Email has 13 columns: SOURCE_diana:3 and :9 |
 | 5 | v1:40 "same apex IP on the 8 sector domains" | Corrected (DNS over HTTPS, cloudflare-dns.com, 24 Nov 11:01 UTC): apex A 212.250.3.80 on **6 of 8** (conservation, ecology, environmental, renewableenergy, wind, solar); wastejobsuk.com and waterjobsuk.com have **no apex A**; `www.` of all 8 is a CNAME to `www-greenjobs-co-uk.cname.strategiesuk.net` (64.253.47.65). `renewablejobsuk.com` is NXDOMAIN (status 3) and is not one of the 8 (guides/123reg.md:6). The auditor's "7 of 8" is corrected to 6 of 8 apex, 8 of 8 www |
 | 6 | v1:40-41 PTR "24 Nov" without evidence | Same DoH run: `80.3.250.212.in-addr.arpa PTR www-redirection.strategiesuk.net.`; `13.232.43.185.in-addr.arpa PTR jade.webhostingireland.ie.`; `mail.greenjobs.co.uk A 185.43.232.13`. Command: `curl -s "https://cloudflare-dns.com/dns-query?name=<name>&type=<A or PTR>" -H 'accept: application/dns-json'` |
-| 7 | v1 fact 8 "password sign-in off" | Production still has `PASSWORD_SIGNIN_ENABLED = "1"` (W/platform_worker/wrangler.toml:361); C1 fixes it; acceptance E27 FAILs until then |
+| 7 | v1 fact 8 "password sign-in off" | Resolved: production sign-in is link-only (C1, commit 203afed8) |
 | 8 | v1 fact 20 "CVs ride on the mail only" | Imported CVs use `ACCOUNT_CV_STORE = "r2"` (wrangler.toml:355); the `CVS` R2 binding must exist before `release.py check-config` (PD L1.6.4) |
 | 9 | v1 step 24 re-pulls applications only | Step 24 re-pulls registration, profiles, recruiters, alert sign-ups, jobs and applications since Thu 06:00, on Fri 4, Sat 5 and Sun 6 early (section 3) |
 | 10 | Weekly newsletter subscribers (E42, P15) absent from v1 | No report holds them (W/accounts_import.py:133-134). Built from Registration `Marketing` / `Consent` = 1 and Profile `bnew_marketingVal` = 1 (recorded opt-in only, R10); task T9; sent on the bulk stream under Keith (a), never before the ramp clears |
@@ -62,7 +62,7 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PA L1.3 | Date filter meaning assumed; deltas depend on it | PLAN: discover records which date each report filters on. If creation date: jobs and profiles re-pulled in full Wed night (profiles in quiet hours) via C5 `--refresh`; public-board diff made two-way (live on D1, gone from old board = close on D1) |
 | PA L1.4 / PD L1.3 / PX CTO3 | Admin-UI totals assumed; reconcile exits 0 with no totals | CODE C7 (NO_ADMIN_TOTAL fails unless `--accept-no-total` is recorded; cross-checks Σ Recruiters.NoJobs vs Jobs, Σ Jobs.NoApplications vs Applications, Σ HasCV vs CV index; round/repeated window counts re-split): metrics M-R7, M-R8 |
 | PA L1.5 | Recruiter email coverage, HasCV, CV count/size unknown | ASK Diana row counts (Recruiters ~2,034 rows, REVIEW:24); ASK Strategies via Keith: CV count and size per site (KE block 3) |
-| PA L2.2 | Production password sign-in on | CODE C1; acceptance E27 FAIL until merged |
+| PA L2.2 | Production password sign-in on | Resolved by C1 (commit 203afed8) |
 | PA L2.3 / PB L3.1 / PC L1.1 / PC L2.2 / PX CEO2 / PD L3.4 | Keith draft sells a six-item loss list WA already shrank; overstates what moves; omits CV-drop ride-along, CV count, keep | PLAN: KE already restructures ("move" / "recovered another way, or not carried"). Remaining deltas for KE's owner in section 4.1. The old draft `outbound_2026-11-24b/EMAIL_KEITH_STRATEGIES.txt` is superseded and not sent |
 | PA L2.4 / PB L2.3 / PC L2.3 / PD L3.2 / PX CDO5 | Importer sends a re-consent mail to alert rows without recorded consent (WA:210-212 calls it marketing) | CODE C2 (held, no mail) + KEITH (b). Until (b): held subscriptions stay silent; the account page shows "waiting for your confirmation" (routes.js:313). Ruling recorded in DECISION.md when Keith answers |
 | PA L2.5 | WA scope creep crowds the 9-day path | PLAN: before 3 Dec only zero-build checks: one forwarded alert email and (after DPA) one application email, the forms question, opt-out count, `CVAccess` check, link map from `--discover` (no crawler). R1 crawler, R12 notice, credit-history rebuild, R6 notice, paid extract: after 7 Dec, and only if Keith (c) "keep" is granted |
@@ -80,7 +80,7 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PC L1.2 | Forward to Paul carries none of the free asks | ASK Strategies via Keith: attachments and concern uploads in the CV drop, count/size, stop old alert mails, suppression list (KE block 2, 3, 5, 6; deltas 4.1) |
 | PC L1.4 | Keep / suppression / paid extract not presented as a decision | KEITH (c) covers keep-then-delete; suppression list is a free compliance ask in the block; paid extract dropped before 6 Dec (RISK: E11/E37 are N/A with workarounds, so nothing gating depends on it) |
 | PC L2.4 / PD L3.6 | Two alert senders and a dead old unsubscribe link Thu 3 to Sun 6; Strategies can still send as GreenJobs via SPF | ASK Strategies via Keith: stop the old sites' alert and expiry mails at 17:00 Wed 2 (KE 5, add "and expiry"); T8 maps the old unsubscribe URL from the forwarded alert email and sends any unknown legacy URL with an unsubscribe-like path or query to a suppression page, never a 404; PLAN: remove `include:spf.strategiesuk.net` around Mon 14 Dec once DMARC reports show no Strategies traffic |
-| PC L2.5 | CV transfer security is one phrase | PLAN step 22 checklist: link expiry ≤ 72 h, password by a separate message, files downloaded from a cloud host straight into GreenJobs R2 (never a laptop), sha256 manifest, any staging copy deleted and the deletion logged (M-C4), Strategies deletes its copy after our receipt unless Keith (c) says keep |
+| PC L2.5 | CV transfer security is one phrase | PLAN step 22 checklist: link expiry ≤ 72 h, password by a separate message, files go from Strategies' link straight into GreenJobs R2 (bot on the operator's own computer streaming to R2, no local copy; DPA 8.1), sha256 manifest, Strategies deletes its copy after our receipt unless Keith (c) says keep |
 | PC L3.1 / PX CEO4 | Diana handed ~10 asks while Keith is told she has nothing to do | PLAN: one combined Diana email (section 4.2), conditionals held until their trigger; invoices ask dropped; "Diana has nothing to do" deleted (KE already omits it) |
 | PC L3.2 | Three same-day reversals sent piecemeal | PLAN: KE carries the one day-for-day correction; everything else in v1 section 7 goes once, in the Wed 25 status, as a short "What changed" block |
 | PC L3.3 / PD L2.3 / PX CPO5 | One human on 2-4 Dec; rollback needs two checkers and Keith's speed | PLAN section 3: named second checker per step; rollback rule pre-approved by Keith inside decision (c) (silence by Fri 27 = approval, as for sign-off); rest block 03:00-06:00 Thu with the bot alerting on failure; Debanjan second responder on access tickets 3-4 Dec |
@@ -97,8 +97,8 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PX CTO1 | Watchers and backups on nobody's schedule | PLAN: `uptime_probe`, `dns_watcher`, `d1_backup`, `metrics` scheduled on GreenJobs' account by Mon 30; first alert received (go/no-go 14) |
 | PX CTO2 | GreenJobs does not own the code or pipeline on 3 Dec | RISK accepted to Mon 7 Dec: ProdCraft holds deploy access during support, and adding a GitHub organisation to Diana's list this week would break the one-email rule. Status says "handover partial". Ask (GitHub organisation via click guide) goes in the Mon 7 email; repo moved by Fri 11 Dec |
 | PX CTO4 | Monthly quota shared, caps cannot reserve sign-in mail | CODE C11 (separate senders) + T5 quota guard; if Keith picks one Resend plan: `LIST_MAIL_DAILY_CAP` = (quota − projected transactional − 20%) ÷ 30 |
-| PX CDO2 | Where data lands before GreenJobs storage exists | T11: encrypted volume on the operator's machine, operator-only; moved to `greenjobs-backups` the day R2 opens; local copy deleted after sha256 matches the manifest, deletion logged. Same rule for CVs |
-| PX CDO4 | Retention undecided, everyone back to 2005 imported | RISK accepted for 3 Dec: the invariant (nobody loses access) requires importing every holder. The keep instruction gets an end inside Keith (c) (keep until returned, then delete and confirm in writing). The dormant-account rule is asked in the week of 7 Dec, not now (Keith is limited to three decisions this week) |
+| PX CDO2 | Where data lands before GreenJobs storage exists | Superseded 24 Nov (DPA 8.1): no local volume and no cloud host. The bot runs on the operator's own computer; live pulls run only with `--r2` once GreenJobs' R2 is open, and nothing is downloaded before then. Same rule for CVs |
+| PX CDO4 | Retention undecided, everyone back to 2005 imported | Keith decides retention in writing (DPA 7.1). Until he does, everything is imported as instructed, so nobody loses access; the dormant-account rule is asked in the week of 7 Dec |
 | PX CPO3 | Alert subscribers stop silently | CODE C2 + T7 (banner on first sign-in when an alert is held); metric M-M5 counts held alerts; Keith told the count with (b) |
 | PX CPO4 | First-contact plan contradicts itself | PLAN, decided once: at the switch, explain on the site only (home banner, sign-in page, old login URLs redirect, PLAN v1:177). No bulk notice before the switch. After 48 h of clean M-M1/M-M2, a service notice in batches, newest `LastLoggedIn` first, through /redteam with Keith's approval, only within the plan Keith picks in (a) |
 
@@ -123,7 +123,7 @@ named human for customer-side checks.
 | Fri 27 | 09:00 | F-LOGIN trigger if no login (Diana adds a user, if the admin allows) | Diana | | Mon 30 12:00 latest |
 | Fri 27 | day | Keith (b) answered; Keith sign-off on the test address (P27); rollback rule approved (silence = yes) | Keith | | (b) unanswered: subscriptions stay held (safe default) |
 | Fri 27 | on invite | Accounts open (target); zones for 2 boards + 8 sector domains, every record copied (DNS only), DMARC p=none + rua, Resend `send.` and `alerts.` domains, R2 buckets; go-ahead email to Diana | Diana; us | V diffs zones vs inventory | Mon 30 09:00 latest (R1) |
-| Fri 27 | 17:00 | Baseline pull = Rehearsal 1 [DPA], to the encrypted volume (or GreenJobs R2 if open) | Us (bot, cloud host) | V checks manifest (M-R8) | DPA or login late: Mon 30 night (zero float) |
+| Fri 27 | 17:00 | Baseline pull = Rehearsal 1 [DPA], with `--r2` straight into GreenJobs R2, only once it is open | Us (bot, operator's computer) | V checks manifest (M-R8) | DPA or login late: Mon 30 night (zero float) |
 | Sat 28 | day | Import + reconcile [DPA]; real counts: holders, `needs_recovery`, shared emails, alerts active/held, newsletter opt-ins, HasCV, `CVName` duplicates, `Pending=1` with recent jobs, feed posters, zero-credit recruiters with live jobs; `--mail-capacity`; stage timings recorded | Us | V re-runs reconcile | |
 | Sun 29 | day | Recovery list scripted (T6); counts to Keith for (a) | Us | | |
 | Mon 30 | 09:00 | Accounts open (latest) | Diana | | R1: switch still Thu 3 if NS by Tue 1 12:00 and Resend by Wed 2 12:00; else operator ruling, Keith (c) standby |
@@ -142,7 +142,7 @@ named human for customer-side checks.
 | Thu 3 | 08:00 | CV files delivered (secure link) | Strategies | | Up to Fri 4 12:00; candidates upload on apply |
 | Thu 3 | 08:55 | Re-check: Wed-delta reconcile, go/no-go items 4-5 | V | D | Rollback trigger check |
 | Thu 3 | 09:00-12:00 | Switch: 09:00 live vars, 09:10 IE, 10:15 UK, sector Bulk Redirects; 12:00 confirmation | D | V (scripted checks); Rashieda 09:30 (console, live jobs, test sign-in) | Rollback (pre-approved rule) |
-| Thu 3 | by 18:00 | CVs straight into R2 from a cloud host, index on site + CandidatePK, `reconcile_accounts --cv-dir` exit 0, local copies deleted and logged | Us | V (M-C1 to M-C4) | Continues Fri; CV gap is not an access gap |
+| Thu 3 | by 18:00 | CVs from Strategies' link straight into R2 (operator's computer, no local copy), index on site + CandidatePK, `reconcile_accounts --cv-dir` exit 0 | Us | V (M-C1 to M-C4) | Continues Fri; CV gap is not an access gap |
 | Thu 3 | from 09:30 | Freeze backlog posted; access emails answered | Rashieda; D second responder | | D posts from the job emails |
 | Fri 4 | 07:00 | First digest on the ramp (consented rows, per Keith b) | Us | M-M5 | Pause list mail |
 | Fri 4 | 09:00 | Step 24: delta of registration, profiles, recruiters, alerts, jobs, applications since Thu 06:00; reconcile (M-R6) [DPA] | Us | V | Sat 5 repeat |
@@ -228,7 +228,7 @@ Add:
 | T8 | Old unsubscribe URL mapped from the forwarded alert email; unknown unsubscribe-like legacy URLs go to a suppression page | PC L2.4 | on receipt, before Tue 1 |
 | T9 | Newsletter CSV built from Registration `Marketing`/`Consent` = 1 and Profile `bnew_marketingVal` = 1 for `--newsletter-csv` | auditor (E42, P15) | Sat 28 |
 | T10 | Hash-only D1 apply (rows whose source hash changed) if Rehearsal 1 apply > 90 min | PD L2.2 | Sun 29 if needed |
-| T11 | Encrypted local volume, move to `greenjobs-backups`, sha256-verified delete with a log | PX CDO2 | Thu 26 |
+| T11 | Superseded 24 Nov (DPA 8.1): no local volume; `--r2` only once R2 is open | PX CDO2 | Thu 26 |
 | T12 | Rollback export of new-board jobs, applications and sign-ups from D1 (CSV) + run card | PD L2.4 | Mon 30, rehearsed Tue 1 |
 
 Plus: correct CUTOVER_RUNBOOK:227 (E6 `Pending`), drop `strategies_full_import.py` from the runbook path, record the
@@ -264,6 +264,8 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 16. Rashieda's Thu 3 cover confirmed, with a named backup; code fetcher (T1) worked on a real login.
 17. Acceptance: every gradable counted item PASS (416 / 416; P1-DNS and E33 are Thursday gates, P10/P26/P28 phase 2);
     see `qa/ACCEPTANCE_CHECKLIST.md` "Result, 2026-11-24".
+18. Restore drill: `python3 GJ/ops/d1_restore_drill.py --live` PASS on the newest backup export, once GreenJobs' R2 is
+    open (RUNBOOK section 6, step 0). If R2 is not open, the item reads "waiting on the Client's storage" (DPA 8.6).
 
 **Decision rule.** All pass: go. A failure with its fallback in force: go with the fallback, recorded in DECISION.md.
 A failure of 1, 3, 4 or 6 means someone could lose access or data would be processed without a DPA: the switch still
