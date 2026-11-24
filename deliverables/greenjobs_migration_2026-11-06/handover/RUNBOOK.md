@@ -201,6 +201,26 @@ Employer logins and self-posting (CHM Recruit, Mattinson and every other employe
 in `platform_worker/README.md` "Feed import, review queue, employer posting". Production `STAFF_EMAILS`, `ACCESS_AUD`
 and `ACCESS_TEAM_DOMAIN` are empty in `wrangler.toml` today: **not yet done** (needs the production Access application).
 
+### Add a colleague to a recruiter account
+
+No database insert by hand. The procedure:
+
+1. The recruiter's main contact (the address on the Recruiters row) emails GreenJobs asking for the colleague's
+   address to be added. Staff reply only to that main-contact address; a request from the colleague alone is refused.
+   The email's reference is the ticket.
+2. Staff open `/admin/accounts` (Access, staff only), section "Add a colleague to a recruiter account": recruiter
+   (ClientPK, or `ie:strat:ClientPK` / `uk:strat:ClientPK` on that site's domain), colleague email, ticket.
+3. Submit once without "Apply": a preview (`would_add`, nothing written). Check the employer id is the right firm.
+4. Tick "Apply" (and "Email the colleague the normal sign-in link" if the main contact asked) and submit again.
+   The colleague signs in at `/{site}/account/` with that address and reaches `/employer/` for that firm only.
+
+Rules the console enforces (`POST /api/admin/accounts/add-colleague`, `platform_worker/src/accounts/admin.js`): staff
+only, never a service token; a re-run changes nothing (`exists`); an address that belongs to another account (a
+candidate, another firm, a deleted account) is refused (`email_in_use`), and a login staff disabled is not re-enabled
+(`login_disabled`); the colleague's access ends with the firm's contract (the latest end date of its active logins);
+one audit row `account.colleague_add` (staff email, firm, ticket; never the address). Removing a colleague is unchanged:
+set that `employer_accounts` row to `disabled`.
+
 ## 11. Reports
 
 | Report | Command | Notes |
