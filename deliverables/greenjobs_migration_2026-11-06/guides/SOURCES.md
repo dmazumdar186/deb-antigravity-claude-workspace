@@ -4,27 +4,44 @@ Moved out of the guides on 2026-11-23 so the sent text carries no internal paths
 
 ## hosting_ireland.md
 
-Sources (read 2026-11-22):
-- https://clients.hostingireland.ie/index.php/knowledgebase/2231/DNS-Record-and-Nameserver-Amendments.html : Domain > My Domains > Manage Domain > Management Tools > DNS Manager; nameservers amended "from the same location" (no button name, no export option documented).
-- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md.
-- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24; qa/ACCEPTANCE_CHECKLIST.md P1-DNS.
+Provider docs (all read 2026-11-24 via WebFetch; the site blocks plain curl):
+- https://clients.hostingireland.ie/index.php?rp=/knowledgebase/2440/How-to-access-your-Client-Area.html : "Log in" top right of hostingireland.ie goes to /clientarea.php (https://clients.hostingireland.ie/clientarea.php); enter email address and password; click **Login**; "Forgot Password?"; then the Client Area dashboard ("manage your services, domains, invoices, billing details and support tickets").
+- https://clients.hostingireland.ie/index.php?rp=/knowledgebase/2456/How-to-manage-DNS-records-in-the-Hosting-Ireland-Client-Area.html : top menu **My Domains** > **DNS Manager**; pick the domain from the drop-down list; **Continue**; DNS management page lists records (A, CNAME, MX, TXT), **Add New Record** section, **Add**, **Save**, **Delete**. No export option mentioned. Support 01 9020020.
+- https://clients.hostingireland.ie/index.php/knowledgebase/2231/DNS-Record-and-Nameserver-Amendments.html (older article, re-read 2026-11-24): Domain > My Domains > Manage Domain > Management Tools > DNS Manager. Used as the fallback path in Step 1 point 6 (spanner icon from article 2461).
+- https://clients.hostingireland.ie/index.php?rp=/knowledgebase/2455/How-to-update-nameservers-for-your-domain.html : dashboard "Domains" box or top menu "My Domains"; on the domain's row the drop-down menu beside the spanner icon > **Manage Nameservers**; "Use default nameservers"; "Use custom nameservers (enter below)"; delete existing entries; boxes Nameserver 1, 2, 3, "You don't need to fill every box"; **Change Nameservers**; often working within a few hours, up to 24 hours; during propagation some visitors see the old service and others the new one.
+- https://clients.hostingireland.ie/index.php?rp=/knowledgebase/2461/How-to-Disable-the-Registrar-Lock-on-Your-Domain.html : My Domains > spanner icon > **Manage** menu on the left > **Registrar Lock**; "Registrar Lock Status"; **Disable Registrar Lock**; **Enable Registrar Lock** to protect it again.
+- NOT VERIFIED (worded with an alternative or a screenshot stop): the success message after Change Nameservers ("a message that the change was made"); whether a .ie domain shows a lock at all (lock section is conditional); whether the top menu reads "My Domains" or "Domain" on her account (both given); Login page field labels.
+- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md:11, :142-145.
+- Timing: outbound_2026-11-25/EMAIL_DIANA_UPDATE.txt:12 (within one working day of the go-ahead email, by 12:00 on Tue 1 Dec at the latest); rethink_2026-11-24/PLAN_CONTINUITY_v2.md:130.
+- Addresses in use: replies_2026-11-20/SOURCE_diana_2026-11-19.txt:11 (info@greenjobs.ie, rashieda.ely@greenjobs.ie, diana@greenjobs.ie; email of 19 Nov).
 
 ## letshost.md
 
-Sources (read 2026-11-22):
-- https://kb.letshost.ie/how-do-i-change-my-domains-nameservers/ (legacy page; points to https://billing.letshost.ie/index.php?rp=/knowledgebase): Domains > My Domains, blue drop-down, Manage Nameservers, Save; Registrar Lock tab, Disable Registrar Lock; 24 to 48 hours, rarely 72 hours; ticket link.
-- https://kb.letshost.ie/how-do-i-edit-the-dns-record-for-my-domain/ (legacy page): Domains > Managed DNS. No export option documented.
-- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md.
-- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24; qa/ACCEPTANCE_CHECKLIST.md P1-DNS.
+Provider docs (all read 2026-11-24; current knowledgebase at https://billing.letshost.ie/index.php?rp=/knowledgebase):
+- https://billing.letshost.ie/index.php?rp=/knowledgebase/39/How-do-I-edit-the-DNS-record-for-my-domain.html : log in at https://billing.letshost.ie/clientarea.php; **Domains > Managed DNS**; **Add New Zone** (not to be clicked); zone shows A, CNAME, MX records; Domains > My Domains, click **'Active'** next to the domain, then **Nameservers**, "use custom nameservers"; Registrar Lock on the left; ticket at https://billing.letshost.ie/submitticket.php. No export option mentioned.
+- https://billing.letshost.ie/index.php?rp=/knowledgebase/47/How-do-I-change-my-domains-nameservers.html : Domains > My Domains; blue dropdown > **Manage Nameservers**; replace the current nameservers; "use custom nameservers"; save; 24 to 48 hours, occasionally up to 72 hours.
+- https://billing.letshost.ie/index.php?rp=/knowledgebase/315/How-do-I-set-up-Cloudflare-on-my-website.html : Domains > My Domains; green **Active** button; "Registrar Lock" on the left (for locked types); otherwise "Nameservers"; enter the Cloudflare nameservers; "Click the change nameservers button"; re-enable the lock.
+- https://billing.letshost.ie/index.php?rp=/knowledgebase/45/How-do-I-unlock-my-domain-name.html : Domains > My Domains; blue spanner icon; **Manage** tab on the left > **Registrar Lock**; **DISABLE REGISTRAR LOCK**; **ENABLE REGISTRAR LOCK** to lock again.
+- https://billing.letshost.ie/index.php?rp=/knowledgebase/42/andsharp039Nameserver-Change-Failed---Domain-Lockedandsharp039---How-to-fix.html : error text "Nameserver Change Failed - Domain Locked"; Manage tab on the left > Registrar Lock > blue Disable Registrar Lock button; re-enable after.
+- https://kb.letshost.ie/how-do-i-change-my-domains-nameservers/ : marked "legacy" by LetsHost (re-read 2026-11-24); superseded by article 47.
+- NOT VERIFIED (worded with an alternative or a screenshot stop): whether greenjobs.co.uk appears under Managed DNS (it uses ns5/ns6/ns7.dnsireland.com, article 39 names ns9/ns10 for Managed DNS), so Step 1 points 8 to 11 give the support-ticket route with the exact text to type; ticket form department labels; the success message after Change Nameservers; whether a .co.uk shows a lock (lock section is conditional).
+- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md:12, :179-181.
+- Timing: outbound_2026-11-25/EMAIL_DIANA_UPDATE.txt:12; rethink_2026-11-24/PLAN_CONTINUITY_v2.md:130.
+- Addresses in use: replies_2026-11-20/SOURCE_diana_2026-11-19.txt:11 (info@greenjobs.co.uk; email of 19 Nov).
+- Ticket text (our wording, Step 1 point 11; same ask as the 22 Nov version's ticket fallback): "Please email me the full DNS zone file (every DNS record) for greenjobs.co.uk. Please don't change anything."
 
 ## 123reg.md
 
-Sources (read 2026-11-22):
-- https://123-reg.co.uk/support/domains/how-do-i-change-the-nameservers-for-my-domain-name : unlock first; My Products > Domains > Manage; Domain Portfolio > DNS > Nameservers > Change Nameservers; "I'll use my own nameservers"; Save; 24-48 hours. No record export documented.
-- https://123-reg.co.uk/support/domains/what-are-the-123-reg-nameservers-and-how-do-i-point-to-them (read 2026-11-20): "123 Reg Nameservers" option is not the old setting.
-- https://www.godaddy.com/en/help/export-my-domains-zone-file-records-4166 : domain > DNS tab > Actions > Export Zone File.
-- Old nameservers and GoDaddy (domaincontrol.com) DNS, secureserver.net MX: build/dns/ZONE_INVENTORY_2026-11-20.md.
-- Plan: rethink_2026-11-20/DECISION.md; keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt line 24 and sector-sites note; qa/ACCEPTANCE_CHECKLIST.md P1-DNS / P12.
+Provider docs (all read 2026-11-24). 123 Reg runs two help sets: older /support/ pages (Control Panel, My Products) and newer /help/ pages (Domain Portfolio, Domain Settings); the guide gives both.
+- https://www.123-reg.co.uk/support/domains/how-do-i-change-the-nameservers-for-my-domain-name/ : unlock first; 123 Reg Control Panel at https://account.123-reg.co.uk/; My Products > Domains section > **Manage**; Domain Portfolio page > **DNS** > **Nameservers** > **Change Nameservers**; **I'll use my own nameservers**; **Save**; 24-48 hours.
+- https://www.123-reg.co.uk/help/change-my-domain-nameservers-664 : sign in to the 123 Reg Domain Portfolio; select the domain to open its **Domain Settings** page; **DNS** > **Nameservers**; "123 Reg Nameservers (recommended)" or **I'll use my own nameservers**; **Save**, then **Continue**; with Domain Protection, verify with an SMS or authenticator code, or a one-time password sent to the account email; "Most DNS changes take effect within an hour but could take up to 48 hours".
+- https://www.123-reg.co.uk/support/domains/how-do-i-view-the-dns-records-for-my-domain-name/ and https://www.123-reg.co.uk/help/edit-an-a-record-19239 : **DNS** tab shows "a complete list of the DNS records". Neither mentions an export.
+- https://www.123-reg.co.uk/support/domains/what-are-the-123-reg-nameservers-and-how-do-i-point-to-them/ (re-read 2026-11-24): current 123 Reg nameservers are nsXX.domaincontrol.com, so the records are expected in 123 Reg's own DNS tab; the separate GoDaddy-login step of the 22 Nov version is dropped (point 7 covers "no list"). The "123 Reg Nameservers" option is not the old setting.
+- https://www.godaddy.com/en/help/export-my-domains-zone-file-records-4166 : Domain Portfolio > domain > Domain Settings > **DNS** tab > **Actions** > **Export Zone File**; browser downloads the file. 123 Reg's new screens share this layout, so the guide offers it with "may not be there".
+- https://www.123-reg.co.uk/support/domains/how-do-i-lock-unlock-my-domain-name/ : "All Products and Services" > **Manage All** next to Domains; tick the domain; **Lock** (or **More**); **Turn Lock Off** / **Turn Lock On**; **Continue** in the pop-up.
+- NOT VERIFIED (worded with an alternative or a screenshot stop): whether Actions > Export Zone File exists at 123 Reg; whether her login lands on My Products or Domain Portfolio (both given); the lock steps on the newer screens (only the older page documents them).
+- Old nameservers: build/dns/ZONE_INVENTORY_2026-11-20.md:13-21.
+- Keith: keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt:36 (sector domains forward "Unless you say otherwise by Wed 25 Nov", mailbox check first, "if one does, that domain waits for your say"); outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt:10 (123 Reg Step 2 also waits for Keith's agreement). "Wed 25 Nov" dropped from the guide (it is the send date; Diana only waits for the go-ahead email).
 
 ## Not used
 
