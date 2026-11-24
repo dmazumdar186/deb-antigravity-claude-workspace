@@ -1,0 +1,8 @@
+Operator answers on the Services Agreement, 24 Nov 2026 (verbatim, then the rulings applied):
+"he has to pay the 1500 in Q1 and yes the due date is fine; the agreement is for 6 months, and we renew after that. I still don't have a VAT so for now we cannot promise it, he pays, we will say we are figuring some issues with my accountant and lawyer."
+Applied:
+1. EUR 1,500 one-off fee due by Wed 31 Mar 2027 whatever happens before then.
+2. Term: 6 months from switch-over (Thu 3 Dec 2026); renewal only on terms agreed in writing; no automatic renewal; EUR 600 a month fixed for the term.
+3. VAT: no VAT promise and no explanation in client text; fees stated exclusive of any VAT or similar tax that may apply; invoicing is the Supplier's right; payment within 14 days of invoice.
+4. All other open questions (OPEN_QUESTIONS.md) take the recommended defaults; the address stays as drafted; scripts handling member data run only on the Supplier's own computer or in the Client's Cloudflare account.
+5. Hard rule: every Supplier promise is either within the Supplier's control and evidenced today, conditional on a named dependency, a target / reasonable efforts, or deleted. No third-party outcome is promised.

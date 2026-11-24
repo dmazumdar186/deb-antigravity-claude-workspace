@@ -53,7 +53,7 @@ recorded in the repo yet.
 | Pages | `greenjobs-ie` (greenjobs.ie), `greenjobs-uk` (greenjobs.co.uk) | |
 | Worker | `greenjobs-platform`, routes `/api/*` and `/admin*` on both zones | `wrangler.toml` `[env.production]` |
 | D1 | `greenjobs` | `REPLACE_WITH_PRODUCTION_D1_ID` still a placeholder |
-| R2 | `greenjobs-backups` (daily D1 exports, lifecycle rule); `greenjobs-cvs` only if CV storage is switched on | CVs are attached to the email, not stored (`CV_STORAGE=attach`), so `greenjobs-cvs` is optional. R2 is still needed for backups |
+| R2 | `greenjobs-backups` (D1 backup exports, lifecycle rule); `greenjobs-cvs` (CV files) | Production stores CVs in R2: Strategies' CV export goes from its link straight into `greenjobs-cvs`. Nothing is downloaded before R2 is open (DPA 8.1). D1 point-in-time recovery (Time Travel) needs no R2 |
 | Access | Self-hosted application on `/admin*` and `/api/admin/*` of both domains; allow policy = staff emails | Free tier, up to 50 users. Production `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `STAFF_EMAILS` are empty today |
 | API token | One scoped token for the pipeline (Workers Scripts, D1, Pages, R2 edit on this account) | Stored as GitHub environment secrets, section below |
 
@@ -86,6 +86,8 @@ Names only (full list with users: `deploy/ENVIRONMENTS.md`). Values are never in
 - GA4 properties for both boards exist and are kept (RECORD P24); measurement IDs are in the cutover runbook
   (`build/CUTOVER_RUNBOOK.md` switch-day row 11:30). They are public page tags, not secrets.
 - The Worker adds the tag on production hosts only; staging is `analytics: "off"`.
+- At account set-up, each GA4 property is moved to, or created under, GreenJobs' own Google account (RUNBOOK 14.11);
+  ProdCraft keeps at most user access GreenJobs grants, never ownership. **not yet done**.
 - Search Console properties for both domains: ownership stays with GreenJobs; ProdCraft needs delegated (not owner)
   access to resubmit sitemaps. Access status is the answer to Keith's question Q11 and is **not yet recorded** in the repo.
 
@@ -99,7 +101,8 @@ logins are held by GreenJobs / its current providers; ProdCraft does not hold th
 - `greenjobs.co.uk`: registrar Team Blue Internet Services IE Limited, nameservers `ns5-ns7.dnsireland.*`.
 - Network domains (`conservationjobsuk.com`, `ecologyjobsuk.com`, `environmentaljobsuk.com`, `renewableenergyjobsuk.com`,
   `windjobsuk.com`, `solarjobsuk.com`, `wastejobsuk.com`, `waterjobsuk.com`; `renewablejobsuk.com` does not exist):
-  optional and quoted separately (P12). Some are at 123-Reg (guide: `guides/123reg.md`; also `guides/letshost.md`).
+  forwarding to the matching greenjobs.co.uk pages is included once at the switch-over (Services Agreement 1.4), after
+  GreenJobs moves them to its Cloudflare account; no separate sites. Some are at 123-Reg (guide: `guides/123reg.md`; also `guides/letshost.md`).
 - Nameservers move to GreenJobs' Cloudflare account on Mon 30 Nov at the earliest (CUTOVER_RUNBOOK path A):
   **not yet done**. Registrar logins stay with GreenJobs; a recovery address is added first.
 - Owner rule: every domain must be registered to GreenJobs. Confirm for each registrar (not yet confirmed in the repo).
