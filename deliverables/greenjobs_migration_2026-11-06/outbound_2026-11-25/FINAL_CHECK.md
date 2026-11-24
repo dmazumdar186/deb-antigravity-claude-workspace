@@ -136,3 +136,21 @@ Sequencing unchanged: Keith, then EMAIL_DIANA_GUIDES (outbound_2026-11-24, not y
 | 1 Keith | **SEND** |
 | 2 Diana update | **SEND**, only after the domain-guides email has gone |
 | 3 Rashieda | **SEND** |
+
+## Re-check 3 (Tue 24 Nov 2026, final texts)
+
+Changed text only; the rest of Re-check 2 still holds. Rashieda's email is unchanged.
+1. Keith :29 "I have a fallback for the admin login, the accounts and the domain step; if any of these slips, or the agreement is not signed, I'll tell you the same day and what it changes": now exact to the plan. Login, accounts and domain have named fallbacks (PLAN_CONTINUITY_v2:69, :113, :268-270); the DPA's scratch fallback was dropped (:54), and the text does not claim one. Fixes the slight over-claim in Re-check 2.
+2. Keith :29 "(by 09:00)" after the accounts: matches Diana :9/:12 (09:00 Mon 30).
+3. Keith :7 "(the block below asks for the night of Wed 2 Dec)": accurate to Paul block item 2; it is our ask, not a confirmed date.
+4. Diana :7 "will not export their databases directly": consistent with Paul's reply (no database export; admin reports and one CV export offered).
+5. Diana :15 "on both sites, or to another inbox? A one-line answer is enough": resolves the Re-check 2 advice note (per-site answer now invited).
+6. Format unchanged and clean. Keith 599 words including the paste-through Paul block, about 3 minutes: at the limit, add nothing more. Diana 346, Rashieda 174.
+
+Sequencing unchanged: Keith, EMAIL_DIANA_GUIDES, Diana update, Rashieda.
+
+| Email | Re-check 3 verdict |
+|---|---|
+| 1 Keith | **SEND** |
+| 2 Diana update | **SEND**, only after the domain-guides email has gone |
+| 3 Rashieda | **SEND** |
