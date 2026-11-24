@@ -224,6 +224,7 @@ export function init(canvas, opts = {}) {
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, uFog, max(uModel, 1.0 - smoothstep(0.0, 0.1, h)));
       }`
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(2200, 32, 16), skyMat(0)); scene.add(sky);
@@ -251,7 +252,7 @@ export function init(canvas, opts = {}) {
   const wallMat = worldUV(std({ map: bt.map, normalMap: normalTex(bt, 2.2), normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.88 }), 1.8, 1.2, 0, -HOUSE_Y);
   const st = slateTex();
   const slateMat = worldUV(std({ map: st.map, normalMap: normalTex(st, 2.5), roughness: 0.55, metalness: 0.05 }), 1.2, 0.9);
-  const lt = noiseTex([78, 106, 52], 0.3);
+  const lt = noiseTex([88, 100, 66], 0.26);
   const lawnMat = worldUV(std({ map: lt.map, normalMap: normalTex(lt, 1.2), roughness: 1 }), 4, 4);
   const pv = paveTex(); const paveMat = worldUV(std({ map: pv.map, normalMap: normalTex(pv, 1.5), roughness: 0.85 }), 1.8, 1.8);
   const at = noiseTex([64, 66, 70], 0.34); const asphMat = worldUV(std({ map: at.map, normalMap: normalTex(at, 1.4), roughness: 0.9 }), 3, 3);
@@ -277,7 +278,7 @@ export function init(canvas, opts = {}) {
   // ---------- camera path (desktop base; phones stand further back)
   const HZ = 6.6;
   const KEYS = [
-    [0.00, [9.6, 7.2, 20.5], [-1.4, 2.2, HZ]], [0.10, [10.6, 7.8, 21.5], [-1.4, 2.9, HZ]], [0.20, [13.0, 8.4, 24.0], [-1.0, 3.7, HZ]],
+    [0.00, [11.8, 7.6, 23.4], [-0.4, 2.0, HZ]], [0.10, [12.6, 8.2, 24.2], [-0.4, 2.8, HZ]], [0.20, [14.0, 8.6, 25.6], [-0.8, 3.7, HZ]],
     [0.30, [19, 8.4, 31], [3, 4.4, HZ]], [0.40, [40, 22, 60], [0, 12, HZ - 2]], [0.52, [56, 40, 84], [0, 15, HZ - 2]],
     [0.64, [88, 70, 120], [6, 14, -4]], [0.80, [138, 150, 179], [18, 4, -11]], [1.00, [221, 280, 209], [54, 0, -33]]
   ].map(([p, a, b], n) => { if (mobile && n === 6) b = [2, 14, 0]; if (mobile && n === 7) b = [20, 4, -12]; const k = mobile ? (n < 4 ? 1.75 : n < 7 ? 1.5 : n < 8 ? 1.25 : 1.55) : 1; return [p, [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k], b]; });
@@ -468,7 +469,6 @@ export function init(canvas, opts = {}) {
     }); barM.instanceMatrix.needsUpdate = true;
   };
   const props = new THREE.Group(); hero.add(props);
-  [[-2.6, 5.25], [-1.45, 5.3]].forEach(([x, z]) => { const p = new THREE.Mesh(box, wallMat); p.scale.set(1.0, 0.75, 0.9); p.position.set(x, LAWN_Y + 0.5, z); p.castShadow = p.receiveShadow = true; props.add(p); const pal = new THREE.Mesh(box, std({ color: 0x8a6a46 })); pal.scale.set(1.05, 0.12, 0.95); pal.position.set(x, LAWN_Y + 0.06, z); props.add(pal); });
 
   // ---------- the tower that replaces the house: brick ground floor with a glazed entrance, brick body with recessed windows, parapet, plant
   const tf = towerFacade();
@@ -498,7 +498,7 @@ export function init(canvas, opts = {}) {
   houseMat.customProgramCacheKey = () => 'houseAtlas';
   const towerMat = towerMatFor(-LAWN_Y); towerMat.userData.litVar = true;
   const baseLin = lin(0xc4b8ae), redLin = lin(0x96463a);
-  const TONES = [0xa4533a, 0x8c4432, 0xc9a476, 0xb4643f, 0x8f6650, 0xa85a44, 0xe2dacb];
+  const TONES = [0xa4533a, 0x9a4b36, 0x8c4432, 0xa85a44, 0x93503c, 0x9e5240];
   const ROOFS = [0xffffff, 0xffffff, 0xd8a07e, 0xc6896c, 0xcfd4dc];
   const rows = [], units = [], occ = [];
   const S = [100, -68], RD = [0.8, 0.6], RN = [-0.6, 0.8];
@@ -526,7 +526,7 @@ export function init(canvas, opts = {}) {
   const pickRow = () => { const t = rand(); return t < 0.28 ? [1, 8 + rand() * 1.2, 6.8 + rand() * 0.6] : t < 0.68 ? [2, 5.6 + rand() * 0.4, 7.2] : [3 + (rand() < 0.5 ? 1 : 0), 5.0 + rand() * 0.3, 7.8]; };
   // hero street: two detached neighbours (they give way to the tower) and a terrace behind
   tryRow(mkRow(-12.2, HZ, 0, 1, 8.2, 6.6, 3.2, { sink: true, tone: 0xa4533a, roof: 0xffffff, hedge: true }), false);
-  tryRow(mkRow(12.2, HZ, 0, 1, 8.4, 6.6, 3.2, { sink: true, tone: 0xb4643f, roof: 0xd8a07e, hedge: true }), false);
+  tryRow(mkRow(12.2, HZ, 0, 1, 8.4, 6.6, 3.2, { sink: true, tone: 0x9a4b36, roof: 0xffffff, hedge: true }), false);
   tryRow(mkRow(0, -8.6, Math.PI, 4, 5.3, 7.6, 9.6, { tone: 0x8c4432, back: 4, sink: true, bare: true }), false);
   for (const r of roads) for (const s of [-1, 1]) {
     let a = 5 + rand() * 4;
@@ -586,7 +586,7 @@ export function init(canvas, opts = {}) {
   for (let i = hedges.length - 1; i >= 0; i--) { const [r, lx, lz] = hedges[i], [x, z] = loc(r, lx, lz); if (!clearOfLens(x, z, 6) || earlyEdge(x, z)) hedges.splice(i, 1); }
   const pathM = inst(box, paveMat, paths.length, false);
   paths.forEach(([r, lx, lz, sx, sz], k) => { const [x, z] = loc(r, lx, lz); setI(pathM, k, x, LAWN_Y + 0.02, z, sx, 0.04, sz, r.ry); });
-  const hedgeM = inst(box, std({ color: 0x4a6a32, roughness: 0.95, normalMap: normalTex(lt, 3) }), hedges.length);
+  const hedgeM = inst(box, std({ color: 0x55663f, roughness: 0.95, normalMap: normalTex(lt, 3) }), hedges.length);
   hedges.forEach(([r, lx, lz, sx, sz, h], k) => { const [x, z] = loc(r, lx, lz); setI(hedgeM, k, x, LAWN_Y + h / 2, z, sx, h, sz, r.ry); });
   const lowM = inst(box, wallMat, walls.length);
   walls.forEach(([r, lx, lz, len], k) => { const [x, z] = loc(r, lx, lz); setI(lowM, k, x, LAWN_Y + 0.3, z, len, 0.6, 0.24, r.ry); lowM.setColorAt(k, tint(r.tone, redLin)); });
@@ -640,7 +640,7 @@ export function init(canvas, opts = {}) {
   const leafMat = std({ color: 0xffffff, vertexColors: true, roughness: 0.8 });
   const seg = mobile ? 9 : 15;
   const canopy = {}; Object.keys(SPECIES).forEach((sp) => { const list = trees.filter((t) => t.sp === sp); canopy[sp] = { list, mesh: inst(canopyGeo(SPECIES[sp], seg), leafMat, list.length) }; });
-  const greens = [0x6a8c44, 0x76984a, 0x5e8040, 0x82984c, 0x6c8650, 0x8a9a4e];
+  const greens = [0x6a7e48, 0x72844e, 0x627646, 0x7a8652, 0x667a52, 0x808a56];
   trees.forEach((t, k) => { q.setFromAxisAngle(Y, t.r); m4.compose(v3.set(t.x, LAWN_Y, t.z), q, s3.set(t.s, t.s * (0.9 + rand() * 0.2), t.s)); trunkM.setMatrixAt(k, m4); t.m = m4.clone(); });
   Object.values(canopy).forEach(({ list, mesh }) => list.forEach((t, k) => { mesh.setMatrixAt(k, t.m); mesh.setColorAt(k, col.set(greens[(rand() * greens.length) | 0])); }));
 
@@ -708,7 +708,7 @@ export function init(canvas, opts = {}) {
     slopes.visible = rIn > 0; slopes.position.y = (1 - rIn) * 5;
     const sOut = smooth(0.255, 0.29, p);
     scaff.visible = sOut < 1; scaff.scale.y = Math.max(1e-4, 1 - sOut);
-    setScaffold(built < 1.2 ? 1 : built < 3.1 ? 2 : 3);
+    setScaffold(built < 2.6 ? 1 : built < 3.9 ? 2 : 3);
     props.visible = sOut < 1; props.scale.set(1 - sOut + 1e-4, 1 - sOut + 1e-4, 1 - sOut + 1e-4);
     const soilOut = smooth(0.26, 0.3, p); soil.visible = soilOut < 1; soil.scale.set(W + 6, 0.08, D + 5.5); soil.position.y = LAWN_Y - 0.03 - soilOut * 0.1;
     // the house and its two neighbours sink away cleanly, then the podium and tower rise on the cleared plot
@@ -739,7 +739,7 @@ export function init(canvas, opts = {}) {
     sky.material.uniforms.uDusk.value = dusk;
     scene.fog.color.setHex(0xd2bfa6).lerp(col.setHex(0xc09a8c), dusk).lerp(col2.setHex(0xece6dc), m); sky.material.uniforms.uFog.value.copy(scene.fog.color);
     renderer.toneMappingExposure = lerp(lerp(1.0, 1.5, smooth(0.45, 0.6, p)), 0.92, m);
-    scene.fog.density = (mobile ? 0.0014 : 0.0012) * lerp(1, mobile ? 0.45 : 0.6, smooth(0.6, 1, p));
+    scene.fog.density = lerp(0.0045, (mobile ? 0.0014 : 0.0012) * lerp(1, mobile ? 0.45 : 0.6, smooth(0.6, 1, p)), smooth(0.3, 0.5, p));
     const ct = keyT(p); posCurve.getPoint(ct, wantPos); tgtCurve.getPoint(ct, wantTgt);
     const sp = smooth(0.35, 1, p); setShadow(lerp(26, 240, smooth(0.3, 0.9, p)), lerp(0, 40, sp), lerp(HZ, -25, sp));
   }
