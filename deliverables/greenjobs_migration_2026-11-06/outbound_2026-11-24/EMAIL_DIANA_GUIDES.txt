@@ -7,8 +7,11 @@ Attached are three short guides, one for each company that holds a GreenJobs dom
 2. LetsHost: greenjobs.co.uk
 3. 123 Reg: the 8 sector domains
 
-Each guide has two steps. Step 1 you can do now: it sends me a copy of the current settings. Step 2 waits for my "go ahead" email, and the 123 Reg one also waits for Keith's agreement on the sector domains.
-
-You do everything in your own logins; I will never ask for a password.
+How they work:
+1. Each guide has two steps. Step 1 you can do now: it changes nothing and sends me a copy of the current settings. Please do it by Fri 27 Nov if you can. I can only send the go-ahead once I have Step 1, so the sooner the better.
+2. Step 2 waits for my "go ahead" email. The 123 Reg one also waits until Keith has confirmed the sector domains.
+3. Step 2 hands the domain settings to the new system. It does not move the sites: the old sites keep working until the switch on Thu 3 Dec.
+4. You can send one reply for all three guides, or one for each, whichever is easier.
+5. You do everything in your own logins; I will never ask for a password.
 
 Thanks,

@@ -7,9 +7,12 @@ Attached are three short guides, one for each company that holds a GreenJobs dom
 2. LetsHost: greenjobs.co.uk
 3. 123 Reg: the 8 sector domains
 
-Each guide has two steps. Step 1 you can do now: it sends me a copy of the current settings. Step 2 waits for my "go ahead" email, and the 123 Reg one also waits for Keith's agreement on the sector domains.
-
-You do everything in your own logins; I will never ask for a password.
+How they work:
+1. Each guide has two steps. Step 1 you can do now: it changes nothing and sends me a copy of the current settings. Please do it by Fri 27 Nov if you can. I can only send the go-ahead once I have Step 1, so the sooner the better.
+2. Step 2 waits for my "go ahead" email. The 123 Reg one also waits until Keith has confirmed the sector domains.
+3. Step 2 hands the domain settings to the new system. It does not move the sites: the old sites keep working until the switch on Thu 3 Dec.
+4. You can send one reply for all three guides, or one for each, whichever is easier.
+5. You do everything in your own logins; I will never ask for a password.
 
 Thanks,
 
@@ -20,19 +23,21 @@ Thanks,
 
 Hi Diana,
 
-This guide moves greenjobs.ie to the new site in two steps. You do both on your own, in your own Hosting Ireland login. I will never ask for your password, so please don't send it to anyone, me included.
+This guide gets greenjobs.ie ready for the new site in two steps. You do both on your own, in your own Hosting Ireland login. I will never ask for your password, so please don't send it to anyone, me included.
 
-**Step 1** you can do today. It changes nothing. **Step 2** waits until I email you "go ahead".
+**Step 1** you can do today. It changes nothing. Please do it by **Fri 27 Nov** if you can. **Step 2** waits until I email you "go ahead".
 
 Two words you will see below:
 1. **DNS records**: the settings that tell the internet where the website and the email for greenjobs.ie live.
-2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 is what moves the site.
+2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until the switch on Thu 3 Dec.
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
+If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
+
 ## Step 1: send me a copy of the current settings (you can do this now)
 
-I copy every DNS record into the new system first, so your email keeps working when the site moves. In this step you only look and copy; please don't change anything.
+I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
 
 1. Open your web browser and go to **https://clients.hostingireland.ie/clientarea.php**
    You should see the Hosting Ireland Client Area login page.
@@ -43,62 +48,71 @@ I copy every DNS record into the new system first, so your email keeps working w
    On some screens this menu is called **Domain**. Either is fine.
 4. In the list that opens under it, click **DNS Manager**.
    You should see a page with a drop-down list of your domains and a **Continue** button.
-5. In the drop-down list, choose **greenjobs.ie**, then click **Continue**.
+5. In the drop-down list, choose **greenjobs.ie**.
+   If greenjobs.ie is not in the list at all, it may be in a different login. Don't look further: take a screenshot of the list, go to point 10, and tell me in your reply which domains you do see.
+6. Click **Continue**.
    You should now see the DNS page for greenjobs.ie: a list of lines, each with a type such as A, CNAME, MX or TXT, and below it a section called **Add New Record**.
-6. If you don't see that page: click **My Domains** in the top menu, find greenjobs.ie in the list, click **Manage Domain** (or the spanner icon) next to it, and under **Management Tools** click **DNS Manager**.
+   If you don't see that page: click **My Domains** in the top menu, then **My Domains** again in the list that opens, find greenjobs.ie, click **Manage Domain** (or the spanner icon) next to it, and under **Management Tools** click **DNS Manager**.
    If you still can't find the list, take a screenshot of what you see and go to point 10.
-7. Look on this page for a button that says export or download. Hosting Ireland's help does not mention one, so there probably isn't one. If you do see it, click it and save the file.
-8. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
-9. Please don't click **Add**, **Save** or **Delete** anywhere on this page.
-10. Go to your email and open my email that came with this guide. Reply to it, and attach the file or the screenshots.
-11. In the same reply, tell me which email addresses ending in @greenjobs.ie people use. In your email of 19 Nov you mentioned info@greenjobs.ie, rashieda.ely@greenjobs.ie and diana@greenjobs.ie. Please add any others, or write "that's all". If you're not sure, just say so.
-12. Send the reply.
+7. Please don't click **Add**, **Save** or **Delete** anywhere on this page.
+8. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer.
+9. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
+10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
+11. Attach the file or the screenshots.
+12. In the same reply, tell me which email addresses ending in @greenjobs.ie people use. In your email of 19 Nov you mentioned info@greenjobs.ie, rashieda.ely@greenjobs.ie and diana@greenjobs.ie. Please add any others, or write "that's all". If you're not sure, just say so.
+13. Send the reply.
 
 That's Step 1 done.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". I'll send it once the records from Step 1 are copied across. It will contain two names, for example in a short list.
+Please wait for my email that says "go ahead". I can only send it once I have your Step 1 reply and the records are copied across. It will contain two names.
 
 Please do Step 2 within one working day of that email, and by **12:00 on Tue 1 Dec** at the latest. If you can't do it by then, reply to the go-ahead email straight away and tell me.
+
+To copy a name, select it with your mouse, right-click and choose copy; to paste, right-click in the box and choose paste. Typing it carefully is fine too.
 
 1. Open my go-ahead email and leave it open. You will copy the two names from it.
 2. Open a new tab in your web browser and go to **https://clients.hostingireland.ie/clientarea.php**
 3. Log in as in Step 1.
    You should see your Client Area dashboard.
-4. Click **My Domains** in the top menu (or the **Domains** box on the dashboard).
+4. Click **My Domains** in the top menu.
+   (Or click the **Domains** box on the dashboard and go straight to point 6.)
+5. In the list that opens under it, click **My Domains** again.
    You should see a list of your domains that includes greenjobs.ie.
-5. On the greenjobs.ie line, click the small drop-down arrow beside the spanner icon.
-6. In the menu that opens, click **Manage Nameservers**.
-   You should see a page with two choices, **Use default nameservers** and **Use custom nameservers (enter below)**, and boxes holding four names:
-   ns1.webhostingireland.ie, ns2.webhostingireland.ie, ns3.webhostingireland.ie and ns4.webhostingireland.eu.
-   If there is no **Manage Nameservers** in that menu: click the spanner icon itself, then look in the **Manage** menu on the left for **Nameservers**.
-7. Take a screenshot of this page before changing anything.
-8. Click **Use custom nameservers (enter below)**.
-9. In the **Nameserver 1** box, delete the name that is there. Copy the first name from my go-ahead email and paste it in.
-10. In the **Nameserver 2** box, delete the name that is there. Copy the second name from my go-ahead email and paste it in.
-11. Delete the names in all the other boxes, so they are empty. Only the two new names remain.
-12. Check that there are no spaces before or after either name.
-13. Click **Change Nameservers**.
-   You should see a message that the change was made, and the two new names in the first two boxes.
-14. Take a screenshot of this page.
-15. If, instead of point 13 working, you see a message that the domain is locked, follow the section **If the domain is locked** below, then come back here.
-16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 7 and 14 (and the one from the locked section, if you used it), and send it.
+   If greenjobs.ie is not in the list, it may be in a different login. Stop, take a screenshot, and send it to me.
+6. On the greenjobs.ie line, click the small drop-down arrow beside the spanner icon.
+7. In the menu that opens, click **Manage Nameservers**.
+   You should see a page with two choices, **Use default nameservers** and **Use custom nameservers (enter below)**, and boxes with the current names, such as ns1.webhostingireland.ie.
+   If there is no **Manage Nameservers** in that menu: click the spanner icon itself, then look in the **Manage** menu on the left for **Nameservers**. If you can't find that either, stop, take a screenshot, and send it to me.
+8. Take a screenshot of this page before changing anything.
+9. Click **Use custom nameservers (enter below)**.
+10. In the **Nameserver 1** box, delete the name that is there, then paste in the first name from my go-ahead email.
+11. In the **Nameserver 2** box, delete the name that is there, then paste in the second name from my go-ahead email.
+12. Delete the names in all the other boxes, so they are empty. Only the two new names remain.
+13. Check that there are no spaces before or after either name.
+14. Click **Change Nameservers**.
+   If you see a message that the domain is locked, follow the section **If the domain is locked** below, then come back here.
+   Otherwise, you should see the two new names in the first two boxes. If you don't, stop, take a screenshot, and send it to me. Please don't click **Change Nameservers** again.
+15. Take a screenshot of this page.
+16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.
 
-Hosting Ireland says the change often starts working within a few hours and can take up to 24 hours. During that time some visitors still see the old site; that is expected, and the old site keeps working. I'll email you when I can see the new one working.
+Hosting Ireland says the change often starts working within a few hours and can take up to 24 hours. Nothing changes for visitors: the old site keeps working until the switch on Thu 3 Dec. I'll email you when I have checked that the change worked.
 
 ## If the domain is locked
 
 A "registrar lock" is a safety switch that stops changes to the domain. Only do this if Hosting Ireland shows you a message that the domain is locked.
 
 1. Click **My Domains** in the top menu.
-2. Click the spanner icon next to greenjobs.ie.
-3. In the **Manage** menu on the left, click **Registrar Lock**.
+2. In the list that opens under it, click **My Domains** again.
+3. Click the spanner icon next to greenjobs.ie.
+4. In the **Manage** menu on the left, click **Registrar Lock**.
    You should see the **Registrar Lock Status**.
-4. Click **Disable Registrar Lock**.
-5. Do points 4 to 14 of Step 2 again.
-6. Come back to **Registrar Lock** (points 1 to 3 of this section) and click **Enable Registrar Lock**.
-7. Take a screenshot showing the lock is back on, and add it to your "done" reply.
+   If you don't see **Registrar Lock**, stop, take a screenshot, and send it to me.
+5. Click **Disable Registrar Lock**.
+6. Do points 4 to 15 of Step 2 again.
+7. Come back to **Registrar Lock** (points 1 to 4 of this section) and click **Enable Registrar Lock**.
+8. Take a screenshot showing the lock is back on, and add it to your "done" reply.
 
 ## Please don't touch
 
@@ -114,13 +128,21 @@ The new site sends its own emails (job applications, job alerts). You don't need
 
 ## If something goes wrong
 
-Reply to me with a screenshot. If I ask you to undo Step 2, go back to **Manage Nameservers** (points 2 to 6 of Step 2), choose **Use custom nameservers (enter below)**, put the four old names back, one per box, and click **Change Nameservers**:
+Reply to me with a screenshot. If you already clicked **Change Nameservers**, tell me that first.
+
+If I ask you to undo Step 2:
+1. Go back to **Manage Nameservers** (points 2 to 7 of Step 2).
+2. Choose **Use custom nameservers (enter below)**.
+3. Put the old names back, one per box, as many as fit. If there are fewer boxes than names, stop, take a screenshot, and send it to me.
+4. Click **Change Nameservers**. If a message says the domain is locked, use **If the domain is locked** first (points 1 to 5), then come back to this point, and afterwards do points 7 and 8 of that section.
+
+The old names are:
 1. ns1.webhostingireland.ie
 2. ns2.webhostingireland.ie
 3. ns3.webhostingireland.ie
 4. ns4.webhostingireland.eu
 
-You can also ring Hosting Ireland support on 01 9020020 at any point.
+If I ask you to, you can also ring Hosting Ireland support on 01 9020020.
 
 Thanks,
 Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
@@ -132,19 +154,21 @@ Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
 
 Hi Diana,
 
-This guide moves greenjobs.co.uk to the new site in two steps. You do both on your own, in your own LetsHost login. I will never ask for your password, so please don't send it to anyone, me included.
+This guide gets greenjobs.co.uk ready for the new site in two steps. You do both on your own, in your own LetsHost login. I will never ask for your password, so please don't send it to anyone, me included.
 
-**Step 1** you can do today. It changes nothing. **Step 2** waits until I email you "go ahead".
+**Step 1** you can do today. It changes nothing. Please do it by **Fri 27 Nov** if you can. **Step 2** waits until I email you "go ahead".
 
 Two words you will see below:
 1. **DNS records**: the settings that tell the internet where the website and the email for greenjobs.co.uk live.
-2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 is what moves the site.
+2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the site: the old site keeps working until the switch on Thu 3 Dec.
 
 If a screen ever looks different from what is described here, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
 
+If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
+
 ## Step 1: send me a copy of the current settings (you can do this now)
 
-I copy every DNS record into the new system first, so your email keeps working when the site moves. In this step you only look and copy; please don't change anything.
+I copy every DNS record into the new system first, so your email and the website keep working after Step 2. In this step you only look and copy; please don't change anything.
 
 1. Open your web browser and go to **https://billing.letshost.ie/clientarea.php**
    You should see the LetsHost client area login page.
@@ -153,60 +177,73 @@ I copy every DNS record into the new system first, so your email keeps working w
 3. In the menu along the top, click **Domains**.
 4. In the list that opens under it, click **Managed DNS**.
    You should see a page listing the domains whose DNS LetsHost manages, and a button called **Add New Zone**. Please don't click **Add New Zone**.
-5. If greenjobs.co.uk is in that list, click it.
+   If you can't find **Managed DNS**, go straight to point 9.
+5. If greenjobs.co.uk is in that list, click it and carry on with point 6.
+   If it is not in the list (this is quite likely), go straight to point 9.
    You should see a list of lines, each with a type such as A, CNAME, MX or TXT.
-6. Look on this page for a button that says export or download. LetsHost's help does not mention one, so there probably isn't one. If you do see it, click it and save the file.
-7. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot. Then go to point 12.
-8. If greenjobs.co.uk is not in the list, or you can't find **Managed DNS**, that's fine: LetsHost support can send the settings instead. Go to **https://billing.letshost.ie/submitticket.php** (this opens a support ticket, a message to LetsHost support).
-9. If it asks you to choose a department, choose the one for support or technical help.
-10. As the subject, type: DNS zone file for greenjobs.co.uk
-11. As the message, type: "Please email me the full DNS zone file (every DNS record) for greenjobs.co.uk. Please don't change anything." Then submit the ticket. When LetsHost replies, forward their reply to me.
-12. Go to your email and open my email that came with this guide. Reply to it, and attach the file or the screenshots (or say that you have opened a ticket with LetsHost).
-13. In the same reply, tell me which email addresses ending in @greenjobs.co.uk people use. In your email of 19 Nov you mentioned info@greenjobs.co.uk. Please add any others, or write "that's all". If you're not sure, just say so.
-14. Send the reply.
+6. Please don't change anything on this page.
+7. If you see an export or download button, click it and save the file. The file usually goes into the downloads folder on your computer. Then go to point 13.
+8. If there is no such button, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot. Then go to point 13.
+9. If greenjobs.co.uk was not in the Managed DNS list, or you couldn't find **Managed DNS**, that's fine: you can ask LetsHost support to send the settings instead. Go to **https://billing.letshost.ie/submitticket.php** (this opens a support ticket, a message to LetsHost support).
+10. If it asks you to choose a department, choose the one closest to support or technical help. If you're not sure which, stop, take a screenshot, and send it to me.
+   If the form has other boxes (for example a related service or a priority), choose greenjobs.co.uk if it is offered and leave the rest as they are.
+11. As the subject, type: DNS zone file for greenjobs.co.uk
+12. As the message, type: "Please email me the full DNS zone file (every DNS record) for greenjobs.co.uk. Please don't change anything." Then submit the ticket.
+   LetsHost replies by email. When they reply, forward their reply to me. Please don't wait for their reply before doing points 13 to 16.
+13. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
+14. Attach the file or the screenshots, or say that you have opened a ticket with LetsHost.
+15. In the same reply, tell me which email addresses ending in @greenjobs.co.uk people use. In your email of 19 Nov you mentioned info@greenjobs.co.uk. Please add any others, or write "that's all". If you're not sure, just say so.
+16. Send the reply.
 
 That's Step 1 done.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". I'll send it once the records from Step 1 are copied across. It will contain two names.
+Please wait for my email that says "go ahead". I can only send it once I have your Step 1 reply and the records are copied across. It will contain two names.
 
 Please do Step 2 within one working day of that email, and by **12:00 on Tue 1 Dec** at the latest. If you can't do it by then, reply to the go-ahead email straight away and tell me.
+
+To copy a name, select it with your mouse, right-click and choose copy; to paste, right-click in the box and choose paste. Typing it carefully is fine too.
 
 1. Open my go-ahead email and leave it open. You will copy the two names from it.
 2. Open a new tab in your web browser and go to **https://billing.letshost.ie/clientarea.php**
 3. Log in as in Step 1.
-4. In the top menu, click **Domains**, then **My Domains**.
+4. In the top menu, click **Domains**.
+5. In the list that opens under it, click **My Domains**.
    You should see a list of your domains that includes greenjobs.co.uk.
-5. On the greenjobs.co.uk line, click the green **Active** button on the right.
+   If greenjobs.co.uk is not in the list, it may be in a different login. Stop, take a screenshot, and send it to me.
+6. On the greenjobs.co.uk line, click the green **Active** button on the right.
    If there is no green button, open the blue drop-down menu (or blue spanner icon) on the right of the same line instead.
-6. Click **Nameservers** in the menu on the left (in the blue drop-down it is called **Manage Nameservers**).
+7. Click **Nameservers** in the menu on the left (in the blue drop-down it is called **Manage Nameservers**).
    You should see three names: ns5.dnsireland.com, ns6.dnsireland.com and ns7.dnsireland.ie.
-7. Take a screenshot of this page before changing anything.
-8. Make sure the choice **use custom nameservers** is selected. Click it if it isn't.
-9. In the first box, delete the name that is there. Copy the first name from my go-ahead email and paste it in.
-10. In the second box, delete the name that is there. Copy the second name from my go-ahead email and paste it in.
-11. Delete the name in the third box, and in any other boxes, so they are empty. Only the two new names remain.
-12. Check that there are no spaces before or after either name.
-13. Click **Change Nameservers** (on some screens the button says **Save**).
-   You should see a message that the change was made, and the two new names in the first two boxes.
-14. Take a screenshot of this page.
-15. If, instead of point 13 working, you see a message such as "Nameserver Change Failed - Domain Locked", follow the section **If the domain is locked** below, then come back here.
-16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 7 and 14 (and the one from the locked section, if you used it), and send it.
+   If you can't find **Nameservers**, stop, take a screenshot, and send it to me.
+8. Take a screenshot of this page before changing anything.
+9. Make sure the choice **use custom nameservers** is selected. Click it if it isn't.
+10. In the first box, delete the name that is there, then paste in the first name from my go-ahead email.
+11. In the second box, delete the name that is there, then paste in the second name from my go-ahead email.
+12. Delete the name in the third box, and in any other boxes, so they are empty. Only the two new names remain.
+13. Check that there are no spaces before or after either name.
+14. Click **Change Nameservers** (on some screens the button says **Save**).
+   If you see a message such as "Nameserver Change Failed - Domain Locked", follow the section **If the domain is locked** below, then come back here.
+   Otherwise, you should see the two new names in the first two boxes. If you don't, stop, take a screenshot, and send it to me. Please don't click the button again.
+15. Take a screenshot of this page.
+16. Go back to my go-ahead email, reply to it, write "done", attach the screenshots from points 8 and 15 (and the one from the locked section, if you used it), and send it.
 
-LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up to 72 hours. During that time some visitors still see the old site; that is expected, and the old site keeps working. I'll email you when I can see the new one working.
+LetsHost says changes usually take 24 to 48 hours to show everywhere, rarely up to 72 hours. Nothing changes for visitors: the old site keeps working until the switch on Thu 3 Dec. I'll email you when I have checked that the change worked.
 
 ## If the domain is locked
 
 A "registrar lock" is a safety switch that stops changes to the domain. Only do this if LetsHost shows you a message that the domain is locked.
 
-1. In the top menu, click **Domains**, then **My Domains**.
-2. Click the green **Active** button (or the blue spanner icon) on the greenjobs.co.uk line.
-3. Under the **Manage** tab on the left, click **Registrar Lock**.
-4. Click the **Disable Registrar Lock** button.
-5. Do points 4 to 14 of Step 2 again.
-6. Come back to **Registrar Lock** (points 1 to 3 of this section) and click **Enable Registrar Lock**.
-7. Take a screenshot showing the lock is back on, and add it to your "done" reply.
+1. In the top menu, click **Domains**.
+2. In the list that opens under it, click **My Domains**.
+3. Click the green **Active** button (or the blue spanner icon) on the greenjobs.co.uk line.
+4. Under the **Manage** tab on the left, click **Registrar Lock**.
+   If you don't see **Registrar Lock**, stop, take a screenshot, and send it to me.
+5. Click the **Disable Registrar Lock** button.
+6. Do points 4 to 15 of Step 2 again.
+7. Come back to **Registrar Lock** (points 1 to 4 of this section) and click **Enable Registrar Lock**.
+8. Take a screenshot showing the lock is back on, and add it to your "done" reply.
 
 ## Please don't touch
 
@@ -222,7 +259,14 @@ The new site sends its own emails (job applications, job alerts). You don't need
 
 ## If something goes wrong
 
-Reply to me with a screenshot. If I ask you to undo Step 2, go back to the nameservers page (points 2 to 6 of Step 2), put the three old names back, one per box, and click **Change Nameservers**:
+Reply to me with a screenshot. If you already clicked **Change Nameservers** or **Save**, tell me that first.
+
+If I ask you to undo Step 2:
+1. Go back to the nameservers page (points 2 to 7 of Step 2).
+2. Put the old names back, one per box, as many as fit. If there are fewer boxes than names, stop, take a screenshot, and send it to me.
+3. Click **Change Nameservers** (or **Save**). If a message says the domain is locked, use **If the domain is locked** first (points 1 to 5), then come back to this point, and afterwards do points 7 and 8 of that section.
+
+The old names are:
 1. ns5.dnsireland.com
 2. ns6.dnsireland.com
 3. ns7.dnsireland.ie
@@ -249,13 +293,15 @@ This guide covers the 8 sector domains:
 
 You do both steps on your own, in your own 123 Reg login. I will never ask for your password, or for any code 123 Reg sends you, so please don't send them to anyone, me included.
 
-**Step 1** you can do today. It changes nothing. **Step 2** waits until I email you "go ahead", which I send only once Keith has agreed for the sector domains.
+**Step 1** you can do today. It changes nothing. Please do it by **Fri 27 Nov** if you can. **Step 2** waits until I email you "go ahead", which I send only once Keith has confirmed the sector domains.
 
 Two words you will see below:
 1. **DNS records**: the settings that tell the internet where each site and its email live.
-2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 is what moves each site.
+2. **Nameservers**: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the sites: they keep working as they are until the switch on Thu 3 Dec.
 
-123 Reg is changing its screens, so you may see either an older or a newer version. Where they differ, this guide gives both. If a screen ever looks different from both, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
+123 Reg has an older and a newer version of its screens, so you may see either. Where they differ, this guide gives both. If a screen ever looks different from both, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.
+
+If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.
 
 ## Step 1: send me a copy of the current settings (you can do this now)
 
@@ -264,61 +310,71 @@ I copy every DNS record into the new system first, so nothing that uses these do
 1. Open your web browser and go to **https://account.123-reg.co.uk/**
    You should see the 123 Reg login page.
 2. Log in with the details you normally use for 123 Reg.
+   If 123 Reg asks for a code sent by text message or email, type it in. Please don't send it to anyone.
    You should now see either a page called **My Products**, or a list of your domains called **Domain Portfolio**. Either is fine.
 3. Open conservationjobsuk.com:
    If you see **My Products**: scroll down to the Domains section, find conservationjobsuk.com and click **Manage** next to it.
    If you see the **Domain Portfolio** list: click conservationjobsuk.com.
    You should now see a page for that one domain (called **Domain Portfolio** on the older screens, **Domain Settings** on the newer ones), with a row of tabs along the top.
+   If a domain is not in your list at all, it may be in a different login. Don't look further: skip it, and tell me in your reply which domains you do see.
 4. Click **DNS** in that row of tabs.
    You should see a list of the domain's DNS records: lines with a type such as A, CNAME, MX or TXT.
-5. Look on this page for a menu called **Actions**. If you see it, click it, then click **Export Zone File**. Your browser downloads a file. 123 Reg's own help does not mention this menu, so it may not be there.
-6. If there is no **Actions** menu, take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot.
-7. If you don't see a list of records at all, take a screenshot of what you see instead.
-8. Please don't click **Add**, **Edit**, **Delete** or **Save** anywhere on this page.
-9. Go back to the start (point 3) and do points 3 to 7 for each of the other 7 domains, in the order listed at the top of this guide. Tick each one off as you go.
-10. Go to your email and open my email that came with this guide. Reply to it, and attach the files or screenshots for all 8 domains.
-11. In the same reply, please tell me whether anyone uses an email address on any of these 8 domains (an address ending in one of the domain names above), and which ones. If you're not sure, just say so. Any domain with an email address in use waits until Keith decides.
-12. Send the reply.
+   If you don't see a list of records at all, take a screenshot of what you see and go to point 9.
+5. Please don't click **Add**, **Edit**, **Delete** or **Save** anywhere on this page.
+6. If you see a menu called **Actions** on this page, click it. If there is no **Actions** menu, go to point 8.
+7. In that menu, click **Export Zone File** and nothing else. Your browser downloads a file; it usually goes into the downloads folder on your computer. Then go to point 9.
+8. Take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot, and the domain's name should be visible in each one.
+9. Go back to your list of domains: click your browser's back arrow until you see **My Products** or **Domain Portfolio** again (or go to **https://account.123-reg.co.uk/** again). Then do points 3 to 8 for each of the other 7 domains, in the order listed at the top of this guide. Tick each one off as you go.
+10. Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.
+11. Attach the files or screenshots for all 8 domains.
+12. In the same reply, please tell me whether anyone uses an email address on any of these 8 domains (an address ending in one of the domain names above), and which ones. If you're not sure, just say so. Any domain with an email address in use waits until Keith decides.
+13. Send the reply.
 
 That's Step 1 done.
 
 ## Step 2: change the nameservers (only after my "go ahead" email)
 
-Please wait for my email that says "go ahead". I'll send it only after Keith has agreed and after we've checked the mailboxes from point 11. It will say which domains to change, and it will contain two names. Please do Step 2 within one working day of that email. If you can't, reply to the go-ahead email and tell me.
+Please wait for my email that says "go ahead". I can only send it once I have your Step 1 reply, Keith has confirmed the sector domains, and we've checked the mailboxes from point 12. It will say which domains to change, and it will list two names beside each domain. Please do Step 2 within one working day of that email. If you can't, reply to the go-ahead email and tell me.
 
-Do points 1 to 14 below for each domain listed in my go-ahead email, one domain at a time.
+To copy a name, select it with your mouse, right-click and choose copy; to paste, right-click in the box and choose paste. Typing it carefully is fine too.
 
-1. Open my go-ahead email and leave it open. You will copy the two names from it.
-2. Open a new tab in your web browser and go to **https://account.123-reg.co.uk/**, then log in.
-3. Open the domain, as in point 3 of Step 1.
-4. Click **DNS** in the row of tabs, then click **Nameservers**.
-5. If you see a button called **Change Nameservers**, click it.
-   You should see the domain's two current names, ending in domaincontrol.com (the list at the end of this guide shows them), and two choices: **123 Reg Nameservers** and **I'll use my own nameservers**.
-6. Take a screenshot of this page before changing anything.
-7. Click **I'll use my own nameservers**. Please don't pick **123 Reg Nameservers**.
-8. In the first box, delete any name that is there. Copy the first name from my go-ahead email and paste it in.
-9. In the second box, delete any name that is there. Copy the second name from my go-ahead email and paste it in.
-10. If there are more boxes, leave them empty. Check that there are no spaces before or after either name.
-11. Click **Save**. If a **Continue** button then appears, click it.
-12. 123 Reg may now ask you to confirm it is you, with a code sent by text message, from an authenticator app, or to your 123 Reg account email. This is normal: type the code in. Please don't send this code to anyone.
-   You should now see the two new names on the page.
-13. Take a screenshot of this page.
-14. If, instead, you see a message that the domain is locked, follow the section **If the domain is locked** below for that domain, then come back here.
-15. When all the domains in my email are done, go back to my go-ahead email, reply to it, write "done", attach the screenshots (before and after, for each domain, and the lock ones if you used that section), and send.
+1. Open my go-ahead email and leave it open. For each domain, you will copy the two names listed beside it.
+2. Open a new tab in your web browser and go to **https://account.123-reg.co.uk/**
+3. Log in as in Step 1.
+4. Open the first domain listed in my go-ahead email, as in point 3 of Step 1.
+5. Click **DNS** in the row of tabs.
+6. Click **Nameservers**.
+7. If you see a button called **Change Nameservers**, click it. If not, go straight to point 8.
+   You should see two choices: **123 Reg Nameservers** and **I'll use my own nameservers**. One of them is already chosen, most likely **123 Reg Nameservers**. You may or may not see the current names; either is fine.
+   If you don't see these two choices, stop, take a screenshot, and send it to me.
+8. Take a screenshot of this page before changing anything.
+9. Click **I'll use my own nameservers**. Please don't pick **123 Reg Nameservers**.
+10. In the first box, delete any name that is there, then paste in the first of the two names listed beside the domain you are changing.
+11. In the second box, delete any name that is there, then paste in the second of the two names listed beside the domain you are changing.
+12. If there are more boxes, leave them empty. Check that there are no spaces before or after either name.
+13. Click **Save**.
+14. If a **Continue** button appears, click it.
+15. 123 Reg may now ask you to confirm it is you, with a code sent by text message, from an authenticator app, or to your 123 Reg account email. This is normal: type the code in. Please don't send this code to anyone.
+   If you see a message that the domain is locked, or the new names do not stay after you click **Save**, follow the section **If the domain is locked** below for that domain, then come back here.
+   Otherwise, you should see the two new names on the page. If you don't, stop, take a screenshot, and send it to me. Please don't click **Save** again.
+16. Take a screenshot of this page.
+17. Go back to your list of domains (as in point 9 of Step 1) and do points 4 to 16 for the next domain listed in my go-ahead email, one domain at a time.
+18. When all the domains in my email are done, go back to my go-ahead email, reply to it, write "done", attach the screenshots (before and after, for each domain, and the lock ones if you used that section), and send.
 
-123 Reg says most changes work within an hour, and can take up to 48 hours. During that time some visitors still see the old site; that is expected. I'll email you when I can see it working.
+123 Reg says most changes work within an hour, and can take up to 48 hours. Nothing changes for visitors: the sites keep working as they are until the switch on Thu 3 Dec. I'll email you when I have checked that the change worked.
 
 ## If the domain is locked
 
-A "lock" is a safety switch that stops changes to the domain. Only do this if 123 Reg shows you a message that the domain is locked.
+A "lock" is a safety switch that stops changes to the domain. Only do this if 123 Reg shows you a message that the domain is locked, or the new names did not stay.
 
 1. Log in at **https://account.123-reg.co.uk/**
 2. In the "All Products and Services" section, click **Manage All** next to **Domains**.
+   If you don't see **All Products and Services**, stop, take a screenshot, and send it to me.
 3. Tick the box next to the locked domain.
-4. Click **Lock** in the bar that appears. If you don't see **Lock**, click **More** and look in the menu that opens.
+4. Click **Lock** in the bar that appears. If you don't see **Lock**, click **More**.
 5. Choose **Turn Lock Off**.
 6. In the pop-up window, click **Continue**.
-7. Do points 3 to 13 of Step 2 for that domain again.
+7. Do points 4 to 16 of Step 2 for that domain again.
 8. Come back here, do points 1 to 4 again, choose **Turn Lock On**, and click **Continue**.
 9. Take a screenshot showing the lock is back on, and add it to your "done" reply.
 
@@ -327,20 +383,17 @@ A "lock" is a safety switch that stops changes to the domain. Only do this if 12
 1. Email or MX settings (MX is the record that sends email to inboxes).
 2. Renewal or auto-renew.
 3. Contact details.
-4. The option called **123 Reg Nameservers**.
+4. The option called **123 Reg Nameservers**, unless I ask you to undo Step 2.
 5. Transfers. Please don't transfer any domain anywhere.
 
 ## If something goes wrong
 
-Reply to me with a screenshot. If I ask you to undo Step 2 for a domain, go back to the same page (points 2 to 5 of Step 2), choose **I'll use my own nameservers** (not the "123 Reg Nameservers" option), type that domain's old names and click **Save**:
-1. conservationjobsuk.com: ns31.domaincontrol.com, ns32.domaincontrol.com
-2. ecologyjobsuk.com: ns15.domaincontrol.com, ns16.domaincontrol.com
-3. environmentaljobsuk.com: ns09.domaincontrol.com, ns10.domaincontrol.com
-4. renewableenergyjobsuk.com: ns67.domaincontrol.com, ns68.domaincontrol.com
-5. solarjobsuk.com: ns67.domaincontrol.com, ns68.domaincontrol.com
-6. windjobsuk.com: ns07.domaincontrol.com, ns08.domaincontrol.com
-7. wastejobsuk.com: ns31.domaincontrol.com, ns32.domaincontrol.com
-8. waterjobsuk.com: ns45.domaincontrol.com, ns46.domaincontrol.com
+Reply to me with a screenshot. If you already clicked **Save**, tell me that first.
+
+If I ask you to undo Step 2 for a domain:
+1. Go back to the same page for that domain (points 2 to 7 of Step 2).
+2. Set it back to how it looks in your "before" screenshot from point 8: choose the same option and, if your screenshot shows names, type them in, one per box.
+3. Click **Save** (and **Continue**, if it appears). If a message says the domain is locked, use **If the domain is locked** first (points 1 to 6), then come back to this point, and afterwards do points 8 and 9 of that section.
 
 Thanks,
 Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi
