@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-// ONE live E2E on production (writes one enquiry + one callback; mark the row status='test' afterwards).
+// ONE live E2E (writes one enquiry + one callback; mark the row status='test' afterwards).
+// usage: BASE_URL=https://<hash>.afv-property-services.pages.dev node qa/e2e_live_r2.mjs   (default: production)
+// A preview deployment shares the production D1 (afv-enquiries): the test row lands there too, so mark it status='test'.
 import { chromium, LAUNCH_OPTS } from './pw.mjs';
 import { writeFileSync } from 'node:fs';
-const BASE = 'https://afv-property-services.pages.dev';
+const BASE = (process.env.BASE_URL || 'https://afv-property-services.pages.dev').replace(/\/$/, '');
+if (!/^https?:\/\/[^/\s]+$/.test(BASE)) { console.error(`BASE_URL must be an origin like https://preview.afv-property-services.pages.dev (got ${BASE})`); process.exit(2); }
 const b = await chromium.launch(LAUNCH_OPTS); const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true }); const p = await ctx.newPage();
-const out = { when: new Date().toISOString() }; const t0 = Date.now();
+const out = { when: new Date().toISOString(), base: BASE }; const t0 = Date.now();
 let enq = null; p.on('response', async (r) => { if (r.url().endsWith('/api/enquiry')) { try { enq = await r.json(); } catch {} } });
 await p.goto(`${BASE}/facing-repossession?utm_source=qa&utm_medium=e2e&utm_campaign=live-r2`, { waitUntil: 'load' });
 await p.fill('#enquire-name', 'TEST — ProdCraft QA r2'); await p.fill('#enquire-email', 'debanjan+afvqa-r2@prodcraft.fyi'); await p.fill('#enquire-msg', 'Automated live QA r2 (repossession PRIORITY check). Please ignore.');

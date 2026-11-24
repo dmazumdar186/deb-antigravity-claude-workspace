@@ -6,6 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSy
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public');
@@ -20,7 +21,7 @@ const LAUNCH = site.launch === true;
 const REG = site.registrations || {};
 // regulated pages (wholesaling, rentals) stay out of the sitemap and noindex until the registration numbers exist (decision C)
 const REGISTERED = !!(REG.redress_number && REG.hmrc_aml);
-const BUILD = new Date().toISOString().slice(0, 10);
+const BUILD = new Date().toISOString().slice(0, 10); // sitemap lastmod + footer year only; asset URLs carry content hashes (hashAssets)
 
 // ---------- helpers
 const esc = (s = '') => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -124,7 +125,7 @@ ${!LAUNCH ? '<meta name="robots" content="noindex, nofollow">\n' : noindex ? '<m
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/assets/css/site.css?v=${BUILD}">
+<link rel="stylesheet" href="/assets/css/site.css">
 ${[ORG, ...jsonld].map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join('\n')}
 </head>`;
 }
@@ -172,7 +173,7 @@ function footer() {
 </footer>`;
 }
 const mbar = (href = '/contact', label = site.cta.label) => `<div class="mbar" data-mbar><a class="btn btn--gold" href="${href}">${esc(label)}</a></div>`;
-const scripts = `<script src="/assets/js/main.js?v=${BUILD}" defer></script>${site.cf_analytics_token ? `\n<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(site.cf_analytics_token)}"}'></script>` : ''}`;
+const scripts = `<script src="/assets/js/main.js" defer></script>${site.cf_analytics_token ? `\n<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(site.cf_analytics_token)}"}'></script>` : ''}`;
 
 function page({ rel, title, description, body, current, lp = false, jsonld, og, bar = true, barHref, barLabel, noindex, inSitemap = true }) {
   const html = `${head({ title, description, rel, jsonld, og, noindex })}
@@ -325,6 +326,16 @@ function innerHero(crumbs, h1, lede) {
   return `<section class="phero"><div class="wrap">${crumbs ? `<p class="crumbs">${crumbs}</p>` : ''}<h1>${esc(h1)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ''}</div></section>`;
 }
 
+// founder portrait (pages.json about.founder.photo = a file under assets/img/, e.g. "founder/axel.webp"): shown whole at its natural
+// ratio (object-fit: contain, never cropped). Nothing renders until the photo exists.
+function founderPhoto(f) {
+  if (!f.photo) return '';
+  const file = join(ROOT, 'assets', 'img', f.photo);
+  if (!existsSync(file)) { console.error(`BUILD FAILED: about.founder.photo ${f.photo} not found in assets/img`); process.exit(1); }
+  const [w, h] = (/\.webp$/i.test(file) && webpSize(file)) || [800, 1000];
+  return `<figure class="founder-photo"><img src="/assets/img/${esc(f.photo)}" width="${w}" height="${h}" alt="${esc(f.photo_alt || `${f.name}, founder of ${site.name}`)}" loading="lazy" decoding="async"></figure>`;
+}
+
 function aboutPage() {
   const a = pages.about;
   const body = `${innerHero('', a.headline, a.intro)}
@@ -337,7 +348,7 @@ function aboutPage() {
  ${pic('about', { sizes: '(max-width: 800px) 100vw, 45vw' })}
 </div></section>
 <section class="sec sec--alt"><div class="wrap split">
- <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}${a.founder.bio ? `<p>${esc(a.founder.bio)}</p>` : `<p>${esc(a.founder.name)} founded ${esc(site.name)} to give people a straight answer on buying, selling and renting homes.</p>`}</div>
+ <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}${a.founder.bio ? `<p>${esc(a.founder.bio)}</p>` : `<p>${esc(a.founder.name)} founded ${esc(site.name)} to give people a straight answer on buying, selling and renting homes.</p>`}${founderPhoto(a.founder)}</div>
  <div><hr class="rule"><h2>Where we work</h2>${regionList()}</div>
 </div></section>
 ${finalCta()}`;
@@ -481,7 +492,7 @@ function leadPages() {
    <ul class="ticks">${l.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
    <p>We work in East Suffolk, west London, the West Midlands and west Cumbria. <a href="/areas">See our areas</a>.</p>
   </div>
-  <div>${form({ category: l.category, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}</div>
+  <div class="lp-aside">${form({ category: l.category, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}${l.side_img && l.side_img !== l.img ? `\n   ${pic(l.side_img, { cls: 'ph lp-side', sizes: '(max-width: 800px) 0px, 40vw' })}` : ''}</div>
  </div>
 </div></section>`;
     const held = l.regulated && !REGISTERED; // built and reachable for the client, but not indexed or in the sitemap
@@ -491,6 +502,28 @@ function leadPages() {
 
 function notFound() {
   page({ rel: '404.html', title: `Page not found | ${site.name}`, description: 'This page could not be found.', noindex: true, body: `<section class="sec nf"><div class="wrap"><h1>We could not find that page.</h1><p class="lede">It may have moved. Try the home page, or tell us what you were looking for.</p><p><a class="btn" href="/">Home page</a> &nbsp; <a class="btn btn--ghost" href="/contact">Contact us</a></p></div></section>` });
+}
+
+// ---------- content-hash cache busting
+// Every /assets/<file> URL the build emits gets ?v=<first 10 hex of sha256(file contents)>, so a changed file gets a new URL
+// and _headers can serve /assets/* as immutable. Order matters: hero.js -> main.js (its import() URL), fonts -> site.css,
+// then every HTML page and the manifest. A file that is not in public/assets is left untouched.
+const ASSET_URL = /\/assets\/([A-Za-z0-9_\-\/.]+?\.[A-Za-z0-9]+)(\?v=[A-Za-z0-9\-]*)?(?=["'()\s,&]|$)/g;
+const hashOf = (rel) => createHash('sha256').update(readFileSync(join(OUT, 'assets', rel))).digest('hex').slice(0, 10);
+const stampText = (text) => text.replace(ASSET_URL, (m, rel) => existsSync(join(OUT, 'assets', rel)) && statSync(join(OUT, 'assets', rel)).isFile() ? `/assets/${rel}?v=${hashOf(rel)}` : m);
+const stampFile = (abs) => { const t = readFileSync(abs, 'utf8'); const n = stampText(t); if (n !== t) writeFileSync(abs, n); };
+function hashAssets() {
+  const mainJs = join(OUT, 'assets', 'js', 'main.js');
+  const before = readFileSync(mainJs, 'utf8');
+  stampFile(mainJs);
+  if (before.includes("import('/assets/js/hero.js')") && !/import\('\/assets\/js\/hero\.js\?v=[0-9a-f]{10}'\)/.test(readFileSync(mainJs, 'utf8'))) { console.error('BUILD FAILED: hero.js import() in main.js was not hashed'); process.exit(1); }
+  stampFile(join(OUT, 'assets', 'css', 'site.css'));
+  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+  for (const f of walk(OUT)) if (/\.(html|webmanifest)$/.test(f) && !f.includes(`${join(OUT, 'admin')}`)) stampFile(f);
+  // gate: no un-hashed or date-stamped asset URL left in any page
+  const left = [];
+  for (const f of walk(OUT)) if (f.endsWith('.html') && !f.startsWith(join(OUT, 'admin'))) for (const m of readFileSync(f, 'utf8').matchAll(ASSET_URL)) if (!/^\?v=[0-9a-f]{10}$/.test(m[2] || '')) left.push(`${f.slice(OUT.length)}: ${m[0]}`);
+  if (left.length) { console.error(`BUILD FAILED: ${left.length} asset URL(s) without a content hash:\n  ${left.slice(0, 20).join('\n  ')}`); process.exit(1); }
 }
 
 // ---------- build gates
@@ -533,6 +566,7 @@ write('robots.txt', LAUNCH ? `User-agent: *\nAllow: /\nDisallow: /admin/\nDisall
   if (!LAUNCH) writeFileSync(hp, hdr.replace(/^\/\*\n/, '/*\n  X-Robots-Tag: noindex, nofollow\n'));
 }
 write('manifest.webmanifest', JSON.stringify({ name: site.name, short_name: 'AFV', start_url: '/', display: 'browser', background_color: '#FBF8F2', theme_color: '#13275A', icons: [{ src: '/assets/img/brand/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/assets/img/brand/icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 1));
+hashAssets();
 assertPublic();
 console.log(`built ${sitemap.length + 1} pages into ${OUT} (launch: ${LAUNCH}, regulated pages ${REGISTERED ? 'listed' : 'held'})`);
 console.log(`details: ${OUT} (gen images: ${existsSync(GEN) ? readdirSync(GEN).filter((f) => f.endsWith('.webp')).length : 0}, listings: ${listings.length}, turnstile: ${SITEKEY ? 'on' : 'off'})`);

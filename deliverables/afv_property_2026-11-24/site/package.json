@@ -9,7 +9,10 @@
     "migrate:local": "wrangler d1 migrations apply afv-enquiries --local",
     "migrate:remote": "wrangler d1 migrations apply afv-enquiries --remote",
     "dev": "wrangler pages dev public --port 8788",
-    "test": "node ../qa/fix_r1_api.mjs && node ../qa/functional.mjs --forms",
+    "test": "node ../qa/fix_r1_api.mjs && node ../qa/functional.mjs --forms && node ../qa/ops_dispatch_test.mjs",
+    "test:ops": "node ../qa/ops_dispatch_test.mjs",
+    "ops:dry-run": "node ops/run.mjs --dry-run",
+    "deploy:preview": "npm run build && wrangler pages deploy public --project-name afv-property-services --branch preview",
     "deploy": "npm run build && wrangler pages deploy public --project-name afv-property-services --branch main",
     "ops:deploy": "cd ops && wrangler deploy"
   },

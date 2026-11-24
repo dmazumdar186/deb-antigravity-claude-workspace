@@ -1,11 +1,20 @@
-// afv-ops: scheduled jobs for the AFV website (Cloudflare Worker). ONE cron trigger (*/15) because the account is at
-// the free-plan cron limit; each run dispatches by UTC time, and ops_runs (migration 0003) makes daily/weekly run once per period.
+// afv-ops: scheduled jobs for the AFV website. Runs two ways with the same code:
+//  - GitHub Actions (.github/workflows/afv_ops.yml, every 15 min) via ops/run.mjs, D1 through the Cloudflare HTTP API (the default:
+//    the Cloudflare account has no free cron slot);
+//  - optionally as the Cloudflare Worker afv-ops (wrangler.toml, one */15 cron) once a cron slot is free.
+// Each run dispatches by UTC time, and ops_runs (migration 0003) makes daily/weekly run once per period. env.DRY_RUN: no Telegram
+// sends and no D1 writes (run.mjs turns writes into counts).
 //  every run     uptime: GET SITE_URL/ and SITE_URL/api/health; Telegram on the first failure and on recovery (state in ops_state).
-//  03:00-03:14   daily: retention deletes (RETENTION_DAYS, default 365), ip_hash purge after 2 days, rate_log purge,
+//  UTC hour 03   daily (first run in the hour): retention deletes (RETENTION_DAYS, default 365), ip_hash purge after 2 days, rate_log purge,
 //                records a D1 Time Travel restore point, and alerts if any failed_alerts rows appeared in the last 24 h.
-//  Mon 08:00-08:14 weekly heartbeat: counts only (enquiries, callbacks, failed alerts), never personal data.
+//  Mon UTC hour 08 weekly heartbeat (first run in the hour): counts only (enquiries, callbacks, failed alerts), never personal data.
 
-async function telegram(env, text) {
+export const stats = { alertFailures: 0 }; // read by run.mjs: a failed alert turns the GitHub run red
+export async function telegram(env, text) {
+  if (env.DRY_RUN) { console.log(`[dry-run] would send Telegram: ${text}`); return true; }
+  const ok = await send(env, text); if (!ok) stats.alertFailures++; return ok;
+}
+async function send(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) { console.error('telegram not configured'); return false; }
   const base = /^http:\/\/127\.0\.0\.1:\d+$/.test(env.TELEGRAM_API_BASE || '') ? env.TELEGRAM_API_BASE : 'https://api.telegram.org';
   try {
@@ -92,20 +101,40 @@ export async function weekly(env) {
   return counts;
 }
 
-// claim a (job, period) marker; true only for the first run in that period
+// claim a (job, period) marker; true only for the first run in that period (dry-run: only checks, writes nothing)
 async function claim(env, job, period) {
+  if (env.DRY_RUN) return !(await env.DB.prepare('SELECT 1 AS x FROM ops_runs WHERE job = ? AND period = ?').bind(job, period).first());
   const r = await env.DB.prepare('INSERT OR IGNORE INTO ops_runs (job, period) VALUES (?, ?)').bind(job, period).run();
   return r.meta.changes === 1;
 }
+// The whole hour is the window (GitHub's schedule can start a run many minutes late or skip one); the ops_runs marker
+// makes the first run inside the hour do the job and every later run skip it.
 export function due(now) {
-  const h = now.getUTCHours(), m = now.getUTCMinutes(), day = now.toISOString().slice(0, 10);
-  return { daily: h === 3 && m < 15 ? day : null, weekly: now.getUTCDay() === 1 && h === 8 && m < 15 ? day : null };
+  const h = now.getUTCHours(), day = now.toISOString().slice(0, 10);
+  return { daily: h === 3 ? day : null, weekly: now.getUTCDay() === 1 && h === 8 ? day : null };
+}
+// job-failure alerts are de-duplicated in ops_state (job_fail:<name>) with a RECOVERED message; if D1 itself is unreachable
+// the alert goes out at most once an hour (the run in minutes 0-14).
+async function jobFailed(env, name, msg, now) {
+  let prev;
+  try { prev = await getState(env, `job_fail:${name}`); } catch { prev = undefined; }
+  if (prev === undefined) { if (now.getUTCMinutes() < 15) return telegram(env, `afv-ops job ${name} FAILED (state store unreachable): ${msg}`); return true; }
+  if (prev) return true; // already alerted for this outage
+  const sent = await telegram(env, `afv-ops job ${name} FAILED: ${msg}`);
+  if (sent) try { await setState(env, `job_fail:${name}`, JSON.stringify({ since: now.toISOString(), msg })); } catch {}
+  return sent;
+}
+async function jobOk(env, name) {
+  try {
+    const prev = await getState(env, `job_fail:${name}`); if (!prev) return;
+    if (await telegram(env, `afv-ops job ${name} RECOVERED (failing since ${JSON.parse(prev).since.slice(0, 16)} UTC).`)) await env.DB.prepare('DELETE FROM ops_state WHERE key = ?').bind(`job_fail:${name}`).run();
+  } catch {}
 }
 export async function dispatch(env, now = new Date()) {
   const out = { at: now.toISOString() };
   const run = async (name, fn) => {
-    try { out[name] = await fn(env); }
-    catch (e) { console.error('afv-ops job failed', name, e && e.message); out[name] = { error: String(e && e.message) }; await telegram(env, `afv-ops job ${name} FAILED: ${String(e && e.message).slice(0, 200)}`); }
+    try { out[name] = await fn(env); await jobOk(env, name); }
+    catch (e) { console.error('afv-ops job failed', name, e && e.message); out[name] = { error: String(e && e.message) }; await jobFailed(env, name, String(e && e.message).slice(0, 200), now); }
   };
   await run('uptime', uptime);
   const d = due(now);

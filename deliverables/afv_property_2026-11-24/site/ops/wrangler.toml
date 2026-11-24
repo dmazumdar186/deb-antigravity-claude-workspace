@@ -1,4 +1,4 @@
-# afv-ops: uptime monitor, retention and weekly heartbeat for the AFV website. Bound to the same D1 as the Pages site.
+# afv-ops Worker (OPTIONAL: ops run from GitHub Actions, .github/workflows/afv_ops.yml, until a cron slot is free; then disable that workflow).
 # Deploy: cd site/ops && npx wrangler deploy   (secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID via `wrangler secret put`)
 name = "afv-ops"
 main = "src/index.js"
@@ -6,8 +6,8 @@ compatibility_date = "2025-09-01"
 workers_dev = false
 
 [triggers]
-# ONE trigger (account is at the free-plan cron limit). Every run: uptime. 03:00-03:14 UTC: daily retention job.
-# Monday 08:00-08:14 UTC: heartbeat. ops_runs markers (migration 0003) stop a job running twice in a period.
+# ONE trigger (account is at the free-plan cron limit). Every run: uptime. UTC hour 03: daily retention job.
+# Monday UTC hour 08: heartbeat. ops_runs markers (migration 0003) stop a job running twice in a period.
 crons = ["*/15 * * * *"]
 
 [vars]

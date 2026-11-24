@@ -15,7 +15,8 @@
     "guide": {
       "file": "first-time-buyer-checklist.pdf",
       "label": "First-time buyer checklist (PDF, 2 pages)"
-    }
+    },
+    "side_img": "buy"
   },
   {
     "slug": "buy-a-home",
@@ -29,7 +30,8 @@
       "Areas in East Suffolk, west London, the West Midlands and west Cumbria",
       "Every home we list carries its material information: price, tenure and council tax band",
       "No obligation: you decide whether to view"
-    ]
+    ],
+    "side_img": "west-midlands"
   },
   {
     "slug": "sell-a-home",
@@ -49,7 +51,8 @@
     "guide": {
       "file": "selling-your-home-guide.pdf",
       "label": "Selling your home: questions to ask (PDF, 2 pages)"
-    }
+    },
+    "side_img": "about"
   },
   {
     "slug": "property-wholesaling",
@@ -65,7 +68,8 @@
       "What an owner should know before agreeing to a sale",
       "The figures an investor should check independently"
     ],
-    "regulated": true
+    "regulated": true,
+    "side_img": "contractor"
   },
   {
     "slug": "facing-repossession",
@@ -86,7 +90,8 @@
       "file": "repossession-free-help-guide.pdf",
       "label": "Facing repossession: where to get free help (PDF, 2 pages)"
     },
-    "helpbox": true
+    "helpbox": true,
+    "side_img": "suffolk"
   },
   {
     "slug": "rentals",
@@ -102,6 +107,7 @@
       "For landlords: a conversation about letting your property",
       "Clear information on rent, deposit and council tax band"
     ],
-    "regulated": true
+    "regulated": true,
+    "side_img": "london-west"
   }
 ]

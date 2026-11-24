@@ -106,7 +106,7 @@ main { padding-top: var(--hdr); }
 .hero__canvas { z-index: 1; opacity: 0; transition: opacity .6s ease; }
 .hero.is-live .hero__canvas { opacity: 1; }
 .hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 50% 26% at 0% 100%, var(--shade-92) 0%, var(--shade-82) 45%, var(--shade-00) 100%); }
-.hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 60%, transparent 92%); mask-image: linear-gradient(180deg, #000 0%, #000 60%, transparent 92%); }
+.hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; -webkit-mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 60%, transparent 92%); mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 60%, transparent 92%); }
 /* photoreal stages: soft radial scrim; masterplan-model stage (--model set by hero.js): clean navy-to-transparent behind the text only */
 .hero__shade::after { opacity: var(--model, 0); background: linear-gradient(90deg, var(--shade-92) 0%, var(--shade-92) 26%, var(--shade-82) 32%, var(--shade-50) 41%, var(--shade-10) 52%, var(--shade-00) 58%); }
 .hero__shade::before { opacity: calc(1 - var(--model, 0)); background: linear-gradient(90deg, var(--shade-50) 0%, var(--shade-45) 30%, var(--shade-00) 46%), radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
@@ -159,7 +159,7 @@ html.has-js .beat.is-on { visibility: visible; opacity: 1; transform: none; poin
 .steps p { color: var(--muted); margin: 0; }
 
 /* areas */
-.areas-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: center; }
+.areas-grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: start; }
 .map { position: relative; aspect-ratio: 4 / 5; border-radius: var(--r); background: radial-gradient(120% 90% at 30% 20%, var(--navy) 0%, var(--navy-deep) 70%); overflow: hidden; box-shadow: var(--shadow); }
 .map svg { width: 100%; height: 100%; }
 .map .grid-line { stroke: var(--line-dark); stroke-width: .25; }
@@ -223,7 +223,7 @@ html.has-js .beat.is-on { visibility: visible; opacity: 1; transform: none; poin
 .phero .lede { margin: 0; }
 .crumbs { font-size: .92rem; color: var(--muted); margin-bottom: 16px; }
 .crumbs a { color: var(--muted); }
-.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; align-items: start; }
+.split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; align-items: stretch; }
 .split .ph { border-radius: var(--r); overflow: hidden; aspect-ratio: 4 / 3; }
 .split .ph img { width: 100%; height: 100%; object-fit: cover; }
 .note { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--gold); border-radius: var(--r-s); padding: 16px 16px; margin: 0 0 16px; color: var(--ink); }
@@ -406,3 +406,23 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
 @media (max-width: 1080px) { .bento { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 280px; } }
 @media (max-width: 800px) { .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(220px, auto); } .marquee-ctl { justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .has-js .marquee__btn { display: none; } }
+
+/* column alignment (Jeevana lesson 2026-11-14): on desktop every two-column section shares a top and bottom edge.
+   A photo column fills the row height (image absolutely placed, object-fit: cover), so the text sets the height.
+   Lead pages: the right column is the form plus a photo that takes the remaining height (>= 1200 px; narrower, the form card
+   stretches instead). Phones stack (one column). */
+@media (min-width: 801px) {
+  .split > .ph { aspect-ratio: auto; min-height: 320px; height: 100%; }
+  .split > .ph img { position: absolute; inset: 0; }
+  .lp-aside { display: flex; flex-direction: column; gap: 24px; }
+  .lp-aside > .lp-side { flex: 1 1 auto; aspect-ratio: auto; min-height: 160px; border-radius: var(--r); overflow: hidden; }
+  .lp-aside > .lp-side img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+}
+@media (max-width: 800px) { .lp-side { display: none; } }
+.areas-grid > .map { margin-top: 0; } /* top edge level with the text block */
+/* founder portrait: whole photo at its natural ratio, never cropped */
+.founder-photo { margin: 24px 0 0; max-width: 360px; }
+.founder-photo img { width: 100%; height: auto; aspect-ratio: auto; object-fit: contain; border-radius: var(--r); }
+@media (min-width: 801px) { .split > div > :last-child { margin-bottom: 0; } }
+/* 801-1199 px: too little room under the form for a photo, so the form card itself stretches to the text's bottom edge */
+@media (min-width: 801px) and (max-width: 1199px) { .lp-aside > .lp-side { display: none; } .lp-aside > .formcard { flex: 1 1 auto; } }

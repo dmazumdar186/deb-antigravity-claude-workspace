@@ -38,6 +38,20 @@ for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repos
   check(`guide ${g}.pdf downloads`, r.status === 200 && buf.slice(0, 4).toString() === '%PDF', `${r.status} ${buf.length}B`);
 }
 for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.ico', 'assets/img/og.jpg', 'admin/config.yml']) { const r = await fetch(`${BASE}/${f}`); check(`asset /${f}`, r.status === 200, String(r.status)); }
+// ---- cache policy: content-hashed asset URLs (build.mjs hashAssets) + _headers
+{
+  const html = await (await fetch(`${BASE}/`)).text();
+  check('HTML Cache-Control: no-cache', /no-cache/.test((await fetch(`${BASE}/about`)).headers.get('cache-control') || ''));
+  const urls = [...new Set([...html.matchAll(/\/assets\/[A-Za-z0-9_\-\/.]+\.[a-z0-9]+(\?v=[^"'\s,)]*)?/g)].map((m) => m[0]))];
+  check('every asset URL on / carries a 10-hex content hash', urls.length > 10 && urls.every((u) => /\?v=[0-9a-f]{10}$/.test(u)), `${urls.length} urls; bad: ${urls.filter((u) => !/\?v=[0-9a-f]{10}$/.test(u)).slice(0, 3).join(' ')}`);
+  const css = urls.find((u) => u.startsWith('/assets/css/site.css')), js = urls.find((u) => u.startsWith('/assets/js/main.js'));
+  const cr = await fetch(BASE + css); const cc = cr.headers.get('cache-control') || '';
+  check('hashed CSS: public, max-age=31536000, immutable (no duplicate header)', cc === 'public, max-age=31536000, immutable', cc);
+  const mainSrc = await (await fetch(BASE + js)).text();
+  const hero = (mainSrc.match(/import\('(\/assets\/js\/hero\.js\?v=[0-9a-f]{10})'\)/) || [])[1];
+  check('main.js import() of hero.js carries a content hash', !!hero, hero || 'missing');
+  if (hero) { const { createHash } = await import('node:crypto'); const buf = Buffer.from(await (await fetch(BASE + hero)).arrayBuffer()); check('hero.js ?v equals sha256(hero.js) prefix', hero.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10))); }
+}
 const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
 check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
 check('enquiry rejects bad email (422)', (await api('/api/enquiry', { name: 'QA', email: 'nope', category: 'selling', page: '/qa' })).s === 422);
@@ -178,7 +192,7 @@ for (const c of CTX) {
     const s2 = await f.waitForSelector('form[data-step="2"]:not([hidden])', { timeout: 15000 }).then(() => true).catch(() => false);
     check(`${c.name}: step 1 saves and reveals step 2`, s2);
     const guide = await f.locator('form[data-step="2"] a[data-guide]').getAttribute('href').catch(() => null);
-    check(`${c.name}: guide link shown after step 1`, guide === '/assets/guides/first-time-buyer-checklist.pdf', String(guide));
+    check(`${c.name}: guide link shown after step 1`, /^\/assets\/guides\/first-time-buyer-checklist\.pdf\?v=[0-9a-f]{10}$/.test(String(guide)), String(guide));
     let done = false;
     if (s2) { await f.fill('#enquire-phone', '07700 900456'); await f.selectOption('#enquire-time', { index: 1 }); await f.click('form[data-step="2"] button[type=submit]'); done = await f.waitForSelector('[data-done]:not([hidden])', { timeout: 30000 }).then(() => true).catch(() => false); }
     else console.log('   step1 message:', await f.$eval('form[data-step="1"] .formmsg', (x) => x.textContent));
@@ -201,7 +215,7 @@ for (const c of CTX) {
     const box = await f.evaluate(() => { const h = document.querySelector('.helpbox'); const form = document.querySelector('[data-form]'); return h && { links: h.querySelectorAll('a').length, above: h.getBoundingClientRect().top < form.getBoundingClientRect().top, text: h.innerText }; });
     check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
     const body = await f.evaluate(() => document.body.innerText);
-    check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href="/assets/guides/repossession-free-help-guide.pdf"]').then((x) => !!x));
+    check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href^="/assets/guides/repossession-free-help-guide.pdf?v="]').then((x) => !!x));
     check('repossession: no brand film', !(await f.$('[data-video]')));
     check('repossession: h1 before the help box', await f.evaluate(() => !!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.helpbox')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
@@ -220,6 +234,28 @@ for (const c of CTX) {
     check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
     await f.close();
   }
+  await ctx.close();
+}
+// ---- desktop column alignment (Jeevana lesson 2026-11-14): shared top and bottom edges, tolerance 12 px
+for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+  const ctx = await browser.newContext({ viewport: vp }); const p = await ctx.newPage(); const tag = `${vp.width}px`;
+  const settle = async (path) => { await p.goto(BASE + path, { waitUntil: 'load' }); await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 25)); } window.scrollTo(0, 0); }); await p.waitForTimeout(600); };
+  // EDG: a column's content edges = first visible child's top, last visible child's bottom (margins excluded)
+  await settle('/about');
+  const ab = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const g = document.querySelector('main .split'); const [t, ph] = g.children; const r = ph.getBoundingClientRect(), i = ph.querySelector('img').getBoundingClientRect(); const [tt, tb] = EDG(t); return { dt: Math.abs(tt - r.top), db: Math.abs(tb - r.bottom), fill: Math.abs(i.height - r.height) + Math.abs(i.width - r.width), fit: getComputedStyle(ph.querySelector('img')).objectFit }; });
+  check(`${tag} /about photo and text share top and bottom (<=12px)`, ab.dt <= 12 && ab.db <= 12, JSON.stringify(ab));
+  check(`${tag} /about photo fills its frame with object-fit: cover`, ab.fill <= 2 && ab.fit === 'cover', JSON.stringify(ab));
+  const fp = await p.evaluate(() => { const f = document.createElement('figure'); f.className = 'founder-photo'; const i = document.createElement('img'); f.append(i); document.querySelector('main').append(f); const v = getComputedStyle(i).objectFit; f.remove(); return v; });
+  check(`${tag} /about founder photo slot uses object-fit: contain`, fp === 'contain', fp);
+  for (const lp of ['/first-time-buyers', '/buy-a-home', '/sell-a-home', '/property-wholesaling', '/facing-repossession', '/rentals']) {
+    await settle(lp);
+    const m = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const [l, r] = document.querySelector('.lp .split').children; const [lt, lb] = EDG(l), [rt, rb] = EDG(r); const side = r.querySelector('.lp-side'); return { dt: Math.round(Math.abs(lt - rt)), db: Math.round(Math.abs(lb - rb)), side: side && getComputedStyle(side).display !== 'none' ? Math.round(side.getBoundingClientRect().height) : 0, fit: side ? getComputedStyle(side.querySelector('img')).objectFit : '' }; });
+    // >= 1200 px: form + photo filling the rest (>= 160 px, object-fit: cover); 1024-1199 px: the form card itself stretches
+    check(`${tag} ${lp} columns equal height (<=12px), ${vp.width >= 1200 ? 'photo fills the rest' : 'form card stretches'}`, m.dt <= 12 && m.db <= 12 && (vp.width >= 1200 ? m.side >= 160 && m.fit === 'cover' : m.side === 0), JSON.stringify(m));
+  }
+  await settle('/');
+  const ar = await p.evaluate(() => { const [map, txt] = document.querySelector('.areas-grid').children; return Math.round(Math.abs(map.getBoundingClientRect().top - txt.getBoundingClientRect().top)); });
+  check(`${tag} home areas map top-aligned with its text (<=12px)`, ar <= 12, `${ar}px`);
   await ctx.close();
 }
 await browser.close();

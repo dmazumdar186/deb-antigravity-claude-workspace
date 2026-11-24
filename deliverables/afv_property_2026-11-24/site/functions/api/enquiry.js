@@ -20,6 +20,23 @@ async function turnstile(request, env, token) {
   } catch (e) { console.error('turnstile verify error', e && e.message); return false; }
 }
 
+// Bounded lazy retention (backs up the scheduled afv-ops daily job): on each new enquiry, delete at most RETENTION_BATCH of the
+// oldest enquiries older than RETENTION_DAYS (default 365, floor 30), with their callbacks first. Runs after the response
+// (waitUntil) and fails silently: a helper never blocks or breaks a submission.
+const RETENTION_BATCH = 50;
+async function lazyRetention(env) {
+  try {
+    const days = Math.max(30, Number(env.RETENTION_DAYS) || 365);
+    const cut = new Date(Date.now() - days * 86400000).toISOString();
+    const old = `SELECT id FROM enquiries WHERE created_at < ? ORDER BY id LIMIT ${RETENTION_BATCH}`;
+    const [c, e] = await env.DB.batch([
+      env.DB.prepare(`DELETE FROM callbacks WHERE enquiry_id IN (${old})`).bind(cut),
+      env.DB.prepare(`DELETE FROM enquiries WHERE id IN (${old})`).bind(cut)
+    ]);
+    if (e.meta.changes) console.log(`retention: deleted ${e.meta.changes} enquiries, ${c.meta.changes} callbacks older than ${days} days`);
+  } catch (err) { console.error('lazy retention failed', err && err.message); }
+}
+
 function stepTwoHtml(id, token) {
   return htmlPage('Enquiry saved', `<p class="saved">Thank you. Your enquiry is saved.</p>
 <h1>Would you like a call back?</h1>
@@ -97,6 +114,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
         if (!m.ok) { console.error('enquiry email alert failed', m.error); await recordFailedAlert(env, id, 'enquiry', 'email', m.error); }
       }
     })());
+    if (res.meta.changes) waitUntil(lazyRetention(env));
     return form ? stepTwoHtml(id, token) : json({ ok: true, id, token });
   } catch (e) {
     if (e instanceof ConfigError) { const c = configFail(env, e, waitUntil); return fail(c.error, c.status); }

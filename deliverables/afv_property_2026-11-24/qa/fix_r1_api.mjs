@@ -95,6 +95,20 @@ r = await post(A, '/api/event', { name: 'evil', page: '/' }); ok('unknown event 
 let sampled = 0; for (let i = 0; i < 25; i++) { const x = await post(A, '/api/event', { name: 'page_view', page: `/qa-${RUN}-cap` }); if (x.status === 202) sampled++; }
 ok('page_view write guard samples beyond the per-minute cap', sampled > 0, `${sampled} of 25 sampled`);
 
+// --- bounded lazy retention on insert: 55 rows older than RETENTION_DAYS -> one new enquiry deletes the oldest 50 (+ their callbacks)
+if (sql(`WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c WHERE x < 55) INSERT INTO enquiries (page, category, name, email, status, created_at) SELECT '/qa-${RUN}-old', 'selling', 'Old', 'old@example.com', 'test', '2020-01-01T00:00:00.000Z' FROM c`) !== null) {
+  sql(`INSERT INTO callbacks (enquiry_id, phone) SELECT MIN(id), '07700900000' FROM enquiries WHERE page = '/qa-${RUN}-old'`);
+  const firstOld = (sql(`SELECT MIN(id) AS m, MAX(id) AS x FROM enquiries WHERE page = '/qa-${RUN}-old'`) || [{}])[0];
+  const lr = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-ret` }));
+  await sleep(1500);
+  const left = sql(`SELECT COUNT(*) AS n, MIN(id) AS m FROM enquiries WHERE page = '/qa-${RUN}-old'`)?.[0] || {};
+  const cbLeft = sql(`SELECT COUNT(*) AS n FROM callbacks WHERE enquiry_id = ${firstOld.m}`)?.[0] || {};
+  ok('lazy retention: insert deletes at most 50 expired rows, oldest first', lr.status === 200 && left.n === 5 && left.m === firstOld.x - 4, JSON.stringify({ status: lr.status, left }));
+  ok('lazy retention: callbacks of deleted enquiries removed', cbLeft.n === 0);
+  const fresh = sql(`SELECT COUNT(*) AS n FROM enquiries WHERE page = '/qa-${RUN}-ret'`)?.[0] || {};
+  ok('lazy retention keeps recent rows', fresh.n === 1);
+} else ok('lazy retention: seed old rows', false, 'local sql failed');
+
 // --- enquiry per-IP rate limit (ENQUIRY_RATE_MAX=14 on A)
 let limited = false; for (let i = 0; i < 16 && !limited; i++) { const x = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-rl${i}` })); if (x.status === 429) limited = true; }
 ok('enquiry per-IP rate limit -> 429', limited);
