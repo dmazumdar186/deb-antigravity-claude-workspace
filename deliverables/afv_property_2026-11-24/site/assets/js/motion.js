@@ -92,16 +92,13 @@
       else ST.create({ trigger: wrap, start: 'top 70%', end: 'bottom 55%', scrub: 0.4, onUpdate: onUpd });
     }
 
-    /* 5. England map: once it enters, the corridors draw, the lenses open and the points land (played, not scrubbed,
-       so the map never rests half-drawn; each fade is <= 0.35 s) */
+    /* 5. England map: once it enters, each region's halo opens and its points land (played, not scrubbed, so the map
+       never rests half-drawn; each fade is <= 0.35 s) */
     var map = $('[data-map]');
     if (map && below(map)) {
-      var routes = $$('[data-route]', map);
-      G.set(routes, { strokeDasharray: '1 1', strokeDashoffset: 1 });
       var tl = G.timeline({ paused: true });
-      tl.to(routes, { strokeDashoffset: 0, ease: 'power2.inOut', duration: 0.9, stagger: 0.14 }, 0)
-        .from($$('.lens', map), { opacity: 0, scale: 0.6, transformOrigin: '50% 50%', duration: 0.35, ease: 'power2.out', stagger: 0.1 }, 0.25)
-        .from($$('.pt__dot', map), { scale: 0, transformOrigin: '50% 50%', duration: 0.3, ease: 'back.out(2)', stagger: 0.03 }, 0.4);
+      tl.from($$('[data-halo]', map), { opacity: 0, scale: 0.4, transformOrigin: '50% 50%', duration: 0.35, ease: 'power2.out', stagger: 0.08 }, 0)
+        .from($$('.pt__dot', map), { scale: 0, transformOrigin: '50% 50%', duration: 0.3, ease: 'back.out(2)', stagger: 0.03 }, 0.15);
       ST.create({ trigger: map, start: 'top 78%', once: true, onEnter: function () { tl.play(); } });
     }
 

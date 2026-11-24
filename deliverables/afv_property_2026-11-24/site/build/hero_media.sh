@@ -9,7 +9,8 @@
 # vs the first grade; then a slight soften (gblur 0.6) and fine baked grain so generated surfaces read as photographed.
 # Framing: desktop keeps the upper facade and light (the smeared hedge at left and the door hardware fall outside the
 # crop); mobile is a 9:16 crop right of the bay, the door's lower half sits in the page's navy fade. CSS adds grain too.
-# Loop: the last XF seconds crossfade into the first ones, so the end frame flows into frame 0 with no jump.
+# Loop: the last XF seconds crossfade into the first ones, so the end frame flows into frame 0 with no jump; the
+# crossfade is placed at the end of the loop file so playback starts on a clean frame.
 set -euo pipefail
 KF="$1"; CLIP="${2:-${HERO_CLIP:-}}"
 SITE="$(cd "$(dirname "$0")/.." && pwd)"; IMG="$SITE/assets/img/hero"; VID="${HERO_VID_OUT:-$SITE/assets/video}"
@@ -31,14 +32,15 @@ echo "posters: $(stat -c%s "$IMG/poster-d.webp") B desktop, $(stat -c%s "$IMG/po
 DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$CLIP"); XF=1.2
 BODY_END=$(python3 -c "print(round($DUR-$XF,3))")
 TMP="$(mktemp -d)"; trap 'rm -f "$TMP"/*; rmdir "$TMP"' EXIT
-# 1) seamless loop at source resolution, graded, 24 fps: [tail xfade head] + body
+# 1) seamless loop at source resolution, graded, 24 fps: body + [tail xfade head]. The crossfade sits at the END, so
+#    frame 0 (and the poster) is a clean frame with no ghosting; body end -> tail and head end -> body start stay continuous
 ffmpeg -v error -y -i "$CLIP" -filter_complex "\
 [0:v]fps=24,format=yuv420p,$GRADE,split=3[a][b][c];\
 [a]trim=0:$XF,setpts=PTS-STARTPTS[head];\
 [b]trim=$XF:$BODY_END,setpts=PTS-STARTPTS[body];\
 [c]trim=$BODY_END:$DUR,setpts=PTS-STARTPTS[tail];\
 [tail][head]xfade=transition=fade:duration=$XF:offset=0[x];\
-[x][body]concat=n=2:v=1[v]" -map "[v]" -an -c:v libx264 -crf 12 -preset slow "$TMP/loop.mp4"
+[body][x]concat=n=2:v=1[v]" -map "[v]" -an -c:v libx264 -crf 12 -preset slow "$TMP/loop.mp4"
 LOOP_DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/loop.mp4")
 # posters = frame 0 of the graded loop, so the fade from poster to video has no jump (the keyframe posters above are replaced)
 ffmpeg -v error -y -i "$TMP/loop.mp4" -frames:v 1 -vf "$D_CROP,scale=1600:900:flags=lanczos,$FIN_P" -c:v libwebp -quality 74 -compression_level 6 "$IMG/poster-d.webp"

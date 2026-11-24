@@ -181,8 +181,8 @@ for (const c of CTX) {
     check(`${c.name}: step numbers start at their final values (never "00")`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',')) === '1,2,3');
     const how = await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const w = s.querySelector('.steps-wrap'); const y = st ? st.start + (st.end - st.start) * 0.95 : w.getBoundingClientRect().bottom + scrollY - innerHeight * 0.4; window.__afvLenis.scrollTo(y, { immediate: true }); await new Promise((r) => setTimeout(r, 1500)); return { pinned: !!st, dist: st ? Math.round(st.end - st.start) : 0, vh: innerHeight, on: document.querySelectorAll('[data-how] li.is-on').length, nums: [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',') }; });
     check(`${c.name}: how it works plays (3 steps lit, numbers final 1,2,3)${c.name === 'desktop' ? ', pinned <= 1 viewport' : ', not pinned'}`, how.on === 3 && how.nums === '1,2,3' && (c.name === 'desktop' ? how.pinned && how.dist <= how.vh : !how.pinned), JSON.stringify(how));
-    const map = await p.evaluate(async () => { const m = document.querySelector('[data-map]'); window.__afvLenis.scrollTo(m.getBoundingClientRect().top + scrollY - innerHeight * 0.1, { immediate: true }); await new Promise((r) => setTimeout(r, 2000)); return { pts: [...m.querySelectorAll('[data-pt]')].map((a) => a.getAttribute('href')).filter((h) => /^\/areas\/[a-z0-9-]+$/.test(h)).length, drawn: [...m.querySelectorAll('[data-route]')].every((r) => parseFloat(getComputedStyle(r).strokeDashoffset || '0') < 0.02) }; });
-    check(`${c.name}: map shows 11 linked area points and the corridors draw in`, map.pts === 11 && map.drawn, JSON.stringify(map));
+    const map = await p.evaluate(async () => { const m = document.querySelector('[data-map]'); window.__afvLenis.scrollTo(m.getBoundingClientRect().top + scrollY - innerHeight * 0.1, { immediate: true }); await new Promise((r) => setTimeout(r, 2000)); return { pts: [...m.querySelectorAll('[data-pt]')].map((a) => a.getAttribute('href')).filter((h) => /^\/areas\/[a-z0-9-]+$/.test(h)).length, landed: [...m.querySelectorAll('.pt__dot')].every((d) => { const t = getComputedStyle(d).transform; return t === 'none' || /^matrix\(1, 0, 0, 1/.test(t); }), halos: [...m.querySelectorAll('[data-halo]')].filter((h) => +getComputedStyle(h).opacity > 0.99).length }; });
+    check(`${c.name}: map shows 11 linked area points and the 4 region halos once it plays`, map.pts === 11 && map.landed && map.halos === 4, JSON.stringify(map));
   }
   const vitals = await p.evaluate(() => ({ cls: +(window.__afvCls || 0).toFixed(4) }));
   check(`${c.name}: CLS <= 0.05 over load and full scroll`, vitals.cls <= 0.05, JSON.stringify(vitals));
@@ -223,6 +223,17 @@ for (const c of CTX) {
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
   }
+  if (c.name !== 'reduced') { // per device: the lead page header button, and on phones the guides strip
+    const f = await ctx.newPage(); await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' }); await f.waitForTimeout(600);
+    { const hb = await f.evaluate(() => { const b = document.querySelector('.lp-hdr .btn'), r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 20; return { h: Math.round(r.height), lines: b.getClientRects().length, wrap: b.scrollHeight > b.clientHeight + 1 || r.height > 2 * lh + 20, right: Math.round(innerWidth - r.right) }; });
+      check(`${c.name}: lead page header "Request a callback" button on one line, inside the viewport`, !hb.wrap && hb.right >= 0 && hb.h <= 48, JSON.stringify(hb)); }
+    if (c.name !== 'desktop') {
+      await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(800);
+      const sp = await f.evaluate(async () => { const s = document.querySelector('[data-strip]'); s.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); const sr = s.getBoundingClientRect(), it = [...s.querySelectorAll('.strip__item')].map((x) => x.getBoundingClientRect()); const peek = it[1] ? Math.max(0, Math.min(sr.right, it[1].right) - it[1].left) / it[1].width : 0; const dots = [...document.querySelectorAll('.strip__dots button')]; dots[1] && dots[1].click(); await new Promise((r) => setTimeout(r, 900)); return { snap: getComputedStyle(s).scrollSnapType, peek: +peek.toFixed(2), dots: dots.length, moved: s.scrollLeft > 50, cur: dots.findIndex((d) => d.getAttribute('aria-current') === 'true') }; });
+      check(`${c.name}: guides strip scroll-snaps, the next card peeks (>= 15%), dots move it`, /x mandatory/.test(sp.snap) && sp.peek >= 0.15 && sp.dots === 3 && sp.moved && sp.cur === 1, JSON.stringify(sp));
+    }
+    await f.close();
+  }
   if (c.name === 'desktop') {
     const f = await ctx.newPage(); await f.goto(BASE + '/contact?category=investing', { waitUntil: 'load' });
     const vals = await f.$$eval('#enquire-cat option', (o) => o.map((x) => x.value).filter(Boolean));
@@ -252,16 +263,24 @@ for (const c of CTX) {
     if (c.name === 'desktop') {
       const row = await f.$('[data-index] .index__row'); const rb = await row.boundingBox();
       await f.evaluate((y) => window.__afvLenis ? window.__afvLenis.scrollTo(y, { immediate: true }) : scrollTo(0, y), rb.y + (await f.evaluate(() => scrollY)) - 300); await f.waitForTimeout(500);
-      const r2 = await row.boundingBox(); await f.mouse.move(r2.x + 200, r2.y + r2.height / 2, { steps: 6 }); await f.mouse.move(r2.x + 320, r2.y + r2.height / 2, { steps: 6 }); await f.waitForTimeout(700);
-      const fl = await f.evaluate(() => { const e = document.querySelector('.index__float'), i = e && e.querySelector('img'), b = e && e.getBoundingClientRect(); return e && { on: e.classList.contains('is-on'), op: +getComputedStyle(e).opacity, src: i.getAttribute('src'), want: document.querySelector('[data-index] .index__row').getAttribute('data-img'), loaded: i.complete && i.naturalWidth > 0, x: Math.round(b.left), y: Math.round(b.top + b.height / 2) }; });
-      check('who we help index: hovering a row shows its photo following the cursor', fl && fl.on && fl.op > 0.95 && fl.src === fl.want && fl.loaded && Math.abs(fl.x - (r2.x + 348)) < 40 && Math.abs(fl.y - (r2.y + r2.height / 2)) < 40, JSON.stringify(fl));
+      const r2 = await row.boundingBox(); await f.mouse.move(r2.x + 200, r2.y + r2.height / 2, { steps: 6 }); await f.mouse.move(r2.x + 420, r2.y + r2.height / 2 + 8, { steps: 6 }); await f.waitForTimeout(800);
+      // the photo sits in the row's reserved right-hand slot, follows the cursor vertically, and never overlaps any row's title or description
+      const fl = await f.evaluate(() => { const e = document.querySelector('.index__float'), i = e && e.querySelector('img'), b = e && e.getBoundingClientRect(), row = document.querySelector('[data-index] .index__row'), slot = row.querySelector('.index__slot').getBoundingClientRect(); const hit = (a) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; const covers = [...document.querySelectorAll('.index__t, .index__d')].filter((t) => hit(t.getBoundingClientRect())).length; return e && { on: e.classList.contains('is-on'), op: +getComputedStyle(e).opacity, src: i.getAttribute('src'), want: row.getAttribute('data-img'), loaded: i.complete && i.naturalWidth > 0, x: Math.round(b.left), slot: Math.round(slot.left), cy: Math.round(b.top + b.height / 2), inView: b.top >= 0 && b.bottom <= innerHeight, covers }; });
+      check('who we help index: hovering a row shows its photo in the right-hand slot, covering no title or description', fl && fl.on && fl.op > 0.95 && fl.src === fl.want && fl.loaded && Math.abs(fl.x - fl.slot) <= 2 && fl.inView && fl.covers === 0 && Math.abs(fl.cy - (r2.y + r2.height / 2 + 8)) < 40, JSON.stringify(fl));
       await f.mouse.move(5, 5); await f.waitForTimeout(500);
       check('who we help index: the photo hides when the pointer leaves', await f.evaluate(() => !document.querySelector('.index__float').classList.contains('is-on')));
     }
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);
-    check('map: England outline + 11 area links + 3 lenses', await f.evaluate(() => !!document.querySelector('.map .coast') && document.querySelectorAll('.map [data-pt]').length === 11 && document.querySelectorAll('.map .lens').length === 3));
+    check('map: England outline + 11 area links + 4 region halos, no lenses or corridor lines', await f.evaluate(() => !!document.querySelector('.map .coast') && document.querySelectorAll('.map [data-pt]').length === 11 && document.querySelectorAll('.map [data-halo]').length === 4 && !document.querySelector('.map .lens, .map [data-route]')));
+    // true positions: every point lies on England's land (or within 2 map units of its coast), with the outline's own projection
+    { const off = await f.evaluate(() => { const L = document.querySelector('.map [data-england]'); return [...document.querySelectorAll('.map .pt__dot')].filter((d) => { const x = +d.getAttribute('cx'), y = +d.getAttribute('cy'); return ![[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([dx, dy]) => L.isPointInFill(new DOMPoint(x + dx, y + dy))); }).map((d) => d.parentNode.getAttribute('data-name')); });
+      check('map: all 11 points sit on England (none over Wales or the sea)', !off.length, off.join(', ')); }
+    {
+      const gh = await f.evaluate(() => { const h = document.querySelector('#blog-h').getBoundingClientRect(), a = document.querySelector('.head--guides .more').getBoundingClientRect(), s = document.querySelector('[data-strip]').getBoundingClientRect(); return { right: Math.round(Math.abs(a.right - s.right)), below: Math.round(h.bottom - a.bottom) }; });
+      check('desktop: "Read all guides" right-aligned with the strip and on the heading baseline', gh.right <= 2 && gh.below >= 0 && gh.below <= 24, JSON.stringify(gh));
+    }
     await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
     check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
     await f.close();

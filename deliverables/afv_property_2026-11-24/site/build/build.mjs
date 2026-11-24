@@ -148,6 +148,8 @@ ${[ORG, ...jsonld].map((j) => `<script type="application/ld+json">${JSON.stringi
 
 // header logo: the AFV mark (top of the raster, the tiny "Ltd" line is cropped) plus a live-text wordmark that stays legible
 const logoMark = (over) => `<a class="logo logo--hdr" href="/"><span class="logo__mark"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}">${over ? `<img class="logo__light" src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="" aria-hidden="true">` : ''}</span><span class="logo__word" aria-hidden="true"><span>Property</span><span>Services</span></span></a>`;
+// header call-to-action label (kept on one line by CSS at every width)
+const ctaLabel = () => esc(site.cta.label);
 function header(current, over = false) {
   const links = site.nav.map((n) => `<li><a href="${n.href}"${current === n.href ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`).join('');
   return `<a class="skip" href="#main">Skip to content</a>
@@ -156,7 +158,7 @@ function header(current, over = false) {
   ${logoMark(over)}
   <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-btn>Menu</button>
   <nav class="nav" id="site-nav" aria-label="Main" data-nav><ul>${links}<li class="nav-cta"><a href="${site.cta.href}">${esc(site.cta.label)}</a></li></ul></nav>
-  <a class="btn btn--cta" href="${site.cta.href}" data-magnetic>${esc(site.cta.label)}</a>
+  <a class="btn btn--cta" href="${site.cta.href}" data-magnetic>${ctaLabel()}</a>
  </div>
 </header>`;
 }
@@ -164,7 +166,7 @@ const lpHeader = (calm = false) => `<a class="skip" href="#main">Skip to content
 <header class="hdr lp-hdr">
  <div class="wrap">
   <div class="lp-brand">${logoMark(false)}<a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
-  <a class="btn" href="#enquire"${calm ? '' : ' data-magnetic'}>${esc(site.cta.label)}</a>
+  <a class="btn btn--hdr" href="#enquire"${calm ? '' : ' data-magnetic'}>${ctaLabel()}</a>
  </div>
 </header>`;
 
@@ -276,7 +278,7 @@ function homePage() {
   const num = (i) => String(i + 1).padStart(2, '0');
   const feats = svc.slice(0, 3).map((s, i) => `<a class="feat feat--${i + 1}" href="${s.href}">${pic(s.img, { cls: 'ph feat__ph', sizes: '(max-width: 800px) 100vw, 55vw' })}<div class="feat__txt"><div><span class="feat__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3></div><div><p>${esc(s.text)}</p><span class="go">Start here</span></div></div></a>`).join('');
   const idxImg = (name) => hasGen(name) ? `/assets/img/gen/${existsSync(join(GEN, `${name}-800.webp`)) ? name + '-800' : name}.webp` : '';
-  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '120px' })}</a></li>`).join('');
+  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__slot" aria-hidden="true"></span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '120px' })}</a></li>`).join('');
   const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true">${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const st = home.statement;
@@ -332,8 +334,8 @@ function homePage() {
 ${cases}
 <section class="sec sec--guides" aria-labelledby="blog-h">
  <div class="wrap">
-  <div class="head head--xl"><div><hr class="rule"><h2 id="blog-h" class="display">${esc(home.blog.title)}</h2></div><p><a class="more" href="/blog">Read all guides</a></p></div>
-  <div class="strip" data-strip>${posts.slice(0, 3).map((p, i) => `<a class="strip__item" href="/blog/${p.slug}">${pic(p.meta.img, { cls: 'ph strip__ph', sizes: '(max-width: 800px) 80vw, 33vw' })}<span class="strip__meta"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></span><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></a>`).join('')}</div>
+  <div class="head head--guides"><div><hr class="rule"><h2 id="blog-h" class="display">${esc(home.blog.title)}</h2></div><a class="more" href="/blog">Read all guides</a></div>
+  <div class="strip" data-strip id="guides-strip">${posts.slice(0, 3).map((p, i) => `<a class="strip__item" href="/blog/${p.slug}">${pic(p.meta.img, { cls: 'ph strip__ph', sizes: '(max-width: 800px) 80vw, 33vw' })}<span class="strip__meta"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></span><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></a>`).join('')}</div>
  </div>
 </section>
 ${finalCta()}`;
@@ -345,35 +347,27 @@ const postCard = (p) => `<a class="card reveal" href="/blog/${p.slug}">${pic(p.m
 function regionList(cls = '') {
   return `<ul class="regions${cls ? ' ' + cls : ''}">${areasData.regions.map((r) => `<li id="${r.id}"><h3>${esc(r.name)}</h3><p>${esc(r.intro)}</p><div class="links">${areasData.areas.filter((a) => a.region === r.id).map((a) => `<a href="/areas/${a.slug}">${esc(a.name)}</a>`).join('')}</div></li>`).join('')}</ul>`;
 }
-// England outline (build/england_map.mjs, OS boundary data) with the 11 areas at their real latitude/longitude. The West
-// Midlands and west London points sit too close to separate at this scale, so each gets a magnified lens (scale noted in
-// the lens) joined to its true spot. Corridor lines only join our regions; they carry no figures.
+// England outline (build/england_map.mjs, OS boundary data) with the 11 areas at their real latitude/longitude, projected
+// with the outline's own projection. Each region gets a soft gold halo (a grouping, not a route) and one label.
 const MAP = C('england_map.json');
 const mproj = ([lat, lon]) => { const p = MAP.projection; return [(lon - p.lon0) * p.k * p.s, (p.lat1 - lat) * p.s]; };
 function mapSvg() {
   const r1 = (n) => Math.round(n * 10) / 10;
   const A = areasData.areas.map((a) => ({ ...a, p: mproj(a.ll) }));
-  const LENS = {
-    'west-midlands': { c: [60, 182], r: 38, k: 7 },
-    'west-london': { c: [212, 270], r: 20, k: 28 },
-    'east-suffolk': { c: [246, 160], r: 17, k: 6 }
-  };
-  const centre = (id) => { const ps = A.filter((a) => a.region === id).map((a) => a.p); return [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length]; };
-  const at = (a) => { const L = LENS[a.region]; if (!L) return a.p; const c = centre(a.region); return [L.c[0] + (a.p[0] - c[0]) * L.k, L.c[1] + (a.p[1] - c[1]) * L.k]; };
-  const lenses = Object.entries(LENS).map(([id, L]) => {
-    const c = centre(id), dx = L.c[0] - c[0], dy = L.c[1] - c[1], dl = Math.hypot(dx, dy), ux = dx / dl, uy = dy / dl;
-    return `<g class="lens"><path class="lens__lead" d="M${r1(c[0] + ux * 2.2)} ${r1(c[1] + uy * 2.2)}L${r1(L.c[0] - ux * L.r)} ${r1(L.c[1] - uy * L.r)}"/><circle class="lens__src" cx="${r1(c[0])}" cy="${r1(c[1])}" r="2.2"/><circle class="lens__disc" cx="${L.c[0]}" cy="${L.c[1]}" r="${L.r}"/></g>`;
-  }).join('');
-  // corridors: the HS2 line west London -> Interchange -> Curzon Street, then onward links to Cumbria and the Suffolk coast
-  const P = (slug) => A.find((a) => a.slug === slug).p;
-  const q = (a, b, bend) => { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = -(b[1] - a[1]), ny = b[0] - a[0], l = Math.hypot(nx, ny); return `M${r1(a[0])} ${r1(a[1])}Q${r1(mx + (nx / l) * bend)} ${r1(my + (ny / l) * bend)} ${r1(b[0])} ${r1(b[1])}`; };
-  const routes = [q(P('old-oak-common'), P('hs2-interchange'), 6), q(P('hs2-interchange'), P('birmingham-curzon-street'), -2), q(P('washwood-heath'), P('sellafield'), 14), q(P('old-oak-common'), P('leiston'), -10)]
-    .map((d, i) => `<path class="route${i === 0 ? ' route--hs2' : ''}" d="${d}" pathLength="1" data-route/>`).join('');
-  const pts = A.map((a) => { const [x, y] = at(a).map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="2"/><circle class="pt__dot" cx="${x}" cy="${y}" r="1.8"/><circle class="pt__hit" cx="${x}" cy="${y}" r="6"/></a>`; }).join('');
-  const reg = { 'west-cumbria': [P('sellafield')[0] + 5, P('sellafield')[1] + 1.2, 'start'], 'west-midlands': [60, 182 + 38 + 13, 'middle'], 'west-london': [212, 270 - 20 - 4, 'middle'], 'east-suffolk': [263, 160 - 17 - 4, 'end'] };
-  const labels = areasData.regions.map((r) => { const [x, y, an] = reg[r.id]; return `<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}">${esc(r.name)}</text>`; }).join('');
+  const reg = areasData.regions.map((r) => {
+    const ps = A.filter((a) => a.region === r.id).map((a) => a.p);
+    const c = [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+    const rad = Math.max(...ps.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))) + 6;
+    return { ...r, c, rad };
+  });
+  // label placement per region (side of the halo that keeps clear of the coast and the other labels)
+  const SIDE = { 'west-cumbria': 'e', 'west-midlands': 'w', 'west-london': 's', 'east-suffolk': 'n' };
+  const lab = (r) => { const [x, y] = r.c, d = r.rad + 4; return { e: [x + d, y + 2.4, 'start'], w: [x - d, y + 2.4, 'end'], s: [x, y + d + 6, 'middle'], n: [x - 4, y - d - 1, 'middle'] }[SIDE[r.id] || 'e']; };
+  const halos = reg.map((r) => `<circle class="halo" cx="${r1(r.c[0])}" cy="${r1(r.c[1])}" r="${r1(r.rad)}" fill="url(#halo-g)" data-halo/>`).join('');
+  const pts = A.map((a) => { const [x, y] = a.p.map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}" data-region="${a.region}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__dot" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__hit" cx="${x}" cy="${y}" r="4"/></a>`; }).join('');
+  const labels = reg.map((r) => { const [x, y, an] = lab(r); return `<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}">${esc(r.name)}</text>`; }).join('');
   const [, , W, H] = MAP.viewBox;
-  return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}"/><path class="coast" d="${MAP.outline}"/>${routes}${lenses}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Circles magnify areas that sit close together.</figcaption></figure>`;
+  return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><defs><radialGradient id="halo-g"><stop offset="0" class="halo__in"/><stop offset="1" class="halo__out"/></radialGradient></defs><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}" data-england/><path class="coast" d="${MAP.outline}"/>${halos}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Hover or tap a point to see the area.</figcaption></figure>`;
 }
 
 function innerHero(crumbs, h1, lede) {

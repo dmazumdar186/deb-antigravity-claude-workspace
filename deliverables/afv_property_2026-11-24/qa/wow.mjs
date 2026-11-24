@@ -70,19 +70,26 @@ for (const c of CONFIGS) {
   await shot(p, `${c.name}_08_map-drawn`);
   // row hover with the gold light, then the index photo following the cursor (desktop)
   if (c.name === 'desktop') {
-    await p.evaluate(() => { const t = document.querySelector('.strip'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 140, { immediate: true }); });
+    await p.evaluate(() => { const t = document.querySelector('.strip'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 240, { immediate: true }); });
     await sleep(2000);
     const tile = await p.$('.strip .strip__item:nth-child(2)'); const b = await tile.boundingBox();
-    await p.mouse.move(b.x + b.width * 0.45, b.y + b.height * 0.62, { steps: 8 }); await sleep(700);
-    const lightOp = await p.evaluate(() => +getComputedStyle(document.querySelector('.strip .strip__item:nth-child(2)'), '::after').opacity);
-    check('desktop: hover light shows on a guide (gold radial at 12%)', lightOp === 1, String(lightOp));
-    await shot(p, `${c.name}_09_tile-hover-light`);
+    await p.mouse.move(b.x + b.width * 0.45, b.y + b.height * 0.4, { steps: 8 }); await sleep(700);
+    const glow = await p.evaluate(() => { const it = document.querySelector('.strip .strip__item:nth-child(2)'); const a = getComputedStyle(it, '::after'); return a.content === 'none' || a.content === 'normal' || +a.opacity === 0; });
+    check('desktop: no glow on a hovered guide (photo eases in only)', glow);
     await p.mouse.move(5, 5);
     await p.evaluate(() => { const t = document.querySelector('[data-index]'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 260, { immediate: true }); });
     await sleep(1800);
     const row = await p.$('[data-index] li:nth-child(2) .index__row'); const rb = await row.boundingBox();
     await p.mouse.move(rb.x + rb.width * 0.25, rb.y + rb.height / 2, { steps: 6 }); await p.mouse.move(rb.x + rb.width * 0.36, rb.y + rb.height / 2 - 6, { steps: 10 }); await sleep(800);
     await shot(p, `${c.name}_09b_index-hover-photo`);
+    // the feature-row photo light (gold radial, ~12%) for the hover-light still
+    await p.mouse.move(5, 5);
+    await p.evaluate(() => { const t = document.querySelector('.feat--1'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 140, { immediate: true }); });
+    await sleep(1600);
+    const fb = await (await p.$('.feat--1 .feat__ph')).boundingBox();
+    await p.mouse.move(fb.x + fb.width * 0.55, fb.y + fb.height * 0.4, { steps: 8 }); await sleep(700);
+    check('desktop: hover light shows on a feature photo (gold radial at 12%)', await p.evaluate(() => +getComputedStyle(document.querySelector('.feat--1 .feat__ph'), '::after').opacity) === 1);
+    await shot(p, `${c.name}_09_tile-hover-light`);
     await p.mouse.move(5, 5); await sleep(400);
   }
   // full scroll for CLS + transfer, then totals
@@ -96,12 +103,17 @@ for (const c of CONFIGS) {
   out[c.name] = { longTasks: perf.long, longMax, lcp: perf.lcp, cls: +end.cls.toFixed(4), bytesExVideo: bytes, videoBytes: video, big };
   // lead page + a page transition mid-frame
   await p.goto(BASE + '/sell-a-home?track=0', { waitUntil: 'load' }); await sleep(900); await shot(p, `${c.name}_10_lead-page`);
+  let tp = p, tctx = null;
+  if (c.name !== 'desktop') { tctx = await browser.newContext(devices['iPhone 13']); tp = await tctx.newPage(); }
+  { const p = tp;
   await p.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await sleep(800);
   const link = c.name === 'desktop' ? '.nav a[href="/areas"]' : '.ftr a[href="/contact"]';
   if (c.name !== 'desktop') await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
   await sleep(300);
   await Promise.all([p.click(link, { noWaitAfter: true }), (async () => { await sleep(110); await shot(p, `${c.name}_11_page-transition-mid`); })()]);
   await p.waitForLoadState('load'); await sleep(300);
+  }
+  if (tctx) await tctx.close();
   await ctx.close();
 }
 await browser.close();

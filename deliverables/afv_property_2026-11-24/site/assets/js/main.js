@@ -109,7 +109,7 @@
   /* cards and tiles: a soft light follows the pointer */
   if (!reduced && finePtr) {
     d.addEventListener('pointermove', function (e) {
-      var c = e.target && e.target.closest ? e.target.closest('.card, .tile, .feat, .strip__item') : null;
+      var c = e.target && e.target.closest ? e.target.closest('.card, .tile, .feat__ph') : null;
       if (!c) return;
       var r = c.getBoundingClientRect();
       c.style.setProperty('--mx', (e.clientX - r.left).toFixed(0) + 'px');
@@ -117,14 +117,16 @@
     }, { passive: true });
   }
 
-  /* who we help index: hovering a row title shows its photo, which follows the cursor (desktop, fine pointer) */
+  /* who we help index: hovering a row shows its photo in the row's reserved right-hand slot; it follows the cursor
+     vertically only, clamped inside the viewport, so it never covers a title or a description (desktop, fine pointer) */
   var idx = $('[data-index]');
   if (idx && !reduced && finePtr && w.matchMedia('(min-width: 801px)').matches) {
-    var fl = d.createElement('div'), fi = d.createElement('img'), tx = 0, ty = 0, fx = 0, fy = 0, on = false, raf = 0;
+    var fl = d.createElement('div'), fi = d.createElement('img'), tx = 0, ty = 0, fx = 0, fy = 0, on = false, raf = 0, slotX = 0;
     fl.className = 'index__float'; fl.setAttribute('aria-hidden', 'true'); fi.alt = ''; fi.decoding = 'async'; fl.appendChild(fi); d.body.appendChild(fl);
     var tick = function () {
       fx += (tx - fx) * 0.2; fy += (ty - fy) * 0.2;
-      fl.style.transform = 'translate3d(' + (fx + 28).toFixed(1) + 'px,' + (fy - fl.offsetHeight / 2).toFixed(1) + 'px,0)';
+      var h = fl.offsetHeight, y = Math.min(w.innerHeight - h - 8, Math.max(8, fy - h / 2));
+      fl.style.transform = 'translate3d(' + fx.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0)';
       raf = (on || Math.abs(tx - fx) + Math.abs(ty - fy) > 0.5) ? requestAnimationFrame(tick) : 0;
     };
     $$('.index__row', idx).forEach(function (r) {
@@ -133,15 +135,37 @@
       r.addEventListener('pointerenter', function (e) {
         if (e.pointerType !== 'mouse') return;
         if (fi.getAttribute('src') !== src) fi.src = src;
-        if (!on) { fx = tx = e.clientX; fy = ty = e.clientY; }
+        var sl = $('.index__slot', r); slotX = sl ? sl.getBoundingClientRect().left : e.clientX;
+        if (!on) { fx = tx = slotX; fy = ty = e.clientY; } else tx = slotX;
         on = true; fl.classList.add('is-on');
         if (!raf) raf = requestAnimationFrame(tick);
       });
-      r.addEventListener('pointermove', function (e) { tx = e.clientX; ty = e.clientY; }, { passive: true });
+      r.addEventListener('pointermove', function (e) { ty = e.clientY; }, { passive: true });
       r.addEventListener('pointerleave', function () { on = false; fl.classList.toggle('is-on', false); });
     });
     idx.addEventListener('pointerenter', function () { $$('.index__row', idx).forEach(function (r) { var i = new Image(); i.src = r.getAttribute('data-img'); }); }, { once: true });
   }
+
+  /* guides strip (phones): dots under the horizontal scroller show and set the visible guide */
+  $$('[data-strip]').forEach(function (strip) {
+    var items = $$('.strip__item', strip);
+    if (items.length < 2) return;
+    var nav = d.createElement('div'); nav.className = 'strip__dots'; nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Guides');
+    var dots = items.map(function (it, i) {
+      var b = d.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'Show guide ' + (i + 1) + ' of ' + items.length); b.setAttribute('aria-controls', strip.id || '');
+      b.addEventListener('click', function () { strip.scrollTo({ left: it.offsetLeft - items[0].offsetLeft, behavior: reduced ? 'auto' : 'smooth' }); });
+      nav.appendChild(b); return b;
+    });
+    strip.parentNode.insertBefore(nav, strip.nextSibling);
+    var mark = function () {
+      var x = strip.scrollLeft, best = 0;
+      items.forEach(function (it, i) { if (Math.abs(it.offsetLeft - items[0].offsetLeft - x) < Math.abs(items[best].offsetLeft - items[0].offsetLeft - x)) best = i; });
+      if (strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 4) best = items.length - 1;
+      dots.forEach(function (b, i) { b.setAttribute('aria-current', i === best ? 'true' : 'false'); });
+    };
+    strip.addEventListener('scroll', function () { w.requestAnimationFrame(mark); }, { passive: true });
+    mark();
+  });
 
   /* hero: the graded loop replaces its poster once it actually plays (after load, so the poster stays the LCP);
      16:9 or 9:16 file by viewport, VP9 where supported; reduced motion or Save-Data keeps the poster */
