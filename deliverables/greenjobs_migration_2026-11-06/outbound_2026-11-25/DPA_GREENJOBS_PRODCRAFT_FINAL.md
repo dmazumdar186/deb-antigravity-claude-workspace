@@ -86,7 +86,7 @@ The data already sits in the Controller's own accounts, so nothing needs returni
 
 ## 12. Liability and indemnity
 
-1. The Processor's total liability for all claims under or in connection with this agreement is limited to the fees paid or payable by the Controller to the Processor in the 6 months before the first claim. This cap does not apply to the Controller's indemnity in 12.3 or to fees owed. Nothing limits liability for fraud.
+1. The Processor's total liability for all claims under or in connection with this agreement is limited to the fees paid or payable by the Controller to the Processor in the 6 months before the first claim. This is one cap shared with the Services Agreement between the parties, not one per agreement. This cap does not apply to the Controller's indemnity in 12.3 or to fees owed. Nothing limits liability for fraud.
 2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Processor is not liable for regulatory fines and penalties imposed on the Controller.
 3. Each party answers for its own part. The Controller indemnifies the Processor against claims, fines and costs arising from: (a) the Controller's instructions; (b) data the Controller or Strategies supplies; (c) the Controller's own accounts, providers (Cloudflare, Resend, any Amazon SES) and staff; (d) Strategies; and (e) the Controller's own breach of data-protection law.
 

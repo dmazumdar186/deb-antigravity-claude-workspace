@@ -1,5 +1,7 @@
 # Services Agreement: open questions for the operator (internal, never sent)
 
+**Status 24 Nov 2026: all 16 answered** (`OPERATOR_ANSWERS_SA_2026-11-24.txt`): Q2-Q4 and Q6 replaced by the operator's own terms (€1,500 due by Wed 31 Mar 2027 whatever happens; fixed 6-month term, renewal only by written agreement; fixed VAT sentence; 14 days from invoice); every other question took the default below. Still open: DPA clause 2 (30 days' notice) conflicts with the fixed term; see SERVICES_AGREEMENT_SOURCES.md, conflict 1.
+
 Each needs an answer before the agreement goes to Keith. Replace the matching `[OPERATOR: ...]` in `SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md`, then rebuild the PDF. Sources: `SERVICES_AGREEMENT_SOURCES.md`.
 
 1. **When does the first €600 month start?** (clause 6.1)
