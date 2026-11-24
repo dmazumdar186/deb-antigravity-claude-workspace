@@ -69,7 +69,7 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PA L3.3 | Chain C: login late, baseline late, go/no-go fails | PLAN: F-LOGIN question goes to Diana now (DE delta 1), not on Thu 26; F-LOGIN trigger Fri 27 09:00 (PC L3.6), hard latest Mon 30 12:00. Staff-run download remains the DPA-blocked fallback (into GreenJobs storage only) |
 | PA L3.4 | Chain D: single CV export lost or unusable | ASK Strategies via Keith: count and size before delivery, sample index Wed 2, keep source files until we confirm receipt (KE 3 + (c)); PLAN: download and count the same hour; members active after the cut use "upload on apply" |
 | PA L3.5 / PC L1.3 / PD L2.5 / PX CEO3 | Standby extension asked too late (R11 "no full mitigation") | KEITH (c) asked this week (KE decision 3, block 7). If refused: RISK accepted, Cloudflare rollback (Worker/Pages versions, D1 time travel, drilled 4.4-11 s) is the only path after Fri 4 17:00 |
-| PB L1.1 / PD L1.4 / PX CTO6 | Overnight run stalls on an emailed re-login code | CODE C8 (re-login checkpoint) + T1 (code fetcher on debanjan@prodcraft.fyi via Gmail API, sender learned at discover; wrapper re-runs on exit 2/5; dry run on first login). PLAN: session lifetime measured at discover; bot runs from a cloud host, not the laptop (PD L2.3); on-call named (section 3) |
+| PB L1.1 / PD L1.4 / PX CTO6 | Overnight run stalls on an emailed re-login code | CODE C8 (re-login checkpoint) + T1 (code fetcher on debanjan@prodcraft.fyi via Gmail API, sender learned at discover; wrapper re-runs on exit 2/5; dry run on first login). PLAN: session lifetime measured at discover; bot runs on the operator's own computer (DPA 8.2; PD L2.3 superseded); on-call named (section 3) |
 | PB L1.2 | Rashieda asked to type addresses the data suggests | T6: recovery list scripted as "recruiter, proposed address (last live job `Email`), evidence"; Rashieda answers yes / no / other; attach only through the verified-recovery link (admin.js:93-121). Capped to recruiters with a live job or a post in 12 months (PC L3.4) |
 | PB L1.3 | Email-trail forward needed, not asked | ASK Diana (DE 3): alert email now, application email after the DPA |
 | PB L2.1 / PX CPO2 | Sign-in dead end for former username users | CODE C4 + PLAN: Rashieda's recovery list (T6) tells every active recruiter which address is on the account by Tue 1; metric M-S4 tracks unknown-address requests |
@@ -90,11 +90,11 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PD L1.5 / PX CDO3 | CV join by bare file name can attach a stranger's CV | CODE C9 (site + CandidatePK; refuse on `CVName` collision without an index; `cv_name_collisions` reported; files > 5 MB listed as `cv_bad_file` and ticketed). ASK Strategies: index = site + CandidatePK + file name (KE 2 says "site and member ID": keep). Becomes a BLOCKER only if Sat 28 shows duplicate `CVName` and C9 is not merged |
 | PD L2.1 | Go/no-go item 4 cannot be checked at 17:00 Wed | PLAN: Wed 17:00 gates on baseline + **Tue 1 night delta**; the Wed delta is checked at Thu 08:55 |
 | PD L2.2 / PX CTO5 | Wed-night chain never timed; D1 apply time unknown | PLAN: Sat 28 baseline = Rehearsal 1 (time each stage); Tue 1 night = Rehearsal 2 (exact Wed sequence into production D1); if apply > 90 min, T10 emits SQL only for changed source hashes; go/no-go 15 |
-| PD L2.4 | Rollback throws away what customers did on the new board | T12 + PLAN: rollback step exports new-board jobs, applications and sign-ups from D1 as CSV, Rashieda re-keys jobs in the Strategies admin (applications were already mailed), freeze lifted, one plain notice to affected recruiters; rehearsed Tue 1 |
+| PD L2.4 | Rollback throws away what customers did on the new board | T12 + PLAN: rollback step exports new-board jobs, applications and sign-ups from D1 as CSV into R2 (`greenjobs-archive/rollback/`), sent to staff as a working list (DPA 8.4, deleted within 7 days), Rashieda re-keys jobs in the Strategies admin (applications were already mailed), freeze lifted, one plain notice to affected recruiters; rehearsed Tue 1 |
 | PD L3.3 | DMARC missing on .ie; bulk-sender rules | PLAN step 8: `_dmarc.greenjobs.ie TXT "v=DMARC1; p=none; rua=mailto:<GreenJobs address>"` and `rua` added to .co.uk (p stays none; today's Hosting Ireland mail unaffected). Reports read in week 1 before any tightening |
 | PD L3.5 | Sector domains go dark or break HTTPS after Sun 6 | PLAN: the 8 domains become free Cloudflare zones at step 8 with every record copied (their own MX/SPF at secureserver.net included); Diana moves their NS with the boards (guides/123reg.md Step 2 already written for this); Bulk Redirects with path-level 301s on Thu 3; 123 Reg forwarding only as fallback. Waste and water have no apex A today: `www.` and apex both get the redirect |
 | PX CEO1 | Email bill may be 57 times the quote, learned Mon 30 | KEITH (a) asked this week with prices (KE decision 1: split recommended, Resend + SES); real counts from Diana's row counts and Sat 28 sharpen it |
-| PX CTO1 | Watchers and backups on nobody's schedule | PLAN: `uptime_probe`, `dns_watcher`, `d1_backup`, `metrics` scheduled on GreenJobs' account by Mon 30; first alert received (go/no-go 14) |
+| PX CTO1 | Watchers and backups on nobody's schedule | PLAN: `uptime_probe`, `dns_watcher`, `d1_backup`, `metrics` scheduled through the engineer's cron (pending merge), plus D1 Time Travel for point-in-time recovery; first alert received (go/no-go 14) |
 | PX CTO2 | GreenJobs does not own the code or pipeline on 3 Dec | RISK accepted to Mon 7 Dec: ProdCraft holds deploy access during support, and adding a GitHub organisation to Diana's list this week would break the one-email rule. Status says "handover partial". Ask (GitHub organisation via click guide) goes in the Mon 7 email; repo moved by Fri 11 Dec |
 | PX CTO4 | Monthly quota shared, caps cannot reserve sign-in mail | CODE C11 (separate senders) + T5 quota guard; if Keith picks one Resend plan: `LIST_MAIL_DAILY_CAP` = (quota − projected transactional − 20%) ÷ 30 |
 | PX CDO2 | Where data lands before GreenJobs storage exists | Superseded 24 Nov (DPA 8.1): no local volume and no cloud host. The bot runs on the operator's own computer; live pulls run only with `--r2` once GreenJobs' R2 is open, and nothing is downloaded before then. Same rule for CVs |
@@ -159,7 +159,7 @@ switch then waits, the old sites keep serving until Sun 6, and Keith (c) standby
 ### 4.1 Keith (one email: KE) and Strategies via Keith (one block, inside KE)
 
 Keith:
-1. **Sign the DPA by Thu 26 Nov** and say which company signs (GreenJobs Ltd or Gaia Talent Ltd). The operator sends
+1. **Sign the DPA by Thu 26 Nov** (GreenJobs Ltd). The operator sends
    it after clearing DPA flags 1-2 (entity, SIRET).
 2. **(a) Email sending, by Mon 30 Nov:** split (Resend for sign-in/application mail, SES for alerts, ramped;
    recommended) / one Resend plan / consented alerts only and ramp. Default until he answers: transactional only.
@@ -229,7 +229,7 @@ Add:
 | T9 | Newsletter CSV built from Registration `Marketing`/`Consent` = 1 and Profile `bnew_marketingVal` = 1 for `--newsletter-csv` | auditor (E42, P15) | Sat 28 |
 | T10 | Hash-only D1 apply (rows whose source hash changed) if Rehearsal 1 apply > 90 min | PD L2.2 | Sun 29 if needed |
 | T11 | Superseded 24 Nov (DPA 8.1): no local volume; `--r2` only once R2 is open | PX CDO2 | Thu 26 |
-| T12 | Rollback export of new-board jobs, applications and sign-ups from D1 (CSV) + run card | PD L2.4 | Mon 30, rehearsed Tue 1 |
+| T12 | Rollback export of new-board jobs, applications and sign-ups from D1 (CSV in `greenjobs-archive/rollback/`, to staff as a working list) + run card | PD L2.4 | Mon 30, rehearsed Tue 1 |
 
 Plus: correct CUTOVER_RUNBOOK:227 (E6 `Pending`), drop `strategies_full_import.py` from the runbook path, record the
 24 Nov rulings and Keith's answers in DECISION.md, and write the Wed 2 / Thu 3 run cards.

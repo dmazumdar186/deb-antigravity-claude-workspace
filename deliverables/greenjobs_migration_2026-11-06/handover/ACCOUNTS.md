@@ -15,7 +15,7 @@ month at cost, billed to GreenJobs; RECORD P14).
 | 2 | Cloudflare Pages projects `greenjobs-ie`, `greenjobs-uk` | GreenJobs account | Not created | **not yet done** |
 | 3 | Cloudflare Workers `greenjobs-platform` | GreenJobs account | Not deployed | **not yet done** |
 | 4 | Cloudflare D1 `greenjobs` | GreenJobs account | Not created | **not yet done** |
-| 5 | Cloudflare R2 `greenjobs-backups` (and `greenjobs-cvs`, optional) | GreenJobs account | Not created; R2 not enabled on any account | **not yet done** |
+| 5 | Cloudflare R2 `greenjobs-backups`, `greenjobs-cvs` (CV files, used in production) and `greenjobs-archive` (Strategies exports and rollback CSVs, build/CUTOVER_RUNBOOK.md:82) | GreenJobs account | Not created; R2 not enabled on any account | **not yet done** |
 | 6 | Cloudflare Access (Zero Trust) | GreenJobs account | Staging only, on ProdCraft's account | **not yet done** for production |
 | 7 | Resend (email) | GreenJobs | No sending domain verified; dry-run everywhere | **not yet done** |
 | 8 | GA4 and Search Console | GreenJobs (existing) | Existing properties kept; ProdCraft access to be confirmed | partly done |
@@ -53,7 +53,7 @@ recorded in the repo yet.
 | Pages | `greenjobs-ie` (greenjobs.ie), `greenjobs-uk` (greenjobs.co.uk) | |
 | Worker | `greenjobs-platform`, routes `/api/*` and `/admin*` on both zones | `wrangler.toml` `[env.production]` |
 | D1 | `greenjobs` | `REPLACE_WITH_PRODUCTION_D1_ID` still a placeholder |
-| R2 | `greenjobs-backups` (D1 backup exports, lifecycle rule); `greenjobs-cvs` (CV files) | Production stores CVs in R2: Strategies' CV export goes from its link straight into `greenjobs-cvs`. Nothing is downloaded before R2 is open (DPA 8.1). D1 point-in-time recovery (Time Travel) needs no R2 |
+| R2 | `greenjobs-backups` (D1 backup exports, lifecycle rule); `greenjobs-cvs` (CV files); `greenjobs-archive` (Strategies exports under `strategies_export/`, rollback CSVs under `rollback/`; build/CUTOVER_RUNBOOK.md:82) | Production stores CVs in R2: Strategies' CV export goes from its link straight into `greenjobs-cvs`. Nothing is downloaded before R2 is open (DPA 8.1). D1 point-in-time recovery (Time Travel) needs no R2 |
 | Access | Self-hosted application on `/admin*` and `/api/admin/*` of both domains; allow policy = staff emails | Free tier, up to 50 users. Production `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`, `STAFF_EMAILS` are empty today |
 | API token | One scoped token for the pipeline (Workers Scripts, D1, Pages, R2 edit on this account) | Stored as GitHub environment secrets, section below |
 
@@ -101,7 +101,7 @@ logins are held by GreenJobs / its current providers; ProdCraft does not hold th
 - `greenjobs.co.uk`: registrar Team Blue Internet Services IE Limited, nameservers `ns5-ns7.dnsireland.*`.
 - Network domains (`conservationjobsuk.com`, `ecologyjobsuk.com`, `environmentaljobsuk.com`, `renewableenergyjobsuk.com`,
   `windjobsuk.com`, `solarjobsuk.com`, `wastejobsuk.com`, `waterjobsuk.com`; `renewablejobsuk.com` does not exist):
-  forwarding to the matching greenjobs.co.uk pages is included once at the switch-over (Services Agreement 1.4), after
+  forwarding to the matching greenjobs.co.uk pages is included once at the switch-over (Proposal and Agreement, section 02, Network domains), after
   GreenJobs moves them to its Cloudflare account; no separate sites. Some are at 123-Reg (guide: `guides/123reg.md`; also `guides/letshost.md`).
 - Nameservers move to GreenJobs' Cloudflare account on Mon 30 Nov at the earliest (CUTOVER_RUNBOOK path A):
   **not yet done**. Registrar logins stay with GreenJobs; a recovery address is added first.

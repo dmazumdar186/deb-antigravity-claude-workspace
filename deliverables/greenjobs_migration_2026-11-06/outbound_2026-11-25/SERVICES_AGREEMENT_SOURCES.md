@@ -37,3 +37,7 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 1. QK:24 (22 Nov) told Keith that other items on his 27 Nov list "follow the proposal's 2-business-day term after the switch". The Proposal and Agreement has no change time; changes are quoted first (operator, Round 5 A4). The email says service figures become a target for uptime only.
 2. QK:23 said the switch "moves day for day" if Diana's steps are late; KE:29 already corrected this (date fixed, fallback).
 3. Sign-in by emailed link is live at the switch (KE:7); the second phase's "log-ins" are worded as log-ins beyond that link, so the two do not conflict.
+
+## Round 7 (24 Nov 2026)
+
+Sections 02-05 were revised per `COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt`, Round 7, items 1-7. New sources: switch-over items 2-8 from KE:7, DEC:21, PLAN:24 and the 9 Nov plan; design date and screenshots from QK:19-24; "Build of the boards, one-off" and the post-6-month wording from Round 7 item 5; changes and first-line support from Round 7 item 6. Prior statement changed: QK:24's 2-business-day term (Round 7 item 6).
