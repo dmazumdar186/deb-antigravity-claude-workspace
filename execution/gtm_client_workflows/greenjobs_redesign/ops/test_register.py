@@ -60,6 +60,7 @@ PROMISE_TITLES = OrderedDict(
         ("P23", "The two site-manager fixes"),
         ("P24", "Analytics (GA4)"),
         ("P25", "Security patches, release pipeline, staging smoke"),
+        ("DPA", "Data processing agreement guards: run folder, deletion, masking, signed marker, CV link, no member data in the repo"),
         ("UNMAPPED", "Supporting or hardening tests with no single promise"),
     ]
 )
@@ -82,6 +83,8 @@ RULES = [
     (r"^test_platform_taxonomy", ["P1", "P2"]),
     (r"^test_strategies_import|^test_strategies_real_headers", ["P5a", "P7"]),
     (r"^test_strategies_export_bot", ["P16"]),
+    (r"^test_dpa_guards|^test_strategies_cv_fetch|^test_repo_member_data", ["DPA"]),
+    (r"^platform/uptime_cron", ["P9", "P20"]),
     (r"^ops/test_redirects|^ops/redirect_rules", ["P7"]),
     (r"^ops/test_probe_incidents", ["P9", "P20"]),
     (r"^ops/test_metrics", ["P8", "P20", "P6"]),

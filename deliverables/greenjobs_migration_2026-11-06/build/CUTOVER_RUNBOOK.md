@@ -78,7 +78,10 @@ and the current mail host**. Only the web records change on switch day. This spl
       step below inside ONE run folder: `python3 execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py run --
       bash` opens a shell with `$GJ_RUN_DIR` (a `gj_run_*` folder under the system temp dir, mode 0700). The folder and
       everything in it are deleted when that shell exits, including after an error or Ctrl-C, and one line goes to
-      `.tmp/gj_deletion_log.jsonl`. Fetch the export CSVs from R2 into it
+      `.tmp/gj_deletion_log.jsonl`. CV files: when Strategies sends its secure CV link, run
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/strategies_cv_fetch.py --url <link> --site S --live --r2`
+      (straight to R2 `cv_inbox/S/<CandidatePK|email>/`), then pull `cv_inbox/S/` into `$GJ_RUN_DIR/cvs/S/` for `--cv-dir`.
+      Fetch the export CSVs from R2 into it
       (`npx wrangler@4 r2 object get greenjobs-archive/strategies_export/<key> --file "$GJ_RUN_DIR/<key>" --remote`).
       The scripts refuse member-data inputs and outputs anywhere else, such as `~/`, Downloads, the repo or `.tmp/`.
       Finish the session the same day.

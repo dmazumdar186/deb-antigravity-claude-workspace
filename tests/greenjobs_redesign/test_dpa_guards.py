@@ -35,13 +35,11 @@ import strategies_import as si  # noqa: E402
 from test_strategies_export_bot import bot, mock, run as bot_run  # noqa: E402,F401
 
 
-def _log_lines() -> list[dict]:
+def _log_lines(stale: bool = False) -> list[dict]:
+    """This test's deletion-log lines; stale sweeps of other folders on the machine are left out unless asked for."""
     p = dpa_guard.DELETION_LOG
-    return (
-        [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()]
-        if p.exists()
-        else []
-    )
+    rows = [json.loads(x) for x in p.read_text(encoding="utf-8").splitlines()] if p.exists() else []
+    return [r for r in rows if r["run_id"].startswith("stale:") == stale]
 
 
 def _fixture_emails() -> set[str]:
@@ -408,3 +406,26 @@ def test_live_run_without_signed_marker_exits_before_any_network_call(
     assert bot_run(mock, None, "--r2", "--sites", "uk") == 2 and mock.requests == 0
     # offline plan is unaffected by the marker
     assert bot_run(mock, None, "--r2", "--sites", "uk", live=False) == 0
+
+
+# --------------------------------------------------------------------------- promise 2: runs killed outright
+
+
+def test_stale_run_folder_from_a_killed_run_is_swept_when_the_next_run_starts():
+    dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=30)
+    dead_pid = int(dead.stdout.strip())  # that process has exited: its run was "killed outright"
+    stale = Path(tempfile.mkdtemp(prefix="gj_run_"))
+    (stale / dpa_guard.OWNER_FILE).write_text(str(dead_pid), encoding="ascii")
+    (stale / "member.csv").write_text("Email\naoife@greenjobs.ie\n", encoding="utf-8")
+    alive = Path(tempfile.mkdtemp(prefix="gj_run_"))  # a concurrent live run (this process) is left alone
+    (alive / dpa_guard.OWNER_FILE).write_text(str(os.getpid()), encoding="ascii")
+    try:
+        with dpa_guard.RunDir() as d:
+            assert not stale.exists(), "the stale folder is gone once the next run starts"
+            assert alive.exists() and d.exists()
+        stale_lines = [x for x in _log_lines(stale=True) if x["files"] == 1]
+        assert len(stale_lines) >= 1 and stale_lines[0]["files"] == 1 and stale_lines[0]["deleted"] is True
+        assert not EMAIL.search(dpa_guard.DELETION_LOG.read_text(encoding="utf-8"))
+    finally:
+        shutil.rmtree(alive, ignore_errors=True)

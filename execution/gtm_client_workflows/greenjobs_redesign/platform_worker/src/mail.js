@@ -165,5 +165,27 @@ export function createMailer({ transport } = {}) {
       await ledgerRow(db, now, 'application', idempotencyKey, `mail:${idempotencyKey}`);
       return { status: 'sent' };
     },
+
+    /** Ops alert (uptime.js): one audit_log row per (action, key); the alert mail goes on the first row only, live
+     *  only, to OPS_ALERT_EMAIL, under MAIL_DAILY_CAP, exactly like a delivery-failure alert. Returns true if mailed. */
+    async opsAlert(env, db, { action, entity, key, detail, email }, now) {
+      try {
+        const res = await db.prepare(SQL_AUDIT_ROW)
+          .bind(nowIso(now), 'system', action, entity, key, `${action}:${key}`, JSON.stringify(detail || {}))
+          .run();
+        const first = !!(res && res.meta && res.meta.changes > 0);
+        const to = env.OPS_ALERT_EMAIL || '';
+        if (!first || !to || !isValidEmail(to) || !isLive(env)) return false;
+        if (!(await underCap(env, db, now))) return false;
+        const send = transport || resendTransport();
+        const payload = { from: headerSafe(env.MAIL_FROM), to: [headerSafe(to, 254)], subject: headerSafe(email.subject), text: email.text };
+        const r = await send(payload, env, `alert:${action}:${key}`);
+        if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${action}:${key}`);
+        return !!(r && r.ok);
+      } catch {
+        console.error('mail: ops_alert_failed', action);
+        return false;
+      }
+    },
   };
 }

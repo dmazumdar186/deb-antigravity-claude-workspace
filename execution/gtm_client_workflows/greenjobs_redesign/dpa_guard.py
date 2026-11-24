@@ -31,6 +31,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -142,12 +143,65 @@ def _tree_size(root: Path) -> tuple[int, int]:
     files = size = 0
     for dirpath, _dirs, names in os.walk(root):
         for n in names:
+            if n == OWNER_FILE and dirpath == str(root):
+                continue  # the run folder's own pid marker, not data
             files += 1
             try:
                 size += os.lstat(os.path.join(dirpath, n)).st_size
             except OSError:  # vanished mid-walk: it is being deleted anyway
                 continue
     return files, size
+
+
+OWNER_FILE = ".gj_owner_pid"
+STALE_AFTER_S = 24 * 3600  # a folder whose owner looks alive is still swept after a day (DPA 8.2: "the same day")
+
+
+UNOWNED_GRACE_S = 3600  # no owner file (a folder from an older build, or killed within ms of mkdtemp): an hour's grace
+
+
+def _owner_alive(root: Path) -> bool | None:
+    """True / False for a recorded owner pid; None when no readable owner is recorded."""
+    try:
+        pid = int((root / OWNER_FILE).read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
+    if pid == os.getpid():
+        return True
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:  # alive, another user's process (not ours anyway)
+        return True
+    except OSError:  # Windows and other platforms without signal 0: fall back on the age rule
+        return True
+    return True
+
+
+def sweep_stale(keep: Path | None = None, now: float | None = None) -> int:
+    """Delete every gj_run_* folder of ours left by a run that was killed outright (SIGKILL, power cut): its owner
+    process is gone, or it is older than STALE_AFTER_S. Each deletion is logged like a normal run's. Returns the count."""
+    now = time.time() if now is None else now
+    tmp = Path(tempfile.gettempdir())
+    n = 0
+    for d in tmp.glob(RUN_PREFIX + "*"):
+        try:
+            if keep is not None and d.resolve() == keep.resolve():
+                continue
+            st = d.lstat()
+            if not stat.S_ISDIR(st.st_mode) or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+                continue
+            age, alive = now - st.st_mtime, _owner_alive(d)
+            if age < STALE_AFTER_S and (alive or (alive is None and age < UNOWNED_GRACE_S)):
+                continue
+            files, size = _tree_size(d)
+            shutil.rmtree(d, ignore_errors=True)
+            log_deletion(f"stale:{d.name[len(RUN_PREFIX):]}", files, size, not d.exists())
+            n += 1
+        except OSError:  # raced with its own cleanup: nothing left to sweep
+            continue
+    return n
 
 
 def log_deletion(run_id: str, files: int, size: int, deleted: bool) -> None:
@@ -177,6 +231,8 @@ class RunDir:
     def __enter__(self) -> Path:
         self.path = Path(tempfile.mkdtemp(prefix=RUN_PREFIX))
         os.chmod(self.path, 0o700)
+        (self.path / OWNER_FILE).write_text(str(os.getpid()), encoding="ascii")
+        sweep_stale(keep=self.path)  # folders of runs killed outright (no finally/atexit ran) go now
         atexit.register(self.cleanup)
         for sig in (signal.SIGINT, signal.SIGTERM):
             try:

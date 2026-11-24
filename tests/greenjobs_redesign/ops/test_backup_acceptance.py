@@ -213,7 +213,7 @@ def test_acceptance_grades_from_evidence_only_and_keeps_dated_history(tmp_path):
         g["A3"] == "PASS" and g["A5"] == "UNMEASURED" and g["A6"] == "UNMEASURED"
     )  # no note / wrong day: not PASS
     assert g["A8"] == "PASS" and g["A9"] == "FAIL"
-    assert "A10" not in g and "A11" not in g  # maintenance checks, not Schedule 1
+    assert "A10" not in g and "A11" not in g  # maintenance checks, not section 02
     assert g["A2-ie"] == "PASS" and g["A2-uk"] == "FAIL" and g["A1"] == "UNMEASURED"
     assert e["verdict"] == "FAIL" and e["day"] == 2
     A.run(
@@ -229,9 +229,12 @@ def test_acceptance_grades_from_evidence_only_and_keeps_dated_history(tmp_path):
     )  # stale status: nothing graded
 
 
-def test_acceptance_list_matches_schedule_1_item_by_item():
+def test_acceptance_list_matches_proposal_section_02_item_by_item():
     spec = json.loads(A.LIST.read_text())
-    covered = {it["schedule1"] for it in spec["items"]}
-    assert covered == set(range(1, 9))  # every Schedule 1 deliverable has a check
-    assert all(it.get("schedule1") in range(1, 9) for it in spec["items"])  # every check has a deliverable
+    covered = {it["section02"] for it in spec["items"]}
+    assert covered == set(range(1, 9)) == {int(k) for k in spec["section02_items"]}  # every deliverable has a check
+    assert all(it.get("section02") in range(1, 9) for it in spec["items"])  # every check has a deliverable
+    assert all(it["source"].startswith("Proposal and Agreement, section 02") for it in spec["items"])
+    text = json.dumps(spec)
+    assert "Services Agreement" not in text and "Schedule 1" not in text and "schedule1" not in text
     assert len({it["id"] for it in spec["items"]}) == len(spec["items"])
