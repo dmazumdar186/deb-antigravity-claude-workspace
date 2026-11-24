@@ -120,7 +120,7 @@ function canopyGeo(lobes, seg, amp = 0.13) { // smooth clustered crown: subdivid
   return mergeGeos(parts);
 }
 const SPECIES = { // oak-like round, columnar (hornbeam/poplar), broad spreading (lime/plane)
-  round: [[0, 5.2, 0, 2.3], [1.4, 5.5, 0.4, 1.6], [-1.3, 5.3, -0.5, 1.7], [0.2, 6.6, -0.3, 1.6]],
+  round: [[0, 5.4, 0, 2.2], [1.6, 5.0, 0.5, 1.6], [-1.5, 5.1, -0.6, 1.7], [0.3, 6.7, -0.3, 1.6], [-0.4, 4.4, 1.4, 1.4], [0.7, 4.3, -1.5, 1.3]],
   column: [[0, 4.4, 0, 1.5, 1, 1.3], [0.1, 6.2, 0.1, 1.35, 1, 1.3], [0, 7.8, 0, 1.0, 1, 1.25]],
   broad: [[0, 5.0, 0, 2.0, 1.35, 0.8], [1.9, 4.8, 0.6, 1.6, 1.2, 0.8], [-1.8, 4.9, -0.5, 1.7, 1.2, 0.8], [0.3, 5.9, -1.4, 1.5, 1.2, 0.8]]
 };
@@ -262,24 +262,24 @@ export function init(canvas, opts = {}) {
   const inst = (geo, mat, n, cast = true, recv = true) => { const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n)); m.castShadow = cast; m.receiveShadow = recv; m.count = n; scene.add(m); return m; };
   const lin = (hex) => col2.set(hex).clone();
   const uModel = { value: 0 };
-  const modelize = (mat, hex, gold = false) => {
+  const modelize = (mat, hex, expr = 'uModelCol') => {
     const prev = mat.onBeforeCompile, prevKey = mat.customProgramCacheKey, mc = { value: new THREE.Color(hex) };
     mat.onBeforeCompile = (sh, r) => {
       if (prev) prev.call(mat, sh, r); sh.uniforms.uModel = uModel; sh.uniforms.uModelCol = mc;
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uModel; uniform vec3 uModelCol;')
-        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${gold ? 'mix(uModelCol, vec3(0.658, 0.323, 0.042), vGold)' : 'uModelCol'}, uModel);`)
+        .replace('#include <alphamap_fragment>', `#include <alphamap_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, ${expr}, uModel);`)
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.92, uModel); metalnessFactor = mix(metalnessFactor, 0.0, uModel);')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= 1.0 - uModel;');
     };
-    mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|mdl' + (gold ? 'g' : '');
+    mat.customProgramCacheKey = () => (prevKey ? prevKey.call(mat) : '') + '|mdl' + expr.length;
   };
 
   // ---------- camera path (desktop base; phones stand further back)
   const HZ = 6.6;
   const KEYS = [
-    [0.00, [12.0, 5.8, 24.0], [-0.6, 1.6, HZ]], [0.10, [13.0, 6.6, 24.8], [-0.6, 2.7, HZ]], [0.20, [14.6, 7.4, 26.2], [-0.6, 3.8, HZ]],
+    [0.00, [9.6, 7.2, 20.5], [-1.4, 2.2, HZ]], [0.10, [10.6, 7.8, 21.5], [-1.4, 2.9, HZ]], [0.20, [13.0, 8.4, 24.0], [-1.0, 3.7, HZ]],
     [0.30, [19, 8.4, 31], [3, 4.4, HZ]], [0.40, [40, 22, 60], [0, 12, HZ - 2]], [0.52, [56, 40, 84], [0, 15, HZ - 2]],
-    [0.64, [88, 70, 120], [6, 14, -4]], [0.80, [150, 150, 170], [30, 4, -20]], [1.00, [233, 280, 200], [66, 0, -42]]
+    [0.64, [88, 70, 120], [6, 14, -4]], [0.80, [138, 150, 179], [18, 4, -11]], [1.00, [221, 280, 209], [54, 0, -33]]
   ].map(([p, a, b], n) => { if (mobile && n === 6) b = [2, 14, 0]; if (mobile && n === 7) b = [20, 4, -12]; const k = mobile ? (n < 4 ? 1.75 : n < 7 ? 1.5 : n < 8 ? 1.25 : 1.55) : 1; return [p, [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k], b]; });
   const segs = KEYS.slice(0, 5).map((k) => [k[1][0], k[1][2], k[2][0], k[2][2]]);
   const clearOfLens = (x, z, r) => segs.every(([ax, az, bx, bz]) => { const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)); return Math.hypot(x - ax - dx * t, z - az - dz * t) > r; });
@@ -291,7 +291,7 @@ export function init(canvas, opts = {}) {
   const inCopy = (x, z, top = 8) => probes.some((c) => [0.5, top].some((y) => {
     v3.set(x, y, z); if (v3.distanceTo(c.position) > 80) return false; v3.project(c);
     if (v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) return false;
-    return mobile ? v3.y < 0.3 : v3.x < 0.05;
+    return (mobile ? v3.y < 0.3 : v3.x < 0.05) || Math.abs(v3.x) > 0.8 || v3.y > 0.75;
   }));
 
   // ---------- estate road network: curved spine, loops, cul-de-sacs with turning heads
@@ -320,13 +320,14 @@ export function init(canvas, opts = {}) {
   const along = (r, a) => { const f = clamp(a / r.ds, 0, r.n - 1e-6), i = Math.floor(f), t = f - i, A = r.P[i], B = r.P[i + 1], l = Math.hypot(B[0] - A[0], B[1] - A[1]) || 1; return [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, (B[0] - A[0]) / l, (B[1] - A[1]) / l]; };
   { // ribbons: asphalt, raised paving, kerb faces
     const A = [], PV = [], KB = [];
-    const tri = (arr, a, b, c, n) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2]; const cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx; if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [b, c] = [c, b]; arr.push([...a, ...b, ...c], n); };
+    const tri = (arr, a, b, c, n) => { const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2]; const cx = uy * wz - uz * wy, cy = uz * wx - ux * wz, cz = ux * wy - uy * wx; if (cx * n[0] + cy * n[1] + cz * n[2] < 0) [b, c] = [c, b]; arr.push([a, b, c], n); };
+    const L = (v, l) => [...v, l];
     const quad = (arr, a, b, c, d, n) => { tri(arr, a, b, c, n); tri(arr, a, c, d, n); };
     const offP = (r, i, o, y) => [r.P[i][0] - r.T[i][1] * o, y, r.P[i][1] + r.T[i][0] * o];
     const onOther = (r, x, z) => edgeDist(x, z, r) < 0.4 || (r.head && Math.hypot(x - r.hx, z - r.hz) < r.R + 0.4);
     for (const r of roads) {
       for (let i = 0; i < r.n; i++) {
-        quad(A, offP(r, i, -r.half, ROAD_Y), offP(r, i, r.half, ROAD_Y), offP(r, i + 1, r.half, ROAD_Y), offP(r, i + 1, -r.half, ROAD_Y), [0, 1, 0]);
+        quad(A, L(offP(r, i, -r.half, ROAD_Y), -1), L(offP(r, i, r.half, ROAD_Y), 1), L(offP(r, i + 1, r.half, ROAD_Y), 1), L(offP(r, i + 1, -r.half, ROAD_Y), -1), [0, 1, 0]);
         for (const s of [-1, 1]) {
           const m = offP(r, i, s * (r.half + PAVE / 2), 0), m2 = offP(r, i + 1, s * (r.half + PAVE / 2), 0);
           if (onOther(r, m[0], m[2]) || onOther(r, m2[0], m2[2])) continue;
@@ -340,7 +341,7 @@ export function init(canvas, opts = {}) {
       if (r.head) for (let k = 0; k < 32; k++) {
         const a0 = k / 32 * Math.PI * 2, a1 = (k + 1) / 32 * Math.PI * 2, c0 = [Math.cos(a0), Math.sin(a0)], c1 = [Math.cos(a1), Math.sin(a1)];
         const pt = (c, rr, y) => [r.hx + c[0] * rr, y, r.hz + c[1] * rr];
-        tri(A, pt(c0, 0, ROAD_Y), pt(c1, r.R, ROAD_Y), pt(c0, r.R, ROAD_Y), [0, 1, 0]);
+        tri(A, L(pt(c0, 0, ROAD_Y), 0), L(pt(c1, r.R, ROAD_Y), 1), L(pt(c0, r.R, ROAD_Y), 1), [0, 1, 0]);
         const mid = pt([(c0[0] + c1[0]) / 2, (c0[1] + c1[1]) / 2], r.R + 1.2, 0);
         if (segDist(r, mid[0], mid[2]) < r.half + 0.6) continue;
         quad(PV, pt(c0, r.R, PAVE_Y), pt(c0, r.R + PAVE, PAVE_Y), pt(c1, r.R + PAVE, PAVE_Y), pt(c1, r.R, PAVE_Y), [0, 1, 0]);
@@ -349,10 +350,13 @@ export function init(canvas, opts = {}) {
       }
     }
     const build = (arr, mat, recv = true) => {
-      const pos = [], nor = []; for (let i = 0; i < arr.length; i += 2) { pos.push(...arr[i]); for (let k = 0; k < 3; k++) nor.push(...arr[i + 1]); }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+      const pos = [], nor = [], lat = []; for (let i = 0; i < arr.length; i += 2) for (const v of arr[i]) { pos.push(v[0], v[1], v[2]); lat.push(v[3] || 0); nor.push(...arr[i + 1]); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aLat', new THREE.Float32BufferAttribute(lat, 1));
       const m = new THREE.Mesh(g, mat); m.receiveShadow = recv; scene.add(m); return m;
     };
+    { const prev = asphMat.onBeforeCompile, pk = asphMat.customProgramCacheKey;
+      asphMat.onBeforeCompile = (sh, rr) => { prev.call(asphMat, sh, rr); sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aLat; varying float vLat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLat = aLat;'); sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLat;'); };
+      asphMat.customProgramCacheKey = () => pk.call(asphMat) + 'lat'; }
     build(A, asphMat); build(PV, paveMat); build(KB, concMat);
   }
   const fields = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), lawnMat); fields.rotation.x = -Math.PI / 2; fields.position.y = LAWN_Y - 0.001; fields.receiveShadow = true; scene.add(fields);
@@ -401,8 +405,8 @@ export function init(canvas, opts = {}) {
     const fr = (du, dv, sw, sh, dz, depth, stone) => { const [x, z] = atw(du, dz); frames.push({ x, z, y: HOUSE_Y + c + h / 2 + dv, sw, sh, depth, r, top: d, stone }); };
     fr(-w / 2 + 0.04, 0, 0.08, h, 0.02, 0.14); fr(w / 2 - 0.04, 0, 0.08, h, 0.02, 0.14); fr(0, h / 2 - 0.04, w, 0.08, 0.02, 0.14);
     if (!door) { fr(0, -h / 2 + 0.04, w, 0.08, 0.02, 0.14); fr(0, 0, 0.06, h, 0.02, 0.1); fr(0, h * 0.12, w, 0.06, 0.02, 0.1); fr(0, -h / 2 - 0.05, w + 0.24, 0.1, 0.1, 0.12, true); }
-    fr(0, h / 2 + 0.11, w + 0.3, 0.22, 0.12, 0.06, true);
-    if (door) { fr(0, h / 2 + 0.36, w + 0.8, 0.08, 0.45, 0.9, false); fr(-w / 2 - 0.3, h / 2 + 0.17, 0.06, 0.3, 0.3, 0.5, false); fr(w / 2 + 0.3, h / 2 + 0.17, 0.06, 0.3, 0.3, 0.5, false); }
+    fr(0, h / 2 + 0.11, w + 0.3, 0.22, 0.12, 0.06, true); frames[frames.length - 1].top = d + 0.3; // lintel shows once the course above it is laid
+    if (door) { fr(0, h / 2 + 0.36, w + 0.8, 0.08, 0.45, 0.9, false); fr(-w / 2 - 0.3, h / 2 + 0.17, 0.06, 0.3, 0.3, 0.5, false); fr(w / 2 + 0.3, h / 2 + 0.17, 0.06, 0.3, 0.3, 0.5, false); frames.slice(-3).forEach((f) => { f.top = d + 0.6; }); }
     const [gx, gz] = atw(0, -0.02); glass.push({ x: gx, z: gz, y: HOUSE_Y + c + h / 2, sx: w - 0.08, sy: h - 0.08, r, top: d, door });
   });
   const frameM = new THREE.InstancedMesh(box, std({ color: 0xffffff, roughness: 0.45 }), frames.length); frameM.castShadow = true; hero.add(frameM);
@@ -566,23 +570,24 @@ export function init(canvas, opts = {}) {
   // front paths, boundary hedges / low brick walls, close-boarded back fences
   const paths = [], hedges = [], walls = [], fences = [];
   units.forEach((u) => {
-    const r = u.r, door = u.lx + (u.v ? -0.27 : 0.27) * r.uw, fz = r.d / 2 + r.g - 0.35, seg = (a, b) => { if (b - a < 0.3) return; (r.hedge ? hedges : walls).push([r, (a + b) / 2, fz, b - a]); };
+    const r = u.r, door = u.lx + (u.v ? -0.27 : 0.27) * r.uw, fz = r.d / 2 + r.g - 0.35, seg = (a, b) => { if (b - a < 0.3) return; if (r.hedge) hedges.push([r, (a + b) / 2, fz, b - a, 0.6, 0.84]); else walls.push([r, (a + b) / 2, fz, b - a]); };
     paths.push([r, door, r.d / 2 + r.g / 2, 1.1, r.g]); seg(u.lx - r.uw / 2, door - 0.6); seg(door + 0.6, u.lx + r.uw / 2);
   });
   rows.forEach((r) => {
     if (r.sink) return;
-    fences.push([r, 0, -(r.d / 2 + r.back), r.L + 0.6, 0.06]);
-    [-r.L / 2 - 0.3, r.L / 2 + 0.3].forEach((lx) => fences.push([r, lx, -(r.d / 2 + r.back / 2), 0.06, r.back]));
-    for (let k = 1; k < r.n; k++) fences.push([r, -r.L / 2 + r.uw * k, -(r.d / 2 + r.back / 2), 0.05, r.back]);
+    hedges.push([r, 0, -(r.d / 2 + r.back), r.L + 0.6, 0.45, 1.2]);
+    [-r.L / 2 - 0.3, r.L / 2 + 0.3].forEach((lx) => hedges.push([r, lx, -(r.d / 2 + r.back / 2), 0.45, r.back, 1.2]));
+    for (let k = 1; k < r.n; k++) hedges.push([r, -r.L / 2 + r.uw * k, -(r.d / 2 + r.back / 2), 0.35, r.back, 1.0]);
   });
   const pathM = inst(box, paveMat, paths.length, false);
   paths.forEach(([r, lx, lz, sx, sz], k) => { const [x, z] = loc(r, lx, lz); setI(pathM, k, x, LAWN_Y + 0.02, z, sx, 0.04, sz, r.ry); });
   const hedgeM = inst(box, std({ color: 0x4a6a32, roughness: 0.95, normalMap: normalTex(lt, 3) }), hedges.length);
-  hedges.forEach(([r, lx, lz, len], k) => { const [x, z] = loc(r, lx, lz); setI(hedgeM, k, x, LAWN_Y + 0.42, z, len, 0.84, 0.6, r.ry); });
+  hedges.forEach(([r, lx, lz, sx, sz, h], k) => { const [x, z] = loc(r, lx, lz); setI(hedgeM, k, x, LAWN_Y + h / 2, z, sx, h, sz, r.ry); });
   const lowM = inst(box, wallMat, walls.length);
   walls.forEach(([r, lx, lz, len], k) => { const [x, z] = loc(r, lx, lz); setI(lowM, k, x, LAWN_Y + 0.3, z, len, 0.6, 0.24, r.ry); lowM.setColorAt(k, tint(r.tone, redLin)); });
-  const fenceM = inst(box, std({ color: 0x7d6448, roughness: 0.9 }), fences.length);
-  fences.forEach(([r, lx, lz, sx, sz], k) => { const [x, z] = loc(r, lx, lz); setI(fenceM, k, x, LAWN_Y + 0.9, z, sx, 1.8, sz, r.ry); });
+  const goldRows = rows.filter((r) => r.gold);
+  const outM = inst(box, std({ color: 0xd49a3a, emissive: 0xd49a3a, emissiveIntensity: 0.35, roughness: 0.5 }), goldRows.length * 4, false, false); outM.visible = false;
+  goldRows.forEach((r, k) => { const z0 = -(r.d / 2 + r.back), z1 = r.d / 2 + r.g - 0.1, x0 = r.L / 2 + 0.6; [[0, z1, 2 * x0 + 0.6, 0.6], [0, z0, 2 * x0 + 0.6, 0.6], [-x0, (z0 + z1) / 2, 0.6, z1 - z0], [x0, (z0 + z1) / 2, 0.6, z1 - z0]].forEach(([lx, lz, sx, sz], j) => { const [x, z] = loc(r, lx, lz); setI(outM, k * 4 + j, x, LAWN_Y + 0.65, z, sx, 1.3, sz, r.ry); }); });
 
   // ---------- station quarter: rail line, platforms and two mid-rise brick blocks
   const ry0 = Math.atan2(RD[0], RD[1]);
@@ -620,20 +625,22 @@ export function init(canvas, opts = {}) {
   });
   roads.filter((r) => r.lanes).forEach((r) => { for (let a = 10; a < r.len; a += 24) { const [x, z, tx, tz] = along(r, a), s = ((a / 24) | 0) % 2 ? 1 : -1, o = r.half + 1.1; const X = x - tz * s * o, Z = z + tx * s * o; if (edgeDist(X, Z, r) > 1.5) addTree(X, Z, 0.9 + rand() * 0.25, 'round'); } });
   for (let n = 0; n < (mobile ? 8 : 14); n++) { const an = rand() * Math.PI * 2, rr = PARK[2] - 2 + rand() * 3; addTree(PARK[0] + Math.cos(an) * rr, PARK[1] + Math.sin(an) * rr, 1 + rand() * 0.5, spPick()); }
-  [[6.8, -1.8, 1.05, 'column']].forEach(([x, z, s, sp]) => addTree(x, z, s, sp));
   let wood = 0; const WOOD = mobile ? 70 : 240;
   for (let gx = -LIM; gx < LIM && wood < WOOD; gx += 13) for (let gz = -LIM; gz < LIM && wood < WOOD; gz += 13) {
     const x = gx + (rand() - 0.5) * 9, z = gz + (rand() - 0.5) * 9;
     if (rand() > 0.32 || edgeDist(x, z) < 9 || Math.hypot(x - S[0], z - S[1]) < 45 || railDist(x, z) < 10 || !free(x, z, 5)) continue;
     const n0 = trees.length; addTree(x, z, 0.9 + rand() * 0.5, spPick()); if (trees.length > n0) { wood++; occ.push([x, z, 2.5]); }
   }
-  const trunkM = inst(new THREE.CylinderGeometry(0.15, 0.27, 4.6, 8).translate(0, 2.3, 0), std({ color: 0x5f5044, roughness: 0.95 }), trees.length);
+  const trunkM = inst(new THREE.CylinderGeometry(0.2, 0.36, 4.6, 8).translate(0, 2.3, 0), std({ color: 0x5f5044, roughness: 0.95 }), trees.length);
   const leafMat = std({ color: 0xffffff, vertexColors: true, roughness: 0.8 });
   const seg = mobile ? 9 : 15;
   const canopy = {}; Object.keys(SPECIES).forEach((sp) => { const list = trees.filter((t) => t.sp === sp); canopy[sp] = { list, mesh: inst(canopyGeo(SPECIES[sp], seg), leafMat, list.length) }; });
   const greens = [0x6a8c44, 0x76984a, 0x5e8040, 0x82984c, 0x6c8650, 0x8a9a4e];
   trees.forEach((t, k) => { q.setFromAxisAngle(Y, t.r); m4.compose(v3.set(t.x, LAWN_Y, t.z), q, s3.set(t.s, t.s * (0.9 + rand() * 0.2), t.s)); trunkM.setMatrixAt(k, m4); t.m = m4.clone(); });
   Object.values(canopy).forEach(({ list, mesh }) => list.forEach((t, k) => { mesh.setMatrixAt(k, t.m); mesh.setColorAt(k, col.set(greens[(rand() * greens.length) | 0])); }));
+
+  const tblob = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), blobM.material, trees.length, false, false);
+  trees.forEach((t, k) => setI(tblob, k, t.x, LAWN_Y + 0.025, t.z, 5.5 * t.s, 1, 5.5 * t.s));
 
   // ---------- street lights with glow and light pools
   const lamps = [];
@@ -670,10 +677,10 @@ export function init(canvas, opts = {}) {
   };
   placeCars(0);
 
-  [[wallMat, 0xf2ede4], [slateMat, 0xe4ddd1], [lawnMat, 0xb3bea4], [paveMat, 0xe8e2d6], [asphMat, 0x13275a], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
+  [[wallMat, 0xf2ede4], [slateMat, 0xe4ddd1], [lawnMat, 0xb3bea4], [paveMat, 0xe8e2d6], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
    [towerMat, 0xf2ede4], [heroTowerMat, 0xd49a3a], [capMat, 0xf2ede4], [shopMat, 0xc9d2dc], [plantMat, 0xe8e2d6], [crownMat, 0xd49a3a], [hedgeM.material, 0x9aa98c],
-   [fenceM.material, 0xe8e2d6], [leafMat, 0xf6f3ec], [trunkM.material, 0xf0ece4], [poleL.material, 0xdcd6cb], [headMat, 0xf2ede4], [miscM.material, 0xcfc8bb]].forEach(([mt, hx]) => modelize(mt, hx));
-  modelize(houseMat, 0xf4efe6, true);
+   [leafMat, 0xf6f3ec], [trunkM.material, 0xf0ece4], [poleL.material, 0xdcd6cb], [headMat, 0xf2ede4], [miscM.material, 0xcfc8bb]].forEach(([mt, hx]) => modelize(mt, hx));
+  modelize(houseMat, 0xf4efe6); modelize(asphMat, 0x13275a, 'mix(uModelCol, vec3(0.807, 0.757, 0.672), step(0.58, abs(vLat)))');
   const posCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[1])), false, 'centripetal');
   const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[2])), false, 'centripetal');
   const keyT = (p) => { for (let i = 0; i < KEYS.length - 1; i++) if (p <= KEYS[i + 1][0]) { const a = KEYS[i][0], b = KEYS[i + 1][0], u = (p - a) / (b - a); return (i + smooth(0, 1, u) * 0.5 + u * 0.5) / (KEYS.length - 1); } return 1; };
@@ -682,7 +689,7 @@ export function init(canvas, opts = {}) {
   // ---------- state per progress (stage 1: 0-.33 house, stage 2: .33-.67 tower, stage 3: the estate at golden hour)
   let P = 0, dirty = true;
   function apply(p) {
-    const built = lerp(0.86, EAVES, smooth(0, 0.19, p));
+    const built = lerp(2.25, EAVES, smooth(0, 0.19, p));
     const c = Math.floor(built / BH + 1e-6), frac = built / BH - c, hq = c * BH;
     rects.forEach((r, k) => { const vis = clamp(hq - r.v0, 0, r.v1 - r.v0), [x, z, ry] = place(r.name, r.u); setI(wallM, k, x, HOUSE_Y + r.v0 + vis / 2, z, vis ? r.l : 0, vis, vis ? T : 0, ry); }); wallM.instanceMatrix.needsUpdate = true;
     const laying = built < EAVES - 1e-3, vy = hq + BH / 2, n = laying ? Math.floor(course.length * frac) : 0;
@@ -712,7 +719,7 @@ export function init(canvas, opts = {}) {
     growTowers(smooth(0.6, 0.9, p));
     // light: warm late afternoon -> golden hour, then the estate becomes a white card masterplan model (uniform crossfade)
     const m = smooth(0.58, 0.68, p), dusk = smooth(0.42, 0.62, p) * 0.6, lampOn = smooth(0.5, 0.62, p);
-    uModel.value = m; sky.material.uniforms.uModel.value = m; if (heroEl) heroEl.style.setProperty('--model', m.toFixed(3));
+    uModel.value = m; outM.visible = m > 0.02; sky.material.uniforms.uModel.value = m; if (heroEl) heroEl.style.setProperty('--model', m.toFixed(3));
     glassMat.emissiveIntensity = lerp(0, 1.1, smooth(0.3, 0.6, p));
     heroTowerMat.emissiveIntensity = towerMat.emissiveIntensity = lerp(0, 2.4, smooth(0.5, 0.62, p));
     shopMat.emissiveIntensity = lerp(0, 1.6, smooth(0.5, 0.62, p));
