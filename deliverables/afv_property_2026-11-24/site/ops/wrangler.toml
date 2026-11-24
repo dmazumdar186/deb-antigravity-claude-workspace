@@ -6,8 +6,9 @@ compatibility_date = "2025-09-01"
 workers_dev = false
 
 [triggers]
-# every 15 min: uptime check · 03:10 UTC daily: retention + restore point + failed-alert check · Mon 08:17 UTC: heartbeat
-crons = ["*/15 * * * *", "10 3 * * *", "17 8 * * 1"]
+# ONE trigger (account is at the free-plan cron limit). Every run: uptime. 03:00-03:14 UTC: daily retention job.
+# Monday 08:00-08:14 UTC: heartbeat. ops_runs markers (migration 0003) stop a job running twice in a period.
+crons = ["*/15 * * * *"]
 
 [vars]
 SITE_URL = "https://afv-property-services.pages.dev"

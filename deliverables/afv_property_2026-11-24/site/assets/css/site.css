@@ -105,7 +105,7 @@ main { padding-top: var(--hdr); }
 .hero__poster { z-index: 0; }
 .hero__canvas { z-index: 1; opacity: 0; transition: opacity .6s ease; }
 .hero.is-live .hero__canvas { opacity: 1; }
-.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 48% 22% at 0% 100%, var(--shade-78) 0%, var(--shade-00) 100%); }
+.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 50% 26% at 0% 100%, var(--shade-92) 0%, var(--shade-82) 45%, var(--shade-00) 100%); }
 .hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 60%, transparent 92%); mask-image: linear-gradient(180deg, #000 0%, #000 60%, transparent 92%); }
 /* photoreal stages: soft radial scrim; masterplan-model stage (--model set by hero.js): clean navy-to-transparent behind the text only */
 .hero__shade::after { opacity: var(--model, 0); background: linear-gradient(90deg, var(--shade-92) 0%, var(--shade-92) 26%, var(--shade-82) 32%, var(--shade-50) 41%, var(--shade-10) 52%, var(--shade-00) 58%); }

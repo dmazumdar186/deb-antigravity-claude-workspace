@@ -1,9 +1,9 @@
-// afv-ops: scheduled jobs for the AFV website (Cloudflare Worker, cron triggers in wrangler.toml).
-//  */15 * * * *  uptime: GET SITE_URL/ and SITE_URL/api/health; Telegram on the first failure and on recovery (state in ops_state).
-//  10 3 * * *    daily: retention deletes (RETENTION_DAYS, default 365), ip_hash purge after 2 days, rate_log purge,
+// afv-ops: scheduled jobs for the AFV website (Cloudflare Worker). ONE cron trigger (*/15) because the account is at
+// the free-plan cron limit; each run dispatches by UTC time, and ops_runs (migration 0003) makes daily/weekly run once per period.
+//  every run     uptime: GET SITE_URL/ and SITE_URL/api/health; Telegram on the first failure and on recovery (state in ops_state).
+//  03:00-03:14   daily: retention deletes (RETENTION_DAYS, default 365), ip_hash purge after 2 days, rate_log purge,
 //                records a D1 Time Travel restore point, and alerts if any failed_alerts rows appeared in the last 24 h.
-//  17 8 * * 1    weekly heartbeat: counts only (enquiries, callbacks, failed alerts), never personal data.
-const CRON_UPTIME = '*/15 * * * *', CRON_DAILY = '10 3 * * *', CRON_WEEKLY = '17 8 * * 1';
+//  Mon 08:00-08:14 weekly heartbeat: counts only (enquiries, callbacks, failed alerts), never personal data.
 
 async function telegram(env, text) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) { console.error('telegram not configured'); return false; }
@@ -92,13 +92,32 @@ export async function weekly(env) {
   return counts;
 }
 
+// claim a (job, period) marker; true only for the first run in that period
+async function claim(env, job, period) {
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO ops_runs (job, period) VALUES (?, ?)').bind(job, period).run();
+  return r.meta.changes === 1;
+}
+export function due(now) {
+  const h = now.getUTCHours(), m = now.getUTCMinutes(), day = now.toISOString().slice(0, 10);
+  return { daily: h === 3 && m < 15 ? day : null, weekly: now.getUTCDay() === 1 && h === 8 && m < 15 ? day : null };
+}
+export async function dispatch(env, now = new Date()) {
+  const out = { at: now.toISOString() };
+  const run = async (name, fn) => {
+    try { out[name] = await fn(env); }
+    catch (e) { console.error('afv-ops job failed', name, e && e.message); out[name] = { error: String(e && e.message) }; await telegram(env, `afv-ops job ${name} FAILED: ${String(e && e.message).slice(0, 200)}`); }
+  };
+  await run('uptime', uptime);
+  const d = due(now);
+  if (d.daily && await claim(env, 'daily', d.daily)) await run('daily', daily);
+  if (d.weekly && await claim(env, 'weekly', d.weekly)) await run('weekly', weekly);
+  console.log(JSON.stringify(out));
+  return out;
+}
+
 export default {
   async scheduled(event, env, ctx) {
-    const job = event.cron === CRON_DAILY ? daily : event.cron === CRON_WEEKLY ? weekly : uptime;
-    ctx.waitUntil(job(env).then((r) => console.log(event.cron, JSON.stringify(r))).catch(async (e) => {
-      console.error('afv-ops job failed', event.cron, e && e.message);
-      await telegram(env, `afv-ops job ${event.cron} FAILED: ${String(e && e.message).slice(0, 200)}`);
-    }));
+    ctx.waitUntil(dispatch(env, new Date(event.scheduledTime || Date.now())));
   },
   // no public HTTP surface (workers_dev = false); answer 404 if a route is ever attached
   async fetch() { return new Response('Not found', { status: 404 }); }

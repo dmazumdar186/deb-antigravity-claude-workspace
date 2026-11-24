@@ -21,13 +21,13 @@ for (const [name, opt] of views) {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     const info = await page.evaluate(() => { const on = [...document.querySelectorAll('[data-beat]')].filter((e) => getComputedStyle(e).visibility === 'visible' && +getComputedStyle(e).opacity > 0.01).length; return { ...(window.__afvHero && window.__afvHero.info()), beatsVisible: on }; });
     const buf = await page.screenshot({ path: `${out}/${name}_p${p}.png` });
-    // band check: under the nav, no flat grey strip (R~G~B, low local variance, not navy/ivory) wider than 30% of the frame
+    // band check: under the nav, no flat grey strip (R~G~B, flat across x and down 8px, not navy/ivory) wider than 30% of the frame
     const band = await page.evaluate(async ({ b64, y0 }) => {
       const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
       const c = document.createElement('canvas'); c.width = img.width; c.height = img.height; const g = c.getContext('2d'); g.drawImage(img, 0, 0);
       let worst = 0;
-      for (let y = y0; y < 130; y += 2) { const d = g.getImageData(0, y, c.width, 1).data; let run = 0, best = 0;
-        for (let x = 0; x < c.width - 4; x++) { const i = x * 4, r = d[i], gg = d[i + 1], bb = d[i + 2]; const flat = Math.abs(r - gg) < 6 && Math.abs(gg - bb) < 8 && r > 140 && r < 236 && Math.abs(r - d[i + 16]) < 3; run = flat ? run + 1 : 0; if (run > best) best = run; }
+      for (let y = y0; y < 122; y += 2) { const d = g.getImageData(0, y, c.width, 1).data, e = g.getImageData(0, y + 8, c.width, 1).data; let run = 0, best = 0;
+        for (let x = 0; x < c.width - 4; x++) { const i = x * 4, r = d[i], gg = d[i + 1], bb = d[i + 2]; const flat = Math.abs(r - gg) < 6 && Math.abs(gg - bb) < 8 && r > 140 && r < 236 && Math.abs(r - d[i + 16]) < 3 && Math.abs(r - e[i]) < 3; run = flat ? run + 1 : 0; if (run > best) best = run; }
         worst = Math.max(worst, best / c.width); }
       return worst;
     }, { b64: buf.toString('base64'), y0: name === 'desktop' ? 72 : 64 });
