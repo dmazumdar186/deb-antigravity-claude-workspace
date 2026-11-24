@@ -51,9 +51,11 @@ for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.i
   const cr = await fetch(BASE + css); const cc = cr.headers.get('cache-control') || '';
   check('hashed CSS: public, max-age=31536000, immutable (no duplicate header)', cc === 'public, max-age=31536000, immutable', cc);
   const mainSrc = await (await fetch(BASE + js)).text();
-  const hero = (mainSrc.match(/import\('(\/assets\/js\/hero\.js\?v=[0-9a-f]{10})'\)/) || [])[1];
-  check('main.js import() of hero.js carries a content hash', !!hero, hero || 'missing');
-  if (hero) { const { createHash } = await import('node:crypto'); const buf = Buffer.from(await (await fetch(BASE + hero)).arrayBuffer()); check('hero.js ?v equals sha256(hero.js) prefix', hero.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10))); }
+  check('main.js has no 3D scene import (three.js hero removed)', !/hero\.js|three/.test(mainSrc));
+  const filmJson = (html.match(/<script type="application\/json" id="hero-film">([\s\S]*?)<\/script>/) || [])[1];
+  const film = filmJson ? JSON.parse(filmJson) : null;
+  check('hero film: desktop <= 120 frames, phone <= 80 frames, 4 keyframes each', film && film.d.f.length <= 120 && film.m.f.length <= 80 && film.d.k.length === 4 && film.m.k.length === 4, film ? `${film.d.f.length}/${film.m.f.length}` : 'missing');
+  if (film) { const { createHash } = await import('node:crypto'); const u = film.d.f[Math.floor(film.d.f.length / 2)]; const buf = Buffer.from(await (await fetch(BASE + u)).arrayBuffer()); check('hero frame ?v equals sha256(frame) prefix', u.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10)), u); }
 }
 const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
 check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
@@ -149,20 +151,20 @@ for (const c of CTX) {
   if (cdp) p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; const u = rq.url(); transfer.total += n; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += n; transfer.list.push([u.replace(BASE, ''), n]); } catch {} });
   await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
   const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
-  check(`${c.name}: LCP element is text or poster`, lcp && (/^(H1|P|H2|DIV|SPAN)$/.test(lcp.tag) || /hero__poster/.test(lcp.cls)), JSON.stringify(lcp));
+  check(`${c.name}: LCP element is the hero poster image`, lcp && lcp.tag === 'IMG' && /hero__poster/.test(lcp.cls), JSON.stringify(lcp));
   if (c.name === 'reduced') {
     await p.waitForTimeout(2500);
     const st = await p.evaluate(() => ({ live: document.querySelector('[data-hero]').classList.contains('is-live'), poster: !!document.querySelector('.hero__poster') && getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', canvas: getComputedStyle(document.querySelector('.hero__canvas')).display, beats: [...document.querySelectorAll('[data-beat]')].filter((b) => getComputedStyle(b).display !== 'none').length }));
-    check('reduced motion: static poster, no 3D, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
+    check('reduced motion: static still, no film, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
   } else {
     const live = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-live'), null, { timeout: 60000 }).then(() => true).catch(() => false);
-    check(`${c.name}: 3D hero initialises`, live);
+    check(`${c.name}: hero film initialises (first frame on canvas)`, live);
     const beatAt = async (f) => { await p.evaluate((f) => { const h = document.querySelector('[data-hero]'); scrollTo(0, h.offsetTop + (h.offsetHeight - innerHeight) * f); }, f); await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('[data-beat]')].findIndex((b) => b.classList.contains('is-on'))); };
     const seq = [await beatAt(0.05), await beatAt(0.5), await beatAt(0.95)];
     check(`${c.name}: hero statements change with scroll (0,1,2)`, seq.join() === '0,1,2', seq.join());
     if (c.name === 'desktop') {
       const info = await p.evaluate(() => window.__afvHero && window.__afvHero.info());
-      check('desktop: hero draw calls < 400', info && info.calls < 400, JSON.stringify(info));
+      check('desktop: hero film streams frames and keeps <= 12 decoded bitmaps', info && info.loaded > 4 && info.bitmaps <= 12 && info.drawn >= 0, JSON.stringify(info));
       if (SHOTS) for (const f of [0, 0.3, 0.55, 0.95]) { await beatAt(f); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/desktop_hero-${f}.png` }); }
     } else if (SHOTS) { await beatAt(0.5); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/${c.name}_hero-0.5.png` }); }
     if (c.name !== 'desktop') {

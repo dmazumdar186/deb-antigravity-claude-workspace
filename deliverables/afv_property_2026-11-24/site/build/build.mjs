@@ -255,12 +255,20 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
 
 // ---------- pages
 const HERO_DIR = join(ROOT, 'assets', 'img', 'hero');
+// photoreal scroll film: graded frame sequences (d = 16:9 desktop, m = 9:16 phone) scrubbed on a canvas by main.js.
+// frames.json holds the keyframe indices (plot, build, house + tower, aerial) and which transitions are crossfades drawn from two keyframes; the URL list is inlined as JSON so
+// hashAssets() stamps every frame URL with its content hash. Poster = frame 0 (the LCP); reduced motion = the finished-house still.
+function heroFilm() {
+  const meta = JSON.parse(readFileSync(join(HERO_DIR, 'frames.json'), 'utf8'));
+  const list = (k) => readdirSync(join(HERO_DIR, k)).filter((f) => f.endsWith('.webp')).sort().map((f) => `/assets/img/hero/${k}/${f}`);
+  const film = { d: { f: list('d'), k: meta.d.k, x: meta.d.x }, m: { f: list('m'), k: meta.m.k, x: meta.m.x } };
+  for (const k of ['d', 'm']) if (film[k].f.length < 2 || film[k].k.length !== 4 || film[k].k[3] !== film[k].f.length - 1 || film[k].x.length !== 3) { console.error(`BUILD FAILED: hero film set "${k}" frames/keyframes mismatch`); process.exit(1); }
+  return film;
+}
 function homePage() {
   const h = home.hero;
-  const start = existsSync(join(HERO_DIR, 'hero-start.webp'));
-  const startM = existsSync(join(HERO_DIR, 'hero-start-m.webp')), stillM = existsSync(join(HERO_DIR, 'hero-still-m.webp'));
-  // reduced motion gets the finished-house still (phone crop first), everyone else the opening frame until WebGL takes over
-  const poster = start ? `<picture>${stillM ? '<source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/hero-still-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp">${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
+  const film = heroFilm();
+  const poster = `<picture><source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/still-m.webp"><source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/still.webp"><source media="(max-width: 800px)" srcset="${film.m.f[0]}"><img class="hero__poster" src="${film.d.f[0]}" alt="" width="1600" height="900" fetchpriority="high" decoding="async"></picture>`;
   const beats = h.stages.map((s, i) => `<div class="beat${i === 0 ? ' is-on' : ''}" data-beat>${i === 0 ? `<h1>${esc(s.title)}</h1>` : `<h2>${esc(s.title)}</h2>`}<p>${esc(s.text)}</p>${i === 0 ? `<div class="hero__actions" data-mbar-after><a class="btn btn--gold" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>` : `<div class="hero__actions"><a class="btn btn--gold" href="${h.primary.href}">${esc(h.primary.label)}</a></div>`}</div>`).join('');
   const rail = ['Find', 'Value', 'Simplify'].map((t, i) => `<li${i === 0 ? ' class="is-on"' : ''}><i><b></b></i>${t}</li>`).join('');
   const tiles = services.filter((s) => linkable(s.href)).map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
@@ -272,6 +280,8 @@ function homePage() {
  <div class="hero__stage">
   ${poster}
   <canvas class="hero__canvas" aria-hidden="true"></canvas>
+  <script type="application/json" id="hero-film">${JSON.stringify(film)}</script>
+  <div class="hero__grain"></div>
   <div class="hero__shade"></div>
   <div class="hero__copy"><div class="wrap"><div class="hero__beats">${beats}</div></div></div>
   <div class="hero__rail"><div class="wrap"><ol class="rail" data-rail aria-hidden="true">${rail}</ol></div></div>
@@ -528,7 +538,7 @@ function notFound() {
 
 // ---------- content-hash cache busting
 // Every /assets/<file> URL the build emits gets ?v=<first 10 hex of sha256(file contents)>, so a changed file gets a new URL
-// and _headers can serve /assets/* as immutable. Order matters: hero.js -> main.js (its import() URL), fonts -> site.css,
+// and _headers can serve /assets/* as immutable. Order matters: fonts -> site.css,
 // then every HTML page and the manifest. A file that is not in public/assets is left untouched.
 const ASSET_URL = /\/assets\/([A-Za-z0-9_\-\/.]+?\.[A-Za-z0-9]+)(\?v=[A-Za-z0-9\-]*)?(?=["'()\s,&]|$)/g;
 const hashOf = (rel) => createHash('sha256').update(readFileSync(join(OUT, 'assets', rel))).digest('hex').slice(0, 10);
@@ -536,9 +546,7 @@ const stampText = (text) => text.replace(ASSET_URL, (m, rel) => existsSync(join(
 const stampFile = (abs) => { const t = readFileSync(abs, 'utf8'); const n = stampText(t); if (n !== t) writeFileSync(abs, n); };
 function hashAssets() {
   const mainJs = join(OUT, 'assets', 'js', 'main.js');
-  const before = readFileSync(mainJs, 'utf8');
   stampFile(mainJs);
-  if (before.includes("import('/assets/js/hero.js')") && !/import\('\/assets\/js\/hero\.js\?v=[0-9a-f]{10}'\)/.test(readFileSync(mainJs, 'utf8'))) { console.error('BUILD FAILED: hero.js import() in main.js was not hashed'); process.exit(1); }
   stampFile(join(OUT, 'assets', 'css', 'site.css'));
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
   for (const f of walk(OUT)) if (/\.(html|webmanifest)$/.test(f) && !f.includes(`${join(OUT, 'admin')}`)) stampFile(f);

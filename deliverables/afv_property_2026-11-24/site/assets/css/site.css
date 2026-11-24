@@ -1,5 +1,5 @@
 /* Hallmark · shape: scroll-built hero then service bento, steps, areas and enquiry · genre: editorial · theme: custom · job: enquire (book a callback) · idea: "a house rises brick by brick, becomes a tower, then a whole lit neighbourhood" · vibe: "warm, plain-spoken, dusk-lit British brick"
- * paper: oklch(98% 0.01 85) · accent: oklch(70% 0.13 70) · display: Fraunces · body: Manrope · hero: pinned 3D scroll scene with three short statements · nav: glass bar, logo left, five links, callback button right · footer: navy band with areas, pages, legal placeholders · imagery: photographs of UK homes plus the procedural 3D scene · signature: the scroll-built house, tower and neighbourhood
+ * paper: oklch(98% 0.01 85) · accent: oklch(70% 0.13 70) · display: Fraunces · body: Manrope · hero: pinned photoreal scroll film (plot, build, house and tower, dusk aerial) with three short statements · nav: glass bar, logo left, five links, callback button right · footer: navy band with areas, pages, legal placeholders · imagery: photographs of UK homes plus the photoreal hero film · signature: the scroll-scrubbed film of one street becoming a neighbourhood
  * axes: warm paper/serif display/gold · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P2 H2 E2 S2 R2 V2 · weakest: proof, no reviews or numbers exist yet so the page leans on plain role statements and official links */
 
@@ -99,17 +99,17 @@ main { padding-top: var(--hdr); }
 .lp-hdr .wrap { justify-content: space-between; }
 
 /* hero */
-.hero { position: relative; height: 420svh; background: var(--navy-deep); margin-top: calc(-1 * var(--hdr)); }
+/* photoreal scroll film: poster (frame 0) under a canvas that main.js scrubs; grain + vignette + navy scrim on top */
+.hero { position: relative; height: 250svh; background: var(--navy-deep); margin-top: calc(-1 * var(--hdr)); }
 .hero__stage { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; }
 .hero__poster, .hero__canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.hero__poster { z-index: 0; }
-.hero__canvas { z-index: 1; opacity: 0; transition: opacity .6s ease; }
+/* poster starts 1px down: Chromium skips exactly-full-viewport images as LCP candidates, and the poster is the hero's real content */
+.hero__poster { z-index: 0; top: 1px; height: calc(100% - 1px); }
+.hero__canvas { z-index: 1; opacity: 0; transition: opacity .4s ease; }
 .hero.is-live .hero__canvas { opacity: 1; }
-.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 50% 26% at 0% 100%, var(--shade-92) 0%, var(--shade-82) 45%, var(--shade-00) 100%); }
-.hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; -webkit-mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 60%, transparent 92%); mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 60%, transparent 92%); }
-/* photoreal stages: soft radial scrim; masterplan-model stage (--model set by hero.js): clean navy-to-transparent behind the text only */
-.hero__shade::after { opacity: var(--model, 0); background: linear-gradient(90deg, var(--shade-92) 0%, var(--shade-92) 26%, var(--shade-82) 32%, var(--shade-50) 41%, var(--shade-10) 52%, var(--shade-00) 58%); }
-.hero__shade::before { opacity: calc(1 - var(--model, 0)); background: linear-gradient(90deg, var(--shade-50) 0%, var(--shade-45) 30%, var(--shade-00) 46%), radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
+.hero__grain { position: absolute; inset: -40px; z-index: 2; pointer-events: none; opacity: .09; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(4) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-17px, 9px); } 50% { transform: translate(11px, -21px); } 75% { transform: translate(-7px, 23px); } 100% { transform: translate(0, 0); } }
+.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 62% 48%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 24%, var(--shade-55) 40%, var(--shade-15) 54%, var(--shade-00) 64%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 70px)), linear-gradient(0deg, var(--shade-50) 0%, var(--shade-00) 18%); }
 .hero__copy { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--hdr) + 7svh); }
 .hero__beats { display: grid; max-width: 34rem; }
 .beat { grid-area: 1 / 1; }
@@ -316,14 +316,11 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
   :root { --hdr: 64px; }
   html { scroll-padding-bottom: 100px; }
   .logo img { height: 44px; }
-  .hero { height: 300svh; }
+  .hero { height: 180svh; }
   .hero__copy { top: auto; bottom: 72px; }
-  .hero__shade { background: none; }
-  .hero__shade::before, .hero__shade::after { -webkit-mask-image: none; mask-image: none; }
   .hero__beats { align-items: end; }
   .hero__rail { bottom: 20px; }
-  .hero__shade::before { background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-82) 34%, var(--shade-45) 52%, var(--shade-00) 64%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 40px)); }
-  .hero__shade::after { background: linear-gradient(0deg, var(--shade-92) 0%, var(--shade-82) 36%, var(--shade-00) 58%); }
+  .hero__shade { background: radial-gradient(ellipse 90% 70% at 50% 38%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(0deg, var(--shade-92) 0%, var(--shade-86) 30%, var(--shade-55) 46%, var(--shade-00) 60%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 50px)); }
   .beat h1, .beat h2 { font-size: clamp(2rem, 9vw, 2.6rem); }
   .head, .areas-grid, .split, .lp .split, .final .wrap { grid-template-columns: minmax(0, 1fr); }
   .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(190px, auto); }
@@ -464,21 +461,14 @@ h1, h2 { text-wrap: balance; }
 .lp-home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--navy); font-weight: 700; font-size: .92rem; text-decoration: none; white-space: nowrap; }
 .lp-home:hover { border-color: var(--navy); color: var(--navy); }
 @media (max-width: 420px) { .lp-brand { gap: 8px; } .lp-home { padding: 0 12px; } .lp-hdr .btn { padding: 8px 12px; font-size: .9rem; } }
-/* hero: a wider, darker scrim behind the copy (photoreal stages); the intro column stays on the dark side at 1024 and 1440 */
+/* hero: the intro column stays on the dark side of the scrim at 1024 and 1440 */
 .beat p { max-width: 27.5rem; }
-@media (min-width: 801px) {
-  .hero__shade::before { background: linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 30%, var(--shade-55) 44%, var(--shade-15) 56%, var(--shade-00) 64%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
-  .hero__shade::before, .hero__shade::after { -webkit-mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 72%, transparent 100%); mask-image: linear-gradient(180deg, var(--mask) 0%, var(--mask) 72%, transparent 100%); }
-}
 @media (min-width: 801px) and (max-width: 1199px) {
-  .hero__shade::before { background: linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 40%, var(--shade-55) 54%, var(--shade-15) 66%, var(--shade-00) 74%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
+  .hero__shade { background: radial-gradient(ellipse 85% 80% at 62% 48%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 34%, var(--shade-55) 50%, var(--shade-15) 64%, var(--shade-00) 74%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 70px)), linear-gradient(0deg, var(--shade-50) 0%, var(--shade-00) 18%); }
 }
 /* the Find / Value / Simplify rail fades out before the pinned hero releases */
 .hero__rail { opacity: calc(1 - var(--exit, 0)); }
-/* phones: a short pin (1.2 viewports of scroll for the three stages), so no long empty navy run before "Who we help" */
-@media (max-width: 800px) and (prefers-reduced-motion: no-preference) { .hero { height: 220svh; } }
-/* reduced motion, desktop: the still is framed on the house (no empty pavement across the bottom of the stage) */
+/* reduced motion, desktop: the finished-house still, capped height */
 @media (prefers-reduced-motion: reduce) and (min-width: 801px) {
-  .hero__stage { min-height: min(100svh, 820px); }
-  .hero__poster { object-position: 68% 30%; transform: scale(1.3); transform-origin: 68% 18%; }
+  .hero__stage { min-height: min(100svh, 860px); }
 }

@@ -81,11 +81,13 @@
     });
   }
 
-  /* hero: scroll progress drives the beats; the 3D scene loads after first paint */
+  /* hero: scroll progress drives the beats and scrubs a photoreal frame sequence on a canvas.
+     Poster (frame 0) paints first; after load the frames stream in (keyframes first, then coarse-to-fine),
+     are kept as encoded blobs and decoded with createImageBitmap near the playhead (small LRU of bitmaps). */
   var hero = $('[data-hero]');
   if (hero) {
     var beats = $$('[data-beat]', hero), rails = $$('[data-rail] li', hero), canvas = $('canvas', hero);
-    var scene = null, ticking = false, lastP = -1;
+    var film = null, ticking = false, lastP = -1;
     var progress = function () {
       var r = hero.getBoundingClientRect(), span = hero.offsetHeight - w.innerHeight;
       return span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
@@ -103,26 +105,113 @@
         li.style.setProperty('--p', i < idx ? 1 : i === idx ? local.toFixed(3) : 0);
       });
       hero.style.setProperty('--exit', Math.max(0, Math.min(1, (p - 0.93) / 0.06)).toFixed(3));
-      if (scene) scene.setProgress(p);
+      if (film) film.seek(p);
     };
     var onScroll = function () { if (!ticking) { ticking = true; w.requestAnimationFrame(frame); } };
     w.addEventListener('scroll', onScroll, { passive: true });
-    w.addEventListener('resize', onScroll);
+    w.addEventListener('resize', function () { if (film) film.resize(); lastP = -1; onScroll(); });
     frame();
-    var still = /[?&]still=([0-9.]+)/.exec(location.search);
-    var loadScene = function () {
-      if (reduced || !canvas || /[?&]noscene=1/.test(location.search)) return;
-      var gl; try { gl = canvas.getContext('webgl2') || canvas.getContext('webgl'); } catch (e) { gl = null; }
-      if (!gl) return;
-      import('/assets/js/hero.js').then(function (m) {
-        scene = m.init(canvas, { mobile: w.innerWidth < 800, still: still ? parseFloat(still[1]) : null });
-        scene.setProgress(still ? parseFloat(still[1]) : progress());
-        scene.ready.then(function () { hero.classList.add('is-live'); });
-        w.__afvHero = scene;
-      }).catch(function () { /* poster stays */ });
+    // set: f = frame URLs, k = the 4 keyframe indices, x[seg] = true when that transition is a crossfade
+    // (drawn here from its two keyframes: a slow 1.00 -> 1.06 push, dissolving late in the beat so mid-beat frames stay clean) rather than filmed frames
+    var makeFilm = function (set, mobile) {
+      var ctx = canvas.getContext('2d'), n = set.f.length, k = set.k, x = set.x || [];
+      var blobs = new Array(n), bmps = {}, held = 0, busy = {}, pinned = {};
+      var cap = mobile ? 8 : 12, want = 0, shot = { i: 0 }, drawnKey = '', drawn = -1, loaded = 0, force = false;
+      k.forEach(function (i) { pinned[i] = true; });
+      var ease = function (t) { return t * t * (3 - 2 * t); };
+      var near = function (i) { for (var dd = 0; dd < n; dd++) { if (bmps[i - dd]) return i - dd; if (bmps[i + dd]) return i + dd; } return -1; };
+      var blit = function (b, s, alpha) {
+        var cw = canvas.width, ch = canvas.height, f = Math.max(cw / b.width, ch / b.height) * s, dw = b.width * f, dh = b.height * f;
+        ctx.globalAlpha = alpha; ctx.drawImage(b, (cw - dw) / 2, (ch - dh) / 2, dw, dh); ctx.globalAlpha = 1;
+      };
+      var paint = function () {
+        var key;
+        if (shot.a !== undefined && bmps[shot.a] && bmps[shot.b]) {
+          var al = ease(Math.min(1, Math.max(0, (shot.t - 0.62) / 0.28)));
+          key = 'x' + shot.a + ':' + shot.t.toFixed(4);
+          if (key === drawnKey && !force) return;
+          blit(bmps[shot.a], 1 + 0.06 * shot.t, 1);
+          if (al > 0) blit(bmps[shot.b], 1.06 - 0.06 * shot.t, al);
+          drawn = al < 0.5 ? shot.a : shot.b;
+        } else {
+          var i = near(shot.a !== undefined ? (shot.t < 0.5 ? shot.a : shot.b) : shot.i);
+          if (i < 0) return;
+          key = 'f' + i;
+          if (key === drawnKey && !force) return;
+          blit(bmps[i], 1, 1); drawn = i;
+        }
+        force = false; drawnKey = key;
+        if (!hero.classList.contains('is-live')) hero.classList.add('is-live');
+      };
+      var evict = function () {
+        while (held > cap) {
+          var far = -1, fd = -1;
+          for (var key in bmps) { var dist = Math.abs(key - want); if (dist > fd && +key !== drawn && !pinned[key]) { fd = dist; far = +key; } }
+          if (far < 0) return;
+          if (bmps[far].close) bmps[far].close();
+          delete bmps[far]; held--;
+        }
+      };
+      var decode = function (i) {
+        if (i < 0 || i >= n || bmps[i] || busy[i] || !blobs[i]) return;
+        busy[i] = true;
+        createImageBitmap(blobs[i]).then(function (b) {
+          delete busy[i];
+          if (!pinned[i] && Math.abs(i - want) > cap) { if (b.close) b.close(); return; }
+          bmps[i] = b;
+          if (!pinned[i]) { held++; evict(); }
+          paint();
+        }).catch(function () { delete busy[i]; });
+      };
+      var around = function () { for (var dd = 0; dd <= 3; dd++) { decode(want + dd); decode(want - dd); } };
+      // fetch order: keyframes, then halving strides (a coarse scrub works early, detail fills in)
+      var order = [], seen = {};
+      var add = function (i) { if (i >= 0 && i < n && !seen[i]) { seen[i] = 1; order.push(i); } };
+      k.forEach(add);
+      for (var step = 16; step >= 1; step = step / 2) for (var j = 0; j < n; j += step) add(j);
+      var next = 0;
+      var pump = function () {
+        if (next >= order.length) return;
+        var i = order[next++];
+        fetch(set.f[i]).then(function (r) { if (!r.ok) throw new Error(String(r.status)); return r.blob(); })
+          .then(function (bl) { blobs[i] = bl; loaded++; if (pinned[i] || Math.abs(i - want) <= 3) decode(i); })
+          .catch(function () { /* a missing frame falls back to its nearest neighbour */ })
+          .then(pump);
+      };
+      // playhead: each beat holds on its keyframe, then plays (or crossfades) into the next one
+      var locate = function (p) {
+        var seg = Math.min(2, Math.floor(p * 3)), t = ease(Math.min(1, Math.max(0, (p * 3 - seg - 0.14) / 0.72)));
+        if (x[seg] && t > 0 && t < 1) return { a: k[seg], b: k[seg + 1], t: t };
+        return { i: Math.round(k[seg] + (k[seg + 1] - k[seg]) * t) };
+      };
+      var api = {
+        resize: function () {
+          var dpr = Math.min(w.devicePixelRatio || 1, mobile ? 2 : 1.5);
+          canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr);
+          force = true; paint();
+        },
+        seek: function (p) {
+          shot = locate(p);
+          want = shot.a !== undefined ? (shot.t < 0.5 ? shot.a : shot.b) : shot.i;
+          around(); paint();
+        },
+        info: function () { return { frames: n, loaded: loaded, bitmaps: held, want: want, drawn: drawn }; }
+      };
+      api.resize();
+      api.seek(progress());
+      for (var c = 0; c < (mobile ? 3 : 4); c++) pump();
+      return api;
     };
-    var idle = w.requestIdleCallback || function (f) { return setTimeout(f, 200); };
-    if (d.readyState === 'complete') idle(loadScene); else w.addEventListener('load', function () { idle(loadScene); });
+    var start = function () {
+      var data = $('#hero-film');
+      if (reduced || !canvas || !data || !w.createImageBitmap || !w.fetch) return;
+      var cfg;
+      try { cfg = JSON.parse(data.textContent); } catch (e) { return; }
+      var mobile = w.matchMedia('(max-width: 800px)').matches;
+      film = makeFilm(mobile ? cfg.m : cfg.d, mobile);
+      w.__afvHero = film; lastP = -1; frame();
+    };
+    if (d.readyState === 'complete') start(); else w.addEventListener('load', start);
   }
 
   /* enquiry forms: step 1 saves, step 2 asks for the callback */
