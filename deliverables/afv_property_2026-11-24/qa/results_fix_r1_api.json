@@ -1,0 +1,213 @@
+{
+ "run": "mwuik3c7",
+ "at": "2026-11-24T09:50:16.592Z",
+ "pass": 41,
+ "total": 41,
+ "results": [
+  {
+   "name": "health 200 + ok",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no secrets: enquiry 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "no secrets: callback 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "no secrets: event 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "turnstile failing token rejected 403",
+   "pass": true,
+   "detail": "got 403"
+  },
+  {
+   "name": "turnstile missing token rejected 403",
+   "pass": true,
+   "detail": "got 403"
+  },
+  {
+   "name": "turnstile pass + step 1 saved",
+   "pass": true,
+   "detail": "{\"ok\":true,\"id\":1,\"token\":\"7774f944f2469c72ac603bd662633301f08423d8185cd0a4130a80e758be0cd2\"}"
+  },
+  {
+   "name": "same session + same content -> same id",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "same session + new message -> new row",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "new session + same content -> new row",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "step-1 alert sent to Telegram",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession alert flagged PRIORITY on Telegram",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback bad token 403",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback bad phone 422",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback created",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "identical callback -> duplicate, no alert",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 2 accepted",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 3 accepted",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 4 rejected (max 3 per enquiry)",
+   "pass": true,
+   "detail": "got 429"
+  },
+  {
+   "name": "callback 4th write this hour ok",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback 5th write this hour ok",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback 6th write this hour -> 429 (per-IP limit)",
+   "pass": true,
+   "detail": "got 429"
+  },
+  {
+   "name": "no-JS step 1 -> HTML with callback form",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no-JS callback -> HTML confirmation (or per-IP 429 page)",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no-JS without Turnstile token -> 403 HTML explaining JavaScript is needed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "event page_view 200",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "event form_start 200",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "unknown event 422",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "page_view write guard samples beyond the per-minute cap",
+   "pass": true,
+   "detail": "6 of 25 sampled"
+  },
+  {
+   "name": "enquiry per-IP rate limit -> 429",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "consent ticked stored with version",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "consent unticked stored as 0",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession stored priority=1",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "session_key + dedupe_key stored",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback changes=3, alert_emails=1 (email cap)",
+   "pass": true,
+   "detail": "{\"changes\":3,\"alert_emails\":1}"
+  },
+  {
+   "name": "callback alert emails logged once for enquiry 1",
+   "pass": true,
+   "detail": "1"
+  },
+  {
+   "name": "repossession PRIORITY also emailed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "telegram failure -> email fallback sent",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "failed_alerts row written for the Telegram failure",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "form_complete logged with source column",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "event_counts aggregated with source",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}

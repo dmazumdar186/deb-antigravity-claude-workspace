@@ -65,6 +65,14 @@ r = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-tgfail` })); const idF
 await sleep(1500);
 await fetch(`${MOCK}/fail?on=0`);
 
+// --- no-JS form posts (form-encoded) get HTML answers, never a GET URL
+r = await post(A, '/api/enquiry', { name: 'QA NoJS', email: `nojs+${RUN}@example.com`, category: 'buying', message: 'no js', 'cf-turnstile-response': DUMMY }, 'form');
+const m = /name="id" value="(\d+)".*name="token" value="([0-9a-f]+)"/s.exec(r.t || '');
+ok('no-JS step 1 -> HTML with callback form', r.status === 200 && /text\/html/.test(r.h.get('content-type')) && !!m);
+if (m) { r = await post(A, '/api/callback', { id: m[1], token: m[2], phone: '07700 900008', best_time: 'Any time' }, 'form'); ok('no-JS callback -> HTML confirmation', /text\/html/.test(r.h.get('content-type')) && r.status === 200 && /Callback requested/.test(r.t)); }
+r = await post(A, '/api/enquiry', { name: 'QA NoJS', email: `nojs2+${RUN}@example.com`, category: 'buying' }, 'form');
+ok('no-JS without Turnstile token -> 403 HTML explaining JavaScript is needed', r.status === 403 && /JavaScript/.test(r.t));
+
 // --- callback: cap 3 writes per enquiry, 1 alert email, per-IP limit 5/hour
 const cb = (id, token, phone, best = 'Any time') => post(A, '/api/callback', { id, token, phone, best_time: best });
 r = await cb(id1, 'bad-token', '07700 900001'); ok('callback bad token 403', r.status === 403);
@@ -74,19 +82,11 @@ r = await cb(id1, tok1, '07700 900001'); ok('identical callback -> duplicate, no
 r = await cb(id1, tok1, '07700 900002'); ok('callback change 2 accepted', r.j && r.j.ok);
 r = await cb(id1, tok1, '07700 900003'); ok('callback change 3 accepted', r.j && r.j.ok);
 r = await cb(id1, tok1, '07700 900004'); ok('callback change 4 rejected (max 3 per enquiry)', r.status === 429, `got ${r.status}`);
-// two more enquiries' callbacks reach the per-IP limit (5 writes/hour), the next is refused
+// with the no-JS callback above, one more write reaches the per-IP limit (5 writes/hour); the next is refused
 const e2 = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-cb2` })), e3 = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-cb3` })), e4 = await post(A, '/api/enquiry', enq({ page: `/qa-${RUN}-cb4` }));
-r = await cb(e2.j.id, e2.j.token, '07700 900005'); ok('callback 4th write this hour ok', r.j && r.j.ok);
-r = await cb(e3.j.id, e3.j.token, '07700 900006'); ok('callback 5th write this hour ok', r.j && r.j.ok);
-r = await cb(e4.j.id, e4.j.token, '07700 900007'); ok('callback 6th write this hour -> 429 (per-IP limit)', r.status === 429, `got ${r.status}`);
-
-// --- no-JS form posts (form-encoded) get HTML answers, never a GET URL
-r = await post(A, '/api/enquiry', { name: 'QA NoJS', email: `nojs+${RUN}@example.com`, category: 'buying', message: 'no js', 'cf-turnstile-response': DUMMY }, 'form');
-const m = /name="id" value="(\d+)".*name="token" value="([0-9a-f]+)"/s.exec(r.t || '');
-ok('no-JS step 1 -> HTML with callback form', r.status === 200 && /text\/html/.test(r.h.get('content-type')) && !!m);
-if (m) { r = await post(A, '/api/callback', { id: m[1], token: m[2], phone: '07700 900008', best_time: 'Any time' }, 'form'); ok('no-JS callback -> HTML confirmation (or per-IP 429 page)', /text\/html/.test(r.h.get('content-type')) && (r.status === 200 || r.status === 429)); }
-r = await post(A, '/api/enquiry', { name: 'QA NoJS', email: `nojs2+${RUN}@example.com`, category: 'buying' }, 'form');
-ok('no-JS without Turnstile token -> 403 HTML explaining JavaScript is needed', r.status === 403 && /JavaScript/.test(r.t));
+r = await cb(e2.j.id, e2.j.token, '07700 900005'); ok('callback 5th write this hour ok', r.j && r.j.ok);
+r = await cb(e3.j.id, e3.j.token, '07700 900006'); ok('callback 6th write this hour -> 429 (per-IP limit 5/h)', r.status === 429, `got ${r.status}`);
+void e4;
 
 // --- events: allow-list, source, per-minute write guard
 r = await post(A, '/api/event', { name: 'page_view', page: `/qa-${RUN}`, source: 'qa-src' }); ok('event page_view 200', r.status === 200);
