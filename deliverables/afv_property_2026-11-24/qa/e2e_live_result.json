@@ -1,0 +1,48 @@
+{
+ "step1_ms": 1567,
+ "step2_ms": 2378,
+ "enquiry": {
+  "id": 2,
+  "created_at": "2026-11-24T09:17:30.256Z",
+  "page": "/sell-a-home",
+  "category": "selling",
+  "name": "TEST — ProdCraft QA",
+  "utm_source": "qa",
+  "utm_medium": "e2e",
+  "utm_campaign": "live",
+  "status": "callback_requested",
+  "iph": 32
+ },
+ "callback": {
+  "enquiry_id": 2,
+  "phone": "07700 900000",
+  "best_time": "Any time",
+  "created_at": "2026-11-24T09:17:31.065Z"
+ },
+ "events": [
+  {
+   "name": "form_complete",
+   "ts": "2026-11-24T09:17:30.373Z"
+  },
+  {
+   "name": "alert:enquiry:telegram:ok",
+   "ts": "2026-11-24T09:17:31.152Z"
+  },
+  {
+   "name": "callback_request",
+   "ts": "2026-11-24T09:17:31.296Z"
+  },
+  {
+   "name": "alert:callback:email:ok",
+   "ts": "2026-11-24T09:17:32.860Z"
+  },
+  {
+   "name": "alert:callback:telegram:ok",
+   "ts": "2026-11-24T09:17:32.969Z"
+  }
+ ],
+ "status_after": "test",
+ "page_errors": [
+  "Pattern attribute value [0-9 +()\\-]{10,20} is not a valid regular expression: Uncaught SyntaxError: Failed to execute 'checkValidity' on 'HTMLInputElement': Invalid regular expression: /[0-9 +()\\-]{10,20}/v: Invalid character in character class"
+ ]
+}

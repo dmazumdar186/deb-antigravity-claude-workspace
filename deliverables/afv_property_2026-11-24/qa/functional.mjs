@@ -1,0 +1,196 @@
+#!/usr/bin/env node
+// AFV functional + site-check + a11y + budget suite.
+// usage: node qa/functional.mjs --base http://127.0.0.1:8788 [--forms] [--screens qa/screens] [--json qa/results.json]
+// --forms submits test enquiries (use on local `wrangler pages dev`; live uses qa/e2e_live.mjs, one row only).
+import { chromium, devices, GL_ARGS, axePath } from './pw.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
+const BASE = arg('--base', 'http://127.0.0.1:8788').replace(/\/$/, '');
+const FORMS = process.argv.includes('--forms');
+const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const results = []; let fails = 0;
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+const IGNORE = /fonts\.g|ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
+
+const sm = await (await fetch(`${BASE}/sitemap.xml`)).text();
+const PATHS = [...sm.matchAll(/<loc>[^<]*?\.dev(\/[^<]*)<\/loc>|<loc>https?:\/\/[^/]+(\/[^<]*)<\/loc>/g)].map((m) => m[1] || m[2]);
+check('sitemap lists pages', PATHS.length >= 30, `${PATHS.length} urls`);
+
+// ---- HTTP layer
+for (const p of PATHS) { const r = await fetch(BASE + p, { redirect: 'manual' }); if (r.status !== 200) check(`HTTP 200 ${p}`, false, String(r.status)); }
+check('every sitemap page HTTP 200', !results.some((r) => r.name.startsWith('HTTP 200') && !r.ok), `${PATHS.length} pages`);
+const nf = await fetch(`${BASE}/this-page-does-not-exist`); const nfb = await nf.text();
+check('unknown URL returns 404 page', nf.status === 404 && /could not find that page/.test(nfb), String(nf.status));
+const rd = await fetch(`${BASE}/home`, { redirect: 'manual' }); check('_redirects /home -> /', [301, 308].includes(rd.status), `${rd.status} ${rd.headers.get('location')}`);
+const hh = await fetch(`${BASE}/`); const csp = hh.headers.get('content-security-policy') || '';
+check('CSP header on pages', /default-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp));
+check('nosniff + referrer-policy headers', hh.headers.get('x-content-type-options') === 'nosniff' && !!hh.headers.get('referrer-policy'));
+for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide', 'property-wholesaling-guide']) {
+  const r = await fetch(`${BASE}/assets/guides/${g}.pdf`); const buf = Buffer.from(await r.arrayBuffer());
+  check(`guide ${g}.pdf downloads`, r.status === 200 && buf.slice(0, 4).toString() === '%PDF', `${r.status} ${buf.length}B`);
+}
+for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.ico', 'assets/img/og.jpg', 'admin/config.yml']) { const r = await fetch(`${BASE}/${f}`); check(`asset /${f}`, r.status === 200, String(r.status)); }
+const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
+check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
+check('enquiry rejects bad email (422)', (await api('/api/enquiry', { name: 'QA', email: 'nope', category: 'selling', page: '/qa' })).s === 422);
+check('enquiry rejects unknown category (422)', (await api('/api/enquiry', { name: 'QA', email: 'qa@example.com', category: 'mortgages', page: '/qa' })).s === 422);
+const hp = await api('/api/enquiry', { name: 'Bot', email: 'bot@example.com', category: 'selling', page: '/qa', website: 'http://spam' });
+check('honeypot answers ok without saving', hp.s === 200 && hp.j.id === 0);
+check('callback rejects bad token (403)', (await api('/api/callback', { id: 1, token: 'x', phone: '07700900000' })).s === 403);
+check('event endpoint accepts page_view only', (await api('/api/event', { name: 'page_view', page: '/qa' })).s === 200 && (await api('/api/event', { name: 'hack', page: '/qa' })).s === 422);
+if (FORMS) {
+  const body = { name: 'TEST — ProdCraft QA', email: `qa+${Date.now()}@prodcraft.fyi`, category: 'selling', page: '/qa-idem', message: 'Automated QA' };
+  const a = await api('/api/enquiry', body), b = await api('/api/enquiry', body);
+  check('duplicate submit within 10 min returns same id', a.j.ok && b.j.ok && a.j.id === b.j.id && b.j.duplicate === true, `${a.j.id} / ${b.j.id}`);
+  const c1 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
+  const c2 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
+  check('callback saves, repeat is idempotent', c1.j.ok && c2.j.duplicate === true);
+  check('callback rejects bad phone (422)', (await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '12' })).s === 422);
+}
+
+// ---- browser layer
+const browser = await chromium.launch({ args: GL_ARGS });
+const AXE = axePath();
+const CTX = [
+  { name: 'desktop', opts: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
+  { name: 'iphone13', opts: { ...devices['iPhone 13'], deviceScaleFactor: 1 } },
+  { name: 'pixel7', opts: { ...devices['Pixel 7'], deviceScaleFactor: 1 } },
+  { name: 'reduced', opts: { ...devices['Pixel 7'], deviceScaleFactor: 1, reducedMotion: 'reduce' } }
+];
+const KEY = ['/', '/sell-a-home', '/facing-repossession', '/contact', '/homes-for-sale', '/areas/leiston', '/blog/first-time-buyer-checklist', '/about'];
+for (const c of CTX) {
+  const ctx = await browser.newContext({ ...c.opts, bypassCSP: false });
+  const pages = c.name === 'desktop' ? PATHS : KEY;
+  let consoleBad = 0, overflowBad = [], tapBad = [], inputBad = [], cspBad = 0;
+  for (const path of pages) {
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    p.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) errs.push(m.text()); if (/Content Security Policy/i.test(m.text())) cspBad++; });
+    const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
+    if (!r || r.status() !== 200) { check(`${c.name} ${path} loads`, false, String(r && r.status())); await p.close(); continue; }
+    await p.waitForTimeout(path === '/' ? 1500 : 400);
+    // fling + walk (site_check)
+    await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 2600); });
+    await p.waitForTimeout(150);
+    const hidden = await p.evaluate(() => [...document.querySelectorAll('.reveal')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.height > 0 && getComputedStyle(e).opacity === '0'; }).length);
+    if (hidden && c.name !== 'desktop') check(`${c.name} ${path} nothing hidden after fling`, false, `${hidden}`);
+    const m = await p.evaluate((mobile) => {
+      const out = { overflow: document.documentElement.scrollWidth - innerWidth, taps: [], inputs: [] };
+      if (mobile) {
+        for (const el of document.querySelectorAll('a,button,input,select,textarea')) { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); if (cs.display === 'inline' || el.closest('.prose,p,li,figcaption,.crumbs,footer,.hp,.links,.regions')) continue; if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && (r.height < 40 || r.width < 40)) out.taps.push(`${el.tagName}.${el.className} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        for (const el of document.querySelectorAll('input:not([type=hidden]),select,textarea')) { if (el.closest('.hp')) continue; if (parseFloat(getComputedStyle(el).fontSize) < 16) out.inputs.push(el.id); }
+      }
+      return out;
+    }, c.name !== 'desktop');
+    if (m.overflow > 0) overflowBad.push(`${path} ${m.overflow}px`);
+    if (m.taps.length) tapBad.push(`${path}: ${m.taps.slice(0, 3).join(', ')}`);
+    if (m.inputs.length) inputBad.push(`${path}: ${m.inputs.join(',')}`);
+    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 160)}`); }
+    // axe (desktop + iphone, key pages)
+    if (AXE && KEY.includes(path) && (c.name === 'desktop' || c.name === 'iphone13')) {
+      const ax = await browser.newContext({ ...c.opts, bypassCSP: true }); const ap = await ax.newPage();
+      await ap.goto(BASE + path + '?noscene=1', { waitUntil: 'load' }); await ap.waitForTimeout(3000); await ap.addScriptTag({ path: AXE });
+      const res = await ap.evaluate(async () => { const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }); return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes[0] && v.nodes[0].target.join(' ') })); });
+      const serious = res.filter((v) => ['serious', 'critical'].includes(v.impact));
+      check(`axe ${c.name} ${path}: no serious/critical`, !serious.length, serious.map((v) => `${v.id}(${v.n}) ${v.t}`).join('; ') || `${res.length} minor`);
+      await ax.close();
+    }
+    if (SHOTS && (KEY.includes(path) || path.startsWith('/first') || path.startsWith('/rentals') || path.startsWith('/property') || path.startsWith('/buy'))) {
+      await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+      const tag = `${c.name}${path.replace(/\//g, '_')}`;
+      await p.screenshot({ path: `${SHOTS}/${tag}-top.png` });
+      if (c.name === 'desktop' || c.name === 'pixel7') await p.screenshot({ path: `${SHOTS}/${tag}-full.png`, fullPage: true });
+    }
+    await p.close();
+  }
+  check(`${c.name}: 0 console/page errors`, consoleBad === 0, `${consoleBad} page(s) with errors over ${pages.length}`);
+  check(`${c.name}: no CSP violations`, cspBad === 0, String(cspBad));
+  check(`${c.name}: no horizontal overflow`, !overflowBad.length, overflowBad.join(' | '));
+  if (c.name !== 'desktop') { check(`${c.name}: tap targets >= 40px`, !tapBad.length, tapBad.slice(0, 3).join(' | ')); check(`${c.name}: inputs >= 16px`, !inputBad.length, inputBad.join(' | ')); }
+
+  // hero behaviour
+  const p = await ctx.newPage(); const hErr = [];
+  p.on('pageerror', (e) => hErr.push(e.message));
+  const transfer = { total: 0, heroImg: 0, list: [] };
+  const cdp = c.name === 'desktop' ? await ctx.newCDPSession(p) : null;
+  if (cdp) { await cdp.send('Network.enable'); const urls = new Map(); cdp.on('Network.responseReceived', (e) => urls.set(e.requestId, e.response.url)); cdp.on('Network.loadingFinished', (e) => { const u = urls.get(e.requestId) || ''; transfer.total += e.encodedDataLength; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += e.encodedDataLength; transfer.list.push([u.replace(BASE, ''), e.encodedDataLength]); }); }
+  await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
+  const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
+  check(`${c.name}: LCP element is text or poster`, lcp && (/^(H1|P|H2|DIV|SPAN)$/.test(lcp.tag) || /hero__poster/.test(lcp.cls)), JSON.stringify(lcp));
+  if (c.name === 'reduced') {
+    await p.waitForTimeout(2500);
+    const st = await p.evaluate(() => ({ live: document.querySelector('[data-hero]').classList.contains('is-live'), poster: !!document.querySelector('.hero__poster') && getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', canvas: getComputedStyle(document.querySelector('.hero__canvas')).display, beats: [...document.querySelectorAll('[data-beat]')].filter((b) => getComputedStyle(b).display !== 'none').length }));
+    check('reduced motion: static poster, no 3D, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
+  } else {
+    const live = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-live'), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    check(`${c.name}: 3D hero initialises`, live);
+    const beatAt = async (f) => { await p.evaluate((f) => { const h = document.querySelector('[data-hero]'); scrollTo(0, h.offsetTop + (h.offsetHeight - innerHeight) * f); }, f); await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('[data-beat]')].findIndex((b) => b.classList.contains('is-on'))); };
+    const seq = [await beatAt(0.05), await beatAt(0.5), await beatAt(0.95)];
+    check(`${c.name}: hero statements change with scroll (0,1,2)`, seq.join() === '0,1,2', seq.join());
+    if (c.name === 'desktop') {
+      const info = await p.evaluate(() => window.__afvHero && window.__afvHero.info());
+      check('desktop: hero draw calls < 400', info && info.calls < 400, JSON.stringify(info));
+      if (SHOTS) for (const f of [0, 0.3, 0.55, 0.95]) { await beatAt(f); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/desktop_hero-${f}.png` }); }
+    } else if (SHOTS) { await beatAt(0.5); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/${c.name}_hero-0.5.png` }); }
+    if (c.name !== 'desktop') {
+      await p.evaluate(() => scrollTo(0, document.querySelector('#help').offsetTop + 400)); await p.waitForTimeout(500);
+      check(`${c.name}: mobile callback bar appears after the hero`, await p.evaluate(() => document.querySelector('[data-mbar]').classList.contains('is-on')));
+    }
+  }
+  if (cdp) {
+    await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } }); await p.waitForTimeout(1200);
+    const kb = (n) => (n / 1024).toFixed(0) + ' KB';
+    check('home transfer < 1.2 MB excluding hero imagery', transfer.total - transfer.heroImg < 1.2 * 1024 * 1024, `total ${kb(transfer.total)}, hero/gen imagery ${kb(transfer.heroImg)}, rest ${kb(transfer.total - transfer.heroImg)}`);
+    writeFileSync(new URL('./transfer_home.json', import.meta.url), JSON.stringify(transfer.list.sort((a, b) => b[1] - a[1]), null, 1));
+  }
+  check(`${c.name}: hero page no errors`, !hErr.length, hErr[0] || '');
+  await p.close();
+
+  // forms in the browser (two-step) on a lead page
+  if (FORMS && c.name !== 'reduced') {
+    const f = await ctx.newPage(); const fe = [];
+    f.on('pageerror', (e) => fe.push(e.message)); f.on('console', (m) => { if (m.type() === 'error' && !IGNORE.test(m.text())) fe.push(m.text()); });
+    await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
+    await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
+    await f.click('form[data-step="1"] button[type=submit]');
+    const s2 = await f.waitForSelector('form[data-step="2"]:not([hidden])', { timeout: 15000 }).then(() => true).catch(() => false);
+    check(`${c.name}: step 1 saves and reveals step 2`, s2);
+    const guide = await f.locator('form[data-step="2"] a[data-guide]').getAttribute('href').catch(() => null);
+    check(`${c.name}: guide link shown after step 1`, guide === '/assets/guides/first-time-buyer-checklist.pdf', String(guide));
+    let done = false;
+    if (s2) { await f.fill('#enquire-phone', '07700 900456'); await f.selectOption('#enquire-time', { index: 1 }); await f.click('form[data-step="2"] button[type=submit]'); done = await f.waitForSelector('[data-done]:not([hidden])', { timeout: 30000 }).then(() => true).catch(() => false); }
+    else console.log('   step1 message:', await f.$eval('form[data-step="1"] .formmsg', (x) => x.textContent));
+    check(`${c.name}: step 2 requests callback and confirms`, done);
+    if (SHOTS) await f.screenshot({ path: `${SHOTS}/${c.name}_form-done.png` });
+    check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
+    await f.close();
+  }
+  if (c.name === 'desktop') {
+    const f = await ctx.newPage(); await f.goto(BASE + '/contact?category=investing', { waitUntil: 'load' });
+    const vals = await f.$$eval('#enquire-cat option', (o) => o.map((x) => x.value).filter(Boolean));
+    check('contact category selector has exactly the 7 values', vals.join() === 'buying,selling,rentals,wholesaling,investing,repossession,contractor', vals.join());
+    check('contact ?category= preselects', (await f.$eval('#enquire-cat', (s) => s.value)) === 'investing');
+    await f.click('form[data-step="1"] button[type=submit]');
+    check('empty submit shows validation, no request', await f.$eval('#enquire-name', (s) => s.getAttribute('aria-invalid')) === 'true');
+    await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
+    const box = await f.evaluate(() => { const h = document.querySelector('.helpbox'); const form = document.querySelector('[data-form]'); return h && { links: h.querySelectorAll('a').length, above: h.getBoundingClientRect().top < form.getBoundingClientRect().top, text: h.innerText }; });
+    check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
+    const body = await f.evaluate(() => document.body.innerText);
+    check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
+    await f.close();
+  }
+  await ctx.close();
+}
+await browser.close();
+
+// ---- content gates (claims)
+const allText = (await Promise.all(PATHS.map((p) => fetch(BASE + p).then((r) => r.text())))).join('\n').replace(/<script[\s\S]*?<\/script>/g, '');
+const banned = ['we buy any house', 'cash buyer', 'best price', 'highest price', 'guaranteed', 'within 7 days', 'in 24 hours', 'offers over', 'best offer', 'rated', 'award', 'trusted by', 'years of experience', 'testimonial'];
+const lower = allText.toLowerCase(); const hits = banned.filter((b) => new RegExp(`\\b${b}\\b`).test(lower));
+check('no banned claim phrases on any page', !hits.length, hits.join(', '));
+check('no ad pixels or third-party trackers', !/facebook\.net|googletagmanager|google-analytics|doubleclick|googleadservices/.test(allText));
+check('privacy notice linked from every form', !PATHS.some(() => false) && (allText.match(/data-step="1"/g) || []).length <= (allText.match(/class="consent">[^<]*<a href="\/privacy">/g) || []).length);
+
+console.log(`\n${fails ? 'FAILED' : 'PASSED'}: ${results.length - fails}/${results.length} checks`);
+const out = arg('--json', null); if (out) writeFileSync(out, JSON.stringify({ base: BASE, when: new Date().toISOString(), passed: results.length - fails, total: results.length, results }, null, 1));
+process.exit(fails ? 1 : 0);

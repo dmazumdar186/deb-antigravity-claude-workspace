@@ -28,7 +28,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
   const dup = await db.prepare('SELECT id FROM enquiries WHERE email = ? AND page = ? AND created_at >= ? ORDER BY id DESC LIMIT 1').bind(emailAddr, page, since).first();
   if (dup) return json({ ok: true, id: dup.id, token: await hmac(tokenSecret(env), String(dup.id)), duplicate: true });
   const recent = await db.prepare('SELECT COUNT(*) AS n FROM enquiries WHERE ip_hash = ? AND created_at >= ?').bind(ipH, since).first();
-  if (recent && recent.n >= MAX_PER_IP) return json({ ok: false, error: 'Too many enquiries from this connection. Please try again later.' }, 429);
+  if (recent && recent.n >= (Number(env.ENQUIRY_RATE_MAX) || MAX_PER_IP)) return json({ ok: false, error: 'Too many enquiries from this connection. Please try again later.' }, 429);
 
   const res = await db.prepare(`INSERT INTO enquiries (page, category, name, email, message, utm_source, utm_medium, utm_campaign, referrer, ip_hash, status)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')`).bind(page, category, name, emailAddr, message || null,

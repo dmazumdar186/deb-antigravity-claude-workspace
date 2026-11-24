@@ -207,7 +207,7 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
   <h2>Would you like a call back?</h2>
   <p>Leave a number and the best time to reach you. A member of the AFV team will call you. [Callback timescale to be confirmed by AFV]</p>
   ${guide ? `<a class="dl" href="/assets/guides/${guide.file}" download data-guide>${esc(guide.label)}</a>` : ''}
-  <div class="field"><label for="${uid}-phone">Phone number</label><input id="${uid}-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" required pattern="[0-9 +()\\-]{10,20}"></div>
+  <div class="field"><label for="${uid}-phone">Phone number</label><input id="${uid}-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" required pattern="[0-9 \\+\\(\\)\\-]{10,20}"></div>
   <div class="field"><label for="${uid}-time">Best time to call</label><select id="${uid}-time" name="best_time">${times}</select></div>
   <p class="consent">We use your number only to call you about this enquiry. <a href="/privacy">Privacy notice</a></p>
   <button class="btn btn--gold" type="submit">Request my callback</button>
