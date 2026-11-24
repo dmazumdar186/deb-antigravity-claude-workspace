@@ -1,48 +1,108 @@
-import { json, readJson, clean, isEmail, CATEGORIES, ipHash, hmac, tokenSecret, logEvent, telegram } from '../../lib/common.js';
+import {
+  json, readBody, clean, isEmail, CATEGORIES, ipHash, hmac, tokenSecret, logEvent, telegram, email, sha256, truthy, sourceOf,
+  recordFailedAlert, isDev, ConfigError, configFail, htmlPage, escH, FOLLOWUP_CONSENT_VERSION
+} from '../../lib/common.js';
 
 const WINDOW_MIN = 10, MAX_PER_IP = 6;
 
+// Turnstile: secret set -> the token must verify. Secret missing -> refuse (503), except local dev on localhost.
+async function turnstile(request, env, token) {
+  if (!env.TURNSTILE_SECRET) {
+    if (isDev(request, env)) { console.log('turnstile skipped: local dev without TURNSTILE_SECRET'); return true; }
+    throw new ConfigError('config:TURNSTILE_SECRET missing');
+  }
+  if (!token) return false;
+  const fd = new FormData(); fd.append('secret', env.TURNSTILE_SECRET); fd.append('response', token);
+  const ip = request.headers.get('cf-connecting-ip'); if (ip) fd.append('remoteip', ip);
+  try {
+    const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: fd });
+    return !!(await r.json()).success;
+  } catch (e) { console.error('turnstile verify error', e && e.message); return false; }
+}
+
+function stepTwoHtml(id, token) {
+  return htmlPage('Enquiry saved', `<p class="saved">Thank you. Your enquiry is saved.</p>
+<h1>Would you like a call back?</h1>
+<p>We will reply to the email address you gave. If you would also like a call, leave a number and the best time to reach you.</p>
+<form method="post" action="/api/callback"><input type="hidden" name="id" value="${escH(id)}"><input type="hidden" name="token" value="${escH(token)}">
+<div class="field"><label for="nj-phone">Phone number</label><input id="nj-phone" name="phone" type="tel" autocomplete="tel" required></div>
+<div class="field"><label for="nj-time">Best time to call</label><select id="nj-time" name="best_time"><option>Morning (9am to 12pm)</option><option>Afternoon (12pm to 5pm)</option><option>Early evening (5pm to 7pm)</option><option>Any time</option></select></div>
+<button class="btn btn--gold" type="submit">Request my callback</button></form>`);
+}
+
 export async function onRequestPost({ request, env, waitUntil }) {
-  let body;
-  try { body = await readJson(request); } catch { return json({ ok: false, error: 'Please send the form again.' }, 400); }
-  // honeypot: bots fill the hidden field; answer as if saved, store nothing
-  if (clean(body.website, 200)) { console.log('honeypot hit'); return json({ ok: true, id: 0, token: 'x' }); }
-  const name = clean(body.name, 120), emailAddr = clean(body.email, 200).toLowerCase(), message = clean(body.message, 2000);
-  const page = clean(body.page, 120) || '/', category = clean(body.category, 30);
-  if (name.length < 2) return json({ ok: false, error: 'Please enter your name.' }, 422);
-  if (!isEmail(emailAddr)) return json({ ok: false, error: 'Please enter a valid email address.' }, 422);
-  if (!CATEGORIES.includes(category)) return json({ ok: false, error: 'Please choose what your enquiry is about.' }, 422);
+  let body, form = false;
+  try { ({ data: body, form } = await readBody(request)); } catch { return json({ ok: false, error: 'Please send the form again.' }, 400); }
+  let back = '/contact';
+  try { const r = new URL(request.headers.get('referer') || ''); if (r.origin === new URL(request.url).origin) back = r.pathname; } catch {}
+  const fail = (error, status) => form ? htmlPage('Please try again', `<h1>Please try again</h1><p>${escH(error)}</p><p><a href="${escH(back)}">Go back to the form</a></p>`, status) : json({ ok: false, error }, status);
+  try {
+    // honeypot: bots fill the hidden field; answer as if saved, store nothing
+    if (clean(body.website, 200)) { console.log('honeypot hit'); return form ? htmlPage('Enquiry saved', '<h1>Thank you</h1><p>Your enquiry is saved.</p>') : json({ ok: true, id: 0, token: 'x' }); }
+    const name = clean(body.name, 120), emailAddr = clean(body.email, 200).toLowerCase(), message = clean(body.message, 2000);
+    let page = clean(body.page, 120);
+    if (!page) { try { page = new URL(request.headers.get('referer') || '').pathname.slice(0, 120); } catch { page = ''; } }
+    if (!page.startsWith('/')) page = '/';
+    const category = clean(body.category, 30);
+    if (name.length < 2) return fail('Please enter your name.', 422);
+    if (!isEmail(emailAddr)) return fail('Please enter a valid email address.', 422);
+    if (!CATEGORIES.includes(category)) return fail('Please choose what your enquiry is about.', 422);
 
-  if (env.TURNSTILE_SECRET) {
-    const fd = new FormData(); fd.append('secret', env.TURNSTILE_SECRET); fd.append('response', clean(body.turnstile, 4000));
-    const ip = request.headers.get('cf-connecting-ip'); if (ip) fd.append('remoteip', ip);
-    let pass = false;
-    try { const r = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: fd }); pass = !!(await r.json()).success; } catch (e) { console.error('turnstile verify error', e && e.message); }
-    if (!pass) return json({ ok: false, error: 'Please complete the security check and try again.' }, 403);
-  } else console.log('turnstile skipped: TURNSTILE_SECRET not set');
+    const tsToken = clean(body.turnstile || body['cf-turnstile-response'], 4000);
+    if (!(await turnstile(request, env, tsToken))) {
+      return fail(form && !tsToken ? 'Our spam check needs JavaScript. Please turn JavaScript on and send the form again.' : 'Please complete the security check and try again.', 403);
+    }
 
-  const db = env.DB;
-  const ipH = await ipHash(request, env);
-  const since = new Date(Date.now() - WINDOW_MIN * 60000).toISOString();
-  // idempotent: same email + page within 10 minutes returns the same enquiry
-  const dup = await db.prepare('SELECT id FROM enquiries WHERE email = ? AND page = ? AND created_at >= ? ORDER BY id DESC LIMIT 1').bind(emailAddr, page, since).first();
-  if (dup) return json({ ok: true, id: dup.id, token: await hmac(tokenSecret(env), String(dup.id)), duplicate: true });
-  const recent = await db.prepare('SELECT COUNT(*) AS n FROM enquiries WHERE ip_hash = ? AND created_at >= ?').bind(ipH, since).first();
-  if (recent && recent.n >= (Number(env.ENQUIRY_RATE_MAX) || MAX_PER_IP)) return json({ ok: false, error: 'Too many enquiries from this connection. Please try again later.' }, 429);
+    const db = env.DB;
+    const secret = tokenSecret(env);
+    const ipH = await ipHash(request, env);
+    // dedupe: the same browser session sending the same content gets the same id; a different message is a new row
+    const bucket = new Date().toISOString().slice(0, 15); // 10-minute bucket, used only when no session key was sent (no-JS)
+    const sessionKey = clean(body.session_key || body.idem, 64) || `nojs:${ipH}:${bucket}`;
+    const dedupeKey = await sha256([sessionKey, emailAddr, category, name, message].join('|'));
+    const dup = await db.prepare('SELECT id FROM enquiries WHERE dedupe_key = ?').bind(dedupeKey).first();
+    if (dup) {
+      const t = await hmac(secret, String(dup.id));
+      return form ? stepTwoHtml(dup.id, t) : json({ ok: true, id: dup.id, token: t, duplicate: true });
+    }
+    const since = new Date(Date.now() - WINDOW_MIN * 60000).toISOString();
+    const recent = await db.prepare('SELECT COUNT(*) AS n FROM enquiries WHERE ip_hash = ? AND created_at >= ?').bind(ipH, since).first();
+    if (recent && recent.n >= (Number(env.ENQUIRY_RATE_MAX) || MAX_PER_IP)) return fail('Too many enquiries from this connection. Please try again later.', 429);
 
-  const res = await db.prepare(`INSERT INTO enquiries (page, category, name, email, message, utm_source, utm_medium, utm_campaign, referrer, ip_hash, status)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')`).bind(page, category, name, emailAddr, message || null,
-    clean(body.utm_source, 100) || null, clean(body.utm_medium, 100) || null, clean(body.utm_campaign, 100) || null, clean(body.referrer, 300) || null, ipH).run();
-  const id = res.meta.last_row_id;
-  const token = await hmac(tokenSecret(env), String(id));
-  await logEvent(env, 'form_complete', page);
-  // alert (Telegram only on step 1); fails open, the enquiry is already saved
-  const alert = (async () => {
-    const t = await telegram(env, `New AFV enquiry #${id}\nPage: ${page}\nCategory: ${category}\nName: ${name}\nEmail: ${emailAddr}${message ? `\nMessage: ${message.slice(0, 500)}` : ''}`);
-    if (!t.ok) console.error('enquiry telegram alert failed', JSON.stringify(t));
-    await logEvent(env, t.ok ? 'alert:enquiry:telegram:ok' : 'alert:enquiry:telegram:fail', page);
-  })();
-  waitUntil(alert);
-  return json({ ok: true, id, token });
+    const consent = truthy(body.followup_consent) ? 1 : 0;
+    const priority = category === 'repossession' ? 1 : 0;
+    const utmSource = clean(body.utm_source, 100), referrer = clean(body.referrer, 300);
+    const res = await db.prepare(`INSERT OR IGNORE INTO enquiries (page, category, name, email, message, utm_source, utm_medium, utm_campaign, referrer, ip_hash, status,
+      session_key, dedupe_key, followup_consent, followup_consent_version, followup_consent_at, priority)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ?, ?, ?, ?, ?)`).bind(page, category, name, emailAddr, message || null,
+      utmSource || null, clean(body.utm_medium, 100) || null, clean(body.utm_campaign, 100) || null, referrer || null, ipH,
+      sessionKey, dedupeKey, consent, consent ? FOLLOWUP_CONSENT_VERSION : null, consent ? new Date().toISOString() : null, priority).run();
+    let id = res.meta.last_row_id;
+    if (!res.meta.changes) id = (await db.prepare('SELECT id FROM enquiries WHERE dedupe_key = ?').bind(dedupeKey).first()).id; // lost a race to a twin request
+    const token = await hmac(secret, String(id));
+    const source = sourceOf(utmSource, referrer);
+    await logEvent(env, 'form_complete', page, source);
+
+    // step-1 alert: Telegram first, email if Telegram fails; repossession is PRIORITY and goes to both channels.
+    // Every channel failure leaves a failed_alerts row (the afv-ops daily check reports them).
+    if (res.meta.changes) waitUntil((async () => {
+      const tag = priority ? 'PRIORITY: ' : '';
+      const text = `${tag}New AFV enquiry #${id}\nPage: ${page}\nCategory: ${category}\nName: ${name}\nEmail: ${emailAddr}${message ? `\nMessage: ${message.slice(0, 500)}` : ''}`;
+      const t = await telegram(env, text);
+      await logEvent(env, t.ok ? 'alert:enquiry:telegram:ok' : 'alert:enquiry:telegram:fail', page);
+      if (!t.ok) { console.error('enquiry telegram alert failed', t.error); await recordFailedAlert(env, id, 'enquiry', 'telegram', t.error); }
+      if (!t.ok || priority) {
+        const m = await email(env, `${tag}AFV enquiry #${id}: ${name} (${category})`, text);
+        await logEvent(env, m.ok ? 'alert:enquiry:email:ok' : 'alert:enquiry:email:fail', page);
+        if (!m.ok) { console.error('enquiry email alert failed', m.error); await recordFailedAlert(env, id, 'enquiry', 'email', m.error); }
+      }
+    })());
+    return form ? stepTwoHtml(id, token) : json({ ok: true, id, token });
+  } catch (e) {
+    if (e instanceof ConfigError) { const c = configFail(env, e, waitUntil); return fail(c.error, c.status); }
+    console.error('enquiry error', e && e.message);
+    waitUntil(telegram(env, `AFV website error on /api/enquiry: ${String(e && e.message).slice(0, 200)}`));
+    return fail('Sorry, we could not save your enquiry just now. Please try again in a few minutes.', 503);
+  }
 }
 export const onRequest = () => json({ ok: false, error: 'Method not allowed' }, 405);

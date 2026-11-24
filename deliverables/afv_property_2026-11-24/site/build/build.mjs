@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // AFV Property Services static build. Reads content/*.json + content/**/*.md, writes public/.
-// usage: node build/build.mjs   (env TURNSTILE_SITEKEY optional; LISTINGS_FILE to test listings)
+// usage: node build/build.mjs   (env TURNSTILE_SITEKEY overrides content/site.json turnstile_sitekey, e.g. the test key locally;
+//        LISTINGS_FILE to test listings). Fails (exit 1) if public/ HTML or PDFs contain a visible [Placeholder] or "to be confirmed".
 import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync, statSync, cpSync, rmSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'public');
@@ -12,7 +14,12 @@ const site = C('site.json'), home = C('home.json'), services = C('services.json'
 const items = (x) => Array.isArray(x) ? x : (x.items || []);
 const areasData = C('areas.json'), pages = C('pages.json'), testimonials = items(C('testimonials.json'));
 const listings = items(JSON.parse(readFileSync(process.env.LISTINGS_FILE || join(ROOT, 'content', 'listings.json'), 'utf8')));
-const SITEKEY = process.env.TURNSTILE_SITEKEY || '';
+const SITEKEY = process.env.TURNSTILE_SITEKEY ?? site.turnstile_sitekey ?? '';
+// launch flag: false = pre-launch, whole site noindex/nofollow + robots Disallow: / (decision A)
+const LAUNCH = site.launch === true;
+const REG = site.registrations || {};
+// regulated pages (wholesaling, rentals) stay out of the sitemap and noindex until the registration numbers exist (decision C)
+const REGISTERED = !!(REG.redress_number && REG.hmrc_aml);
 const BUILD = new Date().toISOString().slice(0, 10);
 
 // ---------- helpers
@@ -76,7 +83,9 @@ function md(src) {
   return { meta, html: out.join('\n') };
 }
 const posts = readdirSync(join(ROOT, 'content', 'blog')).filter((f) => f.endsWith('.md')).map((f) => ({ slug: f.replace(/\.md$/, ''), ...md(readFileSync(join(ROOT, 'content', 'blog', f), 'utf8')) })).sort((a, b) => (b.meta.date || '').localeCompare(a.meta.date || ''));
-const legal = Object.fromEntries(['privacy', 'cookies', 'terms'].map((k) => [k, md(readFileSync(join(ROOT, 'content', 'legal', `${k}.md`), 'utf8'))]));
+const legal = Object.fromEntries(['privacy', 'cookies', 'terms', 'complaints'].map((k) => [k, md(readFileSync(join(ROOT, 'content', 'legal', `${k}.md`), 'utf8'))]));
+// redress-scheme escalation appears on /complaints only once AFV is a member (content/site.json registrations)
+if (REG.redress_scheme && REG.redress_number) legal.complaints.html += `\n<h2>Independent redress</h2>\n<p>${esc(site.name)} is a member of ${esc(REG.redress_scheme)} (membership number ${esc(REG.redress_number)}). If we have not resolved your complaint within eight weeks, or you are unhappy with our final answer, you can ask the scheme to review it.</p>`;
 const fmtDate = (iso) => new Date(iso + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 // listings: build fails if Part A essentials are missing
@@ -99,7 +108,7 @@ function head({ title, description, rel, og = '/assets/img/og.jpg', jsonld = [],
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${canon}">
-${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta property="og:type" content="website">
+${!LAUNCH ? '<meta name="robots" content="noindex, nofollow">\n' : noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(site.name)}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(description)}">
@@ -113,9 +122,8 @@ ${noindex ? '<meta name="robots" content="noindex">\n' : ''}<meta property="og:t
 <link rel="icon" type="image/png" sizes="32x32" href="/assets/img/brand/icon-32.png">
 <link rel="apple-touch-icon" href="/assets/img/brand/icon-180.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Manrope:wght@400;600;700&display=swap">
+<link rel="preload" href="/assets/fonts/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/fraunces-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/assets/css/site.css?v=${BUILD}">
 ${[ORG, ...jsonld].map((j) => `<script type="application/ld+json">${JSON.stringify(j)}</script>`).join('\n')}
 </head>`;
@@ -142,14 +150,14 @@ const lpHeader = () => `<a class="skip" href="#main">Skip to content</a>
 </header>`;
 
 function footer() {
-  const social = site.social.facebook || site.social.instagram
-    ? [site.social.facebook && `<li><a href="${esc(site.social.facebook)}" rel="external noopener">Facebook</a></li>`, site.social.instagram && `<li><a href="${esc(site.social.instagram)}" rel="external noopener">Instagram</a></li>`].filter(Boolean).join('')
-    : `<li>${esc(site.social_placeholder)}</li>`;
+  // social links and legal lines render only when the facts exist (no visible placeholders, decision B)
+  const social = [site.social.facebook && `<li><a href="${esc(site.social.facebook)}" rel="external noopener">Facebook</a></li>`, site.social.instagram && `<li><a href="${esc(site.social.instagram)}" rel="external noopener">Instagram</a></li>`].filter(Boolean).join('');
+  const legalLine = site.legal_name ? `<p>${esc(site.name)} is the trading name of ${esc(site.legal_name)}.</p>` : `<p>&copy; ${BUILD.slice(0, 4)} ${esc(site.name)}</p>`;
   return `<footer class="ftr">
  <div class="wrap">
   <div class="ftr__grid">
    <div>
-    <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="${esc(site.name)}" loading="lazy"></a>
+    <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="${esc(site.name)}" decoding="async"></a>
     <p class="ftr__tag">${esc(site.tagline)}<br>${esc(site.tagline2)}</p>
    </div>
    <div><h2>How we help</h2><ul>${leads.map((l) => `<li><a href="/${l.slug}">${esc(services.find((s) => s.href === '/' + l.slug)?.title || l.slug)}</a></li>`).join('')}</ul></div>
@@ -157,8 +165,8 @@ function footer() {
    <div><h2>Company</h2><ul><li><a href="/about">About</a></li><li><a href="/homes-for-sale">Homes for sale</a></li><li><a href="/blog">Guides</a></li><li><a href="/contact">Contact</a></li>${social}</ul></div>
   </div>
   <div class="ftr__legal">
-   <p>${esc(site.name)} is the trading name of ${esc(site.legal_line)}.<br>Redress scheme: [Redress scheme membership number]. HMRC anti-money laundering supervision: [HMRC AML registration].</p>
-   <p><a href="/privacy">Privacy</a> &nbsp; <a href="/cookies">Cookies</a> &nbsp; <a href="/terms">Terms</a></p>
+   ${legalLine}
+   <p><a href="/privacy">Privacy</a> &nbsp; <a href="/cookies">Cookies</a> &nbsp; <a href="/terms">Terms</a> &nbsp; <a href="/complaints">Complaints</a></p>
   </div>
  </div>
 </footer>`;
@@ -166,7 +174,7 @@ function footer() {
 const mbar = (href = '/contact', label = site.cta.label) => `<div class="mbar" data-mbar><a class="btn btn--gold" href="${href}">${esc(label)}</a></div>`;
 const scripts = `<script src="/assets/js/main.js?v=${BUILD}" defer></script>${site.cf_analytics_token ? `\n<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(site.cf_analytics_token)}"}'></script>` : ''}`;
 
-function page({ rel, title, description, body, current, lp = false, jsonld, og, bar = true, barHref, barLabel, noindex }) {
+function page({ rel, title, description, body, current, lp = false, jsonld, og, bar = true, barHref, barLabel, noindex, inSitemap = true }) {
   const html = `${head({ title, description, rel, jsonld, og, noindex })}
 <body>
 ${lp ? lpHeader() : header(current)}
@@ -180,7 +188,7 @@ ${scripts}
 </html>
 `;
   write(rel, html);
-  if (!noindex && rel !== '404.html') sitemap.push(urlOf(rel));
+  if (!noindex && inSitemap && rel !== '404.html') sitemap.push(urlOf(rel));
 }
 
 // ---------- enquiry form (two steps)
@@ -188,8 +196,9 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
   const opts = site.categories.map((c) => `<option value="${c.value}">${esc(c.label)}</option>`).join('');
   const times = site.best_times.map((t) => `<option>${esc(t)}</option>`).join('');
   const uid = id;
+  // method/action: without JavaScript the browser posts to the API (form-encoded) and gets an HTML answer; nothing goes into a URL
   return `<div class="formcard" id="${uid}" data-form${category ? ` data-category="${category}"` : ''}${SITEKEY ? ` data-sitekey="${esc(SITEKEY)}"` : ''}>
- <form data-step="1" novalidate>
+ <form data-step="1" method="post" action="/api/enquiry" novalidate>
   <h2>${esc(title)}</h2>
   ${intro ? `<p>${esc(intro)}</p>` : ''}
   ${select ? `<div class="field"><label for="${uid}-cat">What is your enquiry about?</label><select id="${uid}-cat" name="category" required><option value="">Choose one</option>${opts}</select></div>` : `<input type="hidden" name="category" value="${category}">`}
@@ -198,14 +207,15 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
   <div class="field"><label for="${uid}-msg">Message <span class="opt">(optional)</span></label><textarea id="${uid}-msg" name="message" maxlength="2000" enterkeyhint="send"></textarea></div>
   <div class="hp" aria-hidden="true"><label for="${uid}-web">Leave this empty</label><input id="${uid}-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
   <div data-turnstile></div>
+  <div class="check"><input id="${uid}-fu" name="followup_consent" type="checkbox" value="1"><label for="${uid}-fu">${esc(site.followup_consent)} <span class="opt">(optional)</span></label></div>
   <p class="consent">${esc(site.consent)} <a href="/privacy">Privacy notice</a></p>
   <button class="btn btn--gold" type="submit" data-magnetic>Send my enquiry</button>
   <p class="formmsg" role="status" aria-live="polite"></p>
  </form>
- <form data-step="2" hidden novalidate>
+ <form data-step="2" method="post" action="/api/callback" hidden novalidate>
   <p class="saved">Thank you. Your enquiry is saved.</p>
   <h2>Would you like a call back?</h2>
-  <p>Leave a number and the best time to reach you. A member of the AFV team will call you. [Callback timescale to be confirmed by AFV]</p>
+  <p>We will reply to the email address you gave. If you would also like a call, leave a number and the best time to reach you.</p>
   ${guide ? `<a class="dl" href="/assets/guides/${guide.file}" download data-guide>${esc(guide.label)}</a>` : ''}
   <div class="field"><label for="${uid}-phone">Phone number</label><input id="${uid}-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" enterkeyhint="next" required pattern="[0-9 \\+\\(\\)\\-]{10,20}"></div>
   <div class="field"><label for="${uid}-time">Best time to call</label><select id="${uid}-time" name="best_time">${times}</select></div>
@@ -215,7 +225,10 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
  </form>
  <div data-done hidden>
   <h2>Callback requested</h2>
-  <p>Thank you. We have your number and the time that suits you, and a member of the AFV team will call you.</p>
+  <p>Thank you. We have your enquiry, your number and the time that suits you.</p>
+  <h3>What happens next</h3>
+  <ol class="next"><li>A member of the AFV team reads your enquiry.</li><li>We call you, at the time you chose where we can.</li><li>We talk through your options. You decide what happens next.</li></ol>
+  <p>We do not send automatic emails, so please look out for our call.</p>
   ${guide ? `<a class="dl" href="/assets/guides/${guide.file}" download>${esc(guide.label)}</a>` : ''}
   <p><a href="/blog">Read our guides</a> while you wait.</p>
  </div>
@@ -227,8 +240,9 @@ const HERO_DIR = join(ROOT, 'assets', 'img', 'hero');
 function homePage() {
   const h = home.hero;
   const start = existsSync(join(HERO_DIR, 'hero-start.webp'));
-  const startM = existsSync(join(HERO_DIR, 'hero-start-m.webp'));
-  const poster = start ? `<picture>${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp"><img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
+  const startM = existsSync(join(HERO_DIR, 'hero-start-m.webp')), stillM = existsSync(join(HERO_DIR, 'hero-still-m.webp'));
+  // reduced motion gets the finished-community still (phone crop first), everyone else the opening frame until WebGL takes over
+  const poster = start ? `<picture>${stillM ? '<source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/hero-still-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp">${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
   const beats = h.stages.map((s, i) => `<div class="beat${i === 0 ? ' is-on' : ''}" data-beat>${i === 0 ? `<h1>${esc(s.title)}</h1>` : `<h2>${esc(s.title)}</h2>`}<p>${esc(s.text)}</p>${i === 0 ? `<div class="hero__actions" data-mbar-after><a class="btn btn--gold" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>` : `<div class="hero__actions"><a class="btn btn--gold" href="${h.primary.href}">${esc(h.primary.label)}</a></div>`}</div>`).join('');
   const rail = ['Find', 'Value', 'Simplify'].map((t, i) => `<li${i === 0 ? ' class="is-on"' : ''}><i><b></b></i>${t}</li>`).join('');
   const tiles = services.map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
@@ -268,7 +282,8 @@ function homePage() {
    </div>
   </div>
  </div>
- <div class="marquee" aria-label="Areas we cover"><div class="marquee__row">${names}${areasData.areas.map((a) => `<span aria-hidden="true" class="dup">${esc(a.name)}</span>`).join('')}</div></div>
+ <div class="marquee-ctl wrap"><button class="marquee__btn" type="button" aria-pressed="false" data-marquee-btn>Pause scrolling</button></div>
+ <div class="marquee" aria-label="Areas we cover" data-marquee><div class="marquee__row">${names}${areasData.areas.map((a) => `<span aria-hidden="true" class="dup">${esc(a.name)}</span>`).join('')}</div></div>
 </section>
 <section class="sec sec--alt" aria-labelledby="why-h">
  <div class="wrap">
@@ -296,7 +311,13 @@ function mapSvg() {
   const grid = Array.from({ length: 9 }, (_, i) => `<line class="grid-line" x1="${i * 12.5}" y1="0" x2="${i * 12.5}" y2="125"/><line class="grid-line" x1="0" y1="${i * 15.6}" x2="100" y2="${i * 15.6}"/>`).join('');
   const R = areasData.regions; const pts = R.map((r) => [r.x, r.y * 1.25]);
   const route = `M${pts[3][0]},${pts[3][1]} Q 40,60 ${pts[2][0]},${pts[2][1]} T ${pts[1][0]},${pts[1][1]} M${pts[2][0]},${pts[2][1]} Q 68,62 ${pts[0][0]},${pts[0][1]}`;
-  const pins = R.map((r, i) => { const [x, y] = pts[i]; const right = x < 60; return `<circle class="halo" cx="${x}" cy="${y}" r="5"/><circle class="pin" cx="${x}" cy="${y}" r="1.6"/><text x="${right ? x + 4 : x - 4}" y="${y + 1.1}" text-anchor="${right ? 'start' : 'end'}">${esc(r.name)}</text>`; }).join('');
+  // label placement per region: 'above' / 'below' centre the label over / under its pin (West Midlands and East Suffolk share a latitude)
+  const PLACE = { 'west-midlands': 'below', 'east-suffolk': 'above' };
+  const pins = R.map((r, i) => {
+    const [x, y] = pts[i]; const pl = r.label || PLACE[r.id] || (x < 60 ? 'right' : 'left');
+    const [tx, ty, anchor] = pl === 'above' ? [Math.min(x, 88), y - 5, 'middle'] : pl === 'below' ? [x, y + 7.2, 'middle'] : pl === 'right' ? [x + 4, y + 1.1, 'start'] : [x - 4, y + 1.1, 'end'];
+    return `<circle class="halo" cx="${x}" cy="${y}" r="5"/><circle class="pin" cx="${x}" cy="${y}" r="1.6"/><text x="${tx}" y="${ty}" text-anchor="${anchor}">${esc(r.name)}</text>`;
+  }).join('');
   return `<figure class="map reveal"><svg viewBox="0 0 100 125" role="img" aria-label="Schematic of our four regions in England: West Cumbria, the West Midlands, East Suffolk and west London">${grid}<path class="route" d="${route}"/>${pins}</svg><figcaption class="cap">Schematic, not to scale</figcaption></figure>`;
 }
 
@@ -316,7 +337,7 @@ function aboutPage() {
  ${pic('about', { sizes: '(max-width: 800px) 100vw, 45vw' })}
 </div></section>
 <section class="sec sec--alt"><div class="wrap split">
- <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)}</h3><p>${esc(a.founder.role)}</p><p>${esc(a.founder.bio)}</p></div>
+ <div><hr class="rule"><h2>Founder</h2><h3>${esc(a.founder.name)}</h3>${a.founder.role ? `<p>${esc(a.founder.role)}</p>` : ''}${a.founder.bio ? `<p>${esc(a.founder.bio)}</p>` : `<p>${esc(a.founder.name)} founded ${esc(site.name)} to give people a straight answer on buying, selling and renting homes.</p>`}</div>
  <div><hr class="rule"><h2>Where we work</h2>${regionList()}</div>
 </div></section>
 ${finalCta()}`;
@@ -350,9 +371,9 @@ function contactPage() {
  <div>${form({ select: true, title: 'Send an enquiry' })}</div>
  <div>
   <h2>Other ways to reach us</h2>
-  <p>Email: ${esc(site.contact_email)}</p>
+  ${site.contact_email ? `<p>Email: <a href="mailto:${esc(site.contact_email)}">${esc(site.contact_email)}</a></p>` : ''}
   <p>We do not publish a phone number yet. Leave yours in the form and we will call you back.</p>
-  <h2>Facing repossession?</h2>
+  <h2 class="gap-top">Facing repossession?</h2>
   <p>Please speak to a free, independent adviser first. <a href="/facing-repossession">See where to get free help</a>.</p>
  </div>
 </div></section>`;
@@ -369,7 +390,7 @@ function homesPage() {
   const grid = listings.length ? `<div class="listings">${listings.map((l) => `<a class="card" href="/homes-for-sale/${l.slug}"><div class="ph"><img src="${esc(l.photos[0].src)}" alt="${esc(l.photos[0].alt)}" loading="lazy"></div><div class="body"><h3>${esc(l.title)}</h3><p>${esc(areasData.areas.find((a) => a.slug === l.area)?.name || '')}</p>${miTable(l, MI_ROWS.slice(0, 3))}</div></a>`).join('')}</div>` : '';
   const body = `${innerHero('', h.headline, '')}
 <section class="sec"><div class="wrap">
- ${grid || `<div class="empty"><h2>${esc(h.empty_title)}</h2><p class="lede">${esc(h.empty_text)}</p></div>`}
+ ${grid || `<div class="empty"><h2>${esc(h.empty_title)}</h2><p class="lede">${esc(h.empty_text)}</p><p><a class="btn btn--gold" href="#enquire">Register what you are looking for</a></p></div>`}
 </div></section>
 <section class="sec sec--alt"><div class="wrap split">
  <div><hr class="rule"><h2>What every listing will show</h2><p>Each home we list will carry its material information, following National Trading Standards guidance, so you can judge it before you view.</p>
@@ -401,7 +422,6 @@ ${finalCta()}`;
   <hr class="rule"><h2>About the area</h2>
   <ul class="ticks">${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
   <p>Useful official links: ${x.links.map((l) => `<a href="${l.href}" rel="external noopener">${esc(l.label)}</a>`).join(', ')}.</p>
-  <p class="note note--plain">[Local market notes for ${esc(x.name)}, to be written with AFV from its own experience in the area]</p>
   <h2>How we can help in ${esc(x.name)}</h2>
   <ul class="ticks">${services.map((s) => `<li><a href="${s.href}">${esc(s.title)}</a></li>`).join('')}</ul>
   ${sib.length ? `<p>Nearby: ${sib.map((q) => `<a href="/areas/${q.slug}">${esc(q.name)}</a>`).join(', ')}.</p>` : ''}
@@ -436,33 +456,64 @@ const HELP = [
 ];
 function leadPages() {
   const videoOk = existsSync(join(ROOT, 'assets', 'video', 'afv-film.webm'));
-  const posterSrc = hasGen('hero-poster') ? '/assets/img/gen/hero-poster-800.webp' : '/assets/img/hero/hero-still.webp';
+  const mp4Ok = existsSync(join(ROOT, 'assets', 'video', 'afv-film.mp4'));
   for (const l of leads) {
-    const help = l.helpbox ? `<aside class="helpbox" aria-labelledby="help-${l.slug}"><h2 id="help-${l.slug}">Free, independent help first</h2><p>These organisations give free, confidential advice. Never pay for debt advice.</p><ul>${HELP.map(([n, u, d]) => `<li><a href="${u}" rel="external noopener">${n}<span>${d}</span></a></li>`).join('')}</ul><p>You may also be able to get temporary protection from creditors through the <a href="https://www.gov.uk/government/publications/debt-respite-scheme-breathing-space-guidance" rel="external noopener">Breathing Space scheme</a>, through a debt adviser.</p><p><strong>AFV is not a debt adviser or a mortgage adviser.</strong></p></aside>` : '';
-    const video = `<figure><div class="video">${videoOk ? `<video controls muted playsinline preload="none" poster="${posterSrc}" aria-describedby="vc-${l.slug}"><source src="/assets/video/afv-film.webm" type="video/webm">${existsSync(join(ROOT, 'assets', 'video', 'afv-film.mp4')) ? '<source src="/assets/video/afv-film.mp4" type="video/mp4">' : ''}</video>` : pic(l.img, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' })}</div><figcaption class="video-cap" id="vc-${l.slug}">${videoOk ? 'A short animated film about AFV Property Services (no sound). A personal video from AFV is coming soon.' : 'A short video from AFV is coming soon.'}</figcaption></figure>`;
+    // poster + custom play button; the <video> is created on click (assets/js/main.js), so no native controls until play.
+    // Each page uses its own photo as the poster. The repossession page shows a still only (no brand film there).
+    const film = videoOk && !l.helpbox;
+    const posterImg = pic(l.img, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
+    const help = l.helpbox ? `<aside class="helpbox" aria-labelledby="help-${l.slug}"><h2 id="help-${l.slug}">Free, independent help first</h2><p>These organisations give free, confidential advice. Never pay for debt advice.</p><ul>${HELP.map(([n, u, d]) => `<li><a href="${u}" rel="external noopener">${n}<span>${d}</span></a></li>`).join('')}</ul><p>You may also be able to get temporary protection from creditors through the <a href="https://www.gov.uk/government/publications/debt-respite-scheme-breathing-space-guidance" rel="external noopener">Breathing Space scheme</a>, through a debt adviser.</p>${l.guide ? `<p><a class="dl" href="/assets/guides/${l.guide.file}" download>${esc(l.guide.label)}</a></p>` : ''}<p><strong>AFV is not a debt adviser or a mortgage adviser.</strong></p></aside>` : '';
+    const video = film
+      ? `<figure class="vid"><div class="video" data-video data-webm="/assets/video/afv-film.webm"${mp4Ok ? ' data-mp4="/assets/video/afv-film.mp4"' : ''} data-label="A short animated film about AFV Property Services (16 seconds, no sound)">${posterImg}<button class="video__play" type="button" aria-label="Play a short film about AFV Property Services (16 seconds, no sound)"><span class="vh">Play</span></button></div><figcaption class="video-cap">A short animated film about AFV Property Services (16 seconds, no sound).</figcaption></figure>`
+      : `<figure class="vid"><div class="video video--still">${posterImg}</div></figure>`;
+    // help-box pages: the h1 comes first in DOM and visual order, then the free-help box, then the form
+    const titleBlock = `<h1>${esc(l.headline)}</h1>\n   <p class="lede">${esc(l.intro)}</p>`;
     const body = `<section class="lp"><div class="wrap">
- ${help}
+ ${help ? `<div class="lp-top">${titleBlock}</div>\n ${help}` : ''}
  <div class="split">
   <div>
-   <h1>${esc(l.headline)}</h1>
-   <p class="lede">${esc(l.intro)}</p>
+   ${help ? '' : titleBlock}
    <p class="note role">${esc(l.role)}</p>
    ${l.advice ? `<p class="note note--plain">${esc(l.advice)}</p>` : ''}
-   <p class="fees">${esc(l.fees)}</p>
+   ${l.fees ? `<p class="fees">${esc(l.fees)}</p>` : ''}
    ${video}
    <h2>On the call, we can cover</h2>
    <ul class="ticks">${l.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
    <p>We work in East Suffolk, west London, the West Midlands and west Cumbria. <a href="/areas">See our areas</a>.</p>
   </div>
-  <div>${form({ category: l.category, guide: l.guide || null, title: l.guide ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide ? 'Send your details and the guide link appears straight away.' : '' })}</div>
+  <div>${form({ category: l.category, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}</div>
  </div>
 </div></section>`;
-    page({ rel: `${l.slug}.html`, title: l.title, description: l.intro, body, lp: true, barHref: '#enquire', barLabel: 'Request a callback' });
+    const held = l.regulated && !REGISTERED; // built and reachable for the client, but not indexed or in the sitemap
+    page({ rel: `${l.slug}.html`, title: l.title, description: l.intro, body, lp: true, barHref: '#enquire', barLabel: 'Request a callback', noindex: held, inSitemap: !held });
   }
 }
 
 function notFound() {
   page({ rel: '404.html', title: `Page not found | ${site.name}`, description: 'This page could not be found.', noindex: true, body: `<section class="sec nf"><div class="wrap"><h1>We could not find that page.</h1><p class="lede">It may have moved. Try the home page, or tell us what you were looking for.</p><p><a class="btn" href="/">Home page</a> &nbsp; <a class="btn btn--ghost" href="/contact">Contact us</a></p></div></section>` });
+}
+
+// ---------- build gates
+// B: no visible placeholders in anything public. Fails the build on "[Capitalised words]" or "to be confirmed".
+function assertPublic() {
+  const PH = /\[[A-Z][^\]\n]{3,}\]/, TBC = /to be confirmed/i, bad = [];
+  const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
+  for (const f of walk(OUT)) {
+    let text = null;
+    if (f.endsWith('.html')) text = readFileSync(f, 'utf8').replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
+    else if (f.endsWith('.pdf')) {
+      const r = spawnSync('pdftotext', ['-q', f, '-'], { encoding: 'utf8' });
+      if (r.error || r.status !== 0) { bad.push(`${f}: pdftotext unavailable or failed (install poppler-utils); cannot verify PDF text`); continue; }
+      text = r.stdout;
+    }
+    if (text === null) continue;
+    const m = PH.exec(text) || TBC.exec(text);
+    if (m) bad.push(`${f.slice(OUT.length)}: "${m[0]}"`);
+  }
+  // the consent version stored by the API must match the wording shown on the form
+  const common = readFileSync(join(ROOT, 'lib', 'common.js'), 'utf8');
+  if (!common.includes(`FOLLOWUP_CONSENT_VERSION = '${site.followup_consent_version}'`)) bad.push('lib/common.js FOLLOWUP_CONSENT_VERSION differs from content/site.json followup_consent_version');
+  if (bad.length) { console.error(`BUILD FAILED: ${bad.length} placeholder or gate issue(s):\n  ${bad.join('\n  ')}`); process.exit(1); }
 }
 
 // ---------- run
@@ -474,6 +525,14 @@ cpSync(join(ROOT, 'build', 'static'), OUT, { recursive: true });
 cpSync(join(ROOT, 'admin'), join(OUT, 'admin'), { recursive: true });
 homePage(); aboutPage(); sellPage(); contactPage(); homesPage(); areasPages(); blogPages(); legalPages(); leadPages(); notFound();
 write('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${sitemap.map((u) => `<url><loc>${site.url}${u}</loc><lastmod>${BUILD}</lastmod></url>`).join('\n')}\n</urlset>\n`);
-write('robots.txt', `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${site.url}/sitemap.xml\n`);
+write('robots.txt', LAUNCH ? `User-agent: *\nAllow: /\nDisallow: /admin/\nDisallow: /api/\nSitemap: ${site.url}/sitemap.xml\n` : `# pre-launch: content/site.json launch=false\nUser-agent: *\nDisallow: /\n`);
+// _headers: pre-launch adds X-Robots-Tag to every path
+{
+  const hp = join(OUT, '_headers'); const hdr = readFileSync(hp, 'utf8');
+  if (!/^\/\*\n/.test(hdr)) { console.error('build/static/_headers must start with the /* block'); process.exit(1); }
+  if (!LAUNCH) writeFileSync(hp, hdr.replace(/^\/\*\n/, '/*\n  X-Robots-Tag: noindex, nofollow\n'));
+}
 write('manifest.webmanifest', JSON.stringify({ name: site.name, short_name: 'AFV', start_url: '/', display: 'browser', background_color: '#FBF8F2', theme_color: '#13275A', icons: [{ src: '/assets/img/brand/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/assets/img/brand/icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 1));
-console.log(`built ${sitemap.length + 1} pages into ${OUT} (gen images: ${existsSync(GEN) ? readdirSync(GEN).filter((f) => f.endsWith('.webp')).length : 0}, listings: ${listings.length}, turnstile: ${SITEKEY ? 'on' : 'off'})`);
+assertPublic();
+console.log(`built ${sitemap.length + 1} pages into ${OUT} (launch: ${LAUNCH}, regulated pages ${REGISTERED ? 'listed' : 'held'})`);
+console.log(`details: ${OUT} (gen images: ${existsSync(GEN) ? readdirSync(GEN).filter((f) => f.endsWith('.webp')).length : 0}, listings: ${listings.length}, turnstile: ${SITEKEY ? 'on' : 'off'})`);

@@ -138,14 +138,14 @@ function mergeGeos(list) { // indexed geometries with position/normal(/color) ->
 }
 const nz = (x, y, z) => (Math.sin(x * 1.7 + y * 2.3) + Math.sin(y * 2.9 + z * 1.3) + Math.sin(z * 2.1 + x * 3.1) + 0.6 * Math.sin(x * 5.3 + z * 4.7 + y * 3.9) + 0.4 * Math.sin(x * 9.1 - y * 7.7 + z * 8.3)) / 3.9;
 function canopyGeo(mobile) { // clustered, noise-displaced lobes, two-tone vertex colour (shadowed underside, sunlit crown)
-  const lobes = [[0, 5.0, 0, 2.2], [1.3, 5.5, 0.5, 1.6], [-1.2, 5.3, -0.6, 1.7], [0.3, 6.6, -0.5, 1.5], [-0.4, 4.4, 1.2, 1.4], [0.8, 4.3, -1.2, 1.3]];
+  const lobes = [[0, 5.0, 0, 2.2], [1.3, 5.5, 0.5, 1.6], [-1.2, 5.3, -0.6, 1.7], [0.3, 6.6, -0.5, 1.5], [-0.3, 4.4, 1.1, 1.45]];
   const parts = lobes.map(([cx, cy, cz, r], li) => {
-    const g = new THREE.SphereGeometry(1, mobile ? 10 : 14, mobile ? 7 : 10), p = g.attributes.position, v = new THREE.Vector3(), cols = [];
+    const g = new THREE.SphereGeometry(1, mobile ? 9 : 12, mobile ? 6 : 8), p = g.attributes.position, v = new THREE.Vector3(), cols = [];
     for (let i = 0; i < p.count; i++) {
       v.fromBufferAttribute(p, i); const d = 1 + 0.2 * nz(v.x * 2.2 + li, v.y * 2.2, v.z * 2.2);
       v.multiplyScalar(r * d).add(new THREE.Vector3(cx, cy, cz)); p.setXYZ(i, v.x, v.y, v.z);
       const t = clamp((v.y - 3.2) / 4.4), k = 0.08 * nz(v.x * 4, v.y * 4, v.z * 4);
-      cols.push(lerp(0.42, 1.1, t) + k, lerp(0.5, 1.06, t) + k, lerp(0.46, 0.78, t) + k);
+      cols.push(lerp(0.62, 1.22, t) + k, lerp(0.68, 1.16, t) + k, lerp(0.6, 0.84, t) + k);
     }
     g.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); g.computeVertexNormals(); return g;
   });
@@ -164,7 +164,7 @@ function gableTriGeometry() { // the two triangular gable ends of the unit prism
 
 export function init(canvas, opts = {}) {
   const mobile = !!opts.mobile, still = opts.still != null;
-  const lowPower = mobile || (navigator.hardwareConcurrency || 8) <= 4;
+  const lowPower = mobile || (navigator.hardwareConcurrency || 8) <= 2;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, powerPreference: 'high-performance', preserveDrawingBuffer: still });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 1.75));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -202,7 +202,7 @@ export function init(canvas, opts = {}) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), skyMat(0)));
   const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 24), new THREE.MeshBasicMaterial({ color: 0x4a4f44 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -1; envScene.add(ground);
-  const envRT = pmrem.fromScene(envScene, 0.02); scene.environment = envRT.texture; pmrem.dispose();
+  const envRT = pmrem.fromScene(envScene, 0.02, 0.1, 500); scene.environment = envRT.texture; pmrem.dispose();
   scene.fog = new THREE.FogExp2(0xc9b8a2, mobile ? 0.0019 : 0.0015);
 
   const hemi = new THREE.HemisphereLight(0xc4d4f2, 0x5a4a3a, 0.35); scene.add(hemi);
@@ -251,8 +251,8 @@ export function init(canvas, opts = {}) {
 
   // ---------- camera path (needed early so street furniture keeps clear of the lens)
   const KEYS = [
-    [0.00, [13.5, 3.9, 27.5], [-3.0, 1.9, HZ]], [0.10, [14.5, 4.6, 27.5], [-2.6, 2.8, HZ]], [0.20, [15.5, 5.6, 28.5], [-2.4, 3.9, HZ]],
-    [0.30, [16.5, 6.6, 30.0], [-2.4, 4.6, HZ]], [0.40, [23, 12, 38], [-2, 10, HZ]], [0.52, [35, 22, 54], [-2, 18, HZ]],
+    [0.00, [12.5, 6.4, 24.5], [-0.6, 2.0, HZ]], [0.10, [13.5, 7.0, 25.0], [-0.6, 2.8, HZ]], [0.20, [15.0, 7.6, 26.5], [-0.6, 3.8, HZ]],
+    [0.30, [16.5, 8.0, 28.5], [-0.9, 4.4, HZ]], [0.40, [23, 12, 38], [-2, 10, HZ]], [0.52, [35, 22, 54], [-2, 18, HZ]],
     [0.64, [54, 36, 80], [-3, 22, HZ - 2]], [0.80, [108, 84, 142], [-6, 10, -4]], [1.00, [192, 162, 240], [-16, 0, -22]]
   ].map(([p, a, b], n) => { const k = mobile ? (n < 4 ? 1.75 : n < 7 ? 1.45 : 1.2) : 1; return [p, [b[0] + (a[0] - b[0]) * k, b[1] + (a[1] - b[1]) * k, b[2] + (a[2] - b[2]) * k], b]; });
   const segs = KEYS.slice(0, 5).map((k) => [k[1][0], k[1][2], k[2][0], k[2][2]]);
@@ -324,11 +324,11 @@ export function init(canvas, opts = {}) {
   const slopeLen = Math.hypot(D / 2 + 0.4, RIDGE + 0.3), ang = Math.atan2(RIDGE, D / 2);
   [-1, 1].forEach((s) => {
     const sl = new THREE.Mesh(box, slateMat); sl.scale.set(W + 0.5, 0.12, slopeLen); sl.rotation.x = s * ang; sl.position.set(0, RIDGE / 2 + 0.06, s * (D / 4 + 0.02)); sl.castShadow = sl.receiveShadow = true; slopes.add(sl);
-    const fa = new THREE.Mesh(box, std({ color: 0xf2f0ea, roughness: 0.5 })); fa.scale.set(W + 0.55, 0.22, 0.05); fa.position.set(0, -0.08, s * (D / 2 + 0.42)); slopes.add(fa);
+    const fa = new THREE.Mesh(box, std({ color: 0xf2f0ea, roughness: 0.5 })); fa.scale.set(W + 0.55, 0.22, 0.05); fa.position.set(0, -0.1, s * (D / 2 + 0.2)); slopes.add(fa);
   });
   const ridgeT = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, W + 0.5, 10, 1, false, 0, Math.PI), std({ color: 0x3a2e2a, roughness: 0.7 })); ridgeT.rotation.z = Math.PI / 2; ridgeT.rotation.y = 0; ridgeT.position.y = RIDGE + 0.08; slopes.add(ridgeT);
   const chim = new THREE.Mesh(box, wallMat); chim.scale.set(0.9, 2.2, 0.7); chim.position.set(W / 2 - 1.4, RIDGE - 0.1, -1.0); chim.castShadow = true; slopes.add(chim);
-  const pots = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.45, 10), std({ color: 0x9a5a3a })); pots.position.set(W / 2 - 1.4, RIDGE + 1.15, -1.0); slopes.add(pots);
+  const pots = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 0.45, 10), std({ color: 0x9a5a3a })); pots.position.set(W / 2 - 1.4, RIDGE + 1.2, -1.0); slopes.add(pots);
 
   // scaffold: galvanised standards, ledgers, timber boards
   const IN = 0.3, OUT = 1.3, LIFTS = [1.5, 3.4, 5.3];
@@ -356,8 +356,7 @@ export function init(canvas, opts = {}) {
   };
   // site materials: brick pallets, sand
   const props = new THREE.Group(); hero.add(props);
-  [[-2.6, 5.4], [-1.5, 5.6]].forEach(([x, z]) => { const p = new THREE.Mesh(box, wallMat); p.scale.set(1.0, 0.75, 0.9); p.position.set(x, LAWN_Y + 0.5, z); p.castShadow = p.receiveShadow = true; props.add(p); const pal = new THREE.Mesh(box, std({ color: 0x8a6a46 })); pal.scale.set(1.05, 0.12, 0.95); pal.position.set(x, LAWN_Y + 0.06, z); props.add(pal); });
-  const sand = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), std({ color: 0xc9a86e, roughness: 1 })); sand.scale.set(1.2, 0.6, 1.0); sand.position.set(2.9, LAWN_Y - 0.02, 5.3); sand.castShadow = true; props.add(sand);
+  [[-2.6, 5.25], [-1.45, 5.3]].forEach(([x, z]) => { const p = new THREE.Mesh(box, wallMat); p.scale.set(1.0, 0.75, 0.9); p.position.set(x, LAWN_Y + 0.5, z); p.castShadow = p.receiveShadow = true; props.add(p); const pal = new THREE.Mesh(box, std({ color: 0x8a6a46 })); pal.scale.set(1.05, 0.12, 0.95); pal.position.set(x, LAWN_Y + 0.06, z); props.add(pal); });
 
   // hero tower: grows from the eaves once the roof has gone; parapet and a gold crown
   const tf = towerFacade();
@@ -374,7 +373,7 @@ export function init(canvas, opts = {}) {
   const houseMat = std({ map: hf.map, emissiveMap: hf.emissive, emissive: 0xffffff, emissiveIntensity: 0, roughness: 0.85 }); houseMat.userData.litVar = true;
   houseMat.onBeforeCompile = litVariation; houseMat.customProgramCacheKey = () => 'houseLit';
   const towerMat = towerMatFor(-LAWN_Y); towerMat.userData.litVar = true;
-  const houses = [], towers = [], trees = [], hedges = [], paths = [], lamps = [];
+  const houses = [], towers = [], trees = [], paths = [], lamps = [];
   const R = new THREE.Vector3(KEYS[KEYS.length - 1][2][0] - KEYS[KEYS.length - 1][1][0], 0, KEYS[KEYS.length - 1][2][2] - KEYS[KEYS.length - 1][1][2]);
   const right = (x, z) => (-R.z * x + R.x * z) / Math.hypot(R.x, R.z); // >0: right of frame centre in the final shot
   const parkB = blocks.find((b) => b.i === -1 && b.j === 1);
@@ -392,13 +391,11 @@ export function init(canvas, opts = {}) {
         houses.push({ x, z, w, h, d: dd, ry: side > 0 ? 0 : Math.PI, tint: rand() });
         const fz = b.z + side * (BD / 2 - PAVE), hz2 = z + side * dd / 2;
         paths.push([x, (fz + hz2) / 2, 1.2, Math.abs(fz - hz2)]);
-        hedges.push([x - w / 2 - 0.6, fz - side * 0.4, w / 2 - 0.1, 0.6], [x + w / 2 + 0.6, fz - side * 0.4, w / 2 - 0.1, 0.6]);
-        hedges[hedges.length - 2][0] += (w / 2 - 0.1) / 2 + 0.6 - 0.6; hedges[hedges.length - 1][0] -= 0;
       }
-      for (let n = 0; n < (mobile ? 2 : 3); n++) { const x = b.x + (n - (mobile ? 0.5 : 1)) * 13 + 6 + (rand() - 0.5) * 2, z = b.z + side * (BD / 2 - 1.1); if (clearOfLens(x, z, 5.5)) trees.push({ x, z, s: 0.85 + rand() * 0.3, r: rand() * 6 }); }
+      for (let n = 0; n < (b.d < (mobile ? 90 : 160) ? (mobile ? 2 : 3) : 1); n++) { const x = b.x + (n - (mobile ? 0.5 : 1)) * 13 + 6 + (rand() - 0.5) * 2, z = b.z + side * (BD / 2 - 1.1); if (clearOfLens(x, z, 5.5)) trees.push({ x, z, s: 0.85 + rand() * 0.3, r: rand() * 6 }); }
     });
-    if (rand() < 0.7) { const x = b.x + (rand() - 0.5) * (BW - 10), z = b.z + (rand() - 0.5) * 3; if (clearOfLens(x, z, 5.5)) trees.push({ x, z, s: 1.0 + rand() * 0.35, r: rand() * 6 }); }
-    for (let x = -BW / 2 + 6; x < BW / 2; x += 20) [1, -1].forEach((side) => { const lx = b.x + x + (side > 0 ? 0 : 10), lz = b.z + side * (BD / 2 - 0.5); if (clearOfLens(lx, lz, 4)) lamps.push([lx, lz, side]); });
+    if (b.d < 120 && rand() < 0.7) { const x = b.x + (rand() - 0.5) * (BW - 10), z = b.z + (rand() - 0.5) * 3; if (clearOfLens(x, z, 5.5)) trees.push({ x, z, s: 1.0 + rand() * 0.35, r: rand() * 6 }); }
+    if (b.d < 140) for (let x = -BW / 2 + 6; x < BW / 2; x += 20) [1, -1].forEach((side) => { const lx = b.x + x + (side > 0 ? 0 : 10), lz = b.z + side * (BD / 2 - 0.5); if (clearOfLens(lx, lz, 4)) lamps.push([lx, lz, side]); });
   });
   // tidy hedge geometry: two runs either side of each front path
   const hedgeRuns = []; houses.forEach((h, k) => { const p = paths[k], side = h.ry ? -1 : 1, fz = p[1] + side * p[3] / 2 - side * 0.45, half = 6; hedgeRuns.push([h.x - 0.6 - half / 2, fz, half, 0.55], [h.x + 0.6 + half / 2, fz, half, 0.55]); });
@@ -414,9 +411,9 @@ export function init(canvas, opts = {}) {
   const gableM = inst(gableTriGeometry(), wallMat, houses.length);
   const chimM = inst(box, wallMat, houses.length);
   const blobM = inst(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: renderer.shadowMap.enabled ? 0.35 : 0.6, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2 }), houses.length + towers.length + 1, false, false);
-  const tint = [0xffffff, 0xf4e6da, 0xeadacb, 0xfff6ea];
+  const tint = [0xffffff, 0xf6e9dc, 0xffe2b8, 0xe8d8cc], roofTint = [0xffffff, 0xe9edf4, 0xd89a78, 0xc8cdd6];
   houses.forEach((h, k) => {
-    houseM.setColorAt(k, col.set(tint[(h.tint * 4) | 0]));
+    houseM.setColorAt(k, col.set(tint[(h.tint * 4) | 0])); roofM.setColorAt(k, col.set(roofTint[(rand() * 4) | 0]));
     setI(houseM, k, h.x, LAWN_Y + h.h / 2, h.z, h.w, h.h, h.d, h.ry);
     setI(roofM, k, h.x, LAWN_Y + h.h, h.z, h.w + 0.4, 2.5, h.d + 0.6, h.ry);
     setI(gableM, k, h.x, LAWN_Y + h.h, h.z, h.w - 0.01, 2.5, h.d - 0.02, h.ry);
@@ -432,7 +429,7 @@ export function init(canvas, opts = {}) {
   const tcapM = inst(box, capMat, towers.length * 2);
   const trunkM = inst(new THREE.CylinderGeometry(0.16, 0.28, 4.6, 7).translate(0, 2.3, 0), std({ color: 0x5b4a3c, roughness: 0.95 }), trees.length);
   const canopyM = inst(canopyGeo(mobile), std({ color: 0xffffff, vertexColors: true, roughness: 0.82 }), trees.length);
-  const greens = [0x4b6a33, 0x557538, 0x3f5c2e, 0x62783a, 0x4a6440, 0x6d7a3a];
+  const greens = [0x587a3a, 0x648642, 0x4d6c36, 0x718a42, 0x5a7448, 0x7d8a44];
   trees.forEach((t, k) => {
     const tall = rand() < 0.3; q.setFromAxisAngle(Y, t.r); m4.compose(v3.set(t.x, LAWN_Y, t.z), q, s3.set(t.s * (tall ? 0.8 : 1), t.s * (tall ? 1.25 : 1), t.s * (tall ? 0.8 : 1)));
     trunkM.setMatrixAt(k, m4); canopyM.setMatrixAt(k, m4); canopyM.setColorAt(k, col.set(greens[(rand() * greens.length) | 0]));
@@ -446,7 +443,7 @@ export function init(canvas, opts = {}) {
   // cars: two parked on the hero street from the start, traffic (UK: keep left) at dusk
   const NC = mobile ? 24 : 60; const cars = [];
   const carCols = [0x1b2a4e, 0xe8e4da, 0x7a1f1a, 0x3b3f46, 0x161618, 0xa7a9ad, 0x23465e, 0xcfd2d6];
-  cars.push({ park: [-15.5, HZ + BD / 2 - PAVE + 4.6, Math.PI / 2], c: 0xcfd2d6 }, { park: [24, HZ + BD / 2 - PAVE + 4.6, Math.PI / 2], c: 0x1b2a4e });
+  cars.push({ park: [16.5, BD / 2 + 1.25, Math.PI / 2], c: 0xcfd2d6 }, { park: [31, BD / 2 + 1.25, Math.PI / 2], c: 0x1b2a4e });
   for (let n = 0; n < NC; n++) {
     const vert = rand() < 0.5, dir = rand() < 0.5 ? 1 : -1;
     const lane = vert ? (((rand() * (NI * 2 + 1)) | 0) - NI - 0.5) * PX : (((rand() * (NJ * 2 + 1)) | 0) - NJ - 0.5) * PZ;
@@ -501,8 +498,8 @@ export function init(canvas, opts = {}) {
     const built = lerp(0.86, EAVES, smooth(0, 0.19, p));
     const c = Math.floor(built / BH + 1e-6), frac = built / BH - c, hq = c * BH;
     rects.forEach((r, k) => { const vis = clamp(hq - r.v0, 0, r.v1 - r.v0), [x, z, ry] = place(r.name, r.u); setI(wallM, k, x, HOUSE_Y + r.v0 + vis / 2, z, vis ? r.l : 0, vis, vis ? T : 0, ry); }); wallM.instanceMatrix.needsUpdate = true;
-    const laying = built < EAVES - 1e-3, vy = hq + BH / 2, n = laying ? Math.floor(course.length * frac) : 0, off = c % 2 ? 0.1125 : 0;
-    course.forEach((b, k) => { const on = k < n && !inOpen(b.name, b.u, vy); const [x, z, ry] = place(b.name, b.u + off * 0 ); setI(brickM, k, x, HOUSE_Y + vy, z, on ? 0.215 : 0, on ? 0.065 : 0, on ? T * 0.9 : 0, ry); }); brickM.instanceMatrix.needsUpdate = true;
+    const laying = built < EAVES - 1e-3, vy = hq + BH / 2, n = laying ? Math.floor(course.length * frac) : 0;
+    course.forEach((b, k) => { const on = k < n && !inOpen(b.name, b.u, vy); const [x, z, ry] = place(b.name, b.u); setI(brickM, k, x, HOUSE_Y + vy, z, on ? 0.215 : 0, on ? 0.065 : 0, on ? T * 0.9 : 0, ry); }); brickM.instanceMatrix.needsUpdate = true;
     deck.visible = built > 3.05;
     showOpenings(built);
     // roof in, scaffold and site tidy away, garden laid

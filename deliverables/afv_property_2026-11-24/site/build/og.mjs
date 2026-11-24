@@ -1,9 +1,9 @@
 // Renders the 1200x630 Open Graph image to assets/img/og.png. usage: node build/og.mjs
 import { readFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const { chromium } = await import(pathToFileURL(resolve(ROOT, '..', 'qa', 'pw.mjs')).href);
+const { chromium } = await import('./pw.mjs');
 const d = (f, t) => `data:${t};base64,` + readFileSync(join(ROOT, f)).toString('base64');
 const html = `<!doctype html><html><body style="margin:0;width:1200px;height:630px;position:relative;overflow:hidden;background:#0A1634;font-family:Georgia,serif">
 <img src="${d('assets/img/hero/hero-house.webp', 'image/webp')}" style="position:absolute;right:-180px;top:0;height:630px">

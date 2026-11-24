@@ -1,0 +1,19 @@
+# afv-ops: uptime monitor, retention and weekly heartbeat for the AFV website. Bound to the same D1 as the Pages site.
+# Deploy: cd site/ops && npx wrangler deploy   (secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID via `wrangler secret put`)
+name = "afv-ops"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+[triggers]
+# every 15 min: uptime check · 03:10 UTC daily: retention + restore point + failed-alert check · Mon 08:17 UTC: heartbeat
+crons = ["*/15 * * * *", "10 3 * * *", "17 8 * * 1"]
+
+[vars]
+SITE_URL = "https://afv-property-services.pages.dev"
+RETENTION_DAYS = "365"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "afv-enquiries"
+database_id = "5bc4be1a-6c93-44ce-8a3a-48a3a919df71"

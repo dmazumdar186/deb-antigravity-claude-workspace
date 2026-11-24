@@ -9,10 +9,18 @@
   var reduced = w.matchMedia && w.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var path = location.pathname.replace(/\/$/, '') || '/';
 
-  /* cookieless page-view count */
+  /* cookieless counters: page views and form starts, with the source (utm_source, else the external referrer host) */
+  var source = (function () {
+    try {
+      var u = new URLSearchParams(location.search).get('utm_source');
+      if (u) return u.slice(0, 80);
+      if (d.referrer) { var h = new URL(d.referrer).hostname; if (h && h !== location.hostname) return h.slice(0, 80); }
+    } catch (e) { /* advisory only */ }
+    return '';
+  })();
   function track(name) {
     try {
-      var body = JSON.stringify({ name: name, page: path });
+      var body = JSON.stringify({ name: name, page: path, source: source });
       if (navigator.sendBeacon) navigator.sendBeacon('/api/event', new Blob([body], { type: 'application/json' }));
       else fetch('/api/event', { method: 'POST', body: body, headers: { 'content-type': 'application/json' }, keepalive: true });
     } catch (e) { /* advisory only */ }
@@ -123,17 +131,29 @@
     if (!f1) return;
     var cat = $('select[name="category"]', f1);
     if (cat && params.get('category')) { var want = params.get('category'); if ($$('option', cat).some(function (o) { return o.value === want; })) cat.value = want; }
-    var idem = (w.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
+    // one session key per form per page load: a retry of the same message dedupes server-side, a new message is a new enquiry
+    var sessionKey = (w.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random();
     var state = { id: null, token: null };
+    var started = false;
+    f1.addEventListener('focusin', function () { if (!started) { started = true; track('form_start'); } });
     var sitekey = wrap.getAttribute('data-sitekey');
+    var tsWidget = null;
     if (sitekey) {
       var holder = $('[data-turnstile]', f1);
-      var s = d.createElement('script');
-      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
-      s.async = true;
-      s.onload = function () { try { w.turnstile.render(holder, { sitekey: sitekey }); } catch (e) {} };
-      d.head.appendChild(s);
+      var boot = function () { try { tsWidget = w.turnstile.render(holder, { sitekey: sitekey, action: 'enquiry' }); } catch (e) {} };
+      if (w.turnstile) boot();
+      else {
+        (w.__afvTs = w.__afvTs || []).push(boot);
+        if (!d.querySelector('script[data-ts]')) {
+          var s = d.createElement('script');
+          s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+          s.async = true; s.setAttribute('data-ts', '');
+          s.onload = function () { (w.__afvTs || []).forEach(function (f) { f(); }); w.__afvTs = []; };
+          d.head.appendChild(s);
+        }
+      }
     }
+    var tsReset = function () { try { if (w.turnstile && tsWidget !== null) w.turnstile.reset(tsWidget); } catch (e) {} };
     var msg = function (form, text, ok) { var m = $('.formmsg', form); if (m) { m.textContent = text; m.className = 'formmsg ' + (ok ? 'is-ok' : 'is-err'); } };
     var post = function (url, data) {
       return fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) })
@@ -153,23 +173,25 @@
       e.preventDefault();
       var bad = invalid(f1);
       if (bad) { msg(f1, 'Please check the highlighted field.', false); bad.focus(); return; }
-      var btn = $('button[type="submit"]', f1); btn.disabled = true; msg(f1, 'Sending...', true);
       var fd = new FormData(f1);
+      if (sitekey && !fd.get('cf-turnstile-response')) { msg(f1, 'Please complete the security check, then send again.', false); return; }
+      var btn = $('button[type="submit"]', f1); btn.disabled = true; msg(f1, 'Sending...', true);
       var data = {
         name: fd.get('name'), email: fd.get('email'), message: fd.get('message') || '',
         category: fd.get('category') || wrap.getAttribute('data-category') || '',
-        page: path, website: fd.get('website') || '', idem: idem,
+        page: path, website: fd.get('website') || '', session_key: sessionKey,
+        followup_consent: fd.get('followup_consent') === '1',
         utm_source: params.get('utm_source') || '', utm_medium: params.get('utm_medium') || '', utm_campaign: params.get('utm_campaign') || '',
         referrer: d.referrer ? d.referrer.slice(0, 300) : '',
         turnstile: fd.get('cf-turnstile-response') || ''
       };
       post('/api/enquiry', data).then(function (j) {
         btn.disabled = false;
-        if (!j.ok) { msg(f1, j.error || 'Sorry, something went wrong. Please try again.', false); return; }
+        if (!j.ok) { tsReset(); msg(f1, j.error || 'Sorry, something went wrong. Please try again.', false); return; }
         state.id = j.id; state.token = j.token;
         f1.hidden = true;
         if (f2) { f2.hidden = false; var h = $('h2,h3', f2); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
-      }).catch(function () { btn.disabled = false; msg(f1, 'We could not reach our server. Please check your connection and try again.', false); });
+      }).catch(function () { btn.disabled = false; tsReset(); msg(f1, 'We could not reach our server. Please check your connection and try again.', false); });
     });
     if (f2) f2.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -183,6 +205,37 @@
         f2.hidden = true;
         if (done) { done.hidden = false; var h = $('h2,h3', done); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); } }
       }).catch(function () { btn.disabled = false; msg(f2, 'We could not reach our server. Please try again.', false); });
+    });
+  });
+
+  /* marquee: visible pause control (WCAG 2.2.2); also pauses on hover and keyboard focus via CSS */
+  $$('[data-marquee-btn]').forEach(function (b) {
+    var m = $('[data-marquee]');
+    if (!m) return;
+    b.addEventListener('click', function () {
+      var paused = !m.classList.contains('is-paused');
+      m.classList.toggle('is-paused', paused);
+      b.setAttribute('aria-pressed', String(paused));
+      b.textContent = paused ? 'Play scrolling' : 'Pause scrolling';
+    });
+  });
+
+  /* lead-page film: poster + play button; the <video> (with controls) is created only when the visitor presses play */
+  $$('[data-video]').forEach(function (box) {
+    var btn = $('.video__play', box);
+    if (!btn) return;
+    btn.addEventListener('click', function () {
+      var v = d.createElement('video');
+      v.controls = true; v.muted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
+      v.setAttribute('aria-label', box.getAttribute('data-label') || 'Film');
+      [['data-webm', 'video/webm'], ['data-mp4', 'video/mp4']].forEach(function (p) {
+        var src = box.getAttribute(p[0]); if (!src) return;
+        var so = d.createElement('source'); so.src = src; so.type = p[1]; v.appendChild(so);
+      });
+      while (box.firstChild) box.removeChild(box.firstChild);
+      box.appendChild(v); box.classList.add('is-playing');
+      var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* controls stay available */ });
+      v.focus();
     });
   });
 })();
