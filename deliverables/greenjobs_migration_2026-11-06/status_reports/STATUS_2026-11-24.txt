@@ -7,8 +7,8 @@ Where we stand
 - Thanks, Keith. You expect Strategies' answer on Wed 25 Nov; our request asks for their first full copy on Fri 27 Nov.
 
 Built and tested since Monday's update
-- Job alerts: sign-up and the daily email were tested on the test site in a dry run, so no real email was sent. The confirm link is checked once the Resend account is open.
-- Found and fixed on the test site: a job's hidden contact details could be read from its job data. Only a test job showed it; it is fixed and re-checked.
+- Job alerts: sign-up and the daily email were tested on the test site in a dry run, so no real email was sent. The confirm link needs real email, so it is checked once the Resend account is open.
+- Found and fixed on the test site: a job's hidden contact details could be read from its job data. I found it with a test job; it is fixed and re-checked.
 
 Left
 - Strategies' answer and first full copy (above).
