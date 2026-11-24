@@ -72,3 +72,42 @@ R2. She is asked to post on the new site but nothing tells her how; the plan has
 3. CV index "by email address" (block 2) is not supported by the importer, which accepts only CandidatePK (W/accounts_import.py:30-31). If Paul labels by email, a mapping step via the registration report is needed; test it before Wed 2.
 4. If Keith does not answer the Sat 28 email by Mon 30, the default is sign-in and application mail on the $20 plan with alerts held; watch the monthly quota on switch week, because sign-in mail stops if it runs out.
 5. Assumed sent: outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt (domain guides). STATUS_2026-11-24 said "tomorrow"; if it has not gone, D2's "Step 2 of your domain guides" needs it to go first.
+
+## Re-check (Tue 24 Nov 2026, independent, against the files at 1f2960b)
+
+Same constraints and sources as above. Each required fix compared word for word with the current text.
+
+| Fix | Applied exactly? | Where |
+|---|---|---|
+| K1 alert parenthetical | Yes | EMAIL_KEITH_DECISIONS.txt:7 |
+| K2 email costs paragraph | Yes | :27 |
+| K3 colleague logins item 4 | Yes | :13 |
+| K4 DPA paragraph + "Thu 3 Dec holds if" sentence | Yes | :25, :29 |
+| D1 "cannot move later" | Yes | EMAIL_DIANA_UPDATE.txt:9 |
+| D2 ask 1 with Tue 1 Dec | Yes | :12 |
+| D3 (optional) 13 columns | Yes, applied | :14 |
+| R1 item 1 with info@greenjobs.co.uk | Yes | EMAIL_RASHIEDA_COVER.txt:8 |
+| R2 item 2 with staff sign-in | Yes | :9 |
+
+New-problem scan:
+1. No reversal of anything already sent; the only change to earlier emails ("day for day") is stated openly in both Keith's and Diana's texts, with the same reason (Sun 6 Dec switch-off).
+2. Paul block unchanged from the verified version; nothing refused by Strategies is asked.
+3. No cost figure from a guess: the only figure is the proposal's $20 / 50,000 plan; the recommendation is deferred to Sat 28 Nov.
+4. Dates agree across all three: DPA and admin login Thu 26; Diana counts Thu 26 and Keith counts Sat 28; accounts Fri 27 / Mon 30; domain step and Rashieda reply Tue 1 Dec; switch Thu 3 Dec; CV export Wed 2 after 17:00.
+5. Code still matches: `SIGNIN_HELP` uk = info@greenjobs.co.uk, ie = rashieda.ely@greenjobs.ie (W/platform_worker/src/accounts/routes.js:61).
+6. Format: no signature block, numbered points, no "-" bullets (the "---" lines are paste markers). Keith 548 words including the paste-through Paul block, about 2.7 minutes; Diana 323; Rashieda 170.
+7. Advice only (not blocking): Rashieda item 1 says both "send me any you cannot sort out" and "I'll answer access emails with you"; slightly repetitive, meaning is consistent.
+
+Sequencing (confirmed by text dependencies):
+1. Keith (EMAIL_KEITH_DECISIONS). Diana's update says "I've asked Keith to request it".
+2. Diana's domain guides (outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt, not yet sent). Diana's update ask 1 cites "Step 2 of your domain guides"; the guides' "Step 2 waits for my go ahead email" matches.
+3. Diana's update (EMAIL_DIANA_UPDATE, cc Keith and Rashieda).
+4. Rashieda (EMAIL_RASHIEDA_COVER).
+
+| Email | Re-check verdict |
+|---|---|
+| 1 Keith | **SEND** |
+| 2 Diana update | **SEND**, only after the domain-guides email has gone |
+| 3 Rashieda | **SEND** |
+
+Operator risks 1 to 4 above still stand (DPA flags, colleague runbook, CV index by email, Sat 28 quota default); risk 5 is now resolved by the send order.
