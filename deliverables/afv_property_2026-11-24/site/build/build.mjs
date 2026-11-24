@@ -241,7 +241,7 @@ function homePage() {
   const h = home.hero;
   const start = existsSync(join(HERO_DIR, 'hero-start.webp'));
   const startM = existsSync(join(HERO_DIR, 'hero-start-m.webp')), stillM = existsSync(join(HERO_DIR, 'hero-still-m.webp'));
-  // reduced motion gets the finished-community still (phone crop first), everyone else the opening frame until WebGL takes over
+  // reduced motion gets the finished-house still (phone crop first), everyone else the opening frame until WebGL takes over
   const poster = start ? `<picture>${stillM ? '<source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/hero-still-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp">${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
   const beats = h.stages.map((s, i) => `<div class="beat${i === 0 ? ' is-on' : ''}" data-beat>${i === 0 ? `<h1>${esc(s.title)}</h1>` : `<h2>${esc(s.title)}</h2>`}<p>${esc(s.text)}</p>${i === 0 ? `<div class="hero__actions" data-mbar-after><a class="btn btn--gold" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>` : `<div class="hero__actions"><a class="btn btn--gold" href="${h.primary.href}">${esc(h.primary.label)}</a></div>`}</div>`).join('');
   const rail = ['Find', 'Value', 'Simplify'].map((t, i) => `<li${i === 0 ? ' class="is-on"' : ''}><i><b></b></i>${t}</li>`).join('');

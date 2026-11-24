@@ -2,7 +2,7 @@
 // AFV functional + site-check + a11y + budget suite.
 // usage: node qa/functional.mjs --base http://127.0.0.1:8788 [--forms] [--screens qa/screens] [--json qa/results.json]
 // --forms submits test enquiries (use on local `wrangler pages dev`; live uses qa/e2e_live.mjs, one row only).
-import { chromium, devices, GL_ARGS, axePath } from './pw.mjs';
+import { chromium, devices, GL_ARGS, axePath, LAUNCH_OPTS } from './pw.mjs';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
 const BASE = arg('--base', 'http://127.0.0.1:8788').replace(/\/$/, '');
@@ -10,11 +10,16 @@ const FORMS = process.argv.includes('--forms');
 const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
 const results = []; let fails = 0;
 const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
-const IGNORE = /fonts\.g|ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
+const IGNORE = /ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
+const DUMMY = 'XXXX.DUMMY.TOKEN.XXXX'; // Turnstile test token, accepted by the always-pass test secret
 
 const sm = await (await fetch(`${BASE}/sitemap.xml`)).text();
 const PATHS = [...sm.matchAll(/<loc>[^<]*?\.dev(\/[^<]*)<\/loc>|<loc>https?:\/\/[^/]+(\/[^<]*)<\/loc>/g)].map((m) => m[1] || m[2]);
-check('sitemap lists pages', PATHS.length >= 30, `${PATHS.length} urls`);
+check('sitemap lists pages', PATHS.length >= 28, `${PATHS.length} urls`);
+check('regulated pages kept out of the sitemap', !PATHS.includes('/rentals') && !PATHS.includes('/property-wholesaling'));
+for (const reg of ['/rentals', '/property-wholesaling', '/complaints']) { const r = await fetch(BASE + reg); check(`${reg} reachable (200)`, r.status === 200, String(r.status)); }
+const rb = await (await fetch(`${BASE}/robots.txt`)).text();
+check('pre-launch robots.txt disallows all', /Disallow: \/\s*$/m.test(rb) && !/Allow: \//.test(rb));
 
 // ---- HTTP layer
 for (const p of PATHS) { const r = await fetch(BASE + p, { redirect: 'manual' }); if (r.status !== 200) check(`HTTP 200 ${p}`, false, String(r.status)); }
@@ -25,7 +30,10 @@ const rd = await fetch(`${BASE}/home`, { redirect: 'manual' }); check('_redirect
 const hh = await fetch(`${BASE}/`); const csp = hh.headers.get('content-security-policy') || '';
 check('CSP header on pages', /default-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp));
 check('nosniff + referrer-policy headers', hh.headers.get('x-content-type-options') === 'nosniff' && !!hh.headers.get('referrer-policy'));
-for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide', 'property-wholesaling-guide']) {
+check('pre-launch X-Robots-Tag noindex, nofollow', /noindex, nofollow/.test(hh.headers.get('x-robots-tag') || ''));
+check('CSP has no Google Fonts origins', !/fonts\.g/.test(csp));
+check('wholesaling guide PDF withdrawn (404)', (await fetch(`${BASE}/assets/guides/property-wholesaling-guide.pdf`)).status === 404);
+for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide']) {
   const r = await fetch(`${BASE}/assets/guides/${g}.pdf`); const buf = Buffer.from(await r.arrayBuffer());
   check(`guide ${g}.pdf downloads`, r.status === 200 && buf.slice(0, 4).toString() === '%PDF', `${r.status} ${buf.length}B`);
 }
@@ -37,11 +45,11 @@ check('enquiry rejects unknown category (422)', (await api('/api/enquiry', { nam
 const hp = await api('/api/enquiry', { name: 'Bot', email: 'bot@example.com', category: 'selling', page: '/qa', website: 'http://spam' });
 check('honeypot answers ok without saving', hp.s === 200 && hp.j.id === 0);
 check('callback rejects bad token (403)', (await api('/api/callback', { id: 1, token: 'x', phone: '07700900000' })).s === 403);
-check('event endpoint accepts page_view only', (await api('/api/event', { name: 'page_view', page: '/qa' })).s === 200 && (await api('/api/event', { name: 'hack', page: '/qa' })).s === 422);
+check('event endpoint allow-list (page_view, form_start)', [200, 202].includes((await api('/api/event', { name: 'page_view', page: '/qa' })).s) && [200, 202].includes((await api('/api/event', { name: 'form_start', page: '/qa' })).s) && (await api('/api/event', { name: 'hack', page: '/qa' })).s === 422);
 if (FORMS) {
-  const body = { name: 'TEST — ProdCraft QA', email: `qa+${Date.now()}@prodcraft.fyi`, category: 'selling', page: '/qa-idem', message: 'Automated QA' };
+  const body = { name: 'TEST — ProdCraft QA', email: `qa+${Date.now()}@prodcraft.fyi`, category: 'selling', page: '/qa-idem', message: 'Automated QA', session_key: `fn-${Date.now()}`, turnstile: DUMMY };
   const a = await api('/api/enquiry', body), b = await api('/api/enquiry', body);
-  check('duplicate submit within 10 min returns same id', a.j.ok && b.j.ok && a.j.id === b.j.id && b.j.duplicate === true, `${a.j.id} / ${b.j.id}`);
+  check('duplicate submit (same session_key) returns same id', a.j.ok && b.j.ok && a.j.id === b.j.id && b.j.duplicate === true, `${a.j.id} / ${b.j.id}`);
   const c1 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
   const c2 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
   check('callback saves, repeat is idempotent', c1.j.ok && c2.j.duplicate === true);
@@ -49,7 +57,7 @@ if (FORMS) {
 }
 
 // ---- browser layer
-const browser = await chromium.launch({ args: GL_ARGS });
+const browser = await chromium.launch({ args: GL_ARGS, ...LAUNCH_OPTS });
 const AXE = axePath();
 const CTX = [
   { name: 'desktop', opts: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
@@ -59,7 +67,8 @@ const CTX = [
 ];
 const KEY = ['/', '/sell-a-home', '/facing-repossession', '/contact', '/homes-for-sale', '/areas/leiston', '/blog/first-time-buyer-checklist', '/about'];
 for (const c of CTX) {
-  const ctx = await browser.newContext({ ...c.opts, bypassCSP: false });
+  const ctx = await browser.newContext({ ...c.opts, bypassCSP: false, ignoreHTTPSErrors: true });
+  let thirdFont = 0; ctx.on('request', (rq) => { if (/fonts\.(googleapis|gstatic)\.com/.test(rq.url())) thirdFont++; });
   const pages = c.name === 'desktop' ? PATHS : KEY;
   let consoleBad = 0, overflowBad = [], tapBad = [], inputBad = [], cspBad = 0;
   for (const path of pages) {
@@ -68,6 +77,10 @@ for (const c of CTX) {
     const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
     p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
     const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
+    const vis = await p.evaluate(() => { const t = document.body.innerText; const m = /\[[A-Z][^\]\n]{3,}\]|to be confirmed/i.exec(t); const metaR = document.querySelector('meta[name=robots]'); return { ph: m && m[0], robots: metaR && metaR.content, complaints: !!document.querySelector('footer a[href="/complaints"]') }; });
+    if (vis.ph) check(`${c.name} ${path} no visible placeholder`, false, vis.ph);
+    if (c.name === 'desktop' && (!vis.robots || !/noindex/.test(vis.robots))) check(`${path} meta robots noindex`, false, String(vis.robots));
+    if (c.name === 'desktop' && !vis.complaints) check(`${path} footer links /complaints`, false);
     if (!r || r.status() !== 200) { check(`${c.name} ${path} loads`, false, String(r && r.status())); await p.close(); continue; }
     await p.waitForTimeout(path === '/' ? 1500 : 400);
     // fling + walk (site_check)
@@ -78,8 +91,8 @@ for (const c of CTX) {
     const m = await p.evaluate((mobile) => {
       const out = { overflow: document.documentElement.scrollWidth - innerWidth, taps: [], inputs: [] };
       if (mobile) {
-        for (const el of document.querySelectorAll('a,button,input,select,textarea')) { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); if (cs.display === 'inline' || el.closest('.prose,p,li,figcaption,.crumbs,footer,.hp,.links,.regions')) continue; if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && (r.height < 40 || r.width < 40)) out.taps.push(`${el.tagName}.${el.className} ${Math.round(r.width)}x${Math.round(r.height)}`); }
-        for (const el of document.querySelectorAll('input:not([type=hidden]),select,textarea')) { if (el.closest('.hp')) continue; if (parseFloat(getComputedStyle(el).fontSize) < 16) out.inputs.push(el.id); }
+        for (const el of document.querySelectorAll('a,button,input,select,textarea')) { let r = el.getBoundingClientRect(); if (el.type === 'checkbox' && el.labels && el.labels[0]) { const l = el.labels[0].getBoundingClientRect(); r = { width: r.width + l.width, height: Math.max(r.height, l.height) }; } /* a checkbox's target includes its label */ const cs = getComputedStyle(el); if (cs.display === 'inline' || el.closest('.prose,p,li,figcaption,.crumbs,footer,.hp,.links,.regions')) continue; if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && (r.height < 40 || r.width < 40)) out.taps.push(`${el.tagName}.${el.className} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        for (const el of document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')) { if (el.closest('.hp')) continue; if (parseFloat(getComputedStyle(el).fontSize) < 16) out.inputs.push(el.id); }
       }
       return out;
     }, c.name !== 'desktop');
@@ -105,6 +118,8 @@ for (const c of CTX) {
     await p.close();
   }
   check(`${c.name}: 0 console/page errors`, consoleBad === 0, `${consoleBad} page(s) with errors over ${pages.length}`);
+  check(`${c.name}: no visible placeholders, meta noindex + complaints link on every page`, !results.some((x) => !x.ok && / (no visible placeholder|meta robots noindex|footer links \/complaints)$/.test(x.name)));
+  check(`${c.name}: no Google Fonts requests (self-hosted)`, thirdFont === 0, String(thirdFont));
   check(`${c.name}: no CSP violations`, cspBad === 0, String(cspBad));
   check(`${c.name}: no horizontal overflow`, !overflowBad.length, overflowBad.join(' | '));
   if (c.name !== 'desktop') { check(`${c.name}: tap targets >= 40px`, !tapBad.length, tapBad.slice(0, 3).join(' | ')); check(`${c.name}: inputs >= 16px`, !inputBad.length, inputBad.join(' | ')); }
@@ -152,6 +167,13 @@ for (const c of CTX) {
     f.on('pageerror', (e) => fe.push(e.message)); const ff = []; f.on('requestfailed', (r) => ff.push(r.url())); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && ff.length && ff.every((u) => /cloudflareinsights\.com/.test(u))) return; fe.push(t); });
     await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
     await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
+    check(`${c.name}: follow-up consent box present and unticked`, (await f.$eval('#enquire-fu', (x) => x.type === 'checkbox' && !x.checked).catch(() => false)));
+    await f.check('#enquire-fu');
+    // Turnstile: when the build carries a sitekey, wait for the widget token (the test key needs challenges.cloudflare.com)
+    if (await f.$('[data-form][data-sitekey]')) {
+      const ts = await f.waitForFunction(() => { const i = document.querySelector('[name="cf-turnstile-response"]'); return i && i.value; }, null, { timeout: 30000 }).then(() => true).catch(() => false);
+      check(`${c.name}: Turnstile widget renders and issues a token`, ts);
+    } else console.log(`   ${c.name}: build has no Turnstile sitekey; server-side Turnstile is covered by qa/fix_r1_api.mjs`);
     await f.click('form[data-step="1"] button[type=submit]');
     const s2 = await f.waitForSelector('form[data-step="2"]:not([hidden])', { timeout: 15000 }).then(() => true).catch(() => false);
     check(`${c.name}: step 1 saves and reveals step 2`, s2);
@@ -161,6 +183,9 @@ for (const c of CTX) {
     if (s2) { await f.fill('#enquire-phone', '07700 900456'); await f.selectOption('#enquire-time', { index: 1 }); await f.click('form[data-step="2"] button[type=submit]'); done = await f.waitForSelector('[data-done]:not([hidden])', { timeout: 30000 }).then(() => true).catch(() => false); }
     else console.log('   step1 message:', await f.$eval('form[data-step="1"] .formmsg', (x) => x.textContent));
     check(`${c.name}: step 2 requests callback and confirms`, done);
+    if (done) check(`${c.name}: confirmation says what happens next, no timescale`, await f.$eval('[data-done]', (x) => /What happens next/.test(x.innerText) && !/within|hours|minutes|today/i.test(x.innerText)));
+    const fm = await f.$$eval('form[data-step]', (fs) => fs.every((x) => x.method === 'post' && /\/api\//.test(x.action)));
+    check(`${c.name}: forms post to the API (no GET leak without JS)`, fm);
     if (SHOTS) await f.screenshot({ path: `${SHOTS}/${c.name}_form-done.png` });
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
@@ -176,6 +201,22 @@ for (const c of CTX) {
     const box = await f.evaluate(() => { const h = document.querySelector('.helpbox'); const form = document.querySelector('[data-form]'); return h && { links: h.querySelectorAll('a').length, above: h.getBoundingClientRect().top < form.getBoundingClientRect().top, text: h.innerText }; });
     check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
     const body = await f.evaluate(() => document.body.innerText);
+    check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href="/assets/guides/repossession-free-help-guide.pdf"]').then((x) => !!x));
+    check('repossession: no brand film', !(await f.$('[data-video]')));
+    check('repossession: h1 before the help box', await f.evaluate(() => !!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.helpbox')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
+    check('lead page: film is a poster + play button, no <video> before play', !!(await f.$('[data-video] .video__play')) && !(await f.$('[data-video] video')));
+    await f.click('[data-video] .video__play');
+    check('lead page: play creates a video with controls', await f.waitForSelector('[data-video] video[controls]', { timeout: 5000 }).then(() => true).catch(() => false));
+    await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
+    await f.click('[data-marquee-btn]');
+    check('marquee pause button pauses the animation', await f.evaluate(() => getComputedStyle(document.querySelector('.marquee__row')).animationPlayState === 'paused' && document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed') === 'true'));
+    const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
+    check('who we help: 8 equal cards, all with photos (4x2)', tiles.length === 8 && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
+    const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
+    const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
+    check('map: no region labels overlap', labels.length === 4 && !overlap);
+    await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
     check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
     await f.close();
   }
