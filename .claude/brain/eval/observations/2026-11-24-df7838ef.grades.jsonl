@@ -6,3 +6,4 @@
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-raise-contract-payment-permit-legal": 1, "2026-11-22-never-hand-operator-client-bound-text-ready": 1, "2026-11-24-emails-client-ceo-keith-readable-2-3": 1}, "sid": "df7838ef", "turn": "b393d28bf17d-5", "v": 1}
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-09-gate-rounds-must-not-add-hedges": 0}, "sid": "df7838ef", "turn": "70b856cff75a-6", "v": 1}
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-committing-client-emails-transcripts-personal-data": 1}, "sid": "df7838ef", "turn": "591a4be5e370-8", "v": 1}
+{"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-06-mark-state-after-confirmed-send": 0, "2026-11-14-never-hand-operator-preview-release-link": 0, "2026-11-20-gate-commits-test-exit-code-never": 1}, "sid": "df7838ef", "turn": "a1210b1295e6-10", "v": 1}
