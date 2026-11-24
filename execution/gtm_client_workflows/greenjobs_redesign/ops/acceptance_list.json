@@ -1,19 +1,144 @@
 {
-  "_note": "Daily checks for 10 working days after the 3 Dec switch (engagement record P17; Plan:24, Proposal:91). Derived from the 9 Nov plan wording and the 30 Sep proposal; reconcile with the acceptance list in the contract before 3 Dec (the contract wins). Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
+  "_note": "Daily checks for 10 working days after the switch-over (Services Agreement clause 5.1; Plan:24). Reconciled item by item with Schedule 1 of SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md on 24 Nov 2026: every item names the Schedule 1 deliverable it checks ('schedule1'), and every Schedule 1 deliverable has at least one item. Backups and mail-host checks are maintenance (Schedule 2), graded in status.json, not here. Failures caused by a third party or a late Client step are not acceptance failures (clause 5.2). Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
   "start": "2026-12-03",
   "working_days": 10,
   "items": [
-    {"id": "A1", "text": "Both boards answer on their own domains, apex and www", "source": "9 Nov plan; P1", "check": {"type": "probe", "kind": "http", "min_ok": 0.999}},
-    {"id": "A2-ie", "text": "Current jobs are live on greenjobs.ie", "source": "9 Nov plan; P1", "check": {"type": "measure", "site": "ie", "key": "live_jobs", "op": ">", "value": 0}},
-    {"id": "A2-uk", "text": "Current jobs are live on greenjobs.co.uk", "source": "9 Nov plan; P1", "check": {"type": "measure", "site": "uk", "key": "live_jobs", "op": ">", "value": 0}},
-    {"id": "A3", "text": "Staff can post, edit and close a job in the console", "source": "9 Nov plan; P2", "check": {"type": "evidence"}},
-    {"id": "A4", "text": "Console, jobs API and apply endpoint up on both boards", "source": "P2, P3, P20", "check": {"type": "probe", "kind": "posting", "min_ok": 0.999}},
-    {"id": "A5", "text": "A test application reaches the inbox Keith chose", "source": "9 Nov plan; P3", "check": {"type": "evidence"}},
-    {"id": "A6", "text": "A test subscriber receives a job alert email", "source": "9 Nov plan; P4 (first in the trim order)", "check": {"type": "evidence"}},
-    {"id": "A7", "text": "The candidate records Keith chose to keep are present, and no others", "source": "9 Nov plan; P5", "check": {"type": "evidence"}},
-    {"id": "A8", "text": "Old URLs reach a live page in two hops or fewer", "source": "30 Sep proposal; P7", "check": {"type": "metric", "metric": "M2", "accept": ["PASS"]}},
-    {"id": "A9", "text": "Every live job carries valid JobPosting data", "source": "P18", "check": {"type": "metric", "metric": "M10", "accept": ["PASS"]}},
-    {"id": "A10", "text": "Email on both board domains is intact", "source": "runbook; M4", "check": {"type": "metric", "metric": "M4", "accept": ["PASS"]}},
-    {"id": "A11", "text": "Last night's backup is in GreenJobs' storage", "source": "P8", "check": {"type": "metric", "metric": "B1", "accept": ["PASS"]}}
+    {
+      "id": "A1",
+      "text": "Both boards answer on their own domains, apex and www",
+      "source": "9 Nov plan; P1",
+      "check": {
+        "type": "probe",
+        "kind": "http",
+        "min_ok": 0.999
+      },
+      "schedule1": 1
+    },
+    {
+      "id": "A2-ie",
+      "text": "Current jobs are live on greenjobs.ie",
+      "source": "9 Nov plan; P1",
+      "check": {
+        "type": "measure",
+        "site": "ie",
+        "key": "live_jobs",
+        "op": ">",
+        "value": 0
+      },
+      "schedule1": 1
+    },
+    {
+      "id": "A2-uk",
+      "text": "Current jobs are live on greenjobs.co.uk",
+      "source": "9 Nov plan; P1",
+      "check": {
+        "type": "measure",
+        "site": "uk",
+        "key": "live_jobs",
+        "op": ">",
+        "value": 0
+      },
+      "schedule1": 1
+    },
+    {
+      "id": "A3",
+      "text": "Staff can post, edit and close a job in the console",
+      "source": "9 Nov plan; P2",
+      "check": {
+        "type": "evidence"
+      },
+      "schedule1": 2
+    },
+    {
+      "id": "A4",
+      "text": "Console, jobs API and apply endpoint up on both boards",
+      "source": "P2, P3, P20",
+      "check": {
+        "type": "probe",
+        "kind": "posting",
+        "min_ok": 0.999
+      },
+      "schedule1": 2
+    },
+    {
+      "id": "A5",
+      "text": "A test application reaches the inbox set for the job, or the default inbox",
+      "source": "9 Nov plan; P3",
+      "check": {
+        "type": "evidence"
+      },
+      "schedule1": 3
+    },
+    {
+      "id": "A7",
+      "text": "The records in Strategies' reports are imported (reconcile exits 0), and CV files once Strategies delivers them",
+      "source": "Services Agreement Schedule 1.4",
+      "check": {
+        "type": "evidence"
+      },
+      "schedule1": 4
+    },
+    {
+      "id": "A12",
+      "text": "A sign-in link emailed to a test account signs it in",
+      "source": "Services Agreement Schedule 1.5",
+      "schedule1": 5,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A13",
+      "text": "An advertiser who posted its own jobs on Strategies posts a test job on the new board",
+      "source": "Services Agreement Schedule 1.5",
+      "schedule1": 5,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A8",
+      "text": "Old URLs reach a live page in two hops or fewer",
+      "source": "30 Sep proposal; P7",
+      "check": {
+        "type": "metric",
+        "metric": "M2",
+        "accept": [
+          "PASS"
+        ]
+      },
+      "schedule1": 6
+    },
+    {
+      "id": "A9",
+      "text": "Every live job carries valid JobPosting data",
+      "source": "P18",
+      "check": {
+        "type": "metric",
+        "metric": "M10",
+        "accept": [
+          "PASS"
+        ]
+      },
+      "schedule1": 7
+    },
+    {
+      "id": "A14",
+      "text": "Both boards' sitemaps answer and list the live jobs",
+      "source": "Services Agreement Schedule 1.7",
+      "schedule1": 7,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A6",
+      "text": "A test subscriber receives a job alert email (only once the Client has decided on email sending)",
+      "source": "9 Nov plan; P4 (first in the trim order)",
+      "check": {
+        "type": "evidence"
+      },
+      "schedule1": 8
+    }
   ]
 }

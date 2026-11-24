@@ -67,7 +67,8 @@ This agreement sits alongside the Data Processing Agreement between the same par
 ## 7. Term
 
 1. This agreement starts on signature and runs for a term of 6 months from the switch-over. It does not renew automatically: any renewal is on terms agreed in writing before the end of the term.
-2. When it ends, the Supplier's access is removed and data is dealt with under the DPA. The boards, the data and the accounts stay with the Client.
+2. It can end before then only (a) under DPA clause 6.4, if the Client objects on reasonable grounds to a new sub-processor and the parties do not agree a solution, by either party's written notice; or (b) by written notice from a party if the other materially breaches this agreement or the DPA. Fees for the months up to the end date, and the one-off fee in clause 6.2, stay payable.
+3. When it ends, the Supplier's access is removed and data is dealt with under the DPA. The boards, the data and the accounts stay with the Client.
 
 ## 8. Ownership
 

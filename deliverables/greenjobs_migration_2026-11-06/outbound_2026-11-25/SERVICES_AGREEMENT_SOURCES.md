@@ -26,7 +26,7 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 | 4.1 rows 1-8 | Client steps and dates | Row 1: DEC:39, DEC:92, SOURCE_keith_2026-11-23.txt:10. Rows 2-4, 7: KE:29; row 4 R2: DE:13. Row 5: DE:15. Row 6: KE:27. Row 7 (8 domains): DE:12 guides incl. 123 Reg; OA:4. Row 8: KE:21 |
 | 4.2 | Switch-over once final checks pass | KE:29; DEC:96 |
 | 4.3 | Dates move by the delay; fallback optional; no breach, no liability | OA:5; KE:29 |
-| 5.1 | 10 working days of daily checks | PLAN:24; PROP:91; MG/handover/RUNBOOK.md:45 |
+| 5.1 | 10 working days of daily checks, one or more per Schedule 1 item | PLAN:24; PROP:91; MG/handover/RUNBOOK.md:45; execution/gtm_client_workflows/greenjobs_redesign/ops/acceptance_list.json (A1-A14, `schedule1`) |
 | 5.2 | Unmovable and third-party items not acceptance criteria | DEC:118 |
 | 5.3 | Deemed acceptance after 10 working days | OA:4 (OQ 9 default) |
 | 6.1 | €600 a month, fixed for the term, from the switch-over | THREAD:4, :6; OFF:96; OA:2; OA:4 (OQ 1 default) |
@@ -38,7 +38,8 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 | 6.7 | Pause maintenance for unpaid invoices | OA:4 (OQ 8 default) |
 | 6.8 | Nothing paid is refunded | PROP:161; OFF:102 |
 | 7.1 | 6-month term from switch-over; renewal only on terms agreed in writing | OA:2 (verbatim) |
-| 7.2 | Access removed; data under the DPA | DPA:80 |
+| 7.2 | Early end only under DPA 6.4 or material breach; fees to the end date and the €1,500 stay payable | Coordinator instruction 24 Nov (Art 28(2) consequence kept); DPA:21, DPA:52; OA:1 |
+| 7.3 | Access removed; data under the DPA | DPA:80 |
 | 8.1 | All infrastructure, data and source code belong to GreenJobs Ltd | PROP:161; OFF:102 |
 | 8.1 | Passes on payment of €1,500; Supplier keeps general tools | OA:4 (OQ 11 default) |
 | 8.2 | Handover within 10 working days of the Client's code account | PROP:85; OA:4 (OQ 12 default) |
@@ -60,8 +61,8 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 
 ## Conflicts still open between the sources and the DPA
 
-1. **Term vs DPA notice.** SA 7.1 is a fixed 6-month term (OA:2). DPA clause 2 lets either party end the services by 30 days' notice, and DPA 6.4 lets either party end them if a new sub-processor is refused. Read together, Keith could end after 30 days and stop the €600. The DPA was not edited beyond 12.1. Fix: change DPA clause 2 to "for the term of the Services Agreement".
-2. **Restore test before switch-over (DPA 8.6)** is unconditional, but it needs R2 on the Client's account, which is not open yet (RUNBOOK:102-104, :118). SA Sch 2.2 makes it conditional; the DPA does not.
+1. **Term vs DPA notice: resolved 24 Nov.** DPA clause 2 now runs for the term of the Services Agreement and while data is processed; DPA 6.4 (sub-processor objection) and material breach are the only early ends, stated the same way in SA 7.2.
+2. **Restore test before switch-over: resolved 24 Nov.** DPA 8.6 now reads "once the Controller's storage is open", matching SA Sch 2.2.
 3. **Where exports land.** PLAN_CONTINUITY_v2.md:100 (T11) stages exports and CVs on the operator's machine; DPA 8.1 says straight into the Client's R2, and DPA 8.2 allows only transient processing. The run plan must follow the DPA.
 4. **DPA 6.6 "rate in the Services Agreement".** No day rate exists in any source; SA 6.6 defines the rate as the price agreed in writing first.
 5. **Proposal service figures** (99.9% uptime, 4-hour response as commitments): now replaced by SA 11.1 and the targets in Sch 2.9.

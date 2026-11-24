@@ -228,7 +228,7 @@ set that `employer_accounts` row to `disabled`.
 | Status page and measures (SLA, M1-M11, backup age, drill) | `python3 GJ/ops/metrics.py --inputs DIR` | Writes `status.json`, `status.html`, `measures_ie.json`, `measures_uk.json` in the state directory. Missing inputs show UNMEASURED |
 | Keith's weekly email (5 lines) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
 | Monthly report | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE [--out FILE]` | Same rule; traffic from `traffic_<month>.json` in the inputs |
-| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` must be reconciled with the contract's list before 3 Dec (**not yet done**) |
+| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` is reconciled item by item with Schedule 1 of the services agreement (24 Nov 2026) |
 | Redirect coverage | `python3 GJ/ops/redirects.py build [--live-ids FILE]`, then `python3 GJ/ops/redirects.py crawl --live` | 1,206 old URLs mapped; `crawl --live` measures the real result after the switch |
 | Test register | `python3 GJ/ops/test_register.py --run --out deliverables/greenjobs_migration_2026-11-06/handover/TEST_REGISTER.md` | Regenerates TEST_REGISTER.md |
 | Release ledger | CI artifact `greenjobs-<env>-ledger-<sha>` | One per deploy |
@@ -257,4 +257,84 @@ Inventory and owners: `GJ/deploy/DEPENDENCIES.md`.
 - Live email (`DRY_RUN` is `"1"` everywhere); approved client email templates (`approved_templates.json` empty).
 - Domain switch and the cutover rehearsal; sector-domain forwards (out of scope until Keith answers, P12).
 - Move of the repository to a GreenJobs-owned private repository (SOURCE.md).
-- Acceptance list reconciliation with the contract; named on-call after handover.
+- Named on-call after handover. (Acceptance list reconciled with Schedule 1 of the services agreement on 24 Nov 2026: `GJ/ops/acceptance_list.json`, test `test_acceptance_list_matches_schedule_1_item_by_item`.)
+
+## 14. DPA duties (the Processor's manual duties under the data processing agreement)
+
+Evidence for the DPA duties that no code enforces. Each step is done by the Processor (Debanjan Mazumdar) and logged as
+one line in `.claude/notes/` as `[gj-dpa] <step>: <date>, <counts only>`: never a name, address or file name of a member.
+
+### 14.1 Mailbox and working-list deletion (DPA 8.2, 8.4, Schedule 3)
+
+Run **every Friday**, **at the end of each script run**, and within 2 working days of receiving any forwarded email that
+holds member data (set a reminder on receipt).
+
+1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data
+   (CSV, CV, application or member details). Delete each one received 2 or more working days ago.
+2. Sent: find every working list sent to GreenJobs staff. Delete each one sent 7 or more days ago.
+3. Bin: select the emails deleted in steps 1 and 2 and choose "Delete forever". The bin must hold none of them.
+4. Machine running the scripts (only the Processor's own computer, or the Controller's Cloudflare account): no folder
+   named `gj_export_*` or file named `.strat_import_*` is left in the system temp folder; no Strategies CSV or CV
+   file is in Downloads or the desktop. Delete any found, including from the computer's bin.
+5. Log the line: counts deleted per step, and "none left".
+
+### 14.2 Personal data breach: notice within 48 hours (DPA 9)
+
+1. **Hour 0:** write down the time you became aware. Stop the leak: revoke the exposed key or login (section 9),
+   remove access, pause list mail if mail is involved.
+2. **By hour 24:** collect what is known: what happened, which data types (DPA clause 4), approximate number of people
+   and records, likely consequences, what was done.
+3. **By hour 48 at the latest (sooner if known sooner):** send the notice below to Keith Molony, keith@gaiatalent.com,
+   with what is known; do not wait for the full picture.
+4. **After:** send an update each time more is learned, and a closing note. Log each send. The Processor never
+   notifies a regulator or members itself; that is the Controller's decision.
+
+Notice template (plain text, no member data in it):
+
+    Subject: GreenJobs: personal data breach notice (DPA clause 9)
+    Keith,
+    I became aware of a personal data breach at [time, date].
+    1. What happened: [one or two lines].
+    2. Data affected: [types, from DPA clause 4].
+    3. Approximate numbers: [people] people, [records] records.
+    4. Likely consequences: [one line].
+    5. What I have done: [containment steps].
+    6. What I recommend you decide: [for example, whether to notify the regulator within your 72 hours].
+    I will update you by [time].
+
+### 14.3 End of services: delete or return (DPA 6.7, 10)
+
+1. Nothing needs returning: the data is in the Controller's accounts. If the Controller asks for a copy, it is made
+   inside its own storage.
+2. Ask the Controller to remove the Processor's access: Cloudflare member, Cloudflare Access `STAFF_EMAILS`, Resend,
+   any Amazon SES, GitHub organisation, GA4 and Search Console.
+3. Revoke the Processor's own API tokens and delete the GreenJobs entries in the password manager.
+4. Run 14.1 in full, with no age limit: every GreenJobs email with member data and every working list is deleted and
+   removed from the bin.
+5. Within 30 days of the end, send this confirmation and log it:
+
+    Subject: GreenJobs: deletion confirmed (DPA clause 10)
+    Keith,
+    The services ended on [date]. My access to GreenJobs' accounts has been removed, and I have deleted every copy of
+    GreenJobs' personal data I held, including emails and their bin copies. I hold none.
+
+### 14.4 Two-factor sign-in on every account (DPA 8.5; ACCOUNTS.md)
+
+Checked at set-up and on the first Friday of each month (tick and log):
+
+| Account (ACCOUNTS.md row) | Whose two-factor | Check |
+|---|---|---|
+| Cloudflare production account (1-6) | Controller turns it on; Processor's own Cloudflare login has it on | Profile, Authentication |
+| Cloudflare staging account (11) | Processor | Profile, Authentication |
+| Resend (7) | Controller's owner login; Processor's member login | Account settings, Security |
+| GA4 and Search Console (8) | The Processor's Google login | Google account, Security, 2-Step Verification |
+| Domain registrars and DNS hosts (9) | Controller (Processor holds no login) | Asked in the domain guides |
+| GitHub (10) | Processor's GitHub login; organisation requires it | Settings, Password and authentication |
+| Mailbox debanjan@prodcraft.fyi (DPA Schedule 2) | Processor | Google account, Security, 2-Step Verification |
+| Strategies admin login (outgoing) | Strategies' own sign-in codes go to the mailbox above | Reset after the final export |
+
+### 14.5 AI tools (DPA 8.3)
+
+AI tools see counts and masked identifiers only (for example `j***@e***.com`), never member records, CV files, CSV
+rows or forwarded member emails. Scripts print counts and masked identifiers (`si.mask_email`); paste only that output
+into an AI tool. If member data reaches an AI tool, treat it as a breach and follow 14.2.
