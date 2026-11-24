@@ -158,3 +158,6 @@ deliverables/greenjobs_migration_2026-11-06/**/*.sql.out
 # AFV Property Services (public repo: keep raw client spec and priced quote out of git; quote lives in Google Drive)
 deliverables/afv_property_*/research/spec.txt
 deliverables/afv_property_*/quote/
+
+# AFV site generator lives in build/ (root ignores build/)
+!deliverables/afv_property_*/site/build/
