@@ -2,7 +2,7 @@ Subject: Re: GreenJobs migration – data exports and timing
 
 Hi Keith,
 
-Thanks for Paul's reply. The switch stays on Thu 3 Dec. Recruiters, candidates, profiles, jobs, applications, CVs and job alerts move, and everyone signs in by an emailed link.
+Thanks for Paul's reply. The switch stays on Thu 3 Dec. Recruiters, candidates, profiles, jobs, applications and job alerts move (alerts subject to decision 2 below), and so do CVs if Strategies runs its one export on the date; a CV changed after 2 Dec is uploaded again. Everyone signs in by an emailed link.
 
 Recovered another way, or not carried:
 1. Passwords: not carried; the emailed link replaces them.
@@ -10,32 +10,34 @@ Recovered another way, or not carried:
 3. Past screening answers and cover letters: partly, from application emails recruiters received.
 4. Colleagues' recruiter logins: rebuilt from who posted each job, confirmed by staff.
 5. Contact form messages: probably in GreenJobs' inboxes already.
-6. Credit history: rebuilt from the jobs report and your invoices; balances move.
+6. Credit history: partly rebuilt from the jobs report and your invoices; we will confirm the balances with you.
 
 Three decisions:
 
-1. Email sending, by Mon 30 Nov. The proposal has Resend at $20 a month for 50,000 emails. Daily alerts could reach 2.3 million emails a month (rough estimate, likely lower). If the plan runs out, sign-in emails stop too.
-   1. Split: sign-in and application emails on Resend ($20, or $35 in the switch month); alerts on Amazon SES at $0.10 per 1,000 (about $230 a month at most), ramped up. Recommended.
+1. Email sending, by Mon 30 Nov. The proposal has Resend at $20 a month for 50,000 emails. Daily alerts could reach 2.3 million emails a month (rough estimate, likely lower). If the plan runs out, sign-in emails can stop too.
+   1. Split: sign-in and application emails on Resend ($20, or $35 in the switch month); alerts on Amazon SES at $0.10 per 1,000 (about $230 a month on that estimate), started gradually. Recommended.
    2. One Resend plan: $1,150 a month for 2.5 million.
-   3. Consented subscribers only, decide on real counts Sat 28 Nov.
+   3. Consented subscribers only; I'll send the real counts on Sat 28 Nov and you confirm by Mon 30 Nov.
 2. Alert subscribers with no recorded consent, by Fri 27 Nov: do they keep their alert?
    1. Yes, with unsubscribe in every email. Recommended.
    2. Consented only.
    3. Take data-protection advice first.
-3. By Wed 25 Nov, ask Strategies to (i) keep the old sites running a few days past Sun 6 Dec if our final checks fail, and (ii) keep GreenJobs' data until returned, then delete it. Without them, we can return to the old sites only until 17:00 Fri 4 Dec; after that, only to an earlier version of the new site, and anything not carried is lost. Recommended: ask both.
+3. Today, if you can, ask Strategies to (i) keep the old sites running a few days past Sun 6 Dec if our final checks fail, and (ii) keep GreenJobs' data until we confirm the move is complete, then delete it. Without them, we can return to the old sites only until 17:00 Fri 4 Dec; after that, only to an earlier version of the new site, and anything not carried is lost. Recommended: ask both.
 
-Could you send Paul the block below? It can be pasted as it is.
+Could you send Paul the block between the lines below? It can be pasted as it is.
 
+---
 1. Please create an admin login on both greenjobs.ie and greenjobs.co.uk for debanjan@prodcraft.fyi by Thu 26 Nov.
-2. Please run the CV file export for each site after 17:00 on Wed 2 Dec, delivered by 08:00 on Thu 3 Dec, with each file indexed by site and member ID. Please include the files attached to applications, if you hold them.
-3. Please tell us how many CV files there are and their total size.
+2. Please run the CV file export for each site after 17:00 on Wed 2 Dec, delivered by 08:00 on Thu 3 Dec, with each file indexed by site and by member ID or email. Please include the files attached to applications, if you hold them.
+3. If you can, please tell us how many CV files there are and their total size.
 4. Please send the files by a secure download link.
-5. Please stop the old sites' job-alert emails at 17:00 on Wed 2 Dec.
-6. Please send the list of people who unsubscribed or whose email bounced.
-7. If our final checks fail, could the old sites stay running for a few days past Sun 6 Dec? We would tell you by 17:00 on Wed 2 Dec.
-8. Please keep GreenJobs' data after the sites go off until we confirm it has been returned, then delete it.
+5. Please stop the old sites' job-alert emails at 17:00 on Wed 2 Dec, and restart them if we ask you to after a rollback.
+6. If you hold it, please send the list of people who unsubscribed or whose email bounced.
+7. If our final checks fail, could the old sites stay running for a few days past Sun 6 Dec? We would confirm by 17:00 on Wed 2 Dec whether we may need this, and tell you by 17:00 on Fri 4 Dec at the latest.
+8. Please keep GreenJobs' data after the sites go off until we confirm the move is complete, then delete it.
+---
 
-I'll send a short data processing agreement to sign by Thu 26 Nov, as I'll handle members' data. Should it name GreenJobs Ltd or Gaia Talent Ltd?
+I'll send a short data processing agreement to sign by Thu 26 Nov, as I'll handle members' data. I won't run any export until it is signed. Should it name GreenJobs Ltd or Gaia Talent Ltd?
 
 Correction: the accounts email said the date moves day for day if the accounts open late. It stays Thu 3 Dec.
 
