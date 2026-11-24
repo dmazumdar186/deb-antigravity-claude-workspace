@@ -1,22 +1,24 @@
 {
-  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled item by item with section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
+  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 8) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
   "start": "2026-12-03",
   "working_days": 10,
   "section02_items": {
-    "1": "both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs, in the test-board design",
-    "2": "staff post, edit and close jobs in the admin console",
-    "3": "applications go to the inbox set for each job",
-    "4": "what moves from Strategies' reports (and CV files once Strategies delivers them)",
-    "5": "sign-in by emailed link; advertisers keep posting their own jobs",
-    "6": "old addresses redirect to the matching new pages",
-    "7": "Google for Jobs data and sitemaps",
-    "8": "job alert emails"
+    "1": "both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs; staff post, edit and close jobs in the admin console",
+    "2": "advertisers who post their own jobs today can do so on the new boards",
+    "3": "job alert emails, once GreenJobs has decided on email sending, starting in small batches",
+    "4": "old page addresses redirect to the matching new pages",
+    "5": "each job page carries Google for Jobs data, and both boards have sitemaps",
+    "6": "applications go to the inbox GreenJobs chooses",
+    "7": "sign-in by a link emailed to the address on the account",
+    "8": "daily checks of the switch-over items for 10 working days after the switch",
+    "9": "a weekly update until the switch-over is complete",
+    "what_moves": "what moves from Strategies' reports, and CV files once Strategies delivers them"
   },
   "items": [
     {
       "id": "A1",
       "text": "Both boards answer on their own domains, apex and www",
-      "source": "Proposal and Agreement, section 02 (both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs, in the test-board design)",
+      "source": "Proposal and Agreement, section 02, item 1",
       "check": {
         "type": "probe",
         "kind": "http",
@@ -27,7 +29,7 @@
     {
       "id": "A2-ie",
       "text": "Current jobs are live on greenjobs.ie",
-      "source": "Proposal and Agreement, section 02 (both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs, in the test-board design)",
+      "source": "Proposal and Agreement, section 02, item 1",
       "check": {
         "type": "measure",
         "site": "ie",
@@ -40,7 +42,7 @@
     {
       "id": "A2-uk",
       "text": "Current jobs are live on greenjobs.co.uk",
-      "source": "Proposal and Agreement, section 02 (both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs, in the test-board design)",
+      "source": "Proposal and Agreement, section 02, item 1",
       "check": {
         "type": "measure",
         "site": "uk",
@@ -53,63 +55,45 @@
     {
       "id": "A3",
       "text": "Staff can post, edit and close a job in the console",
-      "source": "Proposal and Agreement, section 02 (staff post, edit and close jobs in the admin console)",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 1
+    },
+    {
+      "id": "A4",
+      "text": "Console, jobs API and apply endpoint up on both boards",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "probe",
+        "kind": "posting",
+        "min_ok": 0.999
+      },
+      "section02": 1
+    },
+    {
+      "id": "A13",
+      "text": "An advertiser who posted its own jobs on Strategies posts a test job on the new board",
+      "source": "Proposal and Agreement, section 02, item 2",
       "check": {
         "type": "evidence"
       },
       "section02": 2
     },
     {
-      "id": "A4",
-      "text": "Console, jobs API and apply endpoint up on both boards",
-      "source": "Proposal and Agreement, section 02 (staff post, edit and close jobs in the admin console)",
-      "check": {
-        "type": "probe",
-        "kind": "posting",
-        "min_ok": 0.999
-      },
-      "section02": 2
-    },
-    {
-      "id": "A5",
-      "text": "A test application reaches the inbox set for the job, or the default inbox",
-      "source": "Proposal and Agreement, section 02 (applications go to the inbox set for each job)",
+      "id": "A6",
+      "text": "A test subscriber receives a job alert email (only once the Client has decided on email sending)",
+      "source": "Proposal and Agreement, section 02, item 3",
       "check": {
         "type": "evidence"
       },
       "section02": 3
     },
     {
-      "id": "A7",
-      "text": "The records in Strategies' reports are imported (reconcile exits 0), and CV files once Strategies delivers them",
-      "source": "Proposal and Agreement, section 02 (what moves from Strategies' reports (and CV files once Strategies delivers them))",
-      "check": {
-        "type": "evidence"
-      },
-      "section02": 4
-    },
-    {
-      "id": "A12",
-      "text": "A sign-in link emailed to a test account signs it in",
-      "source": "Proposal and Agreement, section 02 (sign-in by emailed link)",
-      "check": {
-        "type": "evidence"
-      },
-      "section02": 5
-    },
-    {
-      "id": "A13",
-      "text": "An advertiser who posted its own jobs on Strategies posts a test job on the new board",
-      "source": "Proposal and Agreement, section 02 (advertisers keep posting their own jobs)",
-      "check": {
-        "type": "evidence"
-      },
-      "section02": 5
-    },
-    {
       "id": "A8",
       "text": "Old URLs reach a live page in two hops or fewer",
-      "source": "Proposal and Agreement, section 02 (old addresses redirect to the matching new pages)",
+      "source": "Proposal and Agreement, section 02, item 4",
       "check": {
         "type": "metric",
         "metric": "M2",
@@ -117,12 +101,12 @@
           "PASS"
         ]
       },
-      "section02": 6
+      "section02": 4
     },
     {
       "id": "A9",
       "text": "Every live job carries valid JobPosting data",
-      "source": "Proposal and Agreement, section 02 (Google for Jobs data and sitemaps)",
+      "source": "Proposal and Agreement, section 02, item 5",
       "check": {
         "type": "metric",
         "metric": "M10",
@@ -130,25 +114,61 @@
           "PASS"
         ]
       },
-      "section02": 7
+      "section02": 5
     },
     {
       "id": "A14",
       "text": "Both boards' sitemaps answer and list the live jobs",
-      "source": "Proposal and Agreement, section 02 (Google for Jobs data and sitemaps)",
+      "source": "Proposal and Agreement, section 02, item 5",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 5
+    },
+    {
+      "id": "A5",
+      "text": "A test application reaches the inbox set for the job, or the default inbox",
+      "source": "Proposal and Agreement, section 02, item 6",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 6
+    },
+    {
+      "id": "A12",
+      "text": "A sign-in link emailed to a test account signs it in",
+      "source": "Proposal and Agreement, section 02, item 7",
       "check": {
         "type": "evidence"
       },
       "section02": 7
     },
     {
-      "id": "A6",
-      "text": "A test subscriber receives a job alert email (only once the Client has decided on email sending)",
-      "source": "Proposal and Agreement, section 02 (job alert emails)",
+      "id": "A15",
+      "text": "This working day's acceptance check ran and its result is recorded in acceptance_history.json",
+      "source": "Proposal and Agreement, section 02, item 8",
+      "section02": 8,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A16",
+      "text": "The weekly update to Keith was sent this week (until the switch-over is complete)",
+      "source": "Proposal and Agreement, section 02, item 9",
+      "section02": 9,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A7",
+      "text": "The records in Strategies' reports are imported (reconcile exits 0), and CV files once Strategies delivers them",
+      "source": "Proposal and Agreement, section 02, What moves",
       "check": {
         "type": "evidence"
       },
-      "section02": 8
+      "section02": "what_moves"
     }
   ]
 }

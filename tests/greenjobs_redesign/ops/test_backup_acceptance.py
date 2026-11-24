@@ -231,9 +231,11 @@ def test_acceptance_grades_from_evidence_only_and_keeps_dated_history(tmp_path):
 
 def test_acceptance_list_matches_proposal_section_02_item_by_item():
     spec = json.loads(A.LIST.read_text())
+    keys = set(range(1, 10)) | {"what_moves"}  # the 9 numbered switch-over items and "What moves"
     covered = {it["section02"] for it in spec["items"]}
-    assert covered == set(range(1, 9)) == {int(k) for k in spec["section02_items"]}  # every deliverable has a check
-    assert all(it.get("section02") in range(1, 9) for it in spec["items"])  # every check has a deliverable
+    labels = {int(k) if k.isdigit() else k for k in spec["section02_items"]}
+    assert covered == keys == labels  # every deliverable has a check
+    assert all(it.get("section02") in keys for it in spec["items"])  # every check has a deliverable
     assert all(it["source"].startswith("Proposal and Agreement, section 02") for it in spec["items"])
     text = json.dumps(spec)
     assert "Services Agreement" not in text and "Schedule 1" not in text and "schedule1" not in text

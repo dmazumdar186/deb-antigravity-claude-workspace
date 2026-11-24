@@ -1,6 +1,6 @@
 # Obligations register: every Supplier promise in both documents (internal, never sent)
 
-Round 7, 24 Nov 2026 (the Services Agreement is replaced by "GreenJobs – Proposal and Agreement"; DPA rows unchanged in substance). Types: **a** = fully in the Supplier's control and backed by a passing test, code, a written runbook step or a merged code guard; **b** = conditional on a named Client or third-party dependency (the affected item follows the step, not a breach: Proposal section 03; DPA 12); **c** = target or reasonable efforts.
+Round 8, 24 Nov 2026 (the Services Agreement is replaced by "GreenJobs – Proposal and Agreement"; DPA rows unchanged in substance). Types: **a** = fully in the Supplier's control and backed by a passing test, code, a written runbook step or a merged code guard; **b** = conditional on a named Client or third-party dependency (the affected item follows the step, not a breach: Proposal section 03; DPA 12); **c** = target or reasonable efforts.
 Proposal and Agreement = `SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md`; DPA = `DPA_GREENJOBS_PRODCRAFT_FINAL.md`.
 Paths: `T/` = `tests/greenjobs_redesign/`; `E/` = `execution/gtm_client_workflows/greenjobs_redesign/`; `RB` = `deliverables/greenjobs_migration_2026-11-06/handover/RUNBOOK.md`; `PC` = `deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY_v2.md`.
 **Code guards (merged 5975280a; T/test_dpa_guards.py 17 passed)**, `E/dpa_guard.py`: G1 `require_run_path` (:109) / `require_member_input` (:130): member data only in the run folder or R2; a live export needs `--r2` and refuses `--out` (E/strategies_export_bot.py:1448), proved by T/test_dpa_guards.py:119 `test_live_export_refuses_any_local_out_and_needs_r2` and :174 `test_importer_reads_and_writes_member_data_only_in_the_run_folder`; G2 `RunDir` (:166): run folder wiped in try/finally, atexit and SIGINT/SIGTERM, deletion log in `.tmp/gj_deletion_log.jsonl` (E/strategies_export_bot.py:1547), proved by T/test_dpa_guards.py:232 `test_run_folder_deleted_after_forced_exception_in_export_bot`; G3 `mask_email` (:65) / `scrub` (:76): masked output, proved by T/test_dpa_guards.py:327 `test_no_unmasked_email_in_stdout_stderr_or_report`; G4 `require_dpa_signed` (:225): no live run before the signed-DPA marker (E/strategies_export_bot.py:1518), proved by T/test_dpa_guards.py:394 `test_live_run_without_signed_marker_exits_before_any_network_call`; G5 the same location and masking guard in the import, reconcile and backup scripts (E/strategies_import.py:1556, :1579; E/reconcile_accounts.py:382, :411; E/ops/d1_backup.py:33), proved by T/test_dpa_guards.py:199 `test_other_scripts_refuse_member_paths_outside_the_run_folder`. Promote takes a D1 Time Travel bookmark, with no D1 export on the GitHub runner (E/deploy/release.py:1222-1226).
@@ -17,16 +17,16 @@ Tests cited passed on 24 Nov 2026 (T/ops 89 passed after the acceptance reconcil
 | 02 item 5 | Google for Jobs data and sitemaps | b | Boards live. T/platform/e2e_board.test.mjs:4, :43 |
 | 02 item 6 | Applications to the inbox GreenJobs chooses | b | GreenJobs names the inbox; its Resend. T/platform/apply_mode.test.mjs:30, :59 |
 | 02 item 7 | Sign-in by an emailed link | b | GreenJobs' Resend (email delivery). T/platform/accounts.test.mjs:88 |
-| 02 item 8 | Daily checks of the switch-over items for 10 working days | a | E/ops/acceptance_check.py; T/ops/test_backup_acceptance.py:164; RB:45; acceptance list matched to the 9 items: engineer (pending merge) |
+| 02 item 8 | Daily checks of the switch-over items for 10 working days | a | E/ops/acceptance_list.json (the 9 items and "What moves", round 8), read by E/ops/acceptance_check.py; T/ops/test_backup_acceptance.py:232 `test_acceptance_list_matches_proposal_section_02_item_by_item` (90 passed); RB:45 |
 | 02 item 9 | Weekly update until the switch-over is complete | a | E/ops/keith_weekly.py; T/ops/test_metrics.py:156; RB:46 |
 | 02 design | Dated screenshots of the test boards on Fri 27 Nov kept | a | E/capture_states.mjs (screenshot capture); dated copy kept in GreenJobs' storage on Fri 27 Nov |
-| 02 what moves | Records the Strategies reports hold; CVs once Strategies delivers | b | Strategies admin login (03 step 2) and exports; R2 on (03 step 3). T/test_jobs_applications_history.py:225, :617; code guard G1; CV-link fetch: engineer (pending merge) |
+| 02 what moves | Records the Strategies reports hold; CVs once Strategies delivers | b | Strategies admin login (03 step 2) and exports; R2 on (03 step 3). T/test_jobs_applications_history.py:225, :617; code guard G1; CV link to R2: E/strategies_cv_fetch.py:140 `run`, T/test_strategies_cv_fetch.py:38, :75, :87, :100 (4 passed) |
 | 02 what does not move | A colleague login is added once the main contact confirms by email | a | RB:206; T/platform/add_colleague.test.mjs:42, :56 |
 | 02 domains | Forward the 8 network domains once, after GreenJobs moves them | b | GreenJobs moves the domains. T/ops/test_redirects.py:78 |
 | 02 second phase | Feeds and one CRM; target late January 2027, not a commitment | c | Target; each provider's onboarding; GreenJobs confirms the CRM in writing |
 | 02 maintenance | Keep both boards running; uptime a target | c | Target; hosting is Cloudflare's |
 | 02 maintenance | Fix faults in what ProdCraft delivered | c | Reasonable efforts |
-| 02 maintenance | Monitoring with alerts, once accounts and storage are open | b | GreenJobs' accounts; alert mail via its Resend. T/ops/test_probe_incidents.py:94; RB:41; cron scheduling: engineer (pending merge) |
+| 02 maintenance | Monitoring with alerts, starting once GreenJobs' accounts are open | b | GreenJobs' accounts (cron is off, `UPTIME_ENABLED = "0"` in every environment, E/platform_worker/wrangler.toml:50, :151, :246, until they are open); E/platform_worker/src/uptime.js:30 `runUptime`, E/platform_worker/src/mail.js:171 `opsAlert`; T/platform/uptime_cron.test.mjs (5 passed); T/ops/test_probe_incidents.py:94 |
 | 02 maintenance | Backups and a restore test before the switch-over and quarterly, once storage is open | b | GreenJobs' R2. D1 Time Travel (RB:113-115); E/ops/d1_backup.py; T/ops/test_backup_acceptance.py:89, :118, :134; RB:107; PC go/no-go 18 |
 | 02 maintenance | Monthly report | a | E/ops/monthly_report.py; T/ops/test_metrics.py:174; RB:47 |
 | 02 maintenance | ProdCraft's duties under the DPA | a | See the DPA rows |
@@ -55,7 +55,7 @@ Tests cited passed on 24 Nov 2026 (T/ops 89 passed after the acceptance reconcil
 | DPA 6.8 | Information and audits | a | RB:378-388 (14.10 compliance pack) |
 | DPA 8.1 | Exports and CVs straight into the Controller's R2; backup exports there; nothing downloaded before | b | Controller turns R2 on. Code guard G1; PC:100, PC:126 |
 | DPA 8.2 | Scripts run only on the Processor's computer or in the Controller's Cloudflare account | a | Code guards G1, G5 |
-| DPA 8.2 | Temporary folder deleted at the end of each run; if interrupted, when the next run starts and within 1 working day | a | Stale run-folder sweep: engineer (pending merge); Code guard G2; E/strategies_export_bot.py:1547; RB:269-283 (14.1 step 4) |
+| DPA 8.2 | Temporary folder deleted at the end of each run; if interrupted, when the next run starts | a | E/dpa_guard.py:182 `sweep_stale`, run at `RunDir.__enter__` (:231); T/test_dpa_guards.py:414 `test_stale_run_folder_from_a_killed_run_is_swept_when_the_next_run_starts`; code guard G2; RB:269-283 (14.1 step 4) |
 | DPA 8.2 | Forwarded emails deleted from mailbox and bin within 2 working days | a | RB:269-283 (14.1 steps 1, 3; reminder per deadline) |
 | DPA 8.3 | AI tools see counts and masked identifiers only; a leak is treated as a breach | a | RB:339-344 (14.5); code guard G3; T/test_strategies_import.py:129, :580 |
 | DPA 8.4 | No personal data in code or repository; logs masked | a | T/test_strategies_import.py:129, :580; E/reconcile_accounts.py:37; code guards G3, G5 |
@@ -72,4 +72,4 @@ Tests cited passed on 24 Nov 2026 (T/ops 89 passed after the acceptance reconcil
 
 Counts: Proposal and Agreement a 10, b 11, c 4; DPA a 25, b 4, c 0; total a 35, b 15, c 4.
 
-Still weak: none on paper; the engineer items marked "pending merge" (acceptance list, CV-link fetch, cron, run-folder sweep) must merge before the switch-over.
+Still weak: none. No citation is pending; all engineer items are merged (7c2933a1).
