@@ -109,7 +109,7 @@ main { padding-top: var(--hdr); }
 .hero__shade::before, .hero__shade::after { content: ''; position: absolute; inset: 0; }
 /* photoreal stages: soft radial scrim; masterplan-model stage (--model set by hero.js): clean navy-to-transparent behind the text only */
 .hero__shade::after { opacity: var(--model, 0); background: linear-gradient(90deg, var(--shade-92) 0%, var(--shade-92) 33%, var(--shade-00) 50%); }
-.hero__shade::before { opacity: calc(1 - var(--model, 0)); background: radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
+.hero__shade::before { opacity: calc(1 - var(--model, 0)); background: linear-gradient(90deg, var(--shade-50) 0%, var(--shade-45) 30%, var(--shade-00) 46%), radial-gradient(ellipse 52% 78% at 0% 36%, var(--shade-82) 0%, var(--shade-78) 42%, var(--shade-45) 70%, var(--shade-00) 100%), linear-gradient(0deg, var(--shade-45) 0%, var(--shade-00) 14%), linear-gradient(180deg, var(--shade-45) 0%, var(--shade-00) calc(var(--hdr) + 60px)); }
 .hero__copy { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--hdr) + 7svh); }
 .hero__beats { display: grid; max-width: 34rem; }
 .beat { grid-area: 1 / 1; }

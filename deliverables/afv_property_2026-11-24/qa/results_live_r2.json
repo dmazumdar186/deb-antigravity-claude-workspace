@@ -1,50 +1,30 @@
 {
  "base": "https://afv-property-services.pages.dev",
- "when": "2026-11-24T10:19:41.580Z",
+ "when": "2026-11-24T10:25:03.686Z",
  "devices": {
   "desktop": {
    "pages": 31,
-   "console_errors": 60,
-   "sample": [
-    "/sell-your-home: %c%d font-size:0;color:transparent NaN",
-    "/sell-your-home: %c%d font-size:0;color:transparent NaN",
-    "/sell-your-home: %c%o font-size:0;color:transparent {}",
-    "/sell-your-home: %c%o font-size:0;color:transparent {}",
-    "/sell-your-home: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch"
-   ]
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 78,
+   "sample": []
   },
   "iphone13": {
    "pages": 12,
-   "console_errors": 26,
-   "sample": [
-    "/sell-a-home: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/sell-a-home: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/sell-a-home: Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
-    "/facing-repossession: %c%d font-size:0;color:transparent NaN",
-    "/facing-repossession: %c%d font-size:0;color:transparent NaN"
-   ]
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 22,
+   "sample": []
   },
   "pixel7": {
    "pages": 12,
-   "console_errors": 40,
-   "sample": [
-    "/sell-a-home: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/sell-a-home: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/sell-a-home: Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
-    "/sell-a-home: %c%d font-size:0;color:transparent NaN",
-    "/sell-a-home: %c%d font-size:0;color:transparent NaN"
-   ]
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 38,
+   "sample": []
   },
   "reduced": {
    "pages": 8,
-   "console_errors": 19,
-   "sample": [
-    "/facing-repossession: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/facing-repossession: Connecting to 'data:,' violates the following Content Security Policy directive: \"connect-src 'self' https://hagen.challenges.cloudflare.com https://brunhild.ch",
-    "/facing-repossession: Fetch API cannot load data:,. Refused to connect because it violates the document's Content Security Policy.",
-    "/facing-repossession: %c%d font-size:0;color:transparent NaN",
-    "/facing-repossession: %c%d font-size:0;color:transparent NaN"
-   ]
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 15,
+   "sample": []
   }
  },
  "turnstile": true,

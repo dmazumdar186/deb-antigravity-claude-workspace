@@ -291,7 +291,7 @@ export function init(canvas, opts = {}) {
   const inCopy = (x, z, top = 8) => probes.some((c) => [0.5, top].some((y) => {
     v3.set(x, y, z); if (v3.distanceTo(c.position) > 80) return false; v3.project(c);
     if (v3.z > 1 || Math.abs(v3.x) > 1.05 || Math.abs(v3.y) > 1.05) return false;
-    return (mobile ? v3.y < 0.3 : v3.x < 0.05) || Math.abs(v3.x) > 0.8 || v3.y > 0.75;
+    return (mobile ? v3.y < 0.3 : v3.x < 0.05) || Math.abs(v3.x) > 0.65 || v3.y > 0.75;
   }));
 
   // ---------- estate road network: curved spine, loops, cul-de-sacs with turning heads
@@ -479,7 +479,7 @@ export function init(canvas, opts = {}) {
   const shopMat = std({ color: 0x8fa4bb, roughness: 0.08, metalness: 0.85, emissive: 0xffd2a0, emissiveIntensity: 0 });
   const tg = new THREE.Group(); tg.position.set(0, 0, TZ); scene.add(tg);
   const plantMat = std({ color: 0x8b9096, roughness: 0.6, metalness: 0.4 }), crownMat = std({ color: 0xd49a3a, emissive: 0xd49a3a, emissiveIntensity: 0.25, metalness: 0.85, roughness: 0.3 });
-  const podium = new THREE.Mesh(box, wallMat), entry = new THREE.Mesh(box, shopMat), canopyE = new THREE.Mesh(box, capMat), body = new THREE.Mesh(box, heroTowerMat), tcap = new THREE.Mesh(box, capMat), plant = new THREE.Mesh(box, plantMat), crown = new THREE.Mesh(box, crownMat);
+  const podium = new THREE.Mesh(box, wallMat), entry = new THREE.Mesh(box, shopMat), canopyE = new THREE.Mesh(box, crownMat), body = new THREE.Mesh(box, heroTowerMat), tcap = new THREE.Mesh(box, capMat), plant = new THREE.Mesh(box, plantMat), crown = new THREE.Mesh(box, crownMat);
   [podium, entry, canopyE, body, tcap, plant, crown].forEach((m) => { m.castShadow = m.receiveShadow = true; m.visible = false; tg.add(m); });
   entry.scale.set(6, 3.3, 0.5); entry.position.set(0, LAWN_Y + 1.7, (TD + 0.6) / 2 + 0.05); canopyE.scale.set(7.6, 0.22, 1.9); canopyE.position.set(0, LAWN_Y + 3.55, (TD + 0.6) / 2 + 0.85);
 
@@ -527,7 +527,7 @@ export function init(canvas, opts = {}) {
   // hero street: two detached neighbours (they give way to the tower) and a terrace behind
   tryRow(mkRow(-12.2, HZ, 0, 1, 8.2, 6.6, 3.2, { sink: true, tone: 0xa4533a, roof: 0xffffff, hedge: true }), false);
   tryRow(mkRow(12.2, HZ, 0, 1, 8.4, 6.6, 3.2, { sink: true, tone: 0xb4643f, roof: 0xd8a07e, hedge: true }), false);
-  tryRow(mkRow(0, -8.6, Math.PI, 4, 5.3, 7.6, 9.6, { tone: 0x8c4432, back: 4 }), false);
+  tryRow(mkRow(0, -8.6, Math.PI, 4, 5.3, 7.6, 9.6, { tone: 0x8c4432, back: 4, sink: true, bare: true }), false);
   for (const r of roads) for (const s of [-1, 1]) {
     let a = 5 + rand() * 4;
     while (a < r.len - 6) {
@@ -542,7 +542,9 @@ export function init(canvas, opts = {}) {
       if (segDist(r, r.hx + dx * (r.R + 3), r.hz + dz * (r.R + 3)) < r.half + 1) continue; tryRow(row);
     }
   }
-  { let gold = 0; rows.forEach((r) => { const d0 = Math.hypot(r.x, r.z); if (!r.sink && d0 > 35 && d0 < 170 && gold < 7 && rand() < 0.07) { r.gold = true; gold++; } }); }
+  { const pm = KEYS.slice(6).map((k) => { const c = probe.clone(); c.position.set(...k[1]); c.lookAt(...k[2]); c.updateMatrixWorld(); return c; });
+    const shown = (x, z) => pm.every((c) => { v3.set(x, 1, z).project(c); return v3.z < 1 && Math.abs(v3.x) < 0.75 && v3.y > (mobile ? -0.15 : -0.8) && v3.y < 0.62 && (mobile || v3.x > 0.05); });
+    let gold = 0; rows.forEach((r) => { const d0 = Math.hypot(r.x, r.z); if (!r.sink && d0 > 40 && d0 < 200 && gold < 6 && rand() < 0.12 && shown(r.x, r.z)) { r.gold = true; gold++; } }); }
   rows.forEach((r) => { for (let k = 0; k < r.n; k++) units.push({ r, k, lx: -r.L / 2 + r.uw * (k + 0.5), v: rand() < 0.5 ? 0 : 0.5, tone: r.n > 2 && rand() < 0.3 ? TONES[(rand() * TONES.length) | 0] : r.tone }); });
   const houseGeo = box.clone(), aOff = new Float32Array(units.length); units.forEach((u, k) => { aOff[k] = u.v + (u.r.gold ? 2 : 0); }); houseGeo.setAttribute('aOff', new THREE.InstancedBufferAttribute(aOff, 1));
   const houseM = inst(houseGeo, houseMat, units.length);
@@ -570,6 +572,7 @@ export function init(canvas, opts = {}) {
   // front paths, boundary hedges / low brick walls, close-boarded back fences
   const paths = [], hedges = [], walls = [], fences = [];
   units.forEach((u) => {
+    if (u.r.bare) return;
     const r = u.r, door = u.lx + (u.v ? -0.27 : 0.27) * r.uw, fz = r.d / 2 + r.g - 0.35, seg = (a, b) => { if (b - a < 0.3) return; if (r.hedge) hedges.push([r, (a + b) / 2, fz, b - a, 0.6, 0.84]); else walls.push([r, (a + b) / 2, fz, b - a]); };
     paths.push([r, door, r.d / 2 + r.g / 2, 1.1, r.g]); seg(u.lx - r.uw / 2, door - 0.6); seg(door + 0.6, u.lx + r.uw / 2);
   });
@@ -579,6 +582,8 @@ export function init(canvas, opts = {}) {
     [-r.L / 2 - 0.3, r.L / 2 + 0.3].forEach((lx) => hedges.push([r, lx, -(r.d / 2 + r.back / 2), 0.45, r.back, 1.2]));
     for (let k = 1; k < r.n; k++) hedges.push([r, -r.L / 2 + r.uw * k, -(r.d / 2 + r.back / 2), 0.35, r.back, 1.0]);
   });
+  const earlyEdge = (x, z) => probes.some((c) => { v3.set(x, 0.6, z); if (v3.distanceTo(c.position) > 60) return false; v3.project(c); return v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 && Math.abs(v3.x) > 0.6; });
+  for (let i = hedges.length - 1; i >= 0; i--) { const [r, lx, lz] = hedges[i], [x, z] = loc(r, lx, lz); if (!clearOfLens(x, z, 6) || earlyEdge(x, z)) hedges.splice(i, 1); }
   const pathM = inst(box, paveMat, paths.length, false);
   paths.forEach(([r, lx, lz, sx, sz], k) => { const [x, z] = loc(r, lx, lz); setI(pathM, k, x, LAWN_Y + 0.02, z, sx, 0.04, sz, r.ry); });
   const hedgeM = inst(box, std({ color: 0x4a6a32, roughness: 0.95, normalMap: normalTex(lt, 3) }), hedges.length);
@@ -587,7 +592,7 @@ export function init(canvas, opts = {}) {
   walls.forEach(([r, lx, lz, len], k) => { const [x, z] = loc(r, lx, lz); setI(lowM, k, x, LAWN_Y + 0.3, z, len, 0.6, 0.24, r.ry); lowM.setColorAt(k, tint(r.tone, redLin)); });
   const goldRows = rows.filter((r) => r.gold);
   const outM = inst(box, std({ color: 0xd49a3a, emissive: 0xd49a3a, emissiveIntensity: 0.35, roughness: 0.5 }), goldRows.length * 4, false, false); outM.visible = false;
-  goldRows.forEach((r, k) => { const z0 = -(r.d / 2 + r.back), z1 = r.d / 2 + r.g - 0.1, x0 = r.L / 2 + 0.6; [[0, z1, 2 * x0 + 0.6, 0.6], [0, z0, 2 * x0 + 0.6, 0.6], [-x0, (z0 + z1) / 2, 0.6, z1 - z0], [x0, (z0 + z1) / 2, 0.6, z1 - z0]].forEach(([lx, lz, sx, sz], j) => { const [x, z] = loc(r, lx, lz); setI(outM, k * 4 + j, x, LAWN_Y + 0.65, z, sx, 1.3, sz, r.ry); }); });
+  goldRows.forEach((r, k) => { const z0 = -(r.d / 2 + r.back), z1 = r.d / 2 + r.g - 0.1, x0 = r.L / 2 + 0.6; [[0, z1, 2 * x0 + 0.6, 0.6], [0, z0, 2 * x0 + 0.6, 0.6], [-x0, (z0 + z1) / 2, 0.6, z1 - z0], [x0, (z0 + z1) / 2, 0.6, z1 - z0]].forEach(([lx, lz, sx, sz], j) => { const [x, z] = loc(r, lx, lz); setI(outM, k * 4 + j, x, LAWN_Y + 0.06, z, sx, 0.12, sz, r.ry); }); });
 
   // ---------- station quarter: rail line, platforms and two mid-rise brick blocks
   const ry0 = Math.atan2(RD[0], RD[1]);
@@ -623,13 +628,13 @@ export function init(canvas, opts = {}) {
     if (r.n <= 2 && rand() < 0.45) { const [x, z] = loc(r, (rand() < 0.5 ? -1 : 1) * (r.L / 2 - 1.2), r.d / 2 + r.g * 0.5); addTree(x, z, 0.7 + rand() * 0.25, rand() < 0.5 ? 'column' : 'round'); }
     if (rand() < 0.6) { const [x, z] = loc(r, (rand() - 0.5) * r.L, -(r.d / 2 + r.back * 0.65)); addTree(x, z, 0.85 + rand() * 0.35, spPick()); }
   });
-  roads.filter((r) => r.lanes).forEach((r) => { for (let a = 10; a < r.len; a += 24) { const [x, z, tx, tz] = along(r, a), s = ((a / 24) | 0) % 2 ? 1 : -1, o = r.half + 1.1; const X = x - tz * s * o, Z = z + tx * s * o; if (edgeDist(X, Z, r) > 1.5) addTree(X, Z, 0.9 + rand() * 0.25, 'round'); } });
+  roads.filter((r) => r.lanes).forEach((r) => { for (let a = 10; a < r.len; a += 38) { const [x, z, tx, tz] = along(r, a), s = ((a / 24) | 0) % 2 ? 1 : -1, o = r.half + 1.1; const X = x - tz * s * o, Z = z + tx * s * o; if (edgeDist(X, Z, r) > 1.5) addTree(X, Z, 0.75 + rand() * 0.5, rand() < 0.6 ? 'round' : 'column'); } });
   for (let n = 0; n < (mobile ? 8 : 14); n++) { const an = rand() * Math.PI * 2, rr = PARK[2] - 2 + rand() * 3; addTree(PARK[0] + Math.cos(an) * rr, PARK[1] + Math.sin(an) * rr, 1 + rand() * 0.5, spPick()); }
-  let wood = 0; const WOOD = mobile ? 70 : 240;
+  let wood = 0; const WOOD = mobile ? 34 : 110;
   for (let gx = -LIM; gx < LIM && wood < WOOD; gx += 13) for (let gz = -LIM; gz < LIM && wood < WOOD; gz += 13) {
     const x = gx + (rand() - 0.5) * 9, z = gz + (rand() - 0.5) * 9;
     if (rand() > 0.32 || edgeDist(x, z) < 9 || Math.hypot(x - S[0], z - S[1]) < 45 || railDist(x, z) < 10 || !free(x, z, 5)) continue;
-    const n0 = trees.length; addTree(x, z, 0.9 + rand() * 0.5, spPick()); if (trees.length > n0) { wood++; occ.push([x, z, 2.5]); }
+    const n0 = trees.length; addTree(x, z, 0.65 + rand() * 0.85, spPick()); if (trees.length > n0) { wood++; occ.push([x, z, 2.5]); }
   }
   const trunkM = inst(new THREE.CylinderGeometry(0.2, 0.36, 4.6, 8).translate(0, 2.3, 0), std({ color: 0x5f5044, roughness: 0.95 }), trees.length);
   const leafMat = std({ color: 0xffffff, vertexColors: true, roughness: 0.8 });
@@ -678,8 +683,10 @@ export function init(canvas, opts = {}) {
   placeCars(0);
 
   [[wallMat, 0xf2ede4], [slateMat, 0xe4ddd1], [lawnMat, 0xb3bea4], [paveMat, 0xe8e2d6], [concMat, 0xe8e2d6], [markM.material, 0xd49a3a],
-   [towerMat, 0xf2ede4], [heroTowerMat, 0xd49a3a], [capMat, 0xf2ede4], [shopMat, 0xc9d2dc], [plantMat, 0xe8e2d6], [crownMat, 0xd49a3a], [hedgeM.material, 0x9aa98c],
+   [capMat, 0xf2ede4], [shopMat, 0xc9d2dc], [plantMat, 0xe8e2d6], [crownMat, 0xd49a3a], [hedgeM.material, 0x9aa98c],
    [leafMat, 0xf6f3ec], [trunkM.material, 0xf0ece4], [poleL.material, 0xdcd6cb], [headMat, 0xf2ede4], [miscM.material, 0xcfc8bb]].forEach(([mt, hx]) => modelize(mt, hx));
+  const GRID = 'mix(vec3(0.33, 0.37, 0.44), uModelCol, smoothstep(0.3, 0.6, texture2D(roughnessMap, vRoughnessMapUv).g))';
+  modelize(towerMat, 0xf2ede4, GRID); modelize(heroTowerMat, 0xf4efe6, GRID);
   modelize(houseMat, 0xf4efe6); modelize(asphMat, 0x13275a, 'mix(uModelCol, vec3(0.807, 0.757, 0.672), step(0.58, abs(vLat)))');
   const posCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[1])), false, 'centripetal');
   const tgtCurve = new THREE.CatmullRomCurve3(KEYS.map((k) => new THREE.Vector3(...k[2])), false, 'centripetal');
@@ -718,7 +725,7 @@ export function init(canvas, opts = {}) {
     }
     growTowers(smooth(0.6, 0.9, p));
     // light: warm late afternoon -> golden hour, then the estate becomes a white card masterplan model (uniform crossfade)
-    const m = smooth(0.58, 0.68, p), dusk = smooth(0.42, 0.62, p) * 0.6, lampOn = smooth(0.5, 0.62, p);
+    const m = smooth(0.38, 0.48, p), dusk = smooth(0.42, 0.62, p) * 0.6, lampOn = smooth(0.5, 0.62, p);
     uModel.value = m; outM.visible = m > 0.02; sky.material.uniforms.uModel.value = m; if (heroEl) heroEl.style.setProperty('--model', m.toFixed(3));
     glassMat.emissiveIntensity = lerp(0, 1.1, smooth(0.3, 0.6, p));
     heroTowerMat.emissiveIntensity = towerMat.emissiveIntensity = lerp(0, 2.4, smooth(0.5, 0.62, p));
