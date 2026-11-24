@@ -157,22 +157,42 @@ def rate_counter_problems(sec: dict[str, Any], name: str) -> list[str]:
 # are the existing mail-server hosts (A 185.43.232.13; mail.greenjobs.co.uk is the .co.uk MX), so DKIM / SPF /
 # return-path records there would collide with the mailboxes (build/dns/ZONE_INVENTORY_2026-11-20.md).
 RESEND_SENDER_DOMAINS = frozenset({"send.greenjobs.ie", "send.greenjobs.co.uk"})
+# Panel 24 Nov (fix 11): the list stream (alerts, newsletter) may also send from its own alerts.* subdomain.
+LIST_SENDER_DOMAINS = RESEND_SENDER_DOMAINS | frozenset({"alerts.greenjobs.ie", "alerts.greenjobs.co.uk"})
 SENDER_VARS = ("MAIL_FROM", "LIST_FROM_IE", "LIST_FROM_UK")
 
 
+def _sender_domain(v: str) -> str:
+    m = re.search(r"@([A-Za-z0-9.-]+)>?\s*$", v)
+    return m.group(1).lower() if m else ""
+
+
 def sender_problems(vars_: dict[str, Any], name: str) -> list[str]:
-    """Every non-empty sender var is an address on a RESEND_SENDER_DOMAINS host (empty = never sent live)."""
+    """Every non-empty sender var is on an allowed sending host (empty = never sent live); MAIL_FROM on send.* only.
+    The two mail streams never share a sending domain, a provider key or a webhook secret (fix 11)."""
     out = []
     for k in SENDER_VARS:
         v = str(vars_.get(k) or "").strip()
         if not v:
             continue
-        m = re.search(r"@([A-Za-z0-9.-]+)>?\s*$", v)
-        dom = m.group(1).lower() if m else ""
-        if dom not in RESEND_SENDER_DOMAINS:
+        dom = _sender_domain(v)
+        allowed = RESEND_SENDER_DOMAINS if k == "MAIL_FROM" else LIST_SENDER_DOMAINS
+        if dom not in allowed:
             out.append(
-                f"env.{name}.vars.{k} must send from {' or '.join(sorted(RESEND_SENDER_DOMAINS))} (got {dom or v!r}; never mail.*: UID E3)"
+                f"env.{name}.vars.{k} must send from {' or '.join(sorted(allowed))} (got {dom or v!r}; never mail.*: UID E3)"
             )
+    tx = _sender_domain(str(vars_.get("MAIL_FROM") or "").strip())
+    for k in ("LIST_FROM_IE", "LIST_FROM_UK"):
+        d = _sender_domain(str(vars_.get(k) or "").strip())
+        if tx and d and d == tx:
+            out.append(f"env.{name}.vars.{k} shares the transactional sending domain {tx}: list mail needs its own stream (fix 11)")
+    for a, b, what in (
+        ("MAIL_KEY_NAME", "LIST_MAIL_KEY_NAME", "provider key"),
+        ("MAIL_WEBHOOK_SECRET_NAME", "LIST_MAIL_WEBHOOK_SECRET_NAME", "webhook secret"),
+    ):
+        va, vb = str(vars_.get(a) or "").strip(), str(vars_.get(b) or "").strip()
+        if va and va == vb:
+            out.append(f"env.{name}.vars.{a} and {b} name the same {what}: the two mail streams must be separate (fix 11)")
     return out
 
 
@@ -209,6 +229,8 @@ def check_wrangler_toml(
         )
     if ec.get("require_dry_run") and vars_.get("MAIL_PROVIDER", "none") != "none":
         problems.append(f'env.{env}.vars.MAIL_PROVIDER must be "none"')
+    if ec.get("require_dry_run") and vars_.get("LIST_MAIL_PROVIDER", "none") != "none":
+        problems.append(f'env.{env}.vars.LIST_MAIL_PROVIDER must be "none"')
     problems += allowed_origins_problems(vars_, ec, ec["wrangler_env"])
     problems += switch_flag_problems(vars_, ec["wrangler_env"])
     problems += rate_counter_problems(sec, ec["wrangler_env"])
@@ -219,6 +241,12 @@ def check_wrangler_toml(
         if vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
             problems.append(
                 f'env.{env}.vars.ACCOUNT_DEBUG_HOOK must be "0" (staging-only smoke hook)'
+            )
+        # panel 24 Nov: production signs in by emailed link only; a password form with no accepted legacy scheme
+        # would promise a sign-in that cannot work (and contradicts the notices)
+        if vars_.get("PASSWORD_SIGNIN_ENABLED", "0") == "1" and not str(vars_.get("LEGACY_PASSWORD_SCHEMES") or "").strip():
+            problems.append(
+                f'env.{env}.vars.PASSWORD_SIGNIN_ENABLED must be "0" while LEGACY_PASSWORD_SCHEMES is empty (email-link sign-in only)'
             )
         if vars_.get("ACCOUNT_CV_STORE", "r2") != "r2":
             problems.append(

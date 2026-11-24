@@ -57,10 +57,21 @@ CANONICAL_ORIGIN_UK = ""   # e.g. "https://www.greenjobs.co.uk"
 ALERTS_ENABLED = "0"
 NEWSLETTER_ENABLED = "0"
 # Job alerts + newsletter (src/listmail/, migration 0004). Secret: wrangler secret put LIST_MAIL_SIGNING_KEY (>= 32 chars).
-LIST_FROM_IE = ""          # e.g. "GreenJobs.ie <alerts@send.greenjobs.ie>" (Resend sending subdomain, never mail.*: UID E3); empty = never sent live
-LIST_FROM_UK = ""          # e.g. "GreenJobs.co.uk <alerts@send.greenjobs.co.uk>"
+LIST_FROM_IE = ""          # e.g. "GreenJobs.ie <alerts@alerts.greenjobs.ie>" (list stream: its own sending subdomain, never MAIL_FROM's and never mail.*: UID E3); empty = never sent live
+LIST_FROM_UK = ""          # e.g. "GreenJobs.co.uk <alerts@alerts.greenjobs.co.uk>"
 LIST_MAIL_RUN_CAP = "20"   # list mails per cron tick (and the */10 cron drains the weekly digest)
-LIST_MAIL_DAILY_CAP = "100" # list mails per UTC day (also bounded by MAIL_DAILY_CAP)
+LIST_MAIL_DAILY_CAP = "100" # list mails per UTC day: the LIST stream's own cap (never counted against MAIL_DAILY_CAP since 24 Nov)
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "0"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
 LIST_DIGEST_HOUR_UTC = "7" # weekly digest opens Monday at this hour
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"       # POST /api/admin/import writes only when "1" (Gaia feed: never promised for 3 Dec; dry runs always work)
@@ -148,6 +159,17 @@ LIST_FROM_IE = ""
 LIST_FROM_UK = ""
 LIST_MAIL_RUN_CAP = "20"
 LIST_MAIL_DAILY_CAP = "100"
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "0"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
 LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
@@ -230,6 +252,17 @@ LIST_FROM_IE = ""
 LIST_FROM_UK = ""
 LIST_MAIL_RUN_CAP = "20"
 LIST_MAIL_DAILY_CAP = "100"
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "0"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
 LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
@@ -339,7 +372,7 @@ RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
 CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
-ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts stay pending until each holder re-confirms; needs secret LIST_MAIL_SIGNING_KEY
+ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts WITH recorded consent are active; without it they are held 'pending' and unmailed (accounts_import --alert-policy hold) until Keith sets the policy; needs secret LIST_MAIL_SIGNING_KEY
 NEWSLETTER_ENABLED = "1"   # ON at the switch: the live boards advertise a weekly newsletter (+ newsletter sponsorship); staff compose + queue it weekly in /admin/newsletter; double opt-in; needs LIST_MAIL_SIGNING_KEY
 ROBOTS_INDEX = "1"         # production is indexed (go-live)
 CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live today; the apex twin 301s here (GAP 2)
@@ -348,6 +381,17 @@ LIST_FROM_IE = ""
 LIST_FROM_UK = ""
 LIST_MAIL_RUN_CAP = "95"   # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
 LIST_MAIL_DAILY_CAP = "95239" # peak 76,191 digests/day x 1.25 headroom (deploy/ENVIRONMENTS.md "Mail capacity")
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "2000"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
 LIST_DIGEST_HOUR_UTC = "7"
 RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
@@ -358,7 +402,7 @@ ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-con
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
-PASSWORD_SIGNIN_ENABLED = "1"  # ON at the switch (operator ruling: members and recruiters keep their password); email link stays as fallback
+PASSWORD_SIGNIN_ENABLED = "0"  # OFF (panel 24 Nov): every account signs in by emailed link, as the evidence file and notices say; release.py check-config refuses "1" while LEGACY_PASSWORD_SCHEMES is empty
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
 LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
 LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64

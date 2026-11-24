@@ -17,6 +17,7 @@
 --   0009_job_history_applications.sql (2026-11-22) verbatim source rows, job meta + history, application files /
 --                                      answers / account links (also below; statements: upserts_0009.sql)
 --   0011_employer_profiles.sql (2026-11-22) employer_profiles: company profile text for the public profile page (E15; also below)
+--   0012_mail_events.sql (2026-11-24) mail_events: provider bounces + complaints per mail stream (fix 11; also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -509,3 +510,14 @@ CREATE TABLE IF NOT EXISTS employer_profiles (
   source       TEXT NOT NULL CHECK (source IN ('import','console')),
   updated_at   TEXT NOT NULL
 ) STRICT;
+
+-- Provider bounce + complaint events per mail stream (migration 0012_mail_events.sql holds the same statements).
+CREATE TABLE IF NOT EXISTS mail_events (
+  event_id    TEXT PRIMARY KEY,
+  stream      TEXT NOT NULL CHECK (stream IN ('transactional','list')),
+  kind        TEXT NOT NULL CHECK (kind IN ('hard_bounce','soft_bounce','complaint')),
+  email_hash  TEXT NOT NULL,
+  day         TEXT NOT NULL,
+  created_at  TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS mail_events_day ON mail_events (stream, day, kind);

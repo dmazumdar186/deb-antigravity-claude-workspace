@@ -8,6 +8,12 @@
 // alert mail to OPS_ALERT_EMAIL (if set). The alert counts against MAIL_DAILY_CAP like any other send.
 // Suppression (migration 0008): a recipient with a scope-'all' mail_suppression row (an imported hard bounce) is never
 // sent anything: deliver() fails with reason 'suppressed' (alerted like any failure). listmail/suppression.js.
+// Two sending streams (panel 24 Nov, fix 11): sign-in links, applications and ops alerts are the TRANSACTIONAL stream
+// (MAIL_FROM on send.*, provider key in the secret named by MAIL_KEY_NAME, default RESEND_API_KEY, capped by
+// MAIL_DAILY_CAP counting transactional sends only); job alerts and the newsletter are the LIST stream
+// (LIST_FROM_* on alerts.*, LIST_MAIL_PROVIDER, key named by LIST_MAIL_KEY_NAME, default RESEND_ALERTS_API_KEY,
+// LIST_MAIL_DAILY_CAP + ramp, listmail/core.js). A bulk send can never use up the quota or the reputation of
+// sign-in mail. Provider and plan are config (Resend by default for both); the choice is the client's.
 
 import { intVar, nowIso, todayUtc } from './util.js';
 import { isValidEmail } from './validate.js';
@@ -15,8 +21,24 @@ import { blockedFor } from './listmail/suppression.js';
 
 export const SEND_TIMEOUT_MS = 10000;
 
-export function isLive(env) {
-  return env.DRY_RUN === '0' && env.LIVE_CONFIRM === 'send-applications' && env.MAIL_PROVIDER === 'resend' && !!env.RESEND_API_KEY;
+/** Per-stream provider config: {provider, keyName}. stream: 'transactional' (default) | 'list'. */
+export function streamConfig(env, stream = 'transactional') {
+  if (stream === 'list') {
+    return {
+      provider: env.LIST_MAIL_PROVIDER || env.MAIL_PROVIDER || 'none',
+      keyName: env.LIST_MAIL_KEY_NAME || 'RESEND_ALERTS_API_KEY',
+    };
+  }
+  return { provider: env.MAIL_PROVIDER || 'none', keyName: env.MAIL_KEY_NAME || 'RESEND_API_KEY' };
+}
+
+export function streamKey(env, stream = 'transactional') {
+  const v = env[streamConfig(env, stream).keyName];
+  return typeof v === 'string' ? v : '';
+}
+
+export function isLive(env, stream = 'transactional') {
+  return env.DRY_RUN === '0' && env.LIVE_CONFIRM === 'send-applications' && streamConfig(env, stream).provider === 'resend' && !!streamKey(env, stream);
 }
 
 // Header values: every control char and Unicode line/paragraph separator collapses to one space.
@@ -29,13 +51,13 @@ export function headerSafe(s, max = 200) {
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
-export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS } = {}) {
+export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS, stream = 'transactional' } = {}) {
   return async (payload, env, idempotencyKey) => {
     const res = await fetchImpl(PROVIDER_URL, {
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs),
       headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        Authorization: `Bearer ${streamKey(env, stream)}`,
         'Content-Type': 'application/json',
         // The provider de-duplicates on this key for 24 h: a cron retry after a lost status update cannot double-send.
         'Idempotency-Key': idempotencyKey,
@@ -80,10 +102,11 @@ export function buildApplicationEmail(env, { app, job, cv }) {
 
 const SQL_AUDIT_ROW = 'INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)';
 
+/** The transactional stream's own daily cap: list sends (entity 'list.*') never count against it. */
 async function underCap(env, db, now) {
   const cap = intVar(env, 'MAIL_DAILY_CAP', 200);
   const sentToday = await db
-    .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND at >= ?1")
+    .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND entity NOT LIKE 'list.%' AND at >= ?1")
     .bind(`${todayUtc(now)}T00:00:00Z`)
     .first();
   return (sentToday?.n || 0) < cap;

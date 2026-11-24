@@ -24,6 +24,7 @@ import { boardOrigin, formResultResponse, isBoardHost, wantsHtml } from './formp
 import { alertsRoute, runAlerts } from './listmail/alerts.js';
 import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
+import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
 import { accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
@@ -221,6 +222,8 @@ export function createHandler(deps = {}) {
       }
       return importBatch({ request, env, now });
     }
+    // Provider webhooks (bounces, complaints) are server to server and signed (mail_events.js): before CORS.
+    if (isMailEventsPath(path)) return mailEventsRoute({ request, env, path, now });
     if (path === '/employer' || path.startsWith('/employer/') || path.startsWith('/api/employer/')) {
       return employerRoute({ request, env, site, path, now, getKey, rate });
     }

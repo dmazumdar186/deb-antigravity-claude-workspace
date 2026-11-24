@@ -174,6 +174,7 @@ export function baseEnv(overrides = {}) {
     MAIL_PROVIDER: 'resend',
     MAIL_FROM: 'GreenJobs <applications@greenjobs.ie>',
     RESEND_API_KEY: 'dummy-not-a-real-key',
+    RESEND_ALERTS_API_KEY: 'dummy-not-a-real-alerts-key', // the list stream's own key (panel 24 Nov, fix 11)
     MAIL_DAILY_CAP: '200',
     RATE_APPLY_PER_10MIN: '5',
     RATE_ADMIN_PER_MIN: '60',

@@ -40,7 +40,7 @@ const CV_OVERHEAD = 64 * 1024;
 const NAME_RE = /^[^\u0000-\u001f\u007f<>]{0,60}$/;
 
 const MESSAGES = {
-  sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes.',
+  sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
   password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
@@ -54,6 +54,17 @@ const MESSAGES = {
   alert: 'Your job alert is updated.',
   deleted: 'Your account and its data are deleted.',
 };
+
+// Panel 24 Nov (fix 4): where a person who is stuck at sign-in writes. IE: Rashieda (customer accounts, ruling in
+// the 24 Nov plan); UK: the board's published contact address (site_assets SHELL.uk.contact). No enumeration: the
+// same copy shows whatever address was typed.
+export const SIGNIN_HELP = { ie: 'rashieda.ely@greenjobs.ie', uk: 'info@greenjobs.co.uk' };
+
+function helpHtml(site) {
+  const to = SIGNIN_HELP[site] || SIGNIN_HELP.ie;
+  return `<p class="note">Used a username on the old site? Sign in with the email address of that account instead. If you are not sure which address it is, try the one you use for job alerts or applications.</p>
+<p class="note">No email within 5 minutes? Check your spam or junk folder. Still nothing, or you no longer use that address? Email <a href="mailto:${esc(to)}">${esc(to)}</a> from the address you use now, with your name and company (employers), and staff will move your account to it.</p>`;
+}
 
 export function isAccountPath(path) {
   return PATH.test(path);
@@ -113,7 +124,7 @@ function signInForm(c, note = '') {
   return `<h1>Sign in to your account</h1>
 <p class="lede">GreenJobs has moved to a new site. Your candidate or employer account came with it. ${pw
     ? 'Sign in with your usual email address (or employer username) and password, or ask us to email you a sign-in link.'
-    : 'Enter the email address of your account and we will email you a sign-in link.'}</p>
+    : 'Enter the email address of your account (not a username) and we will email you a sign-in link.'}</p>
 ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
 ${pw ? `<form method="post" action="/${c.site}/account/password" class="account__form">
 <div class="field"><label for="ac-login">Email address or username</label><input class="in" id="ac-login" name="login" type="text" required maxlength="254" autocomplete="username"></div>
@@ -125,7 +136,7 @@ ${pw ? `<form method="post" action="/${c.site}/account/password" class="account_
 <div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
 <button class="btn btn--lime" type="submit">Email me a sign-in link</button>
 </form>
-<p class="note">Lost access to that email address? Contact us and staff will move your account to a new address once you confirm it.</p>`;
+${helpHtml(c.site)}`;
 }
 
 async function signIn(c) {

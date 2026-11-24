@@ -15,6 +15,7 @@ const { MEASURE_KEYS } = await workerModule('listmail/measures.js');
 const KEY = 'test-signing-key-0123456789abcdef-not-real';
 const LIVE = {
   DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', ALERTS_ENABLED: '1', NEWSLETTER_ENABLED: '1',
+  ALERT_RECONFIRM_ENABLED: '1', // these tests exercise the re-confirm mail itself; production ships it OFF (panel 24 Nov)
   LIST_MAIL_SIGNING_KEY: KEY, LIST_FROM_IE: 'GreenJobs.ie <alerts@mail.greenjobs.ie>', LIST_FROM_UK: 'GreenJobs.co.uk <alerts@mail.greenjobs.co.uk>',
 };
 const DRY = { ...LIVE, DRY_RUN: '1' };
@@ -340,7 +341,7 @@ test('unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-u
 
 // ---------- guards ----------
 
-test('guards: per-run cap, daily list cap and the shared MAIL_DAILY_CAP all stop sending', async () => {
+test('guards: per-run cap and the list stream\'s own daily cap stop sending; MAIL_DAILY_CAP is the transactional stream\'s', async () => {
   const w = await world({ ...LIVE, LIST_MAIL_RUN_CAP: '2', LIST_MAIL_DAILY_CAP: '5' });
   for (let i = 0; i < 6; i++) {
     seedCandidate(w, `p${i}@example.ie`);
@@ -359,14 +360,22 @@ test('guards: per-run cap, daily list cap and the shared MAIL_DAILY_CAP all stop
   assert.equal(w.mail.calls.length, 6, 'next day resumes; each person still mailed once');
   assert.equal(new Set(w.mail.calls.map((c) => c.payload.to[0])).size, 6);
 
-  const w2 = await world({ ...LIVE, MAIL_DAILY_CAP: '1' });
+  // fix 11 (panel 24 Nov): list mail has its own quota; a full transactional cap does not stop it, and vice versa
+  const w2 = await world({ ...LIVE, MAIL_DAILY_CAP: '1', LIST_MAIL_DAILY_CAP: '1' });
   seedCandidate(w2, 'a@example.ie');
   seedImportedAlert(w2, 'a@example.ie');
   seedCandidate(w2, 'b@example.ie');
   seedImportedAlert(w2, 'b@example.ie');
   await w2.cron();
-  assert.equal(w2.mail.calls.length, 1, 'MAIL_DAILY_CAP is shared with application mail');
+  assert.equal(w2.mail.calls.length, 1, 'LIST_MAIL_DAILY_CAP stops list mail');
   assert.equal((await signup(w2, { email: 'c@example.ie' })).status, 503, 'sign-up over budget: try later');
+  const w3 = await world({ ...LIVE, MAIL_DAILY_CAP: '1' });
+  seedCandidate(w3, 'a@example.ie');
+  seedImportedAlert(w3, 'a@example.ie');
+  seedCandidate(w3, 'b@example.ie');
+  seedImportedAlert(w3, 'b@example.ie');
+  await w3.cron();
+  assert.equal(w3.mail.calls.length, 2, 'MAIL_DAILY_CAP (transactional) does not hold back list mail');
 });
 
 test('guards: a failed provider call is retried once, then logged; later runs retry until 4 attempts, then stop', async () => {

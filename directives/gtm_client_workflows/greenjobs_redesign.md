@@ -566,3 +566,39 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - Two applications of one person to one job on different days are both kept; the earliest keeps the Worker's canonical `dedupe_key`.
 - Files: only a file whose download matches the manifest sha256 + size gets an R2 key; the gate also needs the stored object's sha256 (staff manifest), so an unchecked store never passes.
 - Employer edits / staff closes after the import are "explained", not mismatches.
+
+## Panel review 24 Nov 2026: CSV-only cutover fixes (rethink_2026-11-24)
+
+Each fix has a test (`tests/greenjobs_redesign/test_panel_2026_11_24_*.py`, `test_strategies_export_bot.py` "panel
+review" block, `platform/panel_2026_11_24.test.mjs`).
+- Sign-in: production `PASSWORD_SIGNIN_ENABLED = "0"` (email link only); `release.py check-config` refuses "1" while
+  `LEGACY_PASSWORD_SCHEMES` is empty. The sign-in page tells username users to use the account's email, to check spam,
+  and where to write (IE rashieda.ely@greenjobs.ie, UK info@greenjobs.co.uk, the board's published contact).
+- Alerts without recorded consent: `accounts_import.py --alert-policy hold` (default) or `consented_only` = pending, no
+  mail, no alerts; `carry` = active (service mail with one-click unsubscribe). Keith decides; re-import with the chosen
+  policy converges. No confirm mail unless `--alert-confirm-mail` AND Worker `ALERT_RECONFIRM_ENABLED = "1"` (both off).
+- Recruiters flagged Pending in Strategies keep posting rights (pending imported 0; source value kept raw); counted as
+  `legacy_pending_recruiters_granted` in `reconcile_accounts.py` totals.
+- CVs link by (site, CandidatePK): `--cv-index CSV` (CandidatePK, path [, SiteTag]) or `<cv-dir>/<site>/<CandidatePK>/<file>`;
+  never by bare CVName. Ambiguous matches (several files, or one file for several people) are refused and listed
+  (`cv_ambiguous`).
+- Export bot: `--refresh REPORTS` re-pulls; Jobs By Email (undated) is re-fetched on every pull; keys carry
+  `@<pull_id>` (`--pull-id`, default the interrupted pull's id, else today UTC). `--delta-since DATE` pulls one window
+  per report (registrations, profiles, recruiters, jobs, applications, alerts) for the Wed/Thu/Fri/Sat deltas; the
+  importers upsert. A window fully covered by a newer one is superseded; reconcile counts distinct rows by
+  `id_column` (else the whole row). Totals: `--admin-totals` (typed from the admin UI) > page `total_regex` > cross-checks
+  (Σ Recruiters.NoJobs vs Jobs, Σ Jobs.NoApplications vs Applications; ≤0.5% match, ≤2% warn, else fail; Σ HasCV
+  reported as CV files expected). No total = UNMEASURED = exit 4 unless `--accept-no-total` (recorded).
+  `--row-counts` is gone. A re-login that needs a new emailed code alerts on stderr at once; if none arrives within
+  `--code-wait` the run writes `checkpoint.json` + `ALERT_needs_login_code.txt` and exits 6; re-running the same
+  command resumes the same pull.
+- Applications: rows equal on every cell are dropped before keys are assigned (overlapping windows never add an applicant).
+- UK: `strategies_import.py` / `reconcile_jobs.py` refuse `--expect-site-tag` with `--site uk` (the 8 sector domains'
+  rows live in the UK export).
+- Mail streams: transactional (MAIL_FROM on send.*, key secret named by `MAIL_KEY_NAME`, cap `MAIL_DAILY_CAP` counting
+  transactional only) and list (LIST_FROM_* on alerts.*, `LIST_MAIL_PROVIDER`, `LIST_MAIL_KEY_NAME`, `LIST_MAIL_DAILY_CAP`
+  plus ramp `LIST_MAIL_RAMP_START` (production 2000), doubling while yesterday's hard bounces < 2% and complaints < 0.1%,
+  else paused). Signed webhooks `POST /api/mail/events/{transactional|list}` (Svix, secrets named by
+  `MAIL_WEBHOOK_SECRET_NAME` / `LIST_MAIL_WEBHOOK_SECRET_NAME`) write `mail_events` (migration 0012) and
+  `mail_suppression` (hard bounce: all mail; complaint: list mail), which every send checks. check-config refuses a
+  shared key, webhook secret or sender domain. Vendor and plan stay Keith's call; Resend is the default for both.

@@ -315,6 +315,12 @@ async function expirePending(db, now) {
 
 async function reconfirmImports(ctx, secret, stats) {
   const { env, db, now, run } = ctx;
+  // Panel 24 Nov (A L2.4, D L3.2): no "Keep your job alerts?" mail to imported rows unless the operator turns it on
+  // (ALERT_RECONFIRM_ENABLED = "1"); accounts_import.py also writes mail_ok = 0 by default (--alert-policy hold).
+  if (env.ALERT_RECONFIRM_ENABLED !== '1') {
+    stats.skipped_disabled = true;
+    return;
+  }
   const live = channelLive(env, 'alerts');
   // Consent gate (exec_CTO_CDO M9): Jobs By Email has no Marketing column, so join candidates on (site, email).
   const rows = (await db.prepare(`SELECT DISTINCT s.id, s.site, s.email_norm, s.query_json FROM alert_subscriptions s

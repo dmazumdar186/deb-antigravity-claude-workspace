@@ -37,7 +37,8 @@ function importSql() {
   sqlCache = [
     run(['--suppression-csv', `${FX}/ie_suppression.csv`], 'sup.sql'), // the full export's lists arrive first
     run(['--registration-csv', `${FX}/ie_registration.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`,
-      '--passwords-csv', `${FX}/ie_passwords_sha1.csv`, '--legacy-hash-scheme', 'sha1'], 'main.sql'),
+      '--passwords-csv', `${FX}/ie_passwords_sha1.csv`, '--legacy-hash-scheme', 'sha1',
+      '--alert-confirm-mail'], 'main.sql'), // opt-in: these tests cover the confirm mail; the default is no mail (panel 24 Nov)
     run(['--registration-csv', `${FX}/ie_registration.csv`, '--passwords-csv', `${FX}/ie_passwords_bcrypt.csv`, '--legacy-hash-scheme', 'bcrypt'], 'bcrypt.sql'),
   ];
   return sqlCache;
@@ -47,7 +48,7 @@ const LIVE = {
   ACCOUNTS_ENABLED: '1', ACCOUNT_SIGNING_KEY: KEY, ACCOUNT_CV_STORE: 'r2', DRY_RUN: '0', LIVE_CONFIRM: 'send-applications',
   PASSWORD_SIGNIN_ENABLED: '1', LEGACY_PASSWORD_SCHEMES: 'sha1,bcrypt',
   ALERTS_ENABLED: '1', NEWSLETTER_ENABLED: '1', LIST_MAIL_SIGNING_KEY: LKEY, LIST_FROM_IE: 'GreenJobs.ie <alerts@mail.greenjobs.ie>',
-  LIST_MAIL_RUN_CAP: '100',
+  LIST_MAIL_RUN_CAP: '100', ALERT_RECONFIRM_ENABLED: '1', // the re-confirm mail is under test here; production ships it OFF
 };
 
 async function world(env = {}) {
