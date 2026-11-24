@@ -1,0 +1,89 @@
+{
+  "name": "AFV Property Services",
+  "url": "https://afv-property-services.pages.dev",
+  "launch": false,
+  "_launch_note": "launch:false = whole site noindex/nofollow, robots.txt Disallow: /. Set true only when AFV is live on its own domain (also update url).",
+  "tagline": "Better homes, better value.",
+  "tagline2": "We make property simpler.",
+  "description": "AFV Property Services helps people buy, sell and rent homes in East Suffolk, west London, the West Midlands and west Cumbria. Ask us for a callback.",
+  "social": {
+    "facebook": "",
+    "instagram": ""
+  },
+  "nav": [
+    {
+      "label": "Sell your home",
+      "href": "/sell-your-home"
+    },
+    {
+      "label": "Homes for sale",
+      "href": "/homes-for-sale"
+    },
+    {
+      "label": "Areas",
+      "href": "/areas"
+    },
+    {
+      "label": "About",
+      "href": "/about"
+    },
+    {
+      "label": "Guides",
+      "href": "/blog"
+    }
+  ],
+  "cta": {
+    "label": "Request a callback",
+    "href": "/contact"
+  },
+  "categories": [
+    {
+      "value": "buying",
+      "label": "Buying"
+    },
+    {
+      "value": "selling",
+      "label": "Selling"
+    },
+    {
+      "value": "rentals",
+      "label": "Rentals"
+    },
+    {
+      "value": "wholesaling",
+      "label": "Wholesaling"
+    },
+    {
+      "value": "investing",
+      "label": "Investing"
+    },
+    {
+      "value": "repossession",
+      "label": "Repossession"
+    },
+    {
+      "value": "contractor",
+      "label": "Contractor enquiries"
+    }
+  ],
+  "best_times": [
+    "Morning (9am to 12pm)",
+    "Afternoon (12pm to 5pm)",
+    "Early evening (5pm to 7pm)",
+    "Any time"
+  ],
+  "consent": "We use your details to reply to this enquiry. We never sell them. Read our privacy notice to see how we look after your data.",
+  "cf_analytics_token": "c30a667bf2554f599bdef1ae5c24c66c",
+  "legal_name": "",
+  "contact_email": "",
+  "registrations": {
+    "redress_scheme": "",
+    "redress_number": "",
+    "hmrc_aml": "",
+    "cmp_scheme": ""
+  },
+  "turnstile_sitekey": "0x4AAAAAAGQb347YJ5bzq0e8",
+  "followup_consent": "I'm happy to receive occasional emails about property services from AFV; unsubscribe any time.",
+  "followup_consent_version": "2026-11-24",
+  "_registrations_note": "redress_number + hmrc_aml list /property-wholesaling; /rentals also needs cmp_scheme (client money protection scheme name and number), unless AFV confirms it holds no client money. Until then both pages are held: noindex, out of the sitemap, linked from no page (build gate)."
+}

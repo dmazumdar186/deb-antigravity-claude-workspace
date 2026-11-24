@@ -1,0 +1,49 @@
+# AFV Property Services: blind eye review, round 1
+
+Reviewer: blind visual QA (screenshots only, no code or reports read).
+Inputs: every `-top` PNG (desktop, iPhone 13, Pixel 7, reduced-motion), the four desktop hero frames and two mobile hero frames, plus full-page `desktop_-full`, `pixel7_-full`, `desktop_sell-a-home-full` and `desktop_facing-repossession-full`. I sliced the tall home pages into 2,200 px (desktop) and 2,900 px (Pixel) bands so I could read them at full width.
+
+## Verdict: FIX
+
+The typography, palette, forms and inner pages are clean and credible. Three things stop it shipping: the iPhone home hero shows two headlines on top of each other, the regions map has a label collision, and the 3D hero's first frame (the one every visitor sees) is an empty slab with faceted toy trees. Bracketed placeholders also appear on almost every page, including the legal footer, so the site reads as unfinished.
+
+## Defects
+
+| # | Screenshot | Where | What is wrong | Severity |
+|---|---|---|---|---|
+| 1 | iphone13_-top.png | Hero, y 150-390 | Two hero stages render at once. A ghost "We make property simpler." and "Working in ... west Cumbria" plus a ghost "Get a callback" button sit behind "Better homes, better value." The text is doubled and hard to read. Pixel 7 at rest is clean, so this is a timing or crossfade state that real users can land on. | blocker |
+| 2 | desktop_-top.png, desktop_hero-0.png, pixel7_-top.png, reduced_-top.png | Hero, right half and lower half | The first frame (what every visitor sees for the first 10 seconds) is an empty grey slab on brown ground, with near-black faceted icosphere trees. One flat tan disc on a pole (desktop_-top, x 1100-1300) reads as a giant lollipop. The bottom 40% of the viewport is dark and empty. The effect is low-poly and toy-like, the opposite of premium. | blocker |
+| 3 | desktop_-full.png (home_2 band) and pixel7_-full.png | "Where we work" map, centre | The "West Midlands" and "East Suffolk" labels overprint into "WestEastSuffolk". The dots sit at nearly the same height and too close together. | major |
+| 4 | desktop_hero-0.95.png | Headline and subhead, x 470-660 | Tower blocks render directly behind "simpler." and "West Midlands", which hurts legibility. The left tower looks like two blocks intersecting at an angle. | major |
+| 5 | desktop_hero-0.3.png | Bottom centre (x 560-690, y 770-900) and left foreground | A large translucent grey blob (an out-of-focus tree) and a blurred lamp post look like ghost geometry or rendering artefacts. The low-poly trees beside the brick house undercut its realism. | major |
+| 6 | iphone13_hero-0.5.png, pixel7_hero-0.5.png | Top of the tower behind the headline | A ghosted pitched roof floats above the tower, as if the house and the tower are both half-visible mid-morph. The tower facade sits directly behind the body copy and the CTA. | major |
+| 7 | desktop_-full.png (home_1 and home_2 bands) | "Who we help" bento grid | The last row holds only two cards (Investing, Contractors), leaving an empty hole of about 2 columns by 1 row at bottom right. The tall Buying card makes the grid look unfinished. | major |
+| 8 | desktop_-full.png (home_1 band) | "Who we help" cards (Selling, First-time buyers, Facing repossession, Wholesaling) | Thin white body text sits over busy photos with a weak overlay. "Need to sell, or thinking about it?" crosses window frames and is hard to read. | major |
+| 9 | pixel7_-full.png (p7home_1 band) | "Who we help" cards 5-8 | Wholesaling, Rentals, Investing and Contractors show no photo, only a flat navy gradient, while cards 1-4 have photos. Either images failed to load or the cards are inconsistent, and the plain gradient tiles look generic. | major |
+| 10 | desktop_-full.png (home_3 band) | Footer, left column | No logo in the footer: an empty block sits above the tagline. Other pages (sell-a-home, facing-repossession) show the logo there, so this looks like a missing or broken image. | major |
+| 11 | desktop_-full, desktop_sell-a-home-full, desktop_facing-repossession-full | Footer bottom and Company column | Visible brackets: "[Registered company name, number and office]", "[Redress scheme membership number]", "[HMRC AML registration]", "[Facebook and Instagram links]". The legal line looks broken rather than deliberate. | major |
+| 12 | desktop_sell-a-home-top, desktop_buy-a-home-top, desktop_first-time-buyers-top, desktop_property-wholesaling-top, desktop_rentals-top, desktop_facing-repossession-full, and mobile equivalents | Role callout and "Fees:" line under the H1 | "[role to be confirmed]", "Fees: [to be confirmed]", "[sourcing fee to be confirmed]" sit in the most prominent copy on every landing page, right where a seller decides whether to trust the company. | major |
+| 13 | desktop_contact-top.png | "Other ways to reach us" | "Email: [Business email address, being set up]" is a placeholder in the contact block. | major |
+| 14 | desktop_areas_leiston-top.png, pixel7_areas_leiston-top.png | Callout below "Useful official links" | "[Local market notes for Leiston, to be written ...]" is a visible author note. | major |
+| 15 | All landing pages (sell, buy, FTB, wholesaling, rentals, repossession), desktop and mobile | Video under "Fees" | Native browser controls show (0:00, mute, full-screen, kebab menu), with a loading-spinner arc in the middle of the frame (x 440-480, y 700-750 on desktop). The video is indented at x 160 while the text column starts at x 120, so it sits off-grid. The same thumbnail is reused on every page, and the caption says "A personal video ... is coming soon." | major |
+| 16 | All pages, header | Logo, top left | The logo renders at about 75 px wide. The "AFV Property Services Ltd" line under it is about 5 px tall: illegible and slightly soft. | minor |
+| 17 | desktop_hero-0/0.3/0.55/0.95.png | Header bar | Over the dark hero, the translucent header turns a muddy mid-grey instead of the cream it shows on other pages. It looks washed out next to the navy. | minor |
+| 18 | desktop_facing-repossession-top.png, pixel7/iphone13/reduced_facing-repossession-top.png | Above the fold | The page opens on the help box, and the H1 starts directly under it (about 30 px gap on desktop). On mobile there is no page title above the fold at all. The spacing is cramped and the hierarchy is unclear. | minor |
+| 19 | desktop_contact-top.png | Right column | The "Facing repossession?" H2 sits about 30 px under the paragraph above, much tighter than the spacing between sections elsewhere. | minor |
+| 20 | desktop_-full.png | "How it works", "Who we help", "Guides" headers | The right-hand subtitle and the "All guides" link float below the H2 baseline instead of aligning with it. | minor |
+| 21 | desktop_homes-for-sale-top.png, mobile equivalents | Empty-state card | Large empty card with no button. The copy says "Register what you are looking for" but offers nothing to click. | minor |
+| 22 | desktop_blog_first-time-buyer-checklist-top.png | Body, right half | Text column about 720 px wide with an empty right half. "rates and relief" link has no underline, unlike the other links. | minor |
+| 23 | desktop_-full.png (home_3 band) | Guides, card 2 image | The image is a stitched diptych (door and kitchen side by side), which looks like a collage error. All three cards carry the same date. | minor |
+| 24 | pixel7_about-top.png, iphone13_about-top.png | "How we work" | The short gold accent bar sits above the H2 and a full-width gold rule sits right below it, so the heading is sandwiched between two gold lines. | minor |
+| 25 | reduced_-top.png | Hero | With reduced motion the hero shows the empty-plot frame (same as #2). A finished-community still would be the better static image. | minor |
+| 26 | desktop_facing-repossession-full.png | Video | The cheerful sunset aerial film feels off in tone on a repossession page. | minor |
+
+Checked and clean: no mobile horizontal overflow in any `-top` or full shot, no sticky CTA covering content, buttons all look enabled, form fields are aligned, no emoji, and the logo is not distorted. Contrast is good everywhere except the card overlays (#8).
+
+## Top 5 improvements, ordered by impact on perceived quality
+
+1. **Fix the first hero frame.** Start the camera already on the finished brick house (the 0.3 frame is the best-looking state), not the empty slab. Replace the icosphere trees with smooth-shaded or billboarded trees, or drop them entirely. Add a dark-navy gradient scrim (left 0 to 55%) behind the hero copy so towers and trees never sit behind text. Remove the blurred foreground lamp post and the ghost blob.
+2. **Fix the stage crossfade.** Only one headline set may be visible at any scroll position: hide outgoing copy completely before showing the incoming one, and stop the ghost house roof showing through the tower. Under reduced motion, show the final community frame as a still.
+3. **Remove every visible bracket.** Use real values, or rewrite the sentence so no placeholder shows ("Fees: we'll confirm any fee in writing before you commit"). Hide the social links line and the legal footer fields until the data exists. Delete the Leiston note callout and the "[being set up]" email line. Brackets are the biggest credibility killer after the hero.
+4. **Rebuild the "Who we help" grid as a clean 4x2 grid of equal cards.** Use real photos on all eight (fix the four that render without images on mobile). Strengthen the bottom overlay to at least a 70% navy gradient behind the text, and bump the body text to regular weight.
+5. **Replace the native video block with a framed poster image and a custom gold play button.** Align it to the 120 px text column. Use one video per page, or none, until the personal video exists. Fix the map label collision by offsetting the East Suffolk label to the right of its dot, and restore the home footer logo.

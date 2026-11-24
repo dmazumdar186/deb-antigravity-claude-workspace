@@ -1,0 +1,43 @@
+{
+ "requests": 22,
+ "total_kb": 899,
+ "hero_and_photo_kb": 600,
+ "rest_kb": 299,
+ "three_js_kb": 133,
+ "fonts_kb": 93,
+ "pass": true,
+ "top": [
+  [
+   "https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.module.min.js",
+   "133 KB"
+  ],
+  [
+   "/assets/img/gen/sell-800.webp",
+   "101 KB"
+  ],
+  [
+   "/assets/img/gen/first-time-buyers-800.webp",
+   "90 KB"
+  ],
+  [
+   "/assets/img/gen/wholesaling-800.webp",
+   "88 KB"
+  ],
+  [
+   "/assets/img/gen/contractor-800.webp",
+   "82 KB"
+  ],
+  [
+   "https://fonts.gstatic.com/s/fraunces/v38/6NU78FyLNQOQZAnv9bYEvDiIdE9Ea92uemAk_WBq8U_9v0c2Wa0KxC9TeA.woff2",
+   "66 KB"
+  ],
+  [
+   "/assets/img/gen/investing-800.webp",
+   "55 KB"
+  ],
+  [
+   "/assets/img/gen/repossession-800.webp",
+   "51 KB"
+  ]
+ ]
+}

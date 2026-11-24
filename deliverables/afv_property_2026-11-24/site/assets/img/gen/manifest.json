@@ -1,0 +1,122 @@
+[
+ {
+  "name": "hero-poster",
+  "file": "assets/img/gen/hero-poster.webp",
+  "file_800": "assets/img/gen/hero-poster-800.webp",
+  "alt": "Dusk aerial view of a new-build housing neighbourhood with warm lit windows",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "sell",
+  "file": "assets/img/gen/sell.webp",
+  "file_800": "assets/img/gen/sell-800.webp",
+  "alt": "1930s red-brick semi-detached house with bay windows on an overcast day",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "buy",
+  "file": "assets/img/gen/buy.webp",
+  "file_800": "assets/img/gen/buy-800.webp",
+  "alt": "Bright modern kitchen-diner with navy cabinets in a new-build home",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "first-time-buyers",
+  "file": "assets/img/gen/first-time-buyers.webp",
+  "file_800": "assets/img/gen/first-time-buyers-800.webp",
+  "alt": "Young couple carrying boxes to the door of a red-brick terraced house",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "wholesaling",
+  "file": "assets/img/gen/wholesaling.webp",
+  "file_800": "assets/img/gen/wholesaling-800.webp",
+  "alt": "Victorian brick terrace street with one house under scaffolding",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "repossession",
+  "file": "assets/img/gen/repossession.webp",
+  "file_800": "assets/img/gen/repossession-800.webp",
+  "alt": "Open front door in morning light and a kitchen table with kettle and paperwork",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "rentals",
+  "file": "assets/img/gen/rentals.webp",
+  "file_800": "assets/img/gen/rentals-800.webp",
+  "alt": "Modern apartment living room with large windows and a navy sofa",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "suffolk",
+  "file": "assets/img/gen/suffolk.webp",
+  "file_800": "assets/img/gen/suffolk-800.webp",
+  "alt": "Village street of flint and pastel-coloured cottages on the Suffolk coast",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "london-west",
+  "file": "assets/img/gen/london-west.webp",
+  "file_800": "assets/img/gen/london-west-800.webp",
+  "alt": "New brick residential towers beside a railway line with a passing train",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "west-midlands",
+  "file": "assets/img/gen/west-midlands.webp",
+  "file_800": "assets/img/gen/west-midlands-800.webp",
+  "alt": "Leafy suburban street of detached brick family homes",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "cumbria",
+  "file": "assets/img/gen/cumbria.webp",
+  "file_800": "assets/img/gen/cumbria-800.webp",
+  "alt": "Grey stone cottages in a village with green fells behind",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "investing",
+  "file": "assets/img/gen/investing.webp",
+  "file_800": "assets/img/gen/investing-800.webp",
+  "alt": "Architect's desk with floor plans, ruler and a white scale model of a house",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "contractor",
+  "file": "assets/img/gen/contractor.webp",
+  "file_800": "assets/img/gen/contractor-800.webp",
+  "alt": "Builders in hi-vis jackets working on a timber-frame house under construction",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "about",
+  "file": "assets/img/gen/about.webp",
+  "file_800": "assets/img/gen/about-800.webp",
+  "alt": "Two hands shaking over a kitchen table with a set of house keys",
+  "model": "google/gemini-3.1-flash-image",
+  "cost_usd": 0.1009
+ },
+ {
+  "name": "repossession-kitchen",
+  "file": "assets/img/gen/repossession-kitchen.webp",
+  "file_800": "assets/img/gen/repossession-kitchen-800.webp",
+  "alt": "Kitchen table with a kettle, cups and paperwork by a sunny window",
+  "model": "crop of repossession.webp (right half, single frame)",
+  "cost_usd": 0
+ }
+]

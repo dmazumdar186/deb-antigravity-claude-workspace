@@ -1,0 +1,494 @@
+{
+ "base": "http://127.0.0.1:8788",
+ "when": "2026-11-24T09:28:09.225Z",
+ "passed": 97,
+ "total": 97,
+ "results": [
+  {
+   "name": "sitemap lists pages",
+   "ok": true,
+   "detail": "30 urls"
+  },
+  {
+   "name": "every sitemap page HTTP 200",
+   "ok": true,
+   "detail": "30 pages"
+  },
+  {
+   "name": "unknown URL returns 404 page",
+   "ok": true,
+   "detail": "404"
+  },
+  {
+   "name": "_redirects /home -> /",
+   "ok": true,
+   "detail": "301 /"
+  },
+  {
+   "name": "CSP header on pages",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "nosniff + referrer-policy headers",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "guide first-time-buyer-checklist.pdf downloads",
+   "ok": true,
+   "detail": "200 89435B"
+  },
+  {
+   "name": "guide selling-your-home-guide.pdf downloads",
+   "ok": true,
+   "detail": "200 105657B"
+  },
+  {
+   "name": "guide repossession-free-help-guide.pdf downloads",
+   "ok": true,
+   "detail": "200 113337B"
+  },
+  {
+   "name": "guide property-wholesaling-guide.pdf downloads",
+   "ok": true,
+   "detail": "200 86038B"
+  },
+  {
+   "name": "asset /robots.txt",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /sitemap.xml",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /manifest.webmanifest",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /favicon.ico",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /assets/img/og.jpg",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /admin/config.yml",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "GET /api/enquiry is 405",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "enquiry rejects bad email (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "enquiry rejects unknown category (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "honeypot answers ok without saving",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "callback rejects bad token (403)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "event endpoint accepts page_view only",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "duplicate submit within 10 min returns same id",
+   "ok": true,
+   "detail": "12 / 12"
+  },
+  {
+   "name": "callback saves, repeat is idempotent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "callback rejects bad phone (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "axe desktop /: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /about: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /contact: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /homes-for-sale: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /areas/leiston: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /blog/first-time-buyer-checklist: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /sell-a-home: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /facing-repossession: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "desktop: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 30"
+  },
+  {
+   "name": "desktop: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "desktop: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"IMG\",\"cls\":\"hero__poster\",\"size\":1192320}"
+  },
+  {
+   "name": "desktop: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "desktop: hero draw calls < 400",
+   "ok": true,
+   "detail": "{\"calls\":36,\"triangles\":216604,\"bricks\":1873,\"houses\":1036,\"trees\":971,\"cars\":90}"
+  },
+  {
+   "name": "desktop: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf"
+  },
+  {
+   "name": "desktop: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contact category selector has exactly the 7 values",
+   "ok": true,
+   "detail": "buying,selling,rentals,wholesaling,investing,repossession,contractor"
+  },
+  {
+   "name": "contact ?category= preselects",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "empty submit shows validation, no request",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: free-help box above the form with 6+ links",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: no sale-and-rent-back offer, no fear words",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "axe iphone13 /: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /sell-a-home: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /facing-repossession: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /contact: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /homes-for-sale: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /areas/leiston: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /blog/first-time-buyer-checklist: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /about: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "iphone13: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "iphone13: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "iphone13: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"IMG\",\"cls\":\"hero__poster\",\"size\":234000}"
+  },
+  {
+   "name": "iphone13: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "iphone13: mobile callback bar appears after the hero",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf"
+  },
+  {
+   "name": "iphone13: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "pixel7: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "pixel7: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"IMG\",\"cls\":\"hero__poster\",\"size\":319300}"
+  },
+  {
+   "name": "pixel7: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "pixel7: mobile callback bar appears after the hero",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf"
+  },
+  {
+   "name": "pixel7: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "reduced: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "reduced: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"IMG\",\"cls\":\"hero__poster\",\"size\":319300}"
+  },
+  {
+   "name": "reduced motion: static poster, no 3D, one statement",
+   "ok": true,
+   "detail": "{\"live\":false,\"poster\":true,\"canvas\":\"none\",\"beats\":1}"
+  },
+  {
+   "name": "reduced: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no banned claim phrases on any page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no ad pixels or third-party trackers",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "privacy notice linked from every form",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "note": "transfer budget measured separately: qa/transfer_home_live.json"
+}

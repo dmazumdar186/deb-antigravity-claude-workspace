@@ -1,0 +1,134 @@
+ok   sitemap lists pages :: 29 urls
+ok   regulated pages kept out of the sitemap
+ok   /rentals reachable (200) :: 200
+ok   /property-wholesaling reachable (200) :: 200
+ok   /complaints reachable (200) :: 200
+ok   pre-launch robots.txt disallows all
+ok   every sitemap page HTTP 200 :: 29 pages
+ok   unknown URL returns 404 page :: 404
+ok   _redirects /home -> / :: 301 /
+ok   CSP header on pages
+ok   nosniff + referrer-policy headers
+ok   pre-launch X-Robots-Tag noindex, nofollow
+ok   CSP has no Google Fonts origins
+ok   wholesaling guide PDF withdrawn (404)
+ok   guide first-time-buyer-checklist.pdf downloads :: 200 97717B
+ok   guide selling-your-home-guide.pdf downloads :: 200 113376B
+ok   guide repossession-free-help-guide.pdf downloads :: 200 121643B
+ok   asset /robots.txt :: 200
+ok   asset /sitemap.xml :: 200
+ok   asset /manifest.webmanifest :: 200
+ok   asset /favicon.ico :: 200
+ok   asset /assets/img/og.jpg :: 200
+ok   asset /admin/config.yml :: 200
+ok   GET /api/enquiry is 405
+ok   enquiry rejects bad email (422)
+ok   enquiry rejects unknown category (422)
+ok   honeypot answers ok without saving
+ok   callback rejects bad token (403)
+ok   event endpoint allow-list (page_view, form_start)
+ok   duplicate submit (same session_key) returns same id :: 30 / 30
+ok   callback saves, repeat is idempotent
+ok   callback rejects bad phone (422)
+ok   axe desktop /: no serious/critical :: 0 minor
+ok   axe desktop /about: no serious/critical :: 0 minor
+ok   axe desktop /contact: no serious/critical :: 0 minor
+ok   axe desktop /homes-for-sale: no serious/critical :: 0 minor
+ok   axe desktop /areas/leiston: no serious/critical :: 0 minor
+ok   axe desktop /blog/first-time-buyer-checklist: no serious/critical :: 0 minor
+ok   axe desktop /sell-a-home: no serious/critical :: 0 minor
+ok   axe desktop /facing-repossession: no serious/critical :: 0 minor
+ok   desktop: 0 console/page errors :: 0 page(s) with errors over 29
+ok   desktop: no visible placeholders, meta noindex + complaints link on every page
+ok   desktop: no Google Fonts requests (self-hosted) :: 0
+ok   desktop: no CSP violations :: 0
+ok   desktop: no horizontal overflow
+FAIL desktop: LCP element is text or poster :: null
+ok   desktop: 3D hero initialises
+ok   desktop: hero statements change with scroll (0,1,2) :: 0,1,2
+ok   desktop: hero draw calls < 400 :: {"calls":36,"triangles":466814,"houses":781,"towers":12,"trees":432,"lamps":98,"cars":62,"p":0.95}
+ok   desktop: hero page no errors
+ok   desktop: follow-up consent box present and unticked
+ok   desktop: Turnstile widget renders and issues a token
+ok   desktop: step 1 saves and reveals step 2
+ok   desktop: guide link shown after step 1 :: /assets/guides/first-time-buyer-checklist.pdf
+ok   desktop: step 2 requests callback and confirms
+ok   desktop: confirmation says what happens next, no timescale
+ok   desktop: forms post to the API (no GET leak without JS)
+ok   desktop: form page no errors
+ok   contact category selector has exactly the 7 values :: buying,selling,rentals,wholesaling,investing,repossession,contractor
+ok   contact ?category= preselects
+ok   empty submit shows validation, no request
+ok   repossession: free-help box above the form with 6+ links
+ok   repossession: free-help PDF linked directly in the help box
+ok   repossession: no brand film
+ok   repossession: h1 before the help box
+ok   lead page: film is a poster + play button, no <video> before play
+ok   lead page: play creates a video with controls
+ok   marquee pause button pauses the animation
+ok   who we help: 8 equal cards, all with photos (4x2) :: [[288,300,true],[288,300,true]]
+ok   map: no region labels overlap
+ok   repossession: no sale-and-rent-back offer, no fear words
+ok   axe iphone13 /: no serious/critical :: 0 minor
+ok   axe iphone13 /sell-a-home: no serious/critical :: 0 minor
+ok   axe iphone13 /facing-repossession: no serious/critical :: 0 minor
+ok   axe iphone13 /contact: no serious/critical :: 0 minor
+ok   axe iphone13 /homes-for-sale: no serious/critical :: 0 minor
+ok   axe iphone13 /areas/leiston: no serious/critical :: 0 minor
+ok   axe iphone13 /blog/first-time-buyer-checklist: no serious/critical :: 0 minor
+ok   axe iphone13 /about: no serious/critical :: 0 minor
+ok   iphone13: 0 console/page errors :: 0 page(s) with errors over 8
+ok   iphone13: no visible placeholders, meta noindex + complaints link on every page
+ok   iphone13: no Google Fonts requests (self-hosted) :: 0
+ok   iphone13: no CSP violations :: 0
+ok   iphone13: no horizontal overflow
+FAIL iphone13: tap targets >= 40px :: /sell-a-home: INPUT. 22x22 | /facing-repossession: INPUT. 22x22 | /contact: INPUT. 22x22
+FAIL iphone13: inputs >= 16px :: /sell-a-home: enquire-fu | /facing-repossession: enquire-fu | /contact: enquire-fu | /homes-for-sale: enquire-fu | /areas/leiston: enquire-fu
+ok   iphone13: LCP element is text or poster :: {"tag":"IMG","cls":"hero__poster","size":234000}
+ok   iphone13: 3D hero initialises
+ok   iphone13: hero statements change with scroll (0,1,2) :: 0,1,2
+ok   iphone13: mobile callback bar appears after the hero
+ok   iphone13: hero page no errors
+ok   iphone13: follow-up consent box present and unticked
+ok   iphone13: Turnstile widget renders and issues a token
+ok   iphone13: step 1 saves and reveals step 2
+ok   iphone13: guide link shown after step 1 :: /assets/guides/first-time-buyer-checklist.pdf
+ok   iphone13: step 2 requests callback and confirms
+ok   iphone13: confirmation says what happens next, no timescale
+ok   iphone13: forms post to the API (no GET leak without JS)
+ok   iphone13: form page no errors
+ok   pixel7: 0 console/page errors :: 0 page(s) with errors over 8
+ok   pixel7: no visible placeholders, meta noindex + complaints link on every page
+ok   pixel7: no Google Fonts requests (self-hosted) :: 0
+ok   pixel7: no CSP violations :: 0
+ok   pixel7: no horizontal overflow
+FAIL pixel7: tap targets >= 40px :: /sell-a-home: INPUT. 22x22 | /facing-repossession: INPUT. 22x22 | /contact: INPUT. 22x22
+FAIL pixel7: inputs >= 16px :: /sell-a-home: enquire-fu | /facing-repossession: enquire-fu | /contact: enquire-fu | /homes-for-sale: enquire-fu | /areas/leiston: enquire-fu
+ok   pixel7: LCP element is text or poster :: {"tag":"IMG","cls":"hero__poster","size":319300}
+ok   pixel7: 3D hero initialises
+ok   pixel7: hero statements change with scroll (0,1,2) :: 0,1,2
+ok   pixel7: mobile callback bar appears after the hero
+ok   pixel7: hero page no errors
+ok   pixel7: follow-up consent box present and unticked
+ok   pixel7: Turnstile widget renders and issues a token
+ok   pixel7: step 1 saves and reveals step 2
+ok   pixel7: guide link shown after step 1 :: /assets/guides/first-time-buyer-checklist.pdf
+ok   pixel7: step 2 requests callback and confirms
+ok   pixel7: confirmation says what happens next, no timescale
+ok   pixel7: forms post to the API (no GET leak without JS)
+ok   pixel7: form page no errors
+ok   reduced: 0 console/page errors :: 0 page(s) with errors over 8
+ok   reduced: no visible placeholders, meta noindex + complaints link on every page
+ok   reduced: no Google Fonts requests (self-hosted) :: 0
+ok   reduced: no CSP violations :: 0
+ok   reduced: no horizontal overflow
+FAIL reduced: tap targets >= 40px :: /sell-a-home: INPUT. 22x22 | /facing-repossession: INPUT. 22x22 | /contact: INPUT. 22x22
+FAIL reduced: inputs >= 16px :: /sell-a-home: enquire-fu | /facing-repossession: enquire-fu | /contact: enquire-fu | /homes-for-sale: enquire-fu | /areas/leiston: enquire-fu
+ok   reduced: LCP element is text or poster :: {"tag":"IMG","cls":"hero__poster","size":319300}
+ok   reduced motion: static poster, no 3D, one statement :: {"live":false,"poster":true,"canvas":"none","beats":1}
+ok   reduced: hero page no errors
+ok   no banned claim phrases on any page
+ok   no ad pixels or third-party trackers
+ok   privacy notice linked from every form
+
+FAILED: 125/132 checks

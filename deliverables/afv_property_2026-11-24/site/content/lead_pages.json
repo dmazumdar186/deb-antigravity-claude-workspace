@@ -1,0 +1,115 @@
+[
+  {
+    "slug": "first-time-buyers",
+    "category": "buying",
+    "img": "first-time-buyers",
+    "title": "First-time buyers | AFV Property Services",
+    "headline": "Buying your first home? Start with a plan you understand.",
+    "intro": "Tell us where you would like to live and roughly what you can spend. We will call you back, talk through the steps and send you our free first-time buyer checklist.",
+    "role": "AFV's role: we talk you through the buying process and send you our free checklist. We do not give mortgage or financial advice.",
+    "points": [
+      "The steps from saving a deposit to collecting the keys",
+      "The official schemes and tax reliefs to check on GOV.UK",
+      "The questions to ask about any home before you offer"
+    ],
+    "guide": {
+      "file": "first-time-buyer-checklist.pdf",
+      "label": "First-time buyer checklist (PDF, 2 pages)"
+    },
+    "side_img": "buy",
+    "description": "Tell us where you would like to live and what you can spend. We will call you back, talk through the steps and send our free first-time buyer checklist."
+  },
+  {
+    "slug": "buy-a-home",
+    "category": "buying",
+    "img": "buy",
+    "title": "Buy a home | AFV Property Services",
+    "headline": "Looking for a home in our areas? Tell us what you are after.",
+    "intro": "Register what you are looking for and where. We will call you back to understand what matters to you, and get in touch when something suitable comes up.",
+    "role": "AFV's role: we note what you are looking for and call you back to talk it through. We do not give mortgage or financial advice.",
+    "points": [
+      "Areas in East Suffolk, west London, the West Midlands and west Cumbria",
+      "Every home we list carries its material information: price, tenure and council tax band",
+      "No obligation: you decide whether to view"
+    ],
+    "side_img": "west-midlands"
+  },
+  {
+    "slug": "sell-a-home",
+    "category": "selling",
+    "img": "sell",
+    "title": "Sell a home | AFV Property Services",
+    "headline": "Thinking of selling? Get a straight answer on your options.",
+    "intro": "Tell us about the property and your timescale. We will call back at a time that suits you and explain the routes open to you, with no pressure to go ahead.",
+    "role": "AFV's role: we may make an offer to buy your home directly. Any offer, and anything it depends on, is set out in writing before you agree to anything.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
+    "advice": "A direct sale to a property company is usually below open-market value. We recommend you take independent advice and compare any offer with an estate agent's valuation.",
+    "points": [
+      "The selling routes that fit your timescale",
+      "What each route means for price, fees and timing",
+      "The questions to ask any quick-sale buyer, including us"
+    ],
+    "guide": {
+      "file": "selling-your-home-guide.pdf",
+      "label": "Selling your home: questions to ask (PDF, 2 pages)"
+    },
+    "side_img": "about"
+  },
+  {
+    "slug": "property-wholesaling",
+    "category": "wholesaling",
+    "img": "wholesaling",
+    "title": "Property wholesaling | AFV Property Services",
+    "headline": "Property wholesaling, explained plainly.",
+    "intro": "For investors looking for opportunities, and for owners who want a simple sale. Register your interest and we will talk it through on a call.",
+    "role": "On the call we explain how a wholesaling arrangement works and whether we can help. Any terms and fees are set out in writing before you agree to anything.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
+    "points": [
+      "How a wholesaling arrangement usually works, step by step",
+      "What an owner should know before agreeing to a sale",
+      "The figures an investor should check independently"
+    ],
+    "regulated": true,
+    "side_img": "contractor"
+  },
+  {
+    "slug": "facing-repossession",
+    "category": "repossession",
+    "img": "repossession-kitchen",
+    "title": "Facing repossession | AFV Property Services",
+    "headline": "Worried about repossession? Free, independent help is available.",
+    "intro": "If you are behind on mortgage payments or have received court papers, the most useful first step is to speak to a free, independent adviser. They can look at your whole situation.",
+    "role": "AFV's role: AFV is not a debt adviser, a mortgage adviser or a legal adviser. If, after free advice, you decide that selling might be right for you, we can explain how a sale could work, and we may make an offer to buy your home directly. We do not offer sale-and-rent-back.",
+    "fees": "Fees: any fee is set out in writing before you commit.",
+    "advice": "A direct sale to a property company is usually below open-market value. We recommend you take independent advice and compare any offer with an estate agent's valuation.",
+    "points": [
+      "Free help is available from the organisations listed above",
+      "Never pay for debt advice: it is free",
+      "Talk to your lender as early as you can"
+    ],
+    "guide": {
+      "file": "repossession-free-help-guide.pdf",
+      "label": "Facing repossession: where to get free help (PDF, 2 pages)"
+    },
+    "helpbox": true,
+    "side_img": "suffolk",
+    "description": "Behind on mortgage payments or received court papers? The most useful first step is free, independent advice. Here is where to find it."
+  },
+  {
+    "slug": "rentals",
+    "category": "rentals",
+    "img": "rentals",
+    "title": "Rentals | AFV Property Services",
+    "headline": "Renting a home, or letting one out? Let's talk.",
+    "intro": "Tell us whether you are looking for a home to rent or have a property to let, and where. We will call you back to talk it through.",
+    "role": "AFV's role: we will explain on the call how we can help, and set out any terms in writing before you agree to anything. Any home we advertise shows its rent, deposit and council tax band.",
+    "fees": "Tenants in England cannot be charged letting fees, other than those the Tenant Fees Act 2019 allows.",
+    "points": [
+      "Homes to rent in the areas we cover",
+      "For landlords: a conversation about letting your property",
+      "Clear information on rent, deposit and council tax band"
+    ],
+    "regulated": true,
+    "side_img": "london-west"
+  }
+]

@@ -1,0 +1,16 @@
+{"ts": "2026-11-24T08:46:26", "name": "hero-poster", "model": "google/gemini-3.1-flash-image", "prompt_hash": "1259bab8e38c", "cost_usd": 0.100852, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:46:26", "name": "sell", "model": "google/gemini-3.1-flash-image", "prompt_hash": "2529b61cff39", "cost_usd": 0.100854, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:46:45", "name": "wholesaling", "model": "google/gemini-3.1-flash-image", "prompt_hash": "34bdc69711c1", "cost_usd": 0.100853, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:46:46", "name": "first-time-buyers", "model": "google/gemini-3.1-flash-image", "prompt_hash": "313c2dadfc79", "cost_usd": 0.1008545, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:46:47", "name": "buy", "model": "google/gemini-3.1-flash-image", "prompt_hash": "33b373e2f9a9", "cost_usd": 0.1008525, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:46:47", "name": "repossession", "model": "google/gemini-3.1-flash-image", "prompt_hash": "501d760b9421", "cost_usd": 0.100854, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:01", "name": "rentals", "model": "google/gemini-3.1-flash-image", "prompt_hash": "1bf966a21040", "cost_usd": 0.1008495, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:02", "name": "suffolk", "model": "google/gemini-3.1-flash-image", "prompt_hash": "76bc88660d25", "cost_usd": 0.100855, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:03", "name": "london-west", "model": "google/gemini-3.1-flash-image", "prompt_hash": "ebfb1cef60bd", "cost_usd": 0.1008515, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:03", "name": "west-midlands", "model": "google/gemini-3.1-flash-image", "prompt_hash": "ed42a63f89b5", "cost_usd": 0.10085, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:18", "name": "investing", "model": "google/gemini-3.1-flash-image", "prompt_hash": "3c4c96f31d9f", "cost_usd": 0.100855, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:18", "name": "cumbria", "model": "google/gemini-3.1-flash-image", "prompt_hash": "96ffd702ae4b", "cost_usd": 0.10085, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:19", "name": "about", "model": "google/gemini-3.1-flash-image", "prompt_hash": "983f0b539d65", "cost_usd": 0.100853, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:20", "name": "contractor", "model": "google/gemini-3.1-flash-image", "prompt_hash": "40f11d82b64e", "cost_usd": 0.1008525, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:48", "name": "london-west", "model": "google/gemini-3.1-flash-image", "prompt_hash": "97b3971a0d64", "cost_usd": 0.1008615, "size": [1920, 1072], "error": null}
+{"ts": "2026-11-24T08:47:48", "name": "cumbria", "model": "google/gemini-3.1-flash-image", "prompt_hash": "f011c3d68124", "cost_usd": 0.1008585, "size": [1920, 1072], "error": null}

@@ -1,0 +1,277 @@
+#!/usr/bin/env node
+// AFV functional + site-check + a11y + budget suite.
+// usage: node qa/functional.mjs --base http://127.0.0.1:8788 [--forms] [--screens qa/screens] [--json qa/results.json]
+// --forms submits test enquiries (use on local `wrangler pages dev`; live uses qa/e2e_live.mjs, one row only).
+import { chromium, devices, GL_ARGS, axePath, LAUNCH_OPTS } from './pw.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
+const BASE = arg('--base', 'http://127.0.0.1:8788').replace(/\/$/, '');
+const FORMS = process.argv.includes('--forms');
+const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const results = []; let fails = 0;
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+const IGNORE = /ERR_CERT|net::ERR_CONNECTION|cloudflareinsights|favicon/;
+const DUMMY = 'XXXX.DUMMY.TOKEN.XXXX'; // Turnstile test token, accepted by the always-pass test secret
+
+const sm = await (await fetch(`${BASE}/sitemap.xml`)).text();
+const PATHS = [...sm.matchAll(/<loc>[^<]*?\.dev(\/[^<]*)<\/loc>|<loc>https?:\/\/[^/]+(\/[^<]*)<\/loc>/g)].map((m) => m[1] || m[2]);
+check('sitemap lists pages', PATHS.length >= 28, `${PATHS.length} urls`);
+check('regulated pages kept out of the sitemap', !PATHS.includes('/rentals') && !PATHS.includes('/property-wholesaling'));
+for (const reg of ['/rentals', '/property-wholesaling', '/complaints']) { const r = await fetch(BASE + reg); check(`${reg} reachable (200)`, r.status === 200, String(r.status)); }
+const rb = await (await fetch(`${BASE}/robots.txt`)).text();
+check('pre-launch robots.txt disallows all', /Disallow: \/\s*$/m.test(rb) && !/Allow: \//.test(rb));
+
+// ---- HTTP layer
+for (const p of PATHS) { const r = await fetch(BASE + p, { redirect: 'manual' }); if (r.status !== 200) check(`HTTP 200 ${p}`, false, String(r.status)); }
+check('every sitemap page HTTP 200', !results.some((r) => r.name.startsWith('HTTP 200') && !r.ok), `${PATHS.length} pages`);
+const nf = await fetch(`${BASE}/this-page-does-not-exist`); const nfb = await nf.text();
+check('unknown URL returns 404 page', nf.status === 404 && /could not find that page/.test(nfb), String(nf.status));
+const rd = await fetch(`${BASE}/home`, { redirect: 'manual' }); check('_redirects /home -> /', [301, 308].includes(rd.status), `${rd.status} ${rd.headers.get('location')}`);
+const hh = await fetch(`${BASE}/`); const csp = hh.headers.get('content-security-policy') || '';
+check('CSP header on pages', /default-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp));
+check('nosniff + referrer-policy headers', hh.headers.get('x-content-type-options') === 'nosniff' && !!hh.headers.get('referrer-policy'));
+check('pre-launch X-Robots-Tag noindex, nofollow', /noindex, nofollow/.test(hh.headers.get('x-robots-tag') || ''));
+check('CSP has no Google Fonts origins', !/fonts\.g/.test(csp));
+{ const w = await fetch(`${BASE}/assets/guides/property-wholesaling-guide.pdf`, { redirect: 'manual' }); check('withdrawn wholesaling guide PDF 301 -> /property-wholesaling', w.status === 301 && /\/property-wholesaling$/.test(w.headers.get('location') || ''), `${w.status} ${w.headers.get('location')}`); }
+{ const linked = []; for (const p of [...PATHS, '/rentals', '/property-wholesaling']) { const h = await (await fetch(BASE + p)).text(); if (/<a\b[^>]*\bhref="(?:https?:\/\/[^"/]+)?\/(?:rentals|property-wholesaling|wholesaling)(?:[?#][^"]*)?"/.test(h)) linked.push(p); } check('no page links to the held regulated pages', !linked.length, linked.join(' ')); }
+{ const h = await (await fetch(`${BASE}/contact`)).text(); check('contact form still offers all 7 enquiry categories', ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor'].every((v) => h.includes(`<option value="${v}">`))); }
+{ const r = await (await fetch(`${BASE}/facing-repossession`)).text(), s2 = await (await fetch(`${BASE}/sell-a-home`)).text(); check('repossession page has no marketing opt-in (sell-a-home keeps it)', !/followup_consent/.test(r) && /followup_consent/.test(s2)); }
+for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide']) {
+  const r = await fetch(`${BASE}/assets/guides/${g}.pdf`); const buf = Buffer.from(await r.arrayBuffer());
+  check(`guide ${g}.pdf downloads`, r.status === 200 && buf.slice(0, 4).toString() === '%PDF', `${r.status} ${buf.length}B`);
+}
+for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.ico', 'assets/img/og.jpg', 'admin/config.yml']) { const r = await fetch(`${BASE}/${f}`); check(`asset /${f}`, r.status === 200, String(r.status)); }
+// ---- cache policy: content-hashed asset URLs (build.mjs hashAssets) + _headers
+{
+  const html = await (await fetch(`${BASE}/`)).text();
+  check('HTML Cache-Control: no-cache', /no-cache/.test((await fetch(`${BASE}/about`)).headers.get('cache-control') || ''));
+  const urls = [...new Set([...html.matchAll(/\/assets\/[A-Za-z0-9_\-\/.]+\.[a-z0-9]+(\?v=[^"'\s,)]*)?/g)].map((m) => m[0]))];
+  check('every asset URL on / carries a 10-hex content hash', urls.length > 10 && urls.every((u) => /\?v=[0-9a-f]{10}$/.test(u)), `${urls.length} urls; bad: ${urls.filter((u) => !/\?v=[0-9a-f]{10}$/.test(u)).slice(0, 3).join(' ')}`);
+  const css = urls.find((u) => u.startsWith('/assets/css/site.css')), js = urls.find((u) => u.startsWith('/assets/js/main.js'));
+  const cr = await fetch(BASE + css); const cc = cr.headers.get('cache-control') || '';
+  check('hashed CSS: public, max-age=31536000, immutable (no duplicate header)', cc === 'public, max-age=31536000, immutable', cc);
+  const mainSrc = await (await fetch(BASE + js)).text();
+  const hero = (mainSrc.match(/import\('(\/assets\/js\/hero\.js\?v=[0-9a-f]{10})'\)/) || [])[1];
+  check('main.js import() of hero.js carries a content hash', !!hero, hero || 'missing');
+  if (hero) { const { createHash } = await import('node:crypto'); const buf = Buffer.from(await (await fetch(BASE + hero)).arrayBuffer()); check('hero.js ?v equals sha256(hero.js) prefix', hero.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10))); }
+}
+const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
+check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
+check('enquiry rejects bad email (422)', (await api('/api/enquiry', { name: 'QA', email: 'nope', category: 'selling', page: '/qa' })).s === 422);
+check('enquiry rejects unknown category (422)', (await api('/api/enquiry', { name: 'QA', email: 'qa@example.com', category: 'mortgages', page: '/qa' })).s === 422);
+const hp = await api('/api/enquiry', { name: 'Bot', email: 'bot@example.com', category: 'selling', page: '/qa', website: 'http://spam' });
+check('honeypot answers ok without saving', hp.s === 200 && hp.j.id === 0);
+check('callback rejects bad token (403)', (await api('/api/callback', { id: 1, token: 'x', phone: '07700900000' })).s === 403);
+check('event endpoint allow-list (page_view, form_start)', [200, 202].includes((await api('/api/event', { name: 'page_view', page: '/qa' })).s) && [200, 202].includes((await api('/api/event', { name: 'form_start', page: '/qa' })).s) && (await api('/api/event', { name: 'hack', page: '/qa' })).s === 422);
+if (FORMS) {
+  const body = { name: 'TEST — ProdCraft QA', email: `qa+${Date.now()}@prodcraft.fyi`, category: 'selling', page: '/qa-idem', message: 'Automated QA', session_key: `fn-${Date.now()}`, turnstile: DUMMY };
+  const a = await api('/api/enquiry', body), b = await api('/api/enquiry', body);
+  check('duplicate submit (same session_key) returns same id', a.j.ok && b.j.ok && a.j.id === b.j.id && b.j.duplicate === true, `${a.j.id} / ${b.j.id}`);
+  const c1 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
+  const c2 = await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '07700 900123', best_time: 'Any time' });
+  check('callback saves, repeat is idempotent', c1.j.ok && c2.j.duplicate === true);
+  check('callback rejects bad phone (422)', (await api('/api/callback', { id: a.j.id, token: a.j.token, phone: '12' })).s === 422);
+}
+
+// ---- browser layer
+const browser = await chromium.launch({ args: GL_ARGS, ...LAUNCH_OPTS });
+const AXE = axePath();
+const CTX = [
+  { name: 'desktop', opts: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
+  { name: 'iphone13', opts: { ...devices['iPhone 13'], deviceScaleFactor: 1 } },
+  { name: 'pixel7', opts: { ...devices['Pixel 7'], deviceScaleFactor: 1 } },
+  { name: 'reduced', opts: { ...devices['Pixel 7'], deviceScaleFactor: 1, reducedMotion: 'reduce' } }
+];
+const KEY = ['/', '/sell-a-home', '/facing-repossession', '/contact', '/homes-for-sale', '/areas/leiston', '/blog/first-time-buyer-checklist', '/about'];
+for (const c of CTX) {
+  const ctx = await browser.newContext({ ...c.opts, bypassCSP: false, ignoreHTTPSErrors: true });
+  let thirdFont = 0; ctx.on('request', (rq) => { if (/fonts\.(googleapis|gstatic)\.com/.test(rq.url())) thirdFont++; });
+  const pages = c.name === 'desktop' ? PATHS : KEY;
+  let consoleBad = 0, overflowBad = [], tapBad = [], inputBad = [], cspBad = 0;
+  for (const path of pages) {
+    const p = await ctx.newPage(); const errs = [];
+    p.on('pageerror', (e) => errs.push(e.message));
+    const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
+    p.on('console', (m) => { const t = m.text(); if (/Content Security Policy/i.test(t)) cspBad++; if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
+    const r = await p.goto(BASE + path + (path.includes('?') ? '&' : '?') + 'track=0', { waitUntil: 'load' });
+    const vis = await p.evaluate(() => { const t = document.body.innerText; const m = /\[[A-Z][^\]\n]{3,}\]|to be confirmed/i.exec(t); const metaR = document.querySelector('meta[name=robots]'); return { ph: m && m[0], robots: metaR && metaR.content, complaints: !!document.querySelector('footer a[href="/complaints"]') }; });
+    if (vis.ph) check(`${c.name} ${path} no visible placeholder`, false, vis.ph);
+    if (c.name === 'desktop' && (!vis.robots || !/noindex/.test(vis.robots))) check(`${path} meta robots noindex`, false, String(vis.robots));
+    if (c.name === 'desktop' && !vis.complaints) check(`${path} footer links /complaints`, false);
+    if (!r || r.status() !== 200) { check(`${c.name} ${path} loads`, false, String(r && r.status())); await p.close(); continue; }
+    await p.waitForTimeout(path === '/' ? 1500 : 400);
+    // fling + walk (site_check)
+    await p.evaluate(() => { document.documentElement.style.scrollBehavior = 'auto'; scrollTo(0, 2600); });
+    await p.waitForTimeout(150);
+    const hidden = await p.evaluate(() => [...document.querySelectorAll('.reveal')].filter((e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.height > 0 && getComputedStyle(e).opacity === '0'; }).length);
+    if (hidden && c.name !== 'desktop') check(`${c.name} ${path} nothing hidden after fling`, false, `${hidden}`);
+    const m = await p.evaluate((mobile) => {
+      const out = { overflow: document.documentElement.scrollWidth - innerWidth, taps: [], inputs: [] };
+      if (mobile) {
+        for (const el of document.querySelectorAll('a,button,input,select,textarea')) { let r = el.getBoundingClientRect(); if (el.type === 'checkbox' && el.labels && el.labels[0]) { const l = el.labels[0].getBoundingClientRect(); r = { width: r.width + l.width, height: Math.max(r.height, l.height) }; } /* a checkbox's target includes its label */ const cs = getComputedStyle(el); if (cs.display === 'inline' || el.closest('.prose,p,li,figcaption,.crumbs,footer,.hp,.links,.regions')) continue; if (r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && (r.height < 40 || r.width < 40)) out.taps.push(`${el.tagName}.${el.className} ${Math.round(r.width)}x${Math.round(r.height)}`); }
+        for (const el of document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]),select,textarea')) { if (el.closest('.hp')) continue; if (parseFloat(getComputedStyle(el).fontSize) < 16) out.inputs.push(el.id); }
+      }
+      return out;
+    }, c.name !== 'desktop');
+    if (m.overflow > 0) overflowBad.push(`${path} ${m.overflow}px`);
+    if (m.taps.length) tapBad.push(`${path}: ${m.taps.slice(0, 3).join(', ')}`);
+    if (m.inputs.length) inputBad.push(`${path}: ${m.inputs.join(',')}`);
+    if (errs.length) { consoleBad++; console.log(`   console ${c.name} ${path}: ${errs[0].slice(0, 160)}`); }
+    // axe (desktop + iphone, key pages)
+    if (AXE && KEY.includes(path) && (c.name === 'desktop' || c.name === 'iphone13')) {
+      const ax = await browser.newContext({ ...c.opts, bypassCSP: true }); const ap = await ax.newPage();
+      await ap.goto(BASE + path + '?noscene=1', { waitUntil: 'load' }); await ap.waitForTimeout(3000); await ap.addScriptTag({ path: AXE });
+      const res = await ap.evaluate(async () => { const r = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }); return r.violations.map((v) => ({ id: v.id, impact: v.impact, n: v.nodes.length, t: v.nodes[0] && v.nodes[0].target.join(' ') })); });
+      const serious = res.filter((v) => ['serious', 'critical'].includes(v.impact));
+      check(`axe ${c.name} ${path}: no serious/critical`, !serious.length, serious.map((v) => `${v.id}(${v.n}) ${v.t}`).join('; ') || `${res.length} minor`);
+      await ax.close();
+    }
+    if (SHOTS && (KEY.includes(path) || path.startsWith('/first') || path.startsWith('/rentals') || path.startsWith('/property') || path.startsWith('/buy'))) {
+      await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(300);
+      const tag = `${c.name}${path.replace(/\//g, '_')}`;
+      await p.screenshot({ path: `${SHOTS}/${tag}-top.png` });
+      if (c.name === 'desktop' || c.name === 'pixel7') await p.screenshot({ path: `${SHOTS}/${tag}-full.png`, fullPage: true });
+    }
+    await p.close();
+  }
+  check(`${c.name}: 0 console/page errors`, consoleBad === 0, `${consoleBad} page(s) with errors over ${pages.length}`);
+  check(`${c.name}: no visible placeholders, meta noindex + complaints link on every page`, !results.some((x) => !x.ok && / (no visible placeholder|meta robots noindex|footer links \/complaints)$/.test(x.name)));
+  check(`${c.name}: no Google Fonts requests (self-hosted)`, thirdFont === 0, String(thirdFont));
+  check(`${c.name}: no CSP violations`, cspBad === 0, String(cspBad));
+  check(`${c.name}: no horizontal overflow`, !overflowBad.length, overflowBad.join(' | '));
+  if (c.name !== 'desktop') { check(`${c.name}: tap targets >= 40px`, !tapBad.length, tapBad.slice(0, 3).join(' | ')); check(`${c.name}: inputs >= 16px`, !inputBad.length, inputBad.join(' | ')); }
+
+  // hero behaviour
+  const p = await ctx.newPage(); const hErr = [];
+  p.on('pageerror', (e) => hErr.push(e.message));
+  const transfer = { total: 0, heroImg: 0, list: [] };
+  const cdp = c.name === 'desktop' ? await ctx.newCDPSession(p) : null;
+  if (cdp) p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; const u = rq.url(); transfer.total += n; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += n; transfer.list.push([u.replace(BASE, ''), n]); } catch {} });
+  await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
+  const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
+  check(`${c.name}: LCP element is text or poster`, lcp && (/^(H1|P|H2|DIV|SPAN)$/.test(lcp.tag) || /hero__poster/.test(lcp.cls)), JSON.stringify(lcp));
+  if (c.name === 'reduced') {
+    await p.waitForTimeout(2500);
+    const st = await p.evaluate(() => ({ live: document.querySelector('[data-hero]').classList.contains('is-live'), poster: !!document.querySelector('.hero__poster') && getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', canvas: getComputedStyle(document.querySelector('.hero__canvas')).display, beats: [...document.querySelectorAll('[data-beat]')].filter((b) => getComputedStyle(b).display !== 'none').length }));
+    check('reduced motion: static poster, no 3D, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
+  } else {
+    const live = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-live'), null, { timeout: 60000 }).then(() => true).catch(() => false);
+    check(`${c.name}: 3D hero initialises`, live);
+    const beatAt = async (f) => { await p.evaluate((f) => { const h = document.querySelector('[data-hero]'); scrollTo(0, h.offsetTop + (h.offsetHeight - innerHeight) * f); }, f); await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('[data-beat]')].findIndex((b) => b.classList.contains('is-on'))); };
+    const seq = [await beatAt(0.05), await beatAt(0.5), await beatAt(0.95)];
+    check(`${c.name}: hero statements change with scroll (0,1,2)`, seq.join() === '0,1,2', seq.join());
+    if (c.name === 'desktop') {
+      const info = await p.evaluate(() => window.__afvHero && window.__afvHero.info());
+      check('desktop: hero draw calls < 400', info && info.calls < 400, JSON.stringify(info));
+      if (SHOTS) for (const f of [0, 0.3, 0.55, 0.95]) { await beatAt(f); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/desktop_hero-${f}.png` }); }
+    } else if (SHOTS) { await beatAt(0.5); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/${c.name}_hero-0.5.png` }); }
+    if (c.name !== 'desktop') {
+      await p.evaluate(() => scrollTo(0, document.querySelector('#help').offsetTop + 400)); await p.waitForTimeout(500);
+      check(`${c.name}: mobile callback bar appears after the hero`, await p.evaluate(() => document.querySelector('[data-mbar]').classList.contains('is-on')));
+    }
+  }
+  if (cdp) {
+    await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } }); await p.waitForTimeout(1200);
+    const kb = (n) => (n / 1024).toFixed(0) + ' KB';
+    // transfer budget: see qa/measure_home.mjs (qa/transfer_home_live.json)
+  }
+  check(`${c.name}: hero page no errors`, !hErr.length, hErr[0] || '');
+  await p.close();
+
+  // forms in the browser (two-step) on a lead page
+  if (FORMS && c.name !== 'reduced') {
+    const f = await ctx.newPage(); const fe = [];
+    f.on('pageerror', (e) => fe.push(e.message)); const ff = []; f.on('requestfailed', (r) => ff.push(r.url())); f.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && ff.length && ff.every((u) => /cloudflareinsights\.com/.test(u))) return; fe.push(t); });
+    await f.goto(BASE + '/first-time-buyers?utm_source=qa&utm_medium=test&utm_campaign=functional', { waitUntil: 'load' });
+    await f.fill('#enquire-name', 'TEST — ProdCraft QA'); await f.fill('#enquire-email', `qa+${c.name}${Date.now()}@prodcraft.fyi`); await f.fill('#enquire-msg', 'Automated QA run');
+    check(`${c.name}: follow-up consent box present and unticked`, (await f.$eval('#enquire-fu', (x) => x.type === 'checkbox' && !x.checked).catch(() => false)));
+    await f.check('#enquire-fu');
+    // Turnstile: when the build carries a sitekey, wait for the widget token (the test key needs challenges.cloudflare.com)
+    if (await f.$('[data-form][data-sitekey]')) {
+      const ts = await f.waitForFunction(() => { const i = document.querySelector('[name="cf-turnstile-response"]'); return i && i.value; }, null, { timeout: 30000 }).then(() => true).catch(() => false);
+      check(`${c.name}: Turnstile widget renders and issues a token`, ts);
+    } else console.log(`   ${c.name}: build has no Turnstile sitekey; server-side Turnstile is covered by qa/fix_r1_api.mjs`);
+    await f.click('form[data-step="1"] button[type=submit]');
+    const s2 = await f.waitForSelector('form[data-step="2"]:not([hidden])', { timeout: 15000 }).then(() => true).catch(() => false);
+    check(`${c.name}: step 1 saves and reveals step 2`, s2);
+    const guide = await f.locator('form[data-step="2"] a[data-guide]').getAttribute('href').catch(() => null);
+    check(`${c.name}: guide link shown after step 1`, /^\/assets\/guides\/first-time-buyer-checklist\.pdf\?v=[0-9a-f]{10}$/.test(String(guide)), String(guide));
+    let done = false;
+    if (s2) { await f.fill('#enquire-phone', '07700 900456'); await f.selectOption('#enquire-time', { index: 1 }); await f.click('form[data-step="2"] button[type=submit]'); done = await f.waitForSelector('[data-done]:not([hidden])', { timeout: 30000 }).then(() => true).catch(() => false); }
+    else console.log('   step1 message:', await f.$eval('form[data-step="1"] .formmsg', (x) => x.textContent));
+    check(`${c.name}: step 2 requests callback and confirms`, done);
+    if (done) check(`${c.name}: confirmation says what happens next, no timescale`, await f.$eval('[data-done]', (x) => /What happens next/.test(x.innerText) && !/within|hours|minutes|today/i.test(x.innerText)));
+    const fm = await f.$$eval('form[data-step]', (fs) => fs.every((x) => x.method === 'post' && /\/api\//.test(x.action)));
+    check(`${c.name}: forms post to the API (no GET leak without JS)`, fm);
+    if (SHOTS) await f.screenshot({ path: `${SHOTS}/${c.name}_form-done.png` });
+    check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
+    await f.close();
+  }
+  if (c.name === 'desktop') {
+    const f = await ctx.newPage(); await f.goto(BASE + '/contact?category=investing', { waitUntil: 'load' });
+    const vals = await f.$$eval('#enquire-cat option', (o) => o.map((x) => x.value).filter(Boolean));
+    check('contact category selector has exactly the 7 values', vals.join() === 'buying,selling,rentals,wholesaling,investing,repossession,contractor', vals.join());
+    check('contact ?category= preselects', (await f.$eval('#enquire-cat', (s) => s.value)) === 'investing');
+    await f.click('form[data-step="1"] button[type=submit]');
+    check('empty submit shows validation, no request', await f.$eval('#enquire-name', (s) => s.getAttribute('aria-invalid')) === 'true');
+    await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
+    const box = await f.evaluate(() => { const h = document.querySelector('.helpbox'); const form = document.querySelector('[data-form]'); return h && { links: h.querySelectorAll('a').length, above: h.getBoundingClientRect().top < form.getBoundingClientRect().top, text: h.innerText }; });
+    check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
+    const body = await f.evaluate(() => document.body.innerText);
+    check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href^="/assets/guides/repossession-free-help-guide.pdf?v="]').then((x) => !!x));
+    check('repossession: no brand film', !(await f.$('[data-video]')));
+    check('repossession: h1 before the help box', await f.evaluate(() => !!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.helpbox')) & Node.DOCUMENT_POSITION_FOLLOWING)));
+    await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
+    check('lead page: film is a poster + play button, no <video> before play', !!(await f.$('[data-video] .video__play')) && !(await f.$('[data-video] video')));
+    await f.click('[data-video] .video__play');
+    check('lead page: play creates a video with controls', await f.waitForSelector('[data-video] video[controls]', { timeout: 5000 }).then(() => true).catch(() => false));
+    await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
+    await f.click('[data-marquee-btn]');
+    check('marquee pause button pauses the animation', await f.evaluate(() => getComputedStyle(document.querySelector('.marquee__row')).animationPlayState === 'paused' && document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed') === 'true'));
+    const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
+    const wantTiles = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no tile while unregistered (layout of 6: visual round)
+    check(`who we help: ${wantTiles} equal cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
+    const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
+    const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
+    check('map: no region labels overlap', labels.length === 4 && !overlap);
+    await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
+    check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
+    await f.close();
+  }
+  await ctx.close();
+}
+// ---- desktop column alignment (Jeevana lesson 2026-11-14): shared top and bottom edges, tolerance 12 px
+for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { width: 1024, height: 768 }]) {
+  const ctx = await browser.newContext({ viewport: vp }); const p = await ctx.newPage(); const tag = `${vp.width}px`;
+  const settle = async (path) => { await p.goto(BASE + path, { waitUntil: 'load' }); await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 25)); } window.scrollTo(0, 0); }); await p.waitForTimeout(600); };
+  // EDG: a column's content edges = first visible child's top, last visible child's bottom (margins excluded)
+  await settle('/about');
+  const ab = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const g = document.querySelector('main .split'); const [t, ph] = g.children; const r = ph.getBoundingClientRect(), i = ph.querySelector('img').getBoundingClientRect(); const [tt, tb] = EDG(t); return { dt: Math.abs(tt - r.top), db: Math.abs(tb - r.bottom), fill: Math.abs(i.height - r.height) + Math.abs(i.width - r.width), fit: getComputedStyle(ph.querySelector('img')).objectFit }; });
+  check(`${tag} /about photo and text share top and bottom (<=12px)`, ab.dt <= 12 && ab.db <= 12, JSON.stringify(ab));
+  check(`${tag} /about photo fills its frame with object-fit: cover`, ab.fill <= 2 && ab.fit === 'cover', JSON.stringify(ab));
+  const fp = await p.evaluate(() => { const f = document.createElement('figure'); f.className = 'founder-photo'; const i = document.createElement('img'); f.append(i); document.querySelector('main').append(f); const v = getComputedStyle(i).objectFit; f.remove(); return v; });
+  check(`${tag} /about founder photo slot uses object-fit: contain`, fp === 'contain', fp);
+  for (const lp of ['/first-time-buyers', '/buy-a-home', '/sell-a-home', '/property-wholesaling', '/facing-repossession', '/rentals']) {
+    await settle(lp);
+    const m = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const [l, r] = document.querySelector('.lp .split').children; const [lt, lb] = EDG(l), [rt, rb] = EDG(r); const side = r.querySelector('.lp-side'); return { dt: Math.round(Math.abs(lt - rt)), db: Math.round(Math.abs(lb - rb)), side: side && getComputedStyle(side).display !== 'none' ? Math.round(side.getBoundingClientRect().height) : 0, fit: side ? getComputedStyle(side.querySelector('img')).objectFit : '' }; });
+    // >= 1200 px: form + photo filling the rest (>= 160 px, object-fit: cover); 1024-1199 px: the form card itself stretches
+    check(`${tag} ${lp} columns equal height (<=12px), ${vp.width >= 1200 ? 'photo fills the rest' : 'form card stretches'}`, m.dt <= 12 && m.db <= 12 && (vp.width >= 1200 ? m.side >= 160 && m.fit === 'cover' : m.side === 0), JSON.stringify(m));
+  }
+  await settle('/');
+  const ar = await p.evaluate(() => { const [map, txt] = document.querySelector('.areas-grid').children; return Math.round(Math.abs(map.getBoundingClientRect().top - txt.getBoundingClientRect().top)); });
+  check(`${tag} home areas map top-aligned with its text (<=12px)`, ar <= 12, `${ar}px`);
+  await ctx.close();
+}
+await browser.close();
+
+// ---- content gates (claims)
+const allText = (await Promise.all(PATHS.map((p) => fetch(BASE + p).then((r) => r.text())))).join('\n').replace(/<script[\s\S]*?<\/script>/g, '');
+const banned = ['we buy any house', 'cash buyer', 'best price', 'highest price', 'guaranteed', 'within 7 days', 'in 24 hours', 'offers over', 'best offer', 'rated', 'award', 'trusted by', 'years of experience', 'testimonial'];
+const lower = allText.toLowerCase(); const hits = banned.filter((b) => new RegExp(`\\b${b}\\b`).test(lower));
+check('no banned claim phrases on any page', !hits.length, hits.join(', '));
+check('no ad pixels or third-party trackers', !/facebook\.net|googletagmanager|google-analytics|doubleclick|googleadservices/.test(allText));
+check('privacy notice linked from every form', !PATHS.some(() => false) && (allText.match(/data-step="1"/g) || []).length <= (allText.match(/class="consent">[^<]*<a href="\/privacy">/g) || []).length);
+
+console.log(`\n${fails ? 'FAILED' : 'PASSED'}: ${results.length - fails}/${results.length} checks`);
+const out = arg('--json', null); if (out) writeFileSync(out, JSON.stringify({ base: BASE, when: new Date().toISOString(), passed: results.length - fails, total: results.length, results }, null, 1));
+process.exit(fails ? 1 : 0);

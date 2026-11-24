@@ -1,0 +1,32 @@
+{
+ "base": "https://afv-property-services.pages.dev",
+ "when": "2026-11-24T10:28:52.001Z",
+ "devices": {
+  "desktop": {
+   "pages": 31,
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 66,
+   "sample": []
+  },
+  "iphone13": {
+   "pages": 12,
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 22,
+   "sample": []
+  },
+  "pixel7": {
+   "pages": 12,
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 42,
+   "sample": []
+  },
+  "reduced": {
+   "pages": 8,
+   "console_errors_site": 0,
+   "console_errors_turnstile_iframe": 8,
+   "sample": []
+  }
+ },
+ "turnstile": true,
+ "shots": 75
+}

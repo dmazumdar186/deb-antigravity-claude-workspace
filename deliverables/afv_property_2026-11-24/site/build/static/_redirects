@@ -1,0 +1,13 @@
+/index.html / 301
+/home / 301
+/about-us /about 301
+/areas-we-cover /areas 301
+/sell /sell-your-home 301
+/buy /buy-a-home 301
+/repossession /facing-repossession 301
+/wholesaling /property-wholesaling 301
+/first-time-buyer /first-time-buyers 301
+# withdrawn 2026-11-24 (regulated page held, guide named checks AFV does not yet meet). The file is gone from public/;
+# the old copy may still be in Cloudflare's edge cache until it expires or is purged: re-check with curl -sI after each deploy.
+/assets/guides/property-wholesaling-guide.pdf /property-wholesaling 301
+/assets/guides/wholesaling-guide.pdf /property-wholesaling 301

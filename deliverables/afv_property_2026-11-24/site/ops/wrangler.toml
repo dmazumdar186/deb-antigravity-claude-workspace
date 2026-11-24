@@ -1,0 +1,20 @@
+# afv-ops Worker (OPTIONAL: ops run from GitHub Actions, .github/workflows/afv_ops.yml, until a cron slot is free; then disable that workflow).
+# Deploy: cd site/ops && npx wrangler deploy   (secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID via `wrangler secret put`)
+name = "afv-ops"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = false
+
+[triggers]
+# ONE trigger (account is at the free-plan cron limit). Every run: uptime. UTC hour 03: daily retention job.
+# Monday UTC hour 08: heartbeat. ops_runs markers (migration 0003) stop a job running twice in a period.
+crons = ["*/15 * * * *"]
+
+[vars]
+SITE_URL = "https://afv-property-services.pages.dev"
+RETENTION_DAYS = "365"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "afv-enquiries"
+database_id = "5bc4be1a-6c93-44ce-8a3a-48a3a919df71"

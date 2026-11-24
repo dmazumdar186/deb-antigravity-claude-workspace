@@ -1,0 +1,843 @@
+{
+ "base": "http://127.0.0.1:8892",
+ "when": "2026-11-24T11:11:12.388Z",
+ "passed": 167,
+ "total": 167,
+ "results": [
+  {
+   "name": "sitemap lists pages",
+   "ok": true,
+   "detail": "29 urls"
+  },
+  {
+   "name": "regulated pages kept out of the sitemap",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "/rentals reachable (200)",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "/property-wholesaling reachable (200)",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "/complaints reachable (200)",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "pre-launch robots.txt disallows all",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "every sitemap page HTTP 200",
+   "ok": true,
+   "detail": "29 pages"
+  },
+  {
+   "name": "unknown URL returns 404 page",
+   "ok": true,
+   "detail": "404"
+  },
+  {
+   "name": "_redirects /home -> /",
+   "ok": true,
+   "detail": "301 /"
+  },
+  {
+   "name": "CSP header on pages",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "nosniff + referrer-policy headers",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pre-launch X-Robots-Tag noindex, nofollow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "CSP has no Google Fonts origins",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "wholesaling guide PDF withdrawn (404)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "guide first-time-buyer-checklist.pdf downloads",
+   "ok": true,
+   "detail": "200 97717B"
+  },
+  {
+   "name": "guide selling-your-home-guide.pdf downloads",
+   "ok": true,
+   "detail": "200 113376B"
+  },
+  {
+   "name": "guide repossession-free-help-guide.pdf downloads",
+   "ok": true,
+   "detail": "200 121643B"
+  },
+  {
+   "name": "asset /robots.txt",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /sitemap.xml",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /manifest.webmanifest",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /favicon.ico",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /assets/img/og.jpg",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "asset /admin/config.yml",
+   "ok": true,
+   "detail": "200"
+  },
+  {
+   "name": "HTML Cache-Control: no-cache",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "every asset URL on / carries a 10-hex content hash",
+   "ok": true,
+   "detail": "30 urls; bad: "
+  },
+  {
+   "name": "hashed CSS: public, max-age=31536000, immutable (no duplicate header)",
+   "ok": true,
+   "detail": "public, max-age=31536000, immutable"
+  },
+  {
+   "name": "main.js import() of hero.js carries a content hash",
+   "ok": true,
+   "detail": "/assets/js/hero.js?v=54aaab7184"
+  },
+  {
+   "name": "hero.js ?v equals sha256(hero.js) prefix",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "GET /api/enquiry is 405",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "enquiry rejects bad email (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "enquiry rejects unknown category (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "honeypot answers ok without saving",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "callback rejects bad token (403)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "event endpoint allow-list (page_view, form_start)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "duplicate submit (same session_key) returns same id",
+   "ok": true,
+   "detail": "1 / 1"
+  },
+  {
+   "name": "callback saves, repeat is idempotent",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "callback rejects bad phone (422)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "axe desktop /: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /about: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /contact: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /homes-for-sale: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /areas/leiston: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /blog/first-time-buyer-checklist: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /sell-a-home: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe desktop /facing-repossession: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "desktop: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 29"
+  },
+  {
+   "name": "desktop: no visible placeholders, meta noindex + complaints link on every page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: no Google Fonts requests (self-hosted)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "desktop: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "desktop: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"H1\",\"cls\":\"\",\"size\":70716}"
+  },
+  {
+   "name": "desktop: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "desktop: hero draw calls < 400",
+   "ok": true,
+   "detail": "{\"calls\":37,\"triangles\":346726,\"rows\":168,\"units\":345,\"towers\":3,\"trees\":209,\"lamps\":73,\"cars\":0,\"p\":0.95}"
+  },
+  {
+   "name": "desktop: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: follow-up consent box present and unticked",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: Turnstile widget renders and issues a token",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf?v=9dc65b9c88"
+  },
+  {
+   "name": "desktop: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: confirmation says what happens next, no timescale",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: forms post to the API (no GET leak without JS)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "contact category selector has exactly the 7 values",
+   "ok": true,
+   "detail": "buying,selling,rentals,wholesaling,investing,repossession,contractor"
+  },
+  {
+   "name": "contact ?category= preselects",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "empty submit shows validation, no request",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: free-help box above the form with 6+ links",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: free-help PDF linked directly in the help box",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: no brand film",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: h1 before the help box",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lead page: film is a poster + play button, no <video> before play",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "lead page: play creates a video with controls",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "marquee pause button pauses the animation",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "who we help: 8 equal cards, all with photos (4x2)",
+   "ok": true,
+   "detail": "[[288,300,true],[288,300,true]]"
+  },
+  {
+   "name": "map: no region labels overlap",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession: no sale-and-rent-back offer, no fear words",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "axe iphone13 /: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /sell-a-home: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /facing-repossession: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /contact: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /homes-for-sale: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /areas/leiston: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /blog/first-time-buyer-checklist: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "axe iphone13 /about: no serious/critical",
+   "ok": true,
+   "detail": "0 minor"
+  },
+  {
+   "name": "iphone13: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "iphone13: no visible placeholders, meta noindex + complaints link on every page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: no Google Fonts requests (self-hosted)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "iphone13: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "iphone13: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"P\",\"cls\":\"\",\"size\":25612}"
+  },
+  {
+   "name": "iphone13: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "iphone13: mobile callback bar appears after the hero",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: follow-up consent box present and unticked",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: Turnstile widget renders and issues a token",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf?v=9dc65b9c88"
+  },
+  {
+   "name": "iphone13: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: confirmation says what happens next, no timescale",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: forms post to the API (no GET leak without JS)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "pixel7: no visible placeholders, meta noindex + complaints link on every page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: no Google Fonts requests (self-hosted)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "pixel7: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "pixel7: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"H1\",\"cls\":\"\",\"size\":28797}"
+  },
+  {
+   "name": "pixel7: 3D hero initialises",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: hero statements change with scroll (0,1,2)",
+   "ok": true,
+   "detail": "0,1,2"
+  },
+  {
+   "name": "pixel7: mobile callback bar appears after the hero",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: follow-up consent box present and unticked",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: Turnstile widget renders and issues a token",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: step 1 saves and reveals step 2",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: guide link shown after step 1",
+   "ok": true,
+   "detail": "/assets/guides/first-time-buyer-checklist.pdf?v=9dc65b9c88"
+  },
+  {
+   "name": "pixel7: step 2 requests callback and confirms",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: confirmation says what happens next, no timescale",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: forms post to the API (no GET leak without JS)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "pixel7: form page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: 0 console/page errors",
+   "ok": true,
+   "detail": "0 page(s) with errors over 8"
+  },
+  {
+   "name": "reduced: no visible placeholders, meta noindex + complaints link on every page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: no Google Fonts requests (self-hosted)",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "reduced: no CSP violations",
+   "ok": true,
+   "detail": "0"
+  },
+  {
+   "name": "reduced: no horizontal overflow",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: tap targets >= 40px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: inputs >= 16px",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "reduced: LCP element is text or poster",
+   "ok": true,
+   "detail": "{\"tag\":\"H1\",\"cls\":\"\",\"size\":28797}"
+  },
+  {
+   "name": "reduced motion: static poster, no 3D, one statement",
+   "ok": true,
+   "detail": "{\"live\":false,\"poster\":true,\"canvas\":\"none\",\"beats\":1}"
+  },
+  {
+   "name": "reduced: hero page no errors",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "1440px /about photo and text share top and bottom (<=12px)",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /about photo fills its frame with object-fit: cover",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /about founder photo slot uses object-fit: contain",
+   "ok": true,
+   "detail": "contain"
+  },
+  {
+   "name": "1440px /first-time-buyers columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":222,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /buy-a-home columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":321,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /sell-a-home columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":397,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /property-wholesaling columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":250,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /facing-repossession columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":184,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px /rentals columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":303,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1440px home areas map top-aligned with its text (<=12px)",
+   "ok": true,
+   "detail": "2px"
+  },
+  {
+   "name": "1280px /about photo and text share top and bottom (<=12px)",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /about photo fills its frame with object-fit: cover",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /about founder photo slot uses object-fit: contain",
+   "ok": true,
+   "detail": "contain"
+  },
+  {
+   "name": "1280px /first-time-buyers columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":221,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /buy-a-home columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":320,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /sell-a-home columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":396,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /property-wholesaling columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":249,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /facing-repossession columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":183,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px /rentals columns equal height (<=12px), photo fills the rest",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":302,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1280px home areas map top-aligned with its text (<=12px)",
+   "ok": true,
+   "detail": "0px"
+  },
+  {
+   "name": "1024px /about photo and text share top and bottom (<=12px)",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /about photo fills its frame with object-fit: cover",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"fill\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /about founder photo slot uses object-fit: contain",
+   "ok": true,
+   "detail": "contain"
+  },
+  {
+   "name": "1024px /first-time-buyers columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /buy-a-home columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /sell-a-home columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /property-wholesaling columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /facing-repossession columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px /rentals columns equal height (<=12px), form card stretches",
+   "ok": true,
+   "detail": "{\"dt\":0,\"db\":0,\"side\":0,\"fit\":\"cover\"}"
+  },
+  {
+   "name": "1024px home areas map top-aligned with its text (<=12px)",
+   "ok": true,
+   "detail": "0px"
+  },
+  {
+   "name": "no banned claim phrases on any page",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "no ad pixels or third-party trackers",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "privacy notice linked from every form",
+   "ok": true,
+   "detail": ""
+  }
+ ]
+}
