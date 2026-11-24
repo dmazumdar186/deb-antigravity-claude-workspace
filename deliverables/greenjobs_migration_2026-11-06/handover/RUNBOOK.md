@@ -151,7 +151,7 @@ It is not yet done; planned switch day is Thu 3 Dec 2026.
 
 ## 8. Incident response
 
-Severity 1 is a posting outage; severity 2 is anything else. The services agreement sets no uptime figure and no response or change time (SA 11.1, Schedule 2): handle incidents as soon as reasonably possible. The probe and incident clock record times for the monthly report only.
+Severity 1 is a posting outage; severity 2 is anything else. The Proposal and Agreement sets no uptime figure and no response or change time (sections 02 Maintenance and 05.1): handle incidents as soon as reasonably possible. The probe and incident clock record times for the monthly report only.
 
 1. **Detect:** `uptime_probe.py --live` checks 20 hostnames, MX/SPF against the zone inventory, and per board the posting
    checks (`/admin/` not 5xx or 404, `GET /api/jobs` 200, `OPTIONS /api/apply` 2xx). Each failing core check opens one
@@ -168,7 +168,7 @@ Severity 1 is a posting outage; severity 2 is anything else. The services agreem
    probing shows as UNMEASURED, not as good.
 
 Who is paged: `OPS_ALERT_EMAIL` (the address is set by the operator; empty means no alert mail, which is the staging
-setting). There is no on-call commitment (SA Schedule 2); the Supplier's illness is covered by SA 11.2.
+setting). There is no on-call commitment (section 02 Maintenance of the Proposal and Agreement); ProdCraft's illness is covered by its section 05.4.
 
 ## 9. Rotate every secret (by name)
 
@@ -230,7 +230,7 @@ set that `employer_accounts` row to `disabled`.
 | Status page and measures (SLA, M1-M11, backup age, drill) | `python3 GJ/ops/metrics.py --inputs DIR` | Writes `status.json`, `status.html`, `measures_ie.json`, `measures_uk.json` in the state directory. Missing inputs show UNMEASURED |
 | Keith's weekly email (5 lines) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
 | Monthly report | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE [--out FILE]` | Same rule; traffic from `traffic_<month>.json` in the inputs |
-| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` is reconciled item by item with Schedule 1 of the services agreement (24 Nov 2026) |
+| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` is reconciled item by item with the switch-over items in section 02 of the Proposal and Agreement (engineer, pending merge) |
 | Redirect coverage | `python3 GJ/ops/redirects.py build [--live-ids FILE]`, then `python3 GJ/ops/redirects.py crawl --live` | 1,206 old URLs mapped; `crawl --live` measures the real result after the switch |
 | Test register | `python3 GJ/ops/test_register.py --run --out deliverables/greenjobs_migration_2026-11-06/handover/TEST_REGISTER.md` | Regenerates TEST_REGISTER.md |
 | Release ledger | CI artifact `greenjobs-<env>-ledger-<sha>` | One per deploy |
@@ -257,9 +257,9 @@ Inventory and owners: `GJ/deploy/DEPENDENCIES.md`.
 - Scheduling of probe, backup, DNS watcher, metrics, acceptance (no workflow or scheduler runs them).
 - R2 on the production account (backup exports and CVs need it); first live backup export and restore drill.
 - Live email (`DRY_RUN` is `"1"` everywhere); approved client email templates (`approved_templates.json` empty).
-- Domain switch and the cutover rehearsal; the eight network-domain forwards (included once at the switch-over, SA 1.4).
+- Domain switch and the cutover rehearsal; the eight network-domain forwards (included once at the switch-over, Proposal and Agreement section 02, Network domains).
 - Move of the repository to a GreenJobs-owned private repository (SOURCE.md).
-- Named on-call after handover. (Acceptance list reconciled with Schedule 1 of the services agreement on 24 Nov 2026: `GJ/ops/acceptance_list.json`, test `test_acceptance_list_matches_schedule_1_item_by_item`.)
+- Named on-call after handover. (Acceptance list to match the switch-over items in section 02 of the Proposal and Agreement, engineer pending merge; earlier version: `GJ/ops/acceptance_list.json`, test `test_acceptance_list_matches_schedule_1_item_by_item`.)
 
 ## 14. DPA duties (the Processor's manual duties under the data processing agreement)
 
@@ -268,7 +268,7 @@ one line in `.claude/notes/` as `[gj-dpa] <step>: <date>, <counts only>`: never 
 
 ### 14.1 Mailbox and working-list deletion (DPA 8.2, 8.4, Schedule 3)
 
-Run **at the end of every script run**, **every Friday**, and **on each deadline day**: on receiving a forwarded email that
+Run **at the end of every script run**, **the day after any interrupted run**, **every Friday**, and **on each deadline day**: on receiving a forwarded email that
 holds member data, set a reminder for the second working day after receipt; on sending a working list, set a reminder
 for the seventh day after sending. Run the checklist when each reminder fires.
 
@@ -364,7 +364,7 @@ into an AI tool. If member data reaches an AI tool, treat it as a breach and fol
 1. Before adding or changing a sub-processor, email Keith at least 10 days ahead: who, what data, where, why, and
    their data processing terms (link). Subject: "GreenJobs: new sub-processor notice (DPA 6.4)".
 2. Wait the 10 days. If Keith objects on reasonable grounds, do not add it; propose another way. If no solution is
-   agreed, either party may end the services under DPA 6.4 and SA 7.3.
+   agreed, either party may end the services under DPA 6.4 (or on 30 days' notice, Proposal and Agreement section 04).
 3. Update DPA Schedule 2 in the next signed version, and the copy kept with the agreements.
 
 ### 14.9 Data-subject requests (DPA 6.5)
@@ -378,7 +378,7 @@ into an AI tool. If member data reaches an AI tool, treat it as a breach and fol
 ### 14.10 Compliance pack for information and audits (DPA 6.8)
 
 Keep, and update when anything changes, a folder `GreenJobs/DPA/compliance` (no member data) with:
-1. The signed DPA and Services Agreement.
+1. The signed DPA and Proposal and Agreement.
 2. This runbook's section 14 and the `[gj-dpa]` log lines (counts only).
 3. The two-factor checklist from 14.4, dated.
 4. The current sub-processor list (DPA Schedule 2) and each 14.8 notice.
