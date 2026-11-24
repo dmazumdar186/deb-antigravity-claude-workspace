@@ -17,6 +17,8 @@ li, tr { page-break-inside: avoid; }
 h2, h3, p:has(+ ol), p:has(+ ul) { break-after: avoid; }
 ol > li:first-child, ul > li:first-child { break-before: avoid; }
 li:has(> ol) { break-inside: avoid; }
+p { break-inside: avoid; }
+ol:not(:has(> li:nth-child(9))), ul:not(:has(> li:nth-child(9))) { break-inside: avoid; }
 </style></head><body><h1>The 8 sector domains at 123 Reg: your two steps</h1>
 <p>Hi Diana,</p>
 <p>This guide covers the 8 sector domains:</p>
@@ -30,25 +32,19 @@ li:has(> ol) { break-inside: avoid; }
 <li>wastejobsuk.com</li>
 <li>waterjobsuk.com</li>
 </ol>
-<p>You do both steps on your own, in your own 123 Reg login. I will never ask for your password, or for any code 123 Reg sends you, so please don't send them to anyone, me included.</p>
+<p>You do both steps on your own, in your own 123 Reg login. I will never ask for your password, or for any code 123 Reg sends you, so please don't send them to anyone, me included. <strong>DNS records</strong> are the settings that tell the internet where each site and its email live. <strong>Nameservers</strong> are the setting that says which company keeps those DNS records; changing it in Step 2 hands the records to the new system but does not move the sites, which keep working as they are until I switch them, planned for Thu 3 Dec.</p>
 <p><strong>Step 1</strong> you can do today. It changes nothing. Please do it by <strong>Fri 27 Nov</strong> if you can. <strong>Step 2</strong> waits until I email you &quot;go ahead&quot;, which I send only once Keith has confirmed the sector domains.</p>
-<p>Two words you will see below:</p>
-<ol>
-<li><strong>DNS records</strong>: the settings that tell the internet where each site and its email live.</li>
-<li><strong>Nameservers</strong>: the setting that says which company keeps those DNS records. Changing it in Step 2 hands the DNS records to the new system. It does not move the sites: they keep working as they are until I switch them, planned for Thu 3 Dec.</li>
-</ol>
-<p>123 Reg has an older and a newer version of its screens, so you may see either. Where they differ, this guide gives both. If a screen ever looks different from both, or you can't find a button, stop, take a screenshot, and reply to my email with it. Nothing is lost by stopping.</p>
-<p>If you're not sure how to take a screenshot, a clear photo of the screen taken with your phone is fine too.</p>
+<p>123 Reg has an older and a newer version of its screens, so you may see either. Where they differ, this guide gives both. If a screen ever looks different from both, or you can't find a button, stop, take a screenshot, and reply to my email with it.</p>
 <h2>Step 1: send me a copy of the current settings (you can do this now)</h2>
 <p>I copy every DNS record into the new system first, so nothing that uses these domains breaks. In this step you only look and copy; please don't change anything.</p>
 <ol>
-<li>Open your web browser and go to <strong>https://account.123-reg.co.uk/</strong>
+<li>Go to <strong>https://account.123-reg.co.uk/</strong>
 You should see the 123 Reg login page.</li>
-<li>Log in with the details you normally use for 123 Reg.
-If 123 Reg asks for a code sent by text message or email, type it in. Please don't send it to anyone.
+<li>Log in with your usual 123 Reg details.
+If 123 Reg asks for a code sent by text message or email, enter it. Please don't send it to anyone.
 You should now see either a page called <strong>My Products</strong>, or a list of your domains called <strong>Domain Portfolio</strong>. Either is fine.</li>
 <li>Open conservationjobsuk.com:
-If you see <strong>My Products</strong>: scroll down to the Domains section, find conservationjobsuk.com and click <strong>Manage</strong> next to it.
+If you see <strong>My Products</strong>: in the Domains section, click <strong>Manage</strong> next to conservationjobsuk.com.
 If you see the <strong>Domain Portfolio</strong> list: click conservationjobsuk.com.
 You should now see a page for that one domain (called <strong>Domain Portfolio</strong> on the older screens, <strong>Domain Settings</strong> on the newer ones), with a row of tabs along the top.
 If a domain is not in your list at all, it may be in a different login. Don't look further: skip it, and tell me in your reply which domains you do see.</li>
@@ -57,41 +53,35 @@ You should see a list of the domain's DNS records: lines with a type such as A, 
 If you don't see a list of records at all, take a screenshot of what you see and go to point 9.</li>
 <li>Please don't click <strong>Add</strong>, <strong>Edit</strong>, <strong>Delete</strong> or <strong>Save</strong> anywhere on this page.</li>
 <li>If you see a menu called <strong>Actions</strong> on this page, click it. If there is no <strong>Actions</strong> menu, go to point 8.</li>
-<li>In that menu, click <strong>Export Zone File</strong> and nothing else. Your browser downloads a file; it usually goes into the downloads folder on your computer. Then go to point 9.</li>
-<li>Take screenshots of the whole list. Start at the top, then scroll down and take another, until you reach the end. Every line should appear in at least one screenshot, and the domain's name should be visible in each one.</li>
-<li>Go back to your list of domains: click your browser's back arrow until you see <strong>My Products</strong> or <strong>Domain Portfolio</strong> again (or go to <strong>https://account.123-reg.co.uk/</strong> again). Then do points 3 to 8 for each of the other 7 domains, in the order listed at the top of this guide. Tick each one off as you go.</li>
-<li>Go to your email, open my email that came with this guide, and reply to it. One reply for all three guides is fine.</li>
-<li>Attach the files or screenshots for all 8 domains.</li>
-<li>In the same reply, please tell me whether anyone uses an email address on any of these 8 domains (an address ending in one of the domain names above), and which ones. If you're not sure, just say so. Any domain with an email address in use waits until Keith decides.</li>
-<li>Send the reply.</li>
+<li>In that menu, click <strong>Export Zone File</strong> and nothing else. Then go to point 9.</li>
+<li>Take screenshots covering every line of the list, with the domain name visible.</li>
+<li>Go back to your list of domains, then do points 3 to 8 for each of the other 7 domains, in the order listed at the top of this guide.</li>
+<li>Reply to my email that came with the guides, attaching the files or screenshots for all 8 domains, and tell me whether anyone uses an email address on any of these 8 domains (an address ending in one of the domain names above), and which ones. If you're not sure, just say so. Any domain with an email address in use waits until Keith decides. One reply for all three guides is fine.</li>
 </ol>
 <p>That's Step 1 done.</p>
 <h2>Step 2: change the nameservers (only after my &quot;go ahead&quot; email)</h2>
-<p>Please wait for my email that says &quot;go ahead&quot;. I can only send it once I have your Step 1 reply, Keith has confirmed the sector domains, and I have checked the mailboxes you list in point 12. It will say which domains to change, and it will list two names beside each domain. Please do Step 2 within one working day of that email. If you can't, reply to the go-ahead email and tell me.</p>
-<p>To copy a name, select it with your mouse, right-click and choose copy; to paste, right-click in the box and choose paste. Typing it carefully is fine too.</p>
+<p>Please wait for my email that says &quot;go ahead&quot;. I can only send it once I have your Step 1 reply, Keith has confirmed the sector domains, and I have checked the mailboxes you list in point 10. It will say which domains to change, and it will list two names beside each domain. Please do Step 2 within one working day of that email. If you can't, reply to the go-ahead email and tell me.</p>
 <ol>
-<li>Open my go-ahead email and leave it open. For each domain, you will copy the two names listed beside it.</li>
-<li>Open a new tab in your web browser and go to <strong>https://account.123-reg.co.uk/</strong></li>
-<li>Log in as in Step 1.</li>
+<li>In a new tab, go to <strong>https://account.123-reg.co.uk/</strong> and log in as in Step 1.</li>
 <li>Open the domain you are changing (start with the first one listed in my go-ahead email), as in point 3 of Step 1.</li>
 <li>Click <strong>DNS</strong> in the row of tabs.</li>
 <li>Click <strong>Nameservers</strong>.</li>
-<li>If you see a button called <strong>Change Nameservers</strong>, click it. If not, go straight to point 8.
-You should see two choices: <strong>123 Reg Nameservers</strong> and <strong>I'll use my own nameservers</strong>. One of them is already chosen. The screenshot in point 8 records which.
+<li>If you see a button called <strong>Change Nameservers</strong>, click it. If not, go straight to point 6.
+You should see two choices: <strong>123 Reg Nameservers</strong> and <strong>I'll use my own nameservers</strong>. One of them is already chosen. The screenshot in point 6 records which.
 If you don't see these two choices, stop, take a screenshot, and send it to me.</li>
 <li>Take a screenshot of this page before changing anything.</li>
 <li>Click <strong>I'll use my own nameservers</strong>. Please don't pick <strong>123 Reg Nameservers</strong>.</li>
-<li>In the first box, delete any name that is there, then paste in the first of the two names listed beside the domain you are changing.</li>
-<li>In the second box, delete any name that is there, then paste in the second of the two names listed beside the domain you are changing.</li>
-<li>If there are more boxes, leave them empty. Check that there are no spaces before or after either name.</li>
+<li>In the first box, replace any name with the first of the two names listed beside the domain you are changing.</li>
+<li>In the second box, replace any name with the second of the two names listed beside the domain you are changing.</li>
+<li>Leave any other boxes empty, so only the two new names remain, with no spaces before or after.</li>
 <li>Click <strong>Save</strong>.</li>
 <li>If a <strong>Continue</strong> button appears, click it.</li>
-<li>123 Reg may now ask you to confirm it is you, with a code sent by text message, from an authenticator app, or to your 123 Reg account email. This is normal: type the code in. Please don't send this code to anyone.
+<li>123 Reg may now ask you to confirm it is you, with a code sent by text message, from an authenticator app, or to your 123 Reg account email. This is normal: enter the code. Please don't send this code to anyone.
 If you see a message that the domain is locked, follow the section <strong>If the domain is locked</strong> below for that domain, then come back here.
 Otherwise, you should see the two new names on the page. If you don't, stop, take a screenshot, and send it to me. Please don't click <strong>Save</strong> again.</li>
 <li>Take a screenshot of this page.</li>
-<li>Go back to your list of domains (as in point 9 of Step 1) and do points 4 to 16 for the next domain listed in my go-ahead email, one domain at a time.</li>
-<li>When all the domains in my email are done, go back to my go-ahead email, reply to it, write &quot;done&quot;, attach the screenshots (before and after, for each domain, and the lock ones if you used that section), and send.</li>
+<li>Go back to your list of domains and do points 2 to 14 for the next domain listed in my go-ahead email, one domain at a time.</li>
+<li>When all the domains in my email are done, reply &quot;done&quot; to my go-ahead email, attaching the screenshots (before and after, for each domain, and the lock ones if you used that section).</li>
 </ol>
 <p>123 Reg says most changes work within an hour, and can take up to 48 hours. Nothing changes for visitors: the sites keep working as they are until I switch them, planned for Thu 3 Dec. I'll email you when I have checked that the change worked.</p>
 <h2>If the domain is locked</h2>
@@ -104,7 +94,7 @@ If you don't see <strong>All Products and Services</strong>, stop, take a screen
 <li>Click <strong>Lock</strong>. If you don't see <strong>Lock</strong>, click <strong>More</strong>.</li>
 <li>Choose <strong>Turn Lock Off</strong>.</li>
 <li>In the pop-up window, click <strong>Continue</strong>.</li>
-<li>Do points 4 to 16 of Step 2 for that domain again.</li>
+<li>Do points 2 to 14 of Step 2 for that domain again.</li>
 <li>Come back here, do points 1 to 4 again, choose <strong>Turn Lock On</strong>, and click <strong>Continue</strong>.</li>
 <li>Take a screenshot showing the lock is back on, and add it to your &quot;done&quot; reply.</li>
 </ol>
@@ -121,7 +111,7 @@ If you don't see <strong>All Products and Services</strong>, stop, take a screen
 <p>If I ask you to undo Step 2 for a domain:</p>
 <ol>
 <li>
-<p>Go back to the same page for that domain (points 2 to 7 of Step 2).</p>
+<p>Go back to the same page for that domain (points 1 to 5 of Step 2).</p>
 </li>
 <li>
 <p>Choose <strong>I'll use my own nameservers</strong> (not <strong>123 Reg Nameservers</strong>) and type that domain's old names, one per box.</p>
