@@ -51,9 +51,17 @@ for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.i
   const cr = await fetch(BASE + css); const cc = cr.headers.get('cache-control') || '';
   check('hashed CSS: public, max-age=31536000, immutable (no duplicate header)', cc === 'public, max-age=31536000, immutable', cc);
   const mainSrc = await (await fetch(BASE + js)).text();
-  const hero = (mainSrc.match(/import\('(\/assets\/js\/hero\.js\?v=[0-9a-f]{10})'\)/) || [])[1];
-  check('main.js import() of hero.js carries a content hash', !!hero, hero || 'missing');
-  if (hero) { const { createHash } = await import('node:crypto'); const buf = Buffer.from(await (await fetch(BASE + hero)).arrayBuffer()); check('hero.js ?v equals sha256(hero.js) prefix', hero.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10))); }
+  check('main.js has no 3D scene import (three.js hero removed)', !/hero\.js|three/.test(mainSrc));
+  check('main.js has no frame-sequence hero code (canvas film removed)', !/createImageBitmap|hero-film|makeFilm/.test(mainSrc) && !/id="hero-film"|hero__canvas/.test(html));
+  const vids = ['d-webm', 'd-mp4', 'm-webm', 'm-mp4'].map((k) => [k, (html.match(new RegExp(`data-${k}="([^"]+)"`)) || [])[1]]);
+  check('hero video wired: 4 data sources (16:9 + 9:16, webm + mp4), hashed', vids.every(([, u]) => u && /\?v=[0-9a-f]{10}$/.test(u)), JSON.stringify(vids.map(([k, u]) => k + ':' + !!u)));
+  for (const [k, u] of vids) if (u) { const r = await fetch(BASE + u); const n = (await r.arrayBuffer()).byteLength; const cap = k.startsWith('d') ? 2.5e6 : 1.2e6; check(`hero ${k} <= ${cap / 1e6} MB, video type`, r.ok && n <= cap && /video\//.test(r.headers.get('content-type') || ''), `${n} B ${r.headers.get('content-type')}`); }
+  check('hero video: muted loop playsinline, no autoplay src (set after load)', /<video class="hero__video" muted loop playsinline preload="none"/.test(html) && !/<video class="hero__video"[^>]*\ssrc=/.test(html));
+  check('hero poster: graded keyframe, 16:9 + 9:16, fetchpriority high', /<source media="\(max-width: 800px\)" srcset="\/assets\/img\/hero\/poster-m\.webp\?v=/.test(html) && /class="hero__poster" src="\/assets\/img\/hero\/poster-d\.webp\?v=[0-9a-f]{10}"[^>]*fetchpriority="high"/.test(html));
+  check('hero: headline, subline and "Request a callback" in the HTML', /<h1 class="hero__title">[\s\S]*Better homes,[\s\S]*better value\.<\/span><\/span><\/h1>/.test(html) && /class="hero__sub"/.test(html) && /hero__actions[^>]*><a class="btn btn--gold[^"]*" href="\/contact"[^>]*>Request a callback</.test(html));
+  const csp2 = (await fetch(`${BASE}/`)).headers.get('content-security-policy') || '';
+  check('CSP allows the pinned motion libraries (cdnjs + jsDelivr) and nothing broader', /script-src 'self' https:\/\/cdnjs\.cloudflare\.com https:\/\/cdn\.jsdelivr\.net /.test(csp2) && !/script-src[^;]*\*/.test(csp2));
+  check('motion libs pinned with SRI (gsap 3.12.5, ScrollTrigger 3.12.5, lenis 1.1.13)', /gsap\/3\.12\.5\/gsap\.min\.js', 'sha384-/.test(mainSrc) && /gsap\/3\.12\.5\/ScrollTrigger\.min\.js', 'sha384-/.test(mainSrc) && /lenis@1\.1\.13\/dist\/lenis\.min\.js', 'sha384-/.test(mainSrc));
 }
 const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
 check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
@@ -147,29 +155,37 @@ for (const c of CTX) {
   const transfer = { total: 0, heroImg: 0, list: [] };
   const cdp = c.name === 'desktop' ? await ctx.newCDPSession(p) : null;
   if (cdp) p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; const u = rq.url(); transfer.total += n; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += n; transfer.list.push([u.replace(BASE, ''), n]); } catch {} });
+  await p.addInitScript(() => { window.__afvCls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__afvCls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {} });
   await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
   const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
-  check(`${c.name}: LCP element is text or poster`, lcp && (/^(H1|P|H2|DIV|SPAN)$/.test(lcp.tag) || /hero__poster/.test(lcp.cls)), JSON.stringify(lcp));
+  check(`${c.name}: LCP element is the hero poster image`, lcp && lcp.tag === 'IMG' && /hero__poster/.test(lcp.cls), JSON.stringify(lcp));
+  const atLoad = await p.evaluate(() => { const h = document.querySelector('.hero__title'), r = h.getBoundingClientRect(), b = document.querySelector('.hero__actions .btn'); return { h1: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight, cta: !!b && b.getBoundingClientRect().bottom <= innerHeight, over: document.querySelector('.hdr').classList.contains('is-over') }; });
+  check(`${c.name}: headline, subline and callback button in the first viewport`, atLoad.h1 && atLoad.cta, JSON.stringify(atLoad));
+  check(`${c.name}: header transparent over the hero at the top`, atLoad.over);
   if (c.name === 'reduced') {
     await p.waitForTimeout(2500);
-    const st = await p.evaluate(() => ({ live: document.querySelector('[data-hero]').classList.contains('is-live'), poster: !!document.querySelector('.hero__poster') && getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', canvas: getComputedStyle(document.querySelector('.hero__canvas')).display, beats: [...document.querySelectorAll('[data-beat]')].filter((b) => getComputedStyle(b).display !== 'none').length }));
-    check('reduced motion: static poster, no 3D, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
+    const st = await p.evaluate(() => { const v = document.querySelector('[data-hero-video]'); return { src: v ? v.currentSrc || v.getAttribute('src') || '' : 'none', video: v ? getComputedStyle(v).display : 'none', poster: getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', motion: !!window.gsap || document.documentElement.classList.contains('is-motion') }; });
+    check('reduced motion: poster only, no video loaded, no motion libraries', !st.src && st.video === 'none' && st.poster && !st.motion, JSON.stringify(st));
   } else {
-    const live = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-live'), null, { timeout: 60000 }).then(() => true).catch(() => false);
-    check(`${c.name}: 3D hero initialises`, live);
-    const beatAt = async (f) => { await p.evaluate((f) => { const h = document.querySelector('[data-hero]'); scrollTo(0, h.offsetTop + (h.offsetHeight - innerHeight) * f); }, f); await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('[data-beat]')].findIndex((b) => b.classList.contains('is-on'))); };
-    const seq = [await beatAt(0.05), await beatAt(0.5), await beatAt(0.95)];
-    check(`${c.name}: hero statements change with scroll (0,1,2)`, seq.join() === '0,1,2', seq.join());
-    if (c.name === 'desktop') {
-      const info = await p.evaluate(() => window.__afvHero && window.__afvHero.info());
-      check('desktop: hero draw calls < 400', info && info.calls < 400, JSON.stringify(info));
-      if (SHOTS) for (const f of [0, 0.3, 0.55, 0.95]) { await beatAt(f); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/desktop_hero-${f}.png` }); }
-    } else if (SHOTS) { await beatAt(0.5); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/${c.name}_hero-0.5.png` }); }
+    const playing = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-playing') && !document.querySelector('[data-hero-video]').paused, null, { timeout: 30000 }).then(() => true).catch(() => false);
+    const vinfo = await p.evaluate(() => { const v = document.querySelector('[data-hero-video]'); return { src: (v.currentSrc || '').replace(/^.*\/assets/, '/assets'), w: v.videoWidth, h: v.videoHeight, loop: v.loop, muted: v.muted }; });
+    check(`${c.name}: hero loop plays muted over the poster (${c.name === 'desktop' ? '16:9' : '9:16'} file)`, playing && vinfo.loop && vinfo.muted && (c.name === 'desktop' ? vinfo.w === 1600 : vinfo.h === 1280), JSON.stringify(vinfo));
+    const motion = await p.waitForFunction(() => document.documentElement.classList.contains('is-motion') && window.ScrollTrigger && window.__afvLenis, null, { timeout: 20000 }).then(() => true).catch(() => false);
+    check(`${c.name}: motion layer initialises (GSAP, ScrollTrigger, Lenis)`, motion);
+    await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(400);
+    check(`${c.name}: header turns solid after scrolling`, await p.evaluate(() => !document.querySelector('.hdr').classList.contains('is-over')));
     if (c.name !== 'desktop') {
       await p.evaluate(() => scrollTo(0, document.querySelector('#help').offsetTop + 400)); await p.waitForTimeout(500);
       check(`${c.name}: mobile callback bar appears after the hero`, await p.evaluate(() => document.querySelector('[data-mbar]').classList.contains('is-on')));
     }
+    check(`${c.name}: step numbers start at their final values (never "00")`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.getAttribute('data-n') + (getComputedStyle(n, '::before').content === `"${n.getAttribute('data-n')}"` ? '' : '!')).join(',')) === '1,2,3');
+    const how = await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const w = s.querySelector('.steps-wrap'); const y = st ? st.start + (st.end - st.start) * 0.95 : w.getBoundingClientRect().bottom + scrollY - innerHeight * 0.4; window.__afvLenis.scrollTo(y, { immediate: true }); await new Promise((r) => setTimeout(r, 1500)); return { pinned: !!st, dist: st ? Math.round(st.end - st.start) : 0, vh: innerHeight, on: document.querySelectorAll('[data-how] li.is-on').length, nums: [...document.querySelectorAll('.steps__n')].map((n) => n.getAttribute('data-n') + (getComputedStyle(n, '::before').content === `"${n.getAttribute('data-n')}"` ? '' : '!')).join(',') }; });
+    check(`${c.name}: how it works plays (3 steps lit, numbers final 1,2,3)${c.name === 'desktop' ? ', pinned <= 1 viewport' : ', not pinned'}`, how.on === 3 && how.nums === '1,2,3' && (c.name === 'desktop' ? how.pinned && how.dist <= how.vh : !how.pinned), JSON.stringify(how));
+    const map = await p.evaluate(async () => { const m = document.querySelector('[data-map]'); window.__afvLenis.scrollTo(m.getBoundingClientRect().top + scrollY - innerHeight * 0.1, { immediate: true }); await new Promise((r) => setTimeout(r, 2000)); return { pts: [...m.querySelectorAll('[data-pt]')].map((a) => a.getAttribute('href')).filter((h) => /^\/areas\/[a-z0-9-]+$/.test(h)).length, landed: [...m.querySelectorAll('.pt__dot')].every((d) => { const t = getComputedStyle(d).transform; return t === 'none' || /^matrix\(1, 0, 0, 1/.test(t); }), halos: [...m.querySelectorAll('[data-halo]')].filter((h) => +getComputedStyle(h).opacity > 0.99).length }; });
+    check(`${c.name}: map shows 11 linked area points and the 4 region halos once it plays`, map.pts === 11 && map.landed && map.halos === 4, JSON.stringify(map));
   }
+  const vitals = await p.evaluate(() => ({ cls: +(window.__afvCls || 0).toFixed(4) }));
+  check(`${c.name}: CLS <= 0.05 over load and full scroll`, vitals.cls <= 0.05, JSON.stringify(vitals));
   if (cdp) {
     await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } }); await p.waitForTimeout(1200);
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
@@ -207,6 +223,60 @@ for (const c of CTX) {
     check(`${c.name}: form page no errors`, !fe.length, fe[0] || '');
     await f.close();
   }
+  if (c.name !== 'reduced') { // wow4: steps column, feature-row spacing, index rows, map labels, nav state on click
+    const f = await ctx.newPage(); await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(1200);
+    const st = await f.evaluate(() => { const lis = [...document.querySelectorAll('[data-how] li')]; return { dx: lis.map((li) => Math.round(li.querySelector('h3').getBoundingClientRect().left - li.getBoundingClientRect().left)), dots: lis.filter((li) => !/none|normal/.test(getComputedStyle(li, '::after').content)).length }; });
+    check(`${c.name}: step headings start at the same x (fixed numeral column), no gutter dots`, Math.max(...st.dx) - Math.min(...st.dx) <= 1 && st.dots === 0, JSON.stringify(st));
+    const fg = await f.evaluate(() => [...document.querySelectorAll('.feats .feat')].map((a) => Math.round(a.querySelector('p').getBoundingClientRect().top - a.querySelector('h3').getBoundingClientRect().bottom)));
+    check(`${c.name}: feature rows have no dead gap between title and body (<= 40px)`, fg.every((g) => g >= 0 && g <= 40), fg.join(','));
+    const lb = await f.evaluate(() => { const t = document.querySelector('.map .rlabel[data-region="east-suffolk"]').getBBox(); const hit = [...document.querySelectorAll('.map .pt__dot')].filter((d) => { const x = +d.getAttribute('cx'), y = +d.getAttribute('cy'); return x + 1.4 > t.x && x - 1.4 < t.x + t.width && y + 1.4 > t.y && y - 1.4 < t.y + t.height; }).length; const L = document.querySelector('.map [data-england]'); return { hit, inland: L.isPointInFill(new DOMPoint(t.x + t.width - 2, t.y + t.height / 2)), lead: !!document.querySelector('.map .rlead') }; });
+    check(`${c.name}: map "East Suffolk" label sits inland on a leader, clear of every dot`, lb.hit === 0 && lb.inland && lb.lead, JSON.stringify(lb));
+    { const mb = await f.evaluate(() => { const m = document.querySelector('[data-mbar]'); const cs = getComputedStyle(m); return { bg: cs.backgroundColor, img: cs.backgroundImage, border: cs.borderTopWidth, vt: getComputedStyle(document.querySelector('.hdr')).viewTransitionName }; });
+      check(`${c.name}: sticky callback sits on a solid navy strip; header is its own transition layer`, (c.name === 'desktop' || mb.bg === 'rgb(11, 26, 61)') && mb.vt === 'hdr', JSON.stringify(mb)); }
+    if (c.name !== 'desktop') {
+      const room = await f.evaluate(() => { const b = document.querySelector('[data-mbar]').getBoundingClientRect(), ft = document.querySelector('.ftr'); const last = [...ft.querySelectorAll('a, p, li')].filter((e) => e.getBoundingClientRect().height > 0).pop().getBoundingClientRect(); return { pad: parseFloat(getComputedStyle(ft).paddingBottom), bar: Math.round(b.height), gap: Math.round(ft.getBoundingClientRect().bottom - last.bottom) }; });
+      check(`${c.name}: the page ends above the sticky callback (footer room >= bar height)`, room.gap >= room.bar, JSON.stringify(room));
+      await f.goto(BASE + '/homes-for-sale', { waitUntil: 'load' }); await f.waitForTimeout(400);
+      const hid = await f.evaluate(async () => { const fm = document.querySelector('[data-form]'); scrollTo(0, fm.getBoundingClientRect().top + scrollY - 100); await new Promise((r) => setTimeout(r, 500)); return { formInView: fm.getBoundingClientRect().top < innerHeight, on: document.querySelector('[data-mbar]').classList.contains('is-on') }; });
+      check(`${c.name}: sticky callback hides while the in-page form is in view`, hid.formInView && !hid.on, JSON.stringify(hid));
+      await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(800);
+    }
+    if (c.name === 'desktop') {
+      await f.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await f.waitForTimeout(600);
+      const ah = await f.evaluate(() => { const t = document.querySelector('.phero__txt'), ph = document.querySelector('.phero__ph'), im = ph && ph.querySelector('img'); if (!ph) return null; const a = t.firstElementChild.getBoundingClientRect(), b = t.lastElementChild.getBoundingClientRect(), r = ph.getBoundingClientRect(); return { dt: Math.round(Math.abs(a.top - r.top)), db: Math.round(Math.abs(b.bottom - r.bottom)), w: Math.round(r.width), half: r.left > innerWidth / 2 - 40, loaded: im.complete && im.naturalWidth > 0, fit: getComputedStyle(im).objectFit }; });
+      check('desktop: /about hero has a photo in its right half, top and bottom level with the text (<=12px)', ah && ah.half && ah.loaded && ah.fit === 'cover' && ah.dt <= 12 && ah.db <= 12 && ah.w > 300, JSON.stringify(ah));
+      await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(1200);
+    }
+    if (c.name === 'desktop') {
+      const rows = await f.$$('[data-index] .index__row'); const r = await rows[1].boundingBox();
+      await f.evaluate((y) => window.__afvLenis.scrollTo(y, { immediate: true }), r.y + (await f.evaluate(() => scrollY)) - 300); await f.waitForTimeout(500);
+      const before = await f.evaluate(() => [...document.querySelectorAll('.index__t')].map((t) => Math.round(t.getBoundingClientRect().left)));
+      const r2 = await rows[1].boundingBox(); await f.mouse.move(r2.x + 300, r2.y + r2.height / 2, { steps: 6 }); await f.waitForTimeout(700);
+      const after = await f.evaluate(() => [...document.querySelectorAll('.index__t')].map((t) => Math.round(t.getBoundingClientRect().left)));
+      check('desktop: index titles keep one x on hover (only the arrow moves)', new Set([...before, ...after]).size === 1, `${before} / ${after}`);
+      await f.mouse.move(5, 5);
+      await f.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await f.waitForTimeout(400);
+      await f.hover('.nav a[href="/areas"]'); await f.waitForTimeout(300);
+      const nav = await f.evaluate(() => ({ cur: [...document.querySelectorAll('.nav a[aria-current="page"]')].map((a) => a.getAttribute('href')), pill: [...document.querySelectorAll('.nav a')].filter((a) => getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)').map((a) => a.getAttribute('href')) }));
+      check('desktop: on /about only About has aria-current and the active style (hovering Areas adds no pill)', nav.cur.length === 1 && nav.cur[0] === '/about' && nav.pill.length === 1 && nav.pill[0] === '/about', JSON.stringify(nav));
+      await f.mouse.move(5, 400);
+    } else {
+      const ix = await f.evaluate(() => ({ float: !!document.querySelector('.index__float'), rows: [...document.querySelectorAll('[data-index] .index__row')].map((r) => { const a = r.getBoundingClientRect(), ph = r.querySelector('.index__ph').getBoundingClientRect(), t = r.querySelector('.index__t').getBoundingClientRect(); return { full: Math.abs(ph.width - a.width) <= 2, above: ph.bottom <= t.top }; }) }));
+      check(`${c.name}: index rows stack a full-width photo above the text, no follow photo`, !ix.float && ix.rows.length >= 1 && ix.rows.every((x) => x.full && x.above), JSON.stringify(ix));
+    }
+    await f.close();
+  }
+  if (c.name !== 'reduced') { // per device: the lead page header button, and on phones the guides strip
+    const f = await ctx.newPage(); await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' }); await f.waitForTimeout(600);
+    { const hb = await f.evaluate(() => { const b = document.querySelector('.lp-hdr .btn'), r = b.getBoundingClientRect(), lh = parseFloat(getComputedStyle(b).lineHeight) || 20; return { h: Math.round(r.height), lines: b.getClientRects().length, wrap: b.scrollHeight > b.clientHeight + 1 || r.height > 2 * lh + 20, right: Math.round(innerWidth - r.right) }; });
+      check(`${c.name}: lead page header "Request a callback" button on one line, inside the viewport`, !hb.wrap && hb.right >= 0 && hb.h <= 48, JSON.stringify(hb)); }
+    if (c.name !== 'desktop') {
+      await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(800);
+      const sp = await f.evaluate(async () => { const s = document.querySelector('[data-strip]'); s.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 400)); const sr = s.getBoundingClientRect(), it = [...s.querySelectorAll('.strip__item')].map((x) => x.getBoundingClientRect()); const peek = it[1] ? Math.max(0, Math.min(sr.right, it[1].right) - it[1].left) / it[1].width : 0; const dots = [...document.querySelectorAll('.strip__dots button')]; dots[1] && dots[1].click(); await new Promise((r) => setTimeout(r, 900)); return { snap: getComputedStyle(s).scrollSnapType, peek: +peek.toFixed(2), dots: dots.length, moved: s.scrollLeft > 50, cur: dots.findIndex((d) => d.getAttribute('aria-current') === 'true') }; });
+      check(`${c.name}: guides strip scroll-snaps, the next card peeks (>= 15%), dots move it`, /x mandatory/.test(sp.snap) && sp.peek >= 0.15 && sp.dots === 3 && sp.moved && sp.cur === 1, JSON.stringify(sp));
+    }
+    await f.close();
+  }
   if (c.name === 'desktop') {
     const f = await ctx.newPage(); await f.goto(BASE + '/contact?category=investing', { waitUntil: 'load' });
     const vals = await f.$$eval('#enquire-cat option', (o) => o.map((x) => x.value).filter(Boolean));
@@ -219,21 +289,41 @@ for (const c of CTX) {
     check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
     const body = await f.evaluate(() => document.body.innerText);
     check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href^="/assets/guides/repossession-free-help-guide.pdf?v="]').then((x) => !!x));
-    check('repossession: no brand film', !(await f.$('[data-video]')));
+    check('repossession: no animated film, no play button', !(await f.$('[data-video], .video__play, video')));
     check('repossession: h1 before the help box', await f.evaluate(() => !!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.helpbox')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
-    check('lead page: film is a poster + play button, no <video> before play', !!(await f.$('[data-video] .video__play')) && !(await f.$('[data-video] video')));
-    await f.click('[data-video] .video__play');
-    check('lead page: play creates a video with controls', await f.waitForSelector('[data-video] video[controls]', { timeout: 5000 }).then(() => true).catch(() => false));
+    { const v = await f.evaluate(() => { const fr = document.querySelector('.vid .video'); const i = fr && fr.querySelector('.ph img'); const r = fr && fr.getBoundingClientRect(); return fr && { still: !!i && getComputedStyle(i).objectFit === 'cover', ratio: +(r.width / r.height).toFixed(2), play: !!document.querySelector('.video__play,[data-video]'), video: !!document.querySelector('video'), film: /16-second|animated film|coming soon/i.test(document.body.innerText) }; });
+      check('lead page: 16:9 photoreal still frame, no film, play button, video or "coming soon"', v && v.still && Math.abs(v.ratio - 1.78) < 0.02 && !v.play && !v.video && !v.film, JSON.stringify(v)); }
+    await f.waitForTimeout(1500);
+    check('lead page: no motion libraries (calm, form-first)', await f.evaluate(() => !window.gsap && !window.Lenis && !document.querySelector('script[src*="gsap"]')));
+    { const r = await fetch(BASE + '/assets/video/afv-film.webm'); check('old animated film file removed', r.status === 404 || !(r.headers.get('content-type') || '').includes('video'), String(r.status)); }
     await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
-    await f.click('[data-marquee-btn]');
-    check('marquee pause button pauses the animation', await f.evaluate(() => getComputedStyle(document.querySelector('.marquee__row')).animationPlayState === 'paused' && document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed') === 'true'));
-    const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
-    const wantTiles = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no tile while unregistered (layout of 6: visual round)
-    check(`who we help: ${wantTiles} equal cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
+    await f.waitForTimeout(800);
+    check('home: no areas marquee (removed in wow2; area names live in the map and region list)', await f.evaluate(() => !document.querySelector('[data-marquee], [data-marquee-btn]')));
+    const help = await f.evaluate(() => ({ feats: [...document.querySelectorAll('.feats .feat')].map((a) => [a.getAttribute('href'), !!a.querySelector('.feat__ph img'), a.querySelector('h3').textContent]), index: [...document.querySelectorAll('[data-index] .index__row')].map((a) => [a.getAttribute('href'), /^\/assets\/img\/gen\/[\w-]+\.webp\?v=[0-9a-f]{10}$/.test(a.getAttribute('data-img') || ''), !!a.querySelector('img')]) }));
+    const wantSvc = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no row while unregistered
+    check(`who we help: ${wantSvc} services as 3 alternating feature rows with photos + an index, every row linked`, help.feats.length === 3 && help.feats.every((x) => x[0] && x[1]) && help.feats.length + help.index.length === wantSvc && help.index.every((x) => x[0] && x[1] && x[2]), JSON.stringify(help));
+    if (c.name === 'desktop') {
+      const row = await f.$('[data-index] .index__row'); const rb = await row.boundingBox();
+      await f.evaluate((y) => window.__afvLenis ? window.__afvLenis.scrollTo(y, { immediate: true }) : scrollTo(0, y), rb.y + (await f.evaluate(() => scrollY)) - 300); await f.waitForTimeout(500);
+      const r2 = await row.boundingBox(); await f.mouse.move(r2.x + 200, r2.y + r2.height / 2, { steps: 6 }); await f.mouse.move(r2.x + 420, r2.y + r2.height / 2 + 8, { steps: 6 }); await f.waitForTimeout(800);
+      // the photo sits in the row's reserved right-hand slot, follows the cursor vertically, and never overlaps any row's title or description
+      const fl = await f.evaluate(() => { const e = document.querySelector('.index__float'), i = e && e.querySelector('img'), b = e && e.getBoundingClientRect(), row = document.querySelector('[data-index] .index__row'), slot = row.querySelector('.index__slot').getBoundingClientRect(); const hit = (a) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; const covers = [...document.querySelectorAll('.index__t, .index__d')].filter((t) => hit(t.getBoundingClientRect())).length; return e && { on: e.classList.contains('is-on'), op: +getComputedStyle(e).opacity, src: i.getAttribute('src'), want: row.getAttribute('data-img'), loaded: i.complete && i.naturalWidth > 0, x: Math.round(b.left), slot: Math.round(slot.left), cy: Math.round(b.top + b.height / 2), inView: b.top >= 0 && b.bottom <= innerHeight, covers }; });
+      check('who we help index: hovering a row shows its photo in the right-hand slot, covering no title or description', fl && fl.on && fl.op > 0.95 && fl.src === fl.want && fl.loaded && Math.abs(fl.x - fl.slot) <= 2 && fl.inView && fl.covers === 0 && Math.abs(fl.cy - (r2.y + r2.height / 2 + 8)) < 40, JSON.stringify(fl));
+      await f.mouse.move(5, 5); await f.waitForTimeout(500);
+      check('who we help index: the photo hides when the pointer leaves', await f.evaluate(() => !document.querySelector('.index__float').classList.contains('is-on')));
+    }
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);
+    check('map: England outline + 11 area links + 4 region halos, no lenses or corridor lines', await f.evaluate(() => !!document.querySelector('.map .coast') && document.querySelectorAll('.map [data-pt]').length === 11 && document.querySelectorAll('.map [data-halo]').length === 4 && !document.querySelector('.map .lens, .map [data-route]')));
+    // true positions: every point lies on England's land (or within 2 map units of its coast), with the outline's own projection
+    { const off = await f.evaluate(() => { const L = document.querySelector('.map [data-england]'); return [...document.querySelectorAll('.map .pt__dot')].filter((d) => { const x = +d.getAttribute('cx'), y = +d.getAttribute('cy'); return ![[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].some(([dx, dy]) => L.isPointInFill(new DOMPoint(x + dx, y + dy))); }).map((d) => d.parentNode.getAttribute('data-name')); });
+      check('map: all 11 points sit on England (none over Wales or the sea)', !off.length, off.join(', ')); }
+    {
+      const gh = await f.evaluate(() => { const h = document.querySelector('#blog-h').getBoundingClientRect(), a = document.querySelector('.head--guides .more').getBoundingClientRect(), s = document.querySelector('[data-strip]').getBoundingClientRect(); return { right: Math.round(Math.abs(a.right - s.right)), below: Math.round(h.bottom - a.bottom) }; });
+      check('desktop: "Read all guides" right-aligned with the strip and on the heading baseline', gh.right <= 2 && gh.below >= 0 && gh.below <= 24, JSON.stringify(gh));
+    }
     await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
     check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
     await f.close();
@@ -246,7 +336,7 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { 
   const settle = async (path) => { await p.goto(BASE + path, { waitUntil: 'load' }); await p.evaluate(async () => { for (let y = 0; y < document.body.scrollHeight; y += 500) { window.scrollTo(0, y); await new Promise((r) => setTimeout(r, 25)); } window.scrollTo(0, 0); }); await p.waitForTimeout(600); };
   // EDG: a column's content edges = first visible child's top, last visible child's bottom (margins excluded)
   await settle('/about');
-  const ab = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const g = document.querySelector('main .split'); const [t, ph] = g.children; const r = ph.getBoundingClientRect(), i = ph.querySelector('img').getBoundingClientRect(); const [tt, tb] = EDG(t); return { dt: Math.abs(tt - r.top), db: Math.abs(tb - r.bottom), fill: Math.abs(i.height - r.height) + Math.abs(i.width - r.width), fit: getComputedStyle(ph.querySelector('img')).objectFit }; });
+  const ab = await p.evaluate(() => { const EDG = (el) => { const k = [...el.children].filter((c) => getComputedStyle(c).display !== 'none'); const a = k[0].getBoundingClientRect(), b = k[k.length - 1].getBoundingClientRect(); return [a.top, b.bottom]; }; const g = document.querySelector('main .split'); const [t, ph] = g.children; const r = ph.getBoundingClientRect(), im = ph.querySelector('img'), i = { width: im.offsetWidth, height: im.offsetHeight }; /* layout box: the motion layer's parallax scale/translate is clipped by the frame */ if (getComputedStyle(ph).overflow !== 'hidden') return { clip: false }; const [tt, tb] = EDG(t); return { dt: Math.abs(tt - r.top), db: Math.abs(tb - r.bottom), fill: Math.abs(i.height - r.height) + Math.abs(i.width - r.width), fit: getComputedStyle(ph.querySelector('img')).objectFit }; });
   check(`${tag} /about photo and text share top and bottom (<=12px)`, ab.dt <= 12 && ab.db <= 12, JSON.stringify(ab));
   check(`${tag} /about photo fills its frame with object-fit: cover`, ab.fill <= 2 && ab.fit === 'cover', JSON.stringify(ab));
   const fp = await p.evaluate(() => { const f = document.createElement('figure'); f.className = 'founder-photo'; const i = document.createElement('img'); f.append(i); document.querySelector('main').append(f); const v = getComputedStyle(i).objectFit; f.remove(); return v; });
@@ -257,7 +347,20 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { 
     // >= 1200 px: form + photo filling the rest (>= 160 px, object-fit: cover); 1024-1199 px: the form card itself stretches
     check(`${tag} ${lp} columns equal height (<=12px), ${vp.width >= 1200 ? 'photo fills the rest' : 'form card stretches'}`, m.dt <= 12 && m.db <= 12 && (vp.width >= 1200 ? m.side >= 160 && m.fit === 'cover' : m.side === 0), JSON.stringify(m));
   }
+  // card grids (operator 2026-11-24): per visual row, equal card heights, equal image heights (+-1px), equal title tops (+-2px)
+  if (vp.width !== 1280) for (const [path, sel] of [['/blog', '.cards--post'], ['/', '.strip'], ['/areas', '.cards--text']]) {
+    await settle(path);
+    const g = await p.evaluate((sel) => [...document.querySelectorAll(sel)].map((grid) => { const rows = {}; for (const c of grid.children) { const r = c.getBoundingClientRect(); const k = Math.round(r.top); const img = c.querySelector('.ph img'); const ph = c.querySelector('.ph'); const t = c.querySelector('h3'); (rows[k] = rows[k] || []).push({ h: r.height, ih: img ? img.getBoundingClientRect().height : (ph ? ph.getBoundingClientRect().height : 0), it: img ? img.getBoundingClientRect().top : 0, tt: t ? t.getBoundingClientRect().top : 0, fit: img ? getComputedStyle(img).objectFit : 'cover' }); } return Object.values(rows); }), sel);
+    const spread = (a, k) => Math.max(...a.map((x) => x[k])) - Math.min(...a.map((x) => x[k]));
+    const rows = g.flat().filter((r) => r.length > 1);
+    const bad = rows.map((r) => ({ n: r.length, img: +spread(r, 'ih').toFixed(1), imgTop: +spread(r, 'it').toFixed(1), title: +spread(r, 'tt').toFixed(1), card: +spread(r, 'h').toFixed(1), cover: r.every((x) => x.fit === 'cover') })).filter((x) => x.img > 1 || x.imgTop > 1 || x.title > 2 || x.card > 1 || !x.cover);
+    check(`${tag} ${path} ${sel}: each row has equal image heights (+-1px), title tops (+-2px), card heights`, rows.length > 0 && !bad.length, `${rows.length} rows${bad.length ? ' ' + JSON.stringify(bad) : ''}`);
+  }
+  if (vp.width !== 1280) { await settle('/blog'); const ar = await p.evaluate(() => [...document.querySelectorAll('.cards--post .ph')].map((x) => { const r = x.getBoundingClientRect(); return +(r.width / r.height).toFixed(2); })); check(`${tag} /blog thumbnails are all 16:10`, ar.length >= 3 && ar.every((x) => Math.abs(x - 1.6) < 0.02), ar.join(',')); }
   await settle('/');
+  // who we help feature rows: the text column's numeral top and CTA bottom share the photo's top and bottom edges
+  const fr = await p.evaluate(() => [...document.querySelectorAll('.feats .feat')].map((a) => { const ph = a.querySelector('.feat__ph').getBoundingClientRect(), n = a.querySelector('.feat__n').getBoundingClientRect(), go = a.querySelector('.go').getBoundingClientRect(), im = a.querySelector('.feat__ph img'); return { dt: Math.round(Math.abs(n.top - ph.top)), db: Math.round(Math.abs(go.bottom - ph.bottom)), w: Math.round(ph.width), h: Math.round(ph.height), fit: getComputedStyle(im).objectFit, side: ph.left < a.querySelector('.feat__txt').getBoundingClientRect().left ? 'L' : 'R' }; }));
+  check(`${tag} home feature rows: text top/bottom level with the photo (<=12px), photos alternate sides and vary in size`, fr.length === 3 && fr.every((x) => x.dt <= 12 && x.db <= 12 && x.fit === 'cover') && fr.map((x) => x.side).join('') === 'LRL' && new Set(fr.map((x) => (x.w / x.h).toFixed(2))).size === 3, JSON.stringify(fr));
   const ar = await p.evaluate(() => { const [map, txt] = document.querySelector('.areas-grid').children; return Math.round(Math.abs(map.getBoundingClientRect().top - txt.getBoundingClientRect().top)); });
   check(`${tag} home areas map top-aligned with its text (<=12px)`, ar <= 12, `${ar}px`);
   await ctx.close();

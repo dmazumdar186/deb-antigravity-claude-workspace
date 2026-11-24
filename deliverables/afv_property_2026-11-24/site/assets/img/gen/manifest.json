@@ -116,7 +116,7 @@
   "file": "assets/img/gen/repossession-kitchen.webp",
   "file_800": "assets/img/gen/repossession-kitchen-800.webp",
   "alt": "Kitchen table with a kettle, cups and paperwork by a sunny window",
-  "model": "crop of repossession.webp (right half, single frame)",
+  "model": "crop of repossession.webp (right half, single frame), re-cropped to the 1920:1072 card ratio (bottom band: table and paperwork)",
   "cost_usd": 0
  }
 ]

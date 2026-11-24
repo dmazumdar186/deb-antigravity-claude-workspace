@@ -24,6 +24,12 @@
       "href": "#help"
     }
   },
+  "statement": {
+    "title": "We make property simpler.",
+    "text": "Working in East Suffolk, west London, the West Midlands and west Cumbria.",
+    "link": "See where we work",
+    "img": "suffolk"
+  },
   "help": {
     "title": "Who we help",
     "intro": "Pick the one closest to you. Each route starts with a short form and a callback at a time you choose."

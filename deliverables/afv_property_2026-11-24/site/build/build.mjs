@@ -63,7 +63,8 @@ const ALT = {
   rentals: 'Illustrative photo: a terraced street of rented homes', suffolk: 'Illustrative photo: the Suffolk coast',
   'london-west': 'Illustrative photo: new homes in west London', 'west-midlands': 'Illustrative photo: homes in the West Midlands',
   cumbria: 'Illustrative photo: the West Cumbrian coast', investing: 'Illustrative photo: a street of period homes',
-  contractor: 'Illustrative photo: builders working on a brick house', about: 'Illustrative photo: British homes'
+  contractor: 'Illustrative photo: builders working on a brick house', about: 'Illustrative photo: British homes',
+  'sell-home': 'Illustrative photo: a red-brick semi-detached house with bay windows', 'about-hero': 'Illustrative image: a village street of flint and brick cottages on the Suffolk coast'
 };
 let MANI = {}; try { for (const m of JSON.parse(readFileSync(join(GEN, 'manifest.json'), 'utf8'))) if (m.alt) MANI[m.name] = `Illustrative image: ${m.alt.charAt(0).toLowerCase()}${m.alt.slice(1)}`; } catch {}
 function hasGen(name) { return existsSync(join(GEN, `${name}.webp`)); }
@@ -146,23 +147,27 @@ ${[ORG, ...jsonld].map((j) => `<script type="application/ld+json">${JSON.stringi
 </head>`;
 }
 
-function header(current) {
+// header logo: the AFV mark (top of the raster, the tiny "Ltd" line is cropped) plus a live-text wordmark that stays legible
+const logoMark = (over) => `<a class="logo logo--hdr" href="/"><span class="logo__mark"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}">${over ? `<img class="logo__light" src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="" aria-hidden="true">` : ''}</span><span class="logo__word" aria-hidden="true"><span>Property</span><span>Services</span></span></a>`;
+// header call-to-action label (kept on one line by CSS at every width)
+const ctaLabel = () => esc(site.cta.label);
+function header(current, over = false) {
   const links = site.nav.map((n) => `<li><a href="${n.href}"${current === n.href ? ' aria-current="page"' : ''}>${esc(n.label)}</a></li>`).join('');
   return `<a class="skip" href="#main">Skip to content</a>
-<header class="hdr">
+<header class="hdr"${over ? ' data-over' : ''}>
  <div class="wrap">
-  <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}"></a>
+  ${logoMark(over)}
   <button class="menu-btn" type="button" aria-expanded="false" aria-controls="site-nav" data-menu-btn>Menu</button>
   <nav class="nav" id="site-nav" aria-label="Main" data-nav><ul>${links}<li class="nav-cta"><a href="${site.cta.href}">${esc(site.cta.label)}</a></li></ul></nav>
-  <a class="btn btn--cta" href="${site.cta.href}" data-magnetic>${esc(site.cta.label)}</a>
+  <a class="btn btn--cta" href="${site.cta.href}" data-magnetic>${ctaLabel()}</a>
  </div>
 </header>`;
 }
-const lpHeader = () => `<a class="skip" href="#main">Skip to content</a>
+const lpHeader = (calm = false) => `<a class="skip" href="#main">Skip to content</a>
 <header class="hdr lp-hdr">
  <div class="wrap">
-  <div class="lp-brand"><a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-h128.webp" width="190" height="128" alt="${esc(site.name)}"></a><a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
-  <a class="btn" href="#enquire">${esc(site.cta.label)}</a>
+  <div class="lp-brand">${logoMark(false)}<a class="lp-home" href="/"><span aria-hidden="true">&larr;</span> Home</a></div>
+  <a class="btn btn--hdr" href="#enquire"${calm ? '' : ' data-magnetic'}>${ctaLabel()}</a>
  </div>
 </header>`;
 
@@ -184,6 +189,7 @@ function footer() {
   <div class="ftr__legal">
    ${legalLine}
    <p><a href="/privacy">Privacy</a> &nbsp; <a href="/cookies">Cookies</a> &nbsp; <a href="/terms">Terms</a> &nbsp; <a href="/complaints">Complaints</a></p>
+   <p class="ftr__credit"><a href="https://prodcraft.fyi" target="_blank" rel="noopener noreferrer">Designed by Debanjan Mazumdar · ProdCraft</a></p>
   </div>
  </div>
 </footer>`;
@@ -191,10 +197,10 @@ function footer() {
 const mbar = (href = '/contact', label = site.cta.label) => `<div class="mbar" data-mbar><a class="btn btn--gold" href="${href}">${esc(label)}</a></div>`;
 const scripts = `<script src="/assets/js/main.js" defer></script>${site.cf_analytics_token ? `\n<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "${esc(site.cf_analytics_token)}"}'></script>` : ''}`;
 
-function page({ rel, title, description, body, current, lp = false, jsonld, og, bar = true, barHref, barLabel, noindex, inSitemap = true }) {
+function page({ rel, title, description, body, current, lp = false, calm = false, over = false, jsonld, og, bar = true, barHref, barLabel, noindex, inSitemap = true }) {
   const html = `${head({ title, description, rel, jsonld, og, noindex })}
-<body>
-${lp ? lpHeader() : header(current)}
+<body${calm ? ' class="calm"' : ''}>
+${lp ? lpHeader(calm) : header(current, over)}
 <main id="main" class="${lp ? 'lp-main' : 'page-main'}">
 ${body}
 </main>
@@ -254,93 +260,124 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
 }
 
 // ---------- pages
-const HERO_DIR = join(ROOT, 'assets', 'img', 'hero');
+// cinematic hero: full-bleed muted loop (graded Kling clip, build/hero_media.sh) over its graded poster (the LCP).
+// main.js picks the 16:9 or the 9:16 file from the data attributes, plays it once it can, and fades it in; reduced motion keeps
+// the poster. Without the video files the build ships the poster with a slow CSS push-in (hero--still), wiring unchanged.
+const HERO = { d: '/assets/img/hero/poster-d.webp', m: '/assets/img/hero/poster-m.webp' };
+const HERO_VID = ['hero-d.webm', 'hero-d.mp4', 'hero-m.webm', 'hero-m.mp4'];
+const heroHasVideo = () => HERO_VID.every((f) => existsSync(join(ROOT, 'assets', 'video', f)));
+for (const f of Object.values(HERO)) if (!existsSync(join(ROOT, f.slice(1)))) { console.error(`BUILD FAILED: hero poster ${f} missing (run build/hero_media.sh)`); process.exit(1); }
 function homePage() {
   const h = home.hero;
-  const start = existsSync(join(HERO_DIR, 'hero-start.webp'));
-  const startM = existsSync(join(HERO_DIR, 'hero-start-m.webp')), stillM = existsSync(join(HERO_DIR, 'hero-still-m.webp'));
-  // reduced motion gets the finished-house still (phone crop first), everyone else the opening frame until WebGL takes over
-  const poster = start ? `<picture>${stillM ? '<source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/hero-still-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp">${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
-  const beats = h.stages.map((s, i) => `<div class="beat${i === 0 ? ' is-on' : ''}" data-beat>${i === 0 ? `<h1>${esc(s.title)}</h1>` : `<h2>${esc(s.title)}</h2>`}<p>${esc(s.text)}</p>${i === 0 ? `<div class="hero__actions" data-mbar-after><a class="btn btn--gold" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>` : `<div class="hero__actions"><a class="btn btn--gold" href="${h.primary.href}">${esc(h.primary.label)}</a></div>`}</div>`).join('');
-  const rail = ['Find', 'Value', 'Simplify'].map((t, i) => `<li${i === 0 ? ' class="is-on"' : ''}><i><b></b></i>${t}</li>`).join('');
-  const tiles = services.filter((s) => linkable(s.href)).map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
-  const steps = home.steps.items.map((s) => `<li class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
-  const why = home.why.items.map((s) => `<div class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('');
-  const names = areasData.areas.map((a) => `<span>${esc(a.name)}</span>`).join('');
-  const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
-  const body = `<section class="hero" data-hero aria-label="Introduction">
- <div class="hero__stage">
-  ${poster}
-  <canvas class="hero__canvas" aria-hidden="true"></canvas>
-  <div class="hero__shade"></div>
-  <div class="hero__copy"><div class="wrap"><div class="hero__beats">${beats}</div></div></div>
-  <div class="hero__rail"><div class="wrap"><ol class="rail" data-rail aria-hidden="true">${rail}</ol></div></div>
- </div>
+  const vid = heroHasVideo();
+  const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async"></picture>`;
+  const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" poster="${HERO.d}" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
+  // headline split at the comma into two masked lines (the reveal runs in CSS on first paint)
+  const lines = h.stages[0].title.split(/(?<=,)\s+/).map((t) => `<span class="ln"><span>${esc(t)}</span></span>`).join(' ');
+  // who we help (editorial): the first three services as alternating feature rows (photo sizes vary), the rest as a
+  // typographic index whose photo follows the cursor on desktop (main.js) and sits inline as a thumbnail on phones
+  const svc = services.filter((s) => linkable(s.href));
+  const num = (i) => String(i + 1).padStart(2, '0');
+  const feats = svc.slice(0, 3).map((s, i) => `<a class="feat feat--${i + 1}" href="${s.href}">${pic(s.img, { cls: 'ph feat__ph', sizes: '(max-width: 800px) 100vw, 55vw' })}<div class="feat__txt"><div><span class="feat__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3></div><div><p>${esc(s.text)}</p><span class="go">Start here</span></div></div></a>`).join('');
+  const idxImg = (name) => hasGen(name) ? `/assets/img/gen/${existsSync(join(GEN, `${name}-800.webp`)) ? name + '-800' : name}.webp` : '';
+  const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__slot" aria-hidden="true"></span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '(max-width: 800px) 100vw, 240px' })}</a></li>`).join('');
+  const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true" data-n="${i + 1}"></span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
+  const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
+  const st = home.statement;
+  const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
+  const body = `<section class="hero${vid ? '' : ' hero--still'}" data-hero aria-label="Introduction">
+ <div class="hero__media">${poster}${video}</div>
+ <div class="hero__grain" aria-hidden="true"></div>
+ <div class="hero__shade" aria-hidden="true"></div>
+ <div class="hero__copy"><div class="wrap">
+  <h1 class="hero__title">${lines}</h1>
+  <p class="hero__sub">${esc(h.stages[0].text)}</p>
+  <div class="hero__actions" data-mbar-after><a class="btn btn--gold btn--arrow" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>
+ </div></div>
 </section>
-<section class="sec" id="help" aria-labelledby="help-h">
+<section class="band" aria-labelledby="band-h">
+ ${pic(st.img, { cls: 'ph band__ph', sizes: '100vw' })}
+ <div class="band__copy"><div class="wrap">
+  <h2 class="band__title" id="band-h">${esc(st.title)}</h2>
+  <p class="band__text">${esc(st.text)} <a href="#areas-h">${esc(st.link)}</a></p>
+ </div></div>
+</section>
+<section class="sec sec--help" id="help" aria-labelledby="help-h">
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="help-h">${esc(home.help.title)}</h2></div><p>${esc(home.help.intro)}</p></div>
-  <div class="bento">${tiles}</div>
+  <div class="head head--xl"><div><hr class="rule"><h2 id="help-h" class="display">${esc(home.help.title)}</h2></div><p>${esc(home.help.intro)}</p></div>
+  <div class="feats">${feats}</div>
+  ${index ? `<ul class="index" data-index>${index}</ul>` : ''}
  </div>
 </section>
-<section class="sec sec--alt" aria-labelledby="how-h">
+<section class="sec sec--alt sec--how" aria-labelledby="how-h" data-how>
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="how-h">${esc(home.steps.title)}</h2></div><p>Every enquiry follows the same three steps.</p></div>
-  <ol class="steps">${steps}</ol>
+  <div class="head head--xl"><div><hr class="rule"><h2 id="how-h" class="display">${esc(home.steps.title)}</h2></div><p>Every enquiry follows the same three steps.</p></div>
+  <div class="steps-wrap"><div class="steps__track" aria-hidden="true"><i data-steps-line></i></div><ol class="steps steps--seq">${steps}</ol></div>
  </div>
 </section>
-<section class="sec" aria-labelledby="areas-h">
+<section class="sec sec--areas" aria-labelledby="areas-h">
  <div class="wrap">
   <div class="areas-grid">
    ${mapSvg()}
    <div>
-    <hr class="rule"><h2 id="areas-h">${esc(home.areas.title)}</h2>
+    <hr class="rule"><h2 id="areas-h" class="display">${esc(home.areas.title)}</h2>
     <p class="lede">${esc(home.areas.intro)}</p>
     ${regionList()}
    </div>
   </div>
  </div>
- <div class="marquee-ctl wrap"><button class="marquee__btn" type="button" aria-pressed="false" data-marquee-btn>Pause scrolling</button></div>
- <div class="marquee" aria-label="Areas we cover" data-marquee><div class="marquee__row">${names}${areasData.areas.map((a) => `<span aria-hidden="true" class="dup">${esc(a.name)}</span>`).join('')}</div></div>
 </section>
-<section class="sec sec--alt" aria-labelledby="why-h">
- <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="why-h">${esc(home.why.title)}</h2></div><p>We are a new business, so we will not show you numbers we have not earned yet. This is how we work.</p></div>
-  <div class="why">${why}</div>
+<section class="sec sec--alt sec--why" aria-labelledby="why-h">
+ <div class="wrap why-grid">
+  <div class="why-grid__head"><hr class="rule"><h2 id="why-h" class="display">${esc(home.why.title)}</h2><p>We are a new business, so we will not show you numbers we have not earned yet. This is how we work.</p></div>
+  <ol class="why why--list">${why}</ol>
  </div>
 </section>
 ${cases}
-<section class="sec" aria-labelledby="blog-h">
+<section class="sec sec--guides" aria-labelledby="blog-h">
  <div class="wrap">
-  <div class="head"><div><hr class="rule"><h2 id="blog-h">${esc(home.blog.title)}</h2></div><p><a href="/blog">All guides</a></p></div>
-  <div class="cards">${posts.slice(0, 3).map(postCard).join('')}</div>
+  <div class="head head--guides"><div><hr class="rule"><h2 id="blog-h" class="display">${esc(home.blog.title)}</h2></div><a class="more" href="/blog">Read all guides</a></div>
+  <div class="strip" data-strip id="guides-strip">${posts.slice(0, 3).map((p, i) => `<a class="strip__item" href="/blog/${p.slug}">${pic(p.meta.img, { cls: 'ph strip__ph', sizes: '(max-width: 800px) 80vw, 33vw' })}<span class="strip__meta"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></span><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></a>`).join('')}</div>
  </div>
 </section>
 ${finalCta()}`;
-  page({ rel: 'index.html', title: home.title, description: site.description, body, current: '/' });
+  page({ rel: 'index.html', title: home.title, description: site.description, body, current: '/', over: true });
 }
-const finalCta = () => `<section class="sec final" aria-labelledby="final-h"><div class="wrap"><div><h2 id="final-h">${esc(home.final.title)}</h2><p>${esc(home.final.text)}</p></div><a class="btn btn--gold" href="/contact" data-magnetic>${esc(home.final.label)}</a></div></section>`;
+const finalCta = () => `<section class="sec final" aria-labelledby="final-h"><div class="wrap"><div><h2 id="final-h">${esc(home.final.title)}</h2><p>${esc(home.final.text)}</p></div><a class="btn btn--gold btn--arrow" href="/contact" data-magnetic>${esc(home.final.label)}</a></div></section>`;
 const postCard = (p) => `<a class="card reveal" href="/blog/${p.slug}">${pic(p.meta.img, { sizes: '(max-width: 800px) 100vw, 33vw' })}<div class="body"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time><h3>${esc(p.meta.title)}</h3><p>${esc(p.meta.description)}</p></div></a>`;
 
 function regionList(cls = '') {
   return `<ul class="regions${cls ? ' ' + cls : ''}">${areasData.regions.map((r) => `<li id="${r.id}"><h3>${esc(r.name)}</h3><p>${esc(r.intro)}</p><div class="links">${areasData.areas.filter((a) => a.region === r.id).map((a) => `<a href="/areas/${a.slug}">${esc(a.name)}</a>`).join('')}</div></li>`).join('')}</ul>`;
 }
+// England outline (build/england_map.mjs, OS boundary data) with the 11 areas at their real latitude/longitude, projected
+// with the outline's own projection. Each region gets a soft gold halo (a grouping, not a route) and one label.
+const MAP = C('england_map.json');
+const mproj = ([lat, lon]) => { const p = MAP.projection; return [(lon - p.lon0) * p.k * p.s, (p.lat1 - lat) * p.s]; };
 function mapSvg() {
-  const grid = Array.from({ length: 9 }, (_, i) => `<line class="grid-line" x1="${i * 12.5}" y1="0" x2="${i * 12.5}" y2="125"/><line class="grid-line" x1="0" y1="${i * 15.6}" x2="100" y2="${i * 15.6}"/>`).join('');
-  const R = areasData.regions; const pts = R.map((r) => [r.x, r.y * 1.25]);
-  const route = `M${pts[3][0]},${pts[3][1]} Q 40,60 ${pts[2][0]},${pts[2][1]} T ${pts[1][0]},${pts[1][1]} M${pts[2][0]},${pts[2][1]} Q 68,62 ${pts[0][0]},${pts[0][1]}`;
-  // label placement per region: 'above' / 'below' centre the label over / under its pin (West Midlands and East Suffolk share a latitude)
-  const PLACE = { 'west-midlands': 'below', 'east-suffolk': 'above' };
-  const pins = R.map((r, i) => {
-    const [x, y] = pts[i]; const pl = r.label || PLACE[r.id] || (x < 60 ? 'right' : 'left');
-    const [tx, ty, anchor] = pl === 'above' ? [Math.min(x, 88), y - 5, 'middle'] : pl === 'below' ? [x, y + 7.2, 'middle'] : pl === 'right' ? [x + 4, y + 1.1, 'start'] : [x - 4, y + 1.1, 'end'];
-    return `<circle class="halo" cx="${x}" cy="${y}" r="5"/><circle class="pin" cx="${x}" cy="${y}" r="1.6"/><text x="${tx}" y="${ty}" text-anchor="${anchor}">${esc(r.name)}</text>`;
-  }).join('');
-  return `<figure class="map reveal"><svg viewBox="0 0 100 125" role="img" aria-label="Schematic of our four regions in England: West Cumbria, the West Midlands, East Suffolk and west London">${grid}<path class="route" d="${route}"/>${pins}</svg><figcaption class="cap">Schematic, not to scale</figcaption></figure>`;
+  const r1 = (n) => Math.round(n * 10) / 10;
+  const A = areasData.areas.map((a) => ({ ...a, p: mproj(a.ll) }));
+  const reg = areasData.regions.map((r) => {
+    const ps = A.filter((a) => a.region === r.id).map((a) => a.p);
+    const c = [ps.reduce((s, p) => s + p[0], 0) / ps.length, ps.reduce((s, p) => s + p[1], 0) / ps.length];
+    const rad = Math.max(...ps.map((p) => Math.hypot(p[0] - c[0], p[1] - c[1]))) + 6;
+    return { ...r, c, rad };
+  });
+  // label placement per region (side of the halo that keeps clear of the coast and the other labels)
+  // East Suffolk sits on the coast, so its label goes inland (west) on a short leader, clear of the coastline and dots
+  const SIDE = { 'west-cumbria': 'e', 'west-midlands': 'w', 'west-london': 's', 'east-suffolk': 'wl' };
+  const lab = (r) => { const [x, y] = r.c, d = r.rad + 4; return { e: [x + d, y + 2.4, 'start'], w: [x - d, y + 2.4, 'end'], wl: [x - d - 12, y + 2.4, 'end', `M${r1(x - r.rad + 1)} ${r1(y)}H${r1(x - d - 10)}`], s: [x, y + d + 6, 'middle'], n: [x - 4, y - d - 1, 'middle'] }[SIDE[r.id] || 'e']; };
+  const halos = reg.map((r) => `<circle class="halo" cx="${r1(r.c[0])}" cy="${r1(r.c[1])}" r="${r1(r.rad)}" fill="url(#halo-g)" data-halo/>`).join('');
+  const pts = A.map((a) => { const [x, y] = a.p.map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}" data-region="${a.region}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__dot" cx="${x}" cy="${y}" r="1.4"/><circle class="pt__hit" cx="${x}" cy="${y}" r="4"/></a>`; }).join('');
+  const labels = reg.map((r) => { const [x, y, an, lead] = lab(r); return `${lead ? `<path class="rlead" d="${lead}"/>` : ''}<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}" data-region="${r.id}">${esc(r.name)}</text>`; }).join('');
+  const [, , W, H] = MAP.viewBox;
+  return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><defs><radialGradient id="halo-g"><stop offset="0" class="halo__in"/><stop offset="1" class="halo__out"/></radialGradient></defs><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}" data-england/><path class="coast" d="${MAP.outline}"/>${halos}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Hover or tap a point to see the area.</figcaption></figure>`;
 }
 
-function innerHero(crumbs, h1, lede) {
-  return `<section class="phero"><div class="wrap">${crumbs ? `<p class="crumbs">${crumbs}</p>` : ''}<h1>${esc(h1)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ''}</div></section>`;
+function innerHero(crumbs, h1, lede, img = '') {
+  const txt = `${crumbs ? `<p class="crumbs">${crumbs}</p>` : ''}<h1>${esc(h1)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ''}`;
+  // with a photo: text left, a graded editorial crop right; the two columns share top and bottom edges
+  if (img) return `<section class="phero phero--img"><div class="wrap phero__grid"><div class="phero__txt">${txt}</div>${pic(img, { cls: 'ph phero__ph', sizes: '(max-width: 800px) 100vw, 42vw', eager: true })}</div></section>`;
+  return `<section class="phero"><div class="wrap">${txt}</div></section>`;
 }
 
 // founder portrait (pages.json about.founder.photo = a file under assets/img/, e.g. "founder/axel.webp"): shown whole at its natural
@@ -357,7 +394,7 @@ function founderPhoto(f) {
 const founderReady = (f = {}) => !!(f.surname && f.photo && f.bio);
 function aboutPage() {
   const a = pages.about;
-  const body = `${innerHero('', a.headline, a.intro)}
+  const body = `${innerHero('', a.headline, a.intro, 'about-hero')}
 <section class="sec"><div class="wrap split">
  <div>
   <hr class="rule"><h2>How we work</h2>
@@ -439,9 +476,9 @@ function homesPage() {
 
 function areasPages() {
   const a = pages.areas;
-  const body = `${innerHero('', a.headline, a.intro)}
+  const body = `${innerHero('', a.headline, a.intro, 'west-midlands')}
 <section class="sec"><div class="wrap">
- ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
+ ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--text cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
 </div></section>
 ${finalCta()}`;
   page({ rel: 'areas.html', title: a.title, description: a.description, body, current: '/areas' });
@@ -467,7 +504,7 @@ ${finalCta()}`;
 
 function blogPages() {
   const b = pages.blog;
-  page({ rel: 'blog.html', title: b.title, description: b.description, current: '/blog', body: `${innerHero('', b.headline, b.intro)}<section class="sec"><div class="wrap"><div class="cards">${posts.map(postCard).join('')}</div></div></section>` });
+  page({ rel: 'blog.html', title: b.title, description: b.description, current: '/blog', body: `${innerHero('', b.headline, b.intro)}<section class="sec"><div class="wrap"><div class="cards cards--post">${posts.map(postCard).join('')}</div></div></section>` });
   for (const p of posts) {
     const ld = { '@context': 'https://schema.org', '@type': 'Article', headline: p.meta.title, datePublished: p.meta.date, author: { '@type': 'Organization', name: site.name }, publisher: { '@type': 'Organization', name: site.name } };
     page({ rel: `blog/${p.slug}.html`, title: `${p.meta.seo_title || p.meta.title} | ${site.name}`, description: p.meta.description, current: '/blog', jsonld: [ld],
@@ -488,16 +525,18 @@ const HELP = [
   ['Court-day legal help', 'https://www.gov.uk/guidance/legal-aid-for-possession-proceedings', 'Housing Loss Prevention Advice Service (GOV.UK)']
 ];
 function leadPages() {
-  const videoOk = existsSync(join(ROOT, 'assets', 'video', 'afv-film.webm'));
-  const mp4Ok = existsSync(join(ROOT, 'assets', 'video', 'afv-film.mp4'));
   for (const l of leads) {
-    // poster + custom play button; the <video> is created on click (assets/js/main.js), so no native controls until play.
-    // Each page uses its own photo as the poster. The repossession page shows a still only (no brand film there).
-    const film = videoOk && !l.helpbox;
-    const posterImg = pic(l.img, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
+    // frame: the page's photoreal still (16:9, cover). Hook: if content/lead_pages.json gives the page video_webm and/or
+    // video_mp4 (+ optional video_poster), an autoplay-muted-loop-playsinline <video> (no controls) sits over the still;
+    // under prefers-reduced-motion the video is hidden (CSS) and paused (main.js), so the still/poster shows instead.
+    const stillName = l.video_poster && hasGen(l.video_poster) ? l.video_poster : l.img;
+    const posterImg = pic(stillName, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
     const help = l.helpbox ? `<aside class="helpbox" aria-labelledby="help-${l.slug}"><h2 id="help-${l.slug}">Free, independent help first</h2><p>These organisations give free, confidential advice. Never pay for debt advice.</p><ul>${HELP.map(([n, u, d]) => `<li><a href="${u}" rel="external noopener">${n}<span>${d}</span></a></li>`).join('')}</ul><p>You may also be able to get temporary protection from creditors through the <a href="https://www.gov.uk/government/publications/debt-respite-scheme-breathing-space-guidance" rel="external noopener">Breathing Space scheme</a>, through a debt adviser.</p>${l.guide ? `<p><a class="dl" href="/assets/guides/${l.guide.file}" download>${esc(l.guide.label)}</a></p>` : ''}<p><strong>AFV is not a debt adviser or a mortgage adviser.</strong></p></aside>` : '';
-    const video = film
-      ? `<figure class="vid"><div class="video" data-video data-webm="/assets/video/afv-film.webm"${mp4Ok ? ' data-mp4="/assets/video/afv-film.mp4"' : ''} data-label="A 16-second animated film about AFV Property Services, with no sound">${posterImg}<button class="video__play" type="button" aria-label="Play a 16-second film about AFV Property Services, with no sound"><span class="vh">Play</span></button></div><figcaption class="video-cap">A 16-second animated film about AFV Property Services, with no sound.</figcaption></figure>`
+    const vsrc = [['video_webm', 'video/webm'], ['video_mp4', 'video/mp4']].filter(([k]) => l[k]);
+    for (const [k] of vsrc) if (/^\/assets\//.test(l[k]) && !existsSync(join(ROOT, l[k].slice(1)))) { console.error(`BUILD FAILED: lead page ${l.slug} ${k} ${l[k]} not found`); process.exit(1); }
+    const posterAttr = l.video_poster ? (hasGen(l.video_poster) ? `/assets/img/gen/${l.video_poster}.webp` : l.video_poster) : '';
+    const video = vsrc.length
+      ? `<figure class="vid"><div class="video">${posterImg}<video class="video__loop" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1" data-loop${posterAttr ? ` poster="${esc(posterAttr)}"` : ''}>${vsrc.map(([k, t]) => `<source src="${esc(l[k])}" type="${t}">`).join('')}</video></div></figure>`
       : `<figure class="vid"><div class="video video--still">${posterImg}</div></figure>`;
     // help-box pages: the h1 comes first in DOM and visual order, then the free-help box, then the form
     const titleBlock = `<h1>${esc(l.headline)}</h1>\n   <p class="lede">${esc(l.intro)}</p>`;
@@ -518,7 +557,7 @@ function leadPages() {
  </div>
 </div></section>`;
     const held = HELD.has('/' + l.slug); // built and reachable for the client, but not indexed, not in the sitemap, not linked
-    page({ rel: `${l.slug}.html`, title: l.title, description: l.description || l.intro, body, lp: true, barHref: '#enquire', barLabel: 'Request a callback', noindex: held, inSitemap: !held });
+    page({ rel: `${l.slug}.html`, title: l.title, description: l.description || l.intro, body, lp: true, calm: !!l.helpbox, barHref: '#enquire', barLabel: 'Request a callback', noindex: held, inSitemap: !held });
   }
 }
 
@@ -528,7 +567,7 @@ function notFound() {
 
 // ---------- content-hash cache busting
 // Every /assets/<file> URL the build emits gets ?v=<first 10 hex of sha256(file contents)>, so a changed file gets a new URL
-// and _headers can serve /assets/* as immutable. Order matters: hero.js -> main.js (its import() URL), fonts -> site.css,
+// and _headers can serve /assets/* as immutable. Order matters: fonts -> site.css,
 // then every HTML page and the manifest. A file that is not in public/assets is left untouched.
 const ASSET_URL = /\/assets\/([A-Za-z0-9_\-\/.]+?\.[A-Za-z0-9]+)(\?v=[A-Za-z0-9\-]*)?(?=["'()\s,&]|$)/g;
 const hashOf = (rel) => createHash('sha256').update(readFileSync(join(OUT, 'assets', rel))).digest('hex').slice(0, 10);
@@ -536,9 +575,7 @@ const stampText = (text) => text.replace(ASSET_URL, (m, rel) => existsSync(join(
 const stampFile = (abs) => { const t = readFileSync(abs, 'utf8'); const n = stampText(t); if (n !== t) writeFileSync(abs, n); };
 function hashAssets() {
   const mainJs = join(OUT, 'assets', 'js', 'main.js');
-  const before = readFileSync(mainJs, 'utf8');
   stampFile(mainJs);
-  if (before.includes("import('/assets/js/hero.js')") && !/import\('\/assets\/js\/hero\.js\?v=[0-9a-f]{10}'\)/.test(readFileSync(mainJs, 'utf8'))) { console.error('BUILD FAILED: hero.js import() in main.js was not hashed'); process.exit(1); }
   stampFile(join(OUT, 'assets', 'css', 'site.css'));
   const walk = (d) => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : [p]; });
   for (const f of walk(OUT)) if (/\.(html|webmanifest)$/.test(f) && !f.includes(`${join(OUT, 'admin')}`)) stampFile(f);

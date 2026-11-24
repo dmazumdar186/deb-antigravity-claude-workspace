@@ -1,0 +1,205 @@
+{
+ "at": "2026-11-24T20:42:03.667Z",
+ "base": "http://127.0.0.1:8791",
+ "fails": 0,
+ "results": [
+  {
+   "name": "desktop: hero subline, buttons and headline fully visible 900 ms after load",
+   "ok": true,
+   "detail": "1,1,1"
+  },
+  {
+   "name": "desktop: LCP = hero poster",
+   "ok": true,
+   "detail": "{\"t\":232,\"tag\":\"IMG\",\"cls\":\"hero__poster\"}"
+  },
+  {
+   "name": "desktop: long tasks on load (max 62 ms) none > 200 ms",
+   "ok": true,
+   "detail": "[{\"start\":480,\"dur\":62}]"
+  },
+  {
+   "name": "desktop: step numbers are final (1,2,3), never 00",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: no glow on a hovered guide (photo eases in only)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: hover light shows on a feature photo (gold radial at 12%)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: CLS <= 0.05 (load + full scroll)",
+   "ok": true,
+   "detail": "0.0000"
+  },
+  {
+   "name": "desktop: hero video played",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: home transfer <= 1.5 MB excluding the hero video",
+   "ok": true,
+   "detail": "1256 KB + video 2179 KB"
+  },
+  {
+   "name": "desktop: 0 console/page errors on home",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: hero subline, buttons and headline fully visible 900 ms after load",
+   "ok": true,
+   "detail": "1,1,1"
+  },
+  {
+   "name": "iphone13: LCP = hero poster",
+   "ok": true,
+   "detail": "{\"t\":160,\"tag\":\"IMG\",\"cls\":\"hero__poster\"}"
+  },
+  {
+   "name": "iphone13: long tasks on load (max 76 ms)",
+   "ok": true,
+   "detail": "[{\"start\":419,\"dur\":76}]"
+  },
+  {
+   "name": "iphone13: step numbers are final (1,2,3), never 00",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: CLS <= 0.05 (load + full scroll)",
+   "ok": true,
+   "detail": "0.0000"
+  },
+  {
+   "name": "iphone13: hero video played",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: home transfer <= 1.5 MB excluding the hero video",
+   "ok": true,
+   "detail": "881 KB + video 1040 KB"
+  },
+  {
+   "name": "iphone13: 0 console/page errors on home",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "perf": {
+  "desktop": {
+   "longTasks": [
+    {
+     "start": 480,
+     "dur": 62
+    }
+   ],
+   "longMax": 62,
+   "lcp": {
+    "t": 232,
+    "tag": "IMG",
+    "cls": "hero__poster"
+   },
+   "cls": 0,
+   "bytesExVideo": 1285982,
+   "videoBytes": 2230801,
+   "big": [
+    [
+     "/assets/img/hero/poster-d.webp?v=b10186fe03",
+     89436
+    ],
+    [
+     "/assets/fonts/fraunces-latin.woff2?v=7234ed860a",
+     68462
+    ],
+    [
+     "/assets/img/gen/suffolk.webp?v=58fe9d04c9",
+     544750
+    ],
+    [
+     "/assets/img/gen/sell-800.webp?v=6f210a832f",
+     103449
+    ],
+    [
+     "/assets/img/gen/first-time-buyers-800.webp?v=8d88b63afa",
+     92009
+    ],
+    [
+     "/assets/video/hero-d.webm?v=09986ea76d",
+     2230801
+    ],
+    [
+     "/assets/img/gen/contractor-800.webp?v=b990f15574",
+     83468
+    ],
+    [
+     "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turns",
+     220106
+    ],
+    [
+     "/assets/img/gen/about-hero-800.webp?v=0c84cb233f",
+     103401
+    ]
+   ]
+  },
+  "iphone13": {
+   "longTasks": [
+    {
+     "start": 419,
+     "dur": 76
+    }
+   ],
+   "longMax": 76,
+   "lcp": {
+    "t": 160,
+    "tag": "IMG",
+    "cls": "hero__poster"
+   },
+   "cls": 0,
+   "bytesExVideo": 902540,
+   "videoBytes": 1065073,
+   "big": [
+    [
+     "/assets/fonts/fraunces-latin.woff2?v=7234ed860a",
+     68448
+    ],
+    [
+     "/assets/img/hero/poster-d.webp?v=b10186fe03",
+     89439
+    ],
+    [
+     "/assets/img/gen/suffolk-800.webp?v=9e26b6a674",
+     103698
+    ],
+    [
+     "/assets/img/gen/sell-800.webp?v=6f210a832f",
+     103441
+    ],
+    [
+     "/assets/img/gen/first-time-buyers-800.webp?v=8d88b63afa",
+     91992
+    ],
+    [
+     "/assets/video/hero-m.webm?v=b4e78281bb",
+     1065073
+    ],
+    [
+     "/assets/img/gen/contractor-800.webp?v=b990f15574",
+     83456
+    ],
+    [
+     "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turns",
+     226392
+    ]
+   ]
+  }
+ }
+}

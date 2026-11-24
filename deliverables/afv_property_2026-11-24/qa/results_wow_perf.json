@@ -1,0 +1,157 @@
+{
+ "at": "2026-11-24T18:05:23.489Z",
+ "base": "http://127.0.0.1:8791",
+ "fails": 0,
+ "results": [
+  {
+   "name": "desktop: LCP = hero poster",
+   "ok": true,
+   "detail": "{\"t\":224,\"tag\":\"IMG\",\"cls\":\"hero__poster\"}"
+  },
+  {
+   "name": "desktop: long tasks on load (max 0 ms) none > 200 ms",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "desktop: CLS <= 0.05 (load + full scroll)",
+   "ok": true,
+   "detail": "0.0000"
+  },
+  {
+   "name": "desktop: hero video played",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "desktop: home transfer <= 1.5 MB excluding the hero video",
+   "ok": true,
+   "detail": "757 KB + video 2050 KB"
+  },
+  {
+   "name": "desktop: 0 console/page errors on home",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: LCP = hero poster",
+   "ok": true,
+   "detail": "{\"t\":148,\"tag\":\"IMG\",\"cls\":\"hero__poster\"}"
+  },
+  {
+   "name": "iphone13: long tasks on load (max 0 ms)",
+   "ok": true,
+   "detail": "[]"
+  },
+  {
+   "name": "iphone13: CLS <= 0.05 (load + full scroll)",
+   "ok": true,
+   "detail": "0.0000"
+  },
+  {
+   "name": "iphone13: hero video played",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "name": "iphone13: home transfer <= 1.5 MB excluding the hero video",
+   "ok": true,
+   "detail": "815 KB + video 1027 KB"
+  },
+  {
+   "name": "iphone13: 0 console/page errors on home",
+   "ok": true,
+   "detail": ""
+  }
+ ],
+ "perf": {
+  "desktop": {
+   "longTasks": [],
+   "longMax": 0,
+   "lcp": {
+    "t": 224,
+    "tag": "IMG",
+    "cls": "hero__poster"
+   },
+   "cls": 0,
+   "bytesExVideo": 774880,
+   "videoBytes": 2099599,
+   "big": [
+    [
+     "/assets/fonts/fraunces-latin.woff2?v=7234ed860a",
+     68448
+    ],
+    [
+     "/assets/img/hero/poster-d.webp?v=42baa3b9eb",
+     128605
+    ],
+    [
+     "/assets/img/gen/sell-800.webp?v=6f210a832f",
+     103457
+    ],
+    [
+     "/assets/img/gen/first-time-buyers-800.webp?v=8d88b63afa",
+     92009
+    ],
+    [
+     "/assets/img/gen/contractor-800.webp?v=b990f15574",
+     83470
+    ],
+    [
+     "/assets/video/hero-d.webm?v=eb98a0aa44",
+     2099599
+    ],
+    [
+     "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/b/turns",
+     224371
+    ]
+   ]
+  },
+  "iphone13": {
+   "longTasks": [],
+   "longMax": 0,
+   "lcp": {
+    "t": 148,
+    "tag": "IMG",
+    "cls": "hero__poster"
+   },
+   "cls": 0,
+   "bytesExVideo": 834173,
+   "videoBytes": 1051312,
+   "big": [
+    [
+     "/assets/fonts/fraunces-latin.woff2?v=7234ed860a",
+     68457
+    ],
+    [
+     "/assets/img/hero/poster-d.webp?v=42baa3b9eb",
+     128567
+    ],
+    [
+     "/assets/img/gen/sell-800.webp?v=6f210a832f",
+     103426
+    ],
+    [
+     "/assets/img/gen/first-time-buyers-800.webp?v=8d88b63afa",
+     91985
+    ],
+    [
+     "/assets/img/gen/contractor-800.webp?v=b990f15574",
+     83464
+    ],
+    [
+     "/assets/video/hero-m.webm?v=52d4c541e1",
+     1051312
+    ],
+    [
+     "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turns",
+     219880
+    ],
+    [
+     "https://challenges.cloudflare.com/cdn-cgi/challenge-platform/h/g/turns",
+     222709
+    ]
+   ]
+  }
+ }
+}

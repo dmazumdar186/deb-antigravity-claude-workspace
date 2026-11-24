@@ -1,0 +1,228 @@
+{
+ "run": "mwuv5wf7",
+ "at": "2026-11-24T15:43:23.373Z",
+ "pass": 44,
+ "total": 44,
+ "results": [
+  {
+   "name": "ENQUIRY_RATE_MAX clamped to 1..20, default 6",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "health 200 + ok",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no secrets: enquiry 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "no secrets: callback 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "no secrets: event 503",
+   "pass": true,
+   "detail": "got 503"
+  },
+  {
+   "name": "turnstile failing token rejected 403",
+   "pass": true,
+   "detail": "got 403"
+  },
+  {
+   "name": "turnstile missing token rejected 403",
+   "pass": true,
+   "detail": "got 403"
+  },
+  {
+   "name": "turnstile pass + step 1 saved",
+   "pass": true,
+   "detail": "{\"ok\":true,\"id\":1,\"token\":\"a0656ffd8d7f14887962ec861c8dffe4bce8daade2e5f4ea094704dccaeb8528\"}"
+  },
+  {
+   "name": "same session + same content -> same id",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "same session + new message -> new row",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "new session + same content -> new row",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "step-1 alert sent to Telegram",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession alert flagged PRIORITY on Telegram",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no-JS step 1 -> HTML with callback form",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no-JS callback -> HTML confirmation",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "no-JS without Turnstile token -> 403 HTML explaining JavaScript is needed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback bad token 403",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback bad phone 422",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback created",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "identical callback -> duplicate, no alert",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 2 accepted",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 3 accepted",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback change 4 rejected (max 3 per enquiry)",
+   "pass": true,
+   "detail": "got 429"
+  },
+  {
+   "name": "callback 5th write this hour ok",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback 6th write this hour -> 429 (per-IP limit 5/h)",
+   "pass": true,
+   "detail": "got 429"
+  },
+  {
+   "name": "event page_view 200",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "event form_start 200",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "unknown event 422",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "page_view write guard samples beyond the per-minute cap",
+   "pass": true,
+   "detail": "6 of 25 sampled"
+  },
+  {
+   "name": "lazy retention: insert deletes at most 50 expired rows, oldest first",
+   "pass": true,
+   "detail": "{\"status\":200,\"left\":{\"n\":5,\"m\":62}}"
+  },
+  {
+   "name": "lazy retention: callbacks of deleted enquiries removed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "lazy retention keeps recent rows",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "enquiry per-IP rate limit -> 429",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "consent ticked stored with version",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "consent unticked stored as 0",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "repossession stored priority=1",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "session_key + dedupe_key stored",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "callback changes=3, alert_emails=1 (email cap)",
+   "pass": true,
+   "detail": "{\"changes\":3,\"alert_emails\":1}"
+  },
+  {
+   "name": "callback alert emails logged once for enquiry 1",
+   "pass": true,
+   "detail": "1"
+  },
+  {
+   "name": "repossession PRIORITY also emailed",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "telegram failure -> email fallback sent",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "failed_alerts row written for the Telegram failure",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "form_complete logged with source column",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "name": "event_counts aggregated with source",
+   "pass": true,
+   "detail": ""
+  }
+ ]
+}
