@@ -28,7 +28,9 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
   from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (+ --cv-index CSV CandidatePK,path
-  [,SiteTag]; else <dir>/<site>/<CandidatePK>/<file>; never by bare CVName; ambiguous matches refused + listed),
+  [,SiteTag], or Email,path: email -> CandidatePK via this site's registration email, exact + case-insensitive;
+  else <dir>/<site>/<CandidatePK|email>/<file> or <dir>/<site>/<email>.<ext>; never by bare CVName; ambiguous matches
+  (incl. an email held by several candidates) refused + listed in cv_ambiguous, unknown emails in cv_unmatched),
   --alert-policy hold|consented_only|carry, --alert-confirm-mail,
   --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
   --passwords-csv (repeat) + --legacy-hash-scheme, --suppression-csv (repeat) [+ --suppression-default],
@@ -782,21 +784,54 @@ ALERT_POLICY_DEFAULT = "hold"  # the client (Keith) decides; until then alerts w
 CV_INDEX_ID = ("CandidatePK", "candidate_id", "MemberID", "MemberPK")
 CV_INDEX_PATH = ("path", "file", "FileName", "filename", "CVFile")
 CV_INDEX_SITE = ("SiteTag", "site")
+CV_INDEX_EMAIL = ("Email", "EmailAddress", "MemberEmail", "AccountEmail", "CandidateEmail")
 
 
-def cv_linkage(site: str, cv_dir: Path | None, index: str | None) -> tuple[dict[str, Path], dict[str, str]]:
-    """(site, CandidatePK) -> CV file. Returns ({candidate_id: path}, {candidate_id: ambiguity reason}).
+def cv_email_index(cands: dict[str, dict]) -> dict[str, set[str]]:
+    """email (lower-case) -> CandidatePKs, from THIS site's registration rows only (profile-only holders excluded)."""
+    out: dict[str, set[str]] = {}
+    for sid, c in cands.items():
+        e = (c.get("email") or "").strip().lower()
+        if e and not c.get("_profile_only"):
+            out.setdefault(e, set()).add(sid)
+    return out
 
-    --cv-index CSV (CandidatePK + path relative to --cv-dir [+ SiteTag]) is the primary join. Without it the layout
-    <cv-dir>/<site>/<CandidatePK>/<one file> is used. Never a bare CVName. Ambiguous = one candidate with several
-    files, or one file claimed by several candidates: no link is made for any of them, each is listed."""
+
+def cv_linkage(
+    site: str, cv_dir: Path | None, index: str | None, by_email: dict[str, set[str]] | None = None
+) -> tuple[dict[str, Path], dict[str, str], list[dict]]:
+    """(site, CandidatePK) -> CV file. Returns ({candidate_id: path}, {candidate_id: ambiguity reason}, unmatched).
+
+    --cv-index CSV (CandidatePK or Email + path relative to --cv-dir [+ SiteTag]) is the primary join. Without it the
+    layout <cv-dir>/<site>/<CandidatePK>/<one file> is used; <cv-dir>/<site>/<email>/<file> and
+    <cv-dir>/<site>/<email>.<ext> are also read. Never a bare CVName. An email is mapped to a CandidatePK by an exact,
+    case-insensitive match on this site's registration email (by_email): 0 matches -> listed in `unmatched`
+    (masked email), >1 -> every candidate it names is refused as ambiguous; never guessed. Ambiguous = one candidate
+    with several files, or one file claimed by several candidates: no link is made for any of them, each is listed."""
     links: dict[str, Path] = {}
     amb: dict[str, str] = {}
+    unmatched: list[dict] = []
+    by_email = by_email or {}
     if cv_dir is None:
         if index:
             raise si.UsageError("--cv-index needs --cv-dir (paths in the index are relative to it)")
-        return links, amb
+        return links, amb, unmatched
     claims: dict[str, set[Path]] = {}
+
+    def resolve_email(email: str, source: str, line: int | None) -> str | None:
+        e = email.strip().lower()
+        cids = by_email.get(e, set())
+        if len(cids) == 1:
+            return next(iter(cids))
+        if not cids:
+            unmatched.append(
+                {"source": source, "line": line, "email": si.mask_email(e), "reason": "email_no_candidate_on_site"}
+            )
+        else:
+            for c in cids:
+                amb[c] = "email_matches_several_candidates"
+        return None
+
     if index:
         ip = Path(index).expanduser().resolve()
         if not ip.is_file():
@@ -809,15 +844,28 @@ def cv_linkage(site: str, cv_dir: Path | None, index: str | None) -> tuple[dict[
                 return next((hdr[si.norm_header(n)] for n in names if si.norm_header(n) in hdr), None)
 
             hid, hpath, hsite = pick(CV_INDEX_ID), pick(CV_INDEX_PATH), pick(CV_INDEX_SITE)
-            if not hid or not hpath:
-                raise si.UsageError("--cv-index needs a CandidatePK column and a path column")
-            for row in rd:
+            hmail = pick(CV_INDEX_EMAIL)
+            if not (hid or hmail) or not hpath:
+                raise si.UsageError("--cv-index needs a CandidatePK (or Email) column and a path column")
+            for n, row in enumerate(rd, start=2):
                 tag = (row.get(hsite) or "").strip().lower() if hsite else ""
                 if tag and tag != site:
                     continue
-                cid, rel = (row.get(hid) or "").strip(), (row.get(hpath) or "").strip()
-                if not cid or not rel:
+                cid = (row.get(hid) or "").strip() if hid else ""
+                rel = (row.get(hpath) or "").strip()
+                mail = (row.get(hmail) or "").strip() if hmail else ""
+                if not cid and "@" in mail:
+                    mail_key = mail
+                elif "@" in cid:  # an id column carrying member emails
+                    mail_key, cid = cid, ""
+                else:
+                    mail_key = ""
+                if not rel or not (cid or mail_key):
                     continue
+                if mail_key:
+                    cid = resolve_email(mail_key, "index", n) or ""
+                    if not cid:
+                        continue
                 f = (cv_dir / rel).resolve()
                 if not f.is_relative_to(cv_dir):
                     amb[cid] = "path_outside_cv_dir"
@@ -828,7 +876,15 @@ def cv_linkage(site: str, cv_dir: Path | None, index: str | None) -> tuple[dict[
         if base.is_dir():
             for d in sorted(base.iterdir()):
                 if d.is_dir():
-                    claims[d.name] = {f.resolve() for f in d.iterdir() if f.is_file()}
+                    fs = {f.resolve() for f in d.iterdir() if f.is_file()}
+                    cid = resolve_email(d.name, "layout", None) if "@" in d.name else d.name
+                elif d.is_file() and "@" in d.stem:  # <site>/<email>.<ext>
+                    fs = {d.resolve()}
+                    cid = resolve_email(d.stem, "layout", None)
+                else:
+                    continue
+                if cid:
+                    claims.setdefault(cid, set()).update(fs)
     owners: dict[Path, set[str]] = {}
     for cid, fs in claims.items():
         for f in fs:
@@ -844,7 +900,7 @@ def cv_linkage(site: str, cv_dir: Path | None, index: str | None) -> tuple[dict[
                 amb[cid] = "one_file_for_several_candidates"
             else:
                 links[cid] = f
-    return links, amb
+    return links, amb, unmatched
 
 
 def build(args: argparse.Namespace, mapping: dict) -> dict:
@@ -919,7 +975,9 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
     if policy not in ALERT_POLICIES:
         raise si.UsageError(f"--alert-policy must be one of {', '.join(ALERT_POLICIES)}")
     confirm_mail = bool(getattr(args, "alert_confirm_mail", False))
-    cv_links, cv_ambiguous = cv_linkage(site, cv_dir, getattr(args, "cv_index", None))
+    cv_links, cv_ambiguous, cv_unmatched = cv_linkage(
+        site, cv_dir, getattr(args, "cv_index", None), cv_email_index(cands)
+    )
 
     accounts: dict[str, dict] = {}  # id -> account
     sources: list[dict] = []
@@ -950,6 +1008,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "cv_not_supplied": 0,
         "cv_bad_file": 0,
         "cv_ambiguous": 0,
+        "cv_unmatched": 0,
         "shared_email_accounts": 0,
         "profile_fields": 0,
         "profile_fields_kept_twice": 0,
@@ -1290,6 +1349,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             newsletter[em] = {"email": em, "hash": h, "status": status, "at": v.get("at")}
     for r in newsletter.values():
         stats["newsletter"][r["status"]] = stats["newsletter"].get(r["status"], 0) + 1
+    stats["cv_unmatched"] = len(cv_unmatched)
     return {
         "credit_history": credit_rows,
         "cv_folders": list(folders.values()),
@@ -1305,6 +1365,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "saved": saved_rows,
         "stats": stats,
         "cv_ambiguous": [{"candidate_id": k, "reason": v} for k, v in sorted(cv_ambiguous.items())],
+        "cv_unmatched": cv_unmatched,
         "as_of": as_of,
     }
 
@@ -1632,7 +1693,7 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--cv-dir")
     ap.add_argument(
         "--cv-index",
-        help="CSV: CandidatePK, path (relative to --cv-dir) [, SiteTag]; else <cv-dir>/<site>/<CandidatePK>/<file>",
+        help="CSV: CandidatePK or Email, path (relative to --cv-dir) [, SiteTag]; else <cv-dir>/<site>/<CandidatePK|email>/<file>",
     )
     ap.add_argument(
         "--alert-policy",
@@ -1715,6 +1776,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
         "accounts": len(res["accounts"]),
         "stats": res["stats"],
         "cv_ambiguous": res["cv_ambiguous"],  # candidate ids + reason only (refused CV links, panel D L1.5)
+        "cv_unmatched": res["cv_unmatched"],  # email-keyed CVs with no candidate on this site (masked email only)
         "rejects": ctx.rejects[:50],
         "warnings": ctx.warnings[:50],
         "warnings_total": len(ctx.warnings),
