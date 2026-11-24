@@ -164,3 +164,6 @@ deliverables/afv_property_*/quote/
 
 # Higgsfield SDK credentials (key-id:key-secret), never committed
 .env.local
+
+# raw generated video sources (large); web-encoded copies live in site/
+deliverables/afv_property_*/research/hero_cine/*.mp4
