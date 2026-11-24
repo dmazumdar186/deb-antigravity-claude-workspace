@@ -7,3 +7,4 @@
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-09-gate-rounds-must-not-add-hedges": 0}, "sid": "df7838ef", "turn": "70b856cff75a-6", "v": 1}
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-committing-client-emails-transcripts-personal-data": 1}, "sid": "df7838ef", "turn": "591a4be5e370-8", "v": 1}
 {"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-06-mark-state-after-confirmed-send": 0, "2026-11-14-never-hand-operator-preview-release-link": 0, "2026-11-20-gate-commits-test-exit-code-never": 1}, "sid": "df7838ef", "turn": "a1210b1295e6-10", "v": 1}
+{"date": "2026-11-24", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-13-recount-after-gate-change": 1, "2026-11-20-answer-client-asked-move-detail-date": 1, "2026-11-20-ship-client-production-changes-through-staging": 0}, "sid": "df7838ef", "turn": "4082e7a51caf-11", "v": 1}

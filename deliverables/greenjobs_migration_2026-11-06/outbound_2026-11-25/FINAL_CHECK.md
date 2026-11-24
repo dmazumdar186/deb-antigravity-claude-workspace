@@ -1,0 +1,74 @@
+# Final check: outbound_2026-11-25 (internal, never sent, not committed)
+
+Checked Tue 24 Nov 2026 against the sources named in the brief and the code at HEAD (commits 203afed, bf34628, 77c0e9b).
+W = `execution/gtm_client_workflows/greenjobs_redesign/`. Note: `SOURCES_all.md` describes an earlier draft (three decisions,
+8-line Paul block, five Diana asks) and does not match the final texts; it was not used as evidence.
+
+## Verdicts
+
+| Email | Verdict | Blocking reason |
+|---|---|---|
+| 1 Keith | **FIX** (4 edits) | conditions read ambiguously; "a little more" is a guess; alert start depends on more than the plan; colleague SLA over-commits; DPA blocks on an unanswered question |
+| 2 Diana | **FIX** (2 edits, 1 optional) | "fixed" contradicts Keith's conditional wording (she is cc'd and so is Keith); Tue 1 Dec domain deadline is in Keith's email but never told to Diana |
+| 3 Rashieda | **FIX** (2 edits) | UK stuck users write to info@greenjobs.co.uk, not to her; she has no way yet to post on the new site and no route for access cases she cannot fix |
+
+Send order unchanged: Keith first, then Diana (her text says "I've asked Keith"), then Rashieda.
+
+## Verified true (no change)
+
+1. Link-only sign-in in production: `PASSWORD_SIGNIN_ENABLED = "0"` (W/platform_worker/wrangler.toml:85); link single use, 15 minutes (W/platform_worker/src/accounts/core.js:19, :76-88), matching the v2 notices already sent.
+2. "If that address no longer works, we fix it by hand": staff recovery flow exists (W/platform_worker/src/accounts/admin.js:90-127, POST /api/admin/accounts/recover).
+3. Alerts held: production `ALERTS_ENABLED = "0"`, `LIST_MAIL_PROVIDER = "none"`, `ALERT_RECONFIRM_ENABLED = "0"`; importer default `--alert-policy hold` (W/accounts_import.py:780-781).
+4. Credit balances move: Recruiters `JobCredits`/`CVCredits` etc. into `employer_entitlements` (W/accounts_import.py:538-541; W/platform_worker/src/accounts/entitlements.js:33).
+5. CVs: joined by (site, CandidatePK) only; an imported CV never replaces a newer upload, it lands as `previous` (W/accounts_import.py:1578-1586). R2 is required (`ACCOUNT_CV_STORE = "r2"`, PLAN_CONTINUITY_v2 correction 8), so ask 2 to Diana is needed.
+6. Paul block stays inside his email: admin login (implied, SOURCE_strategies:16), CV date and secure means (offered, :25-27), "including CVs uploaded with applications" stays within "CV files held within the system". No refused item (counts, manifests, passwords, schemas) is asked.
+7. Keith was cc'd on Diana's accounts email of Tue 24 Nov (DECISION.md:109), so "my email to Diana of Tue 24 Nov" is fair to cite.
+8. Format: no signature blocks, numbered points, no "-" bullets (the "---" lines are paste markers, not bullets). Keith email about 480 words, about 2.5 minutes.
+
+## Email 1 (Keith): FIX
+
+K1. Alert parenthetical. Imported sign-ups with no recorded consent stay held under `hold` whatever plan is chosen (W/accounts_import.py:16-18), so "start once the email plan is settled" can prove untrue and the Sat 28 email will need a second answer. Replace
+`job alert sign-ups (alert emails start once the email plan below is settled),`
+with
+`job alert sign-ups (alert emails start once you have answered my email of Sat 28 Nov, below),`
+
+K2. Email costs paragraph. "the switch month may need a little more" rests on a 5%-a-day guess (ENVIRONMENTS.md:236,241) and "is meant for" re-reads the proposal and both earlier emails, which said Resend sends applications and job alerts. Replace the whole paragraph with
+`Email costs: the proposal has the $20 Resend plan (50,000 emails a month). Now that everyone signs in by an emailed link, and with daily job alerts, the site may send more than that. On Sat 28 Nov I'll send you the counts I have by then, with one recommendation and its monthly cost, for your answer by Mon 30 Nov.`
+
+K3. Colleague logins. There is no admin screen to add a colleague: it is a manual database step by Debanjan (no route in W/platform_worker/src/index.js:154-198 writes `employer_accounts` except recovery). "Within one working day" is an open-ended SLA beyond the proposal's 2-business-day support term. Replace item 4 with
+`4. Extra colleague logins on a recruiter account. The main contact's address moves; a colleague can ask us, and once the main contact confirms by email we add them.`
+
+K4. Last paragraph: "by Mon 30 Nov" attaches only to Diana in the current wording; and the DPA by Thu 26 waits on Keith answering the entity question (he took a day last time, SOURCE_keith_2026-11-23). Replace the DPA paragraph with
+`I'll send you a short data processing agreement to sign by Thu 26 Nov, as I'll handle members' data; I won't download anything until it is signed. Should it name GreenJobs Ltd or Gaia Talent Ltd? If I don't hear by 09:00 on Thu 26 Nov, I'll name GreenJobs Ltd, as on the sites.`
+and the sentence starting "Thu 3 Dec holds if" with
+`Thu 3 Dec holds if, by Mon 30 Nov, the agreement is signed, the admin login works and Diana has opened the Cloudflare and Resend accounts, and Diana's domain step (moving greenjobs.ie and greenjobs.co.uk to GreenJobs' Cloudflare account; the old sites keep working until Thu 3 Dec) is done by Tue 1 Dec. If any of these slips, I'll tell you that day.`
+
+## Email 2 (Diana): FIX
+
+D1. Paragraph 2 says "fixed"; Keith's email (she and Keith both read both) says it holds on conditions. Replace
+`The switch date is fixed at Thu 3 Dec, so Mon 30 Nov is the latest I can work with.`
+with
+`Because Strategies switches the old sites off on Sun 6 Dec, the switch on Thu 3 Dec cannot move later, so Mon 30 Nov is the latest I can work with.`
+
+D2. Keith's condition "domain step done by Tue 1 Dec" is not in any message to Diana (her guides say "within one working day" of the go-ahead). Replace ask 1 with
+`1. Please open both accounts by Fri 27 Nov if you can, and by Mon 30 Nov at the latest. I set up the domain records and Resend the same day and send you the go-ahead email; nothing changes on the live sites until then. Step 2 of your domain guides then follows within one working day of that email, and by Tue 1 Dec at the latest.`
+
+D3 (optional, recommended). Her 19 Nov email said "Jobs By Email has 13 on each site", which we read as 13 columns (SOURCE_diana:9). To stop a "I already told you 13" reply, in ask 3 replace `(Jobs By Email)` with `(Jobs By Email; the number of sign-ups, not the 13 columns in that file)`.
+
+Possible question left open: "does R2 cost extra?" Cloudflare's published R2 free tier is 10 GB stored a month; the CV volume is unknown (Paul refused counts), so no figure is given. If Diana asks, answer with the free tier and that Keith is told before any charge.
+
+## Email 3 (Rashieda): FIX
+
+R1. On the UK site, a stuck user is told to write to info@greenjobs.co.uk, not to Rashieda (`SIGNIN_HELP`, W/platform_worker/src/accounts/routes.js:61). She also cannot add colleagues or change addresses herself. Replace item 1 with
+`1. Could you cover Thu 3 Dec from 09:30? That means posting the jobs recruiters emailed you after 17:00 on Wed 2 Dec, and answering emails from anyone who cannot get access; send me any you cannot sort out and I'll fix them. I'll answer access emails with you on Thu 3 Dec. The UK site's sign-in page tells people to write to info@greenjobs.co.uk: do you see that inbox, or who does? A one-line reply to both is enough.`
+
+R2. She is asked to post on the new site but nothing tells her how; the plan has a staff sign-in check with her on Tue 1 Dec (PLAN_CONTINUITY_v2:134). The Mon 30 list also depends on the Fri 27 data pull (DPA + admin login). Replace item 2 with
+`2. On Mon 30 Nov I'll send you a short list of recruiters whose sign-in email needs confirming, and how to sign in to the new site's staff page. Each line of the list shows the address we hold; reply "ok" or give the right one. Could you reply, and try the staff sign-in, by Tue 1 Dec? If the list will be late, I'll tell you on Mon 30 Nov.`
+
+## Operator risks (not email text)
+
+1. DPA draft still has flags 1, 2 and 5 open (entity, SIRET/address, transfer mechanisms); it must be clean to go out Wed 25/Thu 26.
+2. Colleague access is a manual D1 insert: write the runbook step (or a staff route) before Thu 3 Dec.
+3. CV index "by email address" (block 2) is not supported by the importer, which accepts only CandidatePK (W/accounts_import.py:30-31). If Paul labels by email, a mapping step via the registration report is needed; test it before Wed 2.
+4. If Keith does not answer the Sat 28 email by Mon 30, the default is sign-in and application mail on the $20 plan with alerts held; watch the monthly quota on switch week, because sign-in mail stops if it runs out.
+5. Assumed sent: outbound_2026-11-24/EMAIL_DIANA_GUIDES.txt (domain guides). STATUS_2026-11-24 said "tomorrow"; if it has not gone, D2's "Step 2 of your domain guides" needs it to go first.

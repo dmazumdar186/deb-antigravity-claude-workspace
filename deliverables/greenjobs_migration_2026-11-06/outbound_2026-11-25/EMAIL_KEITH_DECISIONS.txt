@@ -4,13 +4,13 @@ Hi Keith,
 
 Thanks for Paul's reply. The switch is set for Thu 3 Dec, on the conditions in the last paragraph.
 
-What moves: recruiters, candidates, profiles, jobs, job alert sign-ups (alert emails start once the email plan below is settled), recruiters' credit balances, and applications (who applied to which job, and when). CVs move if Strategies runs its one export on the date we ask; anyone who changes their CV after 2 Dec uploads it again. Sign-in is by a link emailed to the address on the account; if that address no longer works, we fix it by hand.
+What moves: recruiters, candidates, profiles, jobs, job alert sign-ups (alert emails start once you have answered my email of Sat 28 Nov, below), recruiters' credit balances, and applications (who applied to which job, and when). CVs move if Strategies runs its one export on the date we ask; anyone who changes their CV after 2 Dec uploads it again. Sign-in is by a link emailed to the address on the account; if that address no longer works, we fix it by hand.
 
 What does not move, because the reports do not hold it:
 1. Passwords.
 2. Candidates' saved jobs.
 3. Answers to screening questions and cover letters.
-4. Extra colleague logins on a recruiter account. The main contact's address moves; a colleague can ask us, and once the main contact confirms by email we add them within one working day.
+4. Extra colleague logins on a recruiter account. The main contact's address moves; a colleague can ask us, and once the main contact confirms by email we add them.
 5. Messages sent through the site's forms.
 6. The history behind each recruiter's credit balance.
 
@@ -22,10 +22,10 @@ Could you send Paul the block between the lines below, copying me, so he can rep
 3. Please send the files by a secure download link to debanjan@prodcraft.fyi.
 ---
 
-I'll send you a short data processing agreement to sign by Thu 26 Nov, as I'll handle members' data; I won't download anything until it is signed. Should it name GreenJobs Ltd or Gaia Talent Ltd?
+I'll send you a short data processing agreement to sign by Thu 26 Nov, as I'll handle members' data; I won't download anything until it is signed. Should it name GreenJobs Ltd or Gaia Talent Ltd? If I don't hear by 09:00 on Thu 26 Nov, I'll name GreenJobs Ltd, as on the sites.
 
-Email costs: the $20 Resend plan in the proposal (50,000 emails a month) is meant for sign-in and application emails; the switch month may need a little more. Daily job alerts may need more again. On Sat 28 Nov I'll send you the subscriber count I have by then, with one recommendation and its monthly cost, for your answer by Mon 30 Nov.
+Email costs: the proposal has the $20 Resend plan (50,000 emails a month). Now that everyone signs in by an emailed link, and with daily job alerts, the site may send more than that. On Sat 28 Nov I'll send you the counts I have by then, with one recommendation and its monthly cost, for your answer by Mon 30 Nov.
 
-One change to my email to you of Sun 22 Nov and my email to Diana of Tue 24 Nov: both said the switch moves day for day if something on our side is late. Because Strategies switches the old sites off on Sun 6 Dec, it cannot move later. Thu 3 Dec holds if the agreement is signed, the admin login works and Diana has opened the Cloudflare and Resend accounts by Mon 30 Nov, and Diana's domain step (moving greenjobs.ie and greenjobs.co.uk to GreenJobs' Cloudflare account; the old sites keep working until Thu 3 Dec) is done by Tue 1 Dec. If any of these slips, I'll tell you that day.
+One change to my email to you of Sun 22 Nov and my email to Diana of Tue 24 Nov: both said the switch moves day for day if something on our side is late. Because Strategies switches the old sites off on Sun 6 Dec, it cannot move later. Thu 3 Dec holds if, by Mon 30 Nov, the agreement is signed, the admin login works and Diana has opened the Cloudflare and Resend accounts, and Diana's domain step (moving greenjobs.ie and greenjobs.co.uk to GreenJobs' Cloudflare account; the old sites keep working until Thu 3 Dec) is done by Tue 1 Dec. If any of these slips, I'll tell you that day.
 
 Thanks,
