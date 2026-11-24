@@ -64,7 +64,7 @@ const ALT = {
   'london-west': 'Illustrative photo: new homes in west London', 'west-midlands': 'Illustrative photo: homes in the West Midlands',
   cumbria: 'Illustrative photo: the West Cumbrian coast', investing: 'Illustrative photo: a street of period homes',
   contractor: 'Illustrative photo: builders working on a brick house', about: 'Illustrative photo: British homes',
-  'about-hero': 'Illustrative image: a village street of flint and brick cottages on the Suffolk coast'
+  'sell-home': 'Illustrative photo: a red-brick semi-detached house with bay windows', 'about-hero': 'Illustrative image: a village street of flint and brick cottages on the Suffolk coast'
 };
 let MANI = {}; try { for (const m of JSON.parse(readFileSync(join(GEN, 'manifest.json'), 'utf8'))) if (m.alt) MANI[m.name] = `Illustrative image: ${m.alt.charAt(0).toLowerCase()}${m.alt.slice(1)}`; } catch {}
 function hasGen(name) { return existsSync(join(GEN, `${name}.webp`)); }

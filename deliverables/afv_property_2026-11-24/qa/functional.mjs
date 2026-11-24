@@ -232,7 +232,15 @@ for (const c of CTX) {
     const lb = await f.evaluate(() => { const t = document.querySelector('.map .rlabel[data-region="east-suffolk"]').getBBox(); const hit = [...document.querySelectorAll('.map .pt__dot')].filter((d) => { const x = +d.getAttribute('cx'), y = +d.getAttribute('cy'); return x + 1.4 > t.x && x - 1.4 < t.x + t.width && y + 1.4 > t.y && y - 1.4 < t.y + t.height; }).length; const L = document.querySelector('.map [data-england]'); return { hit, inland: L.isPointInFill(new DOMPoint(t.x + t.width - 2, t.y + t.height / 2)), lead: !!document.querySelector('.map .rlead') }; });
     check(`${c.name}: map "East Suffolk" label sits inland on a leader, clear of every dot`, lb.hit === 0 && lb.inland && lb.lead, JSON.stringify(lb));
     { const mb = await f.evaluate(() => { const m = document.querySelector('[data-mbar]'); const cs = getComputedStyle(m); return { bg: cs.backgroundColor, img: cs.backgroundImage, border: cs.borderTopWidth, vt: getComputedStyle(document.querySelector('.hdr')).viewTransitionName }; });
-      check(`${c.name}: sticky callback has no band behind it; header is its own transition layer`, (c.name === 'desktop' || (/rgba\(0, 0, 0, 0\)|transparent/.test(mb.bg) && mb.img === 'none' && mb.border === '0px')) && mb.vt === 'hdr', JSON.stringify(mb)); }
+      check(`${c.name}: sticky callback sits on a solid navy strip; header is its own transition layer`, (c.name === 'desktop' || mb.bg === 'rgb(11, 26, 61)') && mb.vt === 'hdr', JSON.stringify(mb)); }
+    if (c.name !== 'desktop') {
+      const room = await f.evaluate(() => { const b = document.querySelector('[data-mbar]').getBoundingClientRect(), ft = document.querySelector('.ftr'); const last = [...ft.querySelectorAll('a, p, li')].filter((e) => e.getBoundingClientRect().height > 0).pop().getBoundingClientRect(); return { pad: parseFloat(getComputedStyle(ft).paddingBottom), bar: Math.round(b.height), gap: Math.round(ft.getBoundingClientRect().bottom - last.bottom) }; });
+      check(`${c.name}: the page ends above the sticky callback (footer room >= bar height)`, room.gap >= room.bar, JSON.stringify(room));
+      await f.goto(BASE + '/homes-for-sale', { waitUntil: 'load' }); await f.waitForTimeout(400);
+      const hid = await f.evaluate(async () => { const fm = document.querySelector('[data-form]'); scrollTo(0, fm.getBoundingClientRect().top + scrollY - 100); await new Promise((r) => setTimeout(r, 500)); return { formInView: fm.getBoundingClientRect().top < innerHeight, on: document.querySelector('[data-mbar]').classList.contains('is-on') }; });
+      check(`${c.name}: sticky callback hides while the in-page form is in view`, hid.formInView && !hid.on, JSON.stringify(hid));
+      await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' }); await f.waitForTimeout(800);
+    }
     if (c.name === 'desktop') {
       await f.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await f.waitForTimeout(600);
       const ah = await f.evaluate(() => { const t = document.querySelector('.phero__txt'), ph = document.querySelector('.phero__ph'), im = ph && ph.querySelector('img'); if (!ph) return null; const a = t.firstElementChild.getBoundingClientRect(), b = t.lastElementChild.getBoundingClientRect(), r = ph.getBoundingClientRect(); return { dt: Math.round(Math.abs(a.top - r.top)), db: Math.round(Math.abs(b.bottom - r.bottom)), w: Math.round(r.width), half: r.left > innerWidth / 2 - 40, loaded: im.complete && im.naturalWidth > 0, fit: getComputedStyle(im).objectFit }; });
@@ -248,8 +256,10 @@ for (const c of CTX) {
       check('desktop: index titles keep one x on hover (only the arrow moves)', new Set([...before, ...after]).size === 1, `${before} / ${after}`);
       await f.mouse.move(5, 5);
       await f.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await f.waitForTimeout(400);
-      const nav = await f.evaluate(() => [...document.querySelectorAll('.nav a[aria-current="page"]')].map((a) => a.getAttribute('href')));
-      check('desktop: /about shows only About as the current page (no nav state moved before the page changes)', nav.length === 1 && nav[0] === '/about', JSON.stringify(nav));
+      await f.hover('.nav a[href="/areas"]'); await f.waitForTimeout(300);
+      const nav = await f.evaluate(() => ({ cur: [...document.querySelectorAll('.nav a[aria-current="page"]')].map((a) => a.getAttribute('href')), pill: [...document.querySelectorAll('.nav a')].filter((a) => getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)').map((a) => a.getAttribute('href')) }));
+      check('desktop: on /about only About has aria-current and the active style (hovering Areas adds no pill)', nav.cur.length === 1 && nav.cur[0] === '/about' && nav.pill.length === 1 && nav.pill[0] === '/about', JSON.stringify(nav));
+      await f.mouse.move(5, 400);
     } else {
       const ix = await f.evaluate(() => ({ float: !!document.querySelector('.index__float'), rows: [...document.querySelectorAll('[data-index] .index__row')].map((r) => { const a = r.getBoundingClientRect(), ph = r.querySelector('.index__ph').getBoundingClientRect(), t = r.querySelector('.index__t').getBoundingClientRect(); return { full: Math.abs(ph.width - a.width) <= 2, above: ph.bottom <= t.top }; }) }));
       check(`${c.name}: index rows stack a full-width photo above the text, no follow photo`, !ix.float && ix.rows.length >= 1 && ix.rows.every((x) => x.full && x.above), JSON.stringify(ix));

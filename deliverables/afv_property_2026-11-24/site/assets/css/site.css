@@ -93,7 +93,7 @@ p { margin: 0 0 1em; }
 .nav ul { list-style: none; display: flex; gap: 4px; margin: 0; padding: 0; }
 .nav a { display: inline-block; padding: 8px 12px; border-radius: 999px; color: var(--ink-strong); text-decoration: none; font-weight: 600; font-size: .95rem; }
 .nav a[aria-current="page"] { background: var(--navy-07); color: var(--navy); }
-.nav a:hover:not([aria-current]) { color: var(--navy); text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 6px; text-decoration-color: var(--gold); }
+.nav a:hover:not([aria-current]) { color: var(--gold-ink); }
 .hdr .btn { min-height: 44px; padding: 8px 20px; }
 .menu-btn { display: none; margin-left: auto; min-width: 48px; min-height: 48px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; color: var(--navy); font: 700 .95rem var(--sans); padding: 0 16px; cursor: pointer; }
 main { padding-top: var(--hdr); }
@@ -467,7 +467,7 @@ html.has-js .hdr[data-over].is-over .logo img:first-child { opacity: 0; }
 html.has-js .hdr[data-over].is-over .logo__light { opacity: 1; }
 html.has-js .hdr[data-over].is-over .nav a { color: var(--on-dark); }
 html.has-js .hdr[data-over].is-over .nav a[aria-current="page"] { background: var(--paper-14); color: var(--on-dark); }
-html.has-js .hdr[data-over].is-over .nav a:hover:not([aria-current]) { color: var(--on-dark); }
+html.has-js .hdr[data-over].is-over .nav a:hover:not([aria-current]) { color: var(--gold); }
 html.has-js .hdr[data-over].is-over .btn--cta { --bg: var(--gold); --fg: var(--navy-deep); }
 html.has-js .hdr[data-over].is-over .menu-btn { background: transparent; color: var(--on-dark); border-color: var(--paper-35); }
 @media (max-width: 1080px) { html.has-js .hdr[data-over].is-over .nav.is-open a { color: var(--ink-strong); } }
@@ -819,8 +819,9 @@ html.is-motion .steps--seq li.is-on { border-color: transparent; box-shadow: non
 @media (max-width: 800px) { @view-transition { navigation: none; } }
 /* sticky callback: the button floats on its own, no band behind it */
 @media (max-width: 800px) {
-  .mbar { background: none; border-top: 0; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
-  .mbar .btn { pointer-events: auto; box-shadow: 0 10px 28px -10px var(--shade-55); }
+  .mbar { background: var(--navy-ink); border-top: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  /* the page ends above the bar: the footer keeps room for its height (48 + 16 px) plus the home indicator */
+  body:has(.mbar) .ftr { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
 }
 
 /* about: text beside a graded editorial photograph; the columns share top and bottom edges */
@@ -855,3 +856,7 @@ html.is-motion .steps--seq li:not(.is-on) .steps__n { --stroke: var(--navy-30); 
   .steps--seq li { grid-row: auto; grid-template-rows: none; }
   .steps--seq li .steps__n { left: -64px; top: 0; width: 40px; padding: 0 0 8px; transform: none; text-align: center; font-size: 3rem; line-height: .9; }
 }
+
+/* ==== wow6 (2026-11-24) ==== */
+/* the current page is shown only by aria-current; a mouse click leaves no focus ring or pill on the clicked link */
+.nav a:focus:not(:focus-visible) { outline: none; }

@@ -113,6 +113,13 @@ for (const c of CONFIGS) {
   await Promise.all([p.click(link, { noWaitAfter: true }), (async () => { await sleep(110); await shot(p, `${c.name}_11_page-transition-mid`); })()]);
   await p.waitForLoadState('load'); await sleep(300);
   }
+  if (c.name === 'desktop') {
+    // /about after a mouse click from /areas, once the transition has settled (only About may look current)
+    await p.click('.nav a[href="/about"]'); await p.waitForLoadState('load'); await sleep(1400);
+    const cur = await p.evaluate(() => [...document.querySelectorAll('.nav a')].filter((a) => getComputedStyle(a).backgroundColor !== 'rgba(0, 0, 0, 0)').map((a) => a.getAttribute('href')));
+    check('desktop: /about after the transition shows only About as current', cur.length === 1 && cur[0] === '/about', JSON.stringify(cur));
+    await shot(p, `${c.name}_12_about-settled`);
+  }
   if (tctx) await tctx.close();
   await ctx.close();
 }
