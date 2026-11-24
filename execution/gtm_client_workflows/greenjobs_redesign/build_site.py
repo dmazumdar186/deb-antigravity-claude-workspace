@@ -1981,7 +1981,13 @@ def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: s
     listing, plus a career-level chip and the location badge (B3)."""
     sal = salary_label(j, ed_cur)
     lvl = level_of(j["title"])
-    sec = f'<span class="tag"><i style="background:{esc(j["color"] or "")}"></i>{esc(j["sectors"][0])}</span>' if j["sectors"] else ""
+    # same chip as jobs.js row(): the label sits in .tag__t so a long sector wraps inside the pill at two lines,
+    # not as a bare text node squeezed to three beside the Featured/level/location chips (layout R2 at 390px)
+    sec = (
+        f'<span class="tag tag--sec"><i style="background:{esc(j["color"] or "")}"></i><span class="tag__t">{esc(j["sectors"][0])}</span></span>'
+        if j["sectors"]
+        else ""
+    )
     salc = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + loc_badge(j)
     return (
         f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}">{logo_img(j, root)}'
