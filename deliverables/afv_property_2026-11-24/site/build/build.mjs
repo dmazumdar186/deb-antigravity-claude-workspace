@@ -189,6 +189,7 @@ function footer() {
   <div class="ftr__legal">
    ${legalLine}
    <p><a href="/privacy">Privacy</a> &nbsp; <a href="/cookies">Cookies</a> &nbsp; <a href="/terms">Terms</a> &nbsp; <a href="/complaints">Complaints</a></p>
+   <p class="ftr__credit"><a href="https://prodcraft.fyi" target="_blank" rel="noopener noreferrer">Designed by Debanjan Mazumdar · ProdCraft</a></p>
   </div>
  </div>
 </footer>`;
