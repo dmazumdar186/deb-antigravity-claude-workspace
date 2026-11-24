@@ -111,3 +111,28 @@ Sequencing (confirmed by text dependencies):
 | 3 Rashieda | **SEND** |
 
 Operator risks 1 to 4 above still stand (DPA flags, colleague runbook, CV index by email, Sat 28 quota default); risk 5 is now resolved by the send order.
+
+## Re-check 2 (Tue 24 Nov 2026, after the lens round; files after d31f571)
+
+Same constraints and sources. Only the changed text was traced again; everything in Re-check 1 that is unchanged still holds.
+
+New or changed claims, each traced:
+1. Keith :7 "alert emails stay off until you have answered ... and then start in small batches": production alerts held (wrangler.toml `ALERTS_ENABLED="0"`); list stream has its own cap and a doubling ramp (W/platform_worker/src/mail.js:12-15, wrangler.toml `LIST_MAIL_DAILY_CAP`, `LIST_MAIL_RAMP_START`). True.
+2. Keith :7 "we have asked for the night of Wed 2 Dec": matches Paul block item 2 (after 17:00 Wed 2, by 08:00 Thu 3).
+3. Keith :20 "(or tell us if another route is easier)": an opening, not a new ask of Strategies; does not ask for anything Paul refused. OK.
+4. Keith :25 DPA default GreenJobs Ltd unless told by 09:00 Thu 26: same rule as K4, shorter. OK.
+5. Keith :29 "stays fixed", "my final checks passed on Wed 2 Dec", "I have a fallback for each of these": PLAN_CONTINUITY_v2.md:11 ("Thu 3 Dec is fixed ... we switch with the fallbacks below"), go/no-go and fallback column (:113, :268-270). Supported. "Fixed" now agrees with Diana :9, so the D1 conflict does not come back.
+6. Diana :9/:12 09:00 Mon 30 and 12:00 Tue 1 Dec: stricter than, and consistent with, Keith's "by Mon 30 Nov" and "by 12:00 on Tue 1 Dec"; PLAN_CONTINUITY_v2 hard latest Mon 30 12:00 is still met.
+7. Diana :12 "Step 2 of the Hosting Ireland and LetsHost guides (the nameserver change)": guides/hosting_ireland.md:30-32 and guides/letshost.md:7 (Step 2 = nameservers, within one working day of go-ahead). 123 Reg rightly excluded (waits for Keith on sector domains, per EMAIL_DIANA_GUIDES).
+8. Diana :14 "total number of rows ... as shown on the Download Reports page ... please don't download the file": keeps the no-data rule (row counts allowed before the DPA, PLAN_CONTINUITY_v2:54); says Keith gets the plan Sat 28, same as Keith :27.
+9. Diana :15 yes/no on rashieda.ely@greenjobs.ie as default apply inbox: still the open P3 question (PLAN_CONTINUITY.md:69), asked more answerably. Advice only: it names the .ie address for both sites while the UK sign-in help is info@greenjobs.co.uk; Diana can answer "no" or per site, so not blocking.
+10. Rashieda :8/:9 wording ("on hand that morning", "as GreenJobs staff", "or says none"): no new commitment; R1 and R2 substance intact; info@greenjobs.co.uk still matches routes.js:61.
+11. Format: no signature blocks, numbered points, no "-" bullets. Keith 580 words including the paste-through Paul block, about 2.9 minutes (at the top of the 2-3 minute limit; do not add more). Diana 339, Rashieda 174.
+
+Sequencing unchanged: Keith, then EMAIL_DIANA_GUIDES (outbound_2026-11-24, not yet sent; Diana's update cites its Step 2), then Diana's update, then Rashieda.
+
+| Email | Re-check 2 verdict |
+|---|---|
+| 1 Keith | **SEND** |
+| 2 Diana update | **SEND**, only after the domain-guides email has gone |
+| 3 Rashieda | **SEND** |
