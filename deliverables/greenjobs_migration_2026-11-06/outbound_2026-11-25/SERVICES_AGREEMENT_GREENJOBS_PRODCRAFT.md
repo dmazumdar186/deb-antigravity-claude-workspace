@@ -58,7 +58,7 @@ This agreement sits alongside the Data Processing Agreement between the same par
 4. Fees are stated exclusive of any VAT or similar tax that may apply.
 5. Late sums carry interest and compensation under S.I. 580/2012.
 6. The Client pays its providers (clause 2.4) directly.
-7. Work outside Schedules 1 and 2, including assistance under the DPA beyond the routine operation of the boards, is priced under clause 2.5. Urgent breach assistance is given first; its price is agreed in writing under Services Agreement clause 2.5 before it is invoiced.
+7. Work outside Schedule 1 and Schedule 2, including assistance under the DPA beyond the routine operation of the boards, is priced under clause 2.5. Urgent breach assistance is given first; its price is agreed in writing under Services Agreement clause 2.5 before it is invoiced.
 8. If an invoice is unpaid 14 days after it is due, the Supplier may pause the maintenance in Schedule 2 (not the running boards) after 7 days' written notice.
 9. Anything already paid is not refunded.
 

@@ -74,7 +74,7 @@ This agreement sits alongside the Data Processing Agreement between the same par
 4. Fees are stated exclusive of any VAT or similar tax that may apply.
 5. Late sums carry interest and compensation under S.I. 580/2012.
 6. The Client pays its providers (clause 2.4) directly.
-7. Work outside Schedules 1 and 2, including assistance under the DPA beyond the routine operation of the boards, is priced under clause 2.5. Urgent breach assistance is given first; its price is agreed in writing under Services Agreement clause 2.5 before it is invoiced.
+7. Work outside Schedule 1 and Schedule 2, including assistance under the DPA beyond the routine operation of the boards, is priced under clause 2.5. Urgent breach assistance is given first; its price is agreed in writing under Services Agreement clause 2.5 before it is invoiced.
 8. If an invoice is unpaid 14 days after it is due, the Supplier may pause the maintenance in Schedule 2 (not the running boards) after 7 days' written notice.
 9. Anything already paid is not refunded.
 
@@ -221,7 +221,7 @@ The Processor is one person working inside the Controller's accounts. Its duties
 
 ## 8. Security measures
 
-1. **Where the data is held.** All member data is held in the Controller's own accounts: the database (Cloudflare D1), file storage (Cloudflare R2), and Resend or Amazon SES for email. Strategies exports are downloaded straight into the Controller's R2 storage, once the Controller has turned it on; nothing is downloaded before then. CV files go straight from Strategies' link to the Controller's R2 storage, once the Controller has turned it on. Backup exports are kept in the Controller's R2 storage, once the Controller has turned it on.
+1. **Where the data is held.** All member data is held in the Controller's own accounts: the database (Cloudflare D1), file storage (Cloudflare R2), and Resend or any other email provider the Controller chooses for email. Strategies exports are downloaded straight into the Controller's R2 storage, once the Controller has turned it on; nothing is downloaded before then. CV files go straight from Strategies' link to the Controller's R2 storage, once the Controller has turned it on. Backup exports are kept in the Controller's R2 storage, once the Controller has turned it on.
 2. **Transient processing only.** Scripts that handle member data run only on the Processor's own computer or inside the Controller's Cloudflare account. While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, including a failed run; if a run is interrupted, within 1 working day. Emails the Controller forwards that hold member data are deleted from the mailbox, including its bin, within 2 working days of receipt. The Controller sends member data by secure link, not by email, wherever possible. Apart from these and working lists under clause 8.4, no other copy is kept on the Processor's devices or accounts (Schedule 2 and Schedule 3).
 3. **AI tools.** AI tools see counts and masked identifiers only, never member records, CSV rows or CV files. If a member record or CV file reaches an AI tool, the Processor treats it as a personal data breach under clause 9.
 4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and deleted from the Processor's mailbox, including its bin, within 7 days. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
@@ -239,7 +239,7 @@ When the services end, the Processor's access is removed. If the Controller asks
 ## 11. International transfers
 
 1. The Processor is in France (EEA). The UK recognises EEA states as adequate for UK GDPR transfers.
-2. The providers in Schedule 1 and Schedule 2 can process data in the United States, each under its own transfer mechanism. No other transfer outside the UK/EEA without the Controller's written instruction.
+2. The providers in Schedule 1 and Schedule 2 can process data outside the UK/EEA, each under its own transfer mechanism. No other transfer outside the UK/EEA without the Controller's written instruction.
 
 ## 12. Liability and indemnity
 
@@ -260,10 +260,10 @@ The Controller holds these accounts in its own name, and the Processor is not li
 
 | # | Provider | Purpose |
 |---|---|---|
-| 1 | Cloudflare, Inc. | Hosting, database and its recovery, file storage (R2), backup exports, staff access control |
+| 1 | Cloudflare | Hosting, database and its recovery, file storage (R2), backup exports, staff access control |
 | 2 | Resend | Sign-in, application and service emails, and job alerts unless another email provider is used for them |
-| 3 | Any other email provider the Controller chooses (for example Amazon SES) | Daily job-alert emails |
-| 4 | Google (Google Analytics), in the Controller's own Google account | Site statistics |
+| 3 | Any other email provider the Controller chooses | Daily job-alert emails |
+| 4 | Google (Google Analytics), in the Controller's own Google account | statistics for both boards (Google Analytics) |
 
 ## Schedule 2: The Processor's sub-processors
 

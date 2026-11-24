@@ -102,7 +102,7 @@ A failed live send with a CV answers 502 `delivery_failed` and the candidate res
 D1 is backed up daily by `GJ/ops/d1_backup.py --live` to the R2 bucket `greenjobs-backups`
 (`GJ_BACKUP_BUCKET`), object `d1/<date>.sql`. This needs R2 enabled on the production account (**not yet done**; R2 is
 not enabled on the staging account either, `deploy/environments.json` `_r2_note`). Before every production promote the
-pipeline also exports D1 to the same bucket.
+pipeline records a D1 Time Travel bookmark inside Cloudflare; no D1 export runs on the GitHub runner (`GJ/deploy/release.py`).
 
 0. **Before the switch-over (go/no-go item), once the Client's R2 is open:** run `python3 GJ/ops/d1_restore_drill.py --live`
    against the newest backup export. A FAIL is a no-go for the switch. If R2 is not open, the item is marked "waiting on
@@ -135,7 +135,7 @@ Details: `GJ/deploy/ENVIRONMENTS.md`, directive "Release pipeline".
    prints the commands; `GREENJOBS_RELEASE_TARGET=staging bash GJ/deploy/stage.sh --execute` runs them.
 3. **Promote:** run the `greenjobs-promote` workflow manually (Actions, "Run workflow") with the full 40-character sha.
    The `production` GitHub environment needs a required reviewer. The sha must be on `main` with a passing staging record.
-   It records the previous Worker and Pages versions and a D1 bookmark, exports D1 to R2, migrates, deploys, then runs
+   It records the previous Worker and Pages versions and a D1 Time Travel bookmark (no D1 export), migrates, deploys, then runs
    `smoke.py --env production --mode read_only`. By hand: `bash GJ/deploy/promote.sh --staging-record <deploy_record.json>`.
    Destructive migrations (DROP, DELETE, RENAME, TRUNCATE) need `--allow-destructive` and a verified backup.
 4. **Roll back:** automatic on a failed production smoke (Worker and both Pages projects, then smoke again). By hand:
@@ -390,9 +390,9 @@ notice, at most once a year unless a breach or a regulator requires it).
 
 At account set-up, the GA4 property for each board is moved to, or created under, the Client's own Google account
 (Admin, Account settings: transfer the property, or create it there). The Processor keeps at most user access granted
-by the Client, never ownership. Log the date.
-
-- Acceptance list reconciliation with the contract; named on-call after handover.
+by the Client, never ownership. Log the date. The GA4 measurement IDs the boards use are configured in
+`deliverables/greenjobs_redesign_2026-09-22/src/analytics.json` (lines 4-5), and the allowed GA4 hosts in `GA4_CSP`
+(`GJ/platform_worker/src/security_headers.js:15`); after the move, check both still match the Client's property.
 
 ## 15. Member data in the scripts (DPA guards, `GJ/dpa_guard.py`)
 
