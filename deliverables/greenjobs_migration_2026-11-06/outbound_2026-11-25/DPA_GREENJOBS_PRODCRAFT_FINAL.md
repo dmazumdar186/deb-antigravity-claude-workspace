@@ -3,22 +3,22 @@
 **Between**
 
 1. **GreenJobs Ltd**, a company incorporated in **[fill in country]**, company number **[fill in]**, registered office **[fill in]** (the **Controller**); and
-2. **Debanjan Mazumdar, trading as ProdCraft**, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Processor**).
+2. **Debanjan Mazumdar, trading as ProdCraft**, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Processor**).
 
 This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and of the EU GDPR (greenjobs.ie members).
 
-'Services' and 'fees' mean the services and fees in the Services Agreement between the same parties signed with this agreement. 'Member data' means the personal data described in clause 4. On data protection, this agreement prevails over the Services Agreement.
+'Services' and 'fees' mean the services and fees in "GreenJobs – Proposal and Agreement" between the same parties, signed with this agreement (the **Proposal and Agreement**). 'Member data' means the personal data described in clause 4. On data protection, this agreement prevails over the Proposal and Agreement.
 
 ## 1. Subject matter
 
 1. The Processor builds, migrates and maintains the Controller's job boards greenjobs.ie and greenjobs.co.uk inside the Controller's own accounts, moving them from the current supplier, Strategies.
 2. The Controller holds the data. All member data stays in the Controller's own accounts. The Processor keeps no lasting copies on its own devices or accounts; the only exceptions are the temporary working folder and forwarded emails described in clause 8.2, and working lists under clause 8.4.
-3. The switch-over to the new boards is on Thursday 3 December 2026, as the Services Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
+3. The switch-over to the new boards is planned for Thursday 3 December 2026, as the Proposal and Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
 4. The Processor downloads no member data until both parties have signed this agreement.
 
 ## 2. Duration
 
-From signature, for the term of the Services Agreement and for as long as the Processor processes the Controller's personal data, plus the time needed to return and delete data under clause 10. The services end early only under clause 6.4 or Services Agreement clause 7.
+From signature, for as long as the Proposal and Agreement runs and the Processor processes the Controller's personal data, plus the time needed to return and delete data under clause 10. Either party may end the services by 30 days' written notice, as the Proposal and Agreement says, or under clause 6.4.
 
 ## 3. Nature and purpose of processing
 
@@ -50,9 +50,9 @@ The Processor is one person working inside the Controller's accounts. Its duties
 1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
 2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
 3. **Security.** Take all measures required by Article 32, including those in clause 8.
-4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The Controller gives general written authorisation for the sub-processors in Schedule 2. If it objects to a new one on reasonable grounds and the parties do not agree a solution, either party may end the services, and the Services Agreement, on written notice. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
+4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The Controller gives general written authorisation for the sub-processors in Schedule 2. If it objects to a new one on reasonable grounds and the parties do not agree a solution, either party may end the services, and the Proposal and Agreement, on written notice. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
 5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
-6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is priced under Services Agreement clause 2.5 before it starts. Urgent breach assistance is given first; its price is agreed in writing under Services Agreement clause 2.5 before it is invoiced.
+6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is quoted before it starts, as the Proposal and Agreement says. Urgent breach assistance is given first and invoiced after at a price agreed in writing, or failing agreement within 14 days, at a fair market rate.
 7. **End of services.** At the end of the services, at the Controller's choice, delete or return all personal data, and delete existing copies unless EU, Member State or UK law requires storage.
 8. **Information and audit.** Make available the information it holds that is needed to show compliance with this agreement and Article 28, and allow audits by the Controller or an auditor it mandates. Audits are first by written questionnaire and documents. An inspection needs 30 days' notice and takes place at most once a year unless a breach or a regulator requires it, in working hours, at the Controller's cost.
 
@@ -87,15 +87,18 @@ When the services end, the Processor's access is removed. If the Controller asks
 
 ## 12. Liability and indemnity
 
-1. The total liability of Debanjan Mazumdar, trading as ProdCraft, for all claims under or in connection with the Services Agreement and the Data Processing Agreement together is limited to €3,600 (six times the monthly fee) in total; this is one cap shared by both agreements. It does not apply to GreenJobs Ltd's indemnity or to fees owed.
-2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Processor is not liable for regulatory fines and penalties imposed on the Controller.
-3. GreenJobs Ltd indemnifies Debanjan Mazumdar, trading as ProdCraft, without limit, against claims, fines and costs arising from: (a) GreenJobs Ltd's instructions; (b) data GreenJobs Ltd or Strategies supplies; (c) GreenJobs Ltd's own accounts, providers (Cloudflare, Resend, any other email provider it chooses) and staff; (d) Strategies; and (e) GreenJobs Ltd's own breach of data-protection law; except to the extent caused by a breach of either agreement by Debanjan Mazumdar.
-4. Nothing in either agreement limits or excludes liability for fraud, or for death or personal injury caused by negligence.
+This clause applies to all claims under or in connection with this agreement and the Proposal and Agreement. In it, the "Client/Controller" is GreenJobs Ltd and the "Supplier/Processor" is Debanjan Mazumdar, trading as ProdCraft.
+
+1. The Supplier/Processor's total liability for all those claims together is limited to €3,600 (six times the monthly fee). This is one cap shared by both documents. It does not apply to the Client/Controller's indemnity in 12.3 or to fees owed.
+2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Supplier/Processor is not liable for regulatory fines and penalties imposed on the Client/Controller.
+3. The Client/Controller indemnifies the Supplier/Processor, without limit, against claims, fines and costs arising from: (a) the Client/Controller's instructions; (b) data the Client/Controller or Strategies supplies; (c) the Client/Controller's own accounts, providers (Cloudflare, Resend, any other email provider it chooses) and staff; (d) Strategies; and (e) the Client/Controller's own breach of law; except to the extent caused by the Supplier/Processor's breach of either document.
+4. Nothing in either document limits or excludes liability for fraud, or for death or personal injury caused by negligence.
+5. Terms implied by statute or common law are excluded to the extent the law allows.
 
 ## 13. General
 
 1. This agreement prevails over any other agreement between the parties on data protection.
-2. This agreement is governed by the laws of Ireland and the Irish courts have exclusive jurisdiction.
+2. This agreement and the Proposal and Agreement are governed by the laws of Ireland and the Irish courts have exclusive jurisdiction.
 3. Clauses 9, 10, 12 and 13 survive termination. An invalid term is read down to the extent the law allows, and the rest stands.
 
 ## Schedule 1: Service providers contracted directly by the Controller

@@ -1,46 +1,32 @@
 # Obligations register: every Supplier promise in both documents (internal, never sent)
 
-Round 5, 24 Nov 2026. Types: **a** = fully in the Supplier's control and backed by a passing test, code, a written runbook step or a merged code guard; **b** = conditional on a named Client or third-party dependency (dates move by the delay, no liability: SA 4.3, SA 10.3); **c** = target or reasonable efforts.
-SA = `SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md`; DPA = `DPA_GREENJOBS_PRODCRAFT_FINAL.md`.
+Round 6, 24 Nov 2026 (the Services Agreement is replaced by "GreenJobs – Proposal and Agreement"; DPA rows unchanged in substance). Types: **a** = fully in the Supplier's control and backed by a passing test, code, a written runbook step or a merged code guard; **b** = conditional on a named Client or third-party dependency (the affected item follows the step, not a breach: Proposal section 03; DPA 12); **c** = target or reasonable efforts.
+Proposal and Agreement = `SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md`; DPA = `DPA_GREENJOBS_PRODCRAFT_FINAL.md`.
 Paths: `T/` = `tests/greenjobs_redesign/`; `E/` = `execution/gtm_client_workflows/greenjobs_redesign/`; `RB` = `deliverables/greenjobs_migration_2026-11-06/handover/RUNBOOK.md`; `PC` = `deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY_v2.md`.
 **Code guards (merged 5975280a; T/test_dpa_guards.py 17 passed)**, `E/dpa_guard.py`: G1 `require_run_path` (:109) / `require_member_input` (:130): member data only in the run folder or R2; a live export needs `--r2` and refuses `--out` (E/strategies_export_bot.py:1448), proved by T/test_dpa_guards.py:119 `test_live_export_refuses_any_local_out_and_needs_r2` and :174 `test_importer_reads_and_writes_member_data_only_in_the_run_folder`; G2 `RunDir` (:166): run folder wiped in try/finally, atexit and SIGINT/SIGTERM, deletion log in `.tmp/gj_deletion_log.jsonl` (E/strategies_export_bot.py:1547), proved by T/test_dpa_guards.py:232 `test_run_folder_deleted_after_forced_exception_in_export_bot`; G3 `mask_email` (:65) / `scrub` (:76): masked output, proved by T/test_dpa_guards.py:327 `test_no_unmasked_email_in_stdout_stderr_or_report`; G4 `require_dpa_signed` (:225): no live run before the signed-DPA marker (E/strategies_export_bot.py:1518), proved by T/test_dpa_guards.py:394 `test_live_run_without_signed_marker_exits_before_any_network_call`; G5 the same location and masking guard in the import, reconcile and backup scripts (E/strategies_import.py:1556, :1579; E/reconcile_accounts.py:382, :411; E/ops/d1_backup.py:33), proved by T/test_dpa_guards.py:199 `test_other_scripts_refuse_member_paths_outside_the_run_folder`. Promote takes a D1 Time Travel bookmark, with no D1 export on the GitHub runner (E/deploy/release.py:1222-1226).
 Tests cited passed on 24 Nov 2026 (T/ops 89 passed after the acceptance reconciliation; T/platform 114; T/test_jobs_applications_history.py 10; T/test_strategies_import.py with T/ops/test_metrics.py 50).
 
-## Services Agreement
+## Proposal and Agreement (Round 6: `SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md`, "GreenJobs – Proposal and Agreement")
 
-| Clause | Promise | Type | Evidence file:line, or dependency |
+| Section | Promise | Type | Evidence file:line, or dependency |
 |---|---|---|---|
-| SA 1.1 | Move both boards to the Client's accounts; switch-over Thu 3 Dec 2026 | b | SA 4.1 steps 1-4; SA 4.3 fallback; PC:237-270 (go/no-go) |
-| SA 1.4 | Forward the 8 network domains once at the switch-over | b | Client moves those domains to its Cloudflare account. T/ops/test_redirects.py:78 |
-| SA 1.5 | Short weekly update to Keith | a | E/ops/keith_weekly.py; T/ops/test_metrics.py:156; RB:46 |
-| SA 1.6 | No member data downloaded until the DPA is signed | a | Code guard G4; PC:241 (go/no-go 1) |
-| SA 2.1(4) | A colleague is added once the main contact confirms by email | a | RB:206 (add a colleague); T/platform/add_colleague.test.mjs:42, :56 |
-| SA 4.2 | The switch-over goes ahead once the Supplier's final checks pass | a | PC:237-270 (go/no-go list and decision rule) |
-| SA 4.3 | Fallback where one exists; dependent items delivered once the step is done; aims to tell the same day | c | "aims to"; fallbacks in PC:110-150 (Fallback column) |
-| SA 5.1 | Aims to check the Schedule 1 items each working day for 10 working days | c | E/ops/acceptance_check.py; E/ops/acceptance_list.json (A1-A14 tagged `schedule1`); T/ops/test_backup_acceptance.py:164, :232; RB:45 |
-| SA 5.2 | Fix reported defects in the Schedule 1 items | c | reasonable efforts |
-| SA 6.1 | €600 a month fixed for 6 months (price lock) | a | A price term: nothing to deliver |
-| SA 6.7 | Urgent breach assistance given first | a | RB:284-307 (14.2 breach steps) |
-| SA 7.4 | On ending, access removed and member data dealt with under the DPA | a | RB:308-323 (14.3 end-of-service steps) |
-| SA 8.1 | Copyright assigned on payment; free use meanwhile; licence to general tools | a | Grant of rights: nothing to deliver |
-| SA 8.2 | Hand over runbook, test register and repository within 10 working days | b | Client opens a code account and invites the Supplier. Exists today: handover/RUNBOOK.md, handover/TEST_REGISTER.md, handover/SOURCE.md |
-| SA 9 | Scripts with member data run only on the Supplier's computer or the Client's Cloudflare account | a | Code guards G1, G5; RB:269-283 (14.1 step 4) |
-| SA 11.2 | Tell the Client as soon as it can of a force-majeure delay | c | "as soon as it can" |
-| Sch 1.1 | Both boards live with current jobs, in the design approved by the Client | b | SA 4.1 steps 3-4. T/platform/e2e_board.test.mjs:15 |
-| Sch 1.2 | Staff post, edit, close in a console | b | Client accounts (Cloudflare Access). T/platform/e2e_board.test.mjs:15, :159 |
-| Sch 1.3 | Applications to the per-job inbox or a default inbox the Client names | b | Client names the default inbox; Client's Resend. T/platform/apply_mode.test.mjs:30, :59 |
-| Sch 1.4 | Import of what Strategies' reports hold; CVs on delivery | b | Strategies admin login and exports (SA 4.1 step 2), CV export; R2 on. T/test_jobs_applications_history.py:225, :617 |
-| Sch 1.5 | Emailed sign-in link; self-posting advertisers keep posting | b | Client's Resend (email delivery). T/platform/accounts.test.mjs:88; T/platform/feed_review_employer.test.mjs:336 |
-| Sch 1.6 | Old addresses redirect | b | Domain step (SA 4.1 step 4). T/ops/test_redirects.py:28, :155 |
-| Sch 1.7 | Job structured data and sitemaps | b | Boards live (Sch 1.1). T/platform/e2e_board.test.mjs:4, :43 |
-| Sch 1.8 | Job alert emails, in small batches | b | Client's email decision; Client's email provider. T/platform/listmail.test.mjs:226, :262 |
-| Sch 2.1 | Keep both boards running | c | target, reasonable efforts; uptime is Cloudflare's |
-| Sch 2.2 | Fix defects in what was delivered | c | reasonable efforts |
-| Sch 2.3 | Uptime and posting checks with alerts to the Supplier | b | Client accounts; alert mail via the Client's Resend. T/ops/test_probe_incidents.py:94; RB:41 |
-| Sch 2.3 | Patches and dependency updates within a reasonable time | c | RB:238-250 (weekly dependency audit) |
-| Sch 2.4 | Point-in-time recovery as D1 provides; backup exports; restore test before switch-over and quarterly | b | Client's Cloudflare account (D1 Time Travel, RB:113-115) and R2 turned on. E/ops/d1_backup.py, E/ops/d1_restore_drill.py; T/ops/test_backup_acceptance.py:89, :118, :134; RB:107 (step 0), RB:48; PC go/no-go 18 |
-| Sch 2.5 | Monthly report | a | E/ops/monthly_report.py; T/ops/test_metrics.py:174; RB:47 |
-| Sch 2.6 | The Supplier's DPA duties | a | See the DPA rows |
+| 02 switch-over | Both boards live on Thu 3 Dec with current jobs, in the test-board design | b | Section 03 steps 1-4; T/platform/e2e_board.test.mjs:15 |
+| 02 switch-over | Staff post, edit, close in a console; applications to the inbox set per job | b | Client accounts (Access, Resend). T/platform/e2e_board.test.mjs:15, :159; T/platform/apply_mode.test.mjs:30, :59 |
+| 02 what moves | Records the Strategies reports hold; CVs once Strategies delivers | b | Strategies admin login (03 step 2) and exports; R2 on (03 step 3). T/test_jobs_applications_history.py:225, :617; code guard G1 |
+| 02 what does not move | A colleague login is added once the main contact confirms by email | a | RB:206; T/platform/add_colleague.test.mjs:42, :56 |
+| 02 sign-in | Sign-in by an emailed link | b | Client's Resend (email delivery). T/platform/accounts.test.mjs:88 |
+| 02 domains | Forward the 8 network domains once, after GreenJobs moves them | b | GreenJobs moves the domains. T/ops/test_redirects.py:78 |
+| 02 second phase | Log-ins beyond the link, posting-tool feeds, one CRM; target late January 2027 | c | Target; each provider's onboarding (b-type dependency); GreenJobs confirms the CRM |
+| 02 maintenance | Keep both boards running; uptime a target | c | Target; hosting is Cloudflare's |
+| 02 maintenance | Fix defects in what was delivered | c | Reasonable efforts |
+| 02 maintenance | Monitoring with alerts to ProdCraft | b | Client accounts; alert mail via the Client's Resend. T/ops/test_probe_incidents.py:94; RB:41 |
+| 02 maintenance | Backups and a restore test before the switch-over and quarterly, once storage is open | b | GreenJobs' R2. D1 Time Travel (RB:113-115); E/ops/d1_backup.py; T/ops/test_backup_acceptance.py:89, :118, :134; RB:107; PC go/no-go 18 |
+| 02 maintenance | Monthly report | a | E/ops/monthly_report.py; T/ops/test_metrics.py:174; RB:47 |
+| 02 maintenance | ProdCraft's duties under the DPA | a | See the DPA rows |
+| 03 timing | Switch once ProdCraft's final checks pass | a | PC:237-270 (go/no-go list and decision rule) |
+| 03 timing | Fallback where one exists; affected item follows the late step; aims to say the same day | c | "aims to"; fallbacks in PC:110-150 |
+| 04 investment | €600 price fixed for 6 months from the switch-over | a | A price term: nothing to deliver |
+| 05.3 | Source-code ownership passes on payment of the €1,500; free use meanwhile | a | Grant of rights: nothing to deliver |
 
 ## DPA
 
@@ -76,6 +62,6 @@ Tests cited passed on 24 Nov 2026 (T/ops 89 passed after the acceptance reconcil
 | DPA 11.2 | No other transfer outside the UK/EEA without instruction | a | RB:345-354 (14.6 step 2) |
 | DPA Sch 1 row 4 | Google Analytics held in the Controller's own Google account | b | Controller accepts the property transfer or creates it. RB:389-396 (14.11); `deliverables/greenjobs_redesign_2026-09-22/src/analytics.json:4-5`; E/platform_worker/src/security_headers.js:15 (`GA4_CSP`) |
 
-Counts: Services Agreement a 11, b 13, c 7; DPA a 25, b 4, c 0; total a 36, b 17, c 7.
+Counts: Proposal and Agreement a 6, b 7, c 4; DPA a 25, b 4, c 0; total a 31, b 11, c 4.
 
-Still weak: DPA 6.3 (open-ended Art 32 wording); SA 1.6, SA 9, DPA 1.4, DPA 8.2 (location) until the code guards G1-G5 merge.
+Still weak: DPA 6.3 (open-ended Art 32 wording).
