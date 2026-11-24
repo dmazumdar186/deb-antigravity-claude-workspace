@@ -161,3 +161,6 @@ deliverables/afv_property_*/quote/
 
 # AFV site generator lives in build/ (root ignores build/)
 !deliverables/afv_property_*/site/build/
+
+# Higgsfield SDK credentials (key-id:key-secret), never committed
+.env.local
