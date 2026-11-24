@@ -3,7 +3,9 @@ import {
   recordFailedAlert, isDev, ConfigError, configFail, htmlPage, escH, FOLLOWUP_CONSENT_VERSION
 } from '../../lib/common.js';
 
-const WINDOW_MIN = 10, MAX_PER_IP = 6;
+import { rateMax } from '../../lib/limits.js'; // ENQUIRY_RATE_MAX, clamped 1..20 (default 6)
+
+const WINDOW_MIN = 10;
 
 // Turnstile: secret set -> the token must verify. Secret missing -> refuse (503), except local dev on localhost.
 async function turnstile(request, env, token) {
@@ -21,17 +23,19 @@ async function turnstile(request, env, token) {
 }
 
 // Bounded lazy retention (backs up the scheduled afv-ops daily job): on each new enquiry, delete at most RETENTION_BATCH of the
-// oldest enquiries older than RETENTION_DAYS (default 365, floor 30), with their callbacks first. Runs after the response
-// (waitUntil) and fails silently: a helper never blocks or breaks a submission.
+// oldest enquiries older than RETENTION_DAYS (default 365, floor 30), with their callbacks first, and clear at most RETENTION_BATCH
+// ip_hash values / rate_log rows older than 2 days (privacy notice). Runs after the response (waitUntil) and fails silently.
 const RETENTION_BATCH = 50;
 async function lazyRetention(env) {
   try {
     const days = Math.max(30, Number(env.RETENTION_DAYS) || 365);
-    const cut = new Date(Date.now() - days * 86400000).toISOString();
+    const cut = new Date(Date.now() - days * 86400000).toISOString(), cut2 = new Date(Date.now() - 2 * 86400000).toISOString();
     const old = `SELECT id FROM enquiries WHERE created_at < ? ORDER BY id LIMIT ${RETENTION_BATCH}`;
     const [c, e] = await env.DB.batch([
       env.DB.prepare(`DELETE FROM callbacks WHERE enquiry_id IN (${old})`).bind(cut),
-      env.DB.prepare(`DELETE FROM enquiries WHERE id IN (${old})`).bind(cut)
+      env.DB.prepare(`DELETE FROM enquiries WHERE id IN (${old})`).bind(cut),
+      env.DB.prepare(`UPDATE enquiries SET ip_hash = NULL WHERE id IN (SELECT id FROM enquiries WHERE ip_hash IS NOT NULL AND created_at < ? ORDER BY id LIMIT ${RETENTION_BATCH})`).bind(cut2),
+      env.DB.prepare(`DELETE FROM rate_log WHERE rowid IN (SELECT rowid FROM rate_log WHERE ts < ? LIMIT ${RETENTION_BATCH * 4})`).bind(cut2)
     ]);
     if (e.meta.changes) console.log(`retention: deleted ${e.meta.changes} enquiries, ${c.meta.changes} callbacks older than ${days} days`);
   } catch (err) { console.error('lazy retention failed', err && err.message); }
@@ -84,7 +88,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     }
     const since = new Date(Date.now() - WINDOW_MIN * 60000).toISOString();
     const recent = await db.prepare('SELECT COUNT(*) AS n FROM enquiries WHERE ip_hash = ? AND created_at >= ?').bind(ipH, since).first();
-    if (recent && recent.n >= (Number(env.ENQUIRY_RATE_MAX) || MAX_PER_IP)) return fail('Too many enquiries from this connection. Please try again later.', 429);
+    if (recent && recent.n >= rateMax(env)) return fail('Too many enquiries from this connection. Please try again later.', 429);
 
     const consent = truthy(body.followup_consent) ? 1 : 0;
     const priority = category === 'repossession' ? 1 : 0;

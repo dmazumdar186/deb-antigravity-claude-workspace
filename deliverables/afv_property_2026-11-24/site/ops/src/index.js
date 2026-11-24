@@ -5,9 +5,11 @@
 // Each run dispatches by UTC time, and ops_runs (migration 0003) makes daily/weekly run once per period. env.DRY_RUN: no Telegram
 // sends and no D1 writes (run.mjs turns writes into counts).
 //  every run     uptime: GET SITE_URL/ and SITE_URL/api/health; Telegram on the first failure and on recovery (state in ops_state).
+//  every run     alerts: new failed_alerts rows since the last check (ops_state last_failed_alert_id) -> one Telegram message, and
+//                run.mjs exits 1 so the GitHub run fails and GitHub's failed-run email is a third channel (no Telegram/Gmail needed).
 //  UTC hour 03   daily (first run in the hour): retention deletes (RETENTION_DAYS, default 365), ip_hash purge after 2 days, rate_log purge,
-//                records a D1 Time Travel restore point, and alerts if any failed_alerts rows appeared in the last 24 h.
-//  Mon UTC hour 08 weekly heartbeat (first run in the hour): counts only (enquiries, callbacks, failed alerts), never personal data.
+//                records a D1 Time Travel restore point (the last 7: the free-plan Time Travel window).
+//  Mon UTC hour 08 weekly heartbeat (first run in the hour): counts only (visits, form starts, enquiries, callbacks, failed alerts), never personal data.
 
 export const stats = { alertFailures: 0 }; // read by run.mjs: a failed alert turns the GitHub run red
 export async function telegram(env, text) {
@@ -81,23 +83,47 @@ export async function daily(env) {
   // D1 Time Travel keeps point-in-time history; record a restore point (timestamp) for the runbook.
   const point = new Date().toISOString();
   const pts = JSON.parse((await getState(env, 'restore_points')) || '[]'); pts.unshift(point);
-  await setState(env, 'restore_points', JSON.stringify(pts.slice(0, 30)));
+  await setState(env, 'restore_points', JSON.stringify(pts.slice(0, 7))); // older points fall outside the free-plan Time Travel window
   await setState(env, 'last_daily', JSON.stringify({ at: point, retention_days: days, ...deleted }));
-  const f = await db.prepare('SELECT COUNT(*) AS n FROM failed_alerts WHERE ts >= ?').bind(daysAgo(1)).first();
-  if (f && f.n > 0) await telegram(env, `AFV alerts check: ${f.n} alert delivery failure(s) in the last 24 h. See the failed_alerts table in D1 afv-enquiries.`);
-  return { deleted, failed_alerts_24h: f ? f.n : 0, restore_point: point };
+  return { deleted, restore_point: point };
+}
+
+// every run: failed_alerts rows newer than the last check. The marker (ops_state last_failed_alert_id) moves past every row it has
+// reported, so a row alerts once (idempotent re-runs). First run ever: only rows from the last 24 h count, older ones are baselined.
+// Returns { new: n }; n > 0 makes run.mjs exit 1 (even when the Telegram message went out) so GitHub emails the failed run.
+export async function failedAlerts(env) {
+  const db = env.DB;
+  const last = await getState(env, 'last_failed_alert_id');
+  const where = last === null ? 'ts >= ?' : 'id > ?';
+  const arg = last === null ? daysAgo(1) : Number(last) || 0;
+  const r = await db.prepare(`SELECT COUNT(*) AS n, MAX(id) AS m, GROUP_CONCAT(DISTINCT enquiry_id) AS ids FROM failed_alerts WHERE ${where}`).bind(arg).first();
+  const n = (r && r.n) || 0;
+  if (n > 0) {
+    const ids = String(r.ids || '').split(',').filter(Boolean).slice(0, 10).join(', ');
+    await telegram(env, `AFV: ${n} alert delivery failure(s)${ids ? `, enquiry id(s) ${ids}` : ''}. Read the enquiries in D1 afv-enquiries (failed_alerts table) and contact the people directly.`);
+    await setState(env, 'last_failed_alert_id', String(r.m));
+  } else if (last === null) {
+    const mx = await db.prepare('SELECT COALESCE(MAX(id), 0) AS m FROM failed_alerts').first();
+    await setState(env, 'last_failed_alert_id', String((mx && mx.m) || 0));
+  }
+  return { new: n };
 }
 
 export async function weekly(env) {
+  // counts only (site/ops/kpi.sql defines the same KPIs); page_view and form_start are floors (event.js samples above 20/min)
   const since = daysAgo(7), db = env.DB;
-  const [e, c, f] = await Promise.all([
+  const [v, s, e, c, f] = await Promise.all([
+    db.prepare("SELECT COALESCE(SUM(n), 0) AS n FROM event_counts WHERE name = 'page_view' AND minute >= ?").bind(since.slice(0, 16)).first(),
+    db.prepare("SELECT COALESCE(SUM(n), 0) AS n FROM event_counts WHERE name = 'form_start' AND minute >= ?").bind(since.slice(0, 16)).first(),
     db.prepare("SELECT COUNT(*) AS n FROM enquiries WHERE created_at >= ? AND status != 'test'").bind(since).first(),
-    db.prepare('SELECT COUNT(*) AS n FROM callbacks WHERE created_at >= ?').bind(since).first(),
+    db.prepare("SELECT COUNT(*) AS n FROM callbacks c JOIN enquiries e ON e.id = c.enquiry_id WHERE c.created_at >= ? AND e.status != 'test'").bind(since).first(),
     db.prepare('SELECT COUNT(*) AS n FROM failed_alerts WHERE ts >= ?').bind(since).first()
   ]);
   const up = JSON.parse((await getState(env, 'uptime')) || '{"status":"unknown"}');
-  const counts = { enquiries: e.n, callbacks: c.n, failed_alerts: f.n, site: up.status };
-  await telegram(env, `AFV weekly heartbeat (last 7 days): ${counts.enquiries} enquiries, ${counts.callbacks} callback requests, ${counts.failed_alerts} failed alerts. Site is ${counts.site}.`);
+  const n = (r) => Number((r && r.n) || 0);
+  const counts = { visits: n(v), form_starts: n(s), enquiries: n(e), callbacks: n(c), failed_alerts: n(f), site: up.status };
+  const pct = (a, b) => (b ? `${((100 * a) / b).toFixed(1)}%` : 'n/a');
+  await telegram(env, `AFV weekly heartbeat (last 7 days): ${counts.visits} visits, ${counts.form_starts} form starts, ${counts.enquiries} enquiries (step-1 rate ${pct(counts.enquiries, counts.visits)}), ${counts.callbacks} callback requests (callback rate ${pct(counts.callbacks, counts.enquiries)}), ${counts.failed_alerts} failed alerts. Site is ${counts.site}.`);
   return counts;
 }
 
@@ -137,6 +163,7 @@ export async function dispatch(env, now = new Date()) {
     catch (e) { console.error('afv-ops job failed', name, e && e.message); out[name] = { error: String(e && e.message) }; await jobFailed(env, name, String(e && e.message).slice(0, 200), now); }
   };
   await run('uptime', uptime);
+  await run('alerts', failedAlerts);
   const d = due(now);
   if (d.daily && await claim(env, 'daily', d.daily)) await run('daily', daily);
   if (d.weekly && await claim(env, 'weekly', d.weekly)) await run('weekly', weekly);

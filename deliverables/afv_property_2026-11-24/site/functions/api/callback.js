@@ -38,8 +38,9 @@ export async function onRequestPost({ request, env, waitUntil }) {
     const tag = enq.priority ? 'PRIORITY: ' : '';
     const verb = prev ? 'Callback request CHANGED' : 'Callback requested';
     const text = `${tag}${verb}: AFV enquiry #${id}\nName: ${enq.name}\nPhone: ${phone}\nBest time: ${bestTime || 'not given'}\nEmail: ${enq.email}\nCategory: ${enq.category}\nPage: ${enq.page}${enq.message ? `\nMessage: ${enq.message.slice(0, 800)}` : ''}`;
-    const sendEmail = !prev || (prev.alert_emails || 0) < MAX_EMAILS;
-    if (sendEmail) await db.prepare('UPDATE callbacks SET alert_emails = alert_emails + 1 WHERE enquiry_id = ?').bind(id).run();
+    // atomic email cap: only the request whose UPDATE claims the slot sends the email (two concurrent changes cannot both email)
+    const claim = await db.prepare('UPDATE callbacks SET alert_emails = alert_emails + 1 WHERE enquiry_id = ? AND alert_emails < ?').bind(id, MAX_EMAILS).run();
+    const sendEmail = claim.meta.changes === 1;
     const [mail, tg] = await Promise.all([
       sendEmail ? email(env, `${tag}AFV callback request #${id}: ${enq.name} (${enq.category})`, text) : Promise.resolve(null),
       telegram(env, text)

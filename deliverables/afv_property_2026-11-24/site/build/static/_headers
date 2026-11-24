@@ -14,7 +14,10 @@
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 
+# guides are the one asset class linked bare from outside (shared PDFs): one day, so a withdrawn or corrected guide ages out
 /assets/guides/*
+  ! Cache-Control
+  Cache-Control: public, max-age=86400
   Content-Disposition: attachment
 
 /admin/*

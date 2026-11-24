@@ -1,0 +1,35 @@
+laptop1440 / HTTP 200
+laptop1440 /about HTTP 200
+laptop1440 /sell-your-home FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /contact FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /homes-for-sale FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas HTTP 200
+laptop1440 /areas/leiston FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/saxmundham FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/old-oak-common FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/north-acton FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/balsall-common FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/solihull FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/birmingham-airport-and-the-nec FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/hs2-interchange FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/washwood-heath FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/birmingham-curzon-street FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /areas/sellafield FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /blog HTTP 200
+laptop1440 /blog/first-time-buyer-checklist HTTP 200
+laptop1440 /blog/possession-claim-letter-free-help HTTP 200
+laptop1440 /blog/questions-to-ask-quick-sale-buyer HTTP 200
+laptop1440 /privacy HTTP 200
+laptop1440 /cookies HTTP 200
+laptop1440 /terms HTTP 200
+laptop1440 /complaints HTTP 200
+laptop1440 /first-time-buyers FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /buy-a-home FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /sell-a-home FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /facing-repossession FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /property-wholesaling FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /rentals FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440 /404-test HTTP 404
+laptop1440-reduced / HTTP 200
+laptop1440-reduced /sell-a-home FAIL page.goto: Timeout 60000ms exceeded.
+laptop1440-reduced /facing-repossession FAIL page.goto: Timeout 60000ms exceeded.

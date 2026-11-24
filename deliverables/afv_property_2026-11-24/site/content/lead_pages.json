@@ -16,7 +16,8 @@
       "file": "first-time-buyer-checklist.pdf",
       "label": "First-time buyer checklist (PDF, 2 pages)"
     },
-    "side_img": "buy"
+    "side_img": "buy",
+    "description": "Tell us where you would like to live and what you can spend. We will call you back, talk through the steps and send our free first-time buyer checklist."
   },
   {
     "slug": "buy-a-home",
@@ -91,7 +92,8 @@
       "label": "Facing repossession: where to get free help (PDF, 2 pages)"
     },
     "helpbox": true,
-    "side_img": "suffolk"
+    "side_img": "suffolk",
+    "description": "Behind on mortgage payments or received court papers? The most useful first step is free, independent advice. Here is where to find it."
   },
   {
     "slug": "rentals",

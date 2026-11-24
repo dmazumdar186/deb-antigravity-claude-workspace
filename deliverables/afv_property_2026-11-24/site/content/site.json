@@ -5,7 +5,7 @@
   "_launch_note": "launch:false = whole site noindex/nofollow, robots.txt Disallow: /. Set true only when AFV is live on its own domain (also update url).",
   "tagline": "Better homes, better value.",
   "tagline2": "We make property simpler.",
-  "description": "AFV Property Services helps people buy, sell and rent homes in East Suffolk, west London, the West Midlands and west Cumbria. Tell us what you need and we will call you back.",
+  "description": "AFV Property Services helps people buy, sell and rent homes in East Suffolk, west London, the West Midlands and west Cumbria. Ask us for a callback.",
   "social": {
     "facebook": "",
     "instagram": ""
@@ -79,9 +79,11 @@
   "registrations": {
     "redress_scheme": "",
     "redress_number": "",
-    "hmrc_aml": ""
+    "hmrc_aml": "",
+    "cmp_scheme": ""
   },
   "turnstile_sitekey": "0x4AAAAAAGQb347YJ5bzq0e8",
   "followup_consent": "I'm happy to receive occasional emails about property services from AFV; unsubscribe any time.",
-  "followup_consent_version": "2026-11-24"
+  "followup_consent_version": "2026-11-24",
+  "_registrations_note": "redress_number + hmrc_aml list /property-wholesaling; /rentals also needs cmp_scheme (client money protection scheme name and number), unless AFV confirms it holds no client money. Until then both pages are held: noindex, out of the sitemap, linked from no page (build gate)."
 }

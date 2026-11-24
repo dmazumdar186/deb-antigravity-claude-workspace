@@ -32,7 +32,10 @@ check('CSP header on pages', /default-src 'self'/.test(csp) && /frame-ancestors 
 check('nosniff + referrer-policy headers', hh.headers.get('x-content-type-options') === 'nosniff' && !!hh.headers.get('referrer-policy'));
 check('pre-launch X-Robots-Tag noindex, nofollow', /noindex, nofollow/.test(hh.headers.get('x-robots-tag') || ''));
 check('CSP has no Google Fonts origins', !/fonts\.g/.test(csp));
-check('wholesaling guide PDF withdrawn (404)', (await fetch(`${BASE}/assets/guides/property-wholesaling-guide.pdf`)).status === 404);
+{ const w = await fetch(`${BASE}/assets/guides/property-wholesaling-guide.pdf`, { redirect: 'manual' }); check('withdrawn wholesaling guide PDF 301 -> /property-wholesaling', w.status === 301 && /\/property-wholesaling$/.test(w.headers.get('location') || ''), `${w.status} ${w.headers.get('location')}`); }
+{ const linked = []; for (const p of [...PATHS, '/rentals', '/property-wholesaling']) { const h = await (await fetch(BASE + p)).text(); if (/<a\b[^>]*\bhref="(?:https?:\/\/[^"/]+)?\/(?:rentals|property-wholesaling|wholesaling)(?:[?#][^"]*)?"/.test(h)) linked.push(p); } check('no page links to the held regulated pages', !linked.length, linked.join(' ')); }
+{ const h = await (await fetch(`${BASE}/contact`)).text(); check('contact form still offers all 7 enquiry categories', ['buying', 'selling', 'rentals', 'wholesaling', 'investing', 'repossession', 'contractor'].every((v) => h.includes(`<option value="${v}">`))); }
+{ const r = await (await fetch(`${BASE}/facing-repossession`)).text(), s2 = await (await fetch(`${BASE}/sell-a-home`)).text(); check('repossession page has no marketing opt-in (sell-a-home keeps it)', !/followup_consent/.test(r) && /followup_consent/.test(s2)); }
 for (const g of ['first-time-buyer-checklist', 'selling-your-home-guide', 'repossession-free-help-guide']) {
   const r = await fetch(`${BASE}/assets/guides/${g}.pdf`); const buf = Buffer.from(await r.arrayBuffer());
   check(`guide ${g}.pdf downloads`, r.status === 200 && buf.slice(0, 4).toString() === '%PDF', `${r.status} ${buf.length}B`);
@@ -226,7 +229,8 @@ for (const c of CTX) {
     await f.click('[data-marquee-btn]');
     check('marquee pause button pauses the animation', await f.evaluate(() => getComputedStyle(document.querySelector('.marquee__row')).animationPlayState === 'paused' && document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed') === 'true'));
     const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
-    check('who we help: 8 equal cards, all with photos (4x2)', tiles.length === 8 && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
+    const wantTiles = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no tile while unregistered (layout of 6: visual round)
+    check(`who we help: ${wantTiles} equal cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);

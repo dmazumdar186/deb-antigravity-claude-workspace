@@ -13,7 +13,7 @@ ProdCraft runs this website for us and handles the data on our behalf, under our
 - **When you send an enquiry:** your name, email address, the type of enquiry, your message (if you write one), the page you used, the website you came from (the referrer) and, if you followed a link with campaign tags, the campaign source, medium and name.
 - **If you tick the follow-up box:** your choice, and the date and wording of the box you ticked.
 - **When you ask for a callback:** your phone number and the best time to call.
-- **For security:** a one-way, salted code made from your internet address, which changes every day. We use it only to limit repeated submissions and delete it after two days. We do not store your internet address itself.
+- **For security:** a one-way, salted code made from your internet address, which changes every day. We use it only to limit repeated submissions and delete it automatically once it is two days old. We do not store your internet address itself.
 - **Visit counts:** we count page views, forms started, completed forms and callback requests, with the page and the website or campaign you came from. These counts do not use cookies and do not identify you.
 
 You need to give your name and email so we can reply. Everything else is optional.
@@ -32,15 +32,15 @@ You can object to any use based on legitimate interests. We never sell your data
 We use these service providers (processors):
 
 - **Cloudflare** hosts this website and our enquiry database, protects the forms (Turnstile) and provides cookieless website analytics (Cloudflare Web Analytics).
-- **Google** delivers the email alert that tells our team about a callback request (Gmail).
-- **Telegram** delivers instant alerts about new enquiries and callback requests to our team.
+- **Google** delivers alert emails to our team (Gmail): when you ask for a callback, for every repossession enquiry, and for any enquiry alert that Telegram could not deliver.
+- **Telegram** delivers instant alerts about new enquiries and callback requests to our team, and tells our team if an alert email could not be delivered.
 - **ProdCraft** operates the website and the alerts for us.
 
 Our enquiry database is stored in Western Europe. Cloudflare, Google and Telegram may process data in other countries, including outside the UK. Where they do, we rely on the safeguards each provider offers for international transfers, such as UK adequacy regulations or standard contractual clauses.
 
 ## How long we keep it
 
-We keep enquiries and callback details for 12 months from the date you contact us, then delete them automatically. The daily salted security code is deleted after two days.
+We keep enquiries and callback details for 12 months from the date you contact us, then delete them automatically. The salted security code is deleted automatically once it is two days old. Visit counts are kept for 12 months.
 
 ## Your rights
 

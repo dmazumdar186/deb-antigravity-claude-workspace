@@ -21,6 +21,21 @@ const LAUNCH = site.launch === true;
 const REG = site.registrations || {};
 // regulated pages (wholesaling, rentals) stay out of the sitemap and noindex until the registration numbers exist (decision C)
 const REGISTERED = !!(REG.redress_number && REG.hmrc_aml);
+// held = built and reachable by direct URL (noindex), but out of the sitemap and linked from NO public page (memo MUST 2-3).
+// Rentals also needs a client money protection scheme (registrations.cmp_scheme), unless AFV confirms it holds no client money.
+const isHeld = (l) => !!l.regulated && !(REGISTERED && (l.category !== 'rentals' || REG.cmp_scheme));
+const HELD = new Set(leads.filter(isHeld).map((l) => '/' + l.slug));
+const linkable = (href) => !HELD.has(String(href).split(/[?#]/)[0]);
+// SEO bounds, enforced by assertPublic(): <title> <= 60 characters, meta description <= 155
+const TITLE_MAX = 60, DESC_MAX = 155;
+// a "Base | AFV Property Services" title that is too long falls back to "Base | AFV", then to "Base" (the gate catches the rest)
+function fitTitle(t) {
+  const sfx = ` | ${site.name}`;
+  if (t.length <= TITLE_MAX || !t.endsWith(sfx)) return t;
+  const base = t.slice(0, -sfx.length);
+  return `${base} | AFV`.length <= TITLE_MAX ? `${base} | AFV` : base;
+}
+const firstFit = (...c) => c.find((d) => d && d.length <= DESC_MAX) || c[c.length - 1];
 const BUILD = new Date().toISOString().slice(0, 10); // sitemap lastmod + footer year only; asset URLs carry content hashes (hashAssets)
 
 // ---------- helpers
@@ -100,6 +115,7 @@ for (const l of listings) {
 const ORG = { '@context': 'https://schema.org', '@type': 'Organization', name: site.name, url: site.url, logo: `${site.url}/assets/img/brand/icon-512.png`, slogan: `${site.tagline} ${site.tagline2}`, areaServed: areasData.areas.map((a) => ({ '@type': 'Place', name: a.name })) };
 
 function head({ title, description, rel, og = '/assets/img/og.jpg', jsonld = [], noindex = false }) {
+  title = fitTitle(title);
   const canon = site.url + urlOf(rel);
   return `<!doctype html>
 <html lang="en-GB">
@@ -161,7 +177,7 @@ function footer() {
     <a class="logo" href="/" aria-label="${esc(site.name)} home"><img src="/assets/img/brand/logo-light-h128.webp" width="190" height="128" alt="${esc(site.name)}" decoding="async"></a>
     <p class="ftr__tag">${esc(site.tagline)}<br>${esc(site.tagline2)}</p>
    </div>
-   <div><h2>How we help</h2><ul>${leads.map((l) => `<li><a href="/${l.slug}">${esc(services.find((s) => s.href === '/' + l.slug)?.title || l.slug)}</a></li>`).join('')}</ul></div>
+   <div><h2>How we help</h2><ul>${leads.filter((l) => linkable('/' + l.slug)).map((l) => `<li><a href="/${l.slug}">${esc(services.find((s) => s.href === '/' + l.slug)?.title || l.slug)}</a></li>`).join('')}</ul></div>
    <div><h2>Areas</h2><ul>${areasData.regions.map((r) => `<li><a href="/areas#${r.id}">${esc(r.name)}</a></li>`).join('')}</ul></div>
    <div><h2>Company</h2><ul><li><a href="/about">About</a></li><li><a href="/homes-for-sale">Homes for sale</a></li><li><a href="/blog">Guides</a></li><li><a href="/contact">Contact</a></li>${social}</ul></div>
   </div>
@@ -193,7 +209,8 @@ ${scripts}
 }
 
 // ---------- enquiry form (two steps)
-function form({ category = '', select = false, guide = null, title = 'Request a callback', intro = '', id = 'enquire' }) {
+// followup=false hides the optional marketing opt-in (repossession / help-box pages: no marketing ask to people in distress)
+function form({ category = '', select = false, guide = null, title = 'Request a callback', intro = '', id = 'enquire', followup = true }) {
   const opts = site.categories.map((c) => `<option value="${c.value}">${esc(c.label)}</option>`).join('');
   const times = site.best_times.map((t) => `<option>${esc(t)}</option>`).join('');
   const uid = id;
@@ -208,7 +225,7 @@ function form({ category = '', select = false, guide = null, title = 'Request a 
   <div class="field"><label for="${uid}-msg">Message <span class="opt">(optional)</span></label><textarea id="${uid}-msg" name="message" maxlength="2000" enterkeyhint="send"></textarea></div>
   <div class="hp" aria-hidden="true"><label for="${uid}-web">Leave this empty</label><input id="${uid}-web" name="website" type="text" tabindex="-1" autocomplete="off"></div>
   <div data-turnstile></div>
-  <div class="check"><input id="${uid}-fu" name="followup_consent" type="checkbox" value="1"><label for="${uid}-fu">${esc(site.followup_consent)} <span class="opt">(optional)</span></label></div>
+  ${followup ? `<div class="check"><input id="${uid}-fu" name="followup_consent" type="checkbox" value="1"><label for="${uid}-fu">${esc(site.followup_consent)} <span class="opt">(optional)</span></label></div>` : ''}
   <p class="consent">${esc(site.consent)} <a href="/privacy">Privacy notice</a></p>
   <button class="btn btn--gold" type="submit" data-magnetic>Send my enquiry</button>
   <p class="formmsg" role="status" aria-live="polite"></p>
@@ -246,7 +263,7 @@ function homePage() {
   const poster = start ? `<picture>${stillM ? '<source media="(prefers-reduced-motion: reduce) and (max-width: 800px)" srcset="/assets/img/hero/hero-still-m.webp">' : ''}<source media="(prefers-reduced-motion: reduce)" srcset="/assets/img/hero/hero-still.webp">${startM ? '<source media="(max-width: 800px)" srcset="/assets/img/hero/hero-start-m.webp">' : ''}<img class="hero__poster" src="/assets/img/hero/hero-start.webp" alt="" width="1600" height="1000" fetchpriority="high" decoding="async"></picture>` : '';
   const beats = h.stages.map((s, i) => `<div class="beat${i === 0 ? ' is-on' : ''}" data-beat>${i === 0 ? `<h1>${esc(s.title)}</h1>` : `<h2>${esc(s.title)}</h2>`}<p>${esc(s.text)}</p>${i === 0 ? `<div class="hero__actions" data-mbar-after><a class="btn btn--gold" href="${h.primary.href}" data-magnetic>${esc(h.primary.label)}</a><a class="btn btn--ghost-light" href="${h.secondary.href}">${esc(h.secondary.label)}</a></div>` : `<div class="hero__actions"><a class="btn btn--gold" href="${h.primary.href}">${esc(h.primary.label)}</a></div>`}</div>`).join('');
   const rail = ['Find', 'Value', 'Simplify'].map((t, i) => `<li${i === 0 ? ' class="is-on"' : ''}><i><b></b></i>${t}</li>`).join('');
-  const tiles = services.map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
+  const tiles = services.filter((s) => linkable(s.href)).map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
   const steps = home.steps.items.map((s) => `<li class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s) => `<div class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('');
   const names = areasData.areas.map((a) => `<span>${esc(a.name)}</span>`).join('');
@@ -434,12 +451,12 @@ ${finalCta()}`;
   <ul class="ticks">${x.notes.map((n) => `<li>${esc(n)}</li>`).join('')}</ul>
   <p>Useful official links: ${x.links.map((l) => `<a href="${l.href}" rel="external noopener">${esc(l.label)}</a>`).join(', ')}.</p>
   <h2>How we can help in ${esc(x.name)}</h2>
-  <ul class="ticks">${services.map((s) => `<li><a href="${s.href}">${esc(s.title)}</a></li>`).join('')}</ul>
+  <ul class="ticks">${services.filter((s) => linkable(s.href)).map((s) => `<li><a href="${s.href}">${esc(s.title)}</a></li>`).join('')}</ul>
   ${sib.length ? `<p>Nearby: ${sib.map((q) => `<a href="/areas/${q.slug}">${esc(q.name)}</a>`).join(', ')}.</p>` : ''}
  </div>
  <div>${pic(r.img, { sizes: '(max-width: 800px) 100vw, 45vw', alt: `Illustrative photo: ${r.name}` })}<br>${form({ select: true, title: `Enquire about ${x.name}`, intro: '' })}</div>
 </div></section>`;
-    page({ rel: `areas/${x.slug}.html`, title: `Property services in ${x.name} | ${site.name}`, description: `${site.name} in ${x.name}: buying, selling, rentals and more. ${x.summary}`, body: body2, current: '/areas', jsonld: [ld], barHref: '#enquire' });
+    page({ rel: `areas/${x.slug}.html`, title: `Property services in ${x.name} | ${site.name}`, description: firstFit(`${site.name} in ${x.name}: buying, selling, rentals and more. ${x.summary}`, `${x.summary} Buying, selling and more with AFV.`, x.summary), body: body2, current: '/areas', jsonld: [ld], barHref: '#enquire' });
   }
 }
 
@@ -448,7 +465,7 @@ function blogPages() {
   page({ rel: 'blog.html', title: b.title, description: b.description, current: '/blog', body: `${innerHero('', b.headline, b.intro)}<section class="sec"><div class="wrap"><div class="cards">${posts.map(postCard).join('')}</div></div></section>` });
   for (const p of posts) {
     const ld = { '@context': 'https://schema.org', '@type': 'Article', headline: p.meta.title, datePublished: p.meta.date, author: { '@type': 'Organization', name: site.name }, publisher: { '@type': 'Organization', name: site.name } };
-    page({ rel: `blog/${p.slug}.html`, title: `${p.meta.title} | ${site.name}`, description: p.meta.description, current: '/blog', jsonld: [ld],
+    page({ rel: `blog/${p.slug}.html`, title: `${p.meta.seo_title || p.meta.title} | ${site.name}`, description: p.meta.description, current: '/blog', jsonld: [ld],
       body: `${innerHero(`<a href="/blog">Guides</a>`, p.meta.title, '')}<section class="sec"><div class="wrap"><p class="crumbs"><time datetime="${p.meta.date}">${fmtDate(p.meta.date)}</time></p><article class="prose">${p.html}</article></div></section>${finalCta()}` });
   }
 }
@@ -492,11 +509,11 @@ function leadPages() {
    <ul class="ticks">${l.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
    <p>We work in East Suffolk, west London, the West Midlands and west Cumbria. <a href="/areas">See our areas</a>.</p>
   </div>
-  <div class="lp-aside">${form({ category: l.category, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}${l.side_img && l.side_img !== l.img ? `\n   ${pic(l.side_img, { cls: 'ph lp-side', sizes: '(max-width: 800px) 0px, 40vw' })}` : ''}</div>
+  <div class="lp-aside">${form({ category: l.category, followup: !l.helpbox, guide: l.helpbox ? null : (l.guide || null), title: l.guide && !l.helpbox ? 'Get the free guide and a callback' : 'Request a callback', intro: l.guide && !l.helpbox ? 'Send your details and the guide link appears straight away.' : '' })}${l.side_img && l.side_img !== l.img ? `\n   ${pic(l.side_img, { cls: 'ph lp-side', sizes: '(max-width: 800px) 0px, 40vw' })}` : ''}</div>
  </div>
 </div></section>`;
-    const held = l.regulated && !REGISTERED; // built and reachable for the client, but not indexed or in the sitemap
-    page({ rel: `${l.slug}.html`, title: l.title, description: l.intro, body, lp: true, barHref: '#enquire', barLabel: 'Request a callback', noindex: held, inSitemap: !held });
+    const held = HELD.has('/' + l.slug); // built and reachable for the client, but not indexed, not in the sitemap, not linked
+    page({ rel: `${l.slug}.html`, title: l.title, description: l.description || l.intro, body, lp: true, barHref: '#enquire', barLabel: 'Request a callback', noindex: held, inSitemap: !held });
   }
 }
 
@@ -527,6 +544,8 @@ function hashAssets() {
 }
 
 // ---------- build gates
+// files withdrawn from the site: the build fails if one is in public/ or has no 301 in build/static/_redirects
+const WITHDRAWN = ['/assets/guides/property-wholesaling-guide.pdf', '/assets/guides/wholesaling-guide.pdf'];
 // B: no visible placeholders in anything public. Fails the build on "[Capitalised words]" or "to be confirmed".
 function assertPublic() {
   const PH = /\[[A-Z][^\]\n]{3,}\]/, TBC = /to be confirmed/i, bad = [];
@@ -542,6 +561,27 @@ function assertPublic() {
     if (text === null) continue;
     const m = PH.exec(text) || TBC.exec(text);
     if (m) bad.push(`${f.slice(OUT.length)}: "${m[0]}"`);
+  }
+  // SEO bounds + held regulated pages: no public page may link to a held page (or to a _redirects alias of one)
+  const redirects = readFileSync(join(OUT, '_redirects'), 'utf8').split('\n').map((l) => l.trim().split(/\s+/)).filter((r) => r.length >= 2 && !r[0].startsWith('#'));
+  const heldTargets = [...HELD, ...redirects.filter(([from, to]) => HELD.has(to) && !from.startsWith('/assets/')).map(([from]) => from)];
+  const reEsc = (x) => x.replace(/[.*+?^$()|[\]\\/{}]/g, '\\$&');
+  const heldRe = heldTargets.length ? new RegExp(`<a\\b[^>]*\\bhref="(?:${reEsc(site.url)})?(${heldTargets.map(reEsc).join('|')})(?:[?#][^"]*)?"`) : null;
+  const unesc = (s) => s.replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  for (const f of walk(OUT)) {
+    if (!f.endsWith('.html') || f.startsWith(join(OUT, 'admin'))) continue;
+    const h = readFileSync(f, 'utf8'), rel = f.slice(OUT.length);
+    const t = unesc((h.match(/<title>([\s\S]*?)<\/title>/) || [])[1] || ''), d = unesc((h.match(/<meta name="description" content="([^"]*)">/) || [])[1] || '');
+    if (!t || t.length > TITLE_MAX) bad.push(`${rel}: <title> is ${t.length} characters (1-${TITLE_MAX}): "${t}"`);
+    if (!d || d.length > DESC_MAX) bad.push(`${rel}: meta description is ${d.length} characters (1-${DESC_MAX}): "${d.slice(0, 80)}..."`);
+    const m = heldRe && heldRe.exec(h);
+    if (m) bad.push(`${rel}: links to held regulated page ${m[1]} (no registration numbers in content/site.json): ${m[0]}`);
+  }
+  if (sitemap.some((u) => HELD.has(u))) bad.push('sitemap.xml lists a held regulated page');
+  // withdrawn files must be gone from public/ and 301 away (the old edge-cached copy expires with the old cache; re-check after deploy)
+  for (const w of WITHDRAWN) {
+    if (existsSync(join(OUT, w.slice(1)))) bad.push(`${w}: withdrawn file is still in public/`);
+    if (!redirects.some(([from, to, code]) => from === w && code === '301')) bad.push(`${w}: withdrawn file has no 301 in build/static/_redirects`);
   }
   // the consent version stored by the API must match the wording shown on the form
   const common = readFileSync(join(ROOT, 'lib', 'common.js'), 'utf8');
@@ -568,5 +608,5 @@ write('robots.txt', LAUNCH ? `User-agent: *\nAllow: /\nDisallow: /admin/\nDisall
 write('manifest.webmanifest', JSON.stringify({ name: site.name, short_name: 'AFV', start_url: '/', display: 'browser', background_color: '#FBF8F2', theme_color: '#13275A', icons: [{ src: '/assets/img/brand/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/assets/img/brand/icon-512.png', sizes: '512x512', type: 'image/png' }] }, null, 1));
 hashAssets();
 assertPublic();
-console.log(`built ${sitemap.length + 1} pages into ${OUT} (launch: ${LAUNCH}, regulated pages ${REGISTERED ? 'listed' : 'held'})`);
+console.log(`built ${sitemap.length + 1} pages into ${OUT} (launch: ${LAUNCH}, held regulated pages: ${[...HELD].join(' ') || 'none'})`);
 console.log(`details: ${OUT} (gen images: ${existsSync(GEN) ? readdirSync(GEN).filter((f) => f.endsWith('.webp')).length : 0}, listings: ${listings.length}, turnstile: ${SITEKEY ? 'on' : 'off'})`);

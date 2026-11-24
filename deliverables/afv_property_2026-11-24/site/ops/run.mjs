@@ -9,7 +9,8 @@
 //   --offline  with --dry-run: no D1 at all (an empty in-memory stand-in), for a box without credentials.
 // env: CLOUDFLARE_API_TOKEN (D1 edit), CLOUDFLARE_ACCOUNT_ID, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID;
 //      optional SITE_URL, RETENTION_DAYS, D1_DATABASE_ID (defaults from ops/wrangler.toml).
-// exit: 0 ok; 1 a job failed or an alert could not be sent (the workflow run turns red); 2 configuration error.
+// exit: 0 ok; 1 a job failed, an alert could not be sent, or new failed_alerts rows were found (the workflow run turns red, and
+//       GitHub's failed-run email is the third alert channel); 2 configuration error. --dry-run never exits 1 for failed_alerts.
 import { readFileSync } from 'node:fs';
 import { dispatch, stats, telegram } from './src/index.js';
 
@@ -92,9 +93,15 @@ if (!OFFLINE && !haveCf) {
 const env = {
   DB: OFFLINE ? offlineDb() : httpDb({ dry: DRY }),
   SITE_URL: E.SITE_URL || tv('SITE_URL'), RETENTION_DAYS: E.RETENTION_DAYS || tv('RETENTION_DAYS') || '365',
-  TELEGRAM_BOT_TOKEN: E.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: E.TELEGRAM_CHAT_ID, DRY_RUN: DRY
+  TELEGRAM_BOT_TOKEN: E.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: E.TELEGRAM_CHAT_ID, DRY_RUN: DRY,
+  TELEGRAM_API_BASE: E.TELEGRAM_API_BASE // tests only: honoured by src/index.js send() only when it is a 127.0.0.1 URL
 };
 if (DRY) console.log(`[dry-run] at ${NOW.toISOString()} site ${env.SITE_URL} retention ${env.RETENTION_DAYS} d, D1 ${OFFLINE ? 'offline stand-in' : 'read-only via HTTP API'}`);
 const out = await dispatch(env, NOW);
 const failed = Object.entries(out).filter(([, v]) => v && v.error).map(([k]) => k);
-if (failed.length || stats.alertFailures) { console.error(`afv-ops: ${failed.length ? `job(s) failed: ${failed.join(', ')}. ` : ''}${stats.alertFailures ? `${stats.alertFailures} Telegram alert(s) not sent.` : ''}`); process.exit(1); }
+const newFailed = (out.alerts && out.alerts.new) || 0;
+if (newFailed && DRY) console.log(`[dry-run] would exit 1: ${newFailed} new failed_alerts row(s)`);
+if (failed.length || stats.alertFailures || (newFailed && !DRY)) {
+  console.error(`afv-ops: ${failed.length ? `job(s) failed: ${failed.join(', ')}. ` : ''}${stats.alertFailures ? `${stats.alertFailures} Telegram alert(s) not sent. ` : ''}${newFailed && !DRY ? `${newFailed} new alert delivery failure(s) in failed_alerts (enquiries may be unseen).` : ''}`);
+  process.exit(1);
+}

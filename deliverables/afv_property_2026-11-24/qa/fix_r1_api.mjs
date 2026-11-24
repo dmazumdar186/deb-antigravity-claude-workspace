@@ -31,6 +31,12 @@ const enq = (over = {}) => ({ name: 'QA Tester', email: `qa+${RUN}@example.com`,
 const mockMsgs = async () => (await fetch(`${MOCK}/msgs`)).json();
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// --- ENQUIRY_RATE_MAX clamp (pure, no server needed)
+{ const { rateMax } = await import(resolve(SITE, 'lib', 'limits.js'));
+  const cases = [[undefined, 6], ['', 6], ['abc', 6], ['0', 1], ['-5', 1], ['1', 1], ['3.7', 3], ['14', 14], ['20', 20], ['21', 20], ['1000', 20]];
+  const bad = cases.filter(([v, want]) => rateMax({ ENQUIRY_RATE_MAX: v }) !== want);
+  ok('ENQUIRY_RATE_MAX clamped to 1..20, default 6', !bad.length, bad.map(([v, w]) => `${v}->${rateMax({ ENQUIRY_RATE_MAX: v })} want ${w}`).join(' ')); }
+
 // --- health + misconfiguration (503, never a silent fallback secret)
 let r = await fetch(`${A}/api/health`); ok('health 200 + ok', r.status === 200 && (await r.json()).ok === true);
 r = await post(C, '/api/enquiry', enq()); ok('no secrets: enquiry 503', r.status === 503, `got ${r.status}`);

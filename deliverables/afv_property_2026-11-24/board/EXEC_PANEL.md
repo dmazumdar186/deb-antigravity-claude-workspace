@@ -102,7 +102,7 @@ Exemptions: pure reads and no-logic edits (typo, image swap with the same alt te
 
 ## Decision log format
 
-File: `board/DECISION_LOG.md` (append-only, newest at the bottom).
+File: `DECISION_LOG.md` at the deliverable root (append-only, newest at the bottom; table of decisions + round verdicts).
 
 ```
 ## <YYYY-MM-DD> <deliverable> <round n>

@@ -1,8 +1,9 @@
 # AFV Property Services ops (uptime, daily retention, weekly heartbeat), run from GitHub because the Cloudflare account has
 # no free cron slot. Script: deliverables/afv_property_2026-11-24/site/ops/run.mjs (Node, no dependencies; same dispatch code
 # as the optional afv-ops Worker). Every 15 min: GET / and /api/health on the Pages site, Telegram on the first failure and
-# on recovery. UTC hour 03 (first run of the hour): retention delete (> RETENTION_DAYS, default 365) through the D1 HTTP API.
-# Monday UTC hour 08: counts-only heartbeat. The ops_runs table (migration 0003) makes the daily/weekly jobs run once.
+# on recovery; and new failed_alerts rows since the last run -> Telegram AND a failed run (exit 1), so GitHub's failed-run
+# email is a third alert channel. UTC hour 03 (first run of the hour): retention delete (> RETENTION_DAYS, default 365)
+# through the D1 HTTP API. Monday UTC hour 08: counts-only KPI heartbeat. The ops_runs table (migration 0003) makes the daily/weekly jobs run once.
 # A job failure or an alert that could not be sent fails the run (red X), on top of the Telegram alert.
 name: afv-ops
 

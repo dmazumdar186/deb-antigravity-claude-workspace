@@ -1,5 +1,6 @@
 ---
 title: Selling a house fast? Questions to ask any quick-sale buyer
+seo_title: Selling fast? Questions to ask a quick-sale buyer
 description: If you are thinking about selling to a property company or a quick-sale buyer, these are the questions worth asking before you agree to anything.
 date: 2026-11-24
 img: sell
