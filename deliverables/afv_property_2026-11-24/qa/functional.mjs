@@ -221,18 +221,18 @@ for (const c of CTX) {
     check('repossession: free-help box above the form with 6+ links', box && box.links >= 6 && box.above && /not a debt adviser/.test(box.text));
     const body = await f.evaluate(() => document.body.innerText);
     check('repossession: free-help PDF linked directly in the help box', await f.$('.helpbox a[href^="/assets/guides/repossession-free-help-guide.pdf?v="]').then((x) => !!x));
-    check('repossession: no brand film', !(await f.$('[data-video]')));
+    check('repossession: no animated film, no play button', !(await f.$('[data-video], .video__play, video')));
     check('repossession: h1 before the help box', await f.evaluate(() => !!(document.querySelector('h1').compareDocumentPosition(document.querySelector('.helpbox')) & Node.DOCUMENT_POSITION_FOLLOWING)));
     await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
-    check('lead page: film is a poster + play button, no <video> before play', !!(await f.$('[data-video] .video__play')) && !(await f.$('[data-video] video')));
-    await f.click('[data-video] .video__play');
-    check('lead page: play creates a video with controls', await f.waitForSelector('[data-video] video[controls]', { timeout: 5000 }).then(() => true).catch(() => false));
+    { const v = await f.evaluate(() => { const fr = document.querySelector('.vid .video'); const i = fr && fr.querySelector('.ph img'); const r = fr && fr.getBoundingClientRect(); return fr && { still: !!i && getComputedStyle(i).objectFit === 'cover', ratio: +(r.width / r.height).toFixed(2), play: !!document.querySelector('.video__play,[data-video]'), video: !!document.querySelector('video'), film: /16-second|animated film|coming soon/i.test(document.body.innerText) }; });
+      check('lead page: 16:9 photoreal still frame, no film, play button, video or "coming soon"', v && v.still && Math.abs(v.ratio - 1.78) < 0.02 && !v.play && !v.video && !v.film, JSON.stringify(v)); }
+    { const r = await fetch(BASE + '/assets/video/afv-film.webm'); check('old animated film file removed', r.status === 404 || !(r.headers.get('content-type') || '').includes('video'), String(r.status)); }
     await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
     await f.click('[data-marquee-btn]');
     check('marquee pause button pauses the animation', await f.evaluate(() => getComputedStyle(document.querySelector('.marquee__row')).animationPlayState === 'paused' && document.querySelector('[data-marquee-btn]').getAttribute('aria-pressed') === 'true'));
     const tiles = await f.$$eval('.bento .tile', (ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height), !!t.querySelector('img')]; }));
     const wantTiles = PATHS.includes('/rentals') ? 8 : 6; // the 2 held regulated services have no tile while unregistered (layout of 6: visual round)
-    check(`who we help: ${wantTiles} equal cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0] && t[1] === tiles[0][1]), JSON.stringify(tiles.slice(0, 2)));
+    check(`who we help: ${wantTiles} equal-width cards, all with photos`, tiles.length === wantTiles && tiles.every((t) => t[2] && t[0] === tiles[0][0]), JSON.stringify(tiles.slice(0, 2)));
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);
@@ -259,6 +259,16 @@ for (const vp of [{ width: 1440, height: 900 }, { width: 1280, height: 800 }, { 
     // >= 1200 px: form + photo filling the rest (>= 160 px, object-fit: cover); 1024-1199 px: the form card itself stretches
     check(`${tag} ${lp} columns equal height (<=12px), ${vp.width >= 1200 ? 'photo fills the rest' : 'form card stretches'}`, m.dt <= 12 && m.db <= 12 && (vp.width >= 1200 ? m.side >= 160 && m.fit === 'cover' : m.side === 0), JSON.stringify(m));
   }
+  // card grids (operator 2026-11-24): per visual row, equal card heights, equal image heights (+-1px), equal title tops (+-2px)
+  if (vp.width !== 1280) for (const [path, sel] of [['/blog', '.cards--post'], ['/', '.cards--post'], ['/', '.bento'], ['/areas', '.cards--text']]) {
+    await settle(path);
+    const g = await p.evaluate((sel) => [...document.querySelectorAll(sel)].map((grid) => { const rows = {}; for (const c of grid.children) { const r = c.getBoundingClientRect(); const k = Math.round(r.top); const img = c.querySelector('.ph img'); const ph = c.querySelector('.ph'); const t = c.querySelector('h3'); (rows[k] = rows[k] || []).push({ h: r.height, ih: img ? img.getBoundingClientRect().height : (ph ? ph.getBoundingClientRect().height : 0), it: img ? img.getBoundingClientRect().top : 0, tt: t ? t.getBoundingClientRect().top : 0, fit: img ? getComputedStyle(img).objectFit : 'cover' }); } return Object.values(rows); }), sel);
+    const spread = (a, k) => Math.max(...a.map((x) => x[k])) - Math.min(...a.map((x) => x[k]));
+    const rows = g.flat().filter((r) => r.length > 1);
+    const bad = rows.map((r) => ({ n: r.length, img: +spread(r, 'ih').toFixed(1), imgTop: +spread(r, 'it').toFixed(1), title: +spread(r, 'tt').toFixed(1), card: +spread(r, 'h').toFixed(1), cover: r.every((x) => x.fit === 'cover') })).filter((x) => x.img > 1 || x.imgTop > 1 || x.title > 2 || x.card > 1 || !x.cover);
+    check(`${tag} ${path} ${sel}: each row has equal image heights (+-1px), title tops (+-2px), card heights`, rows.length > 0 && !bad.length, `${rows.length} rows${bad.length ? ' ' + JSON.stringify(bad) : ''}`);
+  }
+  if (vp.width !== 1280) { await settle('/blog'); const ar = await p.evaluate(() => [...document.querySelectorAll('.cards--post .ph')].map((x) => { const r = x.getBoundingClientRect(); return +(r.width / r.height).toFixed(2); })); check(`${tag} /blog thumbnails are all 16:10`, ar.length >= 3 && ar.every((x) => Math.abs(x - 1.6) < 0.02), ar.join(',')); }
   await settle('/');
   const ar = await p.evaluate(() => { const [map, txt] = document.querySelector('.areas-grid').children; return Math.round(Math.abs(map.getBoundingClientRect().top - txt.getBoundingClientRect().top)); });
   check(`${tag} home areas map top-aligned with its text (<=12px)`, ar <= 12, `${ar}px`);

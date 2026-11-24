@@ -266,8 +266,6 @@ html.has-js .beat.is-on { visibility: visible; opacity: 1; transform: none; poin
 .lp .split { grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); }
 .lp h1 { font-size: clamp(2rem, 4vw, 3.2rem); }
 .video { position: relative; border-radius: var(--r); overflow: hidden; background: var(--navy-deep); aspect-ratio: 16 / 9; margin: 24px 0 8px; }
-.video video { width: 100%; height: 100%; object-fit: cover; }
-.video-cap { font-size: .9rem; color: var(--muted); margin: 0 0 20px; }
 .role { font-size: 1rem; }
 .fees { font-weight: 700; color: var(--ink-strong); }
 .helpbox { background: var(--card); border: 2px solid var(--navy); border-radius: var(--r); padding: clamp(16px, 3vw, 28px); margin: 0 0 28px; }
@@ -379,16 +377,13 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
 .marquee__btn { display: none; min-height: 44px; padding: 8px 16px; border: 1.5px solid var(--navy-30); border-radius: 999px; background: var(--card); color: var(--navy); font: 600 .92rem/1.2 var(--sans); cursor: pointer; }
 .has-js .marquee__btn { display: inline-flex; align-items: center; }
 .marquee__btn:hover { border-color: var(--navy); }
-/* lead-page film: framed poster, custom play button, aligned to the text column */
+/* lead-page frame: the page's photoreal still; an optional muted loop video (build hook) sits over it */
 .vid { margin: 24px 0 20px; }
 .vid .video { margin: 0 0 8px; }
 .video .ph { position: absolute; inset: 0; }
 .video .ph img { width: 100%; height: 100%; object-fit: cover; }
-.video__play { display: none; position: absolute; inset: 0; margin: auto; width: 76px; height: 76px; border: 0; border-radius: 50%; background: var(--gold); box-shadow: 0 10px 30px -8px var(--shade-86); cursor: pointer; place-items: center; transition: transform .2s ease; }
-.has-js .video__play { display: grid; }
-.video__play:hover { transform: scale(1.06); }
-.video__play::before { content: ""; width: 0; height: 0; margin-left: 4px; border-left: 22px solid var(--navy-deep); border-top: 13px solid transparent; border-bottom: 13px solid transparent; }
-.video.is-playing video { width: 100%; height: 100%; object-fit: cover; }
+.video__loop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) { .video__loop { display: none; } }
 /* forms: optional follow-up opt-in, next-steps list, spacing */
 .check { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: center; margin: 4px 0 12px; }
 .check input { width: 28px; height: 28px; margin: 0; accent-color: var(--navy); }
@@ -471,4 +466,25 @@ h1, h2 { text-wrap: balance; }
 /* reduced motion, desktop: the finished-house still, capped height */
 @media (prefers-reduced-motion: reduce) and (min-width: 801px) {
   .hero__stage { min-height: min(100svh, 860px); }
+}
+/* card grids: every card in a row shares the parent's row tracks (subgrid), so thumbnails (16:10, cover), dates, titles
+   and excerpts line up across the row, cards are equal height and any CTA sits on the bottom track */
+.cards, .listings { row-gap: 20px; grid-auto-rows: auto; }
+.card .ph { aspect-ratio: 16 / 10; overflow: hidden; min-height: 0; }
+.card .ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+@supports (grid-template-rows: subgrid) {
+  .card { display: grid; grid-template-rows: subgrid; row-gap: 0; }
+  .card div.body { display: grid; grid-template-rows: subgrid; row-gap: 0; align-content: start; }
+  .card div.body > * { margin-top: 0; }
+  .cards--post > .card, .listings > .card { grid-row: span 4; }
+  .cards--post > .card div.body, .listings > .card div.body { grid-row: span 3; }
+  .cards--text > .card, .cards--quote > .card { grid-row: span 2; }
+  .cards--text > .card div.body, .cards--quote > .card div.body { grid-row: span 2; }
+  .card div.body > :last-child { margin-bottom: 0; }
+  /* who we help: photo fills the tile; a flexible top track, then title, text and CTA tracks shared across the row */
+  .bento { grid-auto-rows: minmax(120px, 1fr) auto auto auto; row-gap: 16px; }
+  .bento .tile { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; justify-content: stretch; }
+  .bento .tile h3 { grid-row: 2; align-self: end; }
+  .bento .tile p { grid-row: 3; }
+  .bento .tile .go { grid-row: 4; align-self: end; }
 }

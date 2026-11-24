@@ -310,22 +310,14 @@
     });
   });
 
-  /* lead-page film: poster + play button; the <video> (with controls) is created only when the visitor presses play */
-  $$('[data-video]').forEach(function (box) {
-    var btn = $('.video__play', box);
-    if (!btn) return;
-    btn.addEventListener('click', function () {
-      var v = d.createElement('video');
-      v.controls = true; v.muted = true; v.playsInline = true; v.autoplay = true; v.preload = 'auto';
-      v.setAttribute('aria-label', box.getAttribute('data-label') || 'Film');
-      [['data-webm', 'video/webm'], ['data-mp4', 'video/mp4']].forEach(function (p) {
-        var src = box.getAttribute(p[0]); if (!src) return;
-        var so = d.createElement('source'); so.src = src; so.type = p[1]; v.appendChild(so);
-      });
-      while (box.firstChild) box.removeChild(box.firstChild);
-      box.appendChild(v); box.classList.add('is-playing');
-      var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* controls stay available */ });
-      v.focus();
-    });
+  /* lead-page loop video (only when content/lead_pages.json sets video_webm / video_mp4): reduced motion keeps the still */
+  $$('[data-loop]').forEach(function (v) {
+    var mq = w.matchMedia ? w.matchMedia('(prefers-reduced-motion: reduce)') : null;
+    function apply() {
+      if (mq && mq.matches) { v.autoplay = false; v.pause(); }
+      else { var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* the still stays visible */ }); }
+    }
+    apply();
+    if (mq && mq.addEventListener) mq.addEventListener('change', apply);
   });
 })();

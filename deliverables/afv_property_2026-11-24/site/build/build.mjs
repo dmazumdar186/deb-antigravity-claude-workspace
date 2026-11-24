@@ -275,7 +275,7 @@ function homePage() {
   const steps = home.steps.items.map((s) => `<li class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s) => `<div class="reveal"><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('');
   const names = areasData.areas.map((a) => `<span>${esc(a.name)}</span>`).join('');
-  const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
+  const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
   const body = `<section class="hero" data-hero aria-label="Introduction">
  <div class="hero__stage">
   ${poster}
@@ -323,7 +323,7 @@ ${cases}
 <section class="sec" aria-labelledby="blog-h">
  <div class="wrap">
   <div class="head"><div><hr class="rule"><h2 id="blog-h">${esc(home.blog.title)}</h2></div><p><a href="/blog">All guides</a></p></div>
-  <div class="cards">${posts.slice(0, 3).map(postCard).join('')}</div>
+  <div class="cards cards--post">${posts.slice(0, 3).map(postCard).join('')}</div>
  </div>
 </section>
 ${finalCta()}`;
@@ -451,7 +451,7 @@ function areasPages() {
   const a = pages.areas;
   const body = `${innerHero('', a.headline, a.intro)}
 <section class="sec"><div class="wrap">
- ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
+ ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--text cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
 </div></section>
 ${finalCta()}`;
   page({ rel: 'areas.html', title: a.title, description: a.description, body, current: '/areas' });
@@ -477,7 +477,7 @@ ${finalCta()}`;
 
 function blogPages() {
   const b = pages.blog;
-  page({ rel: 'blog.html', title: b.title, description: b.description, current: '/blog', body: `${innerHero('', b.headline, b.intro)}<section class="sec"><div class="wrap"><div class="cards">${posts.map(postCard).join('')}</div></div></section>` });
+  page({ rel: 'blog.html', title: b.title, description: b.description, current: '/blog', body: `${innerHero('', b.headline, b.intro)}<section class="sec"><div class="wrap"><div class="cards cards--post">${posts.map(postCard).join('')}</div></div></section>` });
   for (const p of posts) {
     const ld = { '@context': 'https://schema.org', '@type': 'Article', headline: p.meta.title, datePublished: p.meta.date, author: { '@type': 'Organization', name: site.name }, publisher: { '@type': 'Organization', name: site.name } };
     page({ rel: `blog/${p.slug}.html`, title: `${p.meta.seo_title || p.meta.title} | ${site.name}`, description: p.meta.description, current: '/blog', jsonld: [ld],
@@ -498,16 +498,18 @@ const HELP = [
   ['Court-day legal help', 'https://www.gov.uk/guidance/legal-aid-for-possession-proceedings', 'Housing Loss Prevention Advice Service (GOV.UK)']
 ];
 function leadPages() {
-  const videoOk = existsSync(join(ROOT, 'assets', 'video', 'afv-film.webm'));
-  const mp4Ok = existsSync(join(ROOT, 'assets', 'video', 'afv-film.mp4'));
   for (const l of leads) {
-    // poster + custom play button; the <video> is created on click (assets/js/main.js), so no native controls until play.
-    // Each page uses its own photo as the poster. The repossession page shows a still only (no brand film there).
-    const film = videoOk && !l.helpbox;
-    const posterImg = pic(l.img, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
+    // frame: the page's photoreal still (16:9, cover). Hook: if content/lead_pages.json gives the page video_webm and/or
+    // video_mp4 (+ optional video_poster), an autoplay-muted-loop-playsinline <video> (no controls) sits over the still;
+    // under prefers-reduced-motion the video is hidden (CSS) and paused (main.js), so the still/poster shows instead.
+    const stillName = l.video_poster && hasGen(l.video_poster) ? l.video_poster : l.img;
+    const posterImg = pic(stillName, { cls: 'ph', sizes: '(max-width: 800px) 100vw, 55vw' });
     const help = l.helpbox ? `<aside class="helpbox" aria-labelledby="help-${l.slug}"><h2 id="help-${l.slug}">Free, independent help first</h2><p>These organisations give free, confidential advice. Never pay for debt advice.</p><ul>${HELP.map(([n, u, d]) => `<li><a href="${u}" rel="external noopener">${n}<span>${d}</span></a></li>`).join('')}</ul><p>You may also be able to get temporary protection from creditors through the <a href="https://www.gov.uk/government/publications/debt-respite-scheme-breathing-space-guidance" rel="external noopener">Breathing Space scheme</a>, through a debt adviser.</p>${l.guide ? `<p><a class="dl" href="/assets/guides/${l.guide.file}" download>${esc(l.guide.label)}</a></p>` : ''}<p><strong>AFV is not a debt adviser or a mortgage adviser.</strong></p></aside>` : '';
-    const video = film
-      ? `<figure class="vid"><div class="video" data-video data-webm="/assets/video/afv-film.webm"${mp4Ok ? ' data-mp4="/assets/video/afv-film.mp4"' : ''} data-label="A 16-second animated film about AFV Property Services, with no sound">${posterImg}<button class="video__play" type="button" aria-label="Play a 16-second film about AFV Property Services, with no sound"><span class="vh">Play</span></button></div><figcaption class="video-cap">A 16-second animated film about AFV Property Services, with no sound.</figcaption></figure>`
+    const vsrc = [['video_webm', 'video/webm'], ['video_mp4', 'video/mp4']].filter(([k]) => l[k]);
+    for (const [k] of vsrc) if (/^\/assets\//.test(l[k]) && !existsSync(join(ROOT, l[k].slice(1)))) { console.error(`BUILD FAILED: lead page ${l.slug} ${k} ${l[k]} not found`); process.exit(1); }
+    const posterAttr = l.video_poster ? (hasGen(l.video_poster) ? `/assets/img/gen/${l.video_poster}.webp` : l.video_poster) : '';
+    const video = vsrc.length
+      ? `<figure class="vid"><div class="video">${posterImg}<video class="video__loop" autoplay muted loop playsinline preload="metadata" aria-hidden="true" tabindex="-1" data-loop${posterAttr ? ` poster="${esc(posterAttr)}"` : ''}>${vsrc.map(([k, t]) => `<source src="${esc(l[k])}" type="${t}">`).join('')}</video></div></figure>`
       : `<figure class="vid"><div class="video video--still">${posterImg}</div></figure>`;
     // help-box pages: the h1 comes first in DOM and visual order, then the free-help box, then the form
     const titleBlock = `<h1>${esc(l.headline)}</h1>\n   <p class="lede">${esc(l.intro)}</p>`;
