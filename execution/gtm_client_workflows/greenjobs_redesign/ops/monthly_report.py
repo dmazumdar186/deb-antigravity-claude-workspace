@@ -40,7 +40,8 @@ PLAIN = {  # red items in plain words for a non-technical reader
     "M11": "search traffic is below 75% of before",
     "B1": "the daily backup is more than two days old",
     "B2": "the quarterly restore test is overdue or failed",
-    "SLA1": "uptime this month is below the agreed 99.9%",
+    # SLA1 (uptime) has no entry: the contract makes no uptime commitment, so uptime is reported as a measured figure
+    # only (the "Uptime:" line), never against an "agreed" target (2026-11-24).
     "SLA2": "a problem was not answered within the agreed response time",
 }
 ROUTES = {

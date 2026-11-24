@@ -43,11 +43,13 @@ def open_d1(args: argparse.Namespace) -> sqlite3.Connection:
         p = Path(args.d1_sqlite)
         if not p.is_file():
             raise si.UsageError("--d1-sqlite not found")
+        si.check_member_input(p, "--d1-sqlite (member data)")
         c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
     elif args.d1_dump:
         p = Path(args.d1_dump)
         if not p.is_file():
             raise si.UsageError("--d1-dump not found")
+        si.check_member_input(p, "--d1-dump (member data)")
         c = sqlite3.connect(":memory:")
         c.executescript(p.read_text(encoding="utf-8"))
     else:
@@ -80,6 +82,7 @@ def open_d1(args: argparse.Namespace) -> sqlite3.Connection:
 def load_manifest(path: str | None) -> dict[str, dict] | None:
     if not path:
         return None
+    si.check_member_input(path, "--cv-manifest (member data)")
     try:
         doc = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -374,34 +377,39 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
+def say(*parts, **kw) -> None:
+    """DPA 8.4: every printed line passes the one masking helper (emails -> a***@d***.ie)."""
+    print(*(si.dpa_guard.scrub(str(p)) for p in parts), **kw)
+
+
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         rep = reconcile(args)
     except si.UsageError as e:
-        print(f"error: {e}", file=sys.stderr)
+        say(f"error: {e}", file=sys.stderr)
         return EXIT_USAGE
     t = rep["totals"]
-    print(
+    say(
         f"accounts reconciliation {rep['site']}: "
         + ", ".join(f"{k}={v}" for k, v in t.items())
     )
     if rep["source_rejects"]:
-        print(
+        say(
             f"  source rows with no readable account id: {rep['source_rejects']} (fix the export: these holders are unaccounted for)"
         )
     for r in [
         r for r in rep["accounts"] if r["status"] in ("missing", "needs-staff-recovery")
     ][:20]:
-        print(
+        say(
             f"  {r['status']:22} {r['kind']:9} {r['site']}:{r['source_id']:<10} {r['account_id'] or '-':30} "
             f"{', '.join(r['reasons'] or r.get('recovery') or [])}{'' if r['status'] == 'missing' else (' [ticket]' if r.get('ticket') else ' [NO TICKET]')}"
         )
     if rep["source_rejects"]:
         rep["gate"] = "fail"
     if args.out:
-        Path(args.out).write_text(json.dumps(rep, indent=2) + "\n", encoding="utf-8")
-    print(f"GATE {rep['gate'].upper()}")
+        si.atomic_write(si.check_output(args.out, True, []), si.dpa_guard.scrub(json.dumps(rep, indent=2)) + "\n")
+    say(f"GATE {rep['gate'].upper()}")
     return EXIT_PASS if rep["gate"] == "pass" else EXIT_FAIL
 
 

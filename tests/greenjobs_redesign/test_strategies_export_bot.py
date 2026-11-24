@@ -422,7 +422,29 @@ def mock(tmp_path, monkeypatch):
     srv.shutdown()
 
 
+R2_PREFIX = "greenjobs-archive/strategies_export/"
+
+
+def mirror(state, out: Path) -> None:
+    """Test-side view of the mock R2 as files under `out` (DPA 8.2: the bot itself writes live exports to R2 only).
+    Unchanged objects are not rewritten, so mtimes prove a re-run touched nothing."""
+    from urllib.parse import unquote
+
+    objs = {unquote(k[len(R2_PREFIX):]): body for k, (body, _) in state.s3.items() if k.startswith(R2_PREFIX)}
+    if out.exists():
+        for f in [f for f in out.rglob("*") if f.is_file()]:
+            if f.relative_to(out).as_posix() not in objs:
+                f.unlink()
+    for rel, body in objs.items():
+        f = out / rel
+        if not (f.is_file() and f.read_bytes() == body):
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(body)
+
+
 def run(state, out, *extra, clock=EVENING, live=True):
+    extra = [str(x) for x in extra]
+    r2_mode = live and out is not None and "--discover" not in extra
     argv = [
         "--config",
         str(state.cfgp),
@@ -435,13 +457,28 @@ def run(state, out, *extra, clock=EVENING, live=True):
         "--pace",
         "0",
     ]
-    if out is not None:
+    if r2_mode:
+        argv += [] if "--r2" in extra else ["--r2"]
+    elif out is not None:
         argv += ["--out", str(out)]
     if live:
         argv.append("--live")
-    return bot.main(
-        argv + [str(x) for x in extra], clock=lambda: clock, sleeper=lambda s: None
-    )
+    try:
+        return bot.main(argv + extra, clock=lambda: clock, sleeper=lambda s: None)
+    finally:
+        if r2_mode:
+            mirror(state, out)
+
+
+def main_r2(state, out, argv) -> int:
+    """A raw argv run: --out swapped for --r2 when live, then the R2 objects mirrored under `out`."""
+    if "--live" in argv and "--out" in argv:
+        i = argv.index("--out")
+        argv = argv[:i] + ["--r2"] + argv[i + 2:]
+    try:
+        return bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None)
+    finally:
+        mirror(state, out)
 
 
 def manifest(out: Path) -> dict:
@@ -531,8 +568,10 @@ def test_refuses_out_inside_a_checkout_or_tmp(tmp_path, where, mock, capsys):
         out = tmp_path / "clone" / "data"
     else:
         out = tmp_path / ".tmp" / "export"
-    assert run(mock, out) == 2
+    assert run(mock, out, live=False) == 2
     assert "refused" in capsys.readouterr().out
+    assert not out.exists() and mock.requests == 0
+    assert bot.main(["--config", str(mock.cfgp), "--out", str(out), "--live", "--r2"]) == 2  # live: never --out
     assert not out.exists() and mock.requests == 0
 
 
@@ -602,7 +641,7 @@ def test_tampered_file_is_downloaded_again(tmp_path, mock):
     out = tmp_path / "gj"
     assert run(mock, out, "--sites", "ie", "--reports", "jobs") == 0
     e = next(iter(manifest(out)["entries"].values()))
-    (out / e["file"]).write_text("truncated", encoding="utf-8")
+    del mock.s3[R2_PREFIX + e["file"]]  # gone from R2: fetched again
     n = mock.downloads
     assert run(mock, out, "--sites", "ie", "--reports", "jobs") == 0
     assert mock.downloads == n + 1 and bot.sha256_file(out / e["file"]) == e["sha256"]
@@ -635,7 +674,7 @@ def test_resume_after_crash(tmp_path, mock, monkeypatch):
     monkeypatch.setattr(bot, "check_csv", crash)
     with pytest.raises(KeyboardInterrupt):
         run(mock, out, "--sites", "ie", "--reports", "recruiters")
-    assert len(manifest(out)["entries"]) == 2 and len(list(out.rglob("*.part"))) == 1
+    assert len(manifest(out)["entries"]) == 2 and not list(out.rglob("*.part"))  # .part died with the run folder
     monkeypatch.setattr(bot, "check_csv", real)
     n = mock.downloads
     assert run(mock, out, "--sites", "ie", "--reports", "recruiters") == 0
@@ -664,7 +703,7 @@ def test_open_window_superseded_next_day(tmp_path, mock):
         "--sites",
         "ie",
     ]
-    assert bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+    assert main_r2(mock, out, argv) == 0
     assert (
         mock.downloads == n + 5
     )  # only each dated report's last (open) window; Jobs By Email unchanged
@@ -816,7 +855,7 @@ def test_no_secret_or_cell_value_anywhere(tmp_path, mock, capsys, monkeypatch):
     out = tmp_path / "gj"
     assert run(mock, out, "--r2") == 0
     mock.mismatch = ("ie", "profiles")
-    (out / "manifest.json").unlink()
+    mock.s3.pop(R2_PREFIX + "manifest.json")
     run(mock, out, "--sites", "ie", "--reports", "profiles")
     cap = capsys.readouterr()
     assert_clean(cap.out + cap.err)
@@ -1039,7 +1078,7 @@ def test_overlapping_windows_do_not_duplicate_rows(tmp_path, mock):
         "--pull-id",
         "p12",
     ]
-    assert bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+    assert main_r2(mock, out, argv) == 0
     line = _lines(out)["recruiters"]
     assert (
         line["rows_downloaded"] > want
@@ -1077,13 +1116,13 @@ def test_delta_mode_repulls_registrations_profiles_recruiters_and_applications(
         "--pull-id",
         "delta-thu",
     ]
-    assert bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+    assert main_r2(mock, out, argv) == 0
     assert mock.downloads == n + 5
     keys = [k for k in manifest(out)["entries"] if k.endswith("@delta-thu")]
     assert sorted(k.split("/")[1] for k in keys) == sorted(reps.split(","))
     assert all(manifest(out)["entries"][k]["delta"] for k in keys)
     assert (
-        bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+        main_r2(mock, out, argv) == 0
         and mock.downloads == n + 5
     )
     assert {r["status"] for r in _lines(out).values()} == {"MATCH"}
@@ -1141,7 +1180,6 @@ def test_relogin_needing_a_new_code_checkpoints_alerts_and_resumes(
         and cp["pull_id"] == "wed-night"
         and cp["pending"]
     )
-    assert (out / "ALERT_needs_login_code.txt").is_file()
     cf.write_text(CODE, encoding="utf-8")
     # resume WITHOUT --pull-id: the checkpoint's pull is continued, not a new one
     assert (
@@ -1162,7 +1200,6 @@ def test_relogin_needing_a_new_code_checkpoints_alerts_and_resumes(
         == 0
     )
     assert json.loads((out / "checkpoint.json").read_text())["status"] == "complete"
-    assert not (out / "ALERT_needs_login_code.txt").exists()
     ents = manifest(out)["entries"]
     assert (
         sum(1 for k in ents if k.endswith("@wed-night")) == 7

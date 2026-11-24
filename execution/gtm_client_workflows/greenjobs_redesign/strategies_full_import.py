@@ -16,8 +16,8 @@ inputs: --site ie|uk, --export DIR|FILE.sql (outside the repo, or tests/**/fixtu
   --row-counts FILE (CSV table,rows: Strategies' stated counts), --manifest FILE (CSV or JSON), --files-dir DIR,
   --as-of YYYY-MM-DD, --discover (step 1 only), --emit-sql FILE, --upload-plan-out FILE, --report-out FILE,
   --mapping-full, --mapping, --taxonomy
-outputs: stdout JSON summary; --emit-sql (outside the repo: holds PII), --upload-plan-out (JSON: local path -> R2 key,
-  for `npx wrangler@4 r2 object put`), --report-out (no PII)
+outputs: stdout JSON summary; --emit-sql and --upload-plan-out (member data: only inside $GJ_RUN_DIR, dpa_guard.py;
+  upload plan JSON: local path -> R2 key, for `npx wrangler@4 r2 object put`), --report-out (no PII)
 exit codes: 0 ok, 2 usage / parse error, 3 gate failure (discovery)
 """
 
@@ -116,7 +116,7 @@ def check_export_path(raw: str) -> Path:
                 "refused: the export holds PII and must live outside the git repo "
                 "(only tests/**/fixtures/ is allowed inside it)"
             )
-    return p
+    return si.check_member_input(p, "--export (member data)")
 
 
 def _token_re(mysql: bool) -> re.Pattern:
@@ -1383,9 +1383,10 @@ def run(args) -> tuple[int, dict]:
         "sql_written": False,
     }
     outs = [Path(p).resolve() for p in (args.emit_sql, args.upload_plan_out) if p]
-    sql_out = si.check_output(args.emit_sql, False, []) if args.emit_sql else None
+    src = [Path(args.export).expanduser().resolve()]  # synthetic fixture export -> no member data
+    sql_out = si.check_output(args.emit_sql, False, src, member_data=True) if args.emit_sql else None
     plan_out = (
-        si.check_output(args.upload_plan_out, False, [])
+        si.check_output(args.upload_plan_out, False, src, member_data=True)
         if args.upload_plan_out
         else None
     )
@@ -1403,6 +1404,8 @@ def run(args) -> tuple[int, dict]:
         )
         if files_dir is not None and not files_dir.is_dir():
             raise si.UsageError("--files-dir is not a directory")
+        if files_dir is not None:
+            si.check_member_input(files_dir, "--files-dir (CV and application files)")
         built = build_all(
             tables, fmap, merged, args.site, as_of, files_dir, manifest, args.taxonomy
         )
@@ -1432,12 +1435,12 @@ def main(argv: list[str] | None = None) -> int:
                     "tool": "strategies_full_import",
                     "status": "error",
                     "exit_code": EXIT_USAGE,
-                    "error": str(e),
+                    "error": si.dpa_guard.scrub(str(e)),
                 }
             )
         )
         return EXIT_USAGE
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    print(si.dpa_guard.scrub(json.dumps(summary, indent=2, ensure_ascii=False)))
     return code
 
 

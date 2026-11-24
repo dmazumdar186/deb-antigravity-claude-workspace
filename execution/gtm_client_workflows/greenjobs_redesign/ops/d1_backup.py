@@ -23,13 +23,14 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))  # dpa_guard
 
 import common as C  # noqa: E402
+import dpa_guard  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -96,7 +97,7 @@ def backup(
     log = Path(state) / "backup_log.jsonl"
     key = f"d1/{date}.sql"
     names = tables()
-    with tempfile.TemporaryDirectory() as td:
+    with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / f"{date}.sql"
         cmds = {
             "export": WRANGLER
@@ -183,7 +184,7 @@ def backup(
                 },
             )
         else:
-            row["error"] = out[-500:]
+            row["error"] = dpa_guard.scrub(out[-500:])
         C.append_jsonl(log, row)
         return {"status": "ok" if ok else "failed", **row}
 

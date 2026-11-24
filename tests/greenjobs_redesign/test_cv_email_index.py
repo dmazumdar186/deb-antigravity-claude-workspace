@@ -116,7 +116,7 @@ def test_unknown_email_listed_masked(tmp_path):
         {
             "source": "index",
             "line": 2,
-            "email": "n***@example.net",
+            "email": "n***@e***.net",
             "reason": "email_no_candidate_on_site",
         }
     ]

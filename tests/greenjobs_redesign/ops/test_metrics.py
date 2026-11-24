@@ -183,3 +183,13 @@ def test_monthly_report_uses_real_figures_or_says_not_measured(world, tmp_path):
     with pytest.raises(ValueError):
         MR.render(f, None, [""])
     assert MR.last_month(NOW) == "2026-11" and MR.last_month(datetime(2027, 1, 5, tzinfo=timezone.utc)) == "2026-12"
+
+
+def test_monthly_report_states_uptime_as_a_figure_with_no_agreed_target(world, tmp_path):
+    inp, st_dir, _out = world
+    f = MR.figures("2026-12", inp, st_dir)
+    status = {"metrics": [{"id": "SLA1", "name": "uptime", "grade": "FAIL"}]}
+    text = MR.render(f, status, ["n"])
+    assert "Uptime: 100.0% of checks answered on both boards" in text
+    assert "99.9" not in text and "agreed" not in text.lower()
+    assert "SLA1" not in MR.PLAIN

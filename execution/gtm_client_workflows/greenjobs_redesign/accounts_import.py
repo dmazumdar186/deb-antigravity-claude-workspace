@@ -17,8 +17,8 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   alerts; carry = 'active' (alerts as service mail with one-click unsubscribe). No confirm mail unless
   --alert-confirm-mail (off); Consent = 0 is never carried; at most 10 per address per board (as live). Legacy
   recruiters flagged Pending keep posting rights (pending imported 0, counted: employers_legacy_pending_granted).
-  --passwords-csv + --legacy-hash-scheme: each holder's Strategies password hash -> account_passwords (the Worker
-  verifies it and re-hashes on first sign-in; 'plaintext' is hashed here, never written). --suppression-csv:
+  No password hashes are imported (2026-11-24: password sign-in is off, members sign in by emailed link, and the
+  DPA lists no password data). --suppression-csv:
   unsubscribes, bounces, complaints -> mail_suppression (honoured by every send). --mail-capacity: sends/day and the
   Resend plan for the given alert export. Migration 0010 (2026-11-22): Recruiters expiryEmail + Pending ->
   employer_mail_prefs (the job expiry reminder, listmail/expiry.js; a pending recruiter cannot post until staff
@@ -33,19 +33,18 @@ inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv,
   (incl. an email held by several candidates) refused + listed in cv_ambiguous, unknown emails in cv_unmatched),
   --alert-policy hold|consented_only|carry, --alert-confirm-mail,
   --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
-  --passwords-csv (repeat) + --legacy-hash-scheme, --suppression-csv (repeat) [+ --suppression-default],
+  --suppression-csv (repeat) [+ --suppression-default],
   --mail-capacity [--members-total N], --credit-history-csv, --cv-folders-csv, --newsletter-csv (each repeatable)
-outputs: stdout JSON summary; optional SQL (outside the repo; under <repo>/.tmp/ only when every input is a
-  tests/**/fixtures/ synthetic file), CV manifest JSON, report JSON. No network, no D1 call.
+outputs: stdout JSON summary (emails masked); optional SQL + CV manifest (member data: only inside $GJ_RUN_DIR,
+  dpa_guard.py; under <repo>/.tmp/ only when every input is a
+  tests/**/fixtures/ synthetic file), report JSON. No network, no D1 call.
 exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiable rows above --max-reject-rate)
 """
 
 from __future__ import annotations
 
 import argparse
-import base64
 import csv
-import binascii
 import hashlib
 import json
 import os
@@ -108,11 +107,6 @@ MUST_REQUEST = [
         "ask": "ClientPK, user email, LastLoggedIn",
     },
     {
-        "field": "password hashes",
-        "why": "members and recruiters keep their password (no report carries it); without it they sign in by email link",
-        "ask": "CandidatePK or ClientPK, Username, PasswordHash, Salt, Iterations + the scheme (algorithm, salt position, text encoding)",
-    },
-    {
         "field": "unsubscribes, bounces, complaints",
         "why": "no suppressed address may ever be mailed again (alerts and newsletter)",
         "ask": "Email, Type (unsubscribe / hard bounce / soft bounce / complaint), List, Date",
@@ -152,29 +146,6 @@ MUST_REQUEST = [
 # --------------------------------------------------------------------------- migration 0008
 
 MAX_ALERTS_PER_EMAIL = 10  # live jobsbyemail.asp: "create up to 10 Job Alerts by Email" (listmail/alerts.js)
-LEGACY_SCHEMES = [
-    "md5", "sha1", "sha256", "md5-salt-pre", "md5-salt-post", "sha1-salt-pre", "sha1-salt-post",
-    "sha256-salt-pre", "sha256-salt-post", "bcrypt", "pbkdf2-sha1", "pbkdf2-sha256", "pbkdf2-sha512",
-]
-MODERN = "gj-pbkdf2-sha256"
-PBKDF2_ITERATIONS = 100000  # the Workers WebCrypto maximum (src/accounts/passwords.js)
-DIGEST_LEN = {"md5": 16, "sha1": 20, "sha256": 32}
-BCRYPT_RE = re.compile(r"^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$")
-
-# Passwords: NOT in the 19 Nov header rows. The format we request from Strategies (one CSV per site): CandidatePK
-# or ClientPK, the hash, its salt and iterations when the scheme has them, the recruiter username.
-PASSWORDS_SPEC = {
-    "require_one_of": [],
-    "fields": {
-        "candidate_id": {"type": "id", "required": False, "max_len": 40, "aliases": ["CandidatePK", "CandidateFK"]},
-        "client_id": {"type": "id", "required": False, "max_len": 40, "aliases": ["ClientPK", "ClientFK"]},
-    },
-}
-PW_HASH_ALIASES = ["PasswordHash", "Password", "strPassword", "Hash", "Pwd"]
-PW_SALT_ALIASES = ["PasswordSalt", "Salt"]
-PW_ITER_ALIASES = ["Iterations", "PasswordIterations"]
-PW_USER_ALIASES = ["Username", "UserName", "LoginName", "Login", "strClientLoginUsername"]
-
 # Unsubscribes / bounces / complaints: NOT in the 19 Nov header rows ("full export" request). Accepted CSV: an email
 # column, and a type column (or --suppression-default for a file of one kind), optional list and date columns.
 SUPPRESSION_SPEC = {
@@ -439,58 +410,6 @@ def raw_get(raw: dict, aliases: list[str]) -> str | None:
         if v is not None and str(v).strip() != "":
             return str(v).strip()
     return None
-
-
-def _decode_digest(s: str, length: int | None) -> bytes | None:
-    t = s.strip()
-    if re.fullmatch(r"(?:[0-9a-fA-F]{2})+", t):
-        b = bytes.fromhex(t)
-        if length is None or len(b) == length:
-            return b
-    try:
-        b = base64.b64decode(t.replace("-", "+").replace("_", "/") + "=" * (-len(t) % 4), validate=True)
-    except (ValueError, binascii.Error):
-        return None
-    return b if (length is None or len(b) == length) else None
-
-
-def password_record(scheme: str, h: str | None, salt: str | None, iters: str | None) -> tuple[dict | None, str | None]:
-    """(record, None) or (None, reason). The record is what account_passwords stores; 'plaintext' becomes a
-    gj-pbkdf2-sha256 hash here, so a clear password never reaches the SQL file. A reason never carries a value."""
-    if not h:
-        return None, "password_absent"
-    if len(h) > 512:
-        return None, "password_unreadable"
-    if scheme == "plaintext":
-        s = os.urandom(16)
-        dk = hashlib.pbkdf2_hmac("sha256", h.encode("utf-8"), s, PBKDF2_ITERATIONS, 32)
-        return {"scheme": MODERN, "hash": base64.b64encode(dk).decode(), "salt": base64.b64encode(s).decode(),
-                "iterations": PBKDF2_ITERATIONS}, None
-    it = None
-    if iters:
-        try:
-            it = int(iters)
-        except ValueError:
-            return None, "password_unreadable"
-        if not 1 <= it <= 10_000_000:
-            return None, "password_unreadable"
-    if scheme == "bcrypt":
-        if BCRYPT_RE.match(h):
-            return {"scheme": scheme, "hash": h, "salt": None, "iterations": None}, None
-        return None, "password_unreadable"
-    if scheme.startswith("pbkdf2-"):
-        dk = _decode_digest(h, None)
-        if not salt or not it or dk is None or len(dk) < 8:
-            return None, "password_unreadable"
-        if it > PBKDF2_ITERATIONS:
-            return None, "password_iterations_above_worker_limit"
-        return {"scheme": scheme, "hash": h, "salt": salt, "iterations": it}, None
-    alg = scheme.split("-")[0]
-    if _decode_digest(h, DIGEST_LEN[alg]) is None:
-        return None, "password_unreadable"
-    if "-salt-" in scheme and not salt:
-        return None, "password_salt_absent"
-    return {"scheme": scheme, "hash": h, "salt": salt if "-salt-" in scheme else None, "iterations": None}, None
 
 
 # Resend plans (the Resend pricing page, read 2026-11-22): emails per month -> (plan, USD per month). No daily limit on
@@ -968,7 +887,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         v["_act"] = v.get("last_job_live") or v.get("registered")
         recs[v["strategies_id"]] = latest(recs.get(v["strategies_id"]), v)
 
-    cv_dir = Path(args.cv_dir).expanduser().resolve() if args.cv_dir else None
+    cv_dir = si.check_member_input(args.cv_dir, "--cv-dir (CV files)") if args.cv_dir else None
     if cv_dir is not None and not cv_dir.is_dir():
         raise si.UsageError("--cv-dir is not a directory")
     policy = getattr(args, "alert_policy", None) or ALERT_POLICY_DEFAULT
@@ -995,9 +914,6 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "alerts_held_no_consent": 0,
         "alerts_carried_no_consent": 0,
         "alerts_withheld_no_email": 0,
-        "passwords": 0,
-        "passwords_unusable": {},
-        "login_names": 0,
         "suppressed": {},
         "suppression_not_suppressed_soft_bounce": 0,
         "suppression_email_unreadable": 0,
@@ -1217,26 +1133,6 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                 "mail_prefs": pref,
             }
         )
-    passwords: list[dict] = []
-    for _f, _l, v in read_rows(getattr(args, "passwords_csv", []), PASSWORDS_SPEC, ctx, "passwords", done, files):
-        raw = v.get("_raw") or {}
-        kind, pk = ("candidate", v.get("candidate_id")) if v.get("candidate_id") else ("employer", v.get("client_id"))
-        if not pk:
-            ctx.rejects.append({"file": ctx.file, "row": ctx.line, "column": None, "reason": "missing_id", "evidence": ""})
-            files[-1]["rejected"] += 1
-            files[-1]["rows_kept"] -= 1
-            continue
-        rec, why = password_record(
-            args.legacy_hash_scheme, raw_get(raw, PW_HASH_ALIASES), raw_get(raw, PW_SALT_ALIASES), raw_get(raw, PW_ITER_ALIASES)
-        )
-        user = (raw_get(raw, PW_USER_ALIASES) or "").strip().lower()[:254] or None
-        if why:
-            stats["passwords_unusable"][why] = stats["passwords_unusable"].get(why, 0) + 1
-            ctx.warn("password", why)  # never the value
-        else:
-            stats["passwords"] += 1
-        passwords.append({"kind": kind, "sid": pk, "rec": rec, "login": user})
-        stats["login_names"] += bool(user)
     suppression: list[dict] = []
     for _f, _l, v in read_rows(getattr(args, "suppression_csv", []), SUPPRESSION_SPEC, ctx, "suppression", done, files):
         raw = v.get("_raw") or {}
@@ -1354,7 +1250,6 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "credit_history": credit_rows,
         "cv_folders": list(folders.values()),
         "newsletter": list(newsletter.values()),
-        "passwords": passwords,
         "suppression": suppression,
         "ctx": ctx,
         "files": files,
@@ -1612,30 +1507,6 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
                 "last_digest_at = COALESCE(alert_meta.last_digest_at, excluded.last_digest_at), updated_at = excluded.updated_at "
                 "WHERE alert_meta.confirmed_at IS NULL OR alert_meta.last_digest_at IS NULL;"
             )
-    for pw in res["passwords"]:
-        src = (
-            f"(SELECT account_id FROM account_sources WHERE site = {L(site)} AND kind = {L(pw['kind'])} AND source_id = {L(pw['sid'])})"
-        )
-        ok = f"EXISTS (SELECT 1 FROM accounts WHERE id = {src} AND status <> 'deleted')"
-        if pw["rec"]:
-            p = pw["rec"]
-            cred = f"{site}:{pw['kind']}:{pw['sid']}"
-            # never over a re-hash (the holder already signed in on the new site: their legacy hashes are gone)
-            out.append(
-                "INSERT INTO account_passwords (account_id, cred_id, scheme, hash, salt, iterations, origin, created_at, updated_at) "
-                f"SELECT {src}, {L(cred)}, {L(p['scheme'])}, {L(p['hash'])}, {L(p['salt'])}, {L(p['iterations'])}, 'import', {L(now)}, {L(now)} "
-                f"WHERE {ok} AND NOT EXISTS (SELECT 1 FROM account_passwords WHERE account_id = {src} AND origin = 'rehash') "
-                "ON CONFLICT (account_id, cred_id) DO UPDATE SET scheme = excluded.scheme, hash = excluded.hash, salt = excluded.salt, "
-                "iterations = excluded.iterations, updated_at = excluded.updated_at WHERE account_passwords.origin = 'import' "
-                + ("AND 0 " if p["scheme"] == MODERN else "")
-                + "AND (account_passwords.scheme IS NOT excluded.scheme OR account_passwords.hash IS NOT excluded.hash "
-                "OR account_passwords.salt IS NOT excluded.salt OR account_passwords.iterations IS NOT excluded.iterations);"
-            )
-        if pw["login"]:
-            out.append(
-                "INSERT INTO account_login_names (site, login_norm, account_id, created_at) "
-                f"SELECT {L(site)}, {L(pw['login'])}, {src}, {L(now)} WHERE {ok} ON CONFLICT (site, login_norm) DO NOTHING;"
-            )
     for c in res["cvs"]:
         aid = live(c["sid"])
         out.append(
@@ -1670,18 +1541,12 @@ def parser() -> argparse.ArgumentParser:
         "alerts-csv",
         "saved-jobs-csv",
         "recruiters-csv",
-        "passwords-csv",
         "suppression-csv",
         "credit-history-csv",
         "cv-folders-csv",
         "newsletter-csv",
     ):
         ap.add_argument(f"--{name}", action="append", default=[])
-    ap.add_argument(
-        "--legacy-hash-scheme",
-        choices=[*LEGACY_SCHEMES, "plaintext"],
-        help="the Strategies password scheme (required with --passwords-csv; Strategies to state it)",
-    )
     ap.add_argument(
         "--suppression-default",
         choices=["unsubscribe", "hard_bounce", "complaint", "soft_bounce"],
@@ -1722,26 +1587,20 @@ def parser() -> argparse.ArgumentParser:
     return ap
 
 
-def synthetic_only(paths: list[Path]) -> bool:
-    return bool(paths) and all(
-        si._within(p, si.REPO_ROOT) for p in paths
-    )  # check_input allows only tests/**/fixtures/ in-repo
+synthetic_only = si.synthetic_only  # check_input allows only tests/**/fixtures/ in-repo
 
 
 def run(argv: list[str]) -> tuple[int, dict]:
     args = parser().parse_args(argv)
-    if not (args.registration_csv or args.recruiters_csv or args.profiles_csv or args.suppression_csv or args.passwords_csv
+    if not (args.registration_csv or args.recruiters_csv or args.profiles_csv or args.suppression_csv
             or args.credit_history_csv or args.cv_folders_csv or args.newsletter_csv):
-        raise si.UsageError("give --registration-csv and/or --recruiters-csv (or --suppression-csv / --passwords-csv)")
-    if args.passwords_csv and not args.legacy_hash_scheme:
-        raise si.UsageError("--passwords-csv needs --legacy-hash-scheme (the scheme Strategies states)")
+        raise si.UsageError("give --registration-csv and/or --recruiters-csv (or --suppression-csv)")
     for k in (
         "registration_csv",
         "profiles_csv",
         "alerts_csv",
         "saved_jobs_csv",
         "recruiters_csv",
-        "passwords_csv",
         "suppression_csv",
         "credit_history_csv",
         "cv_folders_csv",
@@ -1754,7 +1613,6 @@ def run(argv: list[str]) -> tuple[int, dict]:
         *args.alerts_csv,
         *args.saved_jobs_csv,
         *args.recruiters_csv,
-        *args.passwords_csv,
         *args.suppression_csv,
         *args.credit_history_csv,
         *args.cv_folders_csv,
@@ -1799,15 +1657,15 @@ def run(argv: list[str]) -> tuple[int, dict]:
         summary["status"] = "ok"
         now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         allow_tmp = synthetic_only(inputs)
-        if args.emit_sql and (res["accounts"] or res["suppression"] or res["passwords"] or res["credit_history"]
+        if args.emit_sql and (res["accounts"] or res["suppression"] or res["credit_history"]
                               or res["cv_folders"] or res["newsletter"]):
-            out = si.check_output(args.emit_sql, allow_tmp, inputs)
+            out = si.check_output(args.emit_sql, allow_tmp, inputs, member_data=True)
             si.atomic_write(
                 out, emit(res, args.site, now, si.load_upserts(Path(args.upserts)))
             )
             summary["sql_written"] = True
         if args.cv_manifest_out:
-            out = si.check_output(args.cv_manifest_out, allow_tmp, inputs)
+            out = si.check_output(args.cv_manifest_out, allow_tmp, inputs, member_data=True)
             plan = [
                 {
                     "account_id": c["account"]["id"],
@@ -1848,12 +1706,12 @@ def main(argv: list[str] | None = None) -> int:
                     "tool": "accounts_import",
                     "status": "error",
                     "exit_code": EXIT_USAGE,
-                    "error": str(e),
+                    "error": si.dpa_guard.scrub(str(e)),
                 }
             )
         )
         return EXIT_USAGE
-    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    print(si.dpa_guard.scrub(json.dumps(summary, indent=2, ensure_ascii=False)))
     return code
 
 

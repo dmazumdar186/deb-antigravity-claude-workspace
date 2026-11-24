@@ -258,3 +258,24 @@ Inventory and owners: `GJ/deploy/DEPENDENCIES.md`.
 - Domain switch and the cutover rehearsal; sector-domain forwards (out of scope until Keith answers, P12).
 - Move of the repository to a GreenJobs-owned private repository (SOURCE.md).
 - Acceptance list reconciliation with the contract; named on-call after handover.
+
+## 14. Member data in the scripts (DPA guards, `GJ/dpa_guard.py`)
+
+- **Where member data may be written.** Strategies CSVs, CV files, account exports and the SQL built from them go only
+  to the Controller's R2/D1 or to one temporary run folder (`<system temp>/gj_run_*`, mode 0700). The scripts refuse
+  (exit 2) any other local path for both inputs and outputs, such as the repo, `.tmp/`, Downloads or a fixed folder.
+  `strategies_export_bot.py --live` needs `--r2`, refuses `--out`, and saves its CSVs straight to R2. Without
+  `--live` it only plans and writes nothing. To import, open one run folder
+  (`python3 GJ/dpa_guard.py run -- bash`), fetch the CSVs from R2 into `$GJ_RUN_DIR`, and run the importers there.
+  See `build/CUTOVER_RUNBOOK.md`, T-1.
+- **Deletion.** The run folder is deleted when the run ends, including a failed run, an exception, Ctrl-C or SIGTERM.
+  Each run adds one line to `.tmp/gj_deletion_log.jsonl` with the run id, time, file count, bytes and `deleted`. The
+  line holds no personal data.
+- **Output.** Printed lines, logs and reports show counts and masked emails only (`a***@d***.ie`).
+
+### Signed-DPA marker (live export)
+
+`strategies_export_bot.py --live` refuses with exit 2, before any network call, until
+`.tmp/greenjobs_dpa_signed.json` exists and holds `{"signed_on": "YYYY-MM-DD", "signed_by": "<role>"}`. Use a role
+such as "Controller director", never a name or an email. Write the file only after both parties have signed (DPA
+1.4). Offline plans do not need it.

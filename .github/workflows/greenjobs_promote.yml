@@ -2,8 +2,8 @@ name: greenjobs-promote
 
 # GreenJobs (client) gate 3 of 3: promote ONE sha that passed staging smoke to PRODUCTION (GreenJobs' own
 # Cloudflare account). Manual only, behind the GitHub environment `production` (required reviewer).
-# Order: verify the staging record -> record previous versions + D1 Time Travel bookmark -> D1 backup to the
-# client's R2 (must succeed) -> migration gate (destructive needs allow_destructive) -> migrate -> Worker ->
+# Order: verify the staging record -> record previous versions + D1 Time Travel bookmark (the restore point; must
+# succeed; no D1 export ever runs on this runner, so no member data reaches GitHub) -> migration gate (destructive needs allow_destructive) -> migrate -> Worker ->
 # boards -> read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure.
 
 on:
@@ -14,7 +14,7 @@ on:
         required: true
         type: string
       allow_destructive:
-        description: "Allow a pending destructive D1 migration (backup still required first)"
+        description: "Allow a pending destructive D1 migration (a D1 Time Travel bookmark is still required first)"
         required: false
         default: false
         type: boolean
@@ -110,7 +110,7 @@ jobs:
           name: greenjobs-staging-record-${{ inputs.sha }}
           path: staging_record
 
-      - name: Promote (previous versions, D1 backup, migration gate, migrate, Worker, boards)
+      - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
         id: promote
         env:
           ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
@@ -161,7 +161,7 @@ jobs:
         run: |
           [ -f "$LEDGER/summary.md" ] && cat "$LEDGER/summary.md" >> "$GITHUB_STEP_SUMMARY" || echo "no deploy record" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload deploy ledger artifact (no backup files; the D1 backup lives only in the client's R2)
+      - name: Upload deploy ledger artifact (no member data: the runner never exports D1)
         if: always()
         uses: actions/upload-artifact@v4
         with:

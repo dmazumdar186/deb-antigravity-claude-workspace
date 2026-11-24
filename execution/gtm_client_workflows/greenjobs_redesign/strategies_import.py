@@ -25,7 +25,7 @@ inputs: --site ie|uk, --report TYPE (alerts = Jobs By Email; needs --candidates-
   or --report TYPE --sniff FILE: header row + first data row only; prints header names with a
   mapped/unmapped verdict, missing required fields and unknown headers, never a cell value
 outputs: stdout JSON summary; optional --report-out (no PII; outside repo or <repo>/.tmp/);
-  optional --emit-sql (outside the repo only)
+  optional --emit-sql (member data: only inside this run's $GJ_RUN_DIR, dpa_guard.py; synthetic fixtures exempt)
 exit codes: 0 ok / no-op, 2 usage, config or mapping error, 3 gate failure
 
 Directive: directives/gtm_client_workflows/greenjobs_redesign.md ("Strategies data import").
@@ -52,6 +52,9 @@ from pathlib import Path
 
 EXIT_OK, EXIT_USAGE, EXIT_GATE = 0, 2, 3
 HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import dpa_guard  # noqa: E402  (DPA 8.2/8.4: member-data paths and the one masking helper)
 
 
 def _find_repo_root() -> Path:
@@ -152,11 +155,7 @@ class Raw:
 # --------------------------------------------------------------------------- evidence (never PII)
 
 def mask_email(s: str) -> str:
-    s = s.strip()
-    if "@" in s:
-        local, _, domain = s.rpartition("@")
-        return f"{local[:1]}***@{domain}"[:40]
-    return f"{s[:1]}*** len={len(s)}"[:40]
+    return dpa_guard.mask_email(s)  # a***@d***.ie (DPA 8.4): one masking helper for every script
 
 
 def safe_text_evidence(s: str) -> str:
@@ -1548,10 +1547,23 @@ def check_input(raw: str) -> Path:
         if not (parts and parts[0] == "tests" and "fixtures" in parts[1:-1]):
             raise UsageError("refused: input CSVs hold PII and must live outside the git repo "
                              "(only tests/**/fixtures/ is allowed inside it)")
-    return p
+    return check_member_input(p)
 
 
-def check_output(raw: str, allow_repo_tmp: bool, inputs: list[Path]) -> Path:
+def check_member_input(raw: str | Path, what: str = "this input (member data)") -> Path:
+    """DPA 8.2: member data is read only from this run's $GJ_RUN_DIR (fetched there from R2) or a synthetic fixture."""
+    try:
+        return dpa_guard.require_member_input(raw, what)
+    except dpa_guard.DpaRefusal as e:
+        raise UsageError(str(e)) from None
+
+
+def synthetic_only(paths: list[Path]) -> bool:
+    """Every input is an in-repo tests/**/fixtures/ file (check_input allows nothing else in-repo): no member data."""
+    return bool(paths) and all(_within(Path(p).resolve(), REPO_ROOT) for p in paths)
+
+
+def check_output(raw: str, allow_repo_tmp: bool, inputs: list[Path], member_data: bool = False) -> Path:
     p = Path(raw).expanduser().resolve()
     if p.is_dir():
         raise UsageError(f"output is a directory: {raw}")
@@ -1562,6 +1574,11 @@ def check_output(raw: str, allow_repo_tmp: bool, inputs: list[Path]) -> Path:
     if _within(p, REPO_ROOT) and not (allow_repo_tmp and _within(p, REPO_ROOT / ".tmp")):
         where = "outside the repo or under <repo>/.tmp/" if allow_repo_tmp else "outside the git repo"
         raise UsageError(f"refused: this output must resolve {where}")
+    if member_data and not synthetic_only(inputs):
+        try:
+            dpa_guard.require_run_path(p, "this output (member data)")
+        except dpa_guard.DpaRefusal as e:
+            raise UsageError(str(e)) from None
     return p
 
 
@@ -1687,7 +1704,7 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
     done = read_id_list(check_input(args.done_sha256)) if args.done_sha256 else set()
     all_in = inputs + aux_inputs + ([known_path] if known_path else [])
     report_out = check_output(args.report_out, True, all_in) if args.report_out else None
-    sql_out = check_output(args.emit_sql, False, all_in) if args.emit_sql else None
+    sql_out = check_output(args.emit_sql, False, all_in, member_data=True) if args.emit_sql else None
     templates = load_upserts(Path(args.upserts)) if sql_out else None
     if args.report != "applications" and (args.jobs_csv or args.known_job_ids):
         raise UsageError("--jobs-csv / --known-job-ids apply to --report applications only")
@@ -1894,15 +1911,16 @@ def main(argv: list[str] | None = None) -> int:
     try:
         code, summary = run(args)
     except UsageError as e:
-        print(json.dumps({"tool": "strategies_import", "status": "error", "exit_code": EXIT_USAGE, "error": str(e)}))
-        print(f"error: {e}", file=sys.stderr)
+        print(dpa_guard.scrub(json.dumps({"tool": "strategies_import", "status": "error", "exit_code": EXIT_USAGE,
+                                          "error": str(e)})))
+        print(dpa_guard.scrub(f"error: {e}"), file=sys.stderr)
         return EXIT_USAGE
     out = dict(summary)
     for k in ("rejects", "warnings") if out.get("mode") != "sniff" else ():
         if len(out[k]) > STDOUT_ISSUE_CAP:
             out[k + "_truncated"] = len(out[k]) - STDOUT_ISSUE_CAP
             out[k] = out[k][:STDOUT_ISSUE_CAP]
-    print(json.dumps(out, indent=2, ensure_ascii=False))
+    print(dpa_guard.scrub(json.dumps(out, indent=2, ensure_ascii=False)))
     return code
 
 

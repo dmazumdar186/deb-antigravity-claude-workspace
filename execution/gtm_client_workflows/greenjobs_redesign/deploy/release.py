@@ -3,7 +3,7 @@
 description: Plans and (only with --execute) runs the GreenJobs Cloudflare release steps for the
     `staging` and `production` environments in environments.json: D1 schema + migrations, Worker
     deploy (plus any extra_workers, e.g. staging-uk), both static boards to Pages (staging: built with the
-    deployed Worker's /api/stats figures), a pre-promote D1 backup and previous-version record, and
+    deployed Worker's /api/stats figures), a pre-promote D1 Time Travel bookmark (no D1 export on the runner) and previous-version record, and
     rollback to the recorded previous Worker version + Pages deployments. Every run writes a deploy
     record (deploy_record.json) and appends to an append-only ledger (ledger.jsonl). Without
     --execute it prints the exact wrangler / API commands and touches nothing.
@@ -1219,41 +1219,16 @@ class Release:
         )
 
     def backup_d1(self) -> None:
-        if not self.ec.get("backup_bucket"):
+        """Restore point before any migration: the D1 Time Travel bookmark taken in record_previous (DPA 2026-11-24).
+        No `d1 export` runs here: a full export would put member data on the GitHub runner, and GitHub is not a
+        sub-processor. Rollback restores D1 with `d1 time-travel restore --bookmark` (inside Cloudflare); the daily
+        R2 backups are ops/d1_backup.py's job, not the promote runner's."""
+        bm = self.record["previous"].get("d1_bookmark")
+        if self.execute and not bm:
             raise GateError(
-                f"{self.env} has no backup_bucket; a promote never runs without a backup"
+                "no D1 Time Travel bookmark was recorded; a promote never migrates without a restore point"
             )
-        self.workdir.mkdir(parents=True, exist_ok=True)
-        stamp = utc_now().replace(":", "").replace("-", "")
-        name = f"d1_{self.ec['d1']}_{self.sha[:12]}_{stamp}.sql"
-        local = self.workdir / name
-        rel = str(local.relative_to(ROOT)) if local.is_relative_to(ROOT) else str(local)
-        obj = f"{self.ec['backup_bucket']}/d1/{name}"
-        try:
-            self.run(
-                "D1 backup (export)",
-                self.wr("d1", "export", self.ec["d1"], "--remote", "--output", rel),
-            )
-            if self.execute:
-                body = (
-                    local.read_text(encoding="utf-8", errors="replace")
-                    if local.exists()
-                    else ""
-                )
-                if not re.search(r"CREATE TABLE", body, re.IGNORECASE):
-                    raise GateError(
-                        "D1 backup is empty or has no CREATE TABLE; refusing to migrate"
-                    )
-            self.run(
-                "store backup in the client's R2 (holds personal data: never a CI artifact)",
-                self.wr("r2", "object", "put", obj, "--file", rel, "--remote"),
-            )
-        finally:
-            if (
-                self.execute
-            ):  # personal data: the R2 copy is the backup, the runner keeps nothing
-                local.unlink(missing_ok=True)
-        self.record["backup"] = {"object": obj, "verified": self.execute}
+        self.record["backup"] = {"kind": "d1_time_travel_bookmark", "bookmark": bm, "verified": self.execute}
 
     def gate_migrations(self, allow_destructive: bool) -> None:
         mdir = ROOT / self.cfg["migrations_dir"]
@@ -1270,8 +1245,8 @@ class Release:
         destructive = {f: s for f, s in destructive.items() if s}
         self.record["pending_migrations"] = pending
         self.record["destructive_migrations"] = sorted(destructive)
-        if destructive and not (self.record.get("backup") or {}).get("object"):
-            raise GateError("destructive migration pending and no backup recorded")
+        if destructive and not (self.record.get("backup") or {}).get("bookmark"):
+            raise GateError("destructive migration pending and no D1 restore point (Time Travel bookmark) recorded")
         if destructive and not allow_destructive:
             msg = "; ".join(f"{f}: {s[0]}" for f, s in destructive.items())
             if self.execute:

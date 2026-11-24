@@ -127,9 +127,9 @@ def test_no_pii_in_stdout_or_report(capsys, tmp_path):
 
 
 def test_mask_and_evidence_helpers():
-    assert si.mask_email("jane.doe@example.com") == "j***@example.com"
+    assert si.mask_email("jane.doe@example.com") == "j***@e***.com"  # DPA 8.4 format
     assert "@" not in si.mask_email("nope")
-    assert "example.com" in si.safe_text_evidence("mail jane.doe@example.com now")
+    assert "e***.com" in si.safe_text_evidence("mail jane.doe@example.com now")  # DPA 8.4: domain masked too
     assert "jane.doe" not in si.safe_text_evidence("mail jane.doe@example.com now")
     assert "5550101" not in si.safe_text_evidence("call +353 1 5550101").replace(" ", "")
     assert si.evidence_for("Test Person", {"type": "text", "pii": True}) == "len=11"

@@ -40,7 +40,7 @@ keeps its single Worker with zone routes (no production config changes).
 |---|---|
 | Worker | `greenjobs-platform`, routes `greenjobs.ie/api/*`, `/admin*`, same on `greenjobs.co.uk` (zones must be on the client's account first) |
 | D1 | `greenjobs` (`database_id` = `REPLACE_WITH_PRODUCTION_D1_ID`) |
-| R2 | `greenjobs-cvs` (CVs), `greenjobs-backups` (pre-promote D1 exports; create it with a lifecycle rule) |
+| R2 | `greenjobs-cvs` (CVs), `greenjobs-backups` (daily D1 backups from ops/d1_backup.py; create it with a lifecycle rule; promote takes a D1 Time Travel bookmark instead of an export) |
 | Pages | `greenjobs-ie` -> greenjobs.ie, `greenjobs-uk` -> greenjobs.co.uk |
 | Mail | `DRY_RUN="1"` until the operator says go-live (CUTOVER_RUNBOOK); the pipeline never flips it |
 
