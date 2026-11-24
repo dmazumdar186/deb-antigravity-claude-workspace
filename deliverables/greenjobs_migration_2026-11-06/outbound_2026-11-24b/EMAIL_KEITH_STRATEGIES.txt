@@ -1,0 +1,26 @@
+Subject: Re: GreenJobs migration – data exports and timing
+
+Hi Keith,
+
+Thanks for passing on Paul's reply. The switch stays on Thu 3 Dec.
+
+Could you send Paul the numbered block below? It can be pasted as it is.
+
+1. Admin login: please create an admin login on both greenjobs.ie and greenjobs.co.uk for debanjan@prodcraft.fyi, so the sign-in codes come to Debanjan and he runs the Download Reports exports himself on Fri 27 Nov, after 17:00 on Wed 2 Dec and early on Thu 3 Dec. No one needs to share a password, and Diana has nothing to do.
+2. CV files: please run the one CV file export for each of the two sites after 17:00 on Wed 2 Dec, with the files delivered by 08:00 on Thu 3 Dec.
+3. Please name each CV file, or list it in an index, by the member's ID or email address, so each file matches its candidate's record.
+4. Please send the CV files by a secure download link.
+
+What moves to the new boards: recruiters, candidates, their profiles, jobs, applications, job alerts and the CV files.
+
+What does not move, because the download reports do not contain it:
+1. Candidates' answers to recruiters' screening questions.
+2. Cover letters sent with applications.
+3. Extra user logins on a recruiter account: the reports hold one contact email per recruiter, and that one moves.
+4. Candidates' saved jobs.
+5. Messages sent through the site's forms (contact, concern and advertising enquiries).
+6. Passwords: everyone signs in to the new boards with a sign-in link emailed to their account address.
+
+The CV files go into file storage on GreenJobs' own Cloudflare account, so that account needs to be open by Mon 30 Nov, as already planned.
+
+Thanks,
