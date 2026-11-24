@@ -1,35 +1,22 @@
-pixel7 / HTTP 200
-pixel7 /about HTTP 200
-pixel7 /sell-your-home FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /contact FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /homes-for-sale FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas HTTP 200
-pixel7 /areas/leiston FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/saxmundham FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/old-oak-common FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/north-acton FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/balsall-common FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/solihull FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/birmingham-airport-and-the-nec FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/hs2-interchange FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/washwood-heath FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/birmingham-curzon-street FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /areas/sellafield FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /blog HTTP 200
-pixel7 /blog/first-time-buyer-checklist HTTP 200
-pixel7 /blog/possession-claim-letter-free-help HTTP 200
-pixel7 /blog/questions-to-ask-quick-sale-buyer HTTP 200
-pixel7 /privacy HTTP 200
-pixel7 /cookies HTTP 200
-pixel7 /terms HTTP 200
-pixel7 /complaints HTTP 200
-pixel7 /first-time-buyers FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /buy-a-home FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /sell-a-home FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /facing-repossession FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /property-wholesaling FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /rentals FAIL page.goto: Timeout 60000ms exceeded.
-pixel7 /404-test HTTP 404
-pixel7-reduced / HTTP 200
-pixel7-reduced /sell-a-home FAIL page.goto: Timeout 60000ms exceeded.
-pixel7-reduced /facing-repossession FAIL page.goto: Timeout 60000ms exceeded.
+pixel7 /sell-your-home HTTP 200
+pixel7 /contact HTTP 200
+pixel7 /homes-for-sale HTTP 200
+pixel7 /areas/leiston HTTP 200
+pixel7 /areas/saxmundham HTTP 200
+pixel7 /areas/old-oak-common HTTP 200
+pixel7 /areas/north-acton HTTP 200
+pixel7 /areas/balsall-common HTTP 200
+pixel7 /areas/solihull HTTP 200
+pixel7 /areas/birmingham-airport-and-the-nec HTTP 200
+pixel7 /areas/hs2-interchange HTTP 200
+pixel7 /areas/washwood-heath HTTP 200
+pixel7 /areas/birmingham-curzon-street HTTP 200
+pixel7 /areas/sellafield HTTP 200
+pixel7 /first-time-buyers HTTP 200
+pixel7 /buy-a-home HTTP 200
+pixel7 /sell-a-home HTTP 200
+pixel7 /facing-repossession HTTP 200
+pixel7 /property-wholesaling HTTP 200
+pixel7 /rentals HTTP 200
+pixel7-reduced /sell-a-home HTTP 200
+pixel7-reduced /facing-repossession HTTP 200
