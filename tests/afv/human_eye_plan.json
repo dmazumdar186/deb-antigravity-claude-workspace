@@ -1,0 +1,303 @@
+{
+ "base": "https://afv-property-services.pages.dev",
+ "out": "deliverables/afv_property_2026-11-24/qa/eye_final",
+ "viewports": [
+  {
+   "name": "laptop1440",
+   "w": 1440,
+   "h": 900
+  },
+  {
+   "name": "laptop1024",
+   "w": 1024,
+   "h": 768
+  },
+  {
+   "name": "iphone13",
+   "w": 390,
+   "h": 844,
+   "mobile": true,
+   "ua": "Mozilla/5.0 (iPhone; CPU iPhone OS 15_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.0 Mobile/15E148 Safari/604.1"
+  },
+  {
+   "name": "pixel7",
+   "w": 412,
+   "h": 915,
+   "mobile": true,
+   "ua": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36"
+  }
+ ],
+ "pages": [
+  {
+   "slug": "home",
+   "path": "/",
+   "states": [
+    "default",
+    "hero scroll 0",
+    "hero scroll 0.15",
+    "hero scroll 0.3",
+    "hero scroll 0.55",
+    "hero scroll 0.75",
+    "hero scroll 0.95"
+   ],
+   "reduced": true
+  },
+  {
+   "slug": "about",
+   "path": "/about",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "sell-your-home",
+   "path": "/sell-your-home",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "contact",
+   "path": "/contact",
+   "states": [
+    "default",
+    "form step 1 filled",
+    "category selector open"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "homes-for-sale",
+   "path": "/homes-for-sale",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas",
+   "path": "/areas",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-leiston",
+   "path": "/areas/leiston",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-saxmundham",
+   "path": "/areas/saxmundham",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-old-oak-common",
+   "path": "/areas/old-oak-common",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-north-acton",
+   "path": "/areas/north-acton",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-balsall-common",
+   "path": "/areas/balsall-common",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-solihull",
+   "path": "/areas/solihull",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-birmingham-airport-and-the-nec",
+   "path": "/areas/birmingham-airport-and-the-nec",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-hs2-interchange",
+   "path": "/areas/hs2-interchange",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-washwood-heath",
+   "path": "/areas/washwood-heath",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-birmingham-curzon-street",
+   "path": "/areas/birmingham-curzon-street",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "areas-sellafield",
+   "path": "/areas/sellafield",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "blog",
+   "path": "/blog",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "blog-first-time-buyer-checklist",
+   "path": "/blog/first-time-buyer-checklist",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "blog-possession-claim-letter-free-help",
+   "path": "/blog/possession-claim-letter-free-help",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "blog-questions-to-ask-quick-sale-buyer",
+   "path": "/blog/questions-to-ask-quick-sale-buyer",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "privacy",
+   "path": "/privacy",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "cookies",
+   "path": "/cookies",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "terms",
+   "path": "/terms",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "complaints",
+   "path": "/complaints",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "first-time-buyers",
+   "path": "/first-time-buyers",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "buy-a-home",
+   "path": "/buy-a-home",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "sell-a-home",
+   "path": "/sell-a-home",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": true
+  },
+  {
+   "slug": "facing-repossession",
+   "path": "/facing-repossession",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": true
+  },
+  {
+   "slug": "property-wholesaling",
+   "path": "/property-wholesaling",
+   "states": [
+    "default",
+    "form step 1 filled"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "rentals",
+   "path": "/rentals",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  },
+  {
+   "slug": "404-test",
+   "path": "/404-test",
+   "states": [
+    "default"
+   ],
+   "reduced": false
+  }
+ ],
+ "note": "Run via tests/afv/capture_extra.mjs (human_eye_shots.cjs cannot do mobile UA, scroll fractions, per-viewport reduced-motion, or -top/-full naming)."
+}
