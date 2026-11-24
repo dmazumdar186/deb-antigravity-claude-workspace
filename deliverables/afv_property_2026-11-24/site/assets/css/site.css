@@ -1,5 +1,5 @@
-/* Hallmark · shape: scroll-built hero then service bento, steps, areas and enquiry · genre: editorial · theme: custom · job: enquire (book a callback) · idea: "a house rises brick by brick, becomes a tower, then a whole lit neighbourhood" · vibe: "warm, plain-spoken, dusk-lit British brick"
- * paper: oklch(98% 0.01 85) · accent: oklch(70% 0.13 70) · display: Fraunces · body: Manrope · hero: pinned photoreal scroll film (plot, build, house and tower, dusk aerial) with three short statements · nav: glass bar, logo left, five links, callback button right · footer: navy band with areas, pages, legal placeholders · imagery: photographs of UK homes plus the photoreal hero film · signature: the scroll-scrubbed film of one street becoming a neighbourhood
+/* Hallmark · shape: cinematic loop hero then service bento, steps, areas and enquiry · genre: editorial · theme: custom · job: enquire (book a callback) · idea: "golden hour on a British street, the front door you want to come home to" · vibe: "warm, plain-spoken, dusk-lit British brick"
+ * paper: oklch(98% 0.01 85) · accent: oklch(70% 0.13 70) · display: Fraunces · body: Manrope · hero: full-bleed graded film loop (red-brick terrace, navy door, golden hour) with one statement and the callback button · nav: glass bar, logo left, five links, callback button right · footer: navy band with areas, pages, legal placeholders · imagery: photographs of UK homes plus the cinematic hero loop · signature: the slow golden-hour loop, then a gold line that draws through the steps and across England 
  * axes: warm paper/serif display/gold · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P2 H2 E2 S2 R2 V2 · weakest: proof, no reviews or numbers exist yet so the page leans on plain role statements and official links */
 
@@ -459,7 +459,7 @@ h1, h2 { text-wrap: balance; }
 .logo { position: relative; }
 .logo__light { position: absolute; left: 0; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity .35s ease; }
 .logo img:first-child { transition: opacity .35s ease; }
-html.has-js .hdr[data-over].is-over { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.has-js .hdr[data-over].is-over { background: linear-gradient(180deg, var(--shade-55), var(--shade-00)); border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 html.has-js .hdr[data-over].is-over .logo img:first-child { opacity: 0; }
 html.has-js .hdr[data-over].is-over .logo__light { opacity: 1; }
 html.has-js .hdr[data-over].is-over .nav a { color: var(--on-dark); }
@@ -530,11 +530,13 @@ html.has-js .hdr[data-over].is-over .menu-btn { background: transparent; color: 
 .steps-wrap { --prog: 1; position: relative; padding-top: 36px; }
 .steps__track { position: absolute; left: 28px; right: 28px; top: 0; height: 2px; background: var(--line); border-radius: 2px; }
 .steps__track i { display: block; height: 100%; background: var(--gold); border-radius: inherit; transform-origin: left center; transform: scaleX(var(--prog)); }
-.steps--seq li { position: relative; transition: opacity .5s ease, transform .5s var(--ease-out), border-color .5s ease, box-shadow .5s ease; }
+.steps--seq li { position: relative; transition: opacity .5s ease, transform .5s var(--ease-out); }
 .steps--seq li::before { content: none; }
 .steps--seq li::after { content: ""; position: absolute; left: 28px; top: -41px; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px var(--paper-2); }
 .steps__n { display: block; font: 600 3rem/1 var(--display); color: var(--gold-ink); margin-bottom: 16px; font-variant-numeric: tabular-nums; }
-html.is-motion .steps--seq li:not(.is-on) { opacity: .42; transform: translateY(10px); }
+html.is-motion .steps--seq li:not(.is-on) { transform: translateY(10px); }
+html.is-motion .steps--seq li:not(.is-on) .steps__n { color: var(--muted); }
+.steps__n { transition: color .5s ease; }
 html.is-motion .steps--seq li:not(.is-on)::after { background: var(--paper-2); box-shadow: 0 0 0 4px var(--paper-2), inset 0 0 0 2px var(--navy-30); }
 html.is-motion .steps--seq li.is-on { border-color: var(--gold); box-shadow: var(--shadow); }
 @media (max-width: 800px) {
@@ -545,7 +547,7 @@ html.is-motion .steps--seq li.is-on { border-color: var(--gold); box-shadow: var
 }
 
 /* where we work: England with the 11 areas; lenses magnify the clusters; corridors draw in on scroll; points pulse */
-.map { aspect-ratio: auto; padding: clamp(12px, 2vw, 24px) clamp(12px, 2vw, 24px) 48px; }
+.map { aspect-ratio: auto; margin: 0; padding: clamp(12px, 2vw, 24px) clamp(12px, 2vw, 24px) 48px; }
 .map svg { height: auto; overflow: visible; }
 .map .land { fill: var(--paper-07); stroke: var(--paper-07); stroke-width: .4; }
 .map .land--rest { fill: var(--paper-04); stroke: none; }
@@ -565,13 +567,14 @@ html.is-motion .steps--seq li.is-on { border-color: var(--gold); box-shadow: var
 .map .pt:focus-visible .pt__hit { stroke: var(--gold); }
 .map .rlabel { fill: var(--on-dark-2); font: 600 7.5px var(--sans); letter-spacing: .03em; }
 @keyframes pt-pulse { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(3.4); opacity: 0; } }
-.map__tip { position: absolute; z-index: 2; left: calc(var(--tx, 50) * 1%); top: calc(var(--ty, 50) * 1%); transform: translate(-50%, calc(-100% - 14px)); padding: 8px 14px; border-radius: 999px; background: var(--paper); color: var(--navy); font: 700 .9rem/1.2 var(--sans); white-space: nowrap; text-decoration: none; box-shadow: var(--shadow); }
+.map__tip { position: absolute; z-index: 2; left: calc(var(--tx, 50) * 1%); top: calc(var(--ty, 50) * 1%); transform: translate(-50%, calc(-100% - 14px)); padding: 8px 12px; border-radius: 999px; background: var(--paper); color: var(--navy); font: 700 .9rem/1.2 var(--sans); white-space: nowrap; text-decoration: none; box-shadow: var(--shadow); }
 .map__tip::after { content: " \2192"; }
 .map__tip:hover { color: var(--brick); }
-@media (max-width: 800px) { .map { aspect-ratio: auto; } }
+@media (max-width: 800px) { .map { aspect-ratio: auto; } .map .rlabel { font-size: 10.5px; } }
 
 /* marquee driven by motion.js (speed follows scroll velocity); the CSS loop stays as the no-JS fallback */
-.marquee.is-js .marquee__row { animation: none; }
+.marquee.is-js .marquee__row { animation-name: none; }
+html.is-motion .ph { overflow: hidden; }
 
 /* smooth scroll (Lenis) */
 html.lenis, html.lenis body { height: auto; }

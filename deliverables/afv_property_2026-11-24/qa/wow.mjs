@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// AFV "wow" round: load performance (long tasks, CLS, LCP, transfer) + motion captures for the eye review.
+// usage: node qa/wow.mjs --base http://127.0.0.1:8791 [--screens qa/screens/wow] [--json qa/results_wow_local.json]
+// Read-only (no form posts). Captures: hero at load and +2 s, home at 4 scroll positions (incl. mid-animation), how it works
+// mid-sequence, map with corridors drawn, a tile hover with the light, a lead page, and a page transition mid-frame.
+import { chromium, devices, LAUNCH_OPTS } from './pw.mjs';
+import { mkdirSync, writeFileSync } from 'node:fs';
+const arg = (k, d) => { const i = process.argv.indexOf(k); return i > -1 ? process.argv[i + 1] : d; };
+const BASE = arg('--base', 'http://127.0.0.1:8791').replace(/\/$/, '');
+const SHOTS = arg('--screens', null); if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+const JSON_OUT = arg('--json', null);
+const results = []; let fails = 0;
+const check = (name, ok, detail = '') => { results.push({ name, ok: !!ok, detail }); if (!ok) fails++; console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? ' :: ' + detail : ''}`); };
+const IGNORE = /cloudflareinsights|favicon/;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const browser = await chromium.launch({ ...LAUNCH_OPTS, args: ['--autoplay-policy=no-user-gesture-required'] });
+const CONFIGS = [
+  { name: 'desktop', opts: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
+  { name: 'iphone13', opts: { ...devices['iPhone 13'], deviceScaleFactor: 1 } }
+];
+const perfInit = () => {
+  window.__perf = { long: [], cls: 0, lcp: null };
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__perf.long.push({ start: Math.round(e.startTime), dur: Math.round(e.duration) }); }).observe({ type: 'longtask', buffered: true }); } catch (e) {}
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__perf.cls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {}
+  try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__perf.lcp = { t: Math.round(e.startTime), tag: e.element && e.element.tagName, cls: e.element && e.element.className }; }).observe({ type: 'largest-contentful-paint', buffered: true }); } catch (e) {}
+};
+const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
+const out = {};
+for (const c of CONFIGS) {
+  const ctx = await browser.newContext(c.opts);
+  const p = await ctx.newPage(); const errs = [];
+  p.on('pageerror', (e) => errs.push(e.message));
+  const failed = []; p.on('requestfailed', (r) => failed.push(r.url()));
+  // the Cloudflare Web Analytics beacon cannot post from 127.0.0.1 (CORS); same allowance as qa/functional.mjs
+  p.on('console', (m) => { const t = m.text(); if (m.type() !== 'error' || IGNORE.test(t)) return; if (/^Failed to load resource: net::ERR_FAILED/.test(t) && failed.length && failed.every((u) => /cloudflareinsights\.com/.test(u))) return; errs.push(t); });
+  await p.addInitScript(perfInit);
+  let bytes = 0, video = 0; const big = [];
+  p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; if (/\/assets\/video\//.test(rq.url())) video += n; else bytes += n; if (n > 60000) big.push([rq.url().replace(BASE, '').slice(0, 70), n]); } catch {} });
+  await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
+  await sleep(250); await shot(p, `${c.name}_01_hero-load`);
+  await sleep(2000); await shot(p, `${c.name}_02_hero-plus2s`);
+  await p.waitForFunction(() => window.__afvLenis && window.ScrollTrigger, null, { timeout: 20000 }).catch(() => {});
+  await sleep(1500);
+  const perf = await p.evaluate(() => window.__perf);
+  const longMax = perf.long.reduce((m, t) => Math.max(m, t.dur), 0);
+  check(`${c.name}: LCP = hero poster`, perf.lcp && perf.lcp.tag === 'IMG' && /hero__poster/.test(perf.lcp.cls), JSON.stringify(perf.lcp));
+  check(`${c.name}: long tasks on load (max ${longMax} ms)${c.name === 'desktop' ? ' none > 200 ms' : ''}`, c.name !== 'desktop' || longMax <= 200, JSON.stringify(perf.long));
+  // scroll positions (desktop through Lenis with the wheel, phone with native scroll), captured mid-animation
+  const H = await p.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+  const marks = [0.16, 0.38, 0.6, 0.84];
+  for (let i = 0; i < marks.length; i++) {
+    const target = Math.round(H * marks[i]);
+    if (c.name === 'desktop') { await p.mouse.move(700, 450); const cur = await p.evaluate(() => scrollY); await p.mouse.wheel(0, target - cur); await sleep(380); }
+    else { await p.evaluate((y) => scrollTo(0, y), target); await sleep(300); }
+    await shot(p, `${c.name}_0${3 + i}_scroll-${Math.round(marks[i] * 100)}pct`);
+  }
+  // how it works mid-sequence
+  await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger && window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const y = st ? st.start + (st.end - st.start) * 0.55 : s.getBoundingClientRect().top + scrollY - innerHeight * 0.05; if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });
+  await sleep(900); await shot(p, `${c.name}_07_how-mid`);
+  // map with corridors drawn
+  await p.evaluate(() => { const m = document.querySelector('[data-map]'); const y = m.getBoundingClientRect().top + scrollY - (innerWidth > 800 ? 90 : 70); if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });
+  await sleep(2200);
+  if (c.name === 'desktop') { const pt = await p.$('[data-pt][href="/areas/sellafield"] .pt__hit'); if (pt) { await pt.hover(); await sleep(400); } }
+  await shot(p, `${c.name}_08_map-drawn`);
+  // tile hover with the light (desktop)
+  if (c.name === 'desktop') {
+    await p.evaluate(() => { const t = document.querySelector('.bento'); window.__afvLenis.scrollTo(t.getBoundingClientRect().top + scrollY - 120, { immediate: true }); });
+    await sleep(1400);
+    const tile = await p.$('.bento .tile:nth-child(2)'); const b = await tile.boundingBox();
+    await p.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.35, { steps: 8 }); await sleep(700);
+    await shot(p, `${c.name}_09_tile-hover-light`);
+  }
+  // full scroll for CLS + transfer, then totals
+  await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 600) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } });
+  await sleep(1200);
+  const end = await p.evaluate(() => ({ cls: window.__perf.cls, playing: document.querySelector('[data-hero]').classList.contains('is-playing') }));
+  check(`${c.name}: CLS <= 0.05 (load + full scroll)`, end.cls <= 0.05, end.cls.toFixed(4));
+  check(`${c.name}: hero video played`, end.playing);
+  check(`${c.name}: home transfer <= 1.5 MB excluding the hero video`, bytes <= 1.5e6, `${(bytes / 1024).toFixed(0)} KB + video ${(video / 1024).toFixed(0)} KB`);
+  check(`${c.name}: 0 console/page errors on home`, !errs.length, errs.slice(0, 2).join(' | '));
+  out[c.name] = { longTasks: perf.long, longMax, lcp: perf.lcp, cls: +end.cls.toFixed(4), bytesExVideo: bytes, videoBytes: video, big };
+  // lead page + a page transition mid-frame
+  await p.goto(BASE + '/sell-a-home?track=0', { waitUntil: 'load' }); await sleep(900); await shot(p, `${c.name}_10_lead-page`);
+  await p.goto(BASE + '/about?track=0', { waitUntil: 'load' }); await sleep(800);
+  const link = c.name === 'desktop' ? '.nav a[href="/areas"]' : '.ftr a[href="/contact"]';
+  if (c.name !== 'desktop') await p.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await sleep(300);
+  await Promise.all([p.click(link, { noWaitAfter: true }), (async () => { await sleep(140); await shot(p, `${c.name}_11_page-transition-mid`); })()]);
+  await p.waitForLoadState('load'); await sleep(300);
+  await ctx.close();
+}
+await browser.close();
+if (JSON_OUT) writeFileSync(JSON_OUT, JSON.stringify({ at: new Date().toISOString(), base: BASE, fails, results, perf: out }, null, 1));
+console.log(`\n${results.length - fails}/${results.length} passed`);
+process.exit(fails ? 1 : 0);

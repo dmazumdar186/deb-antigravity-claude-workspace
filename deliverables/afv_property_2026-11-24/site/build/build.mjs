@@ -265,7 +265,7 @@ function homePage() {
   const h = home.hero;
   const vid = heroHasVideo();
   const poster = `<picture><source media="(max-width: 800px)" srcset="${HERO.m}" width="720" height="1280"><img class="hero__poster" src="${HERO.d}" alt="" width="1600" height="900" fetchpriority="high" decoding="async"></picture>`;
-  const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
+  const video = vid ? `<video class="hero__video" muted loop playsinline preload="none" poster="${HERO.d}" disablepictureinpicture aria-hidden="true" tabindex="-1" data-hero-video data-d-webm="/assets/video/hero-d.webm" data-d-mp4="/assets/video/hero-d.mp4" data-m-webm="/assets/video/hero-m.webm" data-m-mp4="/assets/video/hero-m.mp4"></video>` : '';
   // headline split at the comma into two masked lines (the reveal runs in CSS on first paint)
   const lines = h.stages[0].title.split(/(?<=,)\s+/).map((t) => `<span class="ln"><span>${esc(t)}</span></span>`).join(' ');
   const tiles = services.filter((s) => linkable(s.href)).map((s) => `<a class="tile${s.size === 'wide' ? ' tile--wide' : ''}${s.size === 'tall' ? ' tile--tall' : ''} reveal" href="${s.href}">${pic(s.img, { sizes: s.size === 'wide' ? '(max-width: 800px) 100vw, 50vw' : '(max-width: 800px) 100vw, 25vw' })}<h3>${esc(s.title)}</h3><p>${esc(s.text)}</p><span class="go">Start here</span></a>`).join('');
@@ -340,7 +340,7 @@ function mapSvg() {
   const r1 = (n) => Math.round(n * 10) / 10;
   const A = areasData.areas.map((a) => ({ ...a, p: mproj(a.ll) }));
   const LENS = {
-    'west-midlands': { c: [62, 186], r: 34, k: 5.5 },
+    'west-midlands': { c: [60, 182], r: 38, k: 7 },
     'west-london': { c: [212, 270], r: 20, k: 28 },
     'east-suffolk': { c: [246, 160], r: 17, k: 6 }
   };
@@ -355,8 +355,8 @@ function mapSvg() {
   const q = (a, b, bend) => { const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, nx = -(b[1] - a[1]), ny = b[0] - a[0], l = Math.hypot(nx, ny); return `M${r1(a[0])} ${r1(a[1])}Q${r1(mx + (nx / l) * bend)} ${r1(my + (ny / l) * bend)} ${r1(b[0])} ${r1(b[1])}`; };
   const routes = [q(P('old-oak-common'), P('hs2-interchange'), 6), q(P('hs2-interchange'), P('birmingham-curzon-street'), -2), q(P('washwood-heath'), P('sellafield'), 14), q(P('old-oak-common'), P('leiston'), -10)]
     .map((d, i) => `<path class="route${i === 0 ? ' route--hs2' : ''}" d="${d}" pathLength="1" data-route/>`).join('');
-  const pts = A.map((a) => { const [x, y] = at(a).map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="2.4"/><circle class="pt__dot" cx="${x}" cy="${y}" r="2.1"/><circle class="pt__hit" cx="${x}" cy="${y}" r="6"/></a>`; }).join('');
-  const reg = { 'west-cumbria': [P('sellafield')[0] + 5, P('sellafield')[1] + 1.2, 'start'], 'west-midlands': [62, 186 + 34 + 8, 'middle'], 'west-london': [212, 270 - 20 - 4, 'middle'], 'east-suffolk': [246, 160 - 17 - 4, 'middle'] };
+  const pts = A.map((a) => { const [x, y] = at(a).map(r1); return `<a class="pt" href="/areas/${a.slug}" aria-label="${esc(a.name)}" data-pt data-name="${esc(a.name)}"><circle class="pt__pulse" cx="${x}" cy="${y}" r="2"/><circle class="pt__dot" cx="${x}" cy="${y}" r="1.8"/><circle class="pt__hit" cx="${x}" cy="${y}" r="6"/></a>`; }).join('');
+  const reg = { 'west-cumbria': [P('sellafield')[0] + 5, P('sellafield')[1] + 1.2, 'start'], 'west-midlands': [60, 182 + 38 + 13, 'middle'], 'west-london': [212, 270 - 20 - 4, 'middle'], 'east-suffolk': [263, 160 - 17 - 4, 'end'] };
   const labels = areasData.regions.map((r) => { const [x, y, an] = reg[r.id]; return `<text class="rlabel" x="${r1(x)}" y="${r1(y)}" text-anchor="${an}">${esc(r.name)}</text>`; }).join('');
   const [, , W, H] = MAP.viewBox;
   return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}"/><path class="coast" d="${MAP.outline}"/>${routes}${lenses}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Circles magnify areas that sit close together.</figcaption></figure>`;
