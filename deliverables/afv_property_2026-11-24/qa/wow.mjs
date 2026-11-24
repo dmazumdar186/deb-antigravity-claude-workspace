@@ -61,7 +61,7 @@ for (const c of CONFIGS) {
   // how it works mid-sequence
   await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger && window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const y = st ? st.start + (st.end - st.start) * 0.55 : s.getBoundingClientRect().top + scrollY - innerHeight * 0.05; if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });
   await sleep(1600);
-  check(`${c.name}: step numbers are final (1,2,3), never 00`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',')) === '1,2,3');
+  check(`${c.name}: step numbers are final (1,2,3), never 00`, await p.evaluate(() => [...document.querySelectorAll('.steps__n')].map((n) => n.getAttribute('data-n') + (getComputedStyle(n, '::before').content === `"${n.getAttribute('data-n')}"` ? '' : '!')).join(',')) === '1,2,3');
   await shot(p, `${c.name}_07_how-mid`);
   // map with corridors drawn
   await p.evaluate(() => { const m = document.querySelector('[data-map]'); const y = m.getBoundingClientRect().top + scrollY - (innerWidth > 800 ? 90 : 70); if (window.__afvLenis) window.__afvLenis.scrollTo(y, { immediate: true }); else scrollTo(0, y); });

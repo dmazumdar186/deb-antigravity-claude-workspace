@@ -117,18 +117,6 @@
     }, { passive: true });
   }
 
-  /* page transitions: the clicked header link takes the current-page state before the old page is captured, so the
-     nav shows the destination from the first frame; a page restored from the back/forward cache gets its own state back */
-  var navLinks = $$('.hdr .nav a');
-  var navInit = navLinks.filter(function (x) { return x.getAttribute('aria-current') === 'page'; });
-  navLinks.forEach(function (a) {
-    a.addEventListener('click', function (e) {
-      if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target === '_blank' || a.origin !== location.origin) return;
-      navLinks.forEach(function (x) { if (x === a) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-    });
-  });
-  w.addEventListener('pageshow', function (e) { if (!e.persisted) return; navLinks.forEach(function (x) { if (navInit.indexOf(x) > -1) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); }); });
-
   /* who we help index: hovering a row shows its photo in the row's reserved right-hand slot; it follows the cursor
      vertically only, clamped inside the viewport, so it never covers a title or a description (desktop, fine pointer) */
   var idx = $('[data-index]');

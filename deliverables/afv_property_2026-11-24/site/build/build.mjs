@@ -63,7 +63,8 @@ const ALT = {
   rentals: 'Illustrative photo: a terraced street of rented homes', suffolk: 'Illustrative photo: the Suffolk coast',
   'london-west': 'Illustrative photo: new homes in west London', 'west-midlands': 'Illustrative photo: homes in the West Midlands',
   cumbria: 'Illustrative photo: the West Cumbrian coast', investing: 'Illustrative photo: a street of period homes',
-  contractor: 'Illustrative photo: builders working on a brick house', about: 'Illustrative photo: British homes'
+  contractor: 'Illustrative photo: builders working on a brick house', about: 'Illustrative photo: British homes',
+  'about-hero': 'Illustrative image: a village street of flint and brick cottages on the Suffolk coast'
 };
 let MANI = {}; try { for (const m of JSON.parse(readFileSync(join(GEN, 'manifest.json'), 'utf8'))) if (m.alt) MANI[m.name] = `Illustrative image: ${m.alt.charAt(0).toLowerCase()}${m.alt.slice(1)}`; } catch {}
 function hasGen(name) { return existsSync(join(GEN, `${name}.webp`)); }
@@ -279,7 +280,7 @@ function homePage() {
   const feats = svc.slice(0, 3).map((s, i) => `<a class="feat feat--${i + 1}" href="${s.href}">${pic(s.img, { cls: 'ph feat__ph', sizes: '(max-width: 800px) 100vw, 55vw' })}<div class="feat__txt"><div><span class="feat__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3></div><div><p>${esc(s.text)}</p><span class="go">Start here</span></div></div></a>`).join('');
   const idxImg = (name) => hasGen(name) ? `/assets/img/gen/${existsSync(join(GEN, `${name}-800.webp`)) ? name + '-800' : name}.webp` : '';
   const index = svc.slice(3).map((s, i) => `<li><a class="index__row reveal" href="${s.href}" data-img="${idxImg(s.img)}"><span class="index__n" aria-hidden="true">${num(i + 3)}</span><span class="index__t">${esc(s.title)}</span><span class="index__d">${esc(s.text)}</span><span class="index__slot" aria-hidden="true"></span><span class="index__go" aria-hidden="true">&rarr;</span>${pic(s.img, { cls: 'ph index__ph', sizes: '(max-width: 800px) 100vw, 240px' })}</a></li>`).join('');
-  const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true">${i + 1}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
+  const steps = home.steps.items.map((s, i) => `<li data-step><span class="steps__n" aria-hidden="true" data-n="${i + 1}"></span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const why = home.why.items.map((s, i) => `<li class="reveal"><span class="why__n" aria-hidden="true">${num(i)}</span><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></li>`).join('');
   const st = home.statement;
   const cases = testimonials.length ? `<section class="sec" aria-labelledby="cases-h"><div class="wrap"><h2 id="cases-h">${esc(home.cases.title)}</h2><div class="cards cards--quote">${testimonials.map((t) => `<figure class="card"><div class="body"><blockquote><p>${esc(t.quote)}</p></blockquote><figcaption>${esc(t.name)}, ${esc(t.area || '')}</figcaption></div></figure>`).join('')}</div></div></section>` : '';
@@ -371,8 +372,11 @@ function mapSvg() {
   return `<figure class="map reveal" data-map><svg viewBox="0 0 ${W} ${H}" role="group" aria-label="Map of England showing our 11 areas in four regions: West Cumbria, the West Midlands, East Suffolk and west London"><defs><radialGradient id="halo-g"><stop offset="0" class="halo__in"/><stop offset="1" class="halo__out"/></radialGradient></defs><path class="land land--rest" d="${MAP.rest}"/><path class="land" d="${MAP.england}" data-england/><path class="coast" d="${MAP.outline}"/>${halos}${pts}${labels}</svg><a class="map__tip" href="#" data-map-tip hidden></a><figcaption class="cap">Positions approximate. Hover or tap a point to see the area.</figcaption></figure>`;
 }
 
-function innerHero(crumbs, h1, lede) {
-  return `<section class="phero"><div class="wrap">${crumbs ? `<p class="crumbs">${crumbs}</p>` : ''}<h1>${esc(h1)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ''}</div></section>`;
+function innerHero(crumbs, h1, lede, img = '') {
+  const txt = `${crumbs ? `<p class="crumbs">${crumbs}</p>` : ''}<h1>${esc(h1)}</h1>${lede ? `<p class="lede">${esc(lede)}</p>` : ''}`;
+  // with a photo: text left, a graded editorial crop right; the two columns share top and bottom edges
+  if (img) return `<section class="phero phero--img"><div class="wrap phero__grid"><div class="phero__txt">${txt}</div>${pic(img, { cls: 'ph phero__ph', sizes: '(max-width: 800px) 100vw, 42vw', eager: true })}</div></section>`;
+  return `<section class="phero"><div class="wrap">${txt}</div></section>`;
 }
 
 // founder portrait (pages.json about.founder.photo = a file under assets/img/, e.g. "founder/axel.webp"): shown whole at its natural
@@ -389,7 +393,7 @@ function founderPhoto(f) {
 const founderReady = (f = {}) => !!(f.surname && f.photo && f.bio);
 function aboutPage() {
   const a = pages.about;
-  const body = `${innerHero('', a.headline, a.intro)}
+  const body = `${innerHero('', a.headline, a.intro, 'about-hero')}
 <section class="sec"><div class="wrap split">
  <div>
   <hr class="rule"><h2>How we work</h2>
@@ -471,7 +475,7 @@ function homesPage() {
 
 function areasPages() {
   const a = pages.areas;
-  const body = `${innerHero('', a.headline, a.intro)}
+  const body = `${innerHero('', a.headline, a.intro, 'about-hero')}
 <section class="sec"><div class="wrap">
  ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--text cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
 </div></section>

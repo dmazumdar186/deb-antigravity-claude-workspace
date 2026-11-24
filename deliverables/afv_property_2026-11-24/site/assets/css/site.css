@@ -738,10 +738,16 @@ main > .band ~ .final h2 { font-size: clamp(2.6rem, 6.4vw, 6rem); line-height: .
 
 /* ==== wow3 (2026-11-24) ==== */
 /* transitions: the callback buttons are their own layers, so they never dim while the page fades */
-.hdr .btn--cta { view-transition-name: hdr-cta; }
+.hdr { view-transition-name: hdr; }
 .mbar { view-transition-name: mbar; }
-.lp-hdr .btn--hdr { view-transition-name: lp-cta; }
-::view-transition-old(hdr-cta), ::view-transition-new(hdr-cta), ::view-transition-old(mbar), ::view-transition-new(mbar), ::view-transition-old(lp-cta), ::view-transition-new(lp-cta) { animation: none; mix-blend-mode: normal; }
+/* the header never fades: the old one holds until the old page is gone (0.16 s), then the new one (with the new
+   current-page state) appears in the same frame as the new page, so a destination is never highlighted over the old page */
+::view-transition-group(hdr) { animation: none; }
+::view-transition-old(hdr) { animation: vt-hold-out .16s steps(1, end) both; mix-blend-mode: normal; }
+::view-transition-new(hdr) { animation: vt-hold-in .16s steps(1, end) both; mix-blend-mode: normal; }
+@keyframes vt-hold-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes vt-hold-in { from { opacity: 0; } to { opacity: 1; } }
+::view-transition-old(mbar), ::view-transition-new(mbar) { animation: none; mix-blend-mode: normal; }
 .hdr .btn, .lp-hdr .btn { white-space: nowrap; }
 @media (max-width: 400px) { .lp-hdr .btn { padding: 8px 12px; font-size: .86rem; } .lp-home { padding: 0 12px; } }
 
@@ -807,3 +813,45 @@ html.is-motion .steps--seq li.is-on { border-color: transparent; box-shadow: non
   .index__float { display: none; }
 }
 @media (hover: none) { .feat:hover .feat__ph img, .strip__item:hover .strip__ph img { scale: none; } .feat:hover .go { background-size: 0 1.5px; } }
+
+/* ==== wow5 (2026-11-24) ==== */
+/* phones: instant navigation (no cross-document snapshot) */
+@media (max-width: 800px) { @view-transition { navigation: none; } }
+/* sticky callback: the button floats on its own, no band behind it */
+@media (max-width: 800px) {
+  .mbar { background: none; border-top: 0; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+  .mbar .btn { pointer-events: auto; box-shadow: 0 10px 28px -10px var(--shade-55); }
+}
+
+/* about: text beside a graded editorial photograph; the columns share top and bottom edges */
+.phero--img { padding-block: clamp(40px, 6vw, 80px); }
+.phero__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(32px, 5vw, 80px); align-items: stretch; }
+.phero__txt { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
+.phero__txt h1 { margin: -.08em 0 0; font-size: clamp(2.6rem, 5.4vw, 4.8rem); line-height: 1; letter-spacing: -.025em; }
+.phero__ph { position: relative; min-height: clamp(300px, 30vw, 440px); overflow: hidden; border-radius: 4px; background: var(--navy-deep); }
+.phero__ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+@media (max-width: 800px) {
+  .phero__grid { grid-template-columns: minmax(0, 1fr); }
+  .phero__ph { min-height: 0; aspect-ratio: 4 / 3; }
+}
+
+/* how it works: one horizontal timeline; the gold line draws across on scroll and large outlined numerals sit on it */
+.sec--how .steps-wrap { --pad: clamp(56px, 6vw, 84px); padding: var(--pad) 0 0; }
+.sec--how .steps__track { left: 0; right: 0; top: 0; height: 1px; width: auto; bottom: auto; background: var(--line); }
+.sec--how .steps__track i { transform-origin: left center; transform: scaleX(var(--prog)); }
+.steps--seq { grid-template-rows: auto auto; row-gap: 0; }
+.steps--seq li { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); row-gap: 0; padding: 0; transform: none; }
+html.is-motion .steps--seq li:not(.is-on) { transform: none; }
+.steps--seq li h3 { margin: 0 0 12px; align-self: start; }
+.steps--seq li p { align-self: start; }
+.steps--seq li .steps__n { --stroke: var(--gold-ink); position: absolute; left: 0; top: calc(-1 * var(--pad)); transform: translateY(-50%); margin: 0; padding-right: 20px; background: var(--paper-2); font: 400 clamp(4.2rem, 7vw, 6.4rem)/1 var(--display); font-variation-settings: "opsz" 144; }
+.steps--seq li .steps__n::before { content: attr(data-n); color: transparent; -webkit-text-stroke: 1.5px var(--stroke); font-variant-numeric: tabular-nums lining-nums; transition: -webkit-text-stroke-color .5s ease; }
+html.is-motion .steps--seq li:not(.is-on) .steps__n { --stroke: var(--navy-30); }
+@media (max-width: 800px) {
+  .sec--how .steps-wrap { --pad: 0px; padding: 0 0 0 64px; }
+  .sec--how .steps__track { left: 20px; right: auto; top: 0; bottom: 0; width: 1px; height: auto; }
+  .sec--how .steps__track i { transform-origin: center top; transform: scaleY(var(--prog)); }
+  .steps--seq { grid-template-rows: none; row-gap: 40px; }
+  .steps--seq li { grid-row: auto; grid-template-rows: none; }
+  .steps--seq li .steps__n { left: -64px; top: 0; width: 40px; padding: 0 0 8px; transform: none; text-align: center; font-size: 3rem; line-height: .9; }
+}
