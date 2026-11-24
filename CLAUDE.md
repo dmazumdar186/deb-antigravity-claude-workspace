@@ -47,7 +47,7 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 
 ## Delegation & tokens (`.claude/rules/token-economy.md`, `always-parallelize.md`)
 
-- **Decompose, then fan out.** Every task starts as a dependency list; independent units run as parallel sub-agents in one batch (disjoint files, `isolation: worktree` for writers), fully briefed, returning ≤ 300 words. The main session plans, judges, merges; never grinds. Inline only for one step of ≤ 3 tool calls. Images only via workers.
+- **Decompose, then fan out.** Every task starts as a dependency list; independent units run as parallel sub-agents in one batch (disjoint files, `isolation: worktree` for writers), fully briefed, returning ≤ 300 words. The main session plans, judges, merges; never grinds. Inline only for one step of ≤ 3 tool calls.
 - Background long jobs, never sleep-poll. LSP for code (`findReferences` before a rename).
 - Tiers `.claude/rules/sub-agent-delegation.md`; workflows `.claude/workflows/README.md`; Agent Teams off.
 
@@ -56,7 +56,7 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 - Deliverables live in cloud services; `.tmp/` is scratch, never committed. `.gitignore` drops `*.png`: shipped assets need a `!path` override.
 - Secrets: `.env`, `credentials.json`, `token.json` (gitignored). Cloud has env vars only; name a missing variable in `HANDOFF.md` and take the non-key path.
 - Notes: `.claude/notes/` (`directives/subagent/note_taker.md`); lessons auto-load (`directives/infrastructure/brain.md`). Past: `search_conversations("...")`.
-- Client pages on Cloudflare Pages only, never github.io. Sign as "Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi".
+- Client pages on Cloudflare Pages only, never github.io. Emails (2026-11-24): no signature (Gmail adds it); points numbered, never "-" bullets.
 
 ## Pointers
 

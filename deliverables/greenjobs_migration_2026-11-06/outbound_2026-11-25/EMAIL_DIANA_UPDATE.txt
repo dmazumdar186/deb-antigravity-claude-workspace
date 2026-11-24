@@ -1,0 +1,18 @@
+To: diana@greenjobs.ie
+Cc: keith@gaiatalent.com, rashieda.ely@greenjobs.ie
+Subject: GreenJobs: accounts update and a few asks
+
+Hi Diana,
+
+What changed since my accounts email of Tue 24 Nov: Strategies told Keith they will not export their databases, so I run the admin download reports myself once Strategies gives me a login (Keith is asking), and they send the CV files once, so I need file storage on GreenJobs' Cloudflare account.
+
+One correction to my accounts email: it said the switch moves day for day if the accounts open later. It no longer does; the date stays Thu 3 Dec. Opening early gives us margin.
+
+Asks:
+1. Please open both accounts by Fri 27 Nov if you can; Mon 30 Nov is still the latest. I set up the domain records and Resend the same day and send you the go-ahead email; nothing changes on the live sites until then.
+2. When opening Cloudflare, please also turn on R2 (file storage) and add the role "Cloudflare R2 Admin" to my invite. The CV files from Strategies are stored there.
+3. By Thu 26 Nov, please forward me one recent job-alert email sent by the old site to a GreenJobs staff or test address (not a member's), as an attachment so the full headers come too (Gmail: three dots, "Forward as attachment"; Outlook: More actions, Forward, "Forward as attachment"). It shows which unsubscribe link must keep working. If you don't receive one, tell me and I'll arrange one.
+4. By Thu 26 Nov, row counts only, no data, from Download Reports on each site: Jobs By Email, Recruiters, and Members registration for one recent quarter. They size the email plan Keith decides on Mon 30 Nov.
+5. Still open from Monday, by Mon 30 Nov: which inbox receives applications when a job gives no address, and the end dates of the current banners and sponsorships.
+
+Thanks,

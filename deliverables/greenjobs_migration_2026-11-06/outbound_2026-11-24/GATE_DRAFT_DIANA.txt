@@ -3,18 +3,15 @@ Subject: GreenJobs domains: your step-by-step guides
 Hi Diana,
 
 Attached are three short guides, one for each company that holds a GreenJobs domain:
-- Hosting Ireland: greenjobs.ie
-- LetsHost: greenjobs.co.uk
-- 123 Reg: the 8 sector domains
+1. Hosting Ireland: greenjobs.ie
+2. LetsHost: greenjobs.co.uk
+3. 123 Reg: the 8 sector domains
 
 Each guide has two steps. Step 1 you can do now: it sends me a copy of the current settings. Step 2 waits for my "go ahead" email, and the 123 Reg one also waits for Keith's agreement on the sector domains.
 
 You do everything in your own logins; I will never ask for a password.
 
 Thanks,
-Debanjan
-Founder, ProdCraft
-debanjan@prodcraft.fyi
 
 
 ----- file: hosting_ireland.md -----

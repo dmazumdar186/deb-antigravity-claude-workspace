@@ -1,0 +1,34 @@
+Paul Bowers (Project Director, Strategies), email of Tue 24 Nov 2026 09:50 to Keith Molony, subject "Re: GreenJobs migration – data exports and timing"; forwarded by Keith to Debanjan Tue 24 Nov 10:59 with "See below from Paul." Pasted by the operator 2026-11-24. Keith's signature in that forward: Managing Director, Gaia Talent Ltd (BCorp), keith@gaiatalent.com.
+
+Hi Keith,
+
+I'm afraid we won't be able to provide the exports in the format you've requested. The sites run on a proprietary platform developed and owned by Strategies, and as such we don't supply copies of the underlying databases, database schemas, site files or system code.
+
+However, as outlined in my earlier email, there are options available for exporting your website data and content.
+
+Importantly, although you've listed ten domains, there are actually only two truly distinct sites on our platform: greenjobs.ie and greenjobs.co.uk. The other eight domains form part of the greenjobs.co.uk network rather than being standalone sites, so their data is held within and can be exported from greenjobs.co.uk.
+
+Website data
+You can export your data directly from the admin area of each site using the 'Download Reports' option. This allows you to download CSV files containing recruiters, candidate registration details, profiles, jobs and job applications.
+
+You can use the search and date fields to select the records you want to download. Given the volume of historical data, I'd recommend exporting this in smaller batches to avoid issues with large downloads timing out.
+
+These exports can be run by anyone with the appropriate admin access, so you're free to run them as often as you need, including on each of the dates and at the times you've specified.
+
+These are the only data export options available within the system. We don't supply database schemas, table-level row counts, file manifests or the other underlying technical information you've requested.
+
+For security reasons, we also don't export member or recruiter passwords (including password hashes), or supply details of the password hashing methods, salts or parameters used by our platform.
+
+Website content and files
+As per my previous email, content from individual website pages can be copied directly from the live sites, and images and other publicly accessible files can be saved individually. This isn't something we can supply as an export for you.
+
+The exception to this is the actual CV files held within the system, which we can arrange to export for you. This is a manual process that requires developer time, and only one export of the CV files for each of the two sites is included.
+
+If you can let me know which date you'd prefer us to run the CV file exports, I'll check developer availability and confirm what we can accommodate. We can also agree on a secure means of supplying those files.
+
+I appreciate this isn't quite what you were hoping for, but hopefully the above clarifies what we can supply and what you can download yourselves.
+
+Kind regards,
+
+Paul Bowers
+Project Director
