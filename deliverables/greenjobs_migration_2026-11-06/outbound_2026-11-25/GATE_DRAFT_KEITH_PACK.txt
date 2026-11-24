@@ -1,0 +1,310 @@
+Subject: Re: GreenJobs migration – data exports and timing
+
+Hi Keith,
+
+As promised, the data processing agreement is attached, with the services agreement for the switch planned for Thu 3 Dec and the maintenance after it. Please return both signed by Thu 26 Nov if you can, and by Mon 30 Nov at the latest, by reply with the signed PDFs. They name GreenJobs Ltd, with you signing as Managing Director. All member data stays in GreenJobs' own accounts; I keep no lasting copies of it. I won't download anything until the data processing agreement is signed.
+
+Please fill in, in both:
+1. GreenJobs Ltd's country of incorporation, company number and registered office.
+2. Your signature and the date.
+
+Thanks,
+
+
+----- attachment: GreenJobs - Services Agreement.pdf -----
+
+# Services Agreement
+
+**Between**
+
+1. **GreenJobs Ltd**, a company incorporated in **[fill in country]**, company number **[fill in]**, registered office **[fill in]** (the **Client**); and
+2. **Debanjan Mazumdar, entrepreneur individuel, trading as ProdCraft**, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Supplier**).
+
+This agreement sits alongside the Data Processing Agreement between the same parties (the **DPA**), in which the Client is the Controller and the Supplier is the Processor.
+
+## 1. The services
+
+1. **Switch-over.** The Supplier moves the Client's job boards greenjobs.ie and greenjobs.co.uk off the current supplier, Strategies, onto new boards running in the Client's own accounts, as listed in Schedule 1. The switch-over is planned for Thursday 3 December 2026, subject to clause 4. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
+2. **Maintenance.** From the switch-over, the Supplier maintains both boards as set out in Schedule 2.
+3. **Second phase.** Feeds from the posting tools the Client uses (Broadbean, Idibu or LogicMelon) and posting from the one CRM the Client confirms, if it uses one, are added once the Client confirms in writing which it uses. The target is late January 2027; each feed depends on that provider's onboarding, and the date moves with it.
+4. **The other eight network domains.** At the switch-over, the Supplier sets up once the forwarding of the eight other GreenJobs network domains to the matching pages of greenjobs.co.uk, once the Client has moved those domains to its Cloudflare account. No separate sites are included.
+5. **How the Supplier works.** The Supplier is one person, works inside the Client's accounts and sends Keith Molony a short weekly update.
+6. **Data.** The Supplier downloads no personal data until both parties have signed the DPA.
+
+## 2. What is not included
+
+1. **What Strategies' reports do not hold**, so it cannot be moved: (1) passwords; (2) candidates' saved jobs; (3) answers to screening questions and cover letters; (4) extra colleague logins on a recruiter account (the main contact's address moves; a colleague is added once the main contact confirms by email); (5) messages sent through the site's forms; (6) the history behind each recruiter's credit balance.
+2. Online purchasing and card payment by employers.
+3. Writing career-advice articles or market reports; paid advertising.
+4. Fees charged by Strategies, Cloudflare, Resend, Amazon SES, domain registrars, Broadbean, Idibu, LogicMelon or any other provider. These are the Client's.
+5. Anything else, including larger new features, is quoted in writing before it starts.
+
+## 3. Third parties
+
+1. Strategies is the Client's supplier. The Supplier does not answer for what Strategies does or fails to do, or for what its exports and CV files contain, their completeness or their timing. CV files move once Strategies delivers them; a CV changed after Strategies' export is uploaded again by its owner.
+2. Cloudflare, Resend, any Amazon SES and the domain registrars are the Client's own providers, in accounts it holds in its own name under their terms (DPA Schedule 1). The Supplier does not guarantee their service, uptime, security or email delivery.
+
+## 4. The Client's part
+
+1. The switch-over depends on these steps, which the Client takes or obtains from Strategies:
+
+| | Step | By |
+|---|---|---|
+| 1 | Check the test address; silence counts as sign-off | Friday 27 November 2026 |
+| 2 | Both agreements signed | Monday 30 November 2026 |
+| 3 | An admin login to the Strategies admin area working for the Supplier | Monday 30 November 2026 |
+| 4 | The Client's Cloudflare and Resend accounts open, with file storage (R2) on and the Supplier invited | 09:00, Monday 30 November 2026 |
+| 5 | The default inbox for applications when a job gives none | Monday 30 November 2026 |
+| 6 | The Client's decision on email sending (plan and monthly cost) | Monday 30 November 2026 |
+| 7 | The domain step: moving greenjobs.ie, greenjobs.co.uk and the eight network domains to the Client's Cloudflare account | 12:00, Tuesday 1 December 2026 |
+| 8 | The one CV file export per site from Strategies | Night of Wednesday 2 December 2026 |
+
+2. The switch-over goes ahead once the Supplier's final checks have passed.
+3. If a step is late or missing, the switch-over and every affected item move by the delay. The Supplier may instead use a fallback to keep the date, and aims to tell the Client the same day what changes. A late or missing step is not a breach by the Supplier, and the Supplier is not liable for the delay or its consequences.
+
+## 5. Acceptance
+
+1. For 10 working days after the switch-over, the Supplier checks the items in Schedule 1 each working day, and the Client tells the Supplier in writing of any item that does not work as described.
+2. The Supplier uses reasonable efforts to fix reported items that are within scope. Items in clause 2, and items that depend on a third party or on a late step under clause 4, are not acceptance criteria.
+3. The switch-over is accepted when the Client confirms it in writing, or 10 working days after the switch-over if the Client has sent no written report of a failing item by then.
+
+## 6. Fees and payment
+
+1. **Monthly fee:** €600 for each month of the term, fixed for the term, from the switch-over.
+2. **One-off fee:** €1,500, due by Wednesday 31 March 2027, whatever happens before then.
+3. Fees are payable within 14 days of the Supplier's invoice. The Supplier may invoice a fee once it is due; invoicing is its right, not an obligation. Invoices are addressed to GreenJobs Ltd unless Keith Molony asks in writing for another company.
+4. Fees are stated exclusive of any VAT or similar tax that may apply.
+5. The Client pays its providers (clause 2.4) directly.
+6. Work outside Schedules 1 and 2, including assistance under the DPA beyond the routine operation of the boards, is charged at a price the Client agrees in writing first. That agreed price is the rate referred to in DPA clause 6.6.
+7. If an invoice is unpaid 14 days after it is due, the Supplier may pause the maintenance in Schedule 2 (not the running boards) after 7 days' written notice.
+8. Anything already paid is not refunded.
+
+## 7. Term
+
+1. This agreement starts on signature and runs for a term of 6 months from the switch-over. It does not renew automatically: any renewal is on terms agreed in writing before the end of the term.
+2. It can end before then only (a) under DPA clause 6.4, if the Client objects on reasonable grounds to a new sub-processor and the parties do not agree a solution, by either party's written notice; or (b) by written notice from a party if the other materially breaches this agreement or the DPA. Fees for the months up to the end date, and the one-off fee in clause 6.2, stay payable.
+3. When it ends, the Supplier's access is removed and data is dealt with under the DPA. The boards, the data and the accounts stay with the Client.
+
+## 8. Ownership
+
+1. All infrastructure, data and source code of the boards belong to GreenJobs Ltd. Ownership of the source code passes when the one-off fee is paid; until then the Client may use it freely for the boards. The Supplier keeps its general tools, scripts and know-how that are not specific to GreenJobs.
+2. The Supplier hands over the written runbook, the test register and the source repository within 10 working days after the Client opens a code account in its own name and invites the Supplier.
+
+## 9. Data protection
+
+The DPA governs all processing of personal data and prevails over this agreement on data protection. All member data stays in the Client's own accounts, and the Supplier keeps no lasting copies, as the DPA sets out. Scripts that handle member data run only on the Supplier's own computer or in the Client's Cloudflare account (DPA clause 8.2).
+
+## 10. Liability and indemnity
+
+1. **One cap for both agreements.** The Supplier's total liability for all claims under or in connection with this agreement and the DPA together is limited to the fees paid or payable by the Client to the Supplier in the 6 months before the first claim. This is one cap, not one per agreement. It does not apply to the Client's indemnity in clause 10.4 or in DPA clause 12.3, or to fees owed.
+2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Supplier is not liable for regulatory fines and penalties imposed on the Client.
+3. The Supplier is not liable for the items in clause 2, for third parties under clause 3, or for a late or missing step under clause 4.
+4. The Client indemnifies the Supplier, without limit, against claims, fines and costs arising from: (a) the Client's instructions; (b) data the Client or Strategies supplies; (c) the Client's own accounts, providers (Cloudflare, Resend, any Amazon SES) and staff; (d) Strategies; and (e) the Client's own breach of law.
+5. Nothing in either agreement limits liability that the law does not allow to be limited.
+
+## 11. General
+
+1. **Entire agreement.** This agreement and the DPA are the whole agreement between the parties on the services. They replace every earlier proposal, offer and plan between the parties, including any uptime, response-time or other service figure in them. The DPA prevails on data protection; this agreement prevails on everything else.
+2. Instructions and changes are agreed in writing; an email from Keith Molony, or a person he names in writing, counts. Notices go to keith@gaiatalent.com and debanjan@prodcraft.fyi.
+3. A working day is Monday to Friday, except public holidays in Ireland or in France.
+4. Clauses 6, 8, 10 and 11 survive the end of this agreement. An invalid term is read down to the extent the law allows, and the rest stands.
+5. This agreement is governed by the laws of Ireland and the Irish courts have exclusive jurisdiction.
+
+## Schedule 1: What the switch-over delivers (acceptance list)
+
+Each item is subject to clauses 3 and 4.
+
+1. Both boards live on greenjobs.ie and greenjobs.co.uk with the Client's current jobs, in the design shown on the test address.
+2. The Client's staff post, edit and close jobs through an admin console.
+3. Applications go to the inbox set for each job (an email address or the employer's own link), or to the default inbox.
+4. Imported from Strategies' reports, as far as they hold them: recruiters, candidates, profiles, jobs, job alert sign-ups, recruiters' credit balances, and applications (who applied to which job, and when). CV files once Strategies delivers them.
+5. Sign-in by a link emailed to the address on the account. Advertisers who post their own jobs today can do so on the new boards.
+6. Old page addresses redirect to the matching new pages.
+7. Each live job page carries Google for Jobs structured data, and both boards have sitemaps.
+8. Job alert emails, once the Client has decided on email sending; they start in small batches.
+
+## Schedule 2: Maintenance (the €600 monthly fee)
+
+Items that run in the Client's accounts depend on those accounts being open and working.
+
+1. Reasonable efforts to keep both boards running in the Client's Cloudflare account.
+2. Daily database backups to the Client's file storage, once the Client has turned it on; a restore tested before the switch-over and each quarter after that, on the same condition.
+3. Uptime and posting checks on both boards, with alerts to the Supplier.
+4. Security patches and dependency updates applied within a reasonable time of their release.
+5. Reasonable efforts to keep job structured data, sitemaps, redirects, search-console health, page speed, the dashboard and the site's figures in order.
+6. Content, copy, sector and salary-band changes and small features requested by the Client's team, on a rolling basis and with reasonable efforts.
+7. First-line support for the Client's staff and advertisers on posting issues, on working days, with reasonable efforts.
+8. A monthly report on uptime, traffic, applications and what changed.
+9. Targets, not guarantees, on working days: a reply within 1 working day, and within 4 hours for a posting outage; requested changes within 2 working days; urgent posting fixes the same day.
+
+## Signatures
+
+**For the Client, GreenJobs Ltd**
+Name: Keith Molony
+Title: Managing Director, duly authorised
+Signature: **[fill in]**
+Date: **[fill in]**
+
+**For the Supplier**
+Name: Debanjan Mazumdar, trading as ProdCraft
+Signature: **[fill in]**
+Date: **[fill in]**
+
+
+----- attachment: GreenJobs - Data Processing Agreement.pdf -----
+
+# Data Processing Agreement
+
+**Between**
+
+1. **GreenJobs Ltd**, a company incorporated in **[fill in country]**, company number **[fill in]**, registered office **[fill in]** (the **Controller**); and
+2. **Debanjan Mazumdar, entrepreneur individuel, trading as ProdCraft**, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Processor**).
+
+This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and of the EU GDPR (greenjobs.ie members).
+
+'Services' and 'fees' mean the services and fees in the Services Agreement between the same parties signed with this agreement. On data protection, this agreement prevails over the Services Agreement.
+
+## 1. Subject matter
+
+1. The Processor builds, migrates and maintains the Controller's job boards greenjobs.ie and greenjobs.co.uk inside the Controller's own accounts, moving them from the current supplier, Strategies.
+2. The Controller holds the data. All member data stays in the Controller's own accounts. The Processor keeps no lasting copies on its own devices or accounts; the only exceptions are the temporary working folder and forwarded emails described in clause 8.2, and working lists under clause 8.4.
+3. The switch to the new boards is planned for Thursday 3 December 2026. Strategies switches the old sites off on Sunday 6 December 2026.
+4. The Processor downloads no personal data until both parties have signed this agreement.
+
+## 2. Duration
+
+From signature, for the term of the Services Agreement and for as long as the Processor processes the Controller's personal data, plus the time needed to return and delete data under clause 10. The services end early only as the Services Agreement allows (clause 6.4 or material breach).
+
+## 3. Nature and purpose of processing
+
+1. Downloading the Controller's data from the Strategies admin "Download Reports" pages and receiving the Controller's CV files from Strategies.
+2. Checking, transforming and importing that data into the new boards, and reconciling counts.
+3. Maintaining the boards: job posting, applications, sign-in links, job alerts and service emails.
+4. Backups, monitoring, support and fixing faults.
+5. No other purpose. No marketing, profiling, sale or AI model training on the data.
+
+## 4. Types of personal data
+
+1. **Recruiters:** company name, contact name, email, phone, address, account and credit balances, jobs posted.
+2. **Candidates / members:** name, email, phone, location, registration and profile details, consent and marketing flags, sign-in history.
+3. **CVs:** the files candidates uploaded. These may contain information about health, ethnicity or other special categories that the candidate chose to include; the Processor does not read or extract it.
+4. **Applications:** job applied for, date, applicant name and email, cover note, attached files.
+5. **Job alert subscriptions:** email, search criteria, consent status, unsubscribe and bounce status.
+6. **Technical data:** password hashes, sign-in and session records, IP addresses, and unsubscribe and bounce lists.
+7. **Controller staff:** names and email addresses used to sign in to the staff console.
+
+## 5. Categories of data subjects
+
+Candidates and registered members of both boards; recruiters and their contact people; job alert subscribers; people who apply for jobs; the Controller's staff.
+
+## 6. Processor obligations
+
+The Processor is one person working inside the Controller's accounts. Its duties cover what it does and the systems it controls, not the Controller's own accounts or providers. The Processor shall:
+
+1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
+2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
+3. **Security.** Take all measures required by Article 32, including those in clause 8.
+4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The Controller gives general written authorisation for the sub-processors in Schedule 2. If it objects to a new one on reasonable grounds and the parties do not agree a solution, either party may end the services, and the Services Agreement, on written notice. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
+5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
+6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is paid at the rate in the Services Agreement on a written estimate agreed first; urgent breach assistance is given first and invoiced after.
+7. **End of services.** At the end of the services, at the Controller's choice, delete or return all personal data, and delete existing copies unless EU, Member State or UK law requires storage.
+8. **Information and audit.** Make available the information it holds that is needed to show compliance with this agreement and Article 28, and allow audits by the Controller or an auditor it mandates. Audits are first by written questionnaire and documents. An inspection needs 30 days' notice and takes place at most once a year unless a breach or a regulator requires it, in working hours, at the Controller's cost.
+
+## 7. Controller obligations
+
+1. The Controller has a lawful basis for the data and for transferring it to the Processor, and decides retention periods in writing.
+2. The Controller decides how subscribers without recorded consent are treated.
+3. The Controller authorises the Processor to use the logins to the Strategies admin area and to run the export script there on its behalf, and confirms this is allowed under its contract with Strategies.
+4. The Controller opens and holds the accounts listed in Schedule 1 in its own name and accepts each provider's terms and data processing agreement, including its transfer mechanism.
+
+## 8. Security measures
+
+1. **Where the data is held.** All member data is held in the Controller's own accounts: the database (Cloudflare D1), file storage (Cloudflare R2), and Resend or Amazon SES for email. Strategies exports are downloaded straight into the Controller's R2 storage. CV files go straight to the Controller's R2 storage. Backups are kept in the Controller's account.
+2. **Transient processing only.** Scripts that handle member data run only on the Processor's own computer or inside the Controller's Cloudflare account. While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, including a failed run, the same day. Emails the Controller forwards that hold member data are deleted from the mailbox, including its bin, within 2 working days of receipt. The Controller sends member data by secure link, not by email, wherever possible. Apart from these and working lists under clause 8.4, no other copy is kept on the Processor's devices or accounts (Schedule 2 and Schedule 3).
+3. **AI tools.** AI tools see counts and masked identifiers only, never member records or CV files. If member data reaches an AI tool, that is a breach under clause 9. The "Ask GreenJobs" assistant stays switched off for member data unless this agreement is first amended.
+4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and deleted from the Processor's mailbox, including its bin, within 7 days. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
+5. **Access.** Two-factor sign-in on every account the Processor controls that holds or reaches the data; the Controller turns on two-factor sign-in for its own accounts listed in Schedule 1. Least-privilege roles; credentials kept in a password manager and not shared further.
+6. **Set-up.** The Processor sets up the boards with encryption in transit (HTTPS/TLS), sign-in by single-use emailed link, the staff console behind Cloudflare Access limited to named staff emails, and daily database backups in the Controller's storage. A restore is tested before switch-over, once the Controller's storage is open, and each quarter after that. Encryption at rest and the providers' own security are as provided by those providers under their terms with the Controller.
+
+## 9. Personal data breach
+
+The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty.
+
+## 10. Return and deletion
+
+The data already sits in the Controller's own accounts, so nothing needs returning. When the services end, the Processor's access is removed, and within 30 days the Processor deletes anything it still holds (including the mailbox copies in Schedule 2) and confirms deletion in writing.
+
+## 11. International transfers
+
+1. The Processor is in France (EEA). The UK recognises EEA states as adequate for UK GDPR transfers.
+2. The providers in Schedule 1 and Schedule 2 can process data in the United States, each under its own transfer mechanism. No other transfer outside the UK/EEA without the Controller's written instruction.
+
+## 12. Liability and indemnity
+
+1. The Processor's total liability for all claims under or in connection with this agreement is limited to the fees paid or payable by the Controller to the Processor in the 6 months before the first claim. This is one cap shared with the Services Agreement between the parties, not one per agreement. This cap does not apply to the Controller's indemnity in 12.3 or to fees owed. Nothing limits liability for fraud.
+2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Processor is not liable for regulatory fines and penalties imposed on the Controller.
+3. Each party answers for its own part. The Controller indemnifies the Processor against claims, fines and costs arising from: (a) the Controller's instructions; (b) data the Controller or Strategies supplies; (c) the Controller's own accounts, providers (Cloudflare, Resend, any Amazon SES) and staff; (d) Strategies; and (e) the Controller's own breach of data-protection law.
+
+## 13. General
+
+1. This agreement prevails over any other agreement between the parties on data protection.
+2. This agreement is governed by the laws of Ireland and the Irish courts have exclusive jurisdiction.
+3. Clauses 9, 10, 12 and 13 survive termination. An invalid term is read down to the extent the law allows, and the rest stands.
+
+## Schedule 1: Service providers contracted directly by the Controller
+
+The Controller holds these accounts in its own name, and the Processor is not liable for them.
+
+| # | Provider | Purpose |
+|---|---|---|
+| 1 | Cloudflare, Inc. | Hosting, database, file storage (R2), backups, staff access control |
+| 2 | Resend | Sign-in, application and service emails, and job alerts unless Amazon SES is used for them |
+| 3 | Amazon Web Services (Amazon SES), only if the Controller chooses it | Daily job-alert emails |
+
+## Schedule 2: The Processor's sub-processors
+
+| # | Sub-processor | Purpose |
+|---|---|---|
+| 1 | Google (Gmail mailbox debanjan@prodcraft.fyi) | the mailbox that receives Strategies sign-in codes and any email the Controller forwards; forwarded member emails are deleted from the mailbox, including its bin, within 2 working days of receipt |
+| 2 | Google (same mailbox) | working lists sent to the Controller's staff under clause 8.4; deleted from the mailbox, including its bin, within 7 days |
+
+## Schedule 3: Where each copy is held
+
+| | Held in |
+|---|---|
+| CSV exports from Strategies | the Controller's R2 storage, downloaded straight there |
+| CV files | the Controller's R2 storage, sent straight there |
+| the boards' database | the Controller's Cloudflare D1 |
+| database backups and rollback exports | the Controller's R2 storage |
+| rehearsal and test imports | the Controller's own database; staging uses test data only |
+| temporary working folder of a script run | deleted at the end of the run, the same day |
+| emails forwarded by the Controller holding member data | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |
+| working lists sent to the Controller's staff | the Processor's mailbox, deleted from the mailbox, including its bin, within 7 days |
+
+## Schedule 4: Record of processing
+
+| | |
+|---|---|
+| Processor | Debanjan Mazumdar, trading as ProdCraft, France, debanjan@prodcraft.fyi |
+| Controller | GreenJobs Ltd (greenjobs.ie, greenjobs.co.uk) |
+| Purpose | Clause 3: building, migrating and maintaining the boards inside the Controller's accounts |
+| Data subjects | Clause 5 |
+| Types of data | Clause 4, including CVs that may hold special-category data |
+| Service providers and sub-processors | Schedule 1 and Schedule 2 |
+| Transfers | Clause 11 |
+| Security | Clause 8: all data in the Controller's own accounts, transient processing only, two-factor sign-in, encryption in transit; at rest as provided by the Controller's providers, daily backups, no member data in AI tools |
+| Each copy and where it is held | Schedule 3 |
+| Breach notice | to the Controller in 48 hours at most (clause 9) |
+
+## Signatures
+
+**For the Controller, GreenJobs Ltd**
+Name: Keith Molony
+Title: Managing Director, duly authorised
+Signature: **[fill in]**
+Date: **[fill in]**
+
+**For the Processor**
+Name: Debanjan Mazumdar, trading as ProdCraft
+Signature: **[fill in]**
+Date: **[fill in]**
