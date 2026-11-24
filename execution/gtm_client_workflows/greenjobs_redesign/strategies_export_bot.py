@@ -12,12 +12,23 @@ inputs: env STRATEGIES_USER_IE / STRATEGIES_PASS_IE / STRATEGIES_USER_UK / STRAT
   stored); optional emailed login code from env STRATEGIES_CODE_IE / _UK, --code-file PATH (polled) or a hidden
   stdin prompt; R2 upload env R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ENDPOINT or
   CLOUDFLARE_ACCOUNT_ID. CLI: --out DIR (outside any git checkout), --r2, --live, --discover, --sites, --reports,
-  --months, --since, --until, --pace, --config, --admin-totals FILE, --row-counts SITE=FILE (the full export's
-  stated row counts: the admin totals while the report page layout, hence total_regex, is unknown), --reconcile.
+  --months, --since, --until, --pace, --config, --admin-totals FILE (typed from the admin UI), --accept-no-total
+  (operator accepts UNMEASURED lines; recorded), --reconcile, --refresh REPORTS (re-pull those reports even if a
+  window is in the manifest; keys get @<pull_id>), --pull-id ID (default: the interrupted pull's id, else today UTC),
+  --delta-since YYYY-MM-DD (one window [since, until] per report, every report re-pulled: registrations, profiles,
+  recruiters, jobs, applications, alerts; the importer upserts on stable ids).
+  Panel 24 Nov: the undated Jobs By Email report is re-fetched on every pull (keyed by pull id); a window fully
+  covered by a newer one is superseded; reconcile counts DISTINCT rows by the report's stable id (id_column, else
+  the whole row) so overlapping windows never double count; a report with no admin total is UNMEASURED and fails
+  (exit 4) unless a cross-check from the reports' own counts (Recruiters.NoJobs vs Jobs, Jobs.NoApplications vs
+  Applications) measures it, or --accept-no-total is given.
 outputs: CSVs + manifest.json + reconciliation.{json,md} under --out and/or R2 <prefix>/; discover_<site>.json
-  under --out; stdout progress lines with counts only (no cell value, no secret). No other file is written.
+  under --out; checkpoint.json (+ ALERT_needs_login_code.txt) when a run stops for a new emailed code; stdout
+  progress lines with counts only (no cell value, no secret). No other file is written.
 exit codes: 0 ok / no-op, 2 usage or refusal, 3 data contract failure (header mismatch, not a CSV),
-  4 incomplete (profiles deferred by the time window, admin total mismatch), 5 transport failure after retries.
+  4 incomplete (profiles deferred by the time window, admin total mismatch or UNMEASURED), 5 transport failure after
+  retries, 6 a new emailed login code was needed mid-run and none arrived: checkpointed, re-run the same command
+  (same pull id) to resume.
 
 Directive: directives/gtm_client_workflows/greenjobs_redesign.md ("Strategies export bot").
 """
@@ -54,7 +65,7 @@ except (
 
 import requests
 
-EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_INCOMPLETE, EXIT_TRANSPORT = 0, 2, 3, 4, 5
+EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_INCOMPLETE, EXIT_TRANSPORT, EXIT_NEEDS_CODE = 0, 2, 3, 4, 5, 6
 HERE = Path(__file__).resolve().parent
 
 
@@ -110,6 +121,14 @@ class NotCsv(Exception):
     """The server answered with HTML (usually an expired session)."""
 
 
+class NeedsLoginCode(Exception):
+    """A (re-)login needs a new emailed code and none arrived in time (exit 6, checkpointed, resumable)."""
+
+    def __init__(self, site: str):
+        super().__init__(site)
+        self.site = site
+
+
 # --------------------------------------------------------------------------- output (redacted, counts only)
 
 
@@ -131,6 +150,12 @@ class Out:
 
     def say(self, msg: str) -> None:
         print(self.redact(f"[export] {msg}"), flush=True)
+
+    def alert(self, msg: str) -> None:
+        """Fail loud on delivery: stdout AND stderr, prefixed ALERT, so a wrapper or cron mail picks it up."""
+        line = self.redact(f"[export] ALERT {msg}")
+        print(line, flush=True)
+        print(line, file=sys.stderr, flush=True)
 
 
 # --------------------------------------------------------------------------- paths
@@ -228,8 +253,23 @@ def windows(since: date, until: date, months: int) -> list[tuple[date, date]]:
     return out
 
 
-def window_key(site: str, report: str, w: tuple[date, date] | None) -> str:
-    return f"{site}/{report}/{'all' if w is None else f'{w[0].isoformat()}_{w[1].isoformat()}'}"
+def window_key(site: str, report: str, w: tuple[date, date] | None, pull_id: str | None = None) -> str:
+    """Manifest key. A refreshed pull (--refresh, --delta-since, and the undated report) carries @<pull_id>, so a
+    re-pull is a new entry instead of an "already done" skip; the same pull id re-run is still a no-op."""
+    base = f"{site}/{report}/{'all' if w is None else f'{w[0].isoformat()}_{w[1].isoformat()}'}"
+    return f"{base}@{pull_id}" if pull_id else base
+
+
+PULL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
+
+
+def covers(new: dict, old: dict) -> bool:
+    """True when the old entry's window lies inside the new one (or both are undated, or same start)."""
+    if new["window_start"] is None or old["window_start"] is None:
+        return new["window_start"] is None and old["window_start"] is None
+    if old["window_start"] == new["window_start"]:
+        return True
+    return new["window_start"] <= old["window_start"] and old["window_end"] <= new["window_end"]
 
 
 def plan(
@@ -698,6 +738,33 @@ class Store:
         if self.r2:
             self.r2.put_json("manifest.json", self.manifest)
 
+    def checkpoint(self, obj: dict) -> None:
+        """Resume record (exit 6): which pull stopped, where, and what is left. Overwritten on the next run."""
+        if self.out_dir:
+            self.out_dir.mkdir(parents=True, exist_ok=True)
+            tmp = self.out_dir / "checkpoint.json.tmp"
+            tmp.write_text(json.dumps(obj, indent=1, sort_keys=True), encoding="utf-8")
+            os.replace(tmp, self.out_dir / "checkpoint.json")
+            alert = self.out_dir / "ALERT_needs_login_code.txt"
+            if obj.get("status") == "needs_login_code":
+                alert.write_text(
+                    f"{obj['at']} {obj['site']}: the Strategies admin asked for a new emailed login code and none "
+                    f"arrived. {len(obj['pending'])} window(s) left in pull {obj['pull_id']}. Write the code to the "
+                    "--code-file (or set the code env) and re-run the same command to resume.\n",
+                    encoding="utf-8",
+                )
+            else:
+                alert.unlink(missing_ok=True)
+        if self.r2:
+            self.r2.put_json("checkpoint.json", obj)
+
+    def read_checkpoint(self) -> dict | None:
+        if self.out_dir and (self.out_dir / "checkpoint.json").is_file():
+            return json.loads((self.out_dir / "checkpoint.json").read_text(encoding="utf-8"))
+        if self.r2 and not self.out_dir:
+            return self.r2.get_json("checkpoint.json")
+        return None
+
     def is_done(self, key: str) -> bool:
         e = self.manifest["entries"].get(key)
         if not e:
@@ -722,7 +789,7 @@ class Store:
                 k != key
                 and e["site"] == entry["site"]
                 and e["report"] == entry["report"]
-                and e["window_start"] == entry["window_start"]
+                and covers(entry, e)
                 and not e.get("superseded_by")
             ):
                 e["superseded_by"] = key
@@ -804,17 +871,22 @@ class Admin:
         if code:
             return code
         if self.code_file:
-            self.out.say(
-                f"{self.site}: login code requested; waiting up to {self.code_wait_s}s for {self.code_file.name}"
+            # Panel B L1.1 / D L1.4: alert the moment a code is needed (not after the wait), then wait; on timeout
+            # the run checkpoints and exits 6 (resumable), never a silent stop.
+            self.out.alert(
+                f"{self.site}: the admin emailed a new login code; waiting up to {self.code_wait_s}s for {self.code_file.name}"
             )
             deadline = time.monotonic() + self.code_wait_s
-            while time.monotonic() < deadline:
+            while True:  # the file is checked at least once, even with --code-wait 0
                 if self.code_file.is_file():
                     code = self.code_file.read_text(encoding="utf-8").strip()
                     self.code_file.unlink()
                     if code:
                         return code
+                if time.monotonic() >= deadline:
+                    break
                 self.sleep(5)
+            raise NeedsLoginCode(self.site)
         if sys.stdin and sys.stdin.isatty():
             return getpass.getpass(
                 f"{self.site}: login code from the email (hidden): "
@@ -876,6 +948,14 @@ class Ctx:
     clock: Callable[[], datetime]
     margin_min: int
     staging: Path
+    pull_id: str = ""
+    refresh: frozenset = frozenset()
+    delta: bool = False
+
+    def key(self, site: str, rep: str, w: tuple[date, date] | None) -> str:
+        """Undated reports, --refresh reports and every --delta-since report are keyed per pull."""
+        fresh = w is None or rep in self.refresh or self.delta
+        return window_key(site, rep, w, self.pull_id if fresh and self.pull_id else None)
 
 
 def admin_totals_from(html: str, cfg: dict, site: str) -> dict[str, int]:
@@ -888,49 +968,6 @@ def admin_totals_from(html: str, cfg: dict, site: str) -> dict[str, int]:
             if m:
                 found[rep] = int(m.group(1).replace(",", ""))
     return found
-
-
-def _tkey(name: str) -> str:
-    """Table key as strategies_full_import.tkey: schema prefix and quoting dropped, case / punctuation ignored."""
-    return re.sub(r"[^a-z0-9]", "", name.strip().split(".")[-1].strip('[]`"').lower())
-
-
-def read_row_counts(path: Path) -> dict[str, int]:
-    """The full export's stated row counts (CSV table,rows; strategies_full_import.py --row-counts format)."""
-    try:
-        rows = list(csv.reader(io.StringIO(path.read_text(encoding="utf-8-sig"))))
-    except OSError as e:
-        raise Refusal(f"--row-counts unreadable: {path.name}: {type(e).__name__}") from e
-    if not rows:
-        raise Refusal(f"--row-counts empty: {path.name}")
-    hdr = [re.sub(r"[^a-z]", "", h.lower()) for h in rows[0]]
-    try:
-        ti = next(i for i, h in enumerate(hdr) if h in ("table", "tablename", "name"))
-        ci = next(i for i, h in enumerate(hdr) if h in ("rows", "rowcount", "count", "n"))
-    except StopIteration as e:
-        raise Refusal("--row-counts needs columns 'table' and 'rows'") from e
-    out: dict[str, int] = {}
-    for r in rows[1:]:
-        if not any(c.strip() for c in r):
-            continue
-        try:
-            out[_tkey(r[ti])] = int(re.sub(r"[ ,]", "", r[ci]))
-        except (ValueError, IndexError) as e:
-            raise Refusal(f"--row-counts: a row count is not an integer ({path.name})") from e
-    return out
-
-
-def totals_from_row_counts(cfg: dict, counts: dict[str, dict[str, int]]) -> dict[str, dict[str, int]]:
-    """E47: {site: {report: total}} from the full export's stated row counts, per report's total_from_tables (the
-    first listed table present). A report with no listed table present has no total (NO_ADMIN_TOTAL, never a guess)."""
-    out: dict[str, dict[str, int]] = {}
-    for site, tc in counts.items():
-        for rep_name, rc in cfg["reports"].items():
-            for t in rc.get("total_from_tables") or []:
-                if _tkey(t) in tc:
-                    out.setdefault(site, {})[rep_name] = tc[_tkey(t)]
-                    break
-    return out
 
 
 def fetch_to(admin: Admin, part: Path, form: dict, ov: dict[str, str], key: str) -> tuple[str, int]:
@@ -968,7 +1005,7 @@ def fetch_to(admin: Admin, part: Path, form: dict, ov: dict[str, str], key: str)
 
 def download_one(ctx: Ctx, admin: Admin, site: str, rep: str, w: tuple[date, date] | None) -> dict:
     cfg, rc, fields = ctx.cfg, ctx.cfg["reports"][rep], ctx.cfg["fields"]
-    key = window_key(site, rep, w)
+    key = ctx.key(site, rep, w)
     rel = key + ".csv"
     part = ctx.staging / (rel + ".part")
     part.parent.mkdir(parents=True, exist_ok=True)
@@ -1002,6 +1039,8 @@ def download_one(ctx: Ctx, admin: Admin, site: str, rep: str, w: tuple[date, dat
         "bytes": n,
         "downloaded_at": ctx.clock().astimezone(timezone.utc).isoformat(timespec="seconds"),
         "file": rel,
+        "pull_id": ctx.pull_id or None,
+        "delta": ctx.delta,
     }
     if ctx.store.r2:
         ctx.store.r2.put_file(rel, part, sha)
@@ -1023,7 +1062,7 @@ def run_live(
         todo = [
             it
             for it in items
-            if it[0] == site and not ctx.store.is_done(window_key(*it))
+            if it[0] == site and not ctx.store.is_done(ctx.key(*it))
         ]
         skipped = sum(1 for it in items if it[0] == site) - len(todo)
         if skipped:
@@ -1033,65 +1072,138 @@ def run_live(
         if not todo:
             continue
         admin = admin_factory(site)
-        admin.reports_page(admin.login())
-        tot = admin_totals_from(admin.page_html, ctx.cfg, site)
-        if tot:
-            ctx.store.manifest["admin_totals"].setdefault(site, {}).update(tot)
-            ctx.store.save()
-        for _, rep, w in todo:
-            if not quiet_ok(ctx.cfg["reports"][rep], ctx.clock(), ctx.margin_min):
-                deferred += 1
-                continue
-            e = download_one(ctx, admin, site, rep, w)
-            ctx.out.say(
-                f"{window_key(site, rep, w)}: {e['rows']} rows, {e['bytes']} bytes, sha256 {e['sha256'][:12]}"
+        try:
+            admin.reports_page(admin.login())
+            tot = admin_totals_from(admin.page_html, ctx.cfg, site)
+            if tot:
+                ctx.store.manifest["admin_totals"].setdefault(site, {}).update(tot)
+                ctx.store.save()
+            for _, rep, w in todo:
+                if not quiet_ok(ctx.cfg["reports"][rep], ctx.clock(), ctx.margin_min):
+                    deferred += 1
+                    continue
+                e = download_one(ctx, admin, site, rep, w)
+                ctx.out.say(
+                    f"{ctx.key(site, rep, w)}: {e['rows']} rows, {e['bytes']} bytes, sha256 {e['sha256'][:12]}"
+                )
+        except NeedsLoginCode:
+            pending = [ctx.key(*it) for it in items if not ctx.store.is_done(ctx.key(*it))]
+            ctx.store.checkpoint(
+                {
+                    "status": "needs_login_code",
+                    "site": site,
+                    "pull_id": ctx.pull_id,
+                    "delta": ctx.delta,
+                    "refresh": sorted(ctx.refresh),
+                    "at": ctx.clock().astimezone(timezone.utc).isoformat(timespec="seconds"),
+                    "pending": pending,
+                }
             )
+            raise
     if deferred:
         ctx.out.say(
             f"INCOMPLETE: {deferred} profile window(s) deferred: 'Members profile data' runs only outside "
             f"09:00-17:00 UTC; run again after 17:00 UTC"
         )
+    ctx.store.checkpoint(
+        {
+            "status": "complete" if not deferred else "deferred",
+            "site": ",".join(sites),
+            "pull_id": ctx.pull_id,
+            "delta": ctx.delta,
+            "refresh": sorted(ctx.refresh),
+            "at": ctx.clock().astimezone(timezone.utc).isoformat(timespec="seconds"),
+            "pending": [],
+        }
+    )
     return deferred
 
 
+# --------------------------------------------------------------------------- reconcile helpers
+
+CROSS_CHECKS = (  # (name, source report, numeric column summed, target report): measured from the reports' own counts
+    ("recruiters.NoJobs_vs_jobs_rows", "recruiters", "NoJobs", "jobs"),
+    ("jobs.NoApplications_vs_applications_rows", "jobs", "NoApplications", "applications"),
+)
+CROSS_PASS, CROSS_WARN = 0.005, 0.02  # exec panel M-R7: within 0.5% pass, 0.5-2% warn, > 2% fail
+
+
+def _records(path: Path) -> tuple[list[str], list[list[str]]]:
+    rows = list(csv.reader(io.StringIO(decode(path.read_bytes()))))
+    return (rows[0], rows[1:]) if rows else ([], [])
+
+
+def distinct_rows(ctx: Ctx, active: list[dict], id_column: str | None) -> tuple[int | None, dict[str, dict]]:
+    """Distinct source records across the active entries (overlapping windows never double count): by the report's
+    stable id column, else the whole row. Returns (count, {id: row dict}) or (None, {}) when a file is not local."""
+    if not ctx.store.out_dir:
+        return None, {}
+    seen: dict[str, dict] = {}
+    for e in sorted(active, key=lambda x: x["downloaded_at"]):
+        p = ctx.store.out_dir / e["file"]
+        if not p.is_file():
+            return None, {}
+        hdr, rows = _records(p)
+        idx = hdr.index(id_column) if id_column and id_column in hdr else None
+        for r in rows:
+            if not any(c.strip() for c in r):
+                continue
+            k = r[idx].strip() if idx is not None and idx < len(r) and r[idx].strip() else "\x1f".join(r)
+            seen[k] = dict(zip(hdr, r))  # a later pull of the same id wins
+    return len(seen), seen
+
+
+def _sum_col(rows: dict[str, dict], col: str) -> int | None:
+    tot = 0
+    for r in rows.values():
+        v = (r.get(col) or "").strip().replace(",", "")
+        if v == "":
+            continue
+        if not re.fullmatch(r"\d+", v):
+            return None  # an unreadable count: the cross-check is UNMEASURED, never a guess
+        tot += int(v)
+    return tot
+
+
+def _grade(got: int, want: int) -> str:
+    if want == got:
+        return "MATCH"
+    rel = abs(got - want) / max(want, 1)
+    return "MATCH" if rel <= CROSS_PASS else "WARN" if rel <= CROSS_WARN else "MISMATCH"
+
+
 def reconcile(
-    ctx: Ctx, items: list, sites: list[str], reports: list[str], manual: dict, stated: dict | None = None
+    ctx: Ctx, items: list, sites: list[str], reports: list[str], manual: dict, accept_no_total: bool = False,
+    live: bool = True,
 ) -> tuple[dict, bool]:
-    """Rows downloaded vs the admin total: typed (--admin-totals) > the live page (total_regex) > the full export's
-    stated row counts (--row-counts, E47). admin_total_source names which one was used."""
-    stated = stated or {}
+    """Distinct rows downloaded vs a source total: typed from the admin UI (--admin-totals) > the live admin page
+    (total_regex) > a cross-check from the reports' own counts (CROSS_CHECKS). No total at all = UNMEASURED, which
+    fails (exit 4) unless the operator passes --accept-no-total (recorded in the report). UNMEASURED is not PASS."""
     ents = ctx.store.manifest["entries"]
     live_tot = ctx.store.manifest.get("admin_totals", {})
     rows_out, bad = [], False
+    seen_rows: dict[tuple[str, str], dict[str, dict]] = {}
+    measured: dict[tuple[str, str], int] = {}
     for site in sites:
         for rep in reports:
-            planned = {
-                window_key(*it) for it in items if it[0] == site and it[1] == rep
-            }
             active = [
                 e
                 for k, e in ents.items()
-                if e["site"] == site
-                and e["report"] == rep
-                and not e.get("superseded_by")
+                if e["site"] == site and e["report"] == rep and not e.get("superseded_by")
             ]
-            done = sum(1 for k in planned if k in ents)
-            total = sum(e["rows"] for e in active)
-            src = None
-            admin_total = None
-            for name, tot in (("typed", manual), ("admin_page", live_tot), ("full_export_row_counts", stated)):
-                if tot.get(site, {}).get(rep) is not None:
-                    admin_total, src = tot[site][rep], name
-                    break
-            if done < len(planned):
-                status = "INCOMPLETE"
-            elif admin_total is None:
-                status = "NO_ADMIN_TOTAL"
-            elif int(admin_total) == total:
-                status = "MATCH"
-            else:
-                status = "MISMATCH"
-            bad |= status in ("INCOMPLETE", "MISMATCH")
+            got_windows = {(e["window_start"], e["window_end"]) for e in ents.values() if e["site"] == site and e["report"] == rep}
+            planned = [it for it in items if it[0] == site and it[1] == rep]
+            # live: this pull's own keys; offline (--reconcile, maybe another day): any pull of the same window
+            done = sum(
+                1
+                for it in planned
+                if ctx.key(*it) in ents
+                or (not live and ((it[2][0].isoformat(), it[2][1].isoformat()) if it[2] else (None, None)) in got_windows)
+            )
+            distinct, recs = distinct_rows(ctx, active, ctx.cfg["reports"][rep].get("id_column"))
+            total = distinct if distinct is not None else sum(e["rows"] for e in active)
+            seen_rows[(site, rep)] = recs
+            measured[(site, rep)] = total
             rows_out.append(
                 {
                     "site": site,
@@ -1099,25 +1211,69 @@ def reconcile(
                     "windows_planned": len(planned),
                     "windows_done": done,
                     "rows": total,
+                    "rows_downloaded": sum(e["rows"] for e in active),
                     "bytes": sum(e["bytes"] for e in active),
-                    "admin_total": admin_total,
-                    "admin_total_source": src,
-                    "delta": None if admin_total is None else total - int(admin_total),
-                    "status": status,
+                    "admin_total": None,
+                    "admin_total_source": None,
+                    "delta": None,
+                    "status": None,
                 }
             )
+    cross: list[dict] = []
+    for site in sites:
+        for name, src_rep, col, target in CROSS_CHECKS:
+            if (site, src_rep) not in seen_rows or (site, target) not in measured:
+                continue
+            want = _sum_col(seen_rows[(site, src_rep)], col) if seen_rows[(site, src_rep)] else None
+            got = measured[(site, target)]
+            st = "UNMEASURED" if want is None else _grade(got, want)
+            cross.append({"site": site, "check": name, "expected": want, "rows": got, "status": st})
+        reg = seen_rows.get((site, "candidates")) or {}
+        if reg:
+            n_cv = sum(1 for r in reg.values() if (r.get("HasCV") or "").strip().lower() in ("1", "true", "yes", "y"))
+            cross.append({"site": site, "check": "candidates.HasCV (CV files expected in the CV drop)", "expected": n_cv,
+                          "rows": None, "status": "INFO"})
+    by_target = {(c["site"], c["check"].split("_vs_")[1].split("_rows")[0]): c for c in cross if "_vs_" in c["check"]}
+    for r in rows_out:
+        site, rep = r["site"], r["report"]
+        admin_total, src = None, None
+        for name, tot in (("typed", manual), ("admin_page", live_tot)):
+            if tot.get(site, {}).get(rep) is not None:
+                admin_total, src = int(tot[site][rep]), name
+                break
+        cc = by_target.get((site, rep))
+        if admin_total is None and cc and cc["expected"] is not None:
+            admin_total, src = cc["expected"], f"cross_check:{cc['check']}"
+        r["admin_total"], r["admin_total_source"] = admin_total, src
+        r["delta"] = None if admin_total is None else r["rows"] - admin_total
+        if r["windows_done"] < r["windows_planned"]:
+            status = "INCOMPLETE"
+        elif admin_total is None:
+            status = "UNMEASURED_ACCEPTED" if accept_no_total else "UNMEASURED"
+        elif src.startswith("cross_check"):
+            status = cc["status"]
+        else:
+            status = "MATCH" if admin_total == r["rows"] else "MISMATCH"
+        r["status"] = status
+        bad |= status in ("INCOMPLETE", "MISMATCH", "UNMEASURED")
+    for c in cross:
+        bad |= c["status"] == "MISMATCH"
     rep_obj = {
         "generated_at": ctx.clock()
         .astimezone(timezone.utc)
         .isoformat(timespec="seconds"),
         "metric": "M1",
         "lines": rows_out,
+        "cross_checks": cross,
+        "accept_no_total": bool(accept_no_total),
+        "pull_id": ctx.pull_id or None,
+        "verdict": "FAIL" if bad else "PASS",
     }
     md = [
         "# Strategies export reconciliation (M1)",
         "",
-        f"Generated {rep_obj['generated_at']}. Rows downloaded vs the "
-        "admin's own totals (where the admin shows them or the operator entered them).",
+        f"Generated {rep_obj['generated_at']}. Distinct rows downloaded vs the admin's own totals (typed from the "
+        "admin UI or read from the page), else a cross-check from the reports' own counts. UNMEASURED is not PASS.",
         "",
         "| Site | Report | Windows | Rows | Admin total | Delta | Status |",
         "|---|---|---|---|---|---|---|",
@@ -1127,6 +1283,13 @@ def reconcile(
             f"| {r['site']} | {r['report']} | {r['windows_done']}/{r['windows_planned']} | {r['rows']} | "
             f"{'' if r['admin_total'] is None else r['admin_total']} | {'' if r['delta'] is None else r['delta']} | {r['status']} |"
         )
+    if cross:
+        md += ["", "| Site | Cross-check | Expected | Rows | Status |", "|---|---|---|---|---|"]
+        md += [f"| {c['site']} | {c['check']} | {'' if c['expected'] is None else c['expected']} | "
+               f"{'' if c['rows'] is None else c['rows']} | {c['status']} |" for c in cross]
+    if accept_no_total:
+        md += ["", "Operator passed --accept-no-total: UNMEASURED lines are accepted, not passed."]
+    md += ["", f"Verdict: {rep_obj['verdict']}"]
     if ctx.store.out_dir:
         ctx.store.out_dir.mkdir(parents=True, exist_ok=True)
         (ctx.store.out_dir / "reconciliation.json").write_text(
@@ -1205,11 +1368,19 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="JSON {site: {report: total}} typed from the admin screens",
     )
     ap.add_argument(
-        "--row-counts",
-        action="append",
-        default=[],
-        metavar="SITE=FILE",
-        help="the full export's stated row counts (CSV table,rows) per site: the admin totals until total_regex is known",
+        "--accept-no-total",
+        action="store_true",
+        help="operator accepts report lines with no admin total and no cross-check (UNMEASURED_ACCEPTED, recorded)",
+    )
+    ap.add_argument(
+        "--refresh",
+        default="",
+        help="comma list of reports to pull again even if their windows are in the manifest (keys get @pull_id)",
+    )
+    ap.add_argument("--pull-id", help="names this pull (default: an interrupted pull's id, else today UTC)")
+    ap.add_argument(
+        "--delta-since",
+        help="YYYY-MM-DD: one window [delta-since, until] per report, every report re-pulled (Wed/Thu/Fri/Sat deltas)",
     )
     ap.add_argument(
         "--code-file",
@@ -1266,26 +1437,37 @@ def main(
             if a.since
             else date.fromisoformat(cfg.get("earliest", "2005-01-01"))
         )
-        items = plan(cfg, sites, reports, since, until, a.months)
+        refresh = frozenset(r.strip() for r in a.refresh.split(",") if r.strip())
+        if any(r not in REPORTS for r in refresh):
+            raise Refusal(f"--refresh must be from {REPORTS}")
+        delta = bool(a.delta_since)
+        if delta:
+            since = date.fromisoformat(a.delta_since)
+            if since > until:
+                raise Refusal("--delta-since is after --until")
+            items = [
+                (s_, r_, (since, until) if cfg["reports"][r_].get("dated", True) else None)
+                for s_ in sites
+                for r_ in reports
+            ]
+        else:
+            items = plan(cfg, sites, reports, since, until, a.months)
         manual = (
             json.loads(Path(a.admin_totals).read_text(encoding="utf-8"))
             if a.admin_totals
             else {}
         )
-        rc_files: dict[str, dict[str, int]] = {}
-        for spec in a.row_counts:
-            site_k, sep, fpath = spec.partition("=")
-            if not sep or site_k not in cfg["sites"]:
-                raise Refusal("--row-counts takes SITE=FILE (site ie or uk)")
-            rc_files[site_k] = read_row_counts(Path(fpath).expanduser())
-        stated = totals_from_row_counts(cfg, rc_files)
+        if a.pull_id and not PULL_ID_RE.match(a.pull_id):
+            raise Refusal("--pull-id: letters, digits, '-', '_', '.' only (max 40)")
 
         if not a.live:  # offline: no network, no R2, no credentials read
             store = Store(out_dir, None)
             if out_dir:
                 store.load()
+            pull_id = a.pull_id or ((store.read_checkpoint() or {}).get("pull_id") if out_dir else None) or now.astimezone(timezone.utc).date().isoformat()
+            octx = Ctx(cfg, out, store, headers, clock, a.profile_margin_min, out_dir or Path("."), pull_id, refresh, delta)
             done = sum(
-                1 for it in items if window_key(*it) in store.manifest["entries"]
+                1 for it in items if octx.key(*it) in store.manifest["entries"]
             )
             for s in sites:
                 env = cfg["sites"][s]
@@ -1302,14 +1484,7 @@ def main(
             ):
                 out.say("note: profiles would be deferred now (09:00-17:00 UTC)")
             if a.reconcile and out_dir:
-                _, bad = reconcile(
-                    Ctx(cfg, out, store, headers, clock, a.profile_margin_min, out_dir),
-                    items,
-                    sites,
-                    reports,
-                    manual,
-                    stated,
-                )
+                _, bad = reconcile(octx, items, sites, reports, manual, a.accept_no_total, live=False)
                 return EXIT_INCOMPLETE if bad else EXIT_OK
             out.say("dry run: nothing contacted (add --live to download)")
             return EXIT_OK
@@ -1330,6 +1505,11 @@ def main(
         r2 = R2.from_env(a.r2_prefix, out) if a.r2 else None
         store = Store(out_dir, r2)
         store.load()
+        cp = store.read_checkpoint() or {}
+        pull_id = a.pull_id or (cp.get("pull_id") if cp.get("status") == "needs_login_code" else None) \
+            or now.astimezone(timezone.utc).date().isoformat()
+        if cp.get("status") == "needs_login_code":
+            out.say(f"resuming pull {pull_id}: {len(cp.get('pending') or [])} window(s) were left at the code stop")
         code_file = Path(a.code_file).expanduser().resolve() if a.code_file else None
         if code_file and _within(code_file, REPO_ROOT.resolve()):
             raise Refusal("refused: --code-file must live outside the repo")
@@ -1339,13 +1519,13 @@ def main(
 
         with tempfile.TemporaryDirectory(prefix="gj_export_") as td:
             staging = out_dir if out_dir else Path(td)
-            ctx = Ctx(cfg, out, store, headers, clock, a.profile_margin_min, staging)
+            ctx = Ctx(cfg, out, store, headers, clock, a.profile_margin_min, staging, pull_id, refresh, delta)
             if a.discover:
                 for s in sites:
                     discover(ctx, factory(s))
                 return EXIT_OK
             deferred = run_live(ctx, factory, items, sites)
-            _, bad = reconcile(ctx, items, sites, reports, manual, stated)
+            _, bad = reconcile(ctx, items, sites, reports, manual, a.accept_no_total)
         if deferred or bad:
             out.say("INCOMPLETE: see reconciliation (exit 4)")
             return EXIT_INCOMPLETE
@@ -1360,6 +1540,12 @@ def main(
     except TransportError as e:
         out.say(f"FAIL (transport): {e}")
         return EXIT_TRANSPORT
+    except NeedsLoginCode as e:
+        out.alert(
+            f"{e.site}: STOPPED: a new emailed login code was needed and none arrived. Checkpoint written; put the "
+            "code in the --code-file and re-run the same command to resume (exit 6)"
+        )
+        return EXIT_NEEDS_CODE
 
 
 if __name__ == "__main__":

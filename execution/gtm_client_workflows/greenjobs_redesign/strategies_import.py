@@ -1035,6 +1035,31 @@ def row_sha(raw: dict) -> str:
     return hashlib.sha256(raw_json(raw).encode("utf-8")).hexdigest()
 
 
+def refuse_uk_site_tag(site: str, tag: str | None) -> None:
+    """Panel D L1.6 / fix 12: greenjobs.co.uk holds the 8 sector domains' data (SOURCE_strategies_2026-11-24). A
+    SiteTag filter on the UK import (or its reconcile) would drop those members, jobs and applications silently."""
+    if site == "uk" and tag:
+        raise UsageError("--expect-site-tag is refused for --site uk: the sector domains' rows carry other SiteTags "
+                         "and must be imported (SOURCE_strategies_2026-11-24)")
+
+
+def drop_exact_duplicates(records: list[dict]) -> tuple[list[dict], int]:
+    """Panel D L1.2 (24 Nov): the Job Applications report has no application PK, and overlapping date windows (a
+    delta over the baseline, a 12-month pass over the 3-month grid) repeat the same source row. A row equal on every
+    cell to an earlier one is the same application: keep the first. A real re-application differs (date, cells) and
+    stays. Without this, assign_application_keys would give the repeat a NEW key and D1 a duplicate applicant."""
+    seen: set[str] = set()
+    out: list[dict] = []
+    for r in records:
+        sig = r.get("_cells_sha")
+        if sig is not None and sig in seen:
+            continue
+        if sig is not None:
+            seen.add(sig)
+        out.append(r)
+    return out, len(records) - len(out)
+
+
 def assign_application_keys(site: str, records: list[dict]) -> None:
     """Every application kept (2026-11-22). Per (job, email) the earliest (date, id) keeps the canonical
     dedupe_key sha256(site|job_id|email) and id '{site}:strat:app-{dk[:24]}' (the shape of earlier imports and of the
@@ -1188,6 +1213,9 @@ def process(
             rec["_file"], rec["_line"], rec["_file_idx"] = path.name, line, fidx
             if keep_raw:
                 rec["_raw"] = raw
+            if report == "applications":
+                # content signature, column order independent: overlapping export windows repeat a row exactly
+                rec["_cells_sha"] = row_sha(raw if raw is not None else raw_row(data["header"], cells))
             kept.append(rec)
             summ["rows_kept"] += 1
     records, collapsed = collapse(kept, ctx)
@@ -1201,6 +1229,10 @@ def process(
             else:
                 by_norm[r["name_norm"]] = r
     if report == "applications":
+        records, dup = drop_exact_duplicates(records)
+        collapsed += dup
+        if dup:
+            ctx.flags["exact_duplicate_rows"] = ctx.flags.get("exact_duplicate_rows", 0) + dup
         assign_application_keys(ctx.site, records)
     if keep_raw:
         for r in records:
@@ -1579,7 +1611,8 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--allow-low-yield", action="store_true")
     ap.add_argument("--candidates-csv", action="append", default=[],
                     help="profiles: CandidatePK -> email; alerts (required): CandidatePK -> activity date + Consent")
-    ap.add_argument("--expect-site-tag", help="keep only rows whose SiteTag/SiteFK equals this value (others excluded)")
+    ap.add_argument("--expect-site-tag", help="IE only: keep only rows whose SiteTag/SiteFK equals this value (others "
+                    "excluded). Refused with --site uk: the 8 sector domains' members live in the UK export (panel 24 Nov)")
     ap.add_argument("--jobs-csv", action="append", default=[], help="applications: kept-jobs source (orphan check)")
     ap.add_argument("--known-job-ids", help="applications: text file, one Strategies job id per line")
     ap.add_argument("--done-sha256", help="text file of sha256 already in import_batches (skip those files)")
@@ -1684,6 +1717,7 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         raise UsageError("alerts needs --candidates-csv (the registration report): Jobs By Email has no date "
                          "column, so retention and the Consent gate come from the candidate row")
 
+    refuse_uk_site_tag(args.site, args.expect_site_tag)
     cutoff = months_before(as_of, args.retention_months)
     ctx = Ctx(site=args.site, report=args.report, as_of=as_of, cutoff_iso=f"{cutoff.isoformat()}T00:00:00Z",
               date_formats=mapping["date_formats"], taxonomy_path=args.taxonomy)

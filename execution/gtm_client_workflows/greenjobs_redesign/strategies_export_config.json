@@ -39,15 +39,15 @@
     "to": "DateTo"
   },
   "admin_totals": {
-    "_comment": "E47 (2026-11-22). The admin reports page layout is unseen, so no total_regex can be written yet (admin_totals_from still honours a total_regex string added to a report here after --discover). Until then the reconciler takes each report's admin total from the FULL EXPORT's stated row counts (--row-counts SITE=FILE, the same table,rows CSV strategies_full_import.py --row-counts reads): the stated rows of the first listed total_from_tables present. Precedence: --admin-totals (typed) > total_regex (live page) > row counts.",
-    "source": "full_export_row_counts"
+    "_comment": "Panel 24 Nov (fix 7). Strategies supplies no full export and no row counts (SOURCE_strategies_2026-11-24), so the totals are the ADMIN UI's own: typed by the operator from the admin search result counts (--admin-totals FILE, {site: {report: n}}) or read from the reports page by a per-report total_regex written after --discover. Precedence: typed > page. With neither, a cross-check from the reports' own counts (Recruiters.NoJobs vs Jobs rows, Jobs.NoApplications vs Applications rows) measures jobs and applications; any other line is UNMEASURED and the reconcile FAILS (exit 4) unless --accept-no-total is passed (recorded). Rows are counted DISTINCT by id_column (else the whole row), so overlapping windows never double count.",
+    "source": "admin_ui"
   },
   "reports": {
-    "recruiters": {"option_label": "Recruiters", "header_sheet": "Recruiters", "dated": true, "total_from_tables": ["Clients", "tblClients", "Client", "Recruiters"]},
-    "candidates": {"option_label": "Members registration", "header_sheet": "Members registration", "dated": true, "total_from_tables": ["Candidates", "tblCandidates", "Candidate", "Members", "Member"]},
-    "profiles": {"option_label": "Members profile", "header_sheet": "Members profile", "dated": true, "quiet_hours_utc": [9, 17], "total_from_tables": ["CandidateProfiles", "Profiles"]},
-    "jobs": {"option_label": "Jobs (All", "header_sheet": "Jobs (All", "dated": true, "total_from_tables": ["Jobs", "Job", "tblJobs", "tblJob", "JobAdverts"]},
-    "applications": {"option_label": "Job Applications", "header_sheet": "Job Applications", "dated": true, "total_from_tables": ["Applications", "Application", "tblApplications", "JobApplications", "tblJobApplications"]},
-    "alerts": {"option_label": "Jobs By Email", "header_sheet": "Jobs By Email", "dated": false, "total_from_tables": ["JobsByEmail", "JobAlerts", "SavedSearches"]}
+    "recruiters": {"option_label": "Recruiters", "header_sheet": "Recruiters", "dated": true, "id_column": "ClientPK"},
+    "candidates": {"option_label": "Members registration", "header_sheet": "Members registration", "dated": true, "id_column": "CandidatePK"},
+    "profiles": {"option_label": "Members profile", "header_sheet": "Members profile", "dated": true, "id_column": "CandidatePK", "quiet_hours_utc": [9, 17]},
+    "jobs": {"option_label": "Jobs (All", "header_sheet": "Jobs (All", "dated": true, "id_column": "JobPK"},
+    "applications": {"option_label": "Job Applications", "header_sheet": "Job Applications", "dated": true},
+    "alerts": {"option_label": "Jobs By Email", "header_sheet": "Jobs By Email", "dated": false}
   }
 }

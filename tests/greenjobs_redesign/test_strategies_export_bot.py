@@ -121,6 +121,8 @@ def dataset(
                     vals.append(SENT_EMAIL)
                 elif "name" in col.lower():
                     vals.append(SENT_NAME)
+                elif col in ("ClientPK", "CandidatePK", "JobPK"):
+                    vals.append(f"{d:%Y%m%d}{i}")  # a stable id is unique per record (reconcile counts distinct ids)
                 elif col in ("JobDescription", "sSynopsis"):
                     vals.append(f'Line one, {SENT_NAME}\nline two "quoted"')
                 else:
@@ -826,72 +828,342 @@ def test_no_secret_or_cell_value_anywhere(tmp_path, mock, capsys, monkeypatch):
             assert_clean(body.decode())
 
 
-def test_shipped_config_takes_admin_totals_from_full_export_row_counts():
-    """E47: no total_regex is guessed for the unseen admin page; every report names its full-export table(s)."""
-    cfg = json.loads(
-        (SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8")
-    )
-    assert cfg["admin_totals"]["source"] == "full_export_row_counts"
-    for rep, rc in cfg["reports"].items():
-        assert rc.get("total_regex") is None and rc["total_from_tables"], rep
-    got = bot.totals_from_row_counts(
-        cfg, {"ie": {"tblclients": 7, "jobs": 9, "jobsbyemail": 3}}
-    )
-    assert got == {
-        "ie": {"recruiters": 7, "jobs": 9, "alerts": 3}
-    }  # no listed table -> no total (never a guess)
+# --------------------------------------------------------------------------- panel review 24 Nov 2026
 
 
-def test_reconcile_against_full_export_row_counts(tmp_path, mock, capsys):
-    for rep in mock.cfg[
-        "reports"
-    ]:  # the admin page shows no totals: the row counts are the only source
-        mock.cfg["reports"][rep].pop("total_regex", None)
-    mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
-    out = tmp_path / "gj"
-    assert run(mock, out, "--sites", "ie", "--reports", "recruiters,alerts") == 0
-    lines = {
+def _lines(out: Path) -> dict:
+    return {
         r["report"]: r
         for r in json.loads((out / "reconciliation.json").read_text(encoding="utf-8"))[
             "lines"
         ]
     }
-    assert lines["recruiters"]["status"] == "NO_ADMIN_TOTAL"
-    rc = tmp_path / "rc.csv"
-    for rec_rows, want, code in (
-        (lines["recruiters"]["rows"], "MATCH", 0),
-        (lines["recruiters"]["rows"] + 2, "MISMATCH", 4),
-    ):
-        rc.write_text(
-            f"table,rows\ndbo.[Clients],{rec_rows}\nJobsByEmail,{lines['alerts']['rows']}\n",
-            encoding="utf-8",
-        )
-        assert (
-            run(
-                mock,
-                out,
-                "--sites",
-                "ie",
-                "--reports",
-                "recruiters,alerts",
-                "--reconcile",
-                "--row-counts",
-                f"ie={rc}",
-                live=False,
-            )
-            == code
-        )
-        got = {
-            r["report"]: r
-            for r in json.loads(
-                (out / "reconciliation.json").read_text(encoding="utf-8")
-            )["lines"]
-        }
-        assert (
-            got["recruiters"]["status"] == want
-            and got["recruiters"]["admin_total_source"] == "full_export_row_counts"
-        )
-        assert got["alerts"]["status"] == "MATCH"
-    assert (
-        run(mock, out, "--reconcile", "--row-counts", "xx=" + str(rc), live=False) == 2
+
+
+def _no_page_totals(mock):
+    for rep in mock.cfg["reports"]:
+        mock.cfg["reports"][rep].pop("total_regex", None)
+    mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
+
+
+def test_shipped_config_takes_admin_totals_from_the_admin_ui_only():
+    """Fix 7: no full export exists; the totals come from the admin UI (typed or page) and every report has a stable id."""
+    cfg = json.loads(
+        (SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8")
     )
+    assert cfg["admin_totals"]["source"] == "admin_ui"
+    for rep, rc in cfg["reports"].items():
+        assert "total_from_tables" not in rc and rc.get("total_regex") is None, rep
+    assert {
+        r: cfg["reports"][r].get("id_column")
+        for r in ("recruiters", "candidates", "profiles", "jobs")
+    } == {
+        "recruiters": "ClientPK",
+        "candidates": "CandidatePK",
+        "profiles": "CandidatePK",
+        "jobs": "JobPK",
+    }
+    assert not hasattr(bot, "totals_from_row_counts")
+    with pytest.raises(SystemExit):
+        bot.parse_args(["--row-counts", "ie=x.csv"])
+
+
+def test_no_admin_total_is_unmeasured_and_fails_unless_accepted(tmp_path, mock, capsys):
+    """Fix 7: UNMEASURED is not PASS (exit 4); --accept-no-total is recorded, not silently passed; typed totals match."""
+    _no_page_totals(mock)
+    out = tmp_path / "gj"
+    assert run(mock, out, "--sites", "ie", "--reports", "recruiters,alerts") == 4
+    lines = _lines(out)
+    assert (
+        lines["recruiters"]["status"] == "UNMEASURED"
+        and lines["alerts"]["status"] == "UNMEASURED"
+    )
+    assert json.loads((out / "reconciliation.json").read_text())["verdict"] == "FAIL"
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "recruiters,alerts",
+            "--reconcile",
+            "--accept-no-total",
+            live=False,
+        )
+        == 0
+    )
+    rec = json.loads((out / "reconciliation.json").read_text())
+    assert (
+        rec["accept_no_total"] is True
+        and _lines(out)["recruiters"]["status"] == "UNMEASURED_ACCEPTED"
+    )
+    totals = tmp_path / "t.json"
+    totals.write_text(
+        json.dumps(
+            {
+                "ie": {
+                    "recruiters": lines["recruiters"]["rows"],
+                    "alerts": lines["alerts"]["rows"],
+                }
+            }
+        )
+    )
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "recruiters,alerts",
+            "--reconcile",
+            "--admin-totals",
+            totals,
+            live=False,
+        )
+        == 0
+    )
+    assert {r["admin_total_source"] for r in _lines(out).values()} == {"typed"}
+
+
+def test_cross_checks_from_the_reports_own_counts(tmp_path, mock, monkeypatch):
+    """Fix 7: sum of Recruiters.NoJobs measures Jobs, sum of Jobs.NoApplications measures Applications; > 2% fails."""
+    _no_page_totals(mock)
+    real = dataset
+
+    def counted(site, rep, extra_old):
+        rows = real(site, rep, extra_old)
+        if rep in ("recruiters", "jobs"):
+            col = "NoJobs" if rep == "recruiters" else "NoApplications"
+            i = header(site, rep).index(col)
+            per = 1 if rep == "recruiters" else 0
+            rows = [(d, [*v[:i], str(per), *v[i + 1 :]]) for d, v in rows]
+        return rows
+
+    # 24 recruiter rows x NoJobs 1 = 24 = the jobs rows (8 dates x 3); jobs state 0 applications but 8 rows exist
+    monkeypatch.setattr(sys.modules[__name__], "dataset", counted)
+    out = tmp_path / "gj"
+    rc = run(mock, out, "--sites", "ie", "--reports", "recruiters,jobs,applications")
+    rec = json.loads((out / "reconciliation.json").read_text())
+    cc = {c["check"]: c for c in rec["cross_checks"]}
+    assert (
+        cc["recruiters.NoJobs_vs_jobs_rows"]["status"] == "MATCH"
+        and cc["recruiters.NoJobs_vs_jobs_rows"]["expected"] == 24
+    )
+    assert (
+        _lines(out)["jobs"]["admin_total_source"].startswith("cross_check:")
+        and _lines(out)["jobs"]["status"] == "MATCH"
+    )
+    assert (
+        cc["jobs.NoApplications_vs_applications_rows"]["status"] == "MISMATCH"
+    )  # 0 stated vs 8 rows
+    assert rc == 4 and rec["verdict"] == "FAIL"
+
+
+def test_refresh_repulls_and_undated_alerts_refetched_each_pull(tmp_path, mock):
+    """Fix 5: a re-pull really re-pulls: --refresh ignores the manifest for those reports, Jobs By Email is fetched
+    again on every new pull id, and the same pull re-run stays a no-op."""
+    out = tmp_path / "gj"
+    assert run(mock, out, "--sites", "ie", "--reports", "recruiters,alerts") == 0
+    n = mock.downloads
+    assert run(mock, out, "--sites", "ie", "--reports", "recruiters,alerts") == 0
+    assert mock.downloads == n  # same pull (same UTC day): nothing again
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "recruiters,alerts",
+            "--pull-id",
+            "pull-2026-12-02",
+        )
+        == 0
+    )
+    assert (
+        mock.downloads == n + 1
+    )  # a new pull: the undated alerts report again; dated windows stay done
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "recruiters,alerts",
+            "--refresh",
+            "recruiters",
+            "--pull-id",
+            "pull-2026-12-03",
+        )
+        == 0
+    )
+    assert (
+        mock.downloads == n + 1 + 6 + 1
+    )  # every recruiters window again + alerts again
+    m = manifest(out)
+    active = [e for e in m["entries"].values() if not e.get("superseded_by")]
+    assert {e["pull_id"] for e in active} == {"pull-2026-12-03"} and len(active) == 7
+    assert {r["status"] for r in _lines(out).values()} == {
+        "MATCH"
+    }  # superseded pulls are not double counted
+
+
+def test_overlapping_windows_do_not_duplicate_rows(tmp_path, mock):
+    """Fix 6: a 12-month pass over the 6-month grid: rows counted by distinct stable id, not summed."""
+    out = tmp_path / "gj"
+    assert run(mock, out, "--sites", "ie", "--reports", "recruiters") == 0
+    want = _lines(out)["recruiters"]["rows"]
+    argv = [
+        "--config",
+        str(mock.cfgp),
+        "--since",
+        "2024-04-01",
+        "--until",
+        UNTIL,
+        "--months",
+        "12",
+        "--pace",
+        "0",
+        "--out",
+        str(out),
+        "--live",
+        "--sites",
+        "ie",
+        "--reports",
+        "recruiters",
+        "--refresh",
+        "recruiters",
+        "--pull-id",
+        "p12",
+    ]
+    assert bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+    line = _lines(out)["recruiters"]
+    assert (
+        line["rows_downloaded"] > want
+        and line["rows"] == want
+        and line["status"] == "MATCH"
+    )
+
+
+def test_delta_mode_repulls_registrations_profiles_recruiters_and_applications(
+    tmp_path, mock
+):
+    """Fix 10: --delta-since pulls one window per report (accounts and profiles as well as applications), keyed by
+    the pull; a second delta run with the same pull id is a no-op; the baseline window it overlaps is not doubled.
+    """
+    out = tmp_path / "gj"
+    reps = "recruiters,candidates,profiles,applications,alerts"
+    assert run(mock, out, "--sites", "ie", "--reports", reps) == 0
+    n = mock.downloads
+    argv = [
+        "--config",
+        str(mock.cfgp),
+        "--until",
+        UNTIL,
+        "--pace",
+        "0",
+        "--out",
+        str(out),
+        "--live",
+        "--sites",
+        "ie",
+        "--reports",
+        reps,
+        "--delta-since",
+        "2026-11-01",
+        "--pull-id",
+        "delta-thu",
+    ]
+    assert bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+    assert mock.downloads == n + 5
+    keys = [k for k in manifest(out)["entries"] if k.endswith("@delta-thu")]
+    assert sorted(k.split("/")[1] for k in keys) == sorted(reps.split(","))
+    assert all(manifest(out)["entries"][k]["delta"] for k in keys)
+    assert (
+        bot.main(argv, clock=lambda: EVENING, sleeper=lambda s: None) == 0
+        and mock.downloads == n + 5
+    )
+    assert {r["status"] for r in _lines(out).values()} == {"MATCH"}
+
+
+def test_relogin_needing_a_new_code_checkpoints_alerts_and_resumes(
+    tmp_path, mock, capsys
+):
+    """Fix 8: a session that expires mid-run asks for a NEW emailed code; with none in time the run does not die
+    silently: exit 6, ALERT on stderr, checkpoint.json + alert file; the same command then resumes the same pull.
+    """
+    mock.code_required = True
+    out = tmp_path / "gj"
+    cf = tmp_path / "code.txt"
+    cf.write_text(CODE, encoding="utf-8")
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "jobs",
+            "--code-file",
+            cf,
+            "--code-wait",
+            "0",
+        )
+        == 0
+    )
+    mock.expire_once = True
+    cf.write_text(CODE, encoding="utf-8")
+    code = run(
+        mock,
+        out,
+        "--sites",
+        "ie",
+        "--reports",
+        "jobs,alerts",
+        "--refresh",
+        "jobs",
+        "--pull-id",
+        "wed-night",
+        "--code-file",
+        cf,
+        "--code-wait",
+        "0",
+    )
+    cap = capsys.readouterr()
+    assert code == 6 and "ALERT" in cap.err and "re-run the same command" in cap.err
+    assert_clean(cap.out + cap.err)
+    cp = json.loads((out / "checkpoint.json").read_text())
+    assert (
+        cp["status"] == "needs_login_code"
+        and cp["pull_id"] == "wed-night"
+        and cp["pending"]
+    )
+    assert (out / "ALERT_needs_login_code.txt").is_file()
+    cf.write_text(CODE, encoding="utf-8")
+    # resume WITHOUT --pull-id: the checkpoint's pull is continued, not a new one
+    assert (
+        run(
+            mock,
+            out,
+            "--sites",
+            "ie",
+            "--reports",
+            "jobs,alerts",
+            "--refresh",
+            "jobs",
+            "--code-file",
+            cf,
+            "--code-wait",
+            "0",
+        )
+        == 0
+    )
+    assert json.loads((out / "checkpoint.json").read_text())["status"] == "complete"
+    assert not (out / "ALERT_needs_login_code.txt").exists()
+    ents = manifest(out)["entries"]
+    assert (
+        sum(1 for k in ents if k.endswith("@wed-night")) == 7
+    )  # 6 jobs windows + alerts, one pull

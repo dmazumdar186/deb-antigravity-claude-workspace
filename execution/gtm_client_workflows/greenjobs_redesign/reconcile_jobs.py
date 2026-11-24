@@ -635,6 +635,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
         out_path = si.check_output(args.out, True, []) if args.out else None
+        si.refuse_uk_site_tag(args.site, args.expect_site_tag)
         report = reconcile(args)
     except si.UsageError as e:
         print(f"error: {e}", file=sys.stderr)
