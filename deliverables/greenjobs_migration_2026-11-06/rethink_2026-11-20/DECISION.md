@@ -112,3 +112,8 @@ M1–M11 and E1–E3 as in SYNTHESIS §4, with the CPO and CDO additions. Graded
 - Plans: Cloudflare Workers Paid ($5 a month minimum) and Resend Pro ($20 a month), per the proposal (B proposal:52). Cloudflare does not document the Workers Paid purchase button, so the guide says "look for the option to upgrade" with stop-and-screenshot instead of a guessed click path.
 - Account guides forbid adding domains in Cloudflare or Resend and any nameserver/DNS change: that waits for the go-ahead email (Gate round 1).
 - Both guides ask for sign-up with a GreenJobs email address and a GreenJobs payment card (ACCOUNTS.md:3, owned and billed by GreenJobs), and two-factor on for Cloudflare (ACCOUNTS.md:51).
+
+## Operator rulings (24 Nov, after Strategies' refusal)
+1. 3 Dec is fixed. Late GreenJobs inputs (accounts, DNS) no longer move the date day for day; the switch goes ahead with the fallbacks in rethink_2026-11-24/PLAN_CONTINUITY.md. Supersedes the day-for-day rule (line ~101) and requires correcting EMAIL_DIANA_ACCOUNTS.txt:9 and the Keith pack wording in the next gated emails.
+2. Acceptance items whose data cannot move after the exhaustive workaround search (rethink_2026-11-24/WORKAROUNDS_unmovable_data.md) are scored N/A, each with its workaround noted, and leave the 97% denominator.
+3. Invariant: seamless for every customer; no dark site; no loss of access.
