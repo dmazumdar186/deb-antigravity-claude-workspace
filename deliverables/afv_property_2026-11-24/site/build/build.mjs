@@ -475,7 +475,7 @@ function homesPage() {
 
 function areasPages() {
   const a = pages.areas;
-  const body = `${innerHero('', a.headline, a.intro, 'about-hero')}
+  const body = `${innerHero('', a.headline, a.intro, 'west-midlands')}
 <section class="sec"><div class="wrap">
  ${areasData.regions.map((r) => `<div class="region-block" id="${r.id}"><hr class="rule"><h2>${esc(r.name)}</h2><p class="lede">${esc(r.intro)}</p><div class="cards cards--text cards--n${Math.min(3, areasData.areas.filter((x) => x.region === r.id).length)}">${areasData.areas.filter((x) => x.region === r.id).map((x) => `<a class="card reveal" href="/areas/${x.slug}"><div class="body"><h3>${esc(x.name)}</h3><p>${esc(x.summary)}</p></div></a>`).join('')}</div></div>`).join('')}
 </div></section>

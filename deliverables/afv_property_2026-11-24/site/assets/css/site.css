@@ -827,7 +827,7 @@ html.is-motion .steps--seq li.is-on { border-color: transparent; box-shadow: non
 /* about: text beside a graded editorial photograph; the columns share top and bottom edges */
 .phero--img { padding-block: clamp(40px, 6vw, 80px); }
 .phero__grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: clamp(32px, 5vw, 80px); align-items: stretch; }
-.phero__txt { display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }
+.phero__txt { display: flex; flex-direction: column; justify-content: center; gap: clamp(20px, 2.4vw, 32px); }
 .phero__txt h1 { margin: -.08em 0 0; font-size: clamp(2.6rem, 5.4vw, 4.8rem); line-height: 1; letter-spacing: -.025em; }
 .phero__ph { position: relative; min-height: clamp(300px, 30vw, 440px); overflow: hidden; border-radius: 4px; background: var(--navy-deep); }
 .phero__ph img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
