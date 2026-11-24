@@ -67,11 +67,11 @@ The Processor is one person working inside the Controller's accounts. Its duties
 3. **AI tools.** AI tools may run the migration scripts; they do not receive the content of the personal data. No member data is entered into an AI tool. The "Ask GreenJobs" assistant stays switched off for member data unless this agreement is first amended.
 4. **Code, logs and tests.** No personal data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and deleted from the Processor's mailbox, including its bin, within 7 days. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
 5. **Access.** Two-factor sign-in on every account the Processor controls that holds or reaches the data; the Controller turns on two-factor sign-in for its own accounts listed in Schedule 1. Least-privilege roles; credentials kept in a password manager and not shared further.
-6. **Set-up.** The Processor sets up the boards with encryption in transit (HTTPS/TLS), sign-in by single-use emailed link, the staff console behind Cloudflare Access limited to named staff emails, and daily database backups in the Controller's storage with a restore tested before switch-over, and later when the Controller asks, as paid work. Encryption at rest and the providers' own security are as provided by those providers under their terms with the Controller.
+6. **Set-up.** The Processor sets up the boards with encryption in transit (HTTPS/TLS), sign-in by single-use emailed link, the staff console behind Cloudflare Access limited to named staff emails, and daily database backups in the Controller's storage. A restore is tested before switch-over and each quarter after that. Encryption at rest and the providers' own security are as provided by those providers under their terms with the Controller.
 
 ## 9. Personal data breach
 
-The Processor notifies the Controller of a breach affecting the data it processes without undue delay after becoming aware, aiming for 24 hours, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty.
+The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty.
 
 ## 10. Return and deletion
 
@@ -134,7 +134,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | Transfers | Clause 11 |
 | Security | Clause 8: all data in the Controller's own accounts, transient processing only, two-factor sign-in, encryption in transit; at rest as provided by the Controller's providers, daily backups, no member data in AI tools |
 | Each copy and where it is held | Schedule 3 |
-| Breach notice | to the Controller without undue delay, aiming for 24 hours (clause 9) |
+| Breach notice | to the Controller in 48 hours at most (clause 9) |
 
 ## Signatures
 
