@@ -158,6 +158,11 @@ Three `wrangler pages dev` instances on one `--persist-to` dir (run `wrangler d1
 
 ## Test evidence
 
+**Visual fix round (local, 2026-11-24):**
+- `npm run build` gates: PASS (32 pages). Hallmark `qa/lint.sh`: PASS, 0 FAIL, 0 REFLEX.
+- API suite `qa/fix_r1_api.mjs` → `qa/results_vf_api.json`: **44/44**. Browser suite `qa/functional.mjs --forms` on a fresh local D1 → `qa/results_vf_local.json`: **170/170** (one earlier run showed a desktop LCP `null` while stray dev servers loaded the machine; clean rerun passed). Ops `qa/ops_dispatch_test.mjs`: **38 PASS, 0 failures**.
+- Hero `qa/hero_frames.mjs`: 0 console errors, **0 band fails** (max band 0.017 desktop, 0.051 iPhone; limit 0.3).
+
 **Fix round 3 (local, 2026-11-24):**
 - API suite `qa/fix_r1_api.mjs` → `qa/results_r3_api.json`: **44/44** (new: `ENQUIRY_RATE_MAX` clamp 1..20, default 6).
 - Browser suite `qa/functional.mjs --forms` → `qa/results_r3_local.json`: **170/170** on a fresh local D1 (new: withdrawn guide 301 → `/property-wholesaling`, no page links to a held page, contact form keeps all 7 categories, repossession page has no opt-in while `/sell-a-home` keeps it, home shows 6 tiles while 2 services are held). Run it on its own state: after the API suite, the shared 127.0.0.1 enquiry limit (now capped at 20) returns 429.
