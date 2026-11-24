@@ -167,6 +167,7 @@ def reconcile(args: argparse.Namespace) -> dict:
     manifest = load_manifest(args.cv_manifest)
     site = args.site
     cvs_by_sid = {c["sid"]: c for c in src["cvs"]}
+    amb_sids = {a["candidate_id"] for a in src.get("cv_ambiguous", [])}
     saved_by_sid: dict[str, set[str]] = {}
     for r in src["saved"]:
         saved_by_sid.setdefault(r["sid"], set()).add(r["job_id"])
@@ -252,7 +253,7 @@ def reconcile(args: argparse.Namespace) -> dict:
             if s.get("cv_filename"):
                 c = cvs_by_sid.get(sid)
                 if c is None:
-                    recovery.append("cv_not_in_export")
+                    recovery.append("cv_ambiguous_match" if sid in amb_sids else "cv_not_in_export")
                     rec["cv"] = {"expected": True, "source_file": False}
                 else:
                     row = db.execute(
@@ -332,6 +333,12 @@ def reconcile(args: argparse.Namespace) -> dict:
         1 for r in rows if "profile_fields" in r and not r["profile_fields"]["hash_match"]
     )
     totals["missing_for_gate"] = totals.get("missing", 0) + no_ticket
+    # Panel B L2.2: legacy recruiters flagged Pending on Strategies that were imported WITH posting rights
+    totals["legacy_pending_recruiters_granted"] = src["stats"].get("employers_legacy_pending_granted", 0)
+    # Panel D L1.5: CVs refused because the (site, CandidatePK) match was ambiguous (listed in cv_ambiguous)
+    totals["cv_ambiguous"] = src["stats"].get("cv_ambiguous", 0)
+    # 24 Nov: alerts without recorded consent held unmailed until the client sets the policy
+    totals["alerts_held_no_consent"] = src["stats"].get("alerts_held_no_consent", 0)
     return {
         "tool": "reconcile_accounts",
         "site": site,
@@ -339,6 +346,7 @@ def reconcile(args: argparse.Namespace) -> dict:
         "gate": "pass" if totals["missing_for_gate"] == 0 else "fail",
         "accounts": rows,
         "source_rejects": len(src["ctx"].rejects),
+        "cv_ambiguous": src.get("cv_ambiguous", []),
         "must_request_from_strategies": ai.MUST_REQUEST,
     }
 
@@ -355,6 +363,8 @@ def parser() -> argparse.ArgumentParser:
     ):
         ap.add_argument(f"--{name}", action="append", default=[])
     ap.add_argument("--cv-dir")
+    ap.add_argument("--cv-index")
+    ap.add_argument("--alert-policy", choices=ai.ALERT_POLICIES, default=ai.ALERT_POLICY_DEFAULT)
     ap.add_argument("--as-of")
     ap.add_argument("--d1-sqlite")
     ap.add_argument("--d1-dump")

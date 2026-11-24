@@ -223,8 +223,9 @@ def main() -> None:
             },
         ],
     )
-    (HERE / "cvs").mkdir(exist_ok=True)
-    (HERE / "cvs" / "ana_cv.pdf").write_bytes(
+    # CVs are found by (site, CandidatePK), never by the bare CVName (panel D L1.5): <cvs>/<site>/<CandidatePK>/<file>
+    (HERE / "cvs" / "ie" / "5001").mkdir(parents=True, exist_ok=True)
+    (HERE / "cvs" / "ie" / "5001" / "ana_cv.pdf").write_bytes(
         b"%PDF-1.4\n% synthetic test CV\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
     )
     smoke = HERE.parent / "accounts_smoke"

@@ -12,8 +12,11 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   0007): every registration/profile column of a holder -> account_profile_fields (profile_fields.json); Recruiters
   entitlement columns -> employer_entitlements, every Recruiters column raw -> employer_source_fields; Jobs By Email
   rows are daily (as live). Migration 0008 (2026-11-22): Jobs By Email rows with recorded consent are imported
-  'active' (no re-confirmation; watermark = import time, so the first digest has only new jobs); rows without get
-  'pending' + one confirm mail (none when Consent = 0 was exported); at most 10 per address per board (as live).
+  'active' (no re-confirmation; watermark = import time, so the first digest has only new jobs); rows without follow
+  --alert-policy (panel 24 Nov; the client decides): hold (default) and consented_only = 'pending', NO mail, no
+  alerts; carry = 'active' (alerts as service mail with one-click unsubscribe). No confirm mail unless
+  --alert-confirm-mail (off); Consent = 0 is never carried; at most 10 per address per board (as live). Legacy
+  recruiters flagged Pending keep posting rights (pending imported 0, counted: employers_legacy_pending_granted).
   --passwords-csv + --legacy-hash-scheme: each holder's Strategies password hash -> account_passwords (the Worker
   verifies it and re-hashes on first sign-in; 'plaintext' is hashed here, never written). --suppression-csv:
   unsubscribes, bounces, complaints -> mail_suppression (honoured by every send). --mail-capacity: sends/day and the
@@ -24,7 +27,9 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   pending and never mailed, an explicit 0 / unsubscribed / suppressed address -> unsubscribed). Dry run by default: a JSON summary
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
-  from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (CV files named as CVName),
+  from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (+ --cv-index CSV CandidatePK,path
+  [,SiteTag]; else <dir>/<site>/<CandidatePK>/<file>; never by bare CVName; ambiguous matches refused + listed),
+  --alert-policy hold|consented_only|carry, --alert-confirm-mail,
   --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
   --passwords-csv (repeat) + --legacy-hash-scheme, --suppression-csv (repeat) [+ --suppression-default],
   --mail-capacity [--members-total N], --credit-history-csv, --cv-folders-csv, --newsletter-csv (each repeatable)
@@ -37,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import csv
 import binascii
 import hashlib
 import json
@@ -771,6 +777,76 @@ def latest(a: dict | None, b: dict) -> dict:
     return b if (b.get("_act") or "") >= (a.get("_act") or "") else a
 
 
+ALERT_POLICIES = ("hold", "consented_only", "carry")
+ALERT_POLICY_DEFAULT = "hold"  # the client (Keith) decides; until then alerts without recorded consent are held, unmailed
+CV_INDEX_ID = ("CandidatePK", "candidate_id", "MemberID", "MemberPK")
+CV_INDEX_PATH = ("path", "file", "FileName", "filename", "CVFile")
+CV_INDEX_SITE = ("SiteTag", "site")
+
+
+def cv_linkage(site: str, cv_dir: Path | None, index: str | None) -> tuple[dict[str, Path], dict[str, str]]:
+    """(site, CandidatePK) -> CV file. Returns ({candidate_id: path}, {candidate_id: ambiguity reason}).
+
+    --cv-index CSV (CandidatePK + path relative to --cv-dir [+ SiteTag]) is the primary join. Without it the layout
+    <cv-dir>/<site>/<CandidatePK>/<one file> is used. Never a bare CVName. Ambiguous = one candidate with several
+    files, or one file claimed by several candidates: no link is made for any of them, each is listed."""
+    links: dict[str, Path] = {}
+    amb: dict[str, str] = {}
+    if cv_dir is None:
+        if index:
+            raise si.UsageError("--cv-index needs --cv-dir (paths in the index are relative to it)")
+        return links, amb
+    claims: dict[str, set[Path]] = {}
+    if index:
+        ip = Path(index).expanduser().resolve()
+        if not ip.is_file():
+            raise si.UsageError("--cv-index not found")
+        with ip.open(encoding="utf-8-sig", newline="") as fh:
+            rd = csv.DictReader(fh)
+            hdr = {si.norm_header(h): h for h in (rd.fieldnames or [])}
+
+            def pick(names: tuple[str, ...]) -> str | None:
+                return next((hdr[si.norm_header(n)] for n in names if si.norm_header(n) in hdr), None)
+
+            hid, hpath, hsite = pick(CV_INDEX_ID), pick(CV_INDEX_PATH), pick(CV_INDEX_SITE)
+            if not hid or not hpath:
+                raise si.UsageError("--cv-index needs a CandidatePK column and a path column")
+            for row in rd:
+                tag = (row.get(hsite) or "").strip().lower() if hsite else ""
+                if tag and tag != site:
+                    continue
+                cid, rel = (row.get(hid) or "").strip(), (row.get(hpath) or "").strip()
+                if not cid or not rel:
+                    continue
+                f = (cv_dir / rel).resolve()
+                if not f.is_relative_to(cv_dir):
+                    amb[cid] = "path_outside_cv_dir"
+                    continue
+                claims.setdefault(cid, set()).add(f)
+    else:
+        base = cv_dir / site
+        if base.is_dir():
+            for d in sorted(base.iterdir()):
+                if d.is_dir():
+                    claims[d.name] = {f.resolve() for f in d.iterdir() if f.is_file()}
+    owners: dict[Path, set[str]] = {}
+    for cid, fs in claims.items():
+        for f in fs:
+            owners.setdefault(f, set()).add(cid)
+    for cid, fs in claims.items():
+        if cid in amb:
+            continue
+        if len(fs) > 1:
+            amb[cid] = "several_files_for_one_candidate"
+        elif len(fs) == 1:
+            f = next(iter(fs))
+            if len(owners[f]) > 1:
+                amb[cid] = "one_file_for_several_candidates"
+            else:
+                links[cid] = f
+    return links, amb
+
+
 def build(args: argparse.Namespace, mapping: dict) -> dict:
     site = args.site
     as_of = (
@@ -839,6 +915,11 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
     cv_dir = Path(args.cv_dir).expanduser().resolve() if args.cv_dir else None
     if cv_dir is not None and not cv_dir.is_dir():
         raise si.UsageError("--cv-dir is not a directory")
+    policy = getattr(args, "alert_policy", None) or ALERT_POLICY_DEFAULT
+    if policy not in ALERT_POLICIES:
+        raise si.UsageError(f"--alert-policy must be one of {', '.join(ALERT_POLICIES)}")
+    confirm_mail = bool(getattr(args, "alert_confirm_mail", False))
+    cv_links, cv_ambiguous = cv_linkage(site, cv_dir, getattr(args, "cv_index", None))
 
     accounts: dict[str, dict] = {}  # id -> account
     sources: list[dict] = []
@@ -852,6 +933,9 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "alerts_pending_confirm_mail": 0,
         "alerts_pending_no_mail": 0,
         "alerts_over_cap": 0,
+        "alert_policy": policy,
+        "alerts_held_no_consent": 0,
+        "alerts_carried_no_consent": 0,
         "alerts_withheld_no_email": 0,
         "passwords": 0,
         "passwords_unusable": {},
@@ -865,12 +949,14 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "cv_found": 0,
         "cv_not_supplied": 0,
         "cv_bad_file": 0,
+        "cv_ambiguous": 0,
         "shared_email_accounts": 0,
         "profile_fields": 0,
         "profile_fields_kept_twice": 0,
         "employer_entitlements": 0,
         "employer_source_fields": 0,
         "employers_pending": 0,
+        "employers_legacy_pending_granted": 0,
         "expiry_reminders_on": 0,
         "credit_history_rows": 0,
         "credit_history_unreadable": 0,
@@ -941,10 +1027,12 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             "profile": prof,
         }
         sources.append(src)
-        if cv_name:
+        if cv_name or sid in cv_links or sid in cv_ambiguous:
             stats["cv_referenced"] += 1
-            f = (cv_dir / cv_name) if cv_dir else None
-            if f is not None and f.resolve().is_relative_to(cv_dir) and f.is_file():
+            # Panel D L1.5 / exec CDO: the file is found by (site, CandidatePK), never by the bare CVName (two holders
+            # with "CV.docx" would get each other's CV). An ambiguous match is refused and listed (cv_ambiguous).
+            f = None if sid in cv_ambiguous else cv_links.get(sid)
+            if f is not None and f.is_file():
                 b = f.read_bytes()
                 kind = cv_kind(b[:2_000_100]) if len(b) <= CV_MAX_BYTES else None
                 if kind is None:
@@ -956,7 +1044,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                             "account": a,
                             "sid": sid,
                             "path": str(f),
-                            "file": cv_name,
+                            "file": cv_name or f.name,
                             "sha256": sha,
                             "bytes": len(b),
                             "ext": kind[0],
@@ -965,6 +1053,8 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                         }
                     )
                     stats["cv_found"] += 1
+            elif sid in cv_ambiguous:
+                stats["cv_ambiguous"] += 1
             else:
                 stats["cv_not_supplied"] += 1
         for jid, when in sorted((saved.get(sid) or {}).items()):
@@ -1000,8 +1090,16 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
                     }
                 },
             )
-            status = "pending" if (over or verdict != "recorded") else "active"
-            mail_ok = 1 if (status == "pending" and verdict == "none" and not over) else 0
+            # Panel 24 Nov (A L2.4, B L2.3, C L2.3, D L3.2): no consent recorded -> NO confirm mail by default. The row
+            # is imported per --alert-policy (operator/client decision, default 'hold'):
+            #   hold            'pending', no mail, no alerts: held until the policy is decided (re-import converges)
+            #   consented_only  'pending', no mail, no alerts: only consented alerts are ever sent
+            #   carry           'active': alerts go out as service mail with the one-click unsubscribe (listmail/core.js)
+            # An explicit Consent = 0 is never carried. --alert-confirm-mail (off) restores the one confirm mail for
+            # held rows; the Worker also needs ALERT_RECONFIRM_ENABLED = "1" before any such mail is sent.
+            carry = verdict == "none" and policy == "carry"
+            status = "pending" if (over or (verdict != "recorded" and not carry)) else "active"
+            mail_ok = 1 if (confirm_mail and status == "pending" and verdict == "none" and not over) else 0
             alert_rows.append({"sid": sid, **rec, "_status": status, "_verdict": verdict, "_mail_ok": mail_ok,
                                "_list_hash": list_hash(rec["email_norm"])})
             stats["alerts_emitted"] += 1
@@ -1009,6 +1107,8 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
             stats["alerts_pending_confirm_mail"] += mail_ok
             stats["alerts_pending_no_mail"] += status == "pending" and not mail_ok
             stats["alerts_over_cap"] += over
+            stats["alerts_held_no_consent"] += status == "pending" and verdict == "none" and not over
+            stats["alerts_carried_no_consent"] += carry and status == "active"
     for sid in sorted(recs):
         r = recs[sid]
         email = r.get("contact_email")
@@ -1030,6 +1130,13 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         if ent is not None:
             stats["employer_entitlements"] += 1
             stats["employer_source_fields"] += len(raw)
+            # Panel B L2.2: the meaning of Strategies' Pending is unseen, and a recruiter who posts today must still
+            # post on 3 Dec (CUTOVER_RUNBOOK E6 "nothing is blocked on them"). An imported legacy recruiter keeps
+            # posting rights: pending is imported 0; the source value stays in employer_source_fields and is counted
+            # (employers_legacy_pending_granted, reconcile_accounts totals). Staff can still set pending in the console.
+            if ent.get("pending") == 1:
+                ent["pending"] = 0
+                stats["employers_legacy_pending_granted"] += 1
         pref = None
         if r.get("name"):
             on, to = expiry_pref(r.get("_raw") or {}, email)
@@ -1197,6 +1304,7 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         "alerts": alert_rows,
         "saved": saved_rows,
         "stats": stats,
+        "cv_ambiguous": [{"candidate_id": k, "reason": v} for k, v in sorted(cv_ambiguous.items())],
         "as_of": as_of,
     }
 
@@ -1522,6 +1630,21 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--members-total", type=int, help="scale the sample's alerts-per-member to this membership")
     ap.add_argument("--transactional-per-day", type=int, default=0)
     ap.add_argument("--cv-dir")
+    ap.add_argument(
+        "--cv-index",
+        help="CSV: CandidatePK, path (relative to --cv-dir) [, SiteTag]; else <cv-dir>/<site>/<CandidatePK>/<file>",
+    )
+    ap.add_argument(
+        "--alert-policy",
+        choices=ALERT_POLICIES,
+        default=ALERT_POLICY_DEFAULT,
+        help="alerts without recorded consent: hold (default; pending, unmailed until decided) | consented_only | carry",
+    )
+    ap.add_argument(
+        "--alert-confirm-mail",
+        action="store_true",
+        help="allow one 'Keep your job alerts?' mail per held row (off by default; Worker also needs ALERT_RECONFIRM_ENABLED)",
+    )
     ap.add_argument("--as-of")
     ap.add_argument(
         "--max-reject-rate",
@@ -1591,6 +1714,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
         "files": res["files"],
         "accounts": len(res["accounts"]),
         "stats": res["stats"],
+        "cv_ambiguous": res["cv_ambiguous"],  # candidate ids + reason only (refused CV links, panel D L1.5)
         "rejects": ctx.rejects[:50],
         "warnings": ctx.warnings[:50],
         "warnings_total": len(ctx.warnings),

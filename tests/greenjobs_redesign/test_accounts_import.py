@@ -322,7 +322,7 @@ def test_cv_manifest_plan(tmp_path):
     code, _s, _sql = run_import(tmp_path, ["--cv-manifest-out", str(plan)])
     doc = json.loads(plan.read_text())
     assert code == 0 and len(doc["cvs"]) == 1
-    want = hashlib.sha256((F / "cvs/ana_cv.pdf").read_bytes()).hexdigest()
+    want = hashlib.sha256((F / "cvs/ie/5001/ana_cv.pdf").read_bytes()).hexdigest()
     assert (
         doc["cvs"][0]["sha256"] == want
         and doc["cvs"][0]["key"].endswith(".pdf")
@@ -370,7 +370,8 @@ def test_0008_sql_idempotent_hashes_never_in_summary(tmp_path):
     )
     assert (
         st["alerts_active"] == 14
-        and st["alerts_pending_confirm_mail"] == 1
+        and st["alerts_pending_confirm_mail"] == 0  # 24 Nov: no confirm mail by default (--alert-policy hold)
+        and st["alerts_held_no_consent"] == 1
         and st["alerts_over_cap"] == 1
     )
     assert st["suppressed"] == {
@@ -634,8 +635,11 @@ def test_0010_pending_and_expiry_email_kept(tmp_path):
         tmp_path, args=["--site", "ie", "--recruiters-csv", str(_recruiters(tmp_path))]
     )
     assert code == 0, s
+    # Panel B L2.2 (24 Nov): a legacy Pending recruiter keeps posting rights on 3 Dec; the row is counted
     assert (
-        s["stats"]["employers_pending"] == 1 and s["stats"]["expiry_reminders_on"] == 2
+        s["stats"]["employers_pending"] == 0
+        and s["stats"]["employers_legacy_pending_granted"] == 1
+        and s["stats"]["expiry_reminders_on"] == 2
     )
     c = fresh_db(tmp_path / "d1.sqlite")
     for _ in range(2):
@@ -648,15 +652,19 @@ def test_0010_pending_and_expiry_email_kept(tmp_path):
     }
     assert prefs == {
         "ie:strat:900": (1, "ads@acme-ecology.example", 0),
-        "ie:strat:902": (1, None, 1),
+        "ie:strat:902": (1, None, 0),
         "ie:strat:903": (0, None, 0),
     }
     assert (
         c.execute(
             "SELECT pending FROM employer_entitlements WHERE employer_id = 'ie:strat:902'"
         ).fetchone()[0]
-        == 1
+        == 0
     )
+    # the source value is kept raw (Pending = 1) for the record
+    assert c.execute(
+        "SELECT value FROM employer_source_fields WHERE employer_id = 'ie:strat:902' AND field = 'Pending'"
+    ).fetchone() == ("1",)
     # a staff change is never undone by a re-import
     c.execute(
         "UPDATE employer_mail_prefs SET expiry_reminder = 0, source = 'console' WHERE employer_id = 'ie:strat:900'"
