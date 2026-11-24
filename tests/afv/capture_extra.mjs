@@ -4,17 +4,18 @@ const { chromium } = createRequire(import.meta.url)('/opt/node22/lib/node_module
 const plan = JSON.parse(fs.readFileSync(new URL('./human_eye_plan.json', import.meta.url)));
 fs.mkdirSync(plan.out, { recursive: true });
 const br = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || '/opt/pw-browsers/chromium' });
-const log = [];
+const log = []; const f0 = (pg, vp, reduced, st) => `${plan.out}/${vp.name + (reduced ? '-reduced' : '')}__${pg.slug}__${st.replace(/ /g, '-')}` + (st === 'default' || st.startsWith('form') ? '__full.png' : '-top.png');
 const settle = async p => { await p.evaluate(async () => { const h = document.documentElement.scrollHeight; for (let y = 0; y < h; y += 400) { scrollTo(0, y); await new Promise(r => setTimeout(r, 80)); } scrollTo(0, 0); document.querySelectorAll('img[loading=lazy]').forEach(i => i.loading = 'eager'); await document.fonts.ready; await Promise.all([...document.images].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))); }); await p.waitForTimeout(300); };
 for (const vp of plan.viewports.filter(v => !process.env.VP || v.name === process.env.VP)) for (const reduced of [false, true]) {
   const pages = plan.pages.filter(pg => !reduced || pg.reduced);
   const ctx = await br.newContext({ viewport: { width: vp.w, height: vp.h }, deviceScaleFactor: 1, isMobile: !!vp.mobile, hasTouch: !!vp.mobile, userAgent: vp.ua, reducedMotion: reduced ? 'reduce' : 'no-preference' });
   for (const pg of pages) {
-    const p = await ctx.newPage(); const vn = vp.name + (reduced ? '-reduced' : '');
+    if (pg.states.every(st => fs.existsSync(f0(pg, vp, reduced, st)))) continue; const p = await ctx.newPage(); const vn = vp.name + (reduced ? '-reduced' : '');
     const f = (st, full) => `${plan.out}/${vn}__${pg.slug}__${st.replace(/ /g, '-')}${full ? '__full' : ''}.png`;
     try {
-      const r = await p.goto(plan.base + pg.path, { waitUntil: 'networkidle', timeout: 60000 });
+      const r = await p.goto(plan.base + pg.path, { waitUntil: 'load', timeout: 60000 });
       log.push(`${vn} ${pg.path} HTTP ${r.status()}`);
+      await p.waitForLoadState('networkidle', { timeout: 8000 }).catch(() => {});
       await p.evaluate(() => document.querySelector('[data-cookie-accept]')?.click());
       await settle(p);
       for (const st of pg.states) {
