@@ -17,6 +17,8 @@ li, tr { page-break-inside: avoid; }
 h2, h3, p:has(+ ol), p:has(+ ul) { break-after: avoid; }
 ol > li:first-child, ul > li:first-child { break-before: avoid; }
 li:has(> ol) { break-inside: avoid; }
+p { break-inside: avoid; }
+ol:not(:has(> li:nth-child(9))), ul:not(:has(> li:nth-child(9))) { break-inside: avoid; }
 </style></head><body><h1>greenjobs.ie at Hosting Ireland: your two steps</h1>
 <p>Hi Diana,</p>
 <p>This guide gets greenjobs.ie ready for the new site in two steps. You do both on your own, in your own Hosting Ireland login. I will never ask for your password, so please don't send it to anyone, me included. <strong>DNS records</strong> are the settings that tell the internet where the website and the email for greenjobs.ie live. <strong>Nameservers</strong> are the setting that says which company keeps those DNS records; changing it in Step 2 hands the records to the new system but does not move the site, which keeps working until I switch it, planned for Thu 3 Dec.</p>
