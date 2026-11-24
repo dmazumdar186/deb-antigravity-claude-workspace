@@ -98,35 +98,6 @@ p { margin: 0 0 1em; }
 main { padding-top: var(--hdr); }
 .lp-hdr .wrap { justify-content: space-between; }
 
-/* hero */
-/* photoreal scroll film: poster (frame 0) under a canvas that main.js scrubs; grain + vignette + navy scrim on top */
-.hero { position: relative; height: 250svh; background: var(--navy-deep); margin-top: calc(-1 * var(--hdr)); }
-.hero__stage { position: sticky; top: 0; height: 100svh; overflow: hidden; isolation: isolate; }
-.hero__poster, .hero__canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-/* poster starts 1px down: Chromium skips exactly-full-viewport images as LCP candidates, and the poster is the hero's real content */
-.hero__poster { z-index: 0; top: 1px; height: calc(100% - 1px); }
-.hero__canvas { z-index: 1; opacity: 0; transition: opacity .4s ease; }
-.hero.is-live .hero__canvas { opacity: 1; }
-.hero__grain { position: absolute; inset: -40px; z-index: 2; pointer-events: none; opacity: .09; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(4) infinite; }
-@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-17px, 9px); } 50% { transform: translate(11px, -21px); } 75% { transform: translate(-7px, 23px); } 100% { transform: translate(0, 0); } }
-.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background: radial-gradient(ellipse 85% 80% at 62% 48%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 24%, var(--shade-55) 40%, var(--shade-15) 54%, var(--shade-00) 64%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 70px)), linear-gradient(0deg, var(--shade-50) 0%, var(--shade-00) 18%); }
-.hero__copy { position: absolute; z-index: 3; left: 0; right: 0; top: calc(var(--hdr) + 7svh); }
-.hero__beats { display: grid; max-width: 34rem; }
-.beat { grid-area: 1 / 1; }
-.beat:not(:first-child) { display: none; }
-/* one beat at a time: the outgoing beat hides instantly (no transition), only the incoming one fades in */
-html.has-js .beat { display: block; visibility: hidden; opacity: 0; transform: translateY(10px); transition: none; pointer-events: none; }
-html.has-js .beat.is-on { visibility: visible; opacity: 1; transform: none; pointer-events: auto; transition: opacity .35s ease .05s, transform .35s ease .05s; }
-.beat h1, .beat h2 { color: var(--on-dark); font-size: clamp(2.3rem, 5vw, 4.4rem); margin-bottom: .35em; }
-.beat p { color: var(--on-dark-2); font-size: clamp(1.05rem, 1.4vw, 1.25rem); max-width: 30rem; }
-.hero__actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 8px; }
-.hero__rail { position: absolute; z-index: 3; left: 0; right: 0; bottom: 28px; }
-.rail { display: flex; gap: 8px; list-style: none; margin: 0; padding: 0; max-width: 30rem; }
-.rail li { flex: 1; color: var(--on-dark-2); font-size: .85rem; }
-.rail i { display: block; height: 3px; border-radius: 2px; background: var(--line-dark); margin-bottom: 8px; overflow: hidden; }
-.rail b { display: block; height: 100%; width: 100%; background: var(--gold); transform-origin: left; transform: scaleX(var(--p, 0)); font-weight: inherit; }
-.rail li.is-on { color: var(--on-dark); }
-.hero__hint { color: var(--on-dark-2); font-size: .85rem; margin-top: 16px; }
 
 /* section heads */
 .head { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; align-items: end; margin-bottom: 40px; }
@@ -314,12 +285,6 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
   :root { --hdr: 64px; }
   html { scroll-padding-bottom: 100px; }
   .logo img { height: 44px; }
-  .hero { height: 180svh; }
-  .hero__copy { top: auto; bottom: 72px; }
-  .hero__beats { align-items: end; }
-  .hero__rail { bottom: 20px; }
-  .hero__shade { background: radial-gradient(ellipse 90% 70% at 50% 38%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(0deg, var(--shade-92) 0%, var(--shade-86) 30%, var(--shade-55) 46%, var(--shade-00) 60%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 50px)); }
-  .beat h1, .beat h2 { font-size: clamp(2rem, 9vw, 2.6rem); }
   .head, .areas-grid, .split, .lp .split, .final .wrap { grid-template-columns: minmax(0, 1fr); }
   .bento { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(190px, auto); }
   .tile--wide, .tile--tall { grid-column: auto; grid-row: auto; }
@@ -340,12 +305,6 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
-  .hero { height: auto; }
-  .hero__stage { position: relative; height: auto; min-height: 100svh; }
-  .hero__canvas { display: none; }
-  .beat, html.has-js .beat { display: none; }
-  .beat:first-child, html.has-js .beat:first-child { display: block; opacity: 1; transform: none; pointer-events: auto; }
-  .hero__rail { display: none; }
   .marquee__row { animation: none; flex-wrap: wrap; width: auto; gap: 12px 40px; justify-content: center; }
   .marquee { -webkit-mask-image: none; mask-image: none; }
   .reveal, html.has-js .reveal:not(.is-in) { opacity: 1; transform: none; }
@@ -421,7 +380,7 @@ html.has-js .reveal:not(.is-in) { opacity: 0; transform: translateY(16px); }
 
 /* ---- visual fix round (eye_final reviews): one block of overrides ---- */
 h1, h2 { text-wrap: balance; }
-.lede, .phero .lede, .formcard > form > p, .beat p { text-wrap: pretty; }
+.lede, .phero .lede, .formcard > form > p, .hero__sub { text-wrap: pretty; }
 :root { --glass-hdr: rgba(251, 248, 242, .94); }
 .hdr { background: var(--glass-hdr); }
 /* who we help: six photo tiles, 3x2 desktop, 2x3 tablet, one column on phones, every tile the same height */
@@ -456,17 +415,6 @@ h1, h2 { text-wrap: balance; }
 .lp-home { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--navy); font-weight: 700; font-size: .92rem; text-decoration: none; white-space: nowrap; }
 .lp-home:hover { border-color: var(--navy); color: var(--navy); }
 @media (max-width: 420px) { .lp-brand { gap: 8px; } .lp-home { padding: 0 12px; } .lp-hdr .btn { padding: 8px 12px; font-size: .9rem; } }
-/* hero: the intro column stays on the dark side of the scrim at 1024 and 1440 */
-.beat p { max-width: 27.5rem; }
-@media (min-width: 801px) and (max-width: 1199px) {
-  .hero__shade { background: radial-gradient(ellipse 85% 80% at 62% 48%, var(--shade-00) 55%, var(--shade-45) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 34%, var(--shade-55) 50%, var(--shade-15) 64%, var(--shade-00) 74%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 70px)), linear-gradient(0deg, var(--shade-50) 0%, var(--shade-00) 18%); }
-}
-/* the Find / Value / Simplify rail fades out before the pinned hero releases */
-.hero__rail { opacity: calc(1 - var(--exit, 0)); }
-/* reduced motion, desktop: the finished-house still, capped height */
-@media (prefers-reduced-motion: reduce) and (min-width: 801px) {
-  .hero__stage { min-height: min(100svh, 860px); }
-}
 /* card grids: every card in a row shares the parent's row tracks (subgrid), so thumbnails (16:10, cover), dates, titles
    and excerpts line up across the row, cards are equal height and any CTA sits on the bottom track */
 .cards, .listings { row-gap: 20px; grid-auto-rows: auto; }
@@ -488,3 +436,160 @@ h1, h2 { text-wrap: balance; }
   .bento .tile p { grid-row: 3; }
   .bento .tile .go { grid-row: 4; align-self: end; }
 }
+
+/* ==== motion layer (wow round): cinematic hero, header states, view transitions, steps sequence, England map, card light ====
+   Everything here is visible without JavaScript; motion.js (GSAP + ScrollTrigger + Lenis, loaded by main.js off lead pages)
+   only animates elements that start below the fold, and nothing runs under prefers-reduced-motion. */
+:root {
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --light: rgba(255, 236, 200, .2);
+  --light-card: rgba(212, 154, 58, .12);
+  --paper-07: rgba(247, 243, 234, .07);
+  --paper-04: rgba(247, 243, 234, .035);
+  --paper-35: rgba(247, 243, 234, .35);
+  --paper-14: rgba(247, 243, 234, .14);
+  --navy-88: rgba(10, 22, 52, .88);
+  --shade-70: rgba(10, 22, 52, .7);
+  --shade-30: rgba(10, 22, 52, .3);
+}
+
+/* header: glass by default; transparent over the home hero; slides away on scroll down, back on scroll up */
+.hdr { transition: transform .45s var(--ease-out), background-color .35s ease, border-color .35s ease; view-transition-name: hdr; }
+.hdr.is-hidden { transform: translateY(-100%); }
+.logo { position: relative; }
+.logo__light { position: absolute; left: 0; top: 50%; translate: 0 -50%; opacity: 0; transition: opacity .35s ease; }
+.logo img:first-child { transition: opacity .35s ease; }
+html.has-js .hdr[data-over].is-over { background: transparent; border-color: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.has-js .hdr[data-over].is-over .logo img:first-child { opacity: 0; }
+html.has-js .hdr[data-over].is-over .logo__light { opacity: 1; }
+html.has-js .hdr[data-over].is-over .nav a { color: var(--on-dark); }
+html.has-js .hdr[data-over].is-over .nav a:hover, html.has-js .hdr[data-over].is-over .nav a[aria-current="page"] { background: var(--paper-14); color: var(--on-dark); }
+html.has-js .hdr[data-over].is-over .btn--cta { --bg: var(--gold); --fg: var(--navy-deep); }
+html.has-js .hdr[data-over].is-over .menu-btn { background: transparent; color: var(--on-dark); border-color: var(--paper-35); }
+@media (max-width: 1080px) { html.has-js .hdr[data-over].is-over .nav.is-open a { color: var(--ink-strong); } }
+
+/* page transitions: cross-document View Transitions (Chromium, Safari 18.2+); other browsers navigate normally */
+@view-transition { navigation: auto; }
+::view-transition-old(root) { animation: vt-out .26s var(--ease-out) both; }
+::view-transition-new(root) { animation: vt-in .44s var(--ease-out) both; }
+@keyframes vt-out { to { opacity: 0; transform: translateY(-10px); } }
+@keyframes vt-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* hero: full-bleed muted loop over its poster, film grain, vignette, navy scrim; the copy is there on first paint */
+.hero { position: relative; display: flex; align-items: flex-end; min-height: max(580px, 100svh); margin-top: calc(-1 * var(--hdr)); background: var(--navy-deep); overflow: hidden; isolation: isolate; }
+.hero__media { position: absolute; inset: 0; z-index: 0; }
+.hero__poster, .hero__video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+/* poster starts 1px down: Chromium skips exactly-full-viewport images as LCP candidates, and the poster is the hero's real content */
+.hero__poster { top: 1px; height: calc(100% - 1px); }
+.hero__video { opacity: 0; transition: opacity 1.4s var(--ease-out); }
+.hero.is-playing .hero__video { opacity: 1; }
+.hero--still .hero__poster { transform-origin: 64% 58%; animation: kenburns 26s ease-in-out infinite alternate; }
+@keyframes kenburns { from { transform: scale(1); } to { transform: scale(1.08) translate(-1%, -.6%); } }
+.hero__grain { position: absolute; inset: -40px; z-index: 2; pointer-events: none; opacity: .1; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 1.4 -.2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E"); animation: grain 1s steps(4) infinite; }
+@keyframes grain { 0% { transform: translate(0, 0); } 25% { transform: translate(-17px, 9px); } 50% { transform: translate(11px, -21px); } 75% { transform: translate(-7px, 23px); } 100% { transform: translate(0, 0); } }
+.hero__shade { position: absolute; inset: 0; z-index: 2; pointer-events: none; background:
+  radial-gradient(ellipse 90% 85% at 64% 46%, var(--shade-00) 50%, var(--shade-55) 100%),
+  linear-gradient(90deg, var(--shade-86) 0%, var(--shade-70) 26%, var(--shade-30) 46%, var(--shade-00) 62%),
+  linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 90px)),
+  linear-gradient(0deg, var(--shade-55) 0%, var(--shade-00) 26%); }
+.hero__copy { position: relative; z-index: 3; width: 100%; padding: calc(var(--hdr) + 10svh) 0 clamp(64px, 13svh, 136px); }
+.hero__title { color: var(--on-dark); font-size: clamp(2.7rem, 6.4vw, 5.6rem); line-height: 1.02; letter-spacing: -.02em; margin: 0 0 .4em; max-width: 11ch; }
+.hero__title .ln { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.hero__title .ln > span { display: inline-block; animation: ln-up 1.05s var(--ease-out) .08s both; }
+.hero__title .ln + .ln > span { animation-delay: .2s; }
+.hero__sub { color: var(--on-dark-2); font-size: clamp(1.05rem, 1.4vw, 1.25rem); max-width: 29rem; margin-bottom: 28px; animation: fade-up .9s var(--ease-out) .42s both; }
+.hero__actions { display: flex; flex-wrap: wrap; gap: 12px; animation: fade-up .9s var(--ease-out) .55s both; }
+@keyframes ln-up { from { transform: translateY(104%); } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(14px); } }
+@media (min-width: 801px) and (max-width: 1199px) { .hero__shade { background: radial-gradient(ellipse 90% 85% at 64% 46%, var(--shade-00) 50%, var(--shade-55) 100%), linear-gradient(90deg, var(--shade-86) 0%, var(--shade-82) 34%, var(--shade-45) 56%, var(--shade-00) 74%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 90px)); } }
+@media (max-width: 800px) {
+  .hero { min-height: max(560px, 100svh); }
+  .hero__copy { padding-bottom: 40px; }
+  .hero__title { font-size: clamp(2.5rem, 11.5vw, 3.4rem); }
+  .hero__shade { background: radial-gradient(ellipse 100% 70% at 50% 34%, var(--shade-00) 50%, var(--shade-45) 100%), linear-gradient(0deg, var(--shade-92) 0%, var(--shade-86) 32%, var(--shade-45) 54%, var(--shade-00) 70%), linear-gradient(180deg, var(--shade-55) 0%, var(--shade-00) calc(var(--hdr) + 70px)); }
+}
+
+/* buttons: an arrow that leans forward; text links grow an underline */
+.btn--arrow::after { content: "\2192"; display: inline-block; transition: transform .35s var(--ease-out); }
+.btn--arrow:hover::after, .btn--arrow:focus-visible::after { transform: translateX(4px); }
+[data-magnetic] { transition: transform .35s var(--ease-out), background-color .2s ease, color .2s ease; }
+.tile .go { justify-self: start; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1.5px no-repeat; transition: background-size .45s var(--ease-out); padding-bottom: 2px; }
+.tile:hover .go, .tile:focus-visible .go { background-size: 100% 1.5px; }
+
+/* cards and tiles: a soft light follows the pointer (--mx/--my from main.js); the photo eases in 2% */
+.card { position: relative; }
+.card::after, .tile::after { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .4s ease; background: radial-gradient(360px circle at var(--mx, 50%) var(--my, 50%), var(--light-card), transparent 65%); }
+.tile::after { background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), var(--light), transparent 62%); mix-blend-mode: soft-light; }
+.card:hover::after, .tile:hover::after { opacity: 1; }
+.card div.body, .tile h3, .tile p, .tile .go { position: relative; z-index: 1; }
+.card .ph img, .tile .ph img { transition: scale .9s var(--ease-out); }
+.tile:hover .ph img, .card:hover .ph img { transform: none; scale: 1.02; }
+.ph { will-change: auto; }
+
+/* how it works: numbered steps joined by a gold line that draws as the sequence plays (full and static without JS) */
+.steps-wrap { --prog: 1; position: relative; padding-top: 36px; }
+.steps__track { position: absolute; left: 28px; right: 28px; top: 0; height: 2px; background: var(--line); border-radius: 2px; }
+.steps__track i { display: block; height: 100%; background: var(--gold); border-radius: inherit; transform-origin: left center; transform: scaleX(var(--prog)); }
+.steps--seq li { position: relative; transition: opacity .5s ease, transform .5s var(--ease-out), border-color .5s ease, box-shadow .5s ease; }
+.steps--seq li::before { content: none; }
+.steps--seq li::after { content: ""; position: absolute; left: 28px; top: -41px; width: 12px; height: 12px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 0 4px var(--paper-2); }
+.steps__n { display: block; font: 600 3rem/1 var(--display); color: var(--gold-ink); margin-bottom: 16px; font-variant-numeric: tabular-nums; }
+html.is-motion .steps--seq li:not(.is-on) { opacity: .42; transform: translateY(10px); }
+html.is-motion .steps--seq li:not(.is-on)::after { background: var(--paper-2); box-shadow: 0 0 0 4px var(--paper-2), inset 0 0 0 2px var(--navy-30); }
+html.is-motion .steps--seq li.is-on { border-color: var(--gold); box-shadow: var(--shadow); }
+@media (max-width: 800px) {
+  .steps-wrap { padding-top: 0; padding-left: 36px; }
+  .steps__track { left: 5px; right: auto; top: 12px; bottom: 12px; width: 2px; height: auto; }
+  .steps__track i { transform-origin: center top; transform: scaleY(var(--prog)); }
+  .steps--seq li::after { left: -36px; top: 32px; }
+}
+
+/* where we work: England with the 11 areas; lenses magnify the clusters; corridors draw in on scroll; points pulse */
+.map { aspect-ratio: auto; padding: clamp(12px, 2vw, 24px) clamp(12px, 2vw, 24px) 48px; }
+.map svg { height: auto; overflow: visible; }
+.map .land { fill: var(--paper-07); stroke: var(--paper-07); stroke-width: .4; }
+.map .land--rest { fill: var(--paper-04); stroke: none; }
+.map .coast { fill: none; stroke: var(--paper-35); stroke-width: .55; stroke-linejoin: round; stroke-linecap: round; }
+.map .route { fill: none; stroke: var(--gold); stroke-width: .7; stroke-linecap: round; opacity: .7; stroke-dasharray: none; }
+.map .route--hs2 { stroke-width: 1.1; opacity: .95; }
+.map .lens__disc { fill: var(--navy-88); stroke: var(--gold); stroke-width: .6; }
+.map .lens__lead { stroke: var(--gold); stroke-width: .45; stroke-dasharray: 1.6 1.4; opacity: .75; fill: none; }
+.map .lens__src { fill: none; stroke: var(--gold); stroke-width: .5; }
+.map .pt { cursor: pointer; outline: none; }
+.map .pt__dot { fill: var(--gold); stroke: var(--navy-deep); stroke-width: .7; transition: fill .25s ease; }
+.map .pt__pulse { fill: var(--gold); opacity: 0; transform-box: fill-box; transform-origin: center; animation: pt-pulse 3.2s ease-out infinite; }
+.map .pt:nth-of-type(3n+1) .pt__pulse { animation-delay: .9s; }
+.map .pt:nth-of-type(3n+2) .pt__pulse { animation-delay: 1.9s; }
+.map .pt__hit { fill: transparent; stroke: transparent; stroke-width: .8; }
+.map .pt:hover .pt__dot, .map .pt.is-on .pt__dot, .map .pt:focus-visible .pt__dot { fill: var(--on-dark); }
+.map .pt:focus-visible .pt__hit { stroke: var(--gold); }
+.map .rlabel { fill: var(--on-dark-2); font: 600 7.5px var(--sans); letter-spacing: .03em; }
+@keyframes pt-pulse { 0% { transform: scale(1); opacity: .55; } 70%, 100% { transform: scale(3.4); opacity: 0; } }
+.map__tip { position: absolute; z-index: 2; left: calc(var(--tx, 50) * 1%); top: calc(var(--ty, 50) * 1%); transform: translate(-50%, calc(-100% - 14px)); padding: 8px 14px; border-radius: 999px; background: var(--paper); color: var(--navy); font: 700 .9rem/1.2 var(--sans); white-space: nowrap; text-decoration: none; box-shadow: var(--shadow); }
+.map__tip::after { content: " \2192"; }
+.map__tip:hover { color: var(--brick); }
+@media (max-width: 800px) { .map { aspect-ratio: auto; } }
+
+/* marquee driven by motion.js (speed follows scroll velocity); the CSS loop stays as the no-JS fallback */
+.marquee.is-js .marquee__row { animation: none; }
+
+/* smooth scroll (Lenis) */
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+.lenis.lenis-stopped { overflow: hidden; }
+
+/* repossession page: calm, fades only */
+.calm .reveal, html.has-js .calm .reveal:not(.is-in) { transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  @view-transition { navigation: none; }
+  .hero__video { display: none; }
+  .hero--still .hero__poster, .hero__grain, .map .pt__pulse { animation: none; }
+  .hero__title .ln > span, .hero__sub, .hero__actions { animation: none; }
+  .hdr.is-hidden { transform: none; }
+  .tile:hover .ph img, .card:hover .ph img { scale: none; }
+  .card::after, .tile::after { display: none; }
+}
+/* headings split into masked lines by motion.js (restored to plain text after the reveal) */
+.split-h .ln { display: block; overflow: hidden; padding-bottom: .1em; margin-bottom: -.1em; }
+.split-h .ln > span { display: inline-block; }

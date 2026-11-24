@@ -15,7 +15,7 @@ const { scale: [sx, sy], translate: [tx, ty] } = topo.transform;
 
 // projection: equirectangular with the x axis scaled by cos(53.5 deg) (good enough for England at this size)
 const LON0 = -6, LAT1 = 55.9, K = Math.cos((53.5 * Math.PI) / 180), S = 50; // 50 units per degree of latitude
-const W = Math.round((2.0 - LON0) * K * S), H = Math.round((LAT1 - 49.85) * S);
+const W = Math.round((3.0 - LON0) * K * S), H = Math.round((LAT1 - 49.85) * S);
 const proj = ([lon, lat]) => [(lon - LON0) * K * S, (LAT1 - lat) * S];
 
 const arcs = topo.arcs.map((a) => { let x = 0, y = 0; return a.map(([dx, dy]) => { x += dx; y += dy; return proj([x * sx + tx, y * sy + ty]); }); });

@@ -8,7 +8,7 @@
 # Grade: navy shadows, warm gold highlights, slightly lifted blacks (film look). Grain and vignette are CSS overlays.
 # Loop: the last XF seconds crossfade into the first ones, so the end frame flows into frame 0 with no jump.
 set -euo pipefail
-KF="$1"; CLIP="${2:-}"
+KF="$1"; CLIP="${2:-${HERO_CLIP:-}}"
 SITE="$(cd "$(dirname "$0")/.." && pwd)"; IMG="$SITE/assets/img/hero"; VID="${HERO_VID_OUT:-$SITE/assets/video}"
 mkdir -p "$IMG" "$VID"
 GRADE="eq=contrast=1.07:saturation=0.9:gamma=0.95,colorbalance=rs=-0.07:gs=-0.02:bs=0.11:rm=0.015:bm=-0.03:rh=0.07:gh=0.035:bh=-0.07,curves=all='0/0.03 0.25/0.22 0.75/0.74 1/0.96'"
@@ -32,6 +32,10 @@ ffmpeg -v error -y -i "$CLIP" -filter_complex "\
 [tail][head]xfade=transition=fade:duration=$XF:offset=0[x];\
 [x][body]concat=n=2:v=1[v]" -map "[v]" -an -c:v libx264 -crf 12 -preset slow "$TMP/loop.mp4"
 LOOP_DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$TMP/loop.mp4")
+# posters = frame 0 of the graded loop, so the fade from poster to video has no jump (the keyframe posters above are replaced)
+ffmpeg -v error -y -i "$TMP/loop.mp4" -frames:v 1 -vf "crop=min(iw\,ih*16/9):min(ih\,iw*9/16),scale=1600:900:flags=lanczos" -c:v libwebp -quality 74 -compression_level 6 "$IMG/poster-d.webp"
+ffmpeg -v error -y -i "$TMP/loop.mp4" -frames:v 1 -vf "crop=ih*9/16:ih:max(0\,min(iw-ih*9/16\,iw*$MX-ih*9/32)):0,scale=720:1280:flags=lanczos" -c:v libwebp -quality 72 -compression_level 6 "$IMG/poster-m.webp"
+echo "posters from loop frame 0: $(stat -c%s "$IMG/poster-d.webp") B desktop, $(stat -c%s "$IMG/poster-m.webp") B mobile"
 
 # 2) encode a variant under a byte cap, stepping the bitrate down until it fits
 enc() { # name vf capBytes

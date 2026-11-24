@@ -52,10 +52,16 @@ for (const f of ['robots.txt', 'sitemap.xml', 'manifest.webmanifest', 'favicon.i
   check('hashed CSS: public, max-age=31536000, immutable (no duplicate header)', cc === 'public, max-age=31536000, immutable', cc);
   const mainSrc = await (await fetch(BASE + js)).text();
   check('main.js has no 3D scene import (three.js hero removed)', !/hero\.js|three/.test(mainSrc));
-  const filmJson = (html.match(/<script type="application\/json" id="hero-film">([\s\S]*?)<\/script>/) || [])[1];
-  const film = filmJson ? JSON.parse(filmJson) : null;
-  check('hero film: desktop <= 120 frames, phone <= 80 frames, 4 keyframes each', film && film.d.f.length <= 120 && film.m.f.length <= 80 && film.d.k.length === 4 && film.m.k.length === 4, film ? `${film.d.f.length}/${film.m.f.length}` : 'missing');
-  if (film) { const { createHash } = await import('node:crypto'); const u = film.d.f[Math.floor(film.d.f.length / 2)]; const buf = Buffer.from(await (await fetch(BASE + u)).arrayBuffer()); check('hero frame ?v equals sha256(frame) prefix', u.endsWith(createHash('sha256').update(buf).digest('hex').slice(0, 10)), u); }
+  check('main.js has no frame-sequence hero code (canvas film removed)', !/createImageBitmap|hero-film|makeFilm/.test(mainSrc) && !/id="hero-film"|hero__canvas/.test(html));
+  const vids = ['d-webm', 'd-mp4', 'm-webm', 'm-mp4'].map((k) => [k, (html.match(new RegExp(`data-${k}="([^"]+)"`)) || [])[1]]);
+  check('hero video wired: 4 data sources (16:9 + 9:16, webm + mp4), hashed', vids.every(([, u]) => u && /\?v=[0-9a-f]{10}$/.test(u)), JSON.stringify(vids.map(([k, u]) => k + ':' + !!u)));
+  for (const [k, u] of vids) if (u) { const r = await fetch(BASE + u); const n = (await r.arrayBuffer()).byteLength; const cap = k.startsWith('d') ? 2.5e6 : 1.2e6; check(`hero ${k} <= ${cap / 1e6} MB, video type`, r.ok && n <= cap && /video\//.test(r.headers.get('content-type') || ''), `${n} B ${r.headers.get('content-type')}`); }
+  check('hero video: muted loop playsinline, no autoplay src (set after load)', /<video class="hero__video" muted loop playsinline preload="none"/.test(html) && !/<video class="hero__video"[^>]*\ssrc=/.test(html));
+  check('hero poster: graded keyframe, 16:9 + 9:16, fetchpriority high', /<source media="\(max-width: 800px\)" srcset="\/assets\/img\/hero\/poster-m\.webp\?v=/.test(html) && /class="hero__poster" src="\/assets\/img\/hero\/poster-d\.webp\?v=[0-9a-f]{10}"[^>]*fetchpriority="high"/.test(html));
+  check('hero: headline, subline and "Request a callback" in the HTML', /<h1 class="hero__title">[\s\S]*Better homes,[\s\S]*better value\.<\/span><\/span><\/h1>/.test(html) && /class="hero__sub"/.test(html) && /hero__actions[^>]*><a class="btn btn--gold[^"]*" href="\/contact"[^>]*>Request a callback</.test(html));
+  const csp2 = (await fetch(`${BASE}/`)).headers.get('content-security-policy') || '';
+  check('CSP allows the pinned motion libraries (cdnjs + jsDelivr) and nothing broader', /script-src 'self' https:\/\/cdnjs\.cloudflare\.com https:\/\/cdn\.jsdelivr\.net /.test(csp2) && !/script-src[^;]*\*/.test(csp2));
+  check('motion libs pinned with SRI (gsap 3.12.5, ScrollTrigger 3.12.5, lenis 1.1.13)', /gsap\/3\.12\.5\/gsap\.min\.js', 'sha384-/.test(mainSrc) && /gsap\/3\.12\.5\/ScrollTrigger\.min\.js', 'sha384-/.test(mainSrc) && /lenis@1\.1\.13\/dist\/lenis\.min\.js', 'sha384-/.test(mainSrc));
 }
 const api = (p, body) => fetch(BASE + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async (r) => ({ s: r.status, j: await r.json().catch(() => ({})) }));
 check('GET /api/enquiry is 405', (await fetch(`${BASE}/api/enquiry`)).status === 405);
@@ -149,29 +155,36 @@ for (const c of CTX) {
   const transfer = { total: 0, heroImg: 0, list: [] };
   const cdp = c.name === 'desktop' ? await ctx.newCDPSession(p) : null;
   if (cdp) p.on('requestfinished', async (rq) => { try { const z = await rq.sizes(); const n = z.responseBodySize + z.responseHeadersSize; const u = rq.url(); transfer.total += n; if (/\/assets\/img\/(hero|gen)\//.test(u)) transfer.heroImg += n; transfer.list.push([u.replace(BASE, ''), n]); } catch {} });
+  await p.addInitScript(() => { window.__afvCls = 0; try { new PerformanceObserver((l) => { for (const e of l.getEntries()) if (!e.hadRecentInput) window.__afvCls += e.value; }).observe({ type: 'layout-shift', buffered: true }); } catch (e) {} });
   await p.goto(BASE + '/?track=0', { waitUntil: 'load' });
   const lcp = await p.evaluate(() => new Promise((res) => { let last = null; new PerformanceObserver((l) => { for (const e of l.getEntries()) last = e; }).observe({ type: 'largest-contentful-paint', buffered: true }); setTimeout(() => res(last ? { tag: last.element && last.element.tagName, cls: last.element && last.element.className, size: last.size } : null), 2500); }));
   check(`${c.name}: LCP element is the hero poster image`, lcp && lcp.tag === 'IMG' && /hero__poster/.test(lcp.cls), JSON.stringify(lcp));
+  const atLoad = await p.evaluate(() => { const h = document.querySelector('.hero__title'), r = h.getBoundingClientRect(), b = document.querySelector('.hero__actions .btn'); return { h1: r.height > 0 && r.top >= 0 && r.bottom <= innerHeight, cta: !!b && b.getBoundingClientRect().bottom <= innerHeight, over: document.querySelector('.hdr').classList.contains('is-over') }; });
+  check(`${c.name}: headline, subline and callback button in the first viewport`, atLoad.h1 && atLoad.cta, JSON.stringify(atLoad));
+  check(`${c.name}: header transparent over the hero at the top`, atLoad.over);
   if (c.name === 'reduced') {
     await p.waitForTimeout(2500);
-    const st = await p.evaluate(() => ({ live: document.querySelector('[data-hero]').classList.contains('is-live'), poster: !!document.querySelector('.hero__poster') && getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', canvas: getComputedStyle(document.querySelector('.hero__canvas')).display, beats: [...document.querySelectorAll('[data-beat]')].filter((b) => getComputedStyle(b).display !== 'none').length }));
-    check('reduced motion: static still, no film, one statement', !st.live && st.poster && st.canvas === 'none' && st.beats === 1, JSON.stringify(st));
+    const st = await p.evaluate(() => { const v = document.querySelector('[data-hero-video]'); return { src: v ? v.currentSrc || v.getAttribute('src') || '' : 'none', video: v ? getComputedStyle(v).display : 'none', poster: getComputedStyle(document.querySelector('.hero__poster')).display !== 'none', motion: !!window.gsap || document.documentElement.classList.contains('is-motion') }; });
+    check('reduced motion: poster only, no video loaded, no motion libraries', !st.src && st.video === 'none' && st.poster && !st.motion, JSON.stringify(st));
   } else {
-    const live = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-live'), null, { timeout: 60000 }).then(() => true).catch(() => false);
-    check(`${c.name}: hero film initialises (first frame on canvas)`, live);
-    const beatAt = async (f) => { await p.evaluate((f) => { const h = document.querySelector('[data-hero]'); scrollTo(0, h.offsetTop + (h.offsetHeight - innerHeight) * f); }, f); await p.waitForTimeout(700); return p.evaluate(() => [...document.querySelectorAll('[data-beat]')].findIndex((b) => b.classList.contains('is-on'))); };
-    const seq = [await beatAt(0.05), await beatAt(0.5), await beatAt(0.95)];
-    check(`${c.name}: hero statements change with scroll (0,1,2)`, seq.join() === '0,1,2', seq.join());
-    if (c.name === 'desktop') {
-      const info = await p.evaluate(() => window.__afvHero && window.__afvHero.info());
-      check('desktop: hero film streams frames and keeps <= 12 decoded bitmaps', info && info.loaded > 4 && info.bitmaps <= 12 && info.drawn >= 0, JSON.stringify(info));
-      if (SHOTS) for (const f of [0, 0.3, 0.55, 0.95]) { await beatAt(f); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/desktop_hero-${f}.png` }); }
-    } else if (SHOTS) { await beatAt(0.5); await p.waitForTimeout(900); await p.screenshot({ path: `${SHOTS}/${c.name}_hero-0.5.png` }); }
+    const playing = await p.waitForFunction(() => document.querySelector('[data-hero]').classList.contains('is-playing') && !document.querySelector('[data-hero-video]').paused, null, { timeout: 30000 }).then(() => true).catch(() => false);
+    const vinfo = await p.evaluate(() => { const v = document.querySelector('[data-hero-video]'); return { src: (v.currentSrc || '').replace(/^.*\/assets/, '/assets'), w: v.videoWidth, h: v.videoHeight, loop: v.loop, muted: v.muted }; });
+    check(`${c.name}: hero loop plays muted over the poster (${c.name === 'desktop' ? '16:9' : '9:16'} file)`, playing && vinfo.loop && vinfo.muted && (c.name === 'desktop' ? vinfo.w === 1600 : vinfo.h === 1280), JSON.stringify(vinfo));
+    const motion = await p.waitForFunction(() => document.documentElement.classList.contains('is-motion') && window.ScrollTrigger && window.__afvLenis, null, { timeout: 20000 }).then(() => true).catch(() => false);
+    check(`${c.name}: motion layer initialises (GSAP, ScrollTrigger, Lenis)`, motion);
+    await p.evaluate(() => scrollTo(0, 600)); await p.waitForTimeout(400);
+    check(`${c.name}: header turns solid after scrolling`, await p.evaluate(() => !document.querySelector('.hdr').classList.contains('is-over')));
     if (c.name !== 'desktop') {
       await p.evaluate(() => scrollTo(0, document.querySelector('#help').offsetTop + 400)); await p.waitForTimeout(500);
       check(`${c.name}: mobile callback bar appears after the hero`, await p.evaluate(() => document.querySelector('[data-mbar]').classList.contains('is-on')));
     }
+    const how = await p.evaluate(async () => { const s = document.querySelector('[data-how]'); const st = window.ScrollTrigger.getAll().find((t) => t.trigger === s && t.pin); const y = st ? st.start + (st.end - st.start) * 0.95 : s.getBoundingClientRect().top + scrollY - innerHeight * 0.2; window.__afvLenis.scrollTo(y, { immediate: true }); await new Promise((r) => setTimeout(r, 1500)); return { pinned: !!st, dist: st ? Math.round(st.end - st.start) : 0, vh: innerHeight, on: document.querySelectorAll('[data-how] li.is-on').length, nums: [...document.querySelectorAll('.steps__n')].map((n) => n.textContent).join(',') }; });
+    check(`${c.name}: how it works plays (3 steps lit, numbers counted in)${c.name === 'desktop' ? ', pinned <= 1 viewport' : ', not pinned'}`, how.on === 3 && how.nums === '01,02,03' && (c.name === 'desktop' ? how.pinned && how.dist <= how.vh : !how.pinned), JSON.stringify(how));
+    const map = await p.evaluate(async () => { const m = document.querySelector('[data-map]'); window.__afvLenis.scrollTo(m.getBoundingClientRect().top + scrollY - innerHeight * 0.1, { immediate: true }); await new Promise((r) => setTimeout(r, 2000)); return { pts: [...m.querySelectorAll('[data-pt]')].map((a) => a.getAttribute('href')).filter((h) => /^\/areas\/[a-z0-9-]+$/.test(h)).length, drawn: [...m.querySelectorAll('[data-route]')].every((r) => parseFloat(getComputedStyle(r).strokeDashoffset || '0') < 0.02) }; });
+    check(`${c.name}: map shows 11 linked area points and the corridors draw in`, map.pts === 11 && map.drawn, JSON.stringify(map));
   }
+  const vitals = await p.evaluate(() => ({ cls: +(window.__afvCls || 0).toFixed(4) }));
+  check(`${c.name}: CLS <= 0.05 over load and full scroll`, vitals.cls <= 0.05, JSON.stringify(vitals));
   if (cdp) {
     await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += 700) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 80)); } }); await p.waitForTimeout(1200);
     const kb = (n) => (n / 1024).toFixed(0) + ' KB';
@@ -226,6 +239,8 @@ for (const c of CTX) {
     await f.goto(BASE + '/sell-a-home', { waitUntil: 'load' });
     { const v = await f.evaluate(() => { const fr = document.querySelector('.vid .video'); const i = fr && fr.querySelector('.ph img'); const r = fr && fr.getBoundingClientRect(); return fr && { still: !!i && getComputedStyle(i).objectFit === 'cover', ratio: +(r.width / r.height).toFixed(2), play: !!document.querySelector('.video__play,[data-video]'), video: !!document.querySelector('video'), film: /16-second|animated film|coming soon/i.test(document.body.innerText) }; });
       check('lead page: 16:9 photoreal still frame, no film, play button, video or "coming soon"', v && v.still && Math.abs(v.ratio - 1.78) < 0.02 && !v.play && !v.video && !v.film, JSON.stringify(v)); }
+    await f.waitForTimeout(1500);
+    check('lead page: no motion libraries (calm, form-first)', await f.evaluate(() => !window.gsap && !window.Lenis && !document.querySelector('script[src*="gsap"]')));
     { const r = await fetch(BASE + '/assets/video/afv-film.webm'); check('old animated film file removed', r.status === 404 || !(r.headers.get('content-type') || '').includes('video'), String(r.status)); }
     await f.goto(BASE + '/?track=0&noscene=1', { waitUntil: 'load' });
     await f.click('[data-marquee-btn]');
@@ -236,6 +251,7 @@ for (const c of CTX) {
     const labels = await f.$$eval('.map text', (ts) => ts.map((t) => t.getBBox()).map((b) => [b.x, b.y, b.width, b.height]));
     const overlap = labels.some((a, i) => labels.some((b, j) => i < j && a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3]));
     check('map: no region labels overlap', labels.length === 4 && !overlap);
+    check('map: England outline + 11 area links + 3 lenses', await f.evaluate(() => !!document.querySelector('.map .coast') && document.querySelectorAll('.map [data-pt]').length === 11 && document.querySelectorAll('.map .lens').length === 3));
     await f.goto(BASE + '/facing-repossession', { waitUntil: 'load' });
     check('repossession: no sale-and-rent-back offer, no fear words', /do not offer sale-and-rent-back/.test(body) && !/before it's too late|lose everything|stop repossession/i.test(body));
     await f.close();

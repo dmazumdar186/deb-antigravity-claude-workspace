@@ -6,7 +6,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = await import('./pw.mjs');
 const d = (f, t) => `data:${t};base64,` + readFileSync(join(ROOT, f)).toString('base64');
 const html = `<!doctype html><html><body style="margin:0;width:1200px;height:630px;position:relative;overflow:hidden;background:#0A1634;font-family:Georgia,serif">
-<img src="${d('assets/img/hero/still-m.webp', 'image/webp')}" style="position:absolute;right:-180px;top:0;height:630px">
+<img src="${d('assets/img/hero/poster-m.webp', 'image/webp')}" style="position:absolute;right:-180px;top:0;height:630px">
 <div style="position:absolute;inset:0;background:linear-gradient(90deg,#0A1634 0%,rgba(10,22,52,.92) 42%,rgba(10,22,52,0) 75%)"></div>
 <div style="position:absolute;left:72px;top:70px;width:620px">
 <div style="background:#FBF8F2;display:inline-block;padding:14px 18px;border-radius:12px"><img src="${d('assets/img/brand/logo-h128.png', 'image/png')}" style="height:96px;display:block"></div>
