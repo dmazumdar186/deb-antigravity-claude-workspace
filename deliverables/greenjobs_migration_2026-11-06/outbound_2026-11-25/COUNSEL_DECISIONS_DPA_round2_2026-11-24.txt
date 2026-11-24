@@ -1,0 +1,9 @@
+Counsel decisions, DPA round 2 (24 Nov 2026). Made by the session acting as the operator's counsel under the operator's mandate of 24 Nov: "make the liability exposure as close to nil as the law allows; my job is just to maintain". These are not separate operator rulings.
+1. Liability cap applies to the Processor only; it does not cap the Controller's indemnity (12.3) or fees owed. Reason: a mutual cap would cap the indemnity the operator asked for.
+2. Forwarded emails in the Processor's mailbox (including its bin) are deleted within 2 working days of receipt, not the same day. Reason: Gmail keeps deleted mail in its bin for 30 days, and one person cannot guarantee same-day deletion on weekends or sick days. The Controller sends member data by secure link where possible.
+3. Working lists sent to the Controller's staff are deleted from the Processor's mailbox within 7 days.
+4. The temporary working folder is deleted at the end of each run, including a failed run, the same day (operator ruling, unchanged).
+5. Encryption: in transit; at rest as provided by the Controller's providers. Reason: the Processor does not control the providers' storage.
+6. Breach notice: without undue delay, and in any case within 48 hours of becoming aware (the earlier operator decision; reviews advise 48h).
+7. Restore test: before switch-over and each quarter after that, as the accepted proposal's Maintain plan promises.
+8. Sub-processors: Google bound through its standard data processing terms.
