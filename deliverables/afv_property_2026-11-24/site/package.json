@@ -1,0 +1,7 @@
+{
+  "name": "afv-property-services",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node build/build.mjs" },
+  "dependencies": { "worker-mailer": "1.3.1" }
+}

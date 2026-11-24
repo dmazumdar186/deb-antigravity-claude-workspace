@@ -1,0 +1,85 @@
+{
+  "title": "AFV Property Services | Better homes, better value",
+  "hero": {
+    "stages": [
+      {
+        "title": "Better homes, better value.",
+        "text": "AFV Property Services helps people buy, sell and rent homes, with a straight answer at every step."
+      },
+      {
+        "title": "We look for the value.",
+        "text": "Selling, wholesaling or investing, we look at what a property could become and explain the numbers plainly."
+      },
+      {
+        "title": "We make property simpler.",
+        "text": "Working in East Suffolk, west London, the West Midlands and west Cumbria."
+      }
+    ],
+    "primary": {
+      "label": "Get a callback",
+      "href": "/contact"
+    },
+    "secondary": {
+      "label": "See how we help",
+      "href": "#help"
+    }
+  },
+  "help": {
+    "title": "Who we help",
+    "intro": "Pick the one closest to you. Each route starts with a short form and a callback at a time you choose."
+  },
+  "steps": {
+    "title": "How it works",
+    "items": [
+      {
+        "title": "Tell us what you need",
+        "text": "A short form: your name, email and a line about your situation. It takes about two minutes."
+      },
+      {
+        "title": "Choose a time for a call",
+        "text": "Leave a number and the best time to reach you. A real person calls you back."
+      },
+      {
+        "title": "Get clear next steps",
+        "text": "We explain your options in plain English. You decide what happens next."
+      }
+    ]
+  },
+  "areas": {
+    "title": "Where we work",
+    "intro": "Four regions to start, eleven local areas, each with its own page."
+  },
+  "why": {
+    "title": "Why AFV",
+    "items": [
+      {
+        "title": "One point of contact",
+        "text": "You speak to the same person from the first call, not a queue."
+      },
+      {
+        "title": "Fees up front",
+        "text": "Any fee is shown before you commit to anything. We set out prices and timescales in writing."
+      },
+      {
+        "title": "Local focus",
+        "text": "We concentrate on a short list of areas so we can know them properly."
+      },
+      {
+        "title": "Honest signposting",
+        "text": "If free independent advice would serve you better, we will say so and point you to it."
+      }
+    ]
+  },
+  "cases": {
+    "title": "Case studies",
+    "note": "Rendered only when content/testimonials.json holds real, consented entries (name, consent date, source)."
+  },
+  "blog": {
+    "title": "Guides"
+  },
+  "final": {
+    "title": "Talk it through with us",
+    "text": "Tell us a little about your situation and we will call you back at a time that suits you.",
+    "label": "Get a callback"
+  }
+}

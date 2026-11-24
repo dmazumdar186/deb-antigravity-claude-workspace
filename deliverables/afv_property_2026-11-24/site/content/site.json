@@ -1,0 +1,78 @@
+{
+  "name": "AFV Property Services",
+  "url": "https://afv-property-services.pages.dev",
+  "tagline": "Better homes, better value.",
+  "tagline2": "We make property simpler.",
+  "description": "AFV Property Services helps people buy, sell and rent homes in East Suffolk, west London, the West Midlands and west Cumbria. Tell us what you need and we will call you back.",
+  "legal_line": "[Registered company name, number and office]",
+  "contact_email": "[Business email address, being set up]",
+  "social": {
+    "facebook": "",
+    "instagram": ""
+  },
+  "social_placeholder": "[Facebook and Instagram links]",
+  "nav": [
+    {
+      "label": "Sell your home",
+      "href": "/sell-your-home"
+    },
+    {
+      "label": "Homes for sale",
+      "href": "/homes-for-sale"
+    },
+    {
+      "label": "Areas",
+      "href": "/areas"
+    },
+    {
+      "label": "About",
+      "href": "/about"
+    },
+    {
+      "label": "Guides",
+      "href": "/blog"
+    }
+  ],
+  "cta": {
+    "label": "Get a callback",
+    "href": "/contact"
+  },
+  "categories": [
+    {
+      "value": "buying",
+      "label": "Buying"
+    },
+    {
+      "value": "selling",
+      "label": "Selling"
+    },
+    {
+      "value": "rentals",
+      "label": "Rentals"
+    },
+    {
+      "value": "wholesaling",
+      "label": "Wholesaling"
+    },
+    {
+      "value": "investing",
+      "label": "Investing"
+    },
+    {
+      "value": "repossession",
+      "label": "Repossession"
+    },
+    {
+      "value": "contractor",
+      "label": "Contractor enquiries"
+    }
+  ],
+  "best_times": [
+    "Morning (9am to 12pm)",
+    "Afternoon (12pm to 5pm)",
+    "Early evening (5pm to 7pm)",
+    "Any time"
+  ],
+  "consent": "We use your details only to reply to this enquiry. We never sell them. Read our privacy notice to see how we look after your data.",
+  "cf_analytics_token": "c30a667bf2554f599bdef1ae5c24c66c"
+}

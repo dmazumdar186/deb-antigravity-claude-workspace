@@ -1,0 +1,42 @@
+{
+  "$comment": "One listing in content/listings.json. Fields follow the National Trading Standards (NTSELAT) material information guidance, Parts A, B and C. The build fails if price, council_tax_band or tenure is missing. Photos must be real photos of the listed property, with a source record.",
+  "required": ["slug", "title", "area", "status", "price", "council_tax_band", "tenure", "photos"],
+  "fields": {
+    "slug": "url-safe id, e.g. 12-high-street-leiston",
+    "title": "e.g. Three-bedroom semi-detached house",
+    "area": "one of the area slugs in content/areas.json",
+    "status": "for_sale | under_offer | sold_stc | to_let | let_agreed",
+    "summary": "two or three plain sentences",
+    "photos": [{ "src": "/assets/img/uploads/...", "alt": "what the photo shows", "source": "who took it and when" }],
+    "part_a": {
+      "price": "asking price in GBP, or monthly rent for lettings",
+      "price_qualifier": "e.g. Guide price, Offers in excess of (sales only; never for lettings)",
+      "deposit": "lettings only, in GBP",
+      "council_tax_band": "A to H, or 'Not yet banded'",
+      "tenure": "Freehold | Leasehold | Share of freehold | Commonhold",
+      "lease_years_remaining": "leasehold only",
+      "ground_rent": "leasehold only, GBP per year and review period",
+      "service_charge": "leasehold only, GBP per year and review period"
+    },
+    "part_b": {
+      "property_type": "e.g. Semi-detached house",
+      "construction": "standard brick and tile, or describe non-standard",
+      "rooms": "number and type of rooms, e.g. 3 bedrooms, 1 bathroom, 2 reception rooms",
+      "electricity": "e.g. Mains", "water": "e.g. Mains", "sewerage": "e.g. Mains", "heating": "e.g. Gas central heating",
+      "broadband": "speed or availability, with source (Ofcom checker)",
+      "mobile_coverage": "with source (Ofcom checker)",
+      "parking": "e.g. Driveway for two cars"
+    },
+    "part_c": {
+      "building_safety": "known issues or 'None known'",
+      "restrictions": "covenants, listed status, conservation area, tree preservation orders",
+      "rights_and_easements": "rights of way, shared access",
+      "flood_risk": "with source (GOV.UK long-term flood risk)",
+      "coastal_erosion": "where relevant",
+      "planning_permission": "relevant applications nearby or on the property",
+      "accessibility": "adaptations",
+      "coalfield_or_mining": "where relevant"
+    },
+    "epc_rating": "A to G, with certificate link"
+  }
+}

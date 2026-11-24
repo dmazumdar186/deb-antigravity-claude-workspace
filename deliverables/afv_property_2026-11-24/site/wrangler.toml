@@ -1,0 +1,10 @@
+name = "afv-property-services"
+pages_build_output_dir = "public"
+compatibility_date = "2025-09-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "afv-enquiries"
+database_id = "5bc4be1a-6c93-44ce-8a3a-48a3a919df71"
+migrations_dir = "migrations"

@@ -1,0 +1,111 @@
+# Decap CMS for AFV Property Services. The GitHub backend and OAuth are wired at handover,
+# once AFV's own repository exists. Until then this editor cannot log in (by design).
+backend:
+  name: github
+  repo: "[afv-github-org]/[afv-website-repo]"
+  branch: main
+  base_url: "[oauth-proxy-url]"
+media_folder: "site/assets/img/uploads"
+public_folder: "/assets/img/uploads"
+site_url: https://afv-property-services.pages.dev
+locale: en
+collections:
+  - name: blog
+    label: Guides
+    folder: site/content/blog
+    create: true
+    slug: "{{slug}}"
+    fields:
+      - { name: title, label: Title, widget: string }
+      - { name: description, label: Summary, widget: text }
+      - { name: date, label: Date, widget: datetime, format: "YYYY-MM-DD", date_format: "YYYY-MM-DD", time_format: false }
+      - { name: img, label: "Image name (from assets/img/gen)", widget: string, required: false }
+      - { name: body, label: Body, widget: markdown }
+  - name: legal
+    label: Legal pages
+    folder: site/content/legal
+    create: false
+    fields:
+      - { name: title, label: Title, widget: string }
+      - { name: description, label: Summary, widget: text }
+      - { name: body, label: Body, widget: markdown }
+  - name: settings
+    label: Site content
+    files:
+      - name: site
+        label: Site settings
+        file: site/content/site.json
+        fields:
+          - { name: name, label: Trading name, widget: string }
+          - { name: tagline, label: Tagline 1, widget: string }
+          - { name: tagline2, label: Tagline 2, widget: string }
+          - { name: description, label: Search description, widget: text }
+          - { name: legal_line, label: "Registered company name, number and office", widget: string }
+          - { name: contact_email, label: Contact email, widget: string }
+          - { name: social, label: Social links, widget: object, fields: [ { name: facebook, label: Facebook URL, widget: string, required: false }, { name: instagram, label: Instagram URL, widget: string, required: false } ] }
+      - name: testimonials
+        label: Testimonials (real and consented only)
+        file: site/content/testimonials.json
+        fields:
+          - name: items
+            label: Testimonials
+            widget: list
+            fields:
+              - { name: quote, label: Quote, widget: text }
+              - { name: name, label: Name as approved, widget: string }
+              - { name: area, label: Area, widget: string, required: false }
+              - { name: consent_date, label: Consent date, widget: datetime }
+              - { name: source, label: "Source record (where the review came from)", widget: string }
+      - name: listings
+        label: Homes for sale
+        file: site/content/listings.json
+        fields:
+          - name: items
+            label: Listings
+            widget: list
+            fields:
+              - { name: slug, label: URL id, widget: string }
+              - { name: title, label: Title, widget: string }
+              - { name: area, label: Area slug, widget: string }
+              - { name: status, label: Status, widget: select, options: [for_sale, under_offer, sold_stc, to_let, let_agreed] }
+              - { name: summary, label: Summary, widget: text }
+              - { name: photos, label: Photos, widget: list, fields: [ { name: src, label: Photo, widget: image }, { name: alt, label: Description, widget: string }, { name: source, label: "Photo source (who took it, when)", widget: string } ] }
+              - name: part_a
+                label: "Material information, part A"
+                widget: object
+                fields:
+                  - { name: price, label: Price or monthly rent, widget: string }
+                  - { name: price_qualifier, label: Price qualifier (sales only), widget: string, required: false }
+                  - { name: deposit, label: Deposit (lettings), widget: string, required: false }
+                  - { name: council_tax_band, label: Council tax band, widget: string }
+                  - { name: tenure, label: Tenure, widget: select, options: [Freehold, Leasehold, Share of freehold, Commonhold] }
+                  - { name: lease_years_remaining, label: Lease years remaining, widget: string, required: false }
+                  - { name: ground_rent, label: Ground rent, widget: string, required: false }
+                  - { name: service_charge, label: Service charge, widget: string, required: false }
+              - name: part_b
+                label: "Material information, part B"
+                widget: object
+                fields:
+                  - { name: property_type, label: Property type, widget: string, required: false }
+                  - { name: construction, label: Construction, widget: string, required: false }
+                  - { name: rooms, label: Rooms, widget: string, required: false }
+                  - { name: electricity, label: Electricity, widget: string, required: false }
+                  - { name: water, label: Water, widget: string, required: false }
+                  - { name: sewerage, label: Sewerage, widget: string, required: false }
+                  - { name: heating, label: Heating, widget: string, required: false }
+                  - { name: broadband, label: Broadband, widget: string, required: false }
+                  - { name: mobile_coverage, label: Mobile coverage, widget: string, required: false }
+                  - { name: parking, label: Parking, widget: string, required: false }
+              - name: part_c
+                label: "Material information, part C"
+                widget: object
+                fields:
+                  - { name: building_safety, label: Building safety, widget: string, required: false }
+                  - { name: restrictions, label: Restrictions, widget: string, required: false }
+                  - { name: rights_and_easements, label: Rights and easements, widget: string, required: false }
+                  - { name: flood_risk, label: Flood risk, widget: string, required: false }
+                  - { name: coastal_erosion, label: Coastal erosion, widget: string, required: false }
+                  - { name: planning_permission, label: Planning permission, widget: string, required: false }
+                  - { name: accessibility, label: Accessibility, widget: string, required: false }
+                  - { name: coalfield_or_mining, label: Coalfield or mining, widget: string, required: false }
+              - { name: epc_rating, label: EPC rating, widget: string, required: false }
