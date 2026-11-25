@@ -1,10 +1,6 @@
 ---
 name: replica-build
-description: >-
-  Rebuilds an app screen by screen from the recon map: shell, core vertical
-  slice, then every screen and state, ticking the feature matrix; fresh code
-  only. Use for "build the clone", "build screen S07", or after /replica-
-  design.
+description: 'Rebuilds an app screen by screen from the recon map: shell, core vertical slice, then every screen and state, ticking the feature matrix; fresh code only. Use for "build the clone", "build screen S07", or after /replica-design.'
 ---
 
 # replica-build

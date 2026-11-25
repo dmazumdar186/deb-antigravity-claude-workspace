@@ -1,10 +1,6 @@
 ---
 name: jev
-description: >-
-  Jev (TypeSafe decision model via OpenRouter) for any
-  classify/pick/score/gate step: bulk tagging, routing, triage, confidence
-  gates. Triggers: "use jev", "classify with jev", "jev this", /jev, high-
-  volume yes/no or scale decisions.
+description: 'Jev (TypeSafe decision model via OpenRouter) for any classify/pick/score/gate step: bulk tagging, routing, triage, confidence gates. Triggers: "use jev", "classify with jev", "jev this", /jev, high-volume yes/no or scale decisions.'
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 

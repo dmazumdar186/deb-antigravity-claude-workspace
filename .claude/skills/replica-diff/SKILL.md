@@ -1,10 +1,6 @@
 ---
 name: replica-diff
-description: >-
-  Compares a clone to the original: weighted feature parity score with missing
-  list in build order, plus colour-blind screenshot layout diff. Use for "how
-  close is my clone", "parity check", "what's missing", or after /replica-
-  test.
+description: 'Compares a clone to the original: weighted feature parity score with missing list in build order, plus colour-blind screenshot layout diff. Use for "how close is my clone", "parity check", "what''s missing", or after /replica-test.'
 ---
 
 # replica-diff

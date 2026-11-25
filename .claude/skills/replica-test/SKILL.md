@@ -1,10 +1,6 @@
 ---
 name: replica-test
-description: >-
-  Tests an app clone: plan from recon flows, Playwright e2e or browser click-
-  through, bug reports with severity and steps. Use for "test my clone", "find
-  bugs", "QA this", "write e2e tests", or after /replica-build or /replica-
-  backend.
+description: 'Tests an app clone: plan from recon flows, Playwright e2e or browser click-through, bug reports with severity and steps. Use for "test my clone", "find bugs", "QA this", "write e2e tests", or after /replica-build or /replica-backend.'
 ---
 
 # replica-test

@@ -1,10 +1,6 @@
 ---
 name: replica-brand
-description: >-
-  Names and rebrands a clone: name candidates with trademark/domain checks,
-  palette, logo brief, voice, leftover sweep. Use for "name my app", "rebrand
-  the clone", "make it mine". After /replica-entrepreneur, before /replica-
-  launch.
+description: 'Names and rebrands a clone: name candidates with trademark/domain checks, palette, logo brief, voice, leftover sweep. Use for "name my app", "rebrand the clone", "make it mine". After /replica-entrepreneur, before /replica-launch.'
 ---
 
 # replica-brand
