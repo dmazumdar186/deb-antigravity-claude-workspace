@@ -80,5 +80,18 @@ Every name/type queried on 2026-11-20 was queried again today. Only differences 
 ## Checker result (`check_zones.py`)
 
 <!-- CHECKER:BEGIN -->
-(not run yet)
+| Zone | Records | MATCH | DIFF | EXTRA |
+|---|---|---|---|---|
+| conservationjobsuk.com | 9 | 9 | 0 | 0 |
+| ecologyjobsuk.com | 8 | 8 | 0 | 0 |
+| environmentaljobsuk.com | 9 | 9 | 0 | 0 |
+| greenjobs.co.uk | 9 | 9 | 0 | 0 |
+| greenjobs.ie | 54 | 54 | 0 | 0 |
+| renewableenergyjobsuk.com | 9 | 9 | 0 | 0 |
+| solarjobsuk.com | 9 | 9 | 0 | 0 |
+| wastejobsuk.com | 9 | 9 | 0 | 0 |
+| waterjobsuk.com | 9 | 9 | 0 | 0 |
+| windjobsuk.com | 9 | 9 | 0 | 0 |
+
+Result: PASS (all MATCH).
 <!-- CHECKER:END -->
