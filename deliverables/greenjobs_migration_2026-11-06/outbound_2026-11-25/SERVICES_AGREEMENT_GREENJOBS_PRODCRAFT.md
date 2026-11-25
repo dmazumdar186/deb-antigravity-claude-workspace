@@ -36,7 +36,7 @@ The switch date is planned for Thursday 3 December 2026. The switch-over deliver
 8. Daily checks of these switch-over items for 10 working days after the switch.
 9. Access help for staff, advertisers and members during the 10 working days after the switch-over.
 
-The boards use the design shown on the test boards on Friday 27 November 2026 (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/), of which ProdCraft keeps dated screenshots. If GreenJobs asks for no changes by Friday 27 November 2026, that design counts as signed off; changes asked for then or later are handled as under "Changes and support".
+The boards use the design shown on the test boards on Friday 27 November 2026 (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/); ProdCraft keeps dated screenshots of the design shown. If GreenJobs asks for no changes by Friday 27 November 2026, that design counts as signed off; changes asked for then or later are handled as under "Changes and support".
 
 **What moves**, as far as Strategies' reports hold it: recruiters, candidates, profiles, jobs, job alert sign-ups, recruiters' credit balances and applications (who applied to which job, and when). CV files move once Strategies delivers its export.
 
