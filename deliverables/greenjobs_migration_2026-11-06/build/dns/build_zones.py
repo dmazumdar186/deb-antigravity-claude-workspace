@@ -473,6 +473,23 @@ def readme_text(per: dict, inv_diff: list[dict], stamp: str) -> str:
         )
     L += [
         "",
+        "## Notes (written 2026-11-25; re-check if this README is regenerated later)",
+        "",
+        "1. greenjobs.ie rows 54 and 65 (`_autodiscover._tcp` SRV): the transcription read the target as "
+        "`cpanelemaildiscovery.cpar...`. The screenshots (A_14, A_17) show the last glyph clipped mid-letter at the "
+        "field edge, so only `cpa` is certain; public DNS gives `cpanelemaildiscovery.cpanel.net`, which fits.",
+        "2. greenjobs.ie row 17 (`_cpanel-dcv-test-record` TXT) has a different value in public DNS today than in the "
+        "screenshot, and the greenjobs.ie SOA serial moved from 2026112002 (20 Nov) to 2026112504 (four edits today). "
+        "cPanel AutoSSL rewrites this test record on each run; it is not needed once Cloudflare serves the zone.",
+        "3. The two `_acme-challenge` TXT records on greenjobs.ie are leftovers of past certificate issuance; harmless "
+        "to import, not needed.",
+        "4. `localhost` A 127.0.0.1 exists on greenjobs.ie (panel) and greenjobs.co.uk (public). Kept as found; if "
+        "Cloudflare's import refuses a loopback address, drop that one line.",
+        "5. greenjobs.co.uk has a `blog` CNAME to `blog-greenjobs-co-uk.cname.strategiesuk.net.` that the 20 Nov "
+        "inventory did not query. Like `www`, it points at Strategies and will stop working when their contract ends.",
+        "6. waste/waterjobsuk.com have no apex A record (panel and public DNS agree), so the bare domains do not "
+        "resolve today; only `www` and the wildcard do.",
+        "",
         "## Changes in public DNS since the 20 Nov inventory",
         "",
         "Every name/type queried on 2026-11-20 was queried again today. Only differences are listed.",

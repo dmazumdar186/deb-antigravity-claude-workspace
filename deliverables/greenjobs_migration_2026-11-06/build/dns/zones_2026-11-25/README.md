@@ -1,6 +1,6 @@
 # GreenJobs zone files, import-ready (2026-11-25)
 
-Internal. Built 2026-11-25 16:03 UTC by `../build_zones.py` from the DNS-panel screenshot transcription (`../../../evidence/dns_step1_2026-11-25.md`, hand-copied into `../panel_records_2026-11-25.json`) and public Cloudflare DNS-over-HTTPS lookups made today. Nothing was changed at any provider; no Cloudflare or wrangler call was made. Re-run: `python3 build_zones.py` then `python3 check_zones.py --readme zones_2026-11-25/README.md` (both in `build/dns/`).
+Internal. Built 2026-11-25 16:04 UTC by `../build_zones.py` from the DNS-panel screenshot transcription (`../../../evidence/dns_step1_2026-11-25.md`, hand-copied into `../panel_records_2026-11-25.json`) and public Cloudflare DNS-over-HTTPS lookups made today. Nothing was changed at any provider; no Cloudflare or wrangler call was made. Re-run: `python3 build_zones.py` then `python3 check_zones.py --readme zones_2026-11-25/README.md` (both in `build/dns/`).
 
 ## How to use
 
@@ -54,6 +54,15 @@ The `_<hash>` CNAMEs on greenjobs.ie have the pattern of cPanel AutoSSL (Sectigo
 Public probe on greenjobs.ie: 134 name/type queries, wildcard test NXDOMAIN, 0 failed lookups.
 Public probe on greenjobs.co.uk: 218 name/type queries, wildcard test NXDOMAIN, 0 failed lookups.
 
+## Notes (written 2026-11-25; re-check if this README is regenerated later)
+
+1. greenjobs.ie rows 54 and 65 (`_autodiscover._tcp` SRV): the transcription read the target as `cpanelemaildiscovery.cpar...`. The screenshots (A_14, A_17) show the last glyph clipped mid-letter at the field edge, so only `cpa` is certain; public DNS gives `cpanelemaildiscovery.cpanel.net`, which fits.
+2. greenjobs.ie row 17 (`_cpanel-dcv-test-record` TXT) has a different value in public DNS today than in the screenshot, and the greenjobs.ie SOA serial moved from 2026112002 (20 Nov) to 2026112504 (four edits today). cPanel AutoSSL rewrites this test record on each run; it is not needed once Cloudflare serves the zone.
+3. The two `_acme-challenge` TXT records on greenjobs.ie are leftovers of past certificate issuance; harmless to import, not needed.
+4. `localhost` A 127.0.0.1 exists on greenjobs.ie (panel) and greenjobs.co.uk (public). Kept as found; if Cloudflare's import refuses a loopback address, drop that one line.
+5. greenjobs.co.uk has a `blog` CNAME to `blog-greenjobs-co-uk.cname.strategiesuk.net.` that the 20 Nov inventory did not query. Like `www`, it points at Strategies and will stop working when their contract ends.
+6. waste/waterjobsuk.com have no apex A record (panel and public DNS agree), so the bare domains do not resolve today; only `www` and the wildcard do.
+
 ## Changes in public DNS since the 20 Nov inventory
 
 Every name/type queried on 2026-11-20 was queried again today. Only differences are listed.
@@ -64,50 +73,12 @@ Every name/type queried on 2026-11-20 was queried again today. Only differences 
 
 ## Records in the 20 Nov inventory that are not in the zone files
 
-| Name | Type | 20 Nov value | Reason |
-|---|---|---|---|
-| admin.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| autodiscover.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| cpanel.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| default._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| dkim._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| ftp.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| google._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| k1._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| mail._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| mail.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| selector1._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| selector2._domainkey.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| webmail.wastejobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| admin.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| autodiscover.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| cpanel.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| default._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| dkim._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| ftp.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| google._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| k1._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| mail._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| mail.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| selector1._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| selector2._domainkey.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
-| webmail.waterjobsuk.com | CNAME | www-greenjobs-co-uk.cname.strategiesuk.net. | covered by the wildcard CNAME `*` in the zone |
+- wastejobsuk.com: 13 names answered on 20 Nov only through the wildcard `*` CNAME, which is in the zone (e.g. admin.wastejobsuk.com, autodiscover.wastejobsuk.com, cpanel.wastejobsuk.com). Not separate records; nothing lost.
+- waterjobsuk.com: 13 names answered on 20 Nov only through the wildcard `*` CNAME, which is in the zone (e.g. admin.waterjobsuk.com, autodiscover.waterjobsuk.com, cpanel.waterjobsuk.com). Not separate records; nothing lost.
+
 
 ## Checker result (`check_zones.py`)
 
 <!-- CHECKER:BEGIN -->
-| Zone | Records | MATCH | DIFF | EXTRA |
-|---|---|---|---|---|
-| conservationjobsuk.com | 9 | 9 | 0 | 0 |
-| ecologyjobsuk.com | 8 | 8 | 0 | 0 |
-| environmentaljobsuk.com | 9 | 9 | 0 | 0 |
-| greenjobs.co.uk | 9 | 9 | 0 | 0 |
-| greenjobs.ie | 54 | 54 | 0 | 0 |
-| renewableenergyjobsuk.com | 9 | 9 | 0 | 0 |
-| solarjobsuk.com | 9 | 9 | 0 | 0 |
-| wastejobsuk.com | 9 | 9 | 0 | 0 |
-| waterjobsuk.com | 9 | 9 | 0 | 0 |
-| windjobsuk.com | 9 | 9 | 0 | 0 |
-
-Result: PASS (all MATCH).
+(not run yet)
 <!-- CHECKER:END -->

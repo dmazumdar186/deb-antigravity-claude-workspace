@@ -1,5 +1,5 @@
 ; renewableenergyjobsuk.com -- import-ready zone (BIND) for Cloudflare 'Import DNS records'
-; Built 2026-11-25 16:03 UTC by build_zones.py. SOA and NS deliberately omitted (Cloudflare sets them).
+; Built 2026-11-25 16:04 UTC by build_zones.py. SOA and NS deliberately omitted (Cloudflare sets them).
 ; Every A/AAAA/CNAME carries cf_tags=cf-proxied:false: import as DNS only; proxy nothing on day one.
 ; Records: 9 (9 from panel screenshots, 0 from public DNS 2026-11-25). UNRESOLVED and left out: 0 (see README.md).
 $ORIGIN renewableenergyjobsuk.com.
