@@ -1,0 +1,63 @@
+{
+ "date": "2026-11-25",
+ "source": "test boards",
+ "test_boards": [
+  "https://greenjobs-stg-ie.pages.dev/ie/",
+  "https://greenjobs-stg-uk.pages.dev/uk/"
+ ],
+ "deployed": [
+  {
+   "url": "https://greenjobs-stg-ie.pages.dev/ie/",
+   "fetched_at": "2026-11-25T10:22:17+00:00",
+   "status": 200,
+   "version": null,
+   "etag": "\"ef79b203595da57a63dd2829231b145e\"",
+   "last_modified": null,
+   "cf_ray": "a5ffee748b9ad7c2-ORD",
+   "html_sha256": "8d334a14bacff07c125f24cafa4c283212ffc054ed0202974c3c28de921fe4ca"
+  },
+  {
+   "url": "https://greenjobs-stg-uk.pages.dev/uk/",
+   "fetched_at": "2026-11-25T10:22:18+00:00",
+   "status": 200,
+   "version": null,
+   "etag": "\"7920fb8b3719656196e3c649782473bb\"",
+   "last_modified": null,
+   "cf_ray": "a5ffee75a8b4122a-ORD",
+   "html_sha256": "f92f4e2433b1245df0e4ec8dd186c6cc572c673375c821cf368dd1795bc346d6"
+  }
+ ],
+ "build_git_sha": null,
+ "files": [
+  {
+   "name": "greenjobs-stg-ie.pages.dev-1440-dark.png",
+   "bytes": 1901112,
+   "sha256": "d4f63475d2d08720f4d2fbe41a7348fa0c6b8960b32a0507bbcbdbc0d6d2d001"
+  },
+  {
+   "name": "greenjobs-stg-ie.pages.dev-1440.png",
+   "bytes": 1916591,
+   "sha256": "7bee6edcc3dabe7f79062baf82eb3e7a9422a288d70504a89bc83213e30e463e"
+  },
+  {
+   "name": "greenjobs-stg-ie.pages.dev-390.png",
+   "bytes": 911200,
+   "sha256": "54c0585ea65472c986e7818a7de45c24449ffa899d8e19c8561385baee947729"
+  },
+  {
+   "name": "greenjobs-stg-uk.pages.dev-1440-dark.png",
+   "bytes": 1897006,
+   "sha256": "b53da6f24afa4da246a29a80043084e52fc5983ea31c2569e640b5863497796d"
+  },
+  {
+   "name": "greenjobs-stg-uk.pages.dev-1440.png",
+   "bytes": 1991058,
+   "sha256": "d1aaedaa9ffc50ffecaeaacdf75cfde97536fe321dbb6c5fed703fc6f2709d91"
+  },
+  {
+   "name": "greenjobs-stg-uk.pages.dev-390.png",
+   "bytes": 977066,
+   "sha256": "4dd3c939b628f81ff78b7cca46c591b415eb33eb989c28e3bbf9007e15a01461"
+  }
+ ]
+}
