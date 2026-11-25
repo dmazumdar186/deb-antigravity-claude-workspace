@@ -8,6 +8,7 @@
 import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, toolsHtml } from './accounts/entitlements.js';
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
+import { runUptime } from './uptime.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
@@ -334,6 +335,8 @@ export function createHandler(deps = {}) {
         out.newsletter = await runNewsletter(lctx);
         await writeMeasures(env, now);
       }
+      // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
+      if (env.UPTIME_ENABLED === '1') out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch, mailer, now });
       return out;
     },
   };

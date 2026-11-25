@@ -1,6 +1,6 @@
 """GreenJobs incidents and service levels (P20): open/close from probe results, operator ack, SLA attainment.
 
-description: Service levels sold (Proposal :92, :134, :137): 99.9% monthly
+description: Internal aims (no service levels are agreed since the Proposal and Agreement of 24 Nov 2026): 99.9% monthly
   uptime; response within 4 hours for a posting outage (sev-1: the staff
   console, the jobs API or the apply endpoint of a board is down) and within
   1 business day for anything else (sev-2: a board host down, mail records

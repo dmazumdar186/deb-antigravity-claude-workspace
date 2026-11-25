@@ -340,10 +340,6 @@ MAIL_ARGS = [
     str(FM / "ie_alerts.csv"),
     "--recruiters-csv",
     str(FM / "ie_recruiters.csv"),
-    "--passwords-csv",
-    str(FM / "ie_passwords_sha1.csv"),
-    "--legacy-hash-scheme",
-    "sha1",
     "--suppression-csv",
     str(FM / "ie_suppression.csv"),
 ]
@@ -363,11 +359,7 @@ def test_0008_sql_idempotent_hashes_never_in_summary(tmp_path):
     code, s, sql = run_import(tmp_path, args=MAIL_ARGS)
     assert code == 0, s
     st = s["stats"]
-    assert (
-        st["passwords"] == 2
-        and st["passwords_unusable"] == {"password_unreadable": 1}
-        and st["login_names"] == 1
-    )
+    assert "passwords" not in st  # 2026-11-24: no password import (sign-in by emailed link; not in the DPA)
     assert (
         st["alerts_active"] == 14
         and st["alerts_pending_confirm_mail"] == 0  # 24 Nov: no confirm mail by default (--alert-policy hold)
@@ -405,92 +397,15 @@ def test_0008_sql_idempotent_hashes_never_in_summary(tmp_path):
                 )
             ]
         )
-    assert counts[0] == counts[1] == [2, 1, 4, 17, 17, 12]  # 14 consented, 2 of them suppressed (imported unsubscribed: no meta)
+    assert counts[0] == counts[1] == [0, 0, 4, 17, 17, 12]  # 14 consented, 2 of them suppressed (imported unsubscribed: no meta)
 
 
-def test_plaintext_is_hashed_at_import_and_never_written(tmp_path):
-    import base64
-
-    pw = tmp_path / "pw.csv"
-    pw.write_text("CandidatePK,Password\n6101,Plain-Text-Secret\n", encoding="utf-8")
-    code, s, sql = run_import(
-        tmp_path,
-        args=[
-            "--site",
-            "ie",
-            "--registration-csv",
-            str(FM / "ie_registration.csv"),
-            "--passwords-csv",
-            str(pw),
-            "--legacy-hash-scheme",
-            "plaintext",
-        ],
-    )
-    assert code == 0 and s["stats"]["passwords"] == 1
-    text = sql.read_text()
-    assert "Plain-Text-Secret" not in text and "'gj-pbkdf2-sha256'" in text
-    c = fresh_db(tmp_path / "d1.sqlite")
-    c.executescript(text)
-    h, salt, it = c.execute(
-        "SELECT hash, salt, iterations FROM account_passwords"
-    ).fetchone()
-    assert it == 100000
-    assert base64.b64decode(h) == hashlib.pbkdf2_hmac(
-        "sha256", b"Plain-Text-Secret", base64.b64decode(salt), it, 32
-    )
-
-
-@pytest.mark.parametrize(
-    "scheme,value,salt,iters,ok",
-    [
-        ("md5", hashlib.md5(b"x").hexdigest(), None, None, True),
-        (
-            "md5",
-            hashlib.sha1(b"x").hexdigest(),
-            None,
-            None,
-            False,
-        ),  # wrong length for md5
-        ("sha256", hashlib.sha256(b"x").hexdigest().upper(), None, None, True),
-        (
-            "sha1-salt-pre",
-            hashlib.sha1(b"x").hexdigest(),
-            None,
-            None,
-            False,
-        ),  # salt missing
-        ("sha1-salt-pre", hashlib.sha1(b"x").hexdigest(), "NaCl", None, True),
-        (
-            "bcrypt",
-            "$2b$04$manymanymanymanymanymuzGccho6/WJm/IvxaF.O8J8F/ITuKNAy",
-            None,
-            None,
-            True,
-        ),
-        ("bcrypt", "$2x$04$abc", None, None, False),
-        ("pbkdf2-sha256", "q83vEjRWeJA=", "s", "1000", True),
-        (
-            "pbkdf2-sha256",
-            "q83vEjRWeJA=",
-            "s",
-            "200000",
-            False,
-        ),  # above the Workers PBKDF2 limit: email link
-        ("pbkdf2-sha256", "q83vEjRWeJA=", None, "1000", False),
-    ],
-)
-def test_password_record_formats(scheme, value, salt, iters, ok):
-    rec, why = ai.password_record(scheme, value, salt, iters)
-    assert (rec is not None) == ok, why
-    if not ok:
-        assert value not in (why or "")
-
-
-def test_passwords_need_a_scheme_and_suppression_needs_a_type(tmp_path):
-    assert (
-        ai.main(["--site", "ie", "--passwords-csv", str(FM / "ie_passwords_sha1.csv")])
-        == 2
-    )
+def test_password_import_removed_and_suppression_needs_a_type(tmp_path, capsys):
+    for flag in ("--passwords-csv", "--legacy-hash-scheme"):
+        with pytest.raises(SystemExit) as e:  # the option is gone: argparse refuses it (exit 2)
+            ai.main(["--site", "ie", flag, str(FM / "ie_passwords_sha1.csv")])
+        assert e.value.code == 2
+    capsys.readouterr()
     sup = tmp_path / "s.csv"
     sup.write_text("Email\nx@example.com\n", encoding="utf-8")
     assert ai.main(["--site", "ie", "--suppression-csv", str(sup)]) == 2

@@ -70,6 +70,9 @@ EOF
 echo "== 2/6 import validator + accounts import + reconciliation gate + apply mode + Gaia feed sync + classifier / D1 import + frozen taxonomy + export bot (pytest)"
 "$PY" -m pytest -q tests/greenjobs_redesign/test_strategies_import.py tests/greenjobs_redesign/test_strategies_real_headers.py tests/greenjobs_redesign/test_apply_mode_site.py tests/greenjobs_redesign/test_gaia_feed_sync.py tests/greenjobs_redesign/test_d1_classifier_import.py tests/greenjobs_redesign/test_platform_taxonomy.py tests/greenjobs_redesign/test_strategies_export_bot.py tests/greenjobs_redesign/test_analytics.py tests/greenjobs_redesign/test_eye_review_fixes.py tests/greenjobs_redesign/test_eye_review_r2.py tests/greenjobs_redesign/test_eye_review_r3.py tests/greenjobs_redesign/test_brand_live.py tests/greenjobs_redesign/test_eye_review_r5.py tests/greenjobs_redesign/test_accounts_import.py tests/greenjobs_redesign/test_parity_gaps.py tests/greenjobs_redesign/test_jobs_applications_history.py || fail=1
 
+echo "== 2b/6 DPA guards: run folder + stale sweep + deletion log, member-data paths, masking, signed marker, CV link -> R2, no member data in the repo (pytest)"
+"$PY" -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py || fail=1
+
 echo "== 3/6 Worker unit tests + BDD features + D1-rendered board: parity with build_site.py and the E2E deploy gate (node --test)"
 node --no-warnings --test 'tests/greenjobs_redesign/platform/*.test.mjs' || fail=1
 # live figures on the static pages (live.js) and the KPI dashboard's /api/stats refresh (dashboard.js)

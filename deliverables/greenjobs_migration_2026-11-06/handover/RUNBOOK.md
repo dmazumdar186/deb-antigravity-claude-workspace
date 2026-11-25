@@ -25,25 +25,33 @@ State today (21 Nov 2026): staging is live on ProdCraft's Cloudflare account (IE
 UK board `https://greenjobs-stg-uk.pages.dev/uk/`); the production Cloudflare account does not exist yet, so production
 is **not yet done** (see ACCOUNTS.md). Applications and alerts are dry-run: no email is sent anywhere.
 
-CVs are attached to the application email, not stored (`CV_STORAGE=attach`). R2 is therefore optional.
+Production stores CV files in the Client's R2 storage (`greenjobs-cvs`): Strategies' CV export goes from its secure link straight into R2, and nothing is downloaded before R2 is open (DPA 8.1). Staging attaches CVs to the application email (`CV_STORAGE=attach`) and stores none.
 
 Operator state directory for the ops scripts: `.tmp/greenjobs_ops/` (scratch, never committed; `GJ/ops/common.py`
 `STATE_DIR`). On the handover machine, point `--state-dir` at a folder in GreenJobs' own storage.
 
 ## 2. Daily, weekly, monthly
 
-Scheduling: **not yet done.** No workflow or scheduler in the repo runs the ops scripts (only `greenjobs-audit` is
-scheduled, see section 12). Until a scheduler is set up, run them by hand at the cadence below. `dns_watcher.py` names
-"a GitHub Actions cron or the operator's machine" as the intended host.
+What runs on a schedule, and what does not (checked against the code 25 Nov 2026):
+- **Uptime:** the production Worker's own cron (`GJ/platform_worker/src/uptime.js`) checks the boards every 10 minutes
+  and mails `OPS_ALERT_EMAIL` when one is down, once monitoring is switched on (section 2.1). Until then it is off.
+- **Backups:** D1 Time Travel keeps 30 days of point-in-time restore automatically, inside Cloudflare. `d1_backup.py
+  --live` is a **manual** export to R2, run before every promote and on demand. No scheduler runs it.
+- **`dns_watcher.py` and `metrics.py`:** run **by hand** at the cadence below. No scheduler runs them, and only
+  `greenjobs-audit` is scheduled in GitHub (section 12). `uptime_probe.py --live` stays the manual check for mail
+  records and the posting checks.
 
 | Cadence | Task | Command | Script |
 |---|---|---|---|
-| Every 5 min | Uptime and posting-outage probe | `python3 GJ/ops/uptime_probe.py --live [--send]` | `GJ/ops/uptime_probe.py` |
-| Every 10 min | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
-| Daily, outside 09:00-17:00 UTC | D1 backup to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
-| Daily | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
+| Every 10 min, automatic | Board uptime + alert (Worker cron, once switched on) | none (section 2.1) | `GJ/platform_worker/src/uptime.js` |
+| Daily, by hand | Mail records and posting checks | `python3 GJ/ops/uptime_probe.py --live [--send]` | `GJ/ops/uptime_probe.py` |
+| Every 10 min, by hand | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
+| Automatic | D1 point-in-time restore (Time Travel, 30 days) | none | Cloudflare D1 |
+| Before every promote, and on demand, by hand | D1 export to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
+| Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
 | Daily, 3-16 Dec 2026 | Acceptance check | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | `GJ/ops/acceptance_check.py` |
-| Weekly (Mon) | Dependency audit (automatic), Keith's 5-line email draft | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
+| Weekly (Mon) | Dependency audit (automatic), Keith's weekly email draft (6 lines, with the requests done that week) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
+| As each request is done | Log it for the weekly update: one line. Describe the request, never the member: no names (a First Last pair gets a warning) and no email (refused) | `python3 GJ/ops/keith_weekly.py log "What was done" [--status open]` | `GJ/ops/keith_weekly.py` (log at `~/greenjobs_archive/requests_log.jsonl`) |
 | Monthly | Monthly report, compat-date check (automatic in the first week) | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE` | `GJ/ops/monthly_report.py` |
 | Quarterly | Restore drill | `python3 GJ/ops/d1_restore_drill.py --live` | `GJ/ops/d1_restore_drill.py` |
 
@@ -51,6 +59,34 @@ scheduled, see section 12). Until a scheduler is set up, run them by hand at the
 `RESEND_API_KEY`, `OPS_MAIL_FROM` and the recipient variable (`OPS_ALERT_EMAIL` for the operator; `DIANA_EMAIL` for the
 DNS "done" email). Client-facing templates additionally need their sha256 in `GJ/ops/approved_templates.json`, which is
 empty today, so no client email can go live yet (`GJ/ops/notify.py`).
+
+### 2.1 Switch on monitoring (once GreenJobs' Cloudflare account and alert inbox are open)
+
+1. set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox), plus `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender, e.g. `"GreenJobs <alerts-ops@send.greenjobs.ie>"`) and the `RESEND_API_KEY` secret, in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline. Without the provider and sender the alert cannot be sent (`mail.js` `isOpsLive`) (section 7).
+2. Check: `npx wrangler@4 tail --env production` shows the cron run, and a deliberately wrong extra target sends one
+   alert mail within 10 minutes. This works before the switch too: with monitoring on, ops alerts to
+   `OPS_ALERT_EMAIL` go out while `DRY_RUN = "1"` still holds back every member mail (`mail.js` `isOpsLive`). It needs
+   `MAIL_FROM` and the Resend key set. Remove the wrong target afterwards.
+3. Until this is done, the acceptance check (`acceptance_check.py`, precondition `PRE-MON`) fails every day.
+
+### 2.2 Fri 27 Nov: dated design screenshots for the sign-off
+
+The Proposal says ProdCraft keeps dated screenshots of the test boards shown for the sign-off.
+1. `python3 GJ/ops/design_snapshot.py --date 2026-11-27` captures the two test boards Keith was given
+   (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/; 1440 light, 1440 dark and
+   390, full page) with `GJ/ops/capture_boards.mjs`. It saves the PNGs in
+   `~/greenjobs_archive/greenjobs_design_signoff_2026-11-27/`. The folder is never inside the repo; the script refuses
+   that path.
+   `manifest.json` records each board's deployed version. The boards expose no version, so this is the fetch time,
+   HTTP status, ETag, Last-Modified, CF-Ray and the sha256 of the page HTML, plus the sha256 of each PNG.
+   `build_git_sha` applies only to `--local`. Use `--local` only if the test boards cannot be reached: it captures
+   the local build with `GJ/capture_states.mjs`, and only then does the manifest record the build's git sha.
+2. It also logs one line to `design_snapshots.jsonl` in the state directory, with the date, folder, PNG count and
+   source (test boards or local build).
+3. Once GreenJobs' R2 is open, upload the folder:
+   `npx wrangler@4 r2 object put greenjobs-archive/design_signoff/2026-11-27/<file> --file <file> --remote`, once
+   per file. Until then, keep it in the operator's archive.
+4. Do not commit any PNG.
 
 Daily check by a person (10 minutes): open the status page `status/status.html` in the state directory
 (written by `metrics.py`); anything red or UNMEASURED is read before anything else. A figure with no input shows
@@ -99,11 +135,15 @@ A failed live send with a CV answers 502 `delivery_failed` and the candidate res
 
 ## 6. Restore from backup
 
-D1 is backed up daily by `GJ/ops/d1_backup.py --live` to the R2 bucket `greenjobs-backups`
-(`GJ_BACKUP_BUCKET`), object `d1/<date>.sql`. This needs R2 enabled on the production account (**not yet done**; R2 is
+D1 point-in-time restore is D1 Time Travel (automatic, 30 days). `GJ/ops/d1_backup.py --live` is a manual export to
+the R2 bucket `greenjobs-backups` (`GJ_BACKUP_BUCKET`), object `d1/<date>.sql`, run before every promote and on
+demand; no scheduler runs it. This needs R2 enabled on the production account (**not yet done**; R2 is
 not enabled on the staging account either, `deploy/environments.json` `_r2_note`). Before every production promote the
-pipeline also exports D1 to the same bucket.
+pipeline records a D1 Time Travel bookmark inside Cloudflare; no D1 export runs on the GitHub runner (`GJ/deploy/release.py`).
 
+0. **Before the switch-over (go/no-go item), once the Client's R2 is open:** run `python3 GJ/ops/d1_restore_drill.py --live`
+   against the newest backup export. A FAIL is a no-go for the switch. If R2 is not open, the item is marked "waiting on
+   the Client's storage" (DPA 8.6) and the quarterly drill starts once it is.
 1. **Prove a backup restores (quarterly, safe):** `python3 GJ/ops/d1_restore_drill.py --live` restores the newest
    backup into a scratch database `greenjobs-drill-<date>`, compares row counts, deletes only the scratch database.
    Offline check of a downloaded dump: `python3 GJ/ops/d1_restore_drill.py --sqlite DUMP`.
@@ -132,7 +172,7 @@ Details: `GJ/deploy/ENVIRONMENTS.md`, directive "Release pipeline".
    prints the commands; `GREENJOBS_RELEASE_TARGET=staging bash GJ/deploy/stage.sh --execute` runs them.
 3. **Promote:** run the `greenjobs-promote` workflow manually (Actions, "Run workflow") with the full 40-character sha.
    The `production` GitHub environment needs a required reviewer. The sha must be on `main` with a passing staging record.
-   It records the previous Worker and Pages versions and a D1 bookmark, exports D1 to R2, migrates, deploys, then runs
+   It records the previous Worker and Pages versions and a D1 Time Travel bookmark (no D1 export), migrates, deploys, then runs
    `smoke.py --env production --mode read_only`. By hand: `bash GJ/deploy/promote.sh --staging-record <deploy_record.json>`.
    Destructive migrations (DROP, DELETE, RENAME, TRUNCATE) need `--allow-destructive` and a verified backup.
 4. **Roll back:** automatic on a failed production smoke (Worker and both Pages projects, then smoke again). By hand:
@@ -148,8 +188,7 @@ It is not yet done; planned switch day is Thu 3 Dec 2026.
 
 ## 8. Incident response
 
-Service levels (proposal, RECORD P20): 99.9% monthly uptime; response within 4 hours for a posting outage (severity 1);
-within 1 business day for anything else (severity 2); changes in 2 business days.
+Severity 1 is a posting outage; severity 2 is anything else. The Proposal and Agreement sets no uptime figure and no response or change time (sections 02 Maintenance and 05.1): handle incidents as soon as reasonably possible. The probe and incident clock record times for the monthly report only.
 
 1. **Detect:** `uptime_probe.py --live` checks 20 hostnames, MX/SPF against the zone inventory, and per board the posting
    checks (`/admin/` not 5xx or 404, `GET /api/jobs` 200, `OPTIONS /api/apply` 2xx). Each failing core check opens one
@@ -166,7 +205,7 @@ within 1 business day for anything else (severity 2); changes in 2 business days
    probing shows as UNMEASURED, not as good.
 
 Who is paged: `OPS_ALERT_EMAIL` (the address is set by the operator; empty means no alert mail, which is the staging
-setting). The on-call arrangement after handover is **not yet done**; it is a contract matter (RECORD P20).
+setting). There is no on-call commitment (section 02 Maintenance of the Proposal and Agreement); ProdCraft's illness is covered by its section 05.4.
 
 ## 9. Rotate every secret (by name)
 
@@ -226,9 +265,9 @@ set that `employer_accounts` row to `disabled`.
 | Report | Command | Notes |
 |---|---|---|
 | Status page and measures (SLA, M1-M11, backup age, drill) | `python3 GJ/ops/metrics.py --inputs DIR` | Writes `status.json`, `status.html`, `measures_ie.json`, `measures_uk.json` in the state directory. Missing inputs show UNMEASURED |
-| Keith's weekly email (5 lines) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
+| Keith's weekly email (6 lines; last: requests done this week, from `keith_weekly.py log`) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
 | Monthly report | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE [--out FILE]` | Same rule; traffic from `traffic_<month>.json` in the inputs |
-| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` must be reconciled with the contract's list before 3 Dec (**not yet done**) |
+| Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` is reconciled item by item with the switch-over items in section 02 of the Proposal and Agreement (engineer, pending merge) |
 | Redirect coverage | `python3 GJ/ops/redirects.py build [--live-ids FILE]`, then `python3 GJ/ops/redirects.py crawl --live` | 1,206 old URLs mapped; `crawl --live` measures the real result after the switch |
 | Test register | `python3 GJ/ops/test_register.py --run --out deliverables/greenjobs_migration_2026-11-06/handover/TEST_REGISTER.md` | Regenerates TEST_REGISTER.md |
 | Release ledger | CI artifact `greenjobs-<env>-ledger-<sha>` | One per deploy |
@@ -252,9 +291,189 @@ Inventory and owners: `GJ/deploy/DEPENDENCIES.md`.
 
 - Production Cloudflare account, zones, Pages projects, Worker, D1, Access application, Resend domain: not created.
 - Production `wrangler.toml` ids and Access values (`REPLACE_WITH_PRODUCTION_D1_ID`, empty `ACCESS_*`, `STAFF_EMAILS`).
-- Scheduling of probe, backup, DNS watcher, metrics, acceptance (no workflow or scheduler runs them).
-- R2 on any account (backups need it; CVs do not); first live backup and restore drill.
+- Monitoring switch-on (section 2.1). `dns_watcher.py`, `metrics.py`, `acceptance_check.py` and the `d1_backup.py`
+  export are run by hand; backups between exports are D1 Time Travel.
+- R2 on the production account (backup exports and CVs need it); first live backup export and restore drill.
 - Live email (`DRY_RUN` is `"1"` everywhere); approved client email templates (`approved_templates.json` empty).
-- Domain switch and the cutover rehearsal; sector-domain forwards (out of scope until Keith answers, P12).
+- Domain switch and the cutover rehearsal; the eight network-domain forwards (included once at the switch-over, Proposal and Agreement section 02, Network domains).
 - Move of the repository to a GreenJobs-owned private repository (SOURCE.md).
-- Acceptance list reconciliation with the contract; named on-call after handover.
+- Named on-call after handover. (Acceptance list to match the switch-over items in section 02 of the Proposal and Agreement, engineer pending merge; earlier version: `GJ/ops/acceptance_list.json`, test `test_acceptance_list_matches_schedule_1_item_by_item`.)
+
+## 14. DPA duties (the Processor's manual duties under the data processing agreement)
+
+Evidence for the DPA duties that no code enforces. Each step is done by the Processor (Debanjan Mazumdar) and logged as
+one line in `.claude/notes/` as `[gj-dpa] <step>: <date>, <counts only>`: never a name, address or file name of a member.
+
+### 14.1 Mailbox and working-list deletion (DPA 8.2, 8.4, Schedule 3)
+
+Run **at the end of every script run**, **the day after any interrupted run**, **every Friday**, and **on each deadline day**: on receiving a forwarded email that
+holds member data, or a sign-in help or other request a member sends directly, set a reminder for the second working day after receipt; on sending a working list, set a reminder
+for the seventh day after sending. Run the checklist when each reminder fires.
+
+1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data, and every sign-in help or other request a member sent directly
+   (CSV, CV, application or member details). Delete each one received 2 or more working days ago.
+2. Sent: find every working list sent to GreenJobs staff. Delete each one sent 7 or more days ago. Also find every reply
+   sent to a member's direct email; delete each one 2 or more working days after the member's email was received.
+3. Bin: select the emails deleted in steps 1 and 2 and choose "Delete forever". The bin must hold none of them.
+4. Machine running the scripts (only the Processor's own computer, or the Controller's Cloudflare account): no folder
+   named `gj_export_*` or `gj_run_*`, or file named `.strat_import_*`, is left in the system temp folder; no Strategies CSV or CV
+   file is in Downloads or the desktop. Delete any found, including from the computer's bin.
+5. Log the line: counts deleted per step, and "none left".
+
+### 14.2 Personal data breach: notice within 48 hours (DPA 9)
+
+1. **Hour 0:** write down the time you became aware. Stop the leak: revoke the exposed key or login (section 9),
+   remove access, pause list mail if mail is involved.
+2. **By hour 24:** collect what is known: what happened, which data types (DPA clause 4), approximate number of people
+   and records, likely consequences, what was done.
+3. **By hour 48 at the latest (sooner if known sooner):** send the notice below to Keith Molony, keith@gaiatalent.com,
+   with what is known; do not wait for the full picture.
+4. **After:** send an update each time more is learned, and a closing note. Log each send. The Processor never
+   notifies a regulator or members itself; that is the Controller's decision.
+
+Notice template (plain text, no member data in it):
+
+    Subject: GreenJobs: personal data breach notice (DPA clause 9)
+    Keith,
+    I became aware of a personal data breach at [time, date].
+    1. What happened: [one or two lines].
+    2. Data affected: [types, from DPA clause 4].
+    3. Approximate numbers: [people] people, [records] records.
+    4. Likely consequences: [one line].
+    5. What I have done: [containment steps].
+    6. What I recommend you decide: [for example, whether to notify the regulator within your 72 hours].
+    I will update you by [time].
+
+### 14.3 End of services: delete or return (DPA 6.7, 10)
+
+1. If the Controller asks, return any copy still held (into its own storage) before deleting it; the live data is
+   already in the Controller's accounts.
+2. Ask the Controller to remove the Processor's access: Cloudflare member, Cloudflare Access `STAFF_EMAILS`, Resend,
+   any other email provider, GitHub organisation, GA4 and Search Console.
+3. Revoke the Processor's own API tokens and delete the GreenJobs entries in the password manager.
+4. Run 14.1 in full, with no age limit: every GreenJobs email with member data and every working list is deleted and
+   removed from the bin.
+5. Within 30 days of the end, send this confirmation and log it:
+
+    Subject: GreenJobs: deletion confirmed (DPA clause 10)
+    Keith,
+    The services ended on [date]. My access to GreenJobs' accounts has been removed, and I have deleted every copy of
+    GreenJobs' personal data I held, including emails and their bin copies. I hold none.
+
+### 14.4 Two-factor sign-in on every account (DPA 8.5; ACCOUNTS.md)
+
+Checked at set-up and on the first Friday of each month (tick and log):
+
+| Account (ACCOUNTS.md row) | Whose two-factor | Check |
+|---|---|---|
+| Cloudflare production account (1-6) | Controller turns it on; Processor's own Cloudflare login has it on | Profile, Authentication |
+| Cloudflare staging account (11) | Processor | Profile, Authentication |
+| Resend (7) | Controller's owner login; Processor's member login | Account settings, Security |
+| GA4 and Search Console (8) | The Processor's Google login | Google account, Security, 2-Step Verification |
+| Domain registrars and DNS hosts (9) | Controller (Processor holds no login) | Asked in the domain guides |
+| GitHub (10) | Processor's GitHub login; organisation requires it | Settings, Password and authentication |
+| Mailbox debanjan@prodcraft.fyi (DPA Schedule 2) | Processor | Google account, Security, 2-Step Verification |
+| Strategies admin login (outgoing) | Strategies' own sign-in codes go to the mailbox above | Reset after the final export |
+
+### 14.5 AI tools (DPA 8.3)
+
+AI tools see counts and masked identifiers only (for example `j***@e***.com`), never member records, CV files, CSV
+rows or forwarded member emails. Scripts print counts and masked identifiers (`si.mask_email`); paste only that output
+into an AI tool. If member data reaches an AI tool, treat it as a breach and follow 14.2.
+
+### 14.6 Following instructions (DPA 6.1)
+
+1. Instructions come only from this agreement pair and from emails by Keith Molony or a person he has named in writing.
+   Keep the naming email in the folder `GreenJobs/DPA/instructions` of the Processor's mailbox (labels, no member data).
+2. Before acting on a new instruction that changes what is done with member data (a new export, a transfer, a deletion,
+   a new provider), check it against DPA clauses 3, 8 and 11. If it falls outside them, or might break data-protection
+   law, reply the same working day: "I think this instruction may not be allowed under data-protection law because
+   [reason]; please confirm or change it." Do nothing with the data until he answers.
+3. If a law requires processing without an instruction, tell Keith first unless the law forbids it. Log the line.
+
+### 14.7 Confidentiality undertaking (DPA 6.2)
+
+1. Today only Debanjan Mazumdar processes the data. His undertaking is the signed DPA itself.
+2. Before anyone else gets access: they sign a one-page confidentiality undertaking (keep member data confidential, use
+   it only for the DPA's purposes, delete it when their work ends), the new-sub-processor step in 14.8 is done if they
+   are a business, and a copy goes to Keith. No access is given before both.
+
+### 14.8 Sub-processor change notice (DPA 6.4)
+
+1. Before adding or changing a sub-processor, email Keith at least 10 days ahead: who, what data, where, why, and
+   their data processing terms (link). Subject: "GreenJobs: new sub-processor notice (DPA 6.4)".
+2. Wait the 10 days. If Keith objects on reasonable grounds, do not add it; propose another way. If no solution is
+   agreed, either party may end the services under DPA 6.4 (or on 30 days' notice, Proposal and Agreement section 04).
+3. Update DPA Schedule 2 in the next signed version, and the copy kept with the agreements.
+
+### 14.9 Data-subject requests (DPA 6.5)
+
+1. A request that reaches the Processor (access, correction, deletion, restriction, portability, objection) is passed
+   to Keith within 2 working days: forward the request, without answering the person. Set a reminder on receipt.
+2. Do not reply to the person except: "I have passed your request to GreenJobs, who will reply."
+3. When Keith instructs, help: find the records in D1 (staff console or a read query), export, correct or delete as
+   instructed, and confirm to Keith what was done. Log counts only.
+
+### 14.10 Compliance pack for information and audits (DPA 6.8)
+
+Keep, and update when anything changes, a folder `GreenJobs/DPA/compliance` (no member data) with:
+1. The signed DPA and Proposal and Agreement.
+2. This runbook's section 14 and the `[gj-dpa]` log lines (counts only).
+3. The two-factor checklist from 14.4, dated.
+4. The current sub-processor list (DPA Schedule 2) and each 14.8 notice.
+5. The latest restore-drill result and backup-export dates.
+On a written questionnaire, answer from this folder within 10 working days. An inspection follows DPA 6.8 (30 days'
+notice, at most once a year unless a breach or a regulator requires it).
+
+### 14.11 Google Analytics move (DPA Schedule 1)
+
+At account set-up, the GA4 property for each board is moved to, or created under, the Client's own Google account
+(Admin, Account settings: transfer the property, or create it there). The Processor keeps at most user access granted
+by the Client, never ownership. Log the date. The GA4 measurement IDs the boards use are configured in
+`deliverables/greenjobs_redesign_2026-09-22/src/analytics.json` (lines 4-5), and the allowed GA4 hosts in `GA4_CSP`
+(`GJ/platform_worker/src/security_headers.js:15`); after the move, check both still match the Client's property.
+
+## 15. Member data in the scripts (DPA guards, `GJ/dpa_guard.py`)
+
+- **Where member data may be written.** Strategies CSVs, CV files, account exports and the SQL built from them go only
+  to the Controller's R2/D1 or to one temporary run folder (`<system temp>/gj_run_*`, mode 0700). The scripts refuse
+  (exit 2) any other local path for both inputs and outputs, such as the repo, `.tmp/`, Downloads or a fixed folder.
+  `strategies_export_bot.py --live` needs `--r2`, refuses `--out`, and saves its CSVs straight to R2. Without
+  `--live` it only plans and writes nothing. To import, open one run folder
+  (`python3 GJ/dpa_guard.py run -- bash`), fetch the CSVs from R2 into `$GJ_RUN_DIR`, and run the importers there.
+  See `build/CUTOVER_RUNBOOK.md`, T-1.
+- **Deletion.** The run folder is deleted when the run ends, including a failed run, an exception, Ctrl-C or SIGTERM.
+  Each run adds one line to `.tmp/gj_deletion_log.jsonl` with the run id, time, file count, bytes and `deleted`. The
+  line holds no personal data.
+- **Output.** Printed lines, logs and reports show counts and masked emails only (`a***@d***.ie`).
+
+### Signed-DPA marker (live export)
+
+`strategies_export_bot.py --live` refuses with exit 2, before any network call, until
+`.tmp/greenjobs_dpa_signed.json` exists and holds `{"signed_on": "YYYY-MM-DD", "signed_by": "<role>"}`. Use a role
+such as "Controller director", never a name or an email. Write the file only after both parties have signed (DPA
+1.4). Offline plans do not need it.
+
+## 16. Access help after the switch-over (Proposal and Agreement, section 02, item 9)
+
+For the 10 working days after the switch-over, on each working day:
+1. Read the sign-in help and other requests that reached debanjan@prodcraft.fyi, the inbox GreenJobs named, and Rashieda's forwards.
+2. Member or advertiser cannot sign in: in the staff console, check the account exists for that address; if it does, ask them to request a new sign-in link from the sign-in page. If the address on the account no longer works, change it only after the member confirms from the old address or GreenJobs staff confirm who they are; prefer confirmation by GreenJobs staff when the old address no longer works. Route: `POST /api/admin/accounts/recover` with `kind` `email` and `new_email` (staff console, `GJ/platform_worker/src/accounts/admin.js:4`); it sends a sign-in link to the new address. Authority: the Controller's standing instruction in DPA clause 8.2 (sign-in help, including changing an account's sign-in address). Any other correction, deletion or access request about a member's data goes to Keith under section 14.9.
+3. Extra colleague on a recruiter account: section 10, "Add a colleague", once the main contact confirms by email.
+4. Staff cannot reach the console: check `STAFF_EMAILS` and the Cloudflare Access policy.
+5. Reply to each request the same working day where possible, and log counts only (`[gj-access] <date>: n answered, n open`). Record the day's line as the evidence for acceptance item A16.
+6. Sign-in help or another request a member sends directly to debanjan@prodcraft.fyi is handled the same way as one GreenJobs forwards. A request about the member's data (access, correction, deletion), other than a sign-in address change under step 2, is first passed on to Keith under section 14.9 (DPA 6.5). The member's email and ProdCraft's reply are deleted from the mailbox, Sent folder and bin within 2 working days of receipt (section 14.1; DPA 8.2, Schedule 2 row 3).
+
+## 17. The 11 change-document inputs (Proposal and Agreement, section 02, "Changes and support")
+
+The 11 open inputs from GreenJobs' change document of 28 September 2026 (for example testimonials, logo permissions,
+figures, or a decision listed in the costing brief) go in within one working day of arriving complete.
+1. On receipt, check the input is complete. If it needs a decision or more information from GreenJobs, reply within
+   one working day saying what is missing; the working day starts again when the missing part arrives.
+2. Set a reminder for the next working day.
+3. Apply the input to the build (content or configuration), run the suite, deploy to staging, check the page, then
+   promote as in section 7. Use the fallback of section 7 if the promote fails.
+4. Log it the same day: `python3 GJ/ops/keith_weekly.py log "Change-document input applied: <item>"` (no personal
+   data; an email address is refused). It appears in that week's update to Keith.
+
+Inputs arriving Wed 2 or Thu 3 Dec: apply them after the switch steps on Thu 3 Dec, and tell the sender that day.

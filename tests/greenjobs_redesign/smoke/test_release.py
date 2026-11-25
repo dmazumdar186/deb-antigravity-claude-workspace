@@ -110,6 +110,8 @@ class FakeCF:
             return 0, f"Uploaded greenjobs-platform\nCurrent Version ID: {V_NEW}\n"
         if "deployments status" in line:
             return 0, f"Created: 2026-11-19\nVersion(s): (100%) {V_OLD}\n"
+        if "time-travel info" in line and not self.backup_ok:
+            return 0, "{}"  # no bookmark came back
         if "time-travel info" in line:
             return 0, json.dumps(
                 {
@@ -467,35 +469,35 @@ def test_promote_requires_staging_record_on_execute(
     assert fake.calls == []
 
 
-def test_promote_backup_precedes_migrations_and_records_previous(
+def test_promote_bookmark_precedes_migrations_and_no_d1_export_on_the_runner(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(resolved(cfg), "production", tmp_path)
     rec = rel.promote(staging_pass(), allow_destructive=True)
     lines = [" ".join(c) for c in fake.calls]
-    i_export = next(i for i, c in enumerate(lines) if "d1 export greenjobs" in c)
-    i_r2 = next(
-        i for i, c in enumerate(lines) if "r2 object put greenjobs-backups/d1/" in c
-    )
+    i_bm = next(i for i, c in enumerate(lines) if "time-travel info greenjobs" in c)
     i_mig = next(i for i, c in enumerate(lines) if "migrations apply" in c)
     i_deploy = next(
         i
         for i, c in enumerate(lines)
         if c.endswith("--env production") and " deploy " in c
     )
-    assert i_export < i_r2 < i_mig < i_deploy
+    assert i_bm < i_mig < i_deploy
+    # DPA: GitHub is not a sub-processor, so no member data (a D1 export) is ever made on the runner
+    assert not any("d1 export" in c or "r2 object put" in c for c in lines)
     assert rec["previous"]["worker_version_id"] == V_OLD
     assert rec["previous"]["pages_deployments"] == {
         "ie": "dep-greenjobs-ie-latest",
         "uk": "dep-greenjobs-uk-latest",
     }
     assert rec["previous"]["d1_bookmark"].startswith("00000085")
-    assert rec["backup"]["verified"] and rec["destructive_migrations"] == [
-        "0001_apply_mode_consent_alerts.sql"
-    ]
-    assert not any(
-        (tmp_path / "work" / "production").glob("d1_*.sql")
-    ), "local backup (PII) must be deleted"
+    assert rec["backup"] == {
+        "kind": "d1_time_travel_bookmark",
+        "bookmark": rec["previous"]["d1_bookmark"],
+        "verified": True,
+    }
+    assert rec["destructive_migrations"] == ["0001_apply_mode_consent_alerts.sql"]
+    assert not any((tmp_path / "work" / "production").glob("d1_*.sql"))
     assert all(
         "--env" in c and "production" in c for c in fake.calls if "wrangler" in c
     )
@@ -507,8 +509,8 @@ def test_promote_refuses_destructive_without_flag(cfg, tmp_path, no_toml_placeho
         rel.promote(staging_pass(), allow_destructive=False)
     assert not any("migrations apply" in " ".join(c) for c in fake.calls)
     assert any(
-        "r2 object put" in " ".join(c) for c in fake.calls
-    ), "backup still taken first"
+        "time-travel info" in " ".join(c) for c in fake.calls
+    ), "restore point still taken first"
 
 
 def test_promote_no_pending_needs_no_flag(cfg, tmp_path, no_toml_placeholders):
@@ -516,21 +518,18 @@ def test_promote_no_pending_needs_no_flag(cfg, tmp_path, no_toml_placeholders):
     assert rel.promote(staging_pass(), allow_destructive=False)["status"] == "deployed"
 
 
-def test_promote_empty_backup_blocks_migration(cfg, tmp_path, no_toml_placeholders):
+def test_promote_without_bookmark_blocks_migration(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "production", tmp_path, FakeCF(backup_ok=False))
-    with pytest.raises(release.GateError, match="backup"):
+    with pytest.raises(release.GateError, match="bookmark"):
         rel.promote(staging_pass(), allow_destructive=True)
-    assert not any(
-        "migrations apply" in " ".join(c) or "r2 object put" in " ".join(c)
-        for c in fake.calls
-    )
+    assert not any("migrations apply" in " ".join(c) for c in fake.calls)
 
 
-def test_promote_failed_backup_upload_blocks_migration(
+def test_promote_failed_bookmark_call_blocks_migration(
     cfg, tmp_path, no_toml_placeholders
 ):
     rel, fake = mk(
-        resolved(cfg), "production", tmp_path, FakeCF(fail_on="r2 object put")
+        resolved(cfg), "production", tmp_path, FakeCF(fail_on="time-travel info")
     )
     with pytest.raises(release.StepError):
         rel.promote(staging_pass(), allow_destructive=True)

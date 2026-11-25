@@ -39,6 +39,28 @@ def window(start: str, n: int) -> list[str]:
     return out
 
 
+WRANGLER = Path(__file__).resolve().parents[1] / "platform_worker" / "wrangler.toml"
+
+
+def grade_precondition(item: dict[str, Any], wrangler: Path = WRANGLER) -> dict[str, Any]:
+    """A switch that must be on after the switch-over (e.g. uptime monitoring). FAIL, never UNMEASURED, when it is off."""
+    import tomllib  # noqa: PLC0415  (3.11+)
+
+    c = item["check"]
+    if c["type"] != "wrangler_vars":
+        raise ValueError(f"unknown precondition type {c['type']}")
+    try:
+        cfg = tomllib.loads(wrangler.read_text(encoding="utf-8"))
+    except (OSError, tomllib.TOMLDecodeError) as e:
+        return {"grade": "FAIL", "why": f"wrangler.toml unreadable ({type(e).__name__})"}
+    v = ((cfg.get("env") or {}).get(c["env"]) or {}).get("vars") or {}
+    off = [k for k, want in c.get("require", {}).items() if str(v.get(k, "")) != want]
+    off += [k for k in c.get("nonempty", []) if not str(v.get(k, "")).strip()]
+    if off:
+        return {"grade": "FAIL", "why": f"[env.{c['env']}.vars] not set: {', '.join(off)}"}
+    return {"grade": "PASS", "why": "on"}
+
+
 def grade_item(
     item: dict[str, Any],
     day: str,
@@ -109,6 +131,7 @@ def run(
     status_dir: Path,
     evidence_path: Path,
     force: bool = False,
+    wrangler: Path = WRANGLER,
 ) -> dict[str, Any] | None:
     spec = C.read_json(list_path)
     days = window(spec["start"], spec["working_days"])
@@ -125,7 +148,8 @@ def run(
         }
         for it in spec["items"]
     }
-    grades = [v["grade"] for v in items.values()]
+    pre = {it["id"]: {"text": it["text"], **grade_precondition(it, wrangler)} for it in spec.get("preconditions", [])}
+    grades = [v["grade"] for v in items.values()] + [v["grade"] for v in pre.values()]
     verdict = (
         "FAIL"
         if "FAIL" in grades
@@ -137,6 +161,7 @@ def run(
         "checked_at": C.now_iso(),
         "verdict": verdict,
         "items": items,
+        "preconditions": pre,
     }
     path = state / "acceptance_history.json"
     hist = C.read_json(path, {}) or {}

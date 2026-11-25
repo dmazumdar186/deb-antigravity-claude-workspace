@@ -20,13 +20,14 @@ import argparse
 import os
 import sqlite3
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))  # dpa_guard
 
 import common as C  # noqa: E402
+import dpa_guard  # noqa: E402
 import d1_backup as BK  # noqa: E402
 
 SCRATCH_PREFIX = "greenjobs-drill-"
@@ -95,7 +96,7 @@ def drill(
         return row
     scratch = SCRATCH_PREFIX + C.now_iso()[:10].replace("-", "")
     assert scratch.startswith(SCRATCH_PREFIX)
-    with tempfile.TemporaryDirectory() as td:
+    with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / "restore.sql"
         steps = [
             BK.WRANGLER
@@ -152,7 +153,7 @@ def drill(
         if created:
             runner(cleanup)  # scratch database only (name prefix asserted above)
         problems = (
-            [f"step failed: {out[-300:]}"]
+            [f"step failed: {dpa_guard.scrub(out[-300:])}"]
             if code != 0
             else compare(b.get("counts") or {}, restored)
         )

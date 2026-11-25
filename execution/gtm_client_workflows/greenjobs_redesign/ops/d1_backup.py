@@ -23,13 +23,14 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(1, str(Path(__file__).resolve().parent.parent))  # dpa_guard
 
 import common as C  # noqa: E402
+import dpa_guard  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -56,11 +57,25 @@ def count_sql(names: list[str]) -> str:
     )
 
 
+class CountsError(ValueError):
+    """The row-count query answered but its output is empty or not the JSON we expect (fail loud)."""
+
+
 def parse_counts(stdout: str) -> dict[str, int]:
-    """wrangler d1 execute --json -> [{"results": [{"t":..,"n":..}], ...}]"""
-    js = json.loads(stdout[stdout.index("[") :])
-    rows = [r for block in js for r in block.get("results", [])]
-    return {r["t"]: int(r["n"]) for r in rows}
+    """wrangler d1 execute --json -> [{"results": [{"t":..,"n":..}], ...}]. Raises CountsError, never a bare
+    ValueError, when the output is empty or does not parse: a backup with no counts is a failed backup."""
+    i = (stdout or "").find("[")
+    if i < 0:
+        raise CountsError("row counts: wrangler exited 0 but printed no JSON (empty or unexpected output)")
+    try:
+        js = json.loads(stdout[i:])
+        rows = [r for block in js for r in block.get("results", [])]
+        counts = {r["t"]: int(r["n"]) for r in rows}
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        raise CountsError(f"row counts: output does not parse ({type(e).__name__})") from None
+    if not counts:
+        raise CountsError("row counts: the query returned no rows")
+    return counts
 
 
 def run_cmd(cmd: list[str]) -> tuple[int, str]:
@@ -96,7 +111,7 @@ def backup(
     log = Path(state) / "backup_log.jsonl"
     key = f"d1/{date}.sql"
     names = tables()
-    with tempfile.TemporaryDirectory() as td:
+    with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / f"{date}.sql"
         cmds = {
             "export": WRANGLER
@@ -152,7 +167,12 @@ def backup(
             return {"status": "failed", **row}
         # Counts first, export second: rows written between the two make the dump >= counts, which the drill accepts.
         code, out = runner(cmds["counts"])
-        counts = parse_counts(out) if code == 0 else {}
+        counts: dict[str, int] = {}
+        if code == 0:
+            try:
+                counts = parse_counts(out)
+            except CountsError as e:
+                code, out = 1, str(e)  # fail loud: recorded as a failed backup, no export, no upload
         if code == 0:
             code, out = runner(cmds["export"])
         if code == 0 and (not dump.exists() or dump.stat().st_size == 0):
@@ -183,7 +203,7 @@ def backup(
                 },
             )
         else:
-            row["error"] = out[-500:]
+            row["error"] = dpa_guard.scrub(out[-500:])
         C.append_jsonl(log, row)
         return {"status": "ok" if ok else "failed", **row}
 

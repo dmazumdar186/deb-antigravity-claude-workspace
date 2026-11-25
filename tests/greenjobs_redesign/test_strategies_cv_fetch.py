@@ -1,0 +1,182 @@
+"""strategies_cv_fetch.py: Strategies' CV link -> the Controller's R2 through one run folder (DPA 8.1, 8.2, 8.4, 1.4).
+
+Offline: the link is a file:// URL to a synthetic zip; R2 is the export-bot tests' mock (SigV4 re-checked).
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import tempfile
+import zipfile
+from pathlib import Path
+from urllib.parse import unquote
+
+import pytest
+
+import dpa_guard
+import strategies_cv_fetch as cvf
+
+from test_strategies_export_bot import (
+    mock,
+)  # noqa: F401  (mock admin + mock R2 + R2 env)
+
+PREFIX = "greenjobs-archive/cv_inbox/"
+
+
+def _zip(path: Path, entries: dict[str, bytes]) -> str:
+    with zipfile.ZipFile(path, "w") as z:
+        for name, body in entries.items():
+            z.writestr(name, body)
+    return path.as_uri()
+
+
+def _keys(mock) -> set[str]:
+    return {unquote(k[len(PREFIX) :]) for k in mock.s3 if k.startswith(PREFIX)}
+
+
+def test_zip_is_extracted_in_the_run_folder_keyed_by_member_and_wiped(
+    mock, tmp_path, monkeypatch, capsys
+):
+    url = _zip(
+        tmp_path / "cvs.zip",
+        {
+            "ie/12345/cv.pdf": b"%PDF-1 a",
+            "67890.docx": b"PK-docx",
+            "jane.doe@example.ie/My CV.pdf": b"%PDF-1 b",
+            "Mary Smith CV.pdf": b"%PDF-1 c",  # no member id or email: kept, under _unmatched/
+            "notes.exe": b"MZ",  # not a CV type: skipped
+        },
+    )
+    made: list[Path] = []
+    real = tempfile.mkdtemp
+
+    def spy(*a, **k):
+        made.append(Path(real(*a, **k)))
+        return str(made[-1])
+
+    monkeypatch.setattr(dpa_guard.tempfile, "mkdtemp", spy)
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 0
+    keys = _keys(mock)
+    assert {
+        "ie/12345/cv.pdf",
+        "ie/67890/67890.docx",
+        "ie/jane.doe@example.ie/My CV.pdf",
+    } <= keys
+    assert sum(k.startswith("ie/_unmatched/") for k in keys) == 1 and len(keys) == 4
+    assert mock.s3_bad_sig == 0
+    out = capsys.readouterr().out
+    assert "4 CV file(s)" in out and "3 keyed by member, 1 under _unmatched/" in out
+    for leak in ("jane.doe", "Mary", "Smith", "My CV"):
+        assert leak not in out
+    assert len(made) == 1 and not made[0].exists(), "the run folder is wiped"
+
+
+def test_live_needs_the_signed_marker_and_r2_before_any_upload(
+    mock, tmp_path, monkeypatch, capsys
+):
+    url = _zip(tmp_path / "cvs.zip", {"12345.pdf": b"%PDF"})
+    monkeypatch.setattr(dpa_guard, "DPA_MARKER", tmp_path / "absent.json")
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 2
+    assert "DPA is signed" in capsys.readouterr().out
+    assert cvf.main(["--url", url, "--site", "ie", "--live"]) == 2  # no --r2
+    assert cvf.main(["--url", url, "--site", "ie"]) == 0  # dry run: plan only
+    assert not mock.s3 and mock.requests == 0
+
+
+def test_unsafe_zip_and_bad_urls_are_refused(mock, tmp_path, monkeypatch):
+    evil = _zip(tmp_path / "evil.zip", {"../../escape.pdf": b"%PDF"})
+    assert cvf.main(["--url", evil, "--site", "ie", "--live", "--r2"]) == 3
+    assert not mock.s3
+    for bad in ("http://example.com/cvs.zip", "ftp://x/y.zip"):
+        assert cvf.main(["--url", bad, "--site", "ie"]) == 2
+    monkeypatch.setattr(
+        dpa_guard, "TEST_ROOTS", []
+    )  # a file outside the run folder is member data elsewhere
+    stray = _zip(tmp_path / "stray.zip", {"12345.pdf": b"%PDF"})
+    assert cvf.main(["--url", stray, "--site", "ie"]) == 2
+
+
+def test_single_cv_needs_a_member_and_is_keyed_by_it(mock, tmp_path):
+    p = tmp_path / "one.pdf"
+    p.write_bytes(b"%PDF-1.7 single")
+    assert cvf.main(["--url", p.as_uri(), "--site", "uk", "--live", "--r2"]) == 2
+    assert (
+        cvf.main(
+            ["--url", p.as_uri(), "--site", "uk", "--live", "--r2", "--member", "4321"]
+        )
+        == 0
+    )
+    assert _keys(mock) == {"uk/4321/cv.pdf"}
+
+
+# --------------------------------------------------------------------------- password-protected zip (plan: password sent separately)
+
+
+def _encrypted_zip(tmp_path: Path, password: str) -> str:
+    import shutil as _sh
+    import subprocess
+
+    if not _sh.which("zip"):
+        pytest.skip("the zip CLI is needed to build a ZipCrypto fixture")
+    src = tmp_path / "src"
+    for rel, body in {"ie/12345/cv.pdf": b"%PDF-1 enc a", "jane.doe@example.ie/Jane Doe CV.pdf": b"%PDF-1 enc b"}.items():
+        (src / rel).parent.mkdir(parents=True, exist_ok=True)
+        (src / rel).write_bytes(body)
+    out = tmp_path / "enc.zip"
+    subprocess.run(["zip", "-q", "-r", "-P", password, str(out), "."], cwd=src, check=True,
+                   stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace")
+    _sh.rmtree(src)
+    return out.as_uri()
+
+
+def _spy_run_folders(monkeypatch) -> list[Path]:
+    made: list[Path] = []
+    real = tempfile.mkdtemp
+
+    def spy(*a, **k):
+        made.append(Path(real(*a, **k)))
+        return str(made[-1])
+
+    monkeypatch.setattr(dpa_guard.tempfile, "mkdtemp", spy)
+    return made
+
+
+def test_encrypted_zip_with_the_right_password_extracts(mock, tmp_path, monkeypatch, capsys):
+    url = _encrypted_zip(tmp_path, "s3cret-Pw!")
+    made = _spy_run_folders(monkeypatch)
+    monkeypatch.setenv("GJ_CV_ZIP_PASSWORD", "s3cret-Pw!")
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 0
+    assert _keys(mock) == {"ie/12345/cv.pdf", "ie/jane.doe@example.ie/Jane Doe CV.pdf"}
+    cap = capsys.readouterr()
+    assert "s3cret-Pw!" not in cap.out + cap.err and "jane.doe" not in cap.out + cap.err
+    assert made and not any(p.exists() for p in made)
+
+
+def test_password_from_stdin_never_argv(mock, tmp_path, monkeypatch):
+    import io as _io
+
+    url = _encrypted_zip(tmp_path, "pw-from-stdin")
+    monkeypatch.delenv("GJ_CV_ZIP_PASSWORD", raising=False)
+    monkeypatch.setattr("sys.stdin", _io.StringIO("pw-from-stdin\n"))
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2", "--password-stdin"]) == 0
+    with pytest.raises(SystemExit):  # there is no argv form of the password
+        cvf.main(["--url", url, "--site", "ie", "--password", "x"])
+
+
+@pytest.mark.parametrize("password", [None, "wrong-password"])
+def test_encrypted_zip_wrong_or_missing_password_fails_loud_masked_and_wiped(mock, tmp_path, monkeypatch, capsys, password):
+    url = _encrypted_zip(tmp_path, "the-right-one")
+    made = _spy_run_folders(monkeypatch)
+    if password:
+        monkeypatch.setenv("GJ_CV_ZIP_PASSWORD", password)
+    else:
+        monkeypatch.delenv("GJ_CV_ZIP_PASSWORD", raising=False)
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 3
+    cap = capsys.readouterr()
+    text = cap.out + cap.err
+    assert "password-protected" in text
+    for leak in ("jane.doe", "Jane Doe", "example.ie", "12345", "wrong-password", "the-right-one"):
+        assert leak not in text
+    assert not any(k.endswith(".pdf") for k in mock.s3), "nothing uploaded"
+    assert made and not any(p.exists() for p in made), "the run folder is wiped after the failure"

@@ -44,6 +44,10 @@ and the current mail host**. Only the web records change on switch day. This spl
 ### Fri 27 Nov
 
 - [ ] Staging sign-off by Keith on the test address. No sign-off on an item: it moves to phase 2.
+- [ ] Dated design screenshots of what Keith signed off: **[READ-ONLY]**
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/design_snapshot.py --date 2026-11-27`. This writes
+      `~/greenjobs_archive/greenjobs_design_signoff_2026-11-27/` (PNGs + manifest) and one log line. Upload it to
+      GreenJobs' R2 once storage is open, else keep it in the operator's archive. Never commit it (RUNBOOK 2.2).
 - [ ] Path A: zone created in GreenJobs' Cloudflare account; every inventoried record recreated **exactly**,
       MX / SPF / DKIM / DMARC first. Proxy off (DNS only) on every mail-related and verification record.
 - [ ] Diff the Cloudflare zone against the export. **[READ-ONLY]**
@@ -72,16 +76,30 @@ and the current mail host**. Only the web records change on switch day. This spl
       the `mail.` / `webmail.` records are not edited. Verify in Resend; send a test to our own inbox.
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
 
+- [ ] **[OPERATOR CHANGE]** Switch on monitoring once GreenJobs' Cloudflare account and alert inbox are open:
+      set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox), plus `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender, e.g. `"GreenJobs <alerts-ops@send.greenjobs.ie>"`) and the `RESEND_API_KEY` secret, in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline. Without the provider and sender the alert cannot be sent (`mail.js` `isOpsLive`) (RUNBOOK 2.1). Until then the acceptance precondition `PRE-MON` fails.
+
 ### T-1, Wed 2 Dec
 
+- [ ] **Member data stays in R2 / D1 or one run folder (DPA 8.2, Schedule 3).** Do every T-1 import and reconciliation
+      step below inside ONE run folder: `python3 execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py run --
+      bash` opens a shell with `$GJ_RUN_DIR` (a `gj_run_*` folder under the system temp dir, mode 0700). The folder and
+      everything in it are deleted when that shell exits, including after an error or Ctrl-C, and one line goes to
+      `.tmp/gj_deletion_log.jsonl`. CV files: when Strategies sends its secure CV link, run
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/strategies_cv_fetch.py --url <link> --site S --live --r2`
+      (straight to R2 `cv_inbox/S/<CandidatePK|email>/`), then pull `cv_inbox/S/` into `$GJ_RUN_DIR/cvs/S/` for `--cv-dir`.
+      Fetch the export CSVs from R2 into it
+      (`npx wrangler@4 r2 object get greenjobs-archive/strategies_export/<key> --file "$GJ_RUN_DIR/<key>" --remote`).
+      The scripts refuse member-data inputs and outputs anywhere else, such as `~/`, Downloads, the repo or `.tmp/`.
+      Finish the session the same day.
 - [ ] Final delta export from Strategies "Download Reports" (Strategies still reachable), per site, all five
       types. Stored in GreenJobs' storage only.
-- [ ] Validator dry-run on the delta (`strategies_import.py ... --report`), then emit SQL outside the repo and
+- [ ] Validator dry-run on the delta (`strategies_import.py ... --report`), then emit SQL into `$GJ_RUN_DIR` and
       **[OPERATOR CHANGE]** apply to production D1. Re-run shows zero new rows (`import_batches`).
 - [ ] **Accounts (operator ruling 21 Nov: nobody loses access).** Per site, from the same final export:
       `strategies_import.py --report accounts --site S --registration-csv ... --profiles-csv ... --alerts-csv ...
-      --recruiters-csv ... [--saved-jobs-csv ...] [--cv-dir ...] --emit-sql ~/gj/sql/S_7_accounts.sql
-      --cv-manifest-out ~/gj/sql/S_cv_upload.json` (outside the repo), then **[OPERATOR CHANGE]** apply it to
+      --recruiters-csv ... [--saved-jobs-csv ...] [--cv-dir ...] --emit-sql $GJ_RUN_DIR/sql/S_7_accounts.sql
+      --cv-manifest-out $GJ_RUN_DIR/sql/S_cv_upload.json` (inside the run folder), then **[OPERATOR CHANGE]** apply it to
       production D1 and upload each CV in the manifest to R2 (`npx wrangler@4 r2 object put greenjobs-cvs/<key>
       --file <path> --content-type <type> --remote`). EVERY account holder is imported (no retention or consent
       filter on their own account); alerts stay consent-gated and pending.
@@ -89,9 +107,9 @@ and the current mail host**. Only the web records change on switch day. This spl
       `npx wrangler@4 secret put ACCOUNT_SIGNING_KEY --env production`. Without it sign-in answers 503 (fails closed).
 - [ ] **HARD GATE: accounts reconciliation, per site.** Export the CV manifest (staff: `GET /api/admin/accounts/cv-manifest`,
       every page merged into `{"cvs": [...]}`) and production D1 (`npx wrangler@4 d1 export greenjobs --remote
-      --output ~/gj/d1_S.sql`), then **[READ-ONLY]**
+      --output $GJ_RUN_DIR/d1_S.sql`), then **[READ-ONLY]**
       `python3 execution/gtm_client_workflows/greenjobs_redesign/reconcile_accounts.py --site S <the same CSVs> --cv-dir ...
-      --d1-dump ~/gj/d1_S.sql --cv-manifest ~/gj/cv_S.json --out ~/gj/recon_S.json`.
+      --d1-dump $GJ_RUN_DIR/d1_S.sql --cv-manifest $GJ_RUN_DIR/cv_S.json --out $GJ_RUN_DIR/recon_S.json`.
       Exit 0 = every holder is `imported`, `deleted-by-holder`, or `needs-staff-recovery` WITH a ticket (staff console
       `/admin/accounts`: re-attach to a new verified email, or open a `cv` / `other` ticket). **Exit 1 = no go**: fix
       the import or open the tickets, re-run until 0. Until Strategies sends the CV files every holder with a CV is
@@ -100,22 +118,22 @@ and the current mail host**. Only the web records change on switch day. This spl
 - [ ] **Jobs + applications (operator ruling 22 Nov: zero data loss).** Migration
       `d1/migrations/0009_job_history_applications.sql` applied to production D1 (**[OPERATOR CHANGE]**, idempotent).
       Per site, from the same final export: `strategies_import.py --site S --report jobs --csv ... --emit-sql
-      ~/gj/sql/S_2_jobs.sql` and `--report applications --csv ... --jobs-csv ... --emit-sql ~/gj/sql/S_5_apps.sql`
+      $GJ_RUN_DIR/sql/S_2_jobs.sql` and `--report applications --csv ... --jobs-csv ... --emit-sql $GJ_RUN_DIR/sql/S_5_apps.sql`
       (EVERY job, live and closed, and EVERY application: no retention cut, no consent filter; every source row is
       also kept verbatim in `strategies_source_rows`). When Strategies' full database export arrives, use it instead:
-      first **[READ-ONLY]** `strategies_full_import.py --site S --export ~/gj/export_S/ --row-counts ~/gj/counts_S.csv
+      first **[READ-ONLY]** `strategies_full_import.py --site S --export $GJ_RUN_DIR/export_S/ --row-counts $GJ_RUN_DIR/counts_S.csv
       --discover` must exit 0 (exit 3 lists every table / column holding data that nothing maps: add the alias to
       `strategies_full_export_mapping.json`, or record an `archive_ok` ruling with the operator's word), then
-      `--manifest ~/gj/manifest_S.csv --files-dir ~/gj/files_S/ --emit-sql ~/gj/sql/S_5_full.sql --upload-plan-out
-      ~/gj/sql/S_app_files.json`; **[OPERATOR CHANGE]** apply the SQL (after accounts) and upload each file of the
+      `--manifest $GJ_RUN_DIR/manifest_S.csv --files-dir $GJ_RUN_DIR/files_S/ --emit-sql $GJ_RUN_DIR/sql/S_5_full.sql --upload-plan-out
+      $GJ_RUN_DIR/sql/S_app_files.json`; **[OPERATOR CHANGE]** apply the SQL (after accounts) and upload each file of the
       plan (`npx wrangler@4 r2 object put greenjobs-cvs/<store_key> --file <local> --content-type <type> --remote`).
 - [ ] **HARD GATE: jobs + applications reconciliation, per site** (next to the accounts gate; same D1 export).
       Staff: `GET /api/employer/application-files/manifest` (every page via `?after=<next>`, merged into
       `{"files": [...]}`), then **[READ-ONLY]**
       `python3 execution/gtm_client_workflows/greenjobs_redesign/reconcile_jobs.py --site S --jobs-csv ... --applications-csv ...
-      --d1-dump ~/gj/d1_S.sql --as-of <the import's as-of> --out ~/gj/recon_jobs_S.json` (report CSVs), or with the
-      full export `--export ~/gj/export_S/ --row-counts ... --manifest ... --files-dir ... --store-manifest
-      ~/gj/appfiles_S.json`. Exit 0 = every job and application present with the same per-row hash and verbatim
+      --d1-dump $GJ_RUN_DIR/d1_S.sql --as-of <the import's as-of> --out $GJ_RUN_DIR/recon_jobs_S.json` (report CSVs), or with the
+      full export `--export $GJ_RUN_DIR/export_S/ --row-counts ... --manifest ... --files-dir ... --store-manifest
+      $GJ_RUN_DIR/appfiles_S.json`. Exit 0 = every job and application present with the same per-row hash and verbatim
       source row (counts per status match), every answer and history event present, every file's D1 sha256 =
       manifest = download = stored object. **Exit 1 = no go**: a refused row (`rejected:<reason>`, kept verbatim in
       `strategies_source_rows`) or a missing / mismatched file is listed with its id; fix and re-run until 0. Employer
@@ -206,6 +224,7 @@ Fri 4 Dec, Mon 7 to Fri 11 Dec, Mon 14 to Thu 17 Dec. Each day, both sites, repo
 - [ ] 5 random old URLs still 301.
 - [ ] Search Console: coverage and Google for Jobs errors; GA4 traffic in line with the day before.
 - [ ] After Sun 6 Dec: TTL raised back to the original values (**[OPERATOR CHANGE]**, Mon 7 Dec).
+- [ ] Monitoring on (`acceptance_check.py` precondition `PRE-MON` PASS); no uptime alert left unexplained.
 
 ## 6. Employer entitlements and newsletter: open questions for Strategies / Keith (written 2026-11-22)
 

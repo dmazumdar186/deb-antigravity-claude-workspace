@@ -1,19 +1,193 @@
 {
-  "_note": "Daily checks for 10 working days after the 3 Dec switch (engagement record P17; Plan:24, Proposal:91). Derived from the 9 Nov plan wording and the 30 Sep proposal; reconcile with the acceptance list in the contract before 3 Dec (the contract wins). Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
+  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 9) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS. The min_ok 0.999 on the probe items (A1, A4) is an internal grading threshold for these daily checks, not an agreed service level or uptime commitment.",
   "start": "2026-12-03",
   "working_days": 10,
+  "section02_items": {
+    "1": "both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs; staff post, edit and close jobs in the admin console",
+    "2": "advertisers who post their own jobs today can do so on the new boards once they sign in by the emailed link",
+    "3": "job alert emails, once GreenJobs has decided on email sending, starting in small batches",
+    "4": "the old page addresses in ProdCraft's redirect map (about 1,200) redirect to the matching new pages",
+    "5": "each job page carries Google for Jobs data, and both boards have sitemaps",
+    "6": "applications go to the inbox GreenJobs chooses",
+    "7": "sign-in by a link emailed to the address on the account",
+    "8": "daily checks of the switch-over items for 10 working days after the switch",
+    "9": "access help for staff, advertisers and members during the 10 working days after the switch-over",
+    "what_moves": "what moves from Strategies' reports, and CV files once Strategies delivers them"
+  },
   "items": [
-    {"id": "A1", "text": "Both boards answer on their own domains, apex and www", "source": "9 Nov plan; P1", "check": {"type": "probe", "kind": "http", "min_ok": 0.999}},
-    {"id": "A2-ie", "text": "Current jobs are live on greenjobs.ie", "source": "9 Nov plan; P1", "check": {"type": "measure", "site": "ie", "key": "live_jobs", "op": ">", "value": 0}},
-    {"id": "A2-uk", "text": "Current jobs are live on greenjobs.co.uk", "source": "9 Nov plan; P1", "check": {"type": "measure", "site": "uk", "key": "live_jobs", "op": ">", "value": 0}},
-    {"id": "A3", "text": "Staff can post, edit and close a job in the console", "source": "9 Nov plan; P2", "check": {"type": "evidence"}},
-    {"id": "A4", "text": "Console, jobs API and apply endpoint up on both boards", "source": "P2, P3, P20", "check": {"type": "probe", "kind": "posting", "min_ok": 0.999}},
-    {"id": "A5", "text": "A test application reaches the inbox Keith chose", "source": "9 Nov plan; P3", "check": {"type": "evidence"}},
-    {"id": "A6", "text": "A test subscriber receives a job alert email", "source": "9 Nov plan; P4 (first in the trim order)", "check": {"type": "evidence"}},
-    {"id": "A7", "text": "The candidate records Keith chose to keep are present, and no others", "source": "9 Nov plan; P5", "check": {"type": "evidence"}},
-    {"id": "A8", "text": "Old URLs reach a live page in two hops or fewer", "source": "30 Sep proposal; P7", "check": {"type": "metric", "metric": "M2", "accept": ["PASS"]}},
-    {"id": "A9", "text": "Every live job carries valid JobPosting data", "source": "P18", "check": {"type": "metric", "metric": "M10", "accept": ["PASS"]}},
-    {"id": "A10", "text": "Email on both board domains is intact", "source": "runbook; M4", "check": {"type": "metric", "metric": "M4", "accept": ["PASS"]}},
-    {"id": "A11", "text": "Last night's backup is in GreenJobs' storage", "source": "P8", "check": {"type": "metric", "metric": "B1", "accept": ["PASS"]}}
+    {
+      "id": "A1",
+      "text": "Both boards answer on their own domains, apex and www",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "probe",
+        "kind": "http",
+        "min_ok": 0.999
+      },
+      "section02": 1
+    },
+    {
+      "id": "A2-ie",
+      "text": "Current jobs are live on greenjobs.ie",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "measure",
+        "site": "ie",
+        "key": "live_jobs",
+        "op": ">",
+        "value": 0
+      },
+      "section02": 1
+    },
+    {
+      "id": "A2-uk",
+      "text": "Current jobs are live on greenjobs.co.uk",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "measure",
+        "site": "uk",
+        "key": "live_jobs",
+        "op": ">",
+        "value": 0
+      },
+      "section02": 1
+    },
+    {
+      "id": "A3",
+      "text": "Staff can post, edit and close a job in the console",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 1
+    },
+    {
+      "id": "A4",
+      "text": "Console, jobs API and apply endpoint up on both boards",
+      "source": "Proposal and Agreement, section 02, item 1",
+      "check": {
+        "type": "probe",
+        "kind": "posting",
+        "min_ok": 0.999
+      },
+      "section02": 1
+    },
+    {
+      "id": "A13",
+      "text": "An advertiser who posted its own jobs on Strategies posts a test job on the new board",
+      "source": "Proposal and Agreement, section 02, item 2",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 2
+    },
+    {
+      "id": "A6",
+      "text": "A test subscriber receives a job alert email (only once the Client has decided on email sending)",
+      "source": "Proposal and Agreement, section 02, item 3",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 3
+    },
+    {
+      "id": "A8",
+      "text": "Old URLs reach a live page in two hops or fewer",
+      "source": "Proposal and Agreement, section 02, item 4",
+      "check": {
+        "type": "metric",
+        "metric": "M2",
+        "accept": [
+          "PASS"
+        ]
+      },
+      "section02": 4
+    },
+    {
+      "id": "A9",
+      "text": "Every live job carries valid JobPosting data",
+      "source": "Proposal and Agreement, section 02, item 5",
+      "check": {
+        "type": "metric",
+        "metric": "M10",
+        "accept": [
+          "PASS"
+        ]
+      },
+      "section02": 5
+    },
+    {
+      "id": "A14",
+      "text": "Both boards' sitemaps answer and list the live jobs",
+      "source": "Proposal and Agreement, section 02, item 5",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 5
+    },
+    {
+      "id": "A5",
+      "text": "A test application reaches the inbox set for the job, or the default inbox",
+      "source": "Proposal and Agreement, section 02, item 6",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 6
+    },
+    {
+      "id": "A12",
+      "text": "A sign-in link emailed to a test account signs it in",
+      "source": "Proposal and Agreement, section 02, item 7",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": 7
+    },
+    {
+      "id": "A15",
+      "text": "This working day's acceptance check ran and its result is recorded in acceptance_history.json",
+      "source": "Proposal and Agreement, section 02, item 8",
+      "section02": 8,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A16",
+      "text": "Access requests from staff, advertisers and members received that working day are answered (RUNBOOK 16)",
+      "source": "Proposal and Agreement, section 02, item 9",
+      "section02": 9,
+      "check": {
+        "type": "evidence"
+      }
+    },
+    {
+      "id": "A7",
+      "text": "The records in Strategies' reports are imported (reconcile exits 0), and CV files once Strategies delivers them",
+      "source": "Proposal and Agreement, section 02, What moves",
+      "check": {
+        "type": "evidence"
+      },
+      "section02": "what_moves"
+    }
+  ],
+  "preconditions": [
+    {
+      "id": "PRE-MON",
+      "text": "Uptime monitoring is switched on in production (Worker cron: UPTIME_ENABLED = \"1\", UPTIME_TARGETS, OPS_ALERT_EMAIL, MAIL_PROVIDER = \"resend\" and MAIL_FROM set in wrangler.toml [env.production.vars]); not a section 02 deliverable, but no acceptance day passes while it is off",
+      "check": {
+        "type": "wrangler_vars",
+        "env": "production",
+        "require": {
+          "UPTIME_ENABLED": "1",
+          "MAIL_PROVIDER": "resend"
+        },
+        "nonempty": [
+          "UPTIME_TARGETS",
+          "OPS_ALERT_EMAIL",
+          "MAIL_FROM"
+        ]
+      }
+    }
   ]
 }

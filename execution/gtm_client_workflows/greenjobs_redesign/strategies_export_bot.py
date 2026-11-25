@@ -11,7 +11,9 @@ description: Signs into the Strategies admin of greenjobs.ie / greenjobs.co.uk, 
 inputs: env STRATEGIES_USER_IE / STRATEGIES_PASS_IE / STRATEGIES_USER_UK / STRATEGIES_PASS_UK (never printed or
   stored); optional emailed login code from env STRATEGIES_CODE_IE / _UK, --code-file PATH (polled) or a hidden
   stdin prompt; R2 upload env R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ENDPOINT or
-  CLOUDFLARE_ACCOUNT_ID. CLI: --out DIR (outside any git checkout), --r2, --live, --discover, --sites, --reports,
+  CLOUDFLARE_ACCOUNT_ID. CLI: --r2 (required with --live: exports go straight to the Controller's R2, DPA 8.1),
+  --out DIR (refused with --live; offline plan/--reconcile only inside this run's $GJ_RUN_DIR from `dpa_guard.py run`;
+  --live --discover, which holds no member data, may use any dir outside a git checkout and .tmp), --live, --discover, --sites, --reports,
   --months, --since, --until, --pace, --config, --admin-totals FILE (typed from the admin UI), --accept-no-total
   (operator accepts UNMEASURED lines; recorded), --reconcile, --refresh REPORTS (re-pull those reports even if a
   window is in the manifest; keys get @<pull_id>), --pull-id ID (default: the interrupted pull's id, else today UTC),
@@ -24,7 +26,10 @@ inputs: env STRATEGIES_USER_IE / STRATEGIES_PASS_IE / STRATEGIES_USER_UK / STRAT
   Applications) measures it, or --accept-no-total is given.
 outputs: CSVs + manifest.json + reconciliation.{json,md} under --out and/or R2 <prefix>/; discover_<site>.json
   under --out; checkpoint.json (+ ALERT_needs_login_code.txt) when a run stops for a new emailed code; stdout
-  progress lines with counts only (no cell value, no secret). No other file is written.
+  progress lines with counts only (no cell value, no secret; emails masked by dpa_guard.scrub). Live runs stage in
+  one mkdtemp gj_run_ folder that is deleted on every exit path (one line to .tmp/gj_deletion_log.jsonl), and
+  refuse (exit 2) before any network call unless .tmp/greenjobs_dpa_signed.json records the signed DPA.
+  No other file is written.
 exit codes: 0 ok / no-op, 2 usage or refusal, 3 data contract failure (header mismatch, not a CSV),
   4 incomplete (profiles deferred by the time window, admin total mismatch or UNMEASURED), 5 transport failure after
   retries, 6 a new emailed login code was needed mid-run and none arrived: checkpointed, re-run the same command
@@ -45,7 +50,6 @@ import json
 import os
 import re
 import sys
-import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -64,6 +68,10 @@ except (
     pass
 
 import requests
+
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import dpa_guard  # noqa: E402  (DPA 8.2-8.4: run folder, deletion log, masking, signed marker)
 
 EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_INCOMPLETE, EXIT_TRANSPORT, EXIT_NEEDS_CODE = 0, 2, 3, 4, 5, 6
 HERE = Path(__file__).resolve().parent
@@ -149,11 +157,11 @@ class Out:
         return s
 
     def say(self, msg: str) -> None:
-        print(self.redact(f"[export] {msg}"), flush=True)
+        print(dpa_guard.scrub(self.redact(f"[export] {msg}")), flush=True)
 
     def alert(self, msg: str) -> None:
         """Fail loud on delivery: stdout AND stderr, prefixed ALERT, so a wrapper or cron mail picks it up."""
-        line = self.redact(f"[export] ALERT {msg}")
+        line = dpa_guard.scrub(self.redact(f"[export] ALERT {msg}"))
         print(line, flush=True)
         print(line, file=sys.stderr, flush=True)
 
@@ -688,6 +696,14 @@ class R2:
             raise TransportError(f"R2 HEAD HTTP {r.status_code}")
         return r.headers.get("x-amz-meta-sha256")
 
+    def get_bytes(self, rel: str) -> bytes | None:
+        r = self._call("GET", rel)
+        if r.status_code == 404:
+            return None
+        if r.status_code != 200:
+            raise TransportError(f"R2 GET HTTP {r.status_code}")
+        return r.content
+
     def get_json(self, rel: str) -> dict | None:
         r = self._call("GET", rel)
         if r.status_code == 404:
@@ -1044,12 +1060,9 @@ def download_one(ctx: Ctx, admin: Admin, site: str, rep: str, w: tuple[date, dat
     }
     if ctx.store.r2:
         ctx.store.r2.put_file(rel, part, sha)
-    if ctx.store.out_dir:
-        final = ctx.store.out_dir / rel
-        final.parent.mkdir(parents=True, exist_ok=True)
-        os.replace(part, final)
-    else:
-        part.unlink(missing_ok=True)
+    final = (ctx.store.out_dir or ctx.staging) / rel  # R2 runs: kept in the gj_run_ folder for this run's M1 only
+    final.parent.mkdir(parents=True, exist_ok=True)
+    os.replace(part, final)
     ctx.store.record(key, entry)
     return entry
 
@@ -1136,11 +1149,17 @@ def _records(path: Path) -> tuple[list[str], list[list[str]]]:
 def distinct_rows(ctx: Ctx, active: list[dict], id_column: str | None) -> tuple[int | None, dict[str, dict]]:
     """Distinct source records across the active entries (overlapping windows never double count): by the report's
     stable id column, else the whole row. Returns (count, {id: row dict}) or (None, {}) when a file is not local."""
-    if not ctx.store.out_dir:
+    base = ctx.store.out_dir or (ctx.staging if ctx.store.r2 else None)
+    if base is None:
         return None, {}
     seen: dict[str, dict] = {}
     for e in sorted(active, key=lambda x: x["downloaded_at"]):
-        p = ctx.store.out_dir / e["file"]
+        p = base / e["file"]
+        if not p.is_file() and ctx.store.r2 and not ctx.store.out_dir:  # DPA 8.2: fetched into the run folder only
+            body = ctx.store.r2.get_bytes(e["file"])
+            if body is not None and hashlib.sha256(body).hexdigest() == e["sha256"]:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(body)
         if not p.is_file():
             return None, {}
         hdr, rows = _records(p)
@@ -1419,7 +1438,14 @@ def main(
             raise Refusal(
                 "give a destination: --out DIR (outside the repo) and/or --r2"
             )
+        if a.live and not a.discover:  # DPA 8.1/8.2: live exports go straight to the Controller's R2, never to disk
+            if a.out:
+                raise Refusal("refused: --live writes to the Controller's R2 only; drop --out and use --r2 (DPA 8.2)")
+            if not a.r2:
+                raise Refusal("refused: --live needs --r2 (exports go straight to the Controller's R2, DPA 8.1)")
         out_dir = check_out_dir(a.out) if a.out else None
+        if out_dir and not a.discover:  # offline --reconcile/plan: only inside this run's gj_run_ folder
+            dpa_guard.require_run_path(out_dir, "--out (Strategies report CSVs)")
         if a.discover and not out_dir:
             raise Refusal("--discover needs --out")
         headers = load_expected_headers()
@@ -1489,6 +1515,7 @@ def main(
             out.say("dry run: nothing contacted (add --live to download)")
             return EXIT_OK
 
+        dpa_guard.require_dpa_signed()  # DPA 1.4: no live contact before both parties signed; before any network
         if not a.discover and not cfg.get("verified"):
             raise Refusal(
                 "config verified=false: run --live --discover, fix strategies_export_config.json, set verified=true"
@@ -1517,8 +1544,8 @@ def main(
         def factory(site: str) -> Admin:
             return Admin(site, cfg, out, a.pace, sleeper, code_file, a.code_wait)
 
-        with tempfile.TemporaryDirectory(prefix="gj_export_") as td:
-            staging = out_dir if out_dir else Path(td)
+        with dpa_guard.RunDir() as td:  # DPA 8.2: deleted on success, failure, exception and Ctrl-C; logged
+            staging = td  # the gj_run_ folder: the only local place a live CSV ever touches
             ctx = Ctx(cfg, out, store, headers, clock, a.profile_margin_min, staging, pull_id, refresh, delta)
             if a.discover:
                 for s in sites:
@@ -1531,7 +1558,7 @@ def main(
             return EXIT_INCOMPLETE
         out.say("done")
         return EXIT_OK
-    except Refusal as e:
+    except (Refusal, dpa_guard.DpaRefusal) as e:
         out.say(str(e))
         return EXIT_USAGE
     except DataContractError as e:

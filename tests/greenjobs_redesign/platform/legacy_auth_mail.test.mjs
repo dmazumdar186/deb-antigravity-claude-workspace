@@ -37,11 +37,41 @@ function importSql() {
   sqlCache = [
     run(['--suppression-csv', `${FX}/ie_suppression.csv`], 'sup.sql'), // the full export's lists arrive first
     run(['--registration-csv', `${FX}/ie_registration.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`,
-      '--passwords-csv', `${FX}/ie_passwords_sha1.csv`, '--legacy-hash-scheme', 'sha1',
       '--alert-confirm-mail'], 'main.sql'), // opt-in: these tests cover the confirm mail; the default is no mail (panel 24 Nov)
-    run(['--registration-csv', `${FX}/ie_registration.csv`, '--passwords-csv', `${FX}/ie_passwords_bcrypt.csv`, '--legacy-hash-scheme', 'bcrypt'], 'bcrypt.sql'),
+    legacyHashSql(`${FX}/ie_passwords_sha1.csv`, 'sha1'),
+    legacyHashSql(`${FX}/ie_passwords_bcrypt.csv`, 'bcrypt'),
   ];
   return sqlCache;
+}
+
+// 2026-11-24: accounts_import.py no longer imports password hashes (password sign-in is off; the DPA lists none). The
+// Worker's legacy verifier (PASSWORD_SIGNIN_ENABLED, off in every environment) is still shipped code, so its tests seed
+// account_passwords straight from the synthetic fixtures, in the shape the importer used to write.
+function legacyHashSql(file, scheme) {
+  const q = (v) => (v == null || v === '' ? 'NULL' : `'${String(v).replace(/'/g, "''")}'`);
+  const [head, ...rows] = readFileSync(file, 'utf8').trim().split(/\r?\n/).map((l) => l.split(','));
+  const col = (r, n) => r[head.indexOf(n)] || '';
+  const now = '2026-11-20T00:00:00Z';
+  const out = [];
+  for (const r of rows) {
+    const [kind, sid] = col(r, 'CandidatePK') ? ['candidate', col(r, 'CandidatePK')] : ['employer', col(r, 'ClientPK')];
+    const h = col(r, 'Password');
+    const valid = scheme === 'bcrypt' ? /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/.test(h) : /^[0-9a-fA-F]{40}$/.test(h);
+    const src = `(SELECT account_id FROM account_sources WHERE site = 'ie' AND kind = ${q(kind)} AND source_id = ${q(sid)})`;
+    const ok = `EXISTS (SELECT 1 FROM accounts WHERE id = ${src} AND status <> 'deleted')`;
+    if (valid) {
+      out.push(`INSERT INTO account_passwords (account_id, cred_id, scheme, hash, salt, iterations, origin, created_at, updated_at) `
+        + `SELECT ${src}, ${q(`ie:${kind}:${sid}`)}, ${q(scheme)}, ${q(h)}, NULL, NULL, 'import', ${q(now)}, ${q(now)} WHERE ${ok} `
+        + `AND NOT EXISTS (SELECT 1 FROM account_passwords WHERE account_id = ${src} AND origin = 'rehash') `
+        + `ON CONFLICT (account_id, cred_id) DO NOTHING;`);
+    }
+    const login = col(r, 'Username').trim().toLowerCase();
+    if (login) {
+      out.push(`INSERT INTO account_login_names (site, login_norm, account_id, created_at) SELECT 'ie', ${q(login)}, ${src}, ${q(now)} `
+        + `WHERE ${ok} ON CONFLICT (site, login_norm) DO NOTHING;`);
+    }
+  }
+  return out.join('\n');
 }
 
 const LIVE = {

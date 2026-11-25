@@ -57,11 +57,30 @@ def test_backup_dry_run_is_default_and_spends_nothing(tmp_path):
     assert BK.main(["--state-dir", str(tmp_path), "--date", "2026-12-04"]) == 0
 
 
-def test_backup_live_without_credentials_fails_loud(tmp_path):
+def test_backup_live_without_credentials_fails_loud(tmp_path, monkeypatch):
+    for v in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):  # independent of the machine's env
+        monkeypatch.delenv(v, raising=False)
     r = BK.backup(
         tmp_path, "2026-12-04", "greenjobs", "b", live=True, runner=lambda c: (0, "")
     )
     assert r["status"] == "failed" and "CLOUDFLARE_API_TOKEN" in r["error"]
+
+
+@pytest.mark.parametrize("output", ["", "wrangler noise, no json", "[not json", '[{"results": []}]'])
+def test_backup_counts_exit_0_with_empty_or_unparseable_output_fails_loud(tmp_path, monkeypatch, output):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "x")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "y")
+    calls = []
+
+    def run(cmd):
+        calls.append(cmd)
+        return 0, output  # the counts query "succeeds" but prints nothing usable
+
+    r = BK.backup(tmp_path, "2026-12-04", "greenjobs", "b", live=True, runner=run)
+    assert r["status"] == "failed" and r["ok"] is False and "row counts" in r["error"]
+    assert len(calls) == 1, "no export and no upload after a failed count"
+    log = [json.loads(x) for x in (tmp_path / "backup_log.jsonl").read_text().splitlines()]
+    assert log[-1]["ok"] is False and "row counts" in log[-1]["error"]
 
 
 def fake_wrangler(src_dump: Path, counts: dict[str, int], uploads: list):
@@ -212,12 +231,8 @@ def test_acceptance_grades_from_evidence_only_and_keeps_dated_history(tmp_path):
     assert (
         g["A3"] == "PASS" and g["A5"] == "UNMEASURED" and g["A6"] == "UNMEASURED"
     )  # no note / wrong day: not PASS
-    assert (
-        g["A8"] == "PASS"
-        and g["A9"] == "FAIL"
-        and g["A10"] == "UNMEASURED"
-        and g["A11"] == "PASS"
-    )
+    assert g["A8"] == "PASS" and g["A9"] == "FAIL"
+    assert "A10" not in g and "A11" not in g  # maintenance checks, not section 02
     assert g["A2-ie"] == "PASS" and g["A2-uk"] == "FAIL" and g["A1"] == "UNMEASURED"
     assert e["verdict"] == "FAIL" and e["day"] == 2
     A.run(
@@ -231,3 +246,44 @@ def test_acceptance_grades_from_evidence_only_and_keeps_dated_history(tmp_path):
         for k, v in hist["2026-12-07"]["items"].items()
         if k not in ()
     )  # stale status: nothing graded
+
+
+def test_acceptance_list_matches_proposal_section_02_item_by_item():
+    spec = json.loads(A.LIST.read_text())
+    keys = set(range(1, 10)) | {"what_moves"}  # the 9 numbered switch-over items and "What moves"
+    covered = {it["section02"] for it in spec["items"]}
+    labels = {int(k) if k.isdigit() else k for k in spec["section02_items"]}
+    assert covered == keys == labels  # every deliverable has a check
+    assert all(it.get("section02") in keys for it in spec["items"])  # every check has a deliverable
+    assert all(it["source"].startswith("Proposal and Agreement, section 02") for it in spec["items"])
+    text = json.dumps(spec)
+    assert "Services Agreement" not in text and "Schedule 1" not in text and "schedule1" not in text
+    assert len({it["id"] for it in spec["items"]}) == len(spec["items"])
+
+
+def test_acceptance_fails_while_uptime_monitoring_is_off(tmp_path):
+    spec = json.loads(A.LIST.read_text())
+    (pre,) = spec["preconditions"]
+    shipped = A.grade_precondition(pre)  # the repo ships it OFF until GreenJobs' accounts are open
+    assert shipped["grade"] == "FAIL" and "UPTIME_ENABLED" in shipped["why"]
+    on = tmp_path / "wrangler.toml"
+    on.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = "https://www.greenjobs.ie/"\n'
+                  'OPS_ALERT_EMAIL = "ops@greenjobs.ie"\nMAIL_PROVIDER = "resend"\n'
+                  'MAIL_FROM = "GreenJobs <ops@send.greenjobs.ie>"\n', encoding="utf-8")
+    assert A.grade_precondition(pre, on)["grade"] == "PASS"
+    half = tmp_path / "half.toml"
+    half.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = ""\n', encoding="utf-8")
+    assert "UPTIME_TARGETS" in A.grade_precondition(pre, half)["why"]
+    entry = A.run(spec["start"], A.LIST, tmp_path, tmp_path, tmp_path / "ev.json", force=True)
+    assert entry["verdict"] == "FAIL" and entry["preconditions"]["PRE-MON"]["grade"] == "FAIL"
+
+
+@pytest.mark.parametrize("provider,sender", [("none", "GreenJobs <ops@send.greenjobs.ie>"), ("resend", "")])
+def test_pre_mon_fails_while_the_ops_alert_cannot_be_sent(tmp_path, provider, sender):
+    (pre,) = json.loads(A.LIST.read_text())["preconditions"]
+    f = tmp_path / "wrangler.toml"
+    f.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = "https://www.greenjobs.ie/"\n'
+                 f'OPS_ALERT_EMAIL = "ops@greenjobs.ie"\nMAIL_PROVIDER = "{provider}"\nMAIL_FROM = "{sender}"\n',
+                 encoding="utf-8")
+    g = A.grade_precondition(pre, f)
+    assert g["grade"] == "FAIL" and ("MAIL_PROVIDER" if provider == "none" else "MAIL_FROM") in g["why"]

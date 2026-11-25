@@ -198,7 +198,8 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   (`/admin/` not 5xx/404, `GET /api/jobs` 200, `OPTIONS /api/apply` 2xx). `incidents.py` opens one incident per
   failing core check and alerts at once: sev-1 (posting outage) respond within 4 h, sev-2 within 1 business day
   (Proposal :92/:137); `incidents.py ack <id>` records the response. SLA1 = 99.9% monthly uptime, SLA2 = responses
-  on time; both on the status page and in the overall grade.
+  on time; both on the status page and in the overall grade. The monthly client report states uptime as a measured
+  figure only, with no "agreed" target (2026-11-24: the contract makes no uptime commitment).
 - **Metrics** `metrics.py [--inputs DIR] [--send]`, daily: SLA1-2, M1-M11 (SYNTHESIS §4 thresholds), B1 backup age
   (≤26 h PASS, ≤48 h WARN), B2 restore drill (passed within 92 days), NET1 (optional domains, INFO), CPO1-4 and
   CDO1-4 (INFO: no §4 threshold). A missing input is UNMEASURED with value null; `metric()` forces that, so nothing
@@ -308,8 +309,9 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs.
 - Edge cases: `--execute` needs `GREENJOBS_RELEASE_TARGET=<env>`, no `REPLACE_` placeholders, HEAD = sha;
   destructive migrations (DROP / DELETE / RENAME / TRUNCATE; 0001 is one) need `--allow-destructive` and a
-  verified backup first; the production D1 backup holds personal data, so it goes to `greenjobs-backups` R2
-  only and is deleted from the runner, never a CI artifact; D1 is never auto-restored (Time Travel restore is
+  D1 Time Travel bookmark first (2026-11-24: promote no longer runs `d1 export` on the GitHub runner, because
+  GitHub is not a DPA sub-processor and no member data may leave Cloudflare; the bookmark is the restore point,
+  and daily R2 backups are `ops/d1_backup.py`'s job); D1 is never auto-restored (Time Travel restore is
   printed for a human); a first production deploy has no previous version, so rollback fails loud;
   staging seeds public jobs only (`assert_seed_safe`); smoke write checks use per-run idempotency keys and
   always close the jobs they opened. The workspace redteam-gate hook blocks running `release.py` /
@@ -337,7 +339,8 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   memory only and redacted from every line printed. Emailed login code: env `STRATEGIES_CODE_IE` / `_UK`, else
   `--code-file PATH` (the operator writes the code into it; polled up to `--code-wait 600` s, read once, deleted),
   else a hidden stdin prompt on a terminal, else exit 2 naming the env var.
-- Destination: `--out DIR` refuses any path inside this repo, inside any git working tree, or under a `.tmp` dir; and/or
+- Destination (DPA guards below): `--out DIR` is refused unless it is inside this run's `$GJ_RUN_DIR` (`--discover`, which
+  holds no member data, may use any dir outside a git checkout and `.tmp`); and/or
   `--r2` (env `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT` or `CLOUDFLARE_ACCOUNT_ID`;
   keys under `--r2-prefix strategies_export/`, SigV4 from `prodcraft_medspa/preview/r2.py`). R2-only runs stage in a
   system temp dir that is deleted. Layout: `<site>/<report>/<start>_<end>.csv` (`all.csv` for Jobs By Email, which has
@@ -369,8 +372,75 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   re-checks SigV4. Covers header mismatch, crash resume, skip done windows, tamper, supersede, re-login, short body,
   profile guard, in-repo `--out`, unverified config, discover, R2-only, M1, and no secret or cell value in any output.
 
+## DPA guards (signed DPA clauses 1.4, 8.2-8.4, Schedule 3; 2026-11-24)
+
+Code: `execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py`. These four rules are enforced in code, so a
+script cannot break them by accident.
+
+1. **Where member data may be written.** Member data (Strategies CSVs, CV files, account exports, and SQL or upload
+   plans built from them) goes only to the Controller's R2/D1 through the existing upload paths, or to one run folder
+   made by `tempfile.mkdtemp(prefix="gj_run_")` (mode 0700, owned by the user) directly under the system temp dir.
+   `require_run_path()` / `require_member_input()` refuse any other path with exit 2. Export bot: `--live` needs
+   `--r2` and refuses `--out` (CSVs go straight to R2 and are staged only in the run folder; `--live --discover`
+   writes structure only, no member data); offline `--out` (plan, `--reconcile`) must be inside the run folder.
+   Inputs: every member-data input (`--csv`, `--registration-csv` etc. via `strategies_import.check_input`,
+   `--export`, `--files-dir`, `--cv-dir`, `--d1-sqlite`, `--d1-dump`, `--cv-manifest`) must be in the run folder
+   (fetched there from R2) or a `tests/**/fixtures/` file. Outputs:
+   `--emit-sql` in `strategies_import.py`, `accounts_import.py` and `strategies_full_import.py`, plus
+   `--cv-manifest-out` and `--upload-plan-out`. Inputs that are all in-repo `tests/**/fixtures/` files hold synthetic
+   rows only and are exempt. Offline mode (no `--live`) writes nothing. To chain steps, use
+   `python3 .../dpa_guard.py run -- CMD`: it makes the folder, exports it to CMD as `$GJ_RUN_DIR`, then deletes it.
+2. **Deleting the run folder.** `RunDir` deletes the folder through try/finally, atexit and SIGINT/SIGTERM handlers.
+   A run killed outright (SIGKILL, power cut) skips all three, so every `RunDir` start also runs `sweep_stale()`.
+   It deletes and logs (`run_id` = `stale:<suffix>`) each `gj_run_*` folder whose owner pid (`.gj_owner_pid`) has
+   exited, which has no owner and is more than 10 minutes old, or which is more than 24 h old. On Windows the owner
+   check uses OpenProcess + GetExitCodeProcess (ctypes), never `os.kill(pid, 0)`, which would send CTRL_C_EVENT.
+   It is used by the export bot's live staging, `ops/d1_backup.py` and `ops/d1_restore_drill.py`. Each run appends one
+   line to `.tmp/gj_deletion_log.jsonl` with `run_id`, `at`, `files`, `bytes` and `deleted`, and no personal data.
+3. **What AI tools and logs see.** `mask_email()` (`a***@d***.ie`) and `scrub()` are the one masking helper.
+   `strategies_import.mask_email` delegates to it. Everything the export bot prints, the importers' JSON summaries and
+   errors, and `reconcile_accounts.py` stdout and `--out` pass through `scrub()`.
+4. **DPA signed before any live download (1.4).** `strategies_export_bot.py --live` exits 2 before any network call
+   unless `.tmp/greenjobs_dpa_signed.json` holds `{"signed_on": "YYYY-MM-DD", "signed_by": "<role>"}`, with a role
+   only (no name or email) and no other keys. Offline plans are unaffected.
+
+- Not enforceable in code: emails the Controller forwards to the Processor's Gmail, and staff working lists sent by
+  email, must be deleted from the mailbox and its bin by hand (within 2 and 7 working days). Other gaps: files the
+  operator downloads by hand, wrangler's own logs and caches, and shell history. A test seam, `dpa_guard.TEST_ROOTS`,
+  lets pytest's temp root hold synthetic outputs. It is set by `tests/greenjobs_redesign/conftest.py`, and no CLI can
+  reach it.
+- Also 2026-11-24: `accounts_import.py` no longer has `--passwords-csv` / `--legacy-hash-scheme` (password sign-in
+  is off and the DPA lists no password hashes).
+- CV link (2026-11-24): `strategies_cv_fetch.py --url <Strategies' secure link> --site ie|uk --live --r2` streams
+  the file into the run folder and extracts a zip there (zip-slip, per-file and total caps, CV extensions only).
+  It uploads each CV to R2 at `cv_inbox/<site>/<CandidatePK|email>/<file>`, the `--cv-dir` layout
+  accounts_import matches; a file with no member goes under `_unmatched/` and is counted. Then it wipes the
+  folder. Live needs the signed-DPA marker and `--r2`. Output is counts only. A password-protected (ZipCrypto) zip
+  takes its password from env `GJ_CV_ZIP_PASSWORD` or `--password-stdin`, never from argv. A wrong or missing
+  password, or AES encryption, exits 3 with a message that names no member, and the folder is still wiped. For the import, pull `cv_inbox/<site>/`
+  into `$GJ_RUN_DIR` and pass it as `--cv-dir`. Tests: `tests/greenjobs_redesign/test_strategies_cv_fetch.py`.
+- Monitoring (2026-11-24): the Worker's own cron runs `src/uptime.js`. Every `UPTIME_EVERY_MIN` (10) minutes it
+  sends a GET to each `UPTIME_TARGETS` https URL. A down URL writes one audit_log `uptime.down` row per URL per hour,
+  and on that row only it mails `OPS_ALERT_EMAIL` through `mailer.opsAlert` (live mail only, under
+  MAIL_DAILY_CAP). It is OFF in every wrangler environment (`UPTIME_ENABLED = "0"`, `UPTIME_TARGETS = ""`) until
+  the Controller's account, routes and alert inbox are configured. To turn it on, set both in
+  `[env.production.vars]`. Backups need no scheduler: D1 Time Travel keeps 30 days of point-in-time restore, and
+  `ops/d1_backup.py` stays the manual or scheduled R2 export. Test: `tests/greenjobs_redesign/platform/uptime_cron.test.mjs`.
+- Monitoring precondition (2026-11-25): `ops/acceptance_list.json` `preconditions` holds `PRE-MON`.
+  `acceptance_check.py` FAILs every acceptance day until production's wrangler vars have `UPTIME_ENABLED = "1"`,
+  `UPTIME_TARGETS` and `OPS_ALERT_EMAIL`.
+- Sign-off screenshots (2026-11-25): `ops/design_snapshot.py --date 2026-11-27` writes
+  `~/greenjobs_archive/greenjobs_design_signoff_<date>/` (PNGs + manifest, never in the repo) and logs one line
+  (RUNBOOK 2.2).
+- Repo scan: `tests/greenjobs_redesign/test_repo_member_data.py` fails on a member email in a tracked GreenJobs data
+  file, or a CV-like document outside small synthetic fixtures. Operator, client-staff and partner business domains
+  are allowed.
+- Tests: `python3 -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py
+  tests/greenjobs_redesign/test_repo_member_data.py` (stage 2b of `build/run_tests.sh`, and a step of `greenjobs_ci.yml`).
+
 ## Changelog
 
+- 2026-11-24 (DPA guards): `dpa_guard.py` (run folder, deletion log, masking, signed marker) wired into the export bot (live = R2 only), the importers' inputs and outputs, reconcile_accounts, and the D1 backup and restore drill, with 17 tests. The promote step uses a D1 Time Travel bookmark and no longer exports D1 on the runner. Password import was removed. The monthly report gives uptime as a figure with no target.
 - 2026-11-20 (export bot, P16): `strategies_export_bot.py` + config + 22 mock-site tests; selectors unverified until a `--discover` run on the real admin.
 - 2026-11-07 (migration platform): `platform_worker/` skeleton (console post/edit/close, `/api/apply`, Access JWT, rate limits, dry-run default), D1 schema + idempotent upserts, BDD features + 121 offline node tests, frozen red-team checklist, SAST report, decision table for the twelve questions.
 - 2026-09-28 (client wall): `scrape_greenjobs.py` gains `parse_client_logos()` / `download_client_logos()`

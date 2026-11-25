@@ -293,10 +293,11 @@ def b2(i: Inputs) -> dict[str, Any]:
 
 
 def sla1(i: Inputs) -> dict[str, Any]:
-    """P20: 99.9% uptime per calendar month (boards apex + www and the sev-1 posting checks)."""
+    """Internal aim (no contractual uptime since 24 Nov 2026): 99.9% per calendar month (boards apex + www and the
+    sev-1 posting checks). The grade is for the operator's own status page, never a promise to the client."""
     import incidents
 
-    name = "Service level: uptime this month (target 99.9%)"
+    name = "Uptime this month (internal aim 99.9%)"
     start = i.now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     rows = [r for r in (i.jl("probe_log.jsonl", i.state) or [])
             if r.get("kind") in ("http", "posting") and r.get("scope", C.scope_of(r["target"])) == "core"
@@ -312,10 +313,10 @@ def sla1(i: Inputs) -> dict[str, Any]:
 
 
 def sla2(i: Inputs) -> dict[str, Any]:
-    """P20: response within 4 h for a posting outage (sev-1), 1 business day otherwise."""
+    """Internal aim (no agreed response time): respond within 4 h to a posting outage (sev-1), 1 working day otherwise."""
     import incidents
 
-    name = "Service level: incident response this month (sev-1 4 h; others 1 business day)"
+    name = "Incident response this month (internal aim: posting outage 4 h; others 1 working day)"
     s = incidents.sla(i.state, i.now)
     if s is None:
         return metric("SLA2", name, None, UNMEASURED, "no incident log yet (uptime_probe.py --live creates it)")
