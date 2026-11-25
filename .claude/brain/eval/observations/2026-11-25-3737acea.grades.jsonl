@@ -1,3 +1,4 @@
 {"date": "2026-11-25", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-09-gate-rounds-must-not-add-hedges": 1, "2026-11-24-greenjobs-keith-cost-cutting-never-show-him": 1, "2026-11-24-handing-client-text-operator-run-operator-constraints": 1}, "sid": "3737acea", "turn": "e9d9b63867e5-2", "v": 1}
 {"date": "2026-11-25", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-answer-client-asked-move-detail-date": 1}, "sid": "3737acea", "turn": "25700079b6da-3", "v": 1}
 {"date": "2026-11-25", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-23-reporting-remaining-work-waits-others-sweep": 1}, "sid": "3737acea", "turn": "c03cf6b500ce-4", "v": 1}
+{"date": "2026-11-25", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-06-mark-state-after-confirmed-send": 0, "2026-11-20-never-step-depend-live-call-screen-share": 1, "2026-11-22-never-hand-operator-client-bound-text-ready": 1}, "sid": "3737acea", "turn": "bf08c3f4f68f-5", "v": 1}
