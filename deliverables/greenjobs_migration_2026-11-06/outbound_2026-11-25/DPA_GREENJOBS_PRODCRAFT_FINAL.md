@@ -13,7 +13,7 @@ This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and 
 
 1. The Processor builds, migrates and maintains the Controller's job boards greenjobs.ie and greenjobs.co.uk inside the Controller's own accounts, moving them from the current supplier, Strategies.
 2. The Controller holds the data. All member data stays in the Controller's own accounts. The Processor keeps no lasting copies on its own devices or accounts; the only exceptions are the temporary working folder and forwarded emails described in clause 8.2, and working lists under clause 8.4.
-3. The switch-over is on Thursday 3 December 2026, as the Proposal and Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
+3. The switch-over is planned for Thursday 3 December 2026, as the Proposal and Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
 4. The Processor downloads no member data until both parties have signed this agreement.
 
 ## 2. Duration
@@ -49,10 +49,10 @@ The Processor is one person working inside the Controller's accounts. Its duties
 
 1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
 2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
-3. **Security.** Take the measures required by Article 32, which for this service are those in clause 8.
+3. **Security.** Take all measures required by Article 32, including those in clause 8.
 4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The Controller gives general written authorisation for the sub-processors in Schedule 2. If it objects to a new one on reasonable grounds and the parties do not agree a solution, either party may end the services, and the Proposal and Agreement, on written notice. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
 5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
-6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is quoted before it starts, as the Proposal and Agreement says. Urgent breach assistance is given first; its price is agreed in writing before it is invoiced.
+6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is agreed in writing before it starts. Urgent breach assistance is given first and invoiced after, at a price agreed in writing or, failing agreement within 14 days of the Processor's written estimate, at a fair market rate.
 7. **End of services.** At the end of the services, at the Controller's choice, delete or return all personal data, and delete existing copies unless EU, Member State or UK law requires storage.
 8. **Information and audit.** Make available the information it holds that is needed to show compliance with this agreement and Article 28, and allow audits by the Controller or an auditor it mandates. Audits are first by written questionnaire and documents. An inspection needs 30 days' notice and takes place at most once a year unless a breach or a regulator requires it, in working hours, at the Controller's cost.
 
@@ -74,7 +74,7 @@ The Processor is one person working inside the Controller's accounts. Its duties
 
 ## 9. Personal data breach
 
-The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty. The illness clause in the Proposal and Agreement (section 05) applies to this clause.
+The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty. If the Processor is incapacitated, it notifies as soon as it is able.
 
 ## 10. Return and deletion
 
@@ -127,7 +127,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | CV files | the Controller's R2 storage, sent straight there from Strategies' link once it is turned on |
 | the boards' database and its recovery points | the Controller's Cloudflare D1 |
 | backup exports | the Controller's R2 storage, once it is turned on |
-| rollback and newsletter CSVs | the Controller's R2 storage; sent to the Controller's staff as working lists (clause 8.4) |
+| rollback CSVs | the Controller's R2 storage; sent to the Controller's staff as working lists (clause 8.4) |
 | rehearsal and test imports | the Controller's own database; staging uses test data only |
 | temporary working folder of a script run | deleted at the end of the run, including a failed run; if a run is interrupted, when the next run starts |
 | emails forwarded by the Controller holding member data | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |

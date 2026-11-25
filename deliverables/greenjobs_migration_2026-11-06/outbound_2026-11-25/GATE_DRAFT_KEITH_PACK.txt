@@ -2,7 +2,7 @@ Subject: Re: GreenJobs migration – data exports and timing
 
 Hi Keith,
 
-The data processing agreement is attached as promised, with the proposal, updated to today's scope and signed as our agreement: €600 a month, price fixed for 6 months from the switch on Thu 3 Dec, either side able to end on 30 days' notice, and €1,500 due by Wed 31 Mar 2027. It replaces the earlier proposal: uptime becomes a target, and content changes, new features and first-line support are quoted before work.
+The data processing agreement is attached as promised, with the proposal updated to today's scope as our agreement: €600 a month, price fixed for 6 months from the switch on Thu 3 Dec, either side able to end on 30 days' notice, and €1,500 due by Wed 31 Mar 2027. It replaces the earlier proposal: uptime becomes a target, and for the first 6 months changes and support are covered by the monthly fee.
 
 Please return both signed by Thu 26 Nov, Mon 30 Nov at the latest. I keep no lasting copies of member data.
 
@@ -40,19 +40,19 @@ GreenJobs is moving greenjobs.ie and greenjobs.co.uk off Strategies to boards ru
 
 #### Switch-over (subject to section 03)
 
-The switch-over is on Thursday 3 December 2026. It delivers:
+The switch date is planned for Thursday 3 December 2026. The switch-over delivers:
 
 1. Both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs, and GreenJobs staff posting, editing and closing jobs in an admin console.
-2. Advertisers who post their own jobs today can do so on the new boards.
+2. Advertisers who post their own jobs today can do so on the new boards once they sign in by the emailed link.
 3. Job alert emails, once GreenJobs has decided on email sending, starting in small batches.
-4. Old page addresses redirect to the matching new pages.
+4. The old page addresses in ProdCraft's redirect map (about 1,200) redirect to the matching new pages.
 5. Each job page carries Google for Jobs data, and both boards have sitemaps.
 6. Applications go to the inbox GreenJobs chooses.
 7. Sign-in by a link emailed to the address on the account.
 8. Daily checks of these switch-over items for 10 working days after the switch.
-9. A weekly update until the switch-over is complete.
+9. Access help for staff, advertisers and members during the 10 working days after the switch-over.
 
-The boards use the design shown on the test boards on Friday 27 November 2026 (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/), of which ProdCraft keeps dated screenshots. If GreenJobs asks for no changes by Friday 27 November 2026, that design counts as signed off; changes asked for later are quoted as under "Not included".
+The boards use the design shown on the test boards on Friday 27 November 2026 (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/), of which ProdCraft keeps dated screenshots. If GreenJobs asks for no changes by Friday 27 November 2026, that design counts as signed off; changes asked for then or later are handled as under "Changes and support".
 
 **What moves**, as far as Strategies' reports hold it: recruiters, candidates, profiles, jobs, job alert sign-ups, recruiters' credit balances and applications (who applied to which job, and when). CV files move once Strategies delivers its export.
 
@@ -62,7 +62,7 @@ The boards use the design shown on the test boards on Friday 27 November 2026 (h
 
 #### Second phase
 
-Feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee. Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
+Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee. Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
 
 #### Maintenance, from the switch-over
 
@@ -70,10 +70,13 @@ Feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJob
 - Fixing faults in what ProdCraft delivered, with reasonable efforts.
 - Once GreenJobs' accounts and storage are open: monitoring with alerts to ProdCraft, and backups with a restore tested before the switch-over and each quarter.
 - A monthly report, and ProdCraft's duties under the DPA.
+- A short weekly update to Keith Molony for the whole agreement, listing the requests done that week.
 
-**Providers.** GreenJobs holds the provider accounts (Cloudflare, Resend, any other email provider, Google, registrars, posting tools) and pays them directly. ProdCraft does not guarantee the providers' uptime, security or email delivery, and does not answer for Strategies, or for what Strategies' exports contain or omit, and their timing.
+**Providers.** GreenJobs holds the provider accounts (Cloudflare, Resend, any other email provider, Google, registrars, posting tools) and pays them directly. ProdCraft does not guarantee the providers' uptime, security or email delivery, and does not answer for Strategies, or for what Strategies' exports contain or omit, or for their timing.
 
-**Not included.** Content and copy changes, new features and first-line support are quoted before work and start only once GreenJobs agrees the price in writing; this includes the non-fault items on GreenJobs' 27 November list. Faults in what ProdCraft delivered are fixed as part of maintenance. Online purchasing and card payment, articles, reports and paid advertising are not included.
+**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; faults in what ProdCraft delivered are fixed.
+
+**Not included.** Online purchasing and card payment, articles, reports and paid advertising.
 
 ---
 
@@ -86,7 +89,7 @@ Feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJob
 | 3 | GreenJobs' Cloudflare and Resend accounts open, with storage (R2) on and ProdCraft invited | 09:00, Monday 30 November 2026 |
 | 4 | greenjobs.ie and greenjobs.co.uk moved to GreenJobs' Cloudflare account | 12:00, Tuesday 1 December 2026 |
 
-The switch date stays Thursday 3 December 2026, once ProdCraft's final checks pass. If a GreenJobs step is late, ProdCraft uses its fallback where it has one, or the affected item follows once the step is done, and aims to say the same day what changes. A late step is not a breach by ProdCraft.
+The switch date is planned for Thursday 3 December 2026, once ProdCraft's final checks pass. If a GreenJobs step is late, ProdCraft uses its fallback where it has one, or the affected item follows once the step is done, and aims to say the same day what changes. A late step is not a breach by ProdCraft.
 
 ---
 
@@ -95,10 +98,10 @@ The switch date stays Thursday 3 December 2026, once ProdCraft's final checks pa
 | What | Price |
 |---|---|
 | Migration and switch-over | €0 |
-| Maintenance, including the second phase | €600 per month |
+| Maintenance, second phase, changes and support | €600 per month |
 | Build of the boards, one-off | €1,500 |
 
-- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over, then €600 a month, unless either side gives 30 days' written notice of a change.
+- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over, then by agreement in writing. During those 6 months nothing is charged above the €600 a month, except the one-off €1,500.
 - Either side can end this agreement with 30 days' written notice.
 - The €1,500 is due by Wednesday 31 March 2027, including if this agreement ends earlier, unless ProdCraft ends it before the switch-over for a reason other than a missing GreenJobs step.
 - Payment within 14 days of invoice. Fees are stated exclusive of any VAT or similar tax that may apply.
@@ -141,7 +144,7 @@ This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and 
 
 1. The Processor builds, migrates and maintains the Controller's job boards greenjobs.ie and greenjobs.co.uk inside the Controller's own accounts, moving them from the current supplier, Strategies.
 2. The Controller holds the data. All member data stays in the Controller's own accounts. The Processor keeps no lasting copies on its own devices or accounts; the only exceptions are the temporary working folder and forwarded emails described in clause 8.2, and working lists under clause 8.4.
-3. The switch-over is on Thursday 3 December 2026, as the Proposal and Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
+3. The switch-over is planned for Thursday 3 December 2026, as the Proposal and Agreement sets out. Strategies has said it will switch the old sites off on Sunday 6 December 2026.
 4. The Processor downloads no member data until both parties have signed this agreement.
 
 ## 2. Duration
@@ -177,10 +180,10 @@ The Processor is one person working inside the Controller's accounts. Its duties
 
 1. **Instructions.** Process the personal data only on the Controller's documented instructions (this agreement and written emails from Keith Molony or a person he names in writing), including on transfers outside the UK/EEA, unless the law requires otherwise, in which case it tells the Controller first unless the law forbids that. It tells the Controller at once if it thinks an instruction breaks data-protection law.
 2. **Confidentiality.** Ensure that anyone it authorises to process the data is bound by confidentiality. Today that is Debanjan Mazumdar only; any addition follows clause 6.4.
-3. **Security.** Take the measures required by Article 32, which for this service are those in clause 8.
+3. **Security.** Take all measures required by Article 32, including those in clause 8.
 4. **Sub-processors.** Use only the sub-processors listed in Schedule 2. Give the Controller at least 10 days' written notice of any addition or change, so it can object. Bind each such sub-processor to data-protection duties no less protective than this agreement (for Google, its standard data processing terms), and remain liable for them. The Controller gives general written authorisation for the sub-processors in Schedule 2. If it objects to a new one on reasonable grounds and the parties do not agree a solution, either party may end the services, and the Proposal and Agreement, on written notice. The providers in Schedule 1 are the Controller's own providers and are not the Processor's sub-processors.
 5. **Data subjects' rights.** Help the Controller, by appropriate technical and organisational measures, to answer requests to access, correct, delete, restrict, move or object to processing of personal data. Pass on any request received directly within 2 working days and not answer it without the Controller's instruction.
-6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is quoted before it starts, as the Proposal and Agreement says. Urgent breach assistance is given first; its price is agreed in writing before it is invoiced.
+6. **Assistance.** Help the Controller with security, breach notification, data protection impact assessments and prior consultation, taking into account the information available to the Processor. Assistance beyond routine operation is agreed in writing before it starts. Urgent breach assistance is given first and invoiced after, at a price agreed in writing or, failing agreement within 14 days of the Processor's written estimate, at a fair market rate.
 7. **End of services.** At the end of the services, at the Controller's choice, delete or return all personal data, and delete existing copies unless EU, Member State or UK law requires storage.
 8. **Information and audit.** Make available the information it holds that is needed to show compliance with this agreement and Article 28, and allow audits by the Controller or an auditor it mandates. Audits are first by written questionnaire and documents. An inspection needs 30 days' notice and takes place at most once a year unless a breach or a regulator requires it, in working hours, at the Controller's cost.
 
@@ -202,7 +205,7 @@ The Processor is one person working inside the Controller's accounts. Its duties
 
 ## 9. Personal data breach
 
-The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty. The illness clause in the Proposal and Agreement (section 05) applies to this clause.
+The Processor notifies the Controller of a breach affecting the data it processes without undue delay, and in any case within 48 hours of becoming aware, with what is known (nature, categories and approximate numbers, likely consequences, measures taken), and updates as more is learned, so the Controller can meet its own 72-hour duty. If the Processor is incapacitated, it notifies as soon as it is able.
 
 ## 10. Return and deletion
 
@@ -255,7 +258,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | CV files | the Controller's R2 storage, sent straight there from Strategies' link once it is turned on |
 | the boards' database and its recovery points | the Controller's Cloudflare D1 |
 | backup exports | the Controller's R2 storage, once it is turned on |
-| rollback and newsletter CSVs | the Controller's R2 storage; sent to the Controller's staff as working lists (clause 8.4) |
+| rollback CSVs | the Controller's R2 storage; sent to the Controller's staff as working lists (clause 8.4) |
 | rehearsal and test imports | the Controller's own database; staging uses test data only |
 | temporary working folder of a script run | deleted at the end of the run, including a failed run; if a run is interrupted, when the next run starts |
 | emails forwarded by the Controller holding member data | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |

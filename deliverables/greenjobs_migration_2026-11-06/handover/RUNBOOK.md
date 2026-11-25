@@ -414,3 +414,12 @@ by the Client, never ownership. Log the date. The GA4 measurement IDs the boards
 `.tmp/greenjobs_dpa_signed.json` exists and holds `{"signed_on": "YYYY-MM-DD", "signed_by": "<role>"}`. Use a role
 such as "Controller director", never a name or an email. Write the file only after both parties have signed (DPA
 1.4). Offline plans do not need it.
+
+## 16. Access help after the switch-over (Proposal and Agreement, section 02, item 9)
+
+For the 10 working days after the switch-over, on each working day:
+1. Read the access requests that reached debanjan@prodcraft.fyi, the inbox GreenJobs named, and Rashieda's forwards.
+2. Member or advertiser cannot sign in: in the staff console, check the account exists for that address; if it does, ask them to request a new sign-in link from the sign-in page. If the address on the account no longer works, change it by hand only after the person confirms from the old address or GreenJobs staff confirm who they are (EMAIL_KEITH_DECISIONS: "if that address no longer works, we fix it by hand").
+3. Extra colleague on a recruiter account: section 10, "Add a colleague", once the main contact confirms by email.
+4. Staff cannot reach the console: check `STAFF_EMAILS` and the Cloudflare Access policy.
+5. Reply to each request the same working day where possible, and log counts only (`[gj-access] <date>: n answered, n open`). Record the day's line as the evidence for acceptance item A16.

@@ -41,3 +41,7 @@ Path shorthand: `MG/` = `deliverables/greenjobs_migration_2026-11-06/`; `OB/` = 
 ## Round 7 (24 Nov 2026)
 
 Sections 02-05 were revised per `COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt`, Round 7, items 1-7. New sources: switch-over items 2-8 from KE:7, DEC:21, PLAN:24 and the 9 Nov plan; design date and screenshots from QK:19-24; "Build of the boards, one-off" and the post-6-month wording from Round 7 item 5; changes and first-line support from Round 7 item 6. Prior statement changed: QK:24's 2-business-day term (Round 7 item 6).
+
+## Round 9 (25 Nov 2026)
+
+Changes per `COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt`, "Round 9 (operator ruling 25 Nov)", R1-R4 and F1-F9. New sources: redirect count RB:234 (1,206 mapped); access help RUNBOOK section 16 (lines 418-425); the "if that address no longer works, we fix it by hand" rule from KE:7.
