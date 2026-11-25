@@ -46,7 +46,7 @@ The boards use the design shown on the test boards on Friday 27 November 2026 (h
 
 #### Second phase
 
-Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee. Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
+Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee, with the scope of each item agreed in writing as under "Changes and support". Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
 
 #### Maintenance, from the switch-over
 
@@ -58,7 +58,7 @@ Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broad
 
 **Providers.** GreenJobs holds the provider accounts (Cloudflare, Resend, any other email provider, Google, registrars, posting tools) and pays them directly. ProdCraft does not guarantee the providers' uptime, security or email delivery, and does not answer for Strategies, or for what Strategies' exports contain or omit, or for their timing.
 
-**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; faults in what ProdCraft delivered are fixed.
+**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; ProdCraft may decline a request. Faults in what ProdCraft delivered are fixed with reasonable efforts. The 11 open inputs from GreenJobs' change document go in the day they arrive. After the first 6 months the same applies until a new price is agreed.
 
 **Not included.** Online purchasing and card payment, articles, reports and paid advertising.
 
@@ -85,8 +85,8 @@ The switch date is planned for Thursday 3 December 2026, once ProdCraft's final 
 | Maintenance, second phase, changes and support | €600 per month |
 | Build of the boards, one-off | €1,500 |
 
-- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over, then by agreement in writing. During those 6 months nothing is charged above the €600 a month, except the one-off €1,500.
-- Either side can end this agreement with 30 days' written notice.
+- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over; after that it stays €600 a month until both sides agree a new price in writing. Either side can end the agreement on 30 days' written notice.
+- During those 6 months nothing is charged above the €600 a month, except the one-off €1,500 and urgent breach assistance under DPA clause 6.6.
 - The €1,500 is due by Wednesday 31 March 2027, including if this agreement ends earlier, unless ProdCraft ends it before the switch-over for a reason other than a missing GreenJobs step.
 - Payment within 14 days of invoice. Fees are stated exclusive of any VAT or similar tax that may apply.
 

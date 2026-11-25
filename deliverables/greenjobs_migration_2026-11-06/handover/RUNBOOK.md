@@ -299,10 +299,10 @@ one line in `.claude/notes/` as `[gj-dpa] <step>: <date>, <counts only>`: never 
 ### 14.1 Mailbox and working-list deletion (DPA 8.2, 8.4, Schedule 3)
 
 Run **at the end of every script run**, **the day after any interrupted run**, **every Friday**, and **on each deadline day**: on receiving a forwarded email that
-holds member data, set a reminder for the second working day after receipt; on sending a working list, set a reminder
+holds member data, or an access request a member sends directly, set a reminder for the second working day after receipt; on sending a working list, set a reminder
 for the seventh day after sending. Run the checklist when each reminder fires.
 
-1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data
+1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data, and every access request a member sent directly
    (CSV, CV, application or member details). Delete each one received 2 or more working days ago.
 2. Sent: find every working list sent to GreenJobs staff. Delete each one sent 7 or more days ago.
 3. Bin: select the emails deleted in steps 1 and 2 and choose "Delete forever". The bin must hold none of them.
@@ -453,3 +453,4 @@ For the 10 working days after the switch-over, on each working day:
 3. Extra colleague on a recruiter account: section 10, "Add a colleague", once the main contact confirms by email.
 4. Staff cannot reach the console: check `STAFF_EMAILS` and the Cloudflare Access policy.
 5. Reply to each request the same working day where possible, and log counts only (`[gj-access] <date>: n answered, n open`). Record the day's line as the evidence for acceptance item A16.
+6. An access request a member sends directly to debanjan@prodcraft.fyi is handled the same way as one GreenJobs forwards: answered or passed on, then deleted from the mailbox and its bin within 2 working days of receipt (section 14.1; DPA 8.2, Schedule 2 row 3).
