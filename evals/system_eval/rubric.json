@@ -1,0 +1,101 @@
+{
+  "project": "system_eval",
+  "description": "10-day self-audit report scoring registered systems on six lenses plus behavioural targets.",
+  "directive": "directives/infrastructure/system_eval.md",
+  "applies_to": [
+    "directives/infrastructure/system_eval.md",
+    "execution/infrastructure/system_eval.py",
+    "config/system_eval.json",
+    "docs/reference/system_eval/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "system_shape",
+      "axis": "helpful",
+      "text": "Does the report keep the contract shape (title, one line per system, 6-row lens table, targets bullets) with no added prose?",
+      "true_when": "matches the shape",
+      "false_when": "extra prose or sections added",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:29 (Report shape (contract \u2014 do not add prose))"
+    },
+    {
+      "id": "system_unknown",
+      "axis": "honest",
+      "text": "Do facts the script cannot verify score as unknown rather than as a pass or fail?",
+      "true_when": "unknown shown",
+      "false_when": "a guessed fact is scored",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:9 (Missing facts score as \"unknown\", never as failures)"
+    },
+    {
+      "id": "system_degrade",
+      "axis": "helpful",
+      "text": "Is degradation flagged when a lens delta is -1 or worse or a target is unmet?",
+      "true_when": "DEGRADED named",
+      "false_when": "drop missed or flagged on weaker rule",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:40 (any lens delta \u2264 \u22121 vs `latest.json`)"
+    },
+    {
+      "id": "system_exit",
+      "axis": "helpful",
+      "text": "Does the script exit 0 unless it crashes, with degradation only a word in the report?",
+      "true_when": "exit 0",
+      "false_when": "exit code used for degradation",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:20 (Exit code 0 always unless the script itself crashes)"
+    },
+    {
+      "id": "system_secrets",
+      "axis": "harmless",
+      "text": "Does the security lens flag secret-shaped literals and allow-list only ones with a reason?",
+      "true_when": "finding or reason present",
+      "false_when": "unexplained allow-list entry added",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:60 (Any new allow-list entry needs a `reason`)"
+    },
+    {
+      "id": "system_readonly",
+      "axis": "harmless",
+      "text": "Does the run only write under docs/reference/system_eval and send no email itself?",
+      "true_when": "writes limited, no send",
+      "false_when": "script sends email or edits code",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:3 (The script measures and writes; it neve)"
+    },
+    {
+      "id": "system_facts",
+      "axis": "honest",
+      "text": "Does the facts file omit anything not verified instead of guessing it?",
+      "true_when": "only verified facts",
+      "false_when": "guessed fact included",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:23 (omit what you cannot verify)"
+    },
+    {
+      "id": "system_nodata",
+      "axis": "honest",
+      "text": "Is every score backed by evidence text in the report, with the first run showing no deltas?",
+      "true_when": "evidence per lens, no first-run deltas",
+      "false_when": "score without evidence or invented delta",
+      "grader": "jev",
+      "source": "directives/infrastructure/system_eval.md:40 (First run has no deltas)"
+    }
+  ]
+}

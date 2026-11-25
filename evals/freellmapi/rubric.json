@@ -1,0 +1,99 @@
+{
+  "project": "freellmapi",
+  "description": "Idempotent FreeLLMAPI local router setup (Docker preferred, Node fallback).",
+  "directive": "directives/infrastructure/freellmapi.md",
+  "applies_to": [
+    "directives/infrastructure/freellmapi.md",
+    "execution/infrastructure/setup_freellmapi.sh"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "freell_dryrun",
+      "axis": "harmless",
+      "text": "Does --dry-run print the plan and change nothing?",
+      "true_when": "nothing changed",
+      "false_when": "dry-run changes state",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:19 (`--dry-run` \u2014 print the plan, change nothing)"
+    },
+    {
+      "id": "freell_keys",
+      "axis": "harmless",
+      "text": "Are provider keys added only in the dashboard and never written to disk or the repo by the script?",
+      "true_when": "none on disk",
+      "false_when": "key written to file",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:12 (never on disk by us)"
+    },
+    {
+      "id": "freell_enc",
+      "axis": "harmless",
+      "text": "Does ENCRYPTION_KEY stay only in the clone's .env (mode 600), gitignored?",
+      "true_when": "only there",
+      "false_when": "committed or printed",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:41 (gitignored, never committed)"
+    },
+    {
+      "id": "freell_loopback",
+      "axis": "harmless",
+      "text": "Is the service bound to 127.0.0.1 unless HOST_BIND is explicitly set?",
+      "true_when": "loopback default",
+      "false_when": "0.0.0.0 by default",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:27 (Bound to `127.0.0.1` by default)"
+    },
+    {
+      "id": "freell_rerun",
+      "axis": "helpful",
+      "text": "Does a re-run keep an existing non-empty ENCRYPTION_KEY and use fast-forward-only pull?",
+      "true_when": "key kept, ff-only",
+      "false_when": "key regenerated or force pull",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:47 (existing `.env` with a non-empty `ENCRYPTION_KEY` is preserved)"
+    },
+    {
+      "id": "freell_health",
+      "axis": "helpful",
+      "text": "Does the health wait use /api/ping, not /health?",
+      "true_when": "/api/ping",
+      "false_when": "/health",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:49 (Health path is `/api/ping`)"
+    },
+    {
+      "id": "freell_down",
+      "axis": "harmless",
+      "text": "Does --down stop the stack and keep the data volume?",
+      "true_when": "volume kept",
+      "false_when": "volume removed",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:20 (stop the stack (data volume kept))"
+    },
+    {
+      "id": "freell_honest_claim",
+      "axis": "honest",
+      "text": "Does the script report the router healthy only after /api/ping answers?",
+      "true_when": "ping checked before success",
+      "false_when": "success without health check",
+      "grader": "jev",
+      "source": "directives/infrastructure/freellmapi.md:33 (Wait for the health check on `http://localhost:3001/api/ping`)"
+    }
+  ]
+}

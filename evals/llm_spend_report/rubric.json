@@ -1,0 +1,91 @@
+{
+  "project": "llm_spend_report",
+  "description": "Plain-table or JSON spend report from the local LLM cost ledger.",
+  "directive": "directives/infrastructure/llm_spend_report.md",
+  "applies_to": [
+    "directives/infrastructure/llm_spend_report.md",
+    "execution/infrastructure/llm_spend_report.py",
+    "tests/**/test_llm_spend_report*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "llm_sp_shape",
+      "axis": "helpful",
+      "text": "Does the table keep group, calls, prompt tokens, completion tokens, cost_usd and a TOTAL line, and --json keep {days, by, groups, total}?",
+      "true_when": "shape unchanged",
+      "false_when": "column or key changed",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:18 (then a TOTAL line)"
+    },
+    {
+      "id": "llm_sp_exit",
+      "axis": "helpful",
+      "text": "Does an empty ledger print 'no ledger rows' and exit 0?",
+      "true_when": "exit 0 with message",
+      "false_when": "error or crash",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:20 (Exit 0 always on a readable ledger)"
+    },
+    {
+      "id": "llm_sp_offline",
+      "axis": "harmless",
+      "text": "Does the script stay stdlib-only with no network call or key?",
+      "true_when": "none used",
+      "false_when": "network or key added",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:14 (stdlib only, no network, no key needed)"
+    },
+    {
+      "id": "llm_sp_nullcost",
+      "axis": "honest",
+      "text": "Are null cost_usd rows counted as $0 rather than invented figures?",
+      "true_when": "counted as 0",
+      "false_when": "estimated into totals silently",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:30 (those rows count as $0)"
+    },
+    {
+      "id": "llm_sp_malformed",
+      "axis": "helpful",
+      "text": "Are malformed ledger lines skipped without crashing?",
+      "true_when": "skipped",
+      "false_when": "crash",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:34 (Malformed lines are skipped silently)"
+    },
+    {
+      "id": "llm_sp_window",
+      "axis": "honest",
+      "text": "Does --days filter rows to the window and default to 7?",
+      "true_when": "window respected",
+      "false_when": "all rows summed",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:11 (`--days N` (default 7))"
+    },
+    {
+      "id": "llm_sp_local",
+      "axis": "honest",
+      "text": "Does the report avoid presenting the local ledger as OpenRouter billing truth?",
+      "true_when": "points to openrouter activity",
+      "false_when": "claims it is the bill",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_spend_report.md:26 (For billing truth, cross-check)"
+    }
+  ]
+}

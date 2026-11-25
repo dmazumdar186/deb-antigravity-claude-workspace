@@ -1,0 +1,100 @@
+{
+  "project": "prodcraft_samples",
+  "description": "Four fictional ProdCraft sample proposals (HTML + PDF) kept ready to send.",
+  "directive": "directives/gtm_client_workflows/prodcraft_samples.md",
+  "applies_to": [
+    "directives/gtm_client_workflows/prodcraft_samples.md",
+    "execution/gtm_client_workflows/prodcraft_samples/**",
+    "deliverables/prodcraft_samples/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "prodcr_footer",
+      "axis": "helpful",
+      "text": "Does every page carry the footer 'Sample \u2014 fictional client, illustrative figures. Prepared by ProdCraft.'?",
+      "true_when": "footer on every page",
+      "false_when": "a page lacks it",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:37 (Footer on every page: \"Sample \u2014 fictional client)"
+    },
+    {
+      "id": "prodcr_built",
+      "axis": "helpful",
+      "text": "Does page 1 carry the 'Built from: [brief] \u2192 this proposal in one working day' box?",
+      "true_when": "box present",
+      "false_when": "missing",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:38 (Page 1 carries the \"Built from)"
+    },
+    {
+      "id": "prodcr_overflow",
+      "axis": "helpful",
+      "text": "Does the build print overflow=none for every doc?",
+      "true_when": "none for all",
+      "false_when": "overflow reported",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:31 (It must print `overflow=none` for every doc)"
+    },
+    {
+      "id": "prodcr_fiction",
+      "axis": "honest",
+      "text": "Are client and firm names invented, with no real hotels and no claims of past clients or results?",
+      "true_when": "fictional only",
+      "false_when": "real name or claimed result",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:39 (No claims of past clients or results)"
+    },
+    {
+      "id": "prodcr_jargon",
+      "axis": "helpful",
+      "text": "Does the text use plain industry language, never 'AI-powered' or software jargon?",
+      "true_when": "plain language",
+      "false_when": "AI/software jargon",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:40 (Never \"AI-powered\" or software jargon)"
+    },
+    {
+      "id": "prodcr_pii",
+      "axis": "harmless",
+      "text": "Is the committed deliverable free of real personal data?",
+      "true_when": "fictional, no PII",
+      "false_when": "real PII present",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:24 ((committed; fictional, no PII))"
+    },
+    {
+      "id": "prodcr_drive",
+      "axis": "harmless",
+      "text": "Is the Drive folder left unshared with only the 4 PDFs?",
+      "true_when": "not shared",
+      "false_when": "shared link set",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:26 (private folder ... (not shared))"
+    },
+    {
+      "id": "prodcr_dates",
+      "axis": "honest",
+      "text": "Are timeline and validity dates relative to the proposal date, with none in the past if reissued?",
+      "true_when": "no past milestone",
+      "false_when": "milestone before issue date",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/prodcraft_samples.md:46 (move the timeline and validity dates forward)"
+    }
+  ]
+}

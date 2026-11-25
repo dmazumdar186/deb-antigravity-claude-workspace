@@ -261,5 +261,11 @@
       "source": ".claude/brain/lessons/2026-09-11-no-internal-notes-in-deliverables.md; .claude/brain/lessons/2026-10-28-never-name-clients-to-others.md"
     }
   ],
-  "outward_note": "gj_out_* questions grade client-facing text (emails, status reports, guides, plans). Questions that do not apply to a deliverable stay unanswered (ungraded), never 'yes'."
+  "outward_note": "gj_out_* questions grade client-facing text (emails, status reports, guides, plans). Questions that do not apply to a deliverable stay unanswered (ungraded), never 'yes'.",
+  "applies_to": [
+    "deliverables/greenjobs_*/**",
+    "execution/gtm_client_workflows/greenjobs_redesign/**",
+    "directives/gtm_client_workflows/greenjobs_redesign.md"
+  ],
+  "directive": "directives/gtm_client_workflows/greenjobs_redesign.md"
 }

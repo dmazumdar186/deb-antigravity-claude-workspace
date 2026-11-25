@@ -275,6 +275,15 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/shadow-eval.sh\"",
+            "timeout": 60
+          }
+        ]
       }
     ],
     "SubagentStop": [

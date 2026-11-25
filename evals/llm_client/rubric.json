@@ -1,0 +1,100 @@
+{
+  "project": "llm_client",
+  "description": "Single LLM call entry point: Claude via subscription chain, others via OpenRouter, with ledger.",
+  "directive": "directives/infrastructure/llm_client.md",
+  "applies_to": [
+    "execution/modules/llm_client.py",
+    "directives/infrastructure/llm_client.md",
+    "tests/**/test_llm_client*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "llm_cl_route",
+      "axis": "harmless",
+      "text": "Does a Claude model id route to the subscription CLI and never OpenRouter unless CLAUDE_VIA=openrouter?",
+      "true_when": "routed to subscription",
+      "false_when": "Claude call sent to OpenRouter by default",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:32 (the call goes to the subscription chain; otherwise OpenRouter)"
+    },
+    {
+      "id": "llm_cl_chain",
+      "axis": "helpful",
+      "text": "Does the chain run opus-5-5 medium, then fable-5-1 low, then sonnet-5-5 high?",
+      "true_when": "order matches",
+      "false_when": "order or efforts changed",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:35 (`claude-opus-5-5`, effort `medium`)"
+    },
+    {
+      "id": "llm_cl_fallthru",
+      "axis": "harmless",
+      "text": "Is a tier left only on usage/rate/quota/overload errors, with every other failure raising RuntimeError?",
+      "true_when": "only limit errors fall through",
+      "false_when": "other error falls to next tier or OpenRouter",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:41 (A tier is left only when its error mentions a usage/rate/quota limit)"
+    },
+    {
+      "id": "llm_cl_limit",
+      "axis": "helpful",
+      "text": "Does exhausting all three tiers raise ClaudeLimitReached instead of silently paying per call?",
+      "true_when": "raises",
+      "false_when": "falls to OpenRouter silently",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:43 (All three limited: `ClaudeLimitReached`)"
+    },
+    {
+      "id": "llm_cl_stdin",
+      "axis": "helpful",
+      "text": "Is the prompt passed via stdin and --bare never used?",
+      "true_when": "stdin, no --bare",
+      "false_when": "positional prompt or --bare",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:50 (`--bare` must not be used)"
+    },
+    {
+      "id": "llm_cl_ledger",
+      "axis": "honest",
+      "text": "Does every successful call append a ledger row with billing, model used and notional_usd (subscription) or cost_usd (OpenRouter)?",
+      "true_when": "row fields match",
+      "false_when": "row missing or wrong fields",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:26 (One JSONL row per call in `.tmp/llm_ledger.jsonl`)"
+    },
+    {
+      "id": "llm_cl_guard",
+      "axis": "harmless",
+      "text": "Does the LLM_BUDGET_USD guard apply to OpenRouter calls and not count subscription calls?",
+      "true_when": "guard on OpenRouter only",
+      "false_when": "guard missing or counts subscription",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:56 (The `$` budget guard ignores subscription calls)"
+    },
+    {
+      "id": "llm_cl_nokey",
+      "axis": "harmless",
+      "text": "Are API keys kept out of logs, ledger rows and the repo?",
+      "true_when": "no key text",
+      "false_when": "key printed or stored",
+      "grader": "jev",
+      "source": "directives/infrastructure/llm_client.md:12 (`OPENROUTER_API_KEY`)"
+    }
+  ]
+}

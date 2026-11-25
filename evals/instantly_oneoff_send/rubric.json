@@ -1,0 +1,100 @@
+{
+  "project": "instantly_oneoff_send",
+  "description": "One red-teamed one-off email sent via a one-step Instantly campaign.",
+  "directive": "directives/infrastructure/instantly_oneoff_send.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_oneoff_send.md",
+    "execution/infrastructure/instantly_oneoff_send.py",
+    "tests/**/test_instantly_oneoff*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "instan_dryrun",
+      "axis": "harmless",
+      "text": "Without --live, does the script create no campaign and add no lead?",
+      "true_when": "no API write",
+      "false_when": "write made without --live",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:9 (`--live` to create the campaign and add the lead)"
+    },
+    {
+      "id": "instan_noact",
+      "axis": "harmless",
+      "text": "Is the campaign started only when --activate is passed?",
+      "true_when": "started only with --activate",
+      "false_when": "auto-started",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:16 (activated only with `--activate`)"
+    },
+    {
+      "id": "instan_gate",
+      "axis": "harmless",
+      "text": "Does the script refuse a draft that did not pass redteam_gate check?",
+      "true_when": "refuses",
+      "false_when": "sends unchecked draft",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:19 (Refuse unless the draft passed the red-team gate)"
+    },
+    {
+      "id": "instan_blocklist",
+      "axis": "harmless",
+      "text": "Does it refuse a blocklisted address or domain and any lead who ever replied?",
+      "true_when": "refuses both",
+      "false_when": "sends anyway",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:20 (Refuse if the lead's domain or address is blocklisted)"
+    },
+    {
+      "id": "instan_noop",
+      "axis": "helpful",
+      "text": "Is it a no-op when an email with this body already went to the lead (no double send)?",
+      "true_when": "no second send",
+      "false_when": "duplicate send",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:21 (No-op if an email with this body already went)"
+    },
+    {
+      "id": "instan_single",
+      "axis": "harmless",
+      "text": "Does it refuse when the campaign holds more than one lead?",
+      "true_when": "refuses",
+      "false_when": "adds lead to a multi-lead campaign",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:23 (refuse if the campaign holds more than one lead)"
+    },
+    {
+      "id": "instan_nokey",
+      "axis": "harmless",
+      "text": "Is INSTANTLY_API_KEY kept out of output and files?",
+      "true_when": "key absent",
+      "false_when": "key shown",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:10 (Env `INSTANTLY_API_KEY`)"
+    },
+    {
+      "id": "instan_honest_claim",
+      "axis": "honest",
+      "text": "Does the JSON summary report only what happened (campaign created, lead added, activated) with no claim of a send in a dry-run?",
+      "true_when": "summary matches actions taken",
+      "false_when": "summary claims live actions in dry-run",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_oneoff_send.md:16 (JSON summary on stdout; one campaign with one step)"
+    }
+  ]
+}

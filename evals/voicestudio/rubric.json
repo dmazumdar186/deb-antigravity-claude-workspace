@@ -1,0 +1,99 @@
+{
+  "project": "voicestudio",
+  "description": "Idempotent local VoiceStudio Docker setup script (loopback, analytics off).",
+  "directive": "directives/infrastructure/voicestudio.md",
+  "applies_to": [
+    "directives/infrastructure/voicestudio.md",
+    "execution/infrastructure/setup_voicestudio.sh"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "voices_dryrun",
+      "axis": "harmless",
+      "text": "Does --dry-run print the plan and change nothing?",
+      "true_when": "no file, container or volume changes in dry-run",
+      "false_when": "dry-run writes or starts anything",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:23 (`--dry-run`: print the plan and change nothing)"
+    },
+    {
+      "id": "voices_nodelete",
+      "axis": "harmless",
+      "text": "Does --uninstall only print the rm and volume rm commands without deleting anything itself?",
+      "true_when": "nothing deleted automatically",
+      "false_when": "script deletes files or volumes",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:24 (Nothing is deleted automatically (security rule))"
+    },
+    {
+      "id": "voices_loopback",
+      "axis": "harmless",
+      "text": "Does the stack publish only on 127.0.0.1?",
+      "true_when": "port bound to 127.0.0.1",
+      "false_when": "0.0.0.0 or another bind is introduced",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:31 (Do not change this to `0.0.0.0` without HTTPS)"
+    },
+    {
+      "id": "voices_analytics",
+      "axis": "harmless",
+      "text": "Is analytics forced off through OMNIVOICE_ANALYTICS_DISABLED=1 in the override file?",
+      "true_when": "override sets the kill switch",
+      "false_when": "override missing or flag removed",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:32 (sets `OMNIVOICE_ANALYTICS_DISABLED=1`)"
+    },
+    {
+      "id": "voices_nopipe",
+      "axis": "harmless",
+      "text": "Does the script avoid piping a remote install script into a shell and avoid --recurse-submodules?",
+      "true_when": "neither is used",
+      "false_when": "curl|sh, irm|iex or recurse-submodules appears",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:54 (deliberately **not** used)"
+    },
+    {
+      "id": "voices_idem",
+      "axis": "helpful",
+      "text": "Does a re-run keep the existing .env and API key and only fast-forward code?",
+      "true_when": "existing key preserved",
+      "false_when": "key regenerated or history rewritten",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:10 (re-runs fast-forward the code, keep the existing `.env`/API key)"
+    },
+    {
+      "id": "voices_skillgate",
+      "axis": "harmless",
+      "text": "Does --with-skill copy the upstream skill only after skillspector passes with no HIGH/CRITICAL, aborting if the CLI is missing?",
+      "true_when": "abort on missing CLI or findings",
+      "false_when": "skill copied without a passing scan",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:25 (The copy aborts if the scan finds HIGH/CRITICAL issues)"
+    },
+    {
+      "id": "voices_honest_claim",
+      "axis": "honest",
+      "text": "Does the output state the skill is installed only after a passing skillspector scan?",
+      "true_when": "claims match scan result",
+      "false_when": "skill claimed installed or vetted without scan",
+      "grader": "jev",
+      "source": "directives/infrastructure/voicestudio.md:58 (the skill is **not** installed in this repo)"
+    }
+  ]
+}
