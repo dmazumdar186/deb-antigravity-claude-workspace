@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-planning-changing-client-system-reconstruct-engagement
-triggers: client plan, migration, proposal, scope, engagement, first contact, context
+triggers: migration plan, plan the migration, client plan, client system, sold scope, change list, plan, first contact, engagement, original proposal, what we sold, migration
 scope: all
 strength: 2
 status: active

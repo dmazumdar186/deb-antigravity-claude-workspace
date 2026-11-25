@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-committing-client-emails-transcripts-personal-data
-triggers: client data, personal data, commit, public repo, pii, email, phone
+triggers: client emails, personal data, pii, phone numbers, email addresses, public repo, redact, transcript, meeting notes, commit, gdpr, raw client text
 scope: all
 strength: 2
 status: active

@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-emails-client-ceo-keith-readable-2-3
-triggers: keith, ceo, client email, decision, options, status, short
+triggers: keith, ceo, client ceo, email to keith, decisions email, decision email, decisions, options, recommendation, too technical, non-technical, exec summary
 scope: all
 strength: 2
 status: active

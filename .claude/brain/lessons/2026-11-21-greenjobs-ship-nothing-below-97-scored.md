@@ -1,6 +1,6 @@
 ---
 id: 2026-11-21-greenjobs-ship-nothing-below-97-scored
-triggers: greenjobs, gaia, confidence, ship, migration, panel, diana, rashieda
+triggers: greenjobs, green jobs, gaia, acceptance checklist, release, ship, cutover, go live, data loss, row counts, checksums, migration
 scope: all
 strength: 2
 status: active

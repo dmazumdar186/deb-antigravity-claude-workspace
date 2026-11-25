@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-client-emails-signature-sign-off-name-block
-triggers: email, draft, status report, reply, signature, bullets, outbound, gmail, client text
+triggers: client email, draft an email, write an email, email draft, gmail draft, status report, signature, sign-off, sign off, bullets, numbered points, email
 scope: all
 strength: 2
 status: active

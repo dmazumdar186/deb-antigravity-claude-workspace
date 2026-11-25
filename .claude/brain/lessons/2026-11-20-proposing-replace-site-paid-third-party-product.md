@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-proposing-replace-site-paid-third-party-product
-triggers: third-party, saas, replace, buy vs build, cavuno, vendor
+triggers: third-party product, third party product, third-party, saas, off-the-shelf, off the shelf, replace the site, buy vs build, build vs buy, cavuno, vendor, job board platform
 scope: all
 strength: 2
 status: active

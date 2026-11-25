@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-never-step-depend-live-call-screen-share
-triggers: screen-share, call, logins, client ask, dns, exports
+triggers: screen-share, screen share, screenshare, zoom, teams call, quick call, jump on a call, walk them through, walk her through, client logins, dns records, async
 scope: all
 strength: 2
 status: active

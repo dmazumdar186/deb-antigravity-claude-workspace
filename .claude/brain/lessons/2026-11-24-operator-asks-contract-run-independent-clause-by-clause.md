@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-operator-asks-contract-run-independent-clause-by-clause
-triggers: contract, dpa, agreement, legal, sign, art 28, terms
+triggers: contract, dpa, data processing agreement, agreement, legal review, legal audit, clause by clause, clause-by-clause, art 28, article 28, gdpr, terms and conditions
 scope: all
 strength: 2
 status: active

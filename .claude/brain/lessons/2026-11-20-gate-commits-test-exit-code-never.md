@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-gate-commits-test-exit-code-never
-triggers: commit, test runner, tail, exit code, all green, red
+triggers: commit, tests, test suite, run_tests.sh, pytest, exit code, pipefail, tail -1, all green, tests pass, red suite, failing tests
 scope: all
 strength: 2
 status: active

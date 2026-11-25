@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-red-team-creative-concept-claim-objection-resolution
-triggers: concept, idea, hero, animation, creative, design
+triggers: concept, creative concept, idea, hero concept, creative direction, storyboard, moodboard, mood board, hero, animation, creative, design
 scope: all
 strength: 2
 status: active

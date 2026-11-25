@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-never-raise-contract-payment-permit-legal
-triggers: contract, legal, permit, lawyer, payment, dpa, invoice, authorisation
+triggers: work permit, permit, legal flag, legal risk, lawyer, authorisation, authorization, payment status, contract status, open risks, blockers, status report
 scope: all
 strength: 2
 status: active

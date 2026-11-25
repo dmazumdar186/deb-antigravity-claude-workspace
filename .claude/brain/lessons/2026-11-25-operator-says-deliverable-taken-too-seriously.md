@@ -1,6 +1,6 @@
 ---
 id: 2026-11-25-operator-says-deliverable-taken-too-seriously
-triggers: agreement, contract, not too seriously, proposal, simple
+triggers: not too seriously, too seriously, keep it simple, good enough, light touch, rough draft, don't overthink, quick and simple, agreement, contract, proposal, simple
 scope: all
 strength: 2
 status: active

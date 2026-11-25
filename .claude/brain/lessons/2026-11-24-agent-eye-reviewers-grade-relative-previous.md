@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-agent-eye-reviewers-grade-relative-previous
-triggers: eye review, reviewer, visual, premium, hero
+triggers: eye review, eye-review, human eye test, reviewer, reviewers, screenshots, visual review, premium, hero, looks cheap, game-like, brand visuals
 scope: all
 strength: 2
 status: active

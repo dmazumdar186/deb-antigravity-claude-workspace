@@ -1,6 +1,6 @@
 ---
 id: 2026-11-22-never-hand-operator-client-bound-text-ready
-triggers: send, client, email, keith, ready, confidence
+triggers: ready to send, ok to send, good to send, send it, client email, final draft, keith, diana, placeholders, open findings, send, draft
 scope: all
 strength: 2
 status: active

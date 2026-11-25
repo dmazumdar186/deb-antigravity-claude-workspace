@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-handing-client-text-operator-run-operator-constraints
-triggers: client email, draft, keith, diana, rashieda, redteam, gate, hand over, send
+triggers: client email, client text, hand over, skeptic, sceptic, operator constraints, keith, diana, rashieda, redteam, red team, draft
 scope: all
 strength: 2
 status: active

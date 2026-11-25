@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-ship-client-production-changes-through-staging
-triggers: deploy, production, staging, ci/cd, pipeline, go live, client site
+triggers: deploy, production, prod, staging, ci/cd, go live, push live, push to production, rollback, hotfix, promote, live site
 scope: all
 strength: 2
 status: active

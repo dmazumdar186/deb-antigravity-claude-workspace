@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-run-client-plan-system-design-deliverable
-triggers: plan, architecture, system design, client build, migration, panel, evals, metrics
+triggers: system design, architecture, client plan, migration plan, advisory panel, 11-lens panel, 11 lens, panel review, exec lens, metrics spec, evals, design doc
 scope: all
 strength: 2
 status: active

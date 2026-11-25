@@ -1,6 +1,6 @@
 ---
 id: 2026-11-25-cap-review-redteam-audit-legal-2
-triggers: redteam, audit, review, round, lens, verify, check
+triggers: redteam, red team, review rounds, another round, round 2, round 3, gate rounds, audit, review, lens, usage limit, weekly limit
 scope: all
 strength: 2
 status: active

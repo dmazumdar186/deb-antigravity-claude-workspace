@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-writing-back-client-map-answers-question
-triggers: client answers, reply, inbox, misread, email reply
+triggers: client answers, her answers, his answers, their answers, diana replied, keith replied, she replied, he replied, misread, misunderstood, applications inbox, reply
 scope: all
 strength: 2
 status: active

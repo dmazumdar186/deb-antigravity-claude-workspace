@@ -1,6 +1,6 @@
 ---
 id: 2026-11-23-instantly-emails-reply-goes-sender-reply
-triggers: instantly follow-up, emails/reply, followup, no reply, thread reply
+triggers: instantly, follow-up, follow up, followup, no reply, haven't replied, emails/reply, reply_to_uuid, nudge, bump email, sequence step, thread reply
 scope: all
 strength: 2
 status: active

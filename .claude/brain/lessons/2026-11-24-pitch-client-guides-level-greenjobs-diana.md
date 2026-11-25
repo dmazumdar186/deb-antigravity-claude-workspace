@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-pitch-client-guides-level-greenjobs-diana
-triggers: guide, client, diana, screenshot, step by step, instructions, tone
+triggers: guide, client guide, how-to, how to guide, instructions, step by step, step-by-step, screenshot, diana, tone, walkthrough, tutorial
 scope: all
 strength: 2
 status: active

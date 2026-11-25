@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-never-ship-procedural-real-time-3d-scene
-triggers: hero, 3d, three.js, animation, render, realistic
+triggers: hero, 3d, three.js, threejs, webgl, 3d scene, hero animation, scroll animation, photoreal, realistic, render, animation
 scope: all
 strength: 2
 status: active

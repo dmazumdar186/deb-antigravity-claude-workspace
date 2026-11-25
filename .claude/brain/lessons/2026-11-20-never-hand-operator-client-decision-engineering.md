@@ -1,6 +1,6 @@
 ---
 id: 2026-11-20-never-hand-operator-client-decision-engineering
-triggers: your call, decide, client decision, messenger, ask keith, scope question
+triggers: your call, you decide, client decision, questions for keith, questions for the client, ask keith, ask the client, question list, scope question, scope decision, i'm the messenger, open questions
 scope: all
 strength: 2
 status: active
