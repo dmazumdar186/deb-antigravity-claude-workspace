@@ -326,6 +326,8 @@ def retrieve(
     return scored[:top_k]
 
 
+# 2026-11-25: a step-wording variant at cut 0.52 lifted DEV (v1+v2) F1 0.450 -> 0.466 but dropped held-out v3 F1
+# 0.446 -> 0.429 and all-set precision to 0.466 (< 0.50 floor): rejected, original wording and 0.6 kept.
 JEV_PICK_CUT = 0.6
 JEV_PICK_TIMEOUT_S = 3.5
 JEV_DAILY_USD_CAP = 0.25
@@ -354,14 +356,36 @@ def _add_spend(usd: float, path: Path | None = None) -> None:
         p.write_text(f"{_spent_today(p) + usd:.6f}", encoding="utf-8")
 
 
+def pick_question(x: Lesson) -> tuple[str, str, str]:
+    """(question, yes, no) for one lesson in jev_pick's single call. brain_eval keys its saved raw probabilities on
+    this function's source, so a wording change invalidates them."""
+    # Triggers as applicability context (retriever only; the live judge stays rule-only so it never grades with
+    # the keyword evidence). Brain eval history rows 3 -> 4 (2026-11-13): non-core recall 0.431 -> 0.566,
+    # precision 0.537 -> 0.612.
+    return (
+        f"Lesson: {x.rule} (applies to work like: {', '.join(x.triggers)}) -- Does following this lesson "
+        f"matter for doing the operator_prompt's task correctly?",
+        "the task touches what the lesson governs, so ignoring it could repeat the mistake",
+        "the lesson is about a different kind of work than this prompt",
+    )
+
+
+def jev_cut(raw: dict[str, float], cut: float | None = None) -> dict[str, float]:
+    """The pick threshold, shared by jev_pick (live) and brain_eval's offline sweep over saved raw probabilities."""
+    c = JEV_PICK_CUT if cut is None else float(cut)
+    return {i: p for i, p in raw.items() if p >= c}
+
+
 def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str], status: dict[str, Any] | None = None,
-             spend_file: Path | None = None, cap_usd: float | None = None) -> dict[str, float]:
+             spend_file: Path | None = None, cap_usd: float | None = None,
+             raw: dict[str, float] | None = None) -> dict[str, float]:
     """Semantic recall for one prompt: {lesson_id: p} for every lesson Jev rates relevant (one call).
     {} when Jev is off (/jev off), unavailable, over the daily cap, slow or failing -> keywords only.
     Optional (eval only; live callers pass none): `status` receives {"reason": ok|empty_pool|off|cap|import|
     unavailable|timeout|error, "detail": str} so a replay can tell "nothing relevant" from "never asked";
     `spend_file`/`cap_usd` swap the live daily ledger and cap for a separate budget (2026-11-25: eval replays
-    exhausted the live 0.25 cap mid-run and recorded a keyword-only recall as measured)."""
+    exhausted the live 0.25 cap mid-run and recorded a keyword-only recall as measured). `raw` (eval only)
+    receives every pool lesson's probability before the cut, so thresholds and merge rules sweep offline at $0."""
     st = status if status is not None else {}
     st.update(reason="ok", detail="")
 
@@ -386,18 +410,7 @@ def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str], status: dict
         return miss("import", str(exc))
     if not jev.available():
         return miss("unavailable")
-    qs = {
-        f"l{i}": jev.noul(
-            # Triggers as applicability context (retriever only; the live judge below stays rule-only so it never
-            # grades with the keyword evidence). Brain eval history rows 3 -> 4 (2026-11-13): non-core recall
-            # 0.431 -> 0.566, precision 0.537 -> 0.612.
-            f"Lesson: {x.rule} (applies to work like: {', '.join(x.triggers)}) -- Does following this lesson "
-            f"matter for doing the operator_prompt's task correctly?",
-            "the task touches what the lesson governs, so ignoring it could repeat the mistake",
-            "the lesson is about a different kind of work than this prompt",
-        )
-        for i, x in enumerate(pool[:120])
-    }
+    qs = {f"l{i}": jev.noul(*pick_question(x)) for i, x in enumerate(pool[:120])}
     try:
         r = jev.decide({"operator_prompt": prompt[:4000]}, qs, timeout_s=JEV_PICK_TIMEOUT_S)
     except Exception as exc:  # noqa: BLE001 — never block a prompt on recall
@@ -411,7 +424,10 @@ def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str], status: dict
         jev.append_ledger({"caller": "brain_pick", "cost": r.cost_usd}, tmp_dir() / "jev_ledger.jsonl")
     except Exception as exc:  # noqa: BLE001 — telemetry only
         print(f"brain jev_pick ledger: {exc}", file=sys.stderr)
-    return {x.id: round(r.noul(f"l{i}"), 3) for i, x in enumerate(pool[:120]) if r.noul(f"l{i}") >= JEV_PICK_CUT}
+    probs = {x.id: r.noul(f"l{i}") for i, x in enumerate(pool[:120])}  # cut on the unrounded p (parity with pre-refactor)
+    if raw is not None:
+        raw.update(probs)
+    return {i: round(p, 3) for i, p in jev_cut(probs).items()}
 
 
 def retrieve_hybrid(prompt: str, lessons: list[Lesson], exclude: set[str] | None = None,

@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import inspect
 import json
 import re
 import sys
@@ -193,6 +194,47 @@ def eval_spend_file() -> Path:
     return brain.tmp_dir() / f"brain_eval_jev_spend_{brain.today().isoformat()}.txt"
 
 
+def raw_path() -> Path:
+    return brain.tmp_dir() / "brain_eval_jev_raw.json"
+
+
+def raw_key(lessons: list[brain.Lesson]) -> str:
+    """Raw probabilities are valid only for the same Jev question and the same active lessons (rule + triggers)."""
+    src = inspect.getsource(brain.pick_question)
+    les = "|".join(f"{x.id}:{x.rule}:{','.join(x.triggers)}" for x in brain.active(lessons))
+    return f"{sha(src, 10)}-{sha(les, 10)}"
+
+
+def save_raw(prompts: list[str], lessons: list[brain.Lesson], raws: list[dict[str, float]]) -> None:
+    """Every (prompt, lesson) Jev probability before the cut, from a completed replay: `sweep --from-raw` re-scores
+    any cut / merge rule from it at $0. Scratch file under .tmp/ (uncommitted); telemetry, never fatal."""
+    try:
+        raw_path().write_text(json.dumps({"key": raw_key(lessons), "date": brain.today().isoformat(),
+                                          "probs": {sha(p): r for p, r in zip(prompts, raws)}}), encoding="utf-8")
+    except OSError as exc:
+        print(f"brain_eval save_raw: {exc}", file=sys.stderr)
+        # a stale same-key file must not be scored as this replay: drop it so load_raw -> None -> unmeasured
+        try:
+            raw_path().unlink(missing_ok=True)
+        except OSError as exc2:
+            print(f"brain_eval save_raw cleanup: {exc2}", file=sys.stderr)
+
+
+def load_raw(prompts: list[str], lessons: list[brain.Lesson]) -> dict[str, dict[str, float]] | None:
+    """{prompt: raw probs} from the saved replay, or None when it is missing, stale (question or lessons changed)
+    or does not cover every prompt."""
+    try:
+        d = json.loads(raw_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if d.get("key") != raw_key(lessons):
+        return None
+    probs = d.get("probs") or {}
+    if any(sha(p) not in probs for p in prompts):
+        return None
+    return {p: probs[sha(p)] for p in prompts}
+
+
 def jev_picks(prompts: list[str], lessons: list[brain.Lesson],
               budget: dict[str, Any] | None = None) -> tuple[dict[str, dict[str, float]], dict[str, Any]]:
     """Run the deployed semantic retriever (Jev) once per benchmark prompt (~$0.00045/prompt) on the eval's
@@ -214,10 +256,14 @@ def jev_picks(prompts: list[str], lessons: list[brain.Lesson],
     else:
         # Mirror hook_prompt: core lessons are injected at session start, so live retrieval excludes them.
         core_ids = {x.id for x in brain.core(lessons)}
+        raws: list[dict[str, float]] = [{} for _ in prompts]  # one dict per thread: no shared mutation
         with ThreadPoolExecutor(max_workers=8) as pool:
             got = list(pool.map(
-                lambda i: brain.jev_pick(prompts[i], lessons, core_ids, status=statuses[i], spend_file=sf, cap_usd=cap),
+                lambda i: brain.jev_pick(prompts[i], lessons, core_ids, status=statuses[i], spend_file=sf, cap_usd=cap,
+                                         raw=raws[i]),
                 range(len(prompts))))
+        if all(st.get("reason") in REPLAY_OK for st in statuses):
+            save_raw(prompts, lessons, raws)
     reasons: dict[str, int] = {}
     for st in statuses:
         r = st.get("reason", "error")
@@ -752,6 +798,7 @@ def judge(
 # sweep: score several per-prompt caps from ONE Jev replay (read-only)
 SWEEP_K_MIN, SWEEP_K_MAX = 1, 10
 SWEEP_CHARS_MIN, SWEEP_CHARS_MAX = 100, 5000
+SWEEP_CUT_MIN, SWEEP_CUT_MAX = 0.05, 0.95  # a cut below the floor would inject on every prompt
 SWEEP_COLS = ("precision", "recall", "f1", "effective_recall", "noise_rate", "avg_inject_chars", "label_gap")
 
 
@@ -775,42 +822,71 @@ def parse_max_chars(text: str) -> list[int]:
     return cs
 
 
-def sweep(ks: list[int], label: bool = False, chars: list[int] | None = None) -> tuple[str, dict[str, Any]]:
-    """Score the deployed hybrid at every (cap, char budget) in ks x chars (default: the live PROMPT_MAX_CHARS)
-    from a single Jev replay. rows are keyed by k when one char budget is given, else by (k, max_chars). Never writes history, reports or
+def parse_cuts(text: str) -> list[float]:
+    try:
+        us = sorted({round(float(t), 3) for t in str(text).split(",") if t.strip()})
+    except ValueError:
+        raise SystemExit(f"--cut must be comma-separated numbers, got {text!r}") from None
+    if not us or us[0] < SWEEP_CUT_MIN or us[-1] > SWEEP_CUT_MAX:
+        raise SystemExit(f"--cut values must lie in {SWEEP_CUT_MIN}..{SWEEP_CUT_MAX}, got {text!r}")
+    return us
+
+
+def sweep(ks: list[int], label: bool = False, chars: list[int] | None = None, cuts: list[float] | None = None,
+          from_raw: bool = False) -> tuple[str, dict[str, Any]]:
+    """Score the deployed hybrid at every (cap, char budget, Jev pick cut) in ks x chars x cuts (defaults: the live
+    PROMPT_MAX_CHARS and brain.JEV_PICK_CUT) from a single Jev replay, or with from_raw=True from the raw
+    probabilities the last completed replay saved (raw_path(); $0, refused when stale). rows are keyed by k when one
+    char budget and one cut are given, else by (k, max_chars, cut). Never writes history, reports or
     labels.json. Pairs a larger cap surfaces without a cached label are counted (label_gap) and scored as
     unmeasured; with label=True only those pairs are judged (budget-guarded, kept in memory for this sweep)."""
     chars = chars or [brain.PROMPT_MAX_CHARS]
-    combos = [(k, c) for k in ks for c in chars]
+    cuts = cuts or [brain.JEV_PICK_CUT]
+    combos = [(k, c, u) for k in ks for c in chars for u in cuts]
     lessons, _ = brain.load()
     act = brain.active(lessons)
     bench = read_jsonl(eval_dir() / "benchmark.jsonl")
     budget = thresholds().get("budget", {})
     labels = load_labels()
     prompts = [str(b.get("prompt", "")) for b in bench]
-    picks, pinfo = jev_picks(prompts, lessons, budget) if bench else ({}, {"jev_calls": 0, "jev_empty": 0,
-                                                                         "jev_skipped": 0, "jev_skip_reasons": {},
-                                                                         "jev_usd": 0.0})
-    out: dict[str, Any] = {"ks": ks, "replay": pinfo, "rows": {}, "labelled_now": 0, "judge_errors": []}
-    lines = [f"brain eval sweep: top-k {','.join(map(str, ks))} x max-chars {','.join(map(str, chars))} from one Jev replay "
-             f"({pinfo['jev_calls']} prompts, ${pinfo['jev_usd']:.4f})"]
+    none = {"jev_calls": 0, "jev_empty": 0, "jev_skipped": 0, "jev_skip_reasons": {}, "jev_usd": 0.0}
+    raws: dict[str, dict[str, float]] | None = None
+    if from_raw:
+        raws = load_raw(prompts, lessons) if bench else {}
+        pinfo = dict(none)
+        if raws is None:
+            pinfo.update(jev_skipped=len(prompts), jev_skip_reasons={"no_saved_raw": len(prompts)})
+            raws = {}
+        else:
+            pinfo["jev_empty"] = sum(1 for p in prompts if not brain.jev_cut(raws.get(p, {})))
+    elif bench:
+        _, pinfo = jev_picks(prompts, lessons, budget)
+        raws = load_raw(prompts, lessons) if not pinfo["jev_skipped"] else {}
+        raws = raws or {}
+    else:
+        pinfo = dict(none)
+    out: dict[str, Any] = {"ks": ks, "cuts": cuts, "replay": pinfo, "rows": {}, "labelled_now": 0, "judge_errors": []}
+    src = "saved raw probabilities ($0)" if from_raw else f"one Jev replay ({pinfo['jev_calls']} prompts, ${pinfo['jev_usd']:.4f})"
+    lines = [f"brain eval sweep: top-k {','.join(map(str, ks))} x max-chars {','.join(map(str, chars))} x cut "
+             f"{','.join(map(str, cuts))} from {src}"]
     if not bench:
         out["measured"] = False
         return "\n".join(lines + ["unmeasured: empty benchmark"]), out
-    if pinfo["jev_skipped"] or pinfo["jev_empty"] == len(prompts):
+    if pinfo["jev_skipped"] or pinfo["jev_empty"] == len(prompts) or not raws:
         why = ", ".join(f"{r} {n}" for r, n in sorted(pinfo["jev_skip_reasons"].items())) or "Jev returned nothing"
         out["measured"] = False
         lines.append(f"jev_replay_incomplete: {pinfo['jev_skipped']} of {len(prompts)} prompts not replayed ({why}): "
                      f"hybrid unmeasured at every k")
         return "\n".join(lines), out
     out["measured"] = True
+    picks_at = {u: {p: brain.jev_cut(raws.get(p, {}), u) for p in prompts} for u in cuts}
     if label:
         core_ids = {x.id for x in brain.core(lessons)}
         need: dict[str, set[str]] = {}
         for pr in prompts:
-            for k, c in combos:
+            for k, c, u in combos:
                 for _, x in brain.cap_chars(brain.retrieve_hybrid(pr, lessons, exclude=core_ids,
-                                                                  picks=picks.get(pr, {}), top_k=k), c):
+                                                                  picks=picks_at[u][pr], top_k=k), c):
                     if label_key(pr, x) not in labels:
                         need.setdefault(pr, set()).add(x.id)
         if need:
@@ -819,25 +895,27 @@ def sweep(ks: list[int], label: bool = False, chars: list[int] | None = None) ->
             out["judge_errors"] = info["errors"]
             out["skipped_budget"] = info["skipped_budget"]
     set_names: list[str] = []
-    def key(k: int, c: int) -> Any:
+    def key(k: int, c: int, u: float) -> Any:
+        if len(cuts) > 1:
+            return (k, c, u)
         return k if len(chars) == 1 else (k, c)
-    for k, c in combos:
-        m = benchmark_metrics(bench, lessons, labels, picks, top_k=k, max_chars=c)
-        ps = per_set_metrics(bench, lessons, labels, picks, top_k=k, max_chars=c)
-        row = {c: m.get(c) for c in SWEEP_COLS if c != "label_gap"}
+    for k, c, u in combos:
+        m = benchmark_metrics(bench, lessons, labels, picks_at[u], top_k=k, max_chars=c)
+        ps = per_set_metrics(bench, lessons, labels, picks_at[u], top_k=k, max_chars=c)
+        row = {col: m.get(col) for col in SWEEP_COLS if col != "label_gap"}
         row["label_gap"] = m["_got_unlabelled"]
-        row.update({n: v for n, v in ps.items() if n.startswith("recall_")})
-        set_names = sorted(n for n in ps if n.startswith("recall_"))
-        out["rows"][key(k, c)] = row
+        row.update({n: v for n, v in ps.items() if n.startswith(("recall_", "f1_"))})
+        set_names = sorted(n for n in ps if n.startswith(("recall_", "f1_")))
+        out["rows"][key(k, c, u)] = row
     cols = list(SWEEP_COLS) + set_names
-    lines += ["", "| k | max_chars | " + " | ".join(cols) + " |", "|---" * (len(cols) + 2) + "|"]
-    for k, c in combos:
-        live = " (live)" if (k, c) == (brain.PROMPT_TOP_K, brain.PROMPT_MAX_CHARS) else ""
-        lines.append(f"| {k}{live} | {c} | " + " | ".join(_fmt(out["rows"][key(k, c)].get(col)) for col in cols) + " |")
-    gap = {(k, c): out["rows"][key(k, c)]["label_gap"] for k, c in combos if out["rows"][key(k, c)]["label_gap"]}
+    lines += ["", "| k | max_chars | cut | " + " | ".join(cols) + " |", "|---" * (len(cols) + 3) + "|"]
+    for k, c, u in combos:
+        live = " (live)" if (k, c, u) == (brain.PROMPT_TOP_K, brain.PROMPT_MAX_CHARS, brain.JEV_PICK_CUT) else ""
+        lines.append(f"| {k}{live} | {c} | {u} | " + " | ".join(_fmt(out["rows"][key(k, c, u)].get(col)) for col in cols) + " |")
+    gap = {(k, c, u): out["rows"][key(k, c, u)]["label_gap"] for k, c, u in combos if out["rows"][key(k, c, u)]["label_gap"]}
     if gap:
         lines.append("label_gap (retrieved pairs without a cached label, scored as unmeasured): "
-                     + ", ".join(f"k={k}/{c}: {n}" for (k, c), n in gap.items()) + ("" if label else "; rerun with --label"))
+                     + ", ".join(f"k={k}/{c}/cut {u}: {n}" for (k, c, u), n in gap.items()) + ("" if label else "; rerun with --label"))
     if label:
         lines.append(f"judge: {out['labelled_now']} pairs sent to {JUDGE_MODEL} (subscription), kept in memory only; "
                      f"errors {len(out['judge_errors'])}, budget-skipped prompts {out.get('skipped_budget', 0)}")
@@ -1197,11 +1275,15 @@ def main(argv: list[str]) -> int:
                     help="comma-separated per-prompt char budgets; every k x max-chars combo is scored from one replay")
     sw.add_argument("--label", action="store_true",
                     help="judge only the pairs the sweep surfaced without a cached label (budget-guarded)")
+    sw.add_argument("--cut", default=str(brain.JEV_PICK_CUT),
+                    help="comma-separated Jev pick thresholds (probability), e.g. 0.5,0.55,0.6")
+    sw.add_argument("--from-raw", action="store_true",
+                    help="no Jev call: score from the raw probabilities the last completed replay saved ($0)")
     sub.add_parser("status")
     sub.add_parser("verify")
     a = ap.parse_args(argv)
     if a.cmd == "sweep":
-        text, res = sweep(parse_top_k(a.top_k), a.label, parse_max_chars(a.max_chars))
+        text, res = sweep(parse_top_k(a.top_k), a.label, parse_max_chars(a.max_chars), parse_cuts(a.cut), a.from_raw)
         print(text)
         return 0 if res.get("measured") else 1
     if a.cmd == "run":

@@ -765,3 +765,66 @@ def test_benchmark_metrics_applies_the_char_cap(monkeypatch):
     small = ev.benchmark_metrics(bench_rows, lessons, {}, picks, top_k=5, max_chars=150)
     big = ev.benchmark_metrics(bench_rows, lessons, {}, picks, top_k=5, max_chars=5000)
     assert small["avg_inject_chars"] <= 150 < big["avg_inject_chars"]
+
+
+# ---- raw Jev probabilities: offline cut / merge sweeps at $0 (2026-11-25) ----
+def _graded_jev(monkeypatch):
+    """Fake Jev whose probability falls with the question index, so cuts select different pick sets."""
+    calls = _fake_jev(monkeypatch)
+    from execution.modules import jev_client as jc
+
+    def decide(state, qs, **kw):
+        calls.append(state)
+        return jc.JevResult(answers={q: {"noul": round(0.95 - 0.1 * int(q[1:]), 3)} for q in qs}, cost_usd=0.0002)
+
+    monkeypatch.setattr(jc, "decide", decide)
+    return calls
+
+
+def test_jev_pick_raw_keeps_every_probability_and_returns_only_the_cut(monkeypatch):
+    _sweep_world()
+    _graded_jev(monkeypatch)
+    lessons, _ = brain.load()
+    raw: dict = {}
+    got = brain.jev_pick("deploy the client page", lessons, set(), raw=raw)
+    assert len(raw) == len(brain.active(lessons)) and got == brain.jev_cut(raw)
+    assert all(p >= brain.JEV_PICK_CUT for p in got.values()) and len(got) < len(raw)
+    assert brain.jev_cut(raw, 0.0) == raw
+
+
+def test_sweep_from_raw_costs_nothing_and_matches_the_replay(monkeypatch):
+    _sweep_world()
+    labels: dict = {}
+    ev.label_missing([str(b["prompt"]) for b in ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl")],
+                     brain.active(brain.load()[0]), labels, {})
+    (ev.eval_dir() / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+    calls = _graded_jev(monkeypatch)
+    _, live = ev.sweep([5])
+    n = len(calls)
+    assert live["measured"] and ev.raw_path().exists()
+    _, off = ev.sweep([5], from_raw=True)
+    assert len(calls) == n and off["rows"] == live["rows"]  # no Jev call, identical scores at the live cut
+    _, many = ev.sweep([5], from_raw=True, cuts=[0.3, 0.9])
+    assert len(calls) == n and set(many["rows"]) == {(5, brain.PROMPT_MAX_CHARS, 0.3), (5, brain.PROMPT_MAX_CHARS, 0.9)}
+    lo, hi = many["rows"][(5, brain.PROMPT_MAX_CHARS, 0.3)], many["rows"][(5, brain.PROMPT_MAX_CHARS, 0.9)]
+    assert lo["avg_inject_chars"] >= hi["avg_inject_chars"]
+
+
+def test_sweep_from_raw_refuses_stale_or_missing_raw(monkeypatch):
+    _sweep_world()
+    calls = _graded_jev(monkeypatch)
+    text, res = ev.sweep([5], from_raw=True)  # nothing saved yet
+    assert not res["measured"] and "no_saved_raw" in text and calls == []
+    ev.sweep([5])
+    lesson("dep0", "Deploy rule number 0, reworded.", "deploy, client page 0")  # lesson text changed -> stale
+    _, res = ev.sweep([5], from_raw=True)
+    assert not res["measured"]
+    monkeypatch.setattr(brain, "pick_question", lambda x: ("other wording", "y", "n"))
+    assert ev.load_raw([], brain.load()[0]) is None  # question wording changed -> stale
+
+
+def test_parse_cuts_bounds():
+    assert ev.parse_cuts("0.6,0.5,0.5") == [0.5, 0.6]
+    for bad in ("", "0", "1", "x"):
+        with pytest.raises(SystemExit):
+            ev.parse_cuts(bad)
