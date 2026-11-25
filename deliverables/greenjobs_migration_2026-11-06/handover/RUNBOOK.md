@@ -466,12 +466,14 @@ For the 10 working days after the switch-over, on each working day:
 
 ## 17. The 11 change-document inputs (Proposal and Agreement, section 02, "Changes and support")
 
-When GreenJobs sends one of the 11 open inputs from its change document (for example testimonials, logo permissions,
-figures or a decision listed in the costing brief):
-1. Set a reminder for the next working day on receipt.
-2. Apply the input to the build (content or configuration), run the suite, deploy to staging, check the page, then
+The 11 open inputs from GreenJobs' change document of 28 September 2026 (for example testimonials, logo permissions,
+figures, or a decision listed in the costing brief) go in within one working day of arriving complete.
+1. On receipt, check the input is complete. If it needs a decision or more information from GreenJobs, reply that
+   day saying what is missing; the working day starts again when the missing part arrives.
+2. Set a reminder for the next working day.
+3. Apply the input to the build (content or configuration), run the suite, deploy to staging, check the page, then
    promote as in section 7. Use the fallback of section 7 if the promote fails.
-3. Log it the same day: `python3 GJ/ops/keith_weekly.py log "Change-document input applied: <item>"` (no personal
+4. Log it the same day: `python3 GJ/ops/keith_weekly.py log "Change-document input applied: <item>"` (no personal
    data; an email address is refused). It appears in that week's update to Keith.
-4. If an input cannot go in within one working day of arriving (for example it needs a decision), reply to the sender
-   that day saying what is missing.
+
+Inputs arriving Wed 2 or Thu 3 Dec: apply them after the switch steps on Thu 3 Dec, and tell the sender that day.

@@ -68,3 +68,11 @@ O2. "The 11 open inputs from GreenJobs' change document go in within one working
 F1. Second phase: "Included in the monthly fee; the scope of each item is agreed in writing before it starts."
 F2-F4. DPA 8.2, Schedule 2 row 3 and Schedule 3: "sign-in help and other requests members send directly to the Processor's mailbox", with the Processor's replies in its Sent folder, deleted within 2 working days of receipt; a member's request is first passed on under clause 6.5 ("or answered" removed). RUNBOOK 14.1 and 16 updated.
 F5. Register rows updated; F6 email unchanged (still true under O1).
+
+Round 12 (25 Nov). Final fixes from the nine Round 11 checks; supersedes conflicting earlier lines.
+1. "Changes and support" rewritten as one block: requests taken on with the timing of each agreed in writing (email is enough), or else within a reasonable time; a change is an edit to content, copy, sectors, salary bands or settings, or a small adjustment to an existing page (categories from the 30 Sep proposal, line 127); anything else is a new feature, which ProdCraft may decline; faults fixed with reasonable efforts (keeps O1's meaning).
+2. The 11 inputs: from the change document of 28 September 2026 (proposal line 20); within one working day of arriving complete; ProdCraft says that day what is missing (supersedes Round 11 O2 wording). RUNBOOK 17 aligned, with a Wed 2-Thu 3 Dec note.
+3. DPA 8.2 and Schedule 3: a request about a member's data-protection rights is first passed on under clause 6.5; sign-in help is answered directly as support under the Proposal and Agreement, on the Controller's standing instruction.
+4. Replies deleted within 2 working days of receipt of the member's email (8.2, Schedules 2 and 3).
+5. DPA 1.2: "the temporary working folder and the emails described in clause 8.2, and working lists under clause 8.4".
+6. Email: 120 words in the body, adds the 11-inputs line; drops "updated to today's scope" and the 30 days' notice restatement (the agreement carries it).
