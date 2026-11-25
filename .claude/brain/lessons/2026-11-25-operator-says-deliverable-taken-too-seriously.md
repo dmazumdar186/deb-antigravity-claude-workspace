@@ -1,13 +1,13 @@
 ---
 id: 2026-11-25-operator-says-deliverable-taken-too-seriously
-triggers: agreement, contract, proposal, simple, not too seriously
+triggers: agreement, contract, not too seriously, proposal, simple
 scope: all
 strength: 2
 status: active
 created: 2026-11-25
 confirmed: 2026-11-25
 source:
-supersedes:
+supersedes: 2026-11-25-operator-says-deliverable-taken-too-seriously-2
 ---
 When the operator says a deliverable should not be taken too seriously, cap review at one lens round plus one legal pass, then ship; never loop rounds past the 2-round cap
 

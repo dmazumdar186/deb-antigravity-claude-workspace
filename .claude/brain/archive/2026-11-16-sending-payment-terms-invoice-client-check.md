@@ -3,7 +3,7 @@ id: 2026-11-16-sending-payment-terms-invoice-client-check
 triggers: invoice, upfront, payment, contract, keith, greenjobs, titre
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-16
 confirmed: 2026-11-16
 source: 167b73cae9ca GreenJobs review: EUR600 upfront vs permit no-invoicing clause

@@ -3,7 +3,7 @@ id: 2026-11-25-operator-says-deliverable-taken-too-seriously-2
 triggers: agreement, contract, proposal, simple, not too seriously
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-25
 confirmed: 2026-11-25
 source:
