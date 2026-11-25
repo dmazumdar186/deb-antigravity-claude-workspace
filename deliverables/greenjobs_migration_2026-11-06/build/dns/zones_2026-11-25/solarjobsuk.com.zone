@@ -1,0 +1,15 @@
+; solarjobsuk.com -- import-ready zone (BIND) for Cloudflare 'Import DNS records'
+; Built 2026-11-25 16:03 UTC by build_zones.py. SOA and NS deliberately omitted (Cloudflare sets them).
+; Every A/AAAA/CNAME carries cf_tags=cf-proxied:false: import as DNS only; proxy nothing on day one.
+; Records: 9 (9 from panel screenshots, 0 from public DNS 2026-11-25). UNRESOLVED and left out: 0 (see README.md).
+$ORIGIN solarjobsuk.com.
+
+@	600	IN	A	212.250.3.80	; cf_tags=cf-proxied:false src=panel (row 1)
+_domainconnect	3600	IN	CNAME	_domainconnect.ss.domaincontrol.com.	; cf_tags=cf-proxied:false src=panel (row 4)
+email	3600	IN	CNAME	email.secureserver.net.	; cf_tags=cf-proxied:false src=panel (row 2)
+www	3600	IN	CNAME	www-greenjobs-co-uk.cname.strategiesuk.net.	; cf_tags=cf-proxied:false src=panel (row 3)
+@	3600	IN	MX	0 smtp.secureserver.net.	; src=panel (row 5)
+@	3600	IN	MX	10 mailstore1.secureserver.net.	; src=panel (row 6)
+@	3600	IN	TXT	"D7908197"	; src=panel (row 7)
+@	3600	IN	TXT	"v=spf1 mx a include:secureserver.net -all"	; src=panel (row 8)
+_autodiscover._tcp	3600	IN	SRV	0 0 443 autodiscover.secureserver.net.	; src=panel (row 9)

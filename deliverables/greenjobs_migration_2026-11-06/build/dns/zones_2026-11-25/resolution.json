@@ -1,0 +1,1513 @@
+{
+ "built": "2026-11-25 16:03 UTC",
+ "changes_since_2026_11_20": [
+  {
+   "change": "serial/contents changed (zone edited)",
+   "name": "greenjobs.ie",
+   "now": [
+    "ns1.webhostingireland.ie. admins.hostingireland.ie. 2026112504 86400 7200 3600000 86400"
+   ],
+   "type": "SOA",
+   "was": [
+    "ns1.webhostingireland.ie. admins.hostingireland.ie. 2026112002 86400 7200 3600000 86400"
+   ]
+  }
+ ],
+ "domains": {
+  "conservationjobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "conservationjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.conservationjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.conservationjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.conservationjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "conservationjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "conservationjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "conservationjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D6911740"
+    },
+    {
+     "name": "conservationjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.conservationjobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "ecologyjobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 8,
+   "panel_rows": 8,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "ecologyjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.ecologyjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.ecologyjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "ecologyjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "ecologyjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "ecologyjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D4604583"
+    },
+    {
+     "name": "ecologyjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.ecologyjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "environmentaljobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "environmentaljobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.environmentaljobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.environmentaljobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.environmentaljobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "environmentaljobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "environmentaljobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "environmentaljobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D6760365"
+    },
+    {
+     "name": "environmentaljobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.environmentaljobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "greenjobs.co.uk": {
+   "inv_missing": [],
+   "n_doh": 9,
+   "n_panel": 0,
+   "panel_rows": 0,
+   "probe_meta": {
+    "failed": [],
+    "probed": 218,
+    "wildcard_test": "NXDOMAIN"
+   },
+   "records": [
+    {
+     "name": "_dmarc.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "\"v=DMARC1; p=none;\""
+    },
+    {
+     "name": "blog.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "CNAME",
+     "value": "blog-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "ftp.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "CNAME",
+     "value": "greenjobs.co.uk."
+    },
+    {
+     "name": "greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "MX",
+     "value": "0 mail.greenjobs.co.uk."
+    },
+    {
+     "name": "greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "\"v=spf1 +a +mx +include:spf.strategiesuk.net -all\""
+    },
+    {
+     "name": "localhost.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "A",
+     "value": "127.0.0.1"
+    },
+    {
+     "name": "mail.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "www.greenjobs.co.uk",
+     "note": "public probe; not in the panel screenshots",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "greenjobs.ie": {
+   "inv_missing": [],
+   "n_doh": 9,
+   "n_panel": 45,
+   "panel_rows": 67,
+   "probe_meta": {
+    "failed": [],
+    "probed": 134,
+    "wildcard_test": "NXDOMAIN"
+   },
+   "records": [
+    {
+     "name": "greenjobs.ie",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "localhost.greenjobs.ie",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "127.0.0.1"
+    },
+    {
+     "name": "mail.greenjobs.ie",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "www.greenjobs.ie",
+     "note": "row 4; value completed from public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "CNAME",
+     "value": "www-greenjobs-ie.cname.strategiesuk.net."
+    },
+    {
+     "name": "ftp.greenjobs.ie",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "old.greenjobs.ie",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "www.old.greenjobs.ie",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "blog.greenjobs.ie",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "174.120.117.60"
+    },
+    {
+     "name": "webdisk.blog.greenjobs.ie",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "cpcalendars.blog.greenjobs.ie",
+     "note": "row 10",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "cpcontacts.blog.greenjobs.ie",
+     "note": "row 11",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "greenjobs.ie",
+     "note": "row 12; value completed from public DNS",
+     "source": "doh",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 filter1.webhostingireland.ie."
+    },
+    {
+     "name": "greenjobs.ie",
+     "note": "row 13; value completed from public DNS",
+     "source": "doh",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "20 filter2.webhostingireland.ie."
+    },
+    {
+     "name": "webmail.blog.greenjobs.ie",
+     "note": "row 14",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "whm.blog.greenjobs.ie",
+     "note": "row 15",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "cpanel.blog.greenjobs.ie",
+     "note": "row 16",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "default._domainkey.greenjobs.ie",
+     "note": "row 18; value completed from public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "\"v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyq2snLXxuLmH8FjrUKkITYD1XQG5XUOBGU+OqA3ZGPB66uvCZ6a5+jxPrKT8G4IRGDZL60klrxszNoiYxqohJLiIDceTXyZloZWGa6NHjwcUTYua90MKEIxV8JdyZ8WvT7/CRzEc34VIph40STQN48lWlRhhzOzWt24uTFDn8gvR9jDBCucpxAzfm3mzjQM5x\" \"7oVdQluhLYoxPRZYZtjkxBiEts9qoT2hI692Ln1N4kwvKEIZ5o33trF7jc7q3Tl/OMYB1jmAO+e/OIw7jOeqXqXvehAq9fQQ0VH9WWtmrB+/RHYoEpTb7Py/ZYkEDDeOMz3svk1uosWEWRsRqb6owIDAQAB;\""
+    },
+    {
+     "name": "greenjobs.ie",
+     "note": "row 19; value completed from public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "\"v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +mx +a +include:spf.strategiesuk.net -all\""
+    },
+    {
+     "name": "blog.greenjobs.ie",
+     "note": "row 21",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all"
+    },
+    {
+     "name": "old.greenjobs.ie",
+     "note": "row 22",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all"
+    },
+    {
+     "name": "_acme-challenge.greenjobs.ie",
+     "note": "row 34",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "_9rq0Z2-nm823nkc6Y-wN7DvKRr8DDJHhAU4TUz_uk8"
+    },
+    {
+     "name": "_acme-challenge.www.blog.greenjobs.ie",
+     "note": "row 35; value completed from public DNS; name completed from cut-off '_acme-challenge.www.blog.gree' and confirmed by public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "\"krPGzCuxCrYmQHjg_8IbF03Y75DKTQ9jVJPnCwYxXbM\""
+    },
+    {
+     "name": "cpanel.greenjobs.ie",
+     "note": "row 36",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_caldavs._tcp.greenjobs.ie",
+     "note": "row 37",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2080 greenjobs.ie."
+    },
+    {
+     "name": "_caldavs._tcp.greenjobs.ie",
+     "note": "row 38",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "webdisk.old.greenjobs.ie",
+     "note": "row 39",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "webmail.greenjobs.ie",
+     "note": "row 40",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "cpcontacts.greenjobs.ie",
+     "note": "row 41",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "cpcontacts.old.greenjobs.ie",
+     "note": "row 42",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_carddav._tcp.old.greenjobs.ie",
+     "note": "row 43",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2079 old.greenjobs.ie."
+    },
+    {
+     "name": "_carddav._tcp.old.greenjobs.ie",
+     "note": "row 44",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "autoconfig.old.greenjobs.ie",
+     "note": "row 45",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_caldav._tcp.greenjobs.ie",
+     "note": "row 46; value completed from public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2079 greenjobs.ie"
+    },
+    {
+     "name": "_caldav._tcp.greenjobs.ie",
+     "note": "row 47",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "webmail.old.greenjobs.ie",
+     "note": "row 48",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_carddavs._tcp.old.greenjobs.ie",
+     "note": "row 49",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2080 old.greenjobs.ie."
+    },
+    {
+     "name": "_carddavs._tcp.old.greenjobs.ie",
+     "note": "row 50",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "autoconfig.greenjobs.ie",
+     "note": "row 51",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_caldavs._tcp.old.greenjobs.ie",
+     "note": "row 52",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2080 old.greenjobs.ie."
+    },
+    {
+     "name": "_caldavs._tcp.old.greenjobs.ie",
+     "note": "row 53",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "_autodiscover._tcp.greenjobs.ie",
+     "note": "row 54; value completed from public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 443 cpanelemaildiscovery.cpanel.net"
+    },
+    {
+     "name": "cpcalendars.greenjobs.ie",
+     "note": "row 55",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_carddav._tcp.greenjobs.ie",
+     "note": "row 56",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2079 greenjobs.ie."
+    },
+    {
+     "name": "_carddav._tcp.greenjobs.ie",
+     "note": "row 57",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "cpanel.old.greenjobs.ie",
+     "note": "row 58",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_carddavs._tcp.greenjobs.ie",
+     "note": "row 59",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2080 greenjobs.ie."
+    },
+    {
+     "name": "_carddavs._tcp.greenjobs.ie",
+     "note": "row 60",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    },
+    {
+     "name": "autodiscover.greenjobs.ie",
+     "note": "row 61",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "webdisk.greenjobs.ie",
+     "note": "row 62",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "cpcalendars.old.greenjobs.ie",
+     "note": "row 63",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "autodiscover.old.greenjobs.ie",
+     "note": "row 64",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "A",
+     "value": "185.43.232.13"
+    },
+    {
+     "name": "_autodiscover._tcp.old.greenjobs.ie",
+     "note": "row 65; value completed from public DNS; name completed from cut-off '_autodiscover._tcp.old.greenjobs' and confirmed by public DNS",
+     "source": "doh",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 443 cpanelemaildiscovery.cpanel.net"
+    },
+    {
+     "name": "_caldav._tcp.old.greenjobs.ie",
+     "note": "row 66",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "SRV",
+     "value": "0 0 2079 old.greenjobs.ie."
+    },
+    {
+     "name": "_caldav._tcp.old.greenjobs.ie",
+     "note": "row 67",
+     "source": "panel",
+     "ttl": 14400,
+     "type": "TXT",
+     "value": "path=/"
+    }
+   ],
+   "unresolved": [
+    {
+     "panel_name": "_cpanel-dcv-test-record.greenjo[cut off]",
+     "panel_value": "_cpanel-dcv-test-record=Rp9LQkT7DiRPosX4HhkNpCJpbNVvy1GJoeUtPJzj0KKG2G2AcIwea1YEq0O2WbP5",
+     "row": 17,
+     "ttl": 14400,
+     "type": "TXT",
+     "why": "public _cpanel-dcv-test-record.greenjobs.ie TXT = '\"_cpanel-dcv-test-record=dLHgA5iVni2a8eLacMsZnT7VR4Bs2dKpJz0TlmzhHCjVZuzMD3QcNQPIYrS17WUc\"': does not agree with the readable panel part (record changed since the screenshot, or the cut-off name completes differently)"
+    },
+    {
+     "panel_name": "_b28db204b6648368613a20b409[cut off]",
+     "panel_value": "172a5466b81efaf75c8ad2de[cut off]",
+     "row": 20,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_4dfb0a16ccceda30ef0eb0d1521e[cut off]",
+     "panel_value": "938fb8896fc0da17fd0b0e97[cut off]",
+     "row": 23,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_e61ad71c65135a77d357d3e2aedb[cut off]",
+     "panel_value": "c2d84ef331ad1791a2318aa9[cut off]",
+     "row": 24,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_91409607f5e437af56fd5f98d93d3[cut off]",
+     "panel_value": "e53b7bcada2d4ce708c359[cut off]",
+     "row": 25,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_bd3839eb81658e0cfc2789ff36da[cut off]",
+     "panel_value": "8087ac382d8c934cd9523a[cut off]",
+     "row": 26,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_3fa7df66daacbb0438960912b63[cut off]",
+     "panel_value": "d2d833cb0ec6d4bb5b1410[cut off]",
+     "row": 27,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_c5cb685e14a9252d7603ebd56d[cut off]",
+     "panel_value": "bc0cc46b988d72101a639cc[cut off]",
+     "row": 28,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_7e0155e7d729f97e9c7054d5cf43[cut off]",
+     "panel_value": "b9436819930bee8e71769b7[cut off]",
+     "row": 29,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_884b22bd8f93d6d75a9e8eba818[cut off]",
+     "panel_value": "4df3eb61254228444dc87c3[cut off]",
+     "row": 30,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_2f817c6bf2a306d29e483439c46f[cut off]",
+     "panel_value": "a2a52908098af87339ba60[cut off]",
+     "row": 31,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_e7bf5f15a47b584a51866fc84b92[cut off]",
+     "panel_value": "8341f5a6a2db59d968dbe0[cut off]",
+     "row": 32,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    },
+    {
+     "panel_name": "_bd6a450006ec6bb8bbfd7266d8[cut off]",
+     "panel_value": "f6f998d35ee4c2edaede707[cut off]",
+     "row": 33,
+     "ttl": 14400,
+     "type": "CNAME",
+     "why": "name cut off in the screenshot (random hash label); a cut-off name cannot be looked up in public DNS"
+    }
+   ]
+  },
+  "renewableenergyjobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "renewableenergyjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.renewableenergyjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.renewableenergyjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.renewableenergyjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "renewableenergyjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "renewableenergyjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "renewableenergyjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D1195155"
+    },
+    {
+     "name": "renewableenergyjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.renewableenergyjobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "solarjobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "solarjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.solarjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.solarjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.solarjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "solarjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "solarjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "solarjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D7908197"
+    },
+    {
+     "name": "solarjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.solarjobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "wastejobsuk.com": {
+   "inv_missing": [
+    {
+     "name": "admin.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "autodiscover.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "cpanel.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "default._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "dkim._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "ftp.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "google._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "k1._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "mail._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "mail.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "selector1._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "selector2._domainkey.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "webmail.wastejobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    }
+   ],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "*.wastejobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "email.wastejobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.wastejobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.wastejobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "wastejobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "wastejobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "wastejobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D6110269"
+    },
+    {
+     "name": "wastejobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.wastejobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "waterjobsuk.com": {
+   "inv_missing": [
+    {
+     "name": "admin.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "autodiscover.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "cpanel.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "default._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "dkim._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "ftp.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "google._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "k1._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "mail._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "mail.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "selector1._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "selector2._domainkey.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    },
+    {
+     "name": "webmail.waterjobsuk.com",
+     "reason": "covered by the wildcard CNAME `*` in the zone",
+     "type": "CNAME",
+     "was": [
+      "www-greenjobs-co-uk.cname.strategiesuk.net."
+     ]
+    }
+   ],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "*.waterjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "email.waterjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.waterjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 8600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.waterjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "waterjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "waterjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "waterjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D8054547"
+    },
+    {
+     "name": "waterjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.waterjobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  },
+  "windjobsuk.com": {
+   "inv_missing": [],
+   "n_doh": 0,
+   "n_panel": 9,
+   "panel_rows": 9,
+   "probe_meta": {},
+   "records": [
+    {
+     "name": "windjobsuk.com",
+     "note": "row 1",
+     "source": "panel",
+     "ttl": 600,
+     "type": "A",
+     "value": "212.250.3.80"
+    },
+    {
+     "name": "email.windjobsuk.com",
+     "note": "row 2",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "email.secureserver.net."
+    },
+    {
+     "name": "www.windjobsuk.com",
+     "note": "row 3",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "www-greenjobs-co-uk.cname.strategiesuk.net."
+    },
+    {
+     "name": "_domainconnect.windjobsuk.com",
+     "note": "row 4",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "CNAME",
+     "value": "_domainconnect.ss.domaincontrol.com."
+    },
+    {
+     "name": "windjobsuk.com",
+     "note": "row 5",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "0 smtp.secureserver.net."
+    },
+    {
+     "name": "windjobsuk.com",
+     "note": "row 6",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "MX",
+     "value": "10 mailstore1.secureserver.net."
+    },
+    {
+     "name": "windjobsuk.com",
+     "note": "row 7",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "D5463991"
+    },
+    {
+     "name": "windjobsuk.com",
+     "note": "row 8",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "TXT",
+     "value": "v=spf1 mx a include:secureserver.net -all"
+    },
+    {
+     "name": "_autodiscover._tcp.windjobsuk.com",
+     "note": "row 9",
+     "source": "panel",
+     "ttl": 3600,
+     "type": "SRV",
+     "value": "0 0 443 autodiscover.secureserver.net."
+    }
+   ],
+   "unresolved": []
+  }
+ }
+}

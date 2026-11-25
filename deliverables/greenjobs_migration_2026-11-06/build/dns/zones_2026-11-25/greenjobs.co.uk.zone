@@ -1,0 +1,15 @@
+; greenjobs.co.uk -- import-ready zone (BIND) for Cloudflare 'Import DNS records'
+; Built 2026-11-25 16:03 UTC by build_zones.py. SOA and NS deliberately omitted (Cloudflare sets them).
+; Every A/AAAA/CNAME carries cf_tags=cf-proxied:false: import as DNS only; proxy nothing on day one.
+; Records: 9 (0 from panel screenshots, 9 from public DNS 2026-11-25). UNRESOLVED and left out: 0 (see README.md).
+$ORIGIN greenjobs.co.uk.
+
+@	14400	IN	A	212.250.3.80	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+localhost	14400	IN	A	127.0.0.1	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+mail	14400	IN	A	185.43.232.13	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+blog	14400	IN	CNAME	blog-greenjobs-co-uk.cname.strategiesuk.net.	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+ftp	14400	IN	CNAME	greenjobs.co.uk.	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+www	14400	IN	CNAME	www-greenjobs-co-uk.cname.strategiesuk.net.	; cf_tags=cf-proxied:false src=doh (public probe; not in the panel screenshots)
+@	14400	IN	MX	0 mail.greenjobs.co.uk.	; src=doh (public probe; not in the panel screenshots)
+@	14400	IN	TXT	"v=spf1 +a +mx +include:spf.strategiesuk.net -all"	; src=doh (public probe; not in the panel screenshots)
+_dmarc	14400	IN	TXT	"v=DMARC1; p=none;"	; src=doh (public probe; not in the panel screenshots)
