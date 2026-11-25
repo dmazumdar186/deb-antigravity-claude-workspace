@@ -79,16 +79,6 @@ def pick_marker(markers: str) -> str:
     return ""
 
 
-def source_tokens(row: dict) -> set[str]:
-    src = set()
-    for k in ("company", "trigger_quote", "markers"):
-        src |= set(tokens(row.get(k, "")))
-    d = _date(row)
-    if d:
-        src |= {MONTHS[d.month - 1].lower(), str(d.day), str(d.year)}
-    return src
-
-
 def _date(row: dict) -> dt.date | None:
     try:
         return dt.date.fromisoformat((row.get("trigger_date") or "").strip())
@@ -96,42 +86,77 @@ def _date(row: dict) -> dt.date | None:
         return None
 
 
+def norm_quote(row: dict) -> str:
+    return re.sub(r"\s+", " ", (row.get("trigger_quote") or "").strip())
+
+
+def unneutralise(v: str) -> str:
+    """Undo the spreadsheet-safety quote prefix the pack writer adds to cells starting with = + - @."""
+    return (
+        v[1:] if v[:1] == "'" and v[1:2] in ("=", "+", "-", "@", "'", "\t", "\r") else v
+    )
+
+
 def validate(line: str, row: dict) -> list[str]:
-    """Every non-template token, every number and every month name must trace to the row's source fields."""
+    """Contiguous-source validator. The quote and human_date(trigger_date) must appear verbatim; the company
+    display name must appear; a footer marker may appear only as an exact copyright marker from `markers`.
+    Once those spans are cut out, every remaining token must be a fixed template word: any other word,
+    month or number (e.g. digits lifted from a non-copyright marker) is rejected."""
     why = []
     if not line or "\n" in line or "{" in line or "}" in line:
         return ["line empty or contains newline/brace"]
-    src = source_tokens(row)
     d = _date(row)
-    month_names = {m.lower() for m in MONTHS}
-    for t in tokens(line):
-        if (
-            t in month_names
-            and (not d or t != MONTHS[d.month - 1].lower())
-            and t not in tokens(row.get("trigger_quote", ""))
-        ):
+    quote = norm_quote(row)
+    company = display_company(row.get("company", ""))
+    rest = line
+    if not quote:
+        why.append("trigger_quote empty")
+    elif quote not in line:
+        why.append("trigger_quote not rendered verbatim in line")
+    else:
+        rest = rest.replace(quote, " ", 1)
+    if d is None:
+        why.append(f"trigger_date unparseable: {row.get('trigger_date')!r}")
+    elif human_date(d) not in line:
+        why.append(f"trigger_date {d} not rendered in line")
+    else:
+        rest = rest.replace(human_date(d), " ", 1)
+    if not company or company.lower() not in line.lower():
+        why.append("company name not in line")
+    else:
+        i = rest.lower().find(company.lower())
+        if i >= 0:
+            rest = rest[:i] + " " + rest[i + len(company) :]
+    for m in re.split(r";\s*", row.get("markers") or ""):
+        m = m.strip()
+        if m and COPYRIGHT.match(m) and f'"{m}"' in rest:
+            rest = rest.replace(f'"{m}"', " ", 1)
+    month_names = {x.lower() for x in MONTHS}
+    for t in tokens(rest):
+        if t in FIXED_TOKENS:
+            continue
+        if t in month_names:
             why.append(
                 f"month {t!r} does not match trigger_date {row.get('trigger_date')!r}"
             )
-        elif t.isdigit() and t not in src and t != "510":
+        elif t.isdigit():
             why.append(f"number {t!r} not in source fields")
-        elif t not in FIXED_TOKENS and t not in src:
+        else:
             why.append(f"token {t!r} not in source fields")
-    if d and human_date(d) not in line and d.isoformat() not in line:
-        why.append(f"trigger_date {d} not rendered in line")
-    company = display_company(row.get("company", ""))
-    if company and company.lower() not in line.lower():
-        why.append("company name not in line")
     return why
+
+
+def qualified_why(row: dict) -> list[str]:
+    if str(row.get("qualified", "")).strip().lower() not in QUALIFIED_TRUE:
+        return [f"row not QUALIFIED (qualified={row.get('qualified')!r})"]
+    return []
 
 
 def build(row: dict) -> tuple[str, str, list[str]]:
     """Return (template_id, line, reject_reasons)."""
-    why = []
-    if str(row.get("qualified", "")).strip().lower() not in QUALIFIED_TRUE:
-        why.append(f"row not QUALIFIED (qualified={row.get('qualified')!r})")
+    why = qualified_why(row)
     company = display_company(row.get("company", ""))
-    quote = re.sub(r"\s+", " ", (row.get("trigger_quote") or "").strip())
+    quote = norm_quote(row)
     d = _date(row)
     if not company:
         why.append("company empty")
@@ -187,12 +212,15 @@ def main(argv=None) -> int:
     out = a.out or os.path.join(folder, "first_lines.csv")
     rej = a.rejects or os.path.join(folder, "first_lines_rejects.csv")
     with open(a.inp, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
+        rows = [
+            {k: unneutralise(v or "") for k, v in r.items() if k is not None}
+            for r in csv.DictReader(fh)
+        ]
     good, bad, hard = [], [], 0
     for r in rows:
         if a.validate_only:
             line, tid = r.get("first_line", ""), r.get("template_id", "")
-            why = validate(line, r)
+            why = qualified_why(r) + validate(line, r)
         else:
             tid, line, why = build(r)
         base = {

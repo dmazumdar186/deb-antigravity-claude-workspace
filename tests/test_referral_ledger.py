@@ -418,3 +418,96 @@ def test_leap_day_coverage():
     import datetime as dt
 
     assert led.plus_12_months(dt.date(2028, 2, 29)) == dt.date(2029, 2, 28)
+
+
+def test_check_path_cross_drive_valueerror_is_outside(monkeypatch, tmp_path):
+    """Review finding 4: commonpath raises ValueError across Windows drives; treat as outside the repo."""
+
+    def boom(paths):
+        raise ValueError("Paths don't have the same drive")
+
+    monkeypatch.setattr(led.os.path, "commonpath", boom)
+    p = str(tmp_path / "ledger.csv")
+    assert led.check_path(p) == led.os.path.abspath(p)
+
+
+def test_add_batch_list_date_conflict_refused(tmp_path, capsys):
+    """Review finding 5: add-batch --list-date on members listed on a different date is a conflict (exit 1)."""
+    pack = str(make_pack(tmp_path))
+    base = ["add-batch", "--pack", pack, "--batch-id", "B1", "--thread-ref", "msg-1"]
+    assert L(tmp_path, *base, "--list-date", "2026-11-20") == 0
+    n = len(lines(tmp_path))
+    capsys.readouterr()
+    assert L(tmp_path, *base, "--list-date", "2026-11-20") == 0  # same date: no-op
+    assert L(tmp_path, *base, "--list-date", "2026-11-22") == 1
+    err = capsys.readouterr().err
+    assert "already listed on 2026-11-20" in err
+    assert len(lines(tmp_path)) == n
+    assert (
+        state(tmp_path)["brightwell.example"]["date_list_sent_to_partner"]
+        == "2026-11-20"
+    )
+
+
+def test_stderr_reconfigured_for_narrow_codepage(tmp_path, monkeypatch):
+    """Review finding 6: a non-cp1252 company name on stderr must not raise UnicodeEncodeError."""
+    import io
+    import sys
+
+    p = tmp_path / "pack.csv"
+    with p.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["qualified", "company", "url"])
+        w.writerow(["True", "Zhōngshān 医疗 Co", ""])
+    err = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    out = io.TextIOWrapper(io.BytesIO(), encoding="cp1252", errors="strict")
+    monkeypatch.setattr(sys, "stderr", err)
+    monkeypatch.setattr(sys, "stdout", out)
+    assert L(tmp_path, "add-batch", "--pack", str(p), "--batch-id", "B1") == 0
+    err.flush()
+    assert b"skip (no domain)" in err.buffer.getvalue()
+
+
+def test_formula_cells_neutralised_and_round_trip(tmp_path):
+    """Review finding 8: ledger/status cells starting with = + - @ are quote-prefixed on disk, restored on read."""
+    p = tmp_path / "pack.csv"
+    with p.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["qualified", "company", "url"])
+        w.writerow(["True", "=HYPERLINK(1)", "https://formula.example"])
+    L(tmp_path, "add-batch", "--pack", str(p), "--batch-id", "B1")
+    L(tmp_path, "strike", "--domain", "formula.example", "--reason=-existing")
+    raw = (tmp_path / "ledger.csv").read_text(encoding="utf-8")
+    assert "'=HYPERLINK(1)" in raw and "'-existing" in raw
+    assert state(tmp_path)["formula.example"]["company"] == "=HYPERLINK(1)"
+    L(
+        tmp_path,
+        "record",
+        "--domain",
+        "formula.example",
+        "--field",
+        "outcome",
+        "--value",
+        "+won",
+    )
+    assert (
+        L(
+            tmp_path,
+            "record",
+            "--domain",
+            "formula.example",
+            "--field",
+            "outcome",
+            "--value",
+            "+won",
+        )
+        == 0
+    )
+    out = tmp_path / "status.csv"
+    L(tmp_path, "status", "--csv", str(out))
+    st = next(iter(csv.DictReader(out.open(encoding="utf-8"))))
+    assert st["company"] == "'=HYPERLINK(1)" and st["outcome"] == "'+won"
+    events = led.read_events(str(tmp_path / "ledger.csv"))
+    assert (
+        sum(e["event"] == "outcome" for e in events) == 1
+    )  # idempotent through the round trip

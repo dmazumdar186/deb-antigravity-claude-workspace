@@ -6,8 +6,10 @@ outputs: pytest results
 
 import csv
 import json
+import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 SCRIPT = (
@@ -29,11 +31,31 @@ def run(d, window=WIN):
     )
 
 
+def png_bytes(tag: str) -> bytes:
+    """A real minimal 1x1 greyscale PNG; the pixel value depends on tag so files differ."""
+
+    def chunk(kind, data):
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    px = sum(tag.encode()) % 256
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes([0, px])))
+        + chunk(b"IEND", b"")
+    )
+
+
 def pngs(tmp_path, sub="shots"):
     folder = tmp_path / sub
     folder.mkdir(exist_ok=True)
     for n in ("desk.png", "mob.png"):
-        (folder / n).write_bytes(b"\x89PNG" + sub.encode())
+        (folder / n).write_bytes(png_bytes(sub))
     return str(folder / "desk.png"), str(folder / "mob.png")
 
 
@@ -186,7 +208,8 @@ def test_images_prefixed_by_company_slug_no_collision(tmp_path):
     run(tmp_path)
     img = tmp_path / "img"
     a, b = img / "alder-fabrication__desk__desk.png", img / "birch-co__desk__desk.png"
-    assert a.read_bytes() == b"\x89PNGa" and b.read_bytes() == b"\x89PNGb"
+    assert a.read_bytes() == png_bytes("a") and b.read_bytes() == png_bytes("b")
+    assert png_bytes("a") != png_bytes("b")
     html = (tmp_path / "pack.html").read_text(encoding="utf-8")
     assert (
         "img/alder-fabrication__desk__desk.png" in html
@@ -211,3 +234,61 @@ def test_rerun_is_idempotent(tmp_path):
     first = (tmp_path / "pack.csv").read_text(encoding="utf-8")
     run(tmp_path)
     assert (tmp_path / "pack.csv").read_text(encoding="utf-8") == first
+
+
+def test_screenshot_must_be_bounded_nonempty_png(tmp_path):
+    """Review finding 3: path bounded to pack dir or repo .tmp/, size > 0, PNG magic."""
+    pk = tmp_path / "pack"
+    pk.mkdir()
+    d, m = pngs(pk)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "foreign.png").write_bytes(png_bytes("o"))
+    (pk / "shots" / "empty.png").write_bytes(b"")
+    (pk / "shots" / "fake.png").write_bytes(b"GIF89a not a png")
+    escape = str(pk / ".." / "elsewhere" / "foreign.png")
+    cases = {
+        "Outside": ({"desk_png": str(outside / "foreign.png")}, "desk_png outside"),
+        "DotDot": ({"mob_png": escape}, "mob_png outside"),
+        "Empty": ({"desk_png": str(pk / "shots" / "empty.png")}, "desk_png empty"),
+        "Fake": ({"mob_png": str(pk / "shots" / "fake.png")}, "mob_png not a PNG"),
+    }
+    write_rows(
+        pk, [row("Good", d, m)] + [row(n, d, m, **o) for n, (o, _) in cases.items()]
+    )
+    r = run(pk)
+    assert f"rows={len(cases) + 1} qualified=1" in r.stdout, r.stdout + r.stderr
+    p = pack(pk)
+    for name, (_, needle) in cases.items():
+        assert p[name]["qualified"] == "False" and needle in p[name]["reject_reason"], (
+            name,
+            p[name]["reject_reason"],
+        )
+    copied = sorted(x.name.split("__")[-1] for x in (pk / "img").iterdir())
+    assert set(copied) == {"desk.png", "mob.png"}
+
+
+def test_url_href_scheme_checked(tmp_path):
+    """Review finding 7: a javascript: company url must not become an href."""
+    d, m = pngs(tmp_path)
+    write_rows(tmp_path, [row("Js", d, m, url="javascript:alert(1)")])
+    run(tmp_path)
+    html = (tmp_path / "pack.html").read_text(encoding="utf-8")
+    assert "href='javascript:" not in html and "href='#'" in html
+
+
+def test_csv_cells_neutralised(tmp_path):
+    """Review finding 8: formula-leading cells are prefixed with a single quote."""
+    d, m = pngs(tmp_path)
+    write_rows(
+        tmp_path,
+        [row("=HYPERLINK(1)", d, m, trigger_quote="+cmd", visual_notes="@x", hq="-1")],
+    )
+    run(tmp_path)
+    p = pack(tmp_path)
+    r = p["'=HYPERLINK(1)"]
+    assert (
+        r["trigger_quote"] == "'+cmd"
+        and r["visual_notes"] == "'@x"
+        and r["hq"] == "'-1"
+    )

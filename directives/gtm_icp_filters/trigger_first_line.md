@@ -38,12 +38,18 @@ Templates (fixed; any change goes through `/redteam` once, not per line):
 Build rejects: the row is not QUALIFIED; the company, quote or date is empty; the date is not ISO; the quote is over 90 chars; the quote contains
 `; { } < > "`, a URL or `www.` (multi-item device lists and merge-tag injection).
 
-Validator (`validate(line, row)`; also `--validate-only` to re-check a hand-edited `first_line` column):
-- every token not in the template's fixed words must appear in company / trigger_quote / markers / the trigger_date's
-  month, day and year;
-- every number must come from those fields (only `510` from the template is exempt);
-- every month name must equal the trigger_date month (unless it is part of the quote);
-- the trigger_date must be rendered, and the company name must appear; no braces or newlines.
+Validator (`validate(line, row)`; also `--validate-only` to re-check a hand-edited `first_line` column). Contiguous spans,
+not a token bag (2026-11-25 review: a bag let invented product names built from source words, and digits from
+`jQuery 1.7`, pass):
+- the whitespace-normalised trigger_quote and `Month D, YYYY` of trigger_date must each appear verbatim (ISO is not
+  accepted); the company display name must appear; a footer marker may appear only as an exact `"© YYYY"` copyright
+  marker from `markers`;
+- after those spans are cut out, every remaining token must be a fixed template word. Any other word, month or number
+  is rejected, so numbers come only from trigger_date / company / quote (plus `510` from the template);
+- no braces or newlines;
+- `--validate-only` also rejects any row that is not QUALIFIED (the same check as build), so a hand line on a
+  `qualified=False` row never reaches `first_lines.csv`.
+- Input cells written spreadsheet-safe by the pack (leading `'` before `= + - @`) are restored before use.
 
 ## Outputs
 

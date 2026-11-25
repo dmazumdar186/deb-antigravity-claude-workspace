@@ -22,7 +22,7 @@ mirrored by hand. Partner fee terms are never recorded here.
 
 | Command | Does | Refuses |
 |---|---|---|
-| `add-batch --pack P --batch-id B [--list-date D --thread-ref T]` | `added` (+ `listed`) per new qualified domain | `--list-date` without `--thread-ref`. Silently skips: unqualified, no domain, struck, already in B, covered by another batch |
+| `add-batch --pack P --batch-id B [--list-date D --thread-ref T]` | `added` (+ `listed`) per new qualified domain | `--list-date` without `--thread-ref`; `--list-date` on a member of B already listed on a different date (exit 1, conflicts on stderr). Silently skips: unqualified, no domain, struck, already in B, covered by another batch |
 | `mark-listed --batch-id B --list-date D --thread-ref T` | `listed` for every member without a list date; covered_until = D + 12 months | a member already listed on a different date (exit 1), unknown batch (exit 2) |
 | `strike --domain X --reason R` | `struck` (partner client/pipeline); also for domains not yet in the ledger | none (already struck = no-op) |
 | `mark-sent --domain X [Y ...] --date D` | `sent` event per domain/date | not in ledger, struck, **no date_list_sent_to_partner**, D before list date, D after covered_until (exit 1) |
@@ -49,4 +49,8 @@ is the fold of the events in order. A company whose coverage has lapsed can join
 - Normalised domain: lowercase, scheme, `www.`, path and port stripped. An email gives its domain.
 - 29 Feb list date: coverage runs to 28 Feb the next year.
 - Header mismatch in an existing ledger: refuse (exit 2) rather than append to the wrong schema.
+- Windows: a ledger on another drive than the repo counts as outside the repo (allowed), not a crash.
+- Spreadsheet safety: ledger and `status --csv` cells starting with `= + - @` (or tab/CR) are written with a leading `'`;
+  `read_events` strips it, so values round-trip. stdout/stderr use `errors="replace"`, so a company name a cp1252
+  console cannot encode never crashes a run.
 - Run `mark-sent` from the send tool's own export after each send day, never from memory.

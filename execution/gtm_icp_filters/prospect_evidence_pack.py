@@ -15,7 +15,8 @@ Input: <dir>/rows/*.json, each a list of rows:
  markers:[str], visual_verdict, visual_notes, desk_png, mob_png,
  finder_status, verifier_status, verifier_notes, jev_score}
 QUALIFIED = finder_status == verifier_status == "PASS", visual_verdict in {DATED, MIXED}, trigger_url is http(s),
-trigger_quote non-empty, trigger_date ISO and inside the window, markers non-empty, both screenshots exist.
+trigger_quote non-empty, trigger_date ISO and inside the window, markers non-empty, both screenshots are non-empty
+PNG files (magic bytes) resolving under <dir> or the repo .tmp/. CSV cells starting with = + - @ get a leading '.
 """
 
 from __future__ import annotations
@@ -30,7 +31,11 @@ import os
 import re
 import shutil
 import sys
+from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
+URL_OK = re.compile(r"^https?://\S+$", re.IGNORECASE)
 OK_VERDICTS = {"DATED", "MIXED"}
 COLS = [
     "qualified",
@@ -71,7 +76,39 @@ def parse_date(s) -> dt.date | None:
         return None
 
 
-def reject_reasons(r: dict, start: dt.date, end: dt.date) -> list[str]:
+def neutralise(v) -> str:
+    """Spreadsheet-safety: a cell starting with = + - @ (or tab/CR) gets a leading single quote so it is not
+    evaluated as a formula. Readers in this folder strip it again (unneutralise)."""
+    v = "" if v is None else str(v)
+    lead = ("=", "+", "-", "@", "\t", "\r")
+    return "'" + v if v[:1] in lead or (v[:1] == "'" and v[1:2] in lead + ("'",)) else v
+
+
+def screenshot_problem(p: str, base: str) -> str:
+    """'' if p is a non-empty PNG inside the pack dir or the repo .tmp/; else the reason."""
+    if not p:
+        return "missing"
+    try:
+        rp = Path(p).resolve()
+    except (OSError, RuntimeError):
+        return "unresolvable"
+    roots = (Path(base).resolve(), (ROOT / ".tmp").resolve())
+    if not any(rp.is_relative_to(b) for b in roots):
+        return "outside pack dir and repo .tmp/"
+    if not rp.is_file():
+        return "missing"
+    try:
+        if rp.stat().st_size == 0:
+            return "empty file"
+        with open(rp, "rb") as fh:
+            if fh.read(8) != PNG_MAGIC:
+                return "not a PNG"
+    except OSError as exc:
+        return f"unreadable ({exc.__class__.__name__})"
+    return ""
+
+
+def reject_reasons(r: dict, start: dt.date, end: dt.date, base: str) -> list[str]:
     """Every failed exit criterion, with the offending value as evidence. Empty list = QUALIFIED."""
     why = []
     if r.get("finder_status") != "PASS":
@@ -80,7 +117,7 @@ def reject_reasons(r: dict, start: dt.date, end: dt.date) -> list[str]:
         why.append(f"verifier_status={r.get('verifier_status')!r}")
     if str(r.get("visual_verdict") or "").upper() not in OK_VERDICTS:
         why.append(f"visual_verdict={r.get('visual_verdict')!r}")
-    if not re.match(r"^https?://\S+$", str(r.get("trigger_url") or "").strip()):
+    if not URL_OK.match(str(r.get("trigger_url") or "").strip()):
         why.append(f"trigger_url invalid or empty: {r.get('trigger_url')!r}")
     if not str(r.get("trigger_quote") or "").strip():
         why.append("trigger_quote empty")
@@ -93,8 +130,9 @@ def reject_reasons(r: dict, start: dt.date, end: dt.date) -> list[str]:
         why.append("markers empty")
     for k in ("desk_png", "mob_png"):
         p = str(r.get(k) or "")
-        if not p or not os.path.isfile(p):
-            why.append(f"{k} missing: {p!r}")
+        prob = screenshot_problem(p, base)
+        if prob:
+            why.append(f"{k} {prob}: {p!r}")
     return why
 
 
@@ -116,7 +154,7 @@ def copy_images(r: dict, base: str) -> None:
     s = slug(r.get("company"))
     for k in ("desk_png", "mob_png"):
         p = str(r.get(k) or "")
-        if p and os.path.isfile(p):
+        if p and not screenshot_problem(p, base):
             name = f"{s}__{k.split('_')[0]}__{os.path.basename(p)}"
             shutil.copyfile(p, os.path.join(base, "img", name))
             r[k + "_rel"] = "img/" + name
@@ -129,7 +167,7 @@ def write_csv(rows: list[dict], base: str) -> None:
         for r in rows:
             w.writerow(
                 [
-                    (
+                    neutralise(
                         "; ".join(markers_list(r.get("markers")))
                         if c == "markers"
                         else r.get(c, "")
@@ -141,6 +179,7 @@ def write_csv(rows: list[dict], base: str) -> None:
 
 def write_html(rows: list[dict], base: str, start, end) -> None:
     e = lambda s: html.escape(str(s if s is not None else ""))  # noqa: E731
+    u = lambda s: e(s) if URL_OK.match(str(s or "").strip()) else "#"
     n_ok = sum(r["qualified"] for r in rows)
     out = [
         "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Prospect evidence pack</title>",
@@ -158,10 +197,10 @@ def write_html(rows: list[dict], base: str, start, end) -> None:
         if not ok:
             out.append(f"<p><b>Reject reason:</b> {e(r.get('reject_reason'))}</p>")
         out.append(
-            f"<p><a href='{e(r.get('url'))}'>{e(r.get('url'))}</a> · {e(r.get('vertical'))} · {e(r.get('hq'))} · size {e(r.get('size'))} ({e(r.get('size_source'))}) · evidence score {e(r.get('jev_score'))}/4</p>"
+            f"<p><a href='{u(r.get('url'))}'>{e(r.get('url'))}</a> · {e(r.get('vertical'))} · {e(r.get('hq'))} · size {e(r.get('size'))} ({e(r.get('size_source'))}) · evidence score {e(r.get('jev_score'))}/4</p>"
         )
         out.append(
-            f"<p><b>Trigger ({e(r.get('trigger_date'))}):</b> “{e(r.get('trigger_quote'))}” <a href='{e(r.get('trigger_url'))}'>source</a></p>"
+            f"<p><b>Trigger ({e(r.get('trigger_date'))}):</b> “{e(r.get('trigger_quote'))}” <a href='{u(r.get('trigger_url'))}'>source</a></p>"
         )
         out.append(
             "<p><b>Page-source markers:</b> "
@@ -216,7 +255,7 @@ def main(argv=None) -> int:
     os.makedirs(os.path.join(base, "img"), exist_ok=True)
     rows = load_rows(base)
     for r in rows:
-        why = reject_reasons(r, start, end)
+        why = reject_reasons(r, start, end, base)
         r["qualified"] = not why
         r["reject_reason"] = "; ".join(why)
         copy_images(r, base)

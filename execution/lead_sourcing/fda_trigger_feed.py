@@ -356,7 +356,9 @@ def join_rows(rows: list[dict], join_path: str) -> dict:
     """Fill domain/url/join_match from a contacts/company CSV. Ambiguous matches are left blank (fail closed)."""
     with open(join_path, newline="", encoding="utf-8-sig") as fh:
         rdr = csv.DictReader(fh)
-        fields = {re.sub(r"[\s-]+", "_", f.lower().strip()): f for f in (rdr.fieldnames or [])}
+        fields = {
+            re.sub(r"[\s-]+", "_", f.lower().strip()): f for f in (rdr.fieldnames or [])
+        }
         ncol = next((fields[c] for c in NAME_COLS if c in fields), None)
         dcols = [fields[c] for c in DOMAIN_COLS if c in fields]
         if not ncol and not dcols:
@@ -436,6 +438,11 @@ def parse_args(argv=None):
 
 
 def main(argv=None, fetch=fetch_json) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(
+            stream, "reconfigure"
+        ):  # cp1252 consoles: never crash on a company name
+            stream.reconfigure(errors="replace")
     a = parse_args(argv)
     try:
         end = dt.date.fromisoformat(a.end) if a.end else dt.date.today()

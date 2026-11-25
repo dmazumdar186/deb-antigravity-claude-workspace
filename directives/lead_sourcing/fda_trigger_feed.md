@@ -59,3 +59,4 @@ through `directives/gtm_icp_filters/prospect_evidence_pack.md` (markers, screens
 - Large companies (big consumer brands, device majors) show up too, so filter by size downstream. Some device_name values
   list several products separated by `;`, and `trigger_first_line.py` rejects those as quotes.
 - Domain-stem matching is exact-only. Fuzzy matching is deliberately absent: a wrong match puts a false claim in an email.
+- stdout/stderr are reconfigured with `errors="replace"`, so an applicant name a cp1252 console cannot encode never crashes a run.

@@ -39,7 +39,11 @@ The script enforces every criterion below, fail closed. Every failed criterion i
 offending value as evidence (2026-11-25; before then only the first three were checked):
 - Every QUALIFIED row: finder_status == verifier_status == "PASS", visual_verdict is DATED or MIXED (blank = reject),
   trigger_url is http(s), trigger_quote non-empty, trigger_date is ISO `YYYY-MM-DD` and inside the window,
-  markers non-empty, and both PNGs exist on disk.
+  markers non-empty, and both screenshots are non-empty files starting with the PNG signature whose resolved path lies
+  under the pack dir or the repo `.tmp/` (anything else, including `../` escapes, is rejected and not copied).
+- Links in `pack.html` are only emitted for `http(s)://` values (`url` and `trigger_url`); anything else becomes `#`.
+- `pack.csv` cells starting with `= + - @` (or tab/CR) get a leading `'` so a spreadsheet never evaluates them;
+  `trigger_first_line.py` and `referral_ledger.py` strip it on read.
 - Finder/verifier disagreement = rejected (shown greyed, not deleted).
 - Operator has spot-checked two random cards before any outward text uses the list.
 - Outward text names only QUALIFIED rows; ranking words ("best", "stand out") only for the top Jev-scored rows.

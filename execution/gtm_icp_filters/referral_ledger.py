@@ -65,6 +65,24 @@ class Refused(Exception):
     pass
 
 
+FORMULA_LEAD = ("=", "+", "-", "@", "\t", "\r")
+
+
+def neutralise(v) -> str:
+    """Spreadsheet-safety: prefix a single quote to a cell starting with = + - @ (or tab/CR, or a quote already)."""
+    v = "" if v is None else str(v)
+    return (
+        "'" + v
+        if v[:1] in FORMULA_LEAD or (v[:1] == "'" and v[1:2] in FORMULA_LEAD + ("'",))
+        else v
+    )
+
+
+def unneutralise(v) -> str:
+    v = "" if v is None else str(v)
+    return v.removeprefix("'") if v[1:2] in FORMULA_LEAD + ("'",) else v
+
+
 def norm_domain(value: str) -> str:
     v = (value or "").strip().lower()
     if not v:
@@ -93,10 +111,15 @@ def parse_date(s: str, what: str) -> dt.date:
 
 def check_path(path: str) -> str:
     p = os.path.abspath(path)
-    inside_repo = os.path.commonpath([p, ROOT]) == ROOT
-    if inside_repo and os.path.commonpath(
-        [p, os.path.join(ROOT, ".tmp")]
-    ) != os.path.join(ROOT, ".tmp"):
+    tmp = os.path.join(ROOT, ".tmp")
+
+    def under(child: str, parent: str) -> bool:
+        try:
+            return os.path.commonpath([child, parent]) == parent
+        except ValueError:  # Windows: different drives (or mixed abs/rel) => not inside
+            return False
+
+    if under(p, ROOT) and not under(p, tmp):
         raise Refused(
             f"ledger must live under .tmp/ or outside the repo (never committed): {p}"
         )
@@ -110,7 +133,7 @@ def read_events(path: str) -> list[dict]:
         rdr = csv.DictReader(fh)
         if rdr.fieldnames != COLS:
             raise Refused(f"ledger header mismatch in {path}: {rdr.fieldnames}")
-        return list(rdr)
+        return [{k: unneutralise(v) for k, v in r.items()} for r in rdr]
 
 
 def append(path: str, events: list[dict]) -> None:
@@ -124,7 +147,8 @@ def append(path: str, events: list[dict]) -> None:
         if new:
             w.writeheader()
         for e in events:
-            w.writerow({c: "" for c in COLS} | {"recorded_at": now} | e)
+            row = {c: "" for c in COLS} | {"recorded_at": now} | e
+            w.writerow({k: neutralise(v) for k, v in row.items()})
 
 
 def fold(events: list[dict]) -> dict[str, dict]:
@@ -191,8 +215,12 @@ def cmd_add_batch(a, path, today) -> int:
         )
     state = fold(read_events(path))
     with open(a.pack, newline="", encoding="utf-8-sig") as fh:
-        rows = list(csv.DictReader(fh))
-    new, counts, seen = (
+        rows = [
+            {k: unneutralise(v) for k, v in r.items() if k is not None}
+            for r in csv.DictReader(fh)
+        ]
+    new, conflicts, counts, seen = (
+        [],
         [],
         {
             "added": 0,
@@ -224,6 +252,10 @@ def cmd_add_batch(a, path, today) -> int:
             counts["already"] += 1
             if list_date and not s["date_list_sent_to_partner"]:
                 new.append(listed_event(d, a.batch_id, list_date, a.thread_ref))
+            elif list_date and s["date_list_sent_to_partner"] != list_date.isoformat():
+                conflicts.append(
+                    f"{d} already listed on {s['date_list_sent_to_partner']}"
+                )
             continue
         if s and s["batch_id"] and covered(s, today):
             counts["covered_elsewhere"] += 1
@@ -247,9 +279,11 @@ def cmd_add_batch(a, path, today) -> int:
     print(
         "add-batch "
         + " ".join(f"{k}={v}" for k, v in counts.items())
-        + f" ledger={path}"
+        + f" conflicts={len(conflicts)} ledger={path}"
     )
-    return 0
+    for c in conflicts:
+        print(f"REFUSED: {c}", file=sys.stderr)
+    return 1 if conflicts else 0
 
 
 def cmd_mark_listed(a, path, today) -> int:
@@ -368,15 +402,16 @@ def cmd_status(a, path, today) -> int:
     if a.domain:
         rows = [s for s in rows if s["domain"] == norm_domain(a.domain)]
     rows = [s | {"send_dates": "; ".join(s["send_dates"])} for s in rows]
+    out_rows = [{k: neutralise(v) for k, v in s.items()} for s in rows]
     if a.csv:
         with open(a.csv, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=STATUS_COLS)
             w.writeheader()
-            w.writerows(rows)
+            w.writerows(out_rows)
     else:
         w = csv.DictWriter(sys.stdout, fieldnames=STATUS_COLS, lineterminator="\n")
         w.writeheader()
-        w.writerows(rows)
+        w.writerows(out_rows)
     print(
         f"companies={len(rows)} listed={sum(bool(s['date_list_sent_to_partner']) for s in rows)} "
         f"struck={sum(bool(s['strike_status']) for s in rows)} sent={sum(bool(s['send_dates']) for s in rows)}",
@@ -386,6 +421,11 @@ def cmd_status(a, path, today) -> int:
 
 
 def main(argv=None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(
+            stream, "reconfigure"
+        ):  # cp1252 consoles: never crash on a company name
+            stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(description="Append-only referral attribution ledger.")
     ap.add_argument("--ledger", default=DEFAULT_LEDGER)
     ap.add_argument("--today", help=argparse.SUPPRESS)  # test hook
