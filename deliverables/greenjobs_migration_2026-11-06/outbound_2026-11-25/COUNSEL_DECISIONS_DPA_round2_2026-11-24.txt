@@ -82,3 +82,9 @@ Round 13 (25 Nov). Small fixes only.
 2. DPA 8.2 and Schedule 3: the sign-in help standing instruction includes changing an account's sign-in address once the member confirms from the old address or GreenJobs staff confirm who they are. RUNBOOK 16 step 2 cites this as its authority; other corrections, deletions and access requests go to Keith under 14.9.
 3. Email: "Please fill in, in both:"; deadline "by Thu 26 Nov, Mon 30 Nov at the latest"; trimmed to 120 words.
 4. RUNBOOK 2.2: board mode records ETag, CF-Ray and the HTML hash; build_git_sha applies only to --local.
+
+Round 14 (25 Nov). Last fixes; the operator confirmed on 25 Nov that the change/new-feature tie-breaker stays.
+1. Support: "help, on working days, for GreenJobs staff and advertisers using the boards, sign-in help for members, and other member questions GreenJobs staff pass on" (bounds member help; matches EMAIL_RASHIEDA_COVER.txt:8). Switch-over item 9 unchanged.
+2. DPA 6.5: requests are not answered without the Controller's instruction, except sign-in help, including a sign-in address change, under the standing instruction in clause 8.2.
+3. DPA 8.2 and Schedule 3: "the Controller's staff confirm who they are"; the 8.2 sentence split into three without change of meaning.
+4. RUNBOOK 16: step 2 names the route (POST /api/admin/accounts/recover, kind email, new_email) and prefers staff confirmation; step 6 excepts the sign-in address change.
