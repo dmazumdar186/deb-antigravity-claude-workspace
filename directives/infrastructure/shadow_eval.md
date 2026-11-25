@@ -31,6 +31,10 @@ The operator is never asked to grade anything here; misses are caught before the
 - Any fail blocks the stop once per finding set with each finding, its files and its rule; the agent fixes it or
   shows with evidence it is a false alarm. The same findings never block twice (no loops).
 - Never blocks on: no key, Jev error, daily cap reached ($0.25), crash (logged to `.tmp/shadow_eval/errors.log`).
+- Time budget 40 s per turn (hook timeout 60 s): workflows after it are logged `unmeasured`. The watermark advances
+  before grading, so a killed hook never re-grades or re-spends.
+- A block lists at most 10 findings (about 1.2k tokens worst case, only on a real defect); at most 3 blocks an hour
+  per session, after which findings are logged only. A keyless clone logs one row per turn.
 - Judges are uncalibrated until golden rows exist (guide ch. 10): the threshold is strict on purpose; every
   operator-found miss goes to the escaped-defect ledger and sharpens the sheet.
 - Sheet scope: never contract, legal, price, VAT or agreement terms (operator's calls). A question kept for the
@@ -56,5 +60,8 @@ blocked live on 2 confident NOs (format P=0.02, internal notes P=0.02) for $0.00
 scored 0.22 (unsure, logged), and is caught by the fact register in the send gate.
 
 ## Changelog
+
+- 2026-11-25: audit round 1 fixes: NUL-separated git paths (renames, spaces), time budget, watermark first, bounded
+  block note, hourly block cap, keyless single row; documenter sheet narrowed from every directive to its own.
 
 - 2026-11-25: created.

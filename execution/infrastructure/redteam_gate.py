@@ -1209,9 +1209,13 @@ def _new_project_folder(draft: Path) -> str | None:
     try:
         out = subprocess.run(["git", "log", "--diff-filter=A", "--format=%cs", "--", f"deliverables/{folder}"],
                              cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                             timeout=20).stdout.split()
+                             timeout=20)
+        out = out.stdout.split() if out.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
-        return folder  # cannot tell: treat as new (fail closed)
+        out = None
+    if out is None or (not out and (REPO_ROOT / ".git").exists() is False):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", folder)  # git unusable: the folder's date suffix decides
+        return folder if not m or m.group(1) >= GATE_SINCE else None
     return folder if not out or min(out) >= GATE_SINCE else None
 
 

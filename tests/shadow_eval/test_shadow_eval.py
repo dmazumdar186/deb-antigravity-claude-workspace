@@ -82,3 +82,43 @@ def test_hook_main_never_crashes(monkeypatch, capsys):
 def test_first_run_sets_watermark_without_grading_history(monkeypatch):
     files, st = se.changed_files({})
     assert files == [] and st["head"]  # a fresh session does not re-grade the whole repo
+
+
+def test_porcelain_z_renames_and_spaces():
+    raw = "R  new name.py\0old.py\0 M a b.py\0?? dir/x y.txt\0"
+    assert se._porcelain_paths(raw) == {"new name.py", "a b.py", "dir/x y.txt"}
+
+
+def test_time_budget_marks_rest_unmeasured(monkeypatch):
+    rows = se.evaluate({"demo": ["a"]}, [RUB], None, live=True, decide=lambda s, q: pytest.fail("no call past deadline"),
+                       deadline=0.0)
+    assert {r["reason"] for r in rows} == {"turn time budget reached"}
+
+
+def test_block_reason_is_bounded():
+    rows = [{"verdict": "fail", "workflow": "w", "axis": "honest", "text": "x" * 500, "p_yes": 0.01,
+             "files": ["f" * 300], "source": "s" * 300} for _ in range(40)]
+    r = se.block_reason(rows)
+    assert len(r) < 5000 and "+30 more" in r  # worst case ~1.2k tokens, once
+
+
+def test_block_throttle_per_hour(monkeypatch):
+    monkeypatch.setattr(se, "load_rubrics", lambda: [RUB])
+    n = iter(range(100))
+    monkeypatch.setattr(se, "changed_files", lambda st: (["execution/x/demo.py"], {"head": "h", "dirty": {}}))
+    outs = []
+    for _ in range(5):  # a fresh finding set each time (different text) must not block more than 3 times an hour
+        i = next(n)
+        rub = dict(RUB, questions=[dict(RUB["questions"][0], text=f"q{i}?")])
+        monkeypatch.setattr(se, "load_rubrics", lambda rub=rub: [rub])
+        outs.append(se.cmd_hook('{"session_id":"t"}', decide=lambda s, q: Fake({"d_secret": 0.0})))
+    assert sum(bool(o) for o in outs) == se.MAX_BLOCKS_PER_HOUR
+
+
+def test_keyless_turn_logs_one_row(monkeypatch):
+    monkeypatch.setattr(se, "load_rubrics", lambda: [RUB])
+    monkeypatch.setattr(se, "changed_files", lambda st: (["execution/x/demo.py"], {"head": "h", "dirty": {}}))
+    from execution.modules import jev_client as jev
+    monkeypatch.setattr(jev, "available", lambda: False)
+    se.cmd_hook('{"session_id":"k"}')
+    assert len((se.STATE / "log.jsonl").read_text().splitlines()) == 1

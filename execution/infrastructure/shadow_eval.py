@@ -20,6 +20,7 @@ import fnmatch
 import hashlib
 import json
 import subprocess
+import time
 import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -42,6 +43,10 @@ BLOCK_BELOW = 0.2  # P(yes) under this = confident "no": block once
 UNSURE_BELOW = 0.7  # 0.2..0.7 = logged as unsure, never blocks
 SHADOW_MAX_USD_DAY = 0.25
 MAX_DIFF_CHARS = 12_000
+HOOK_BUDGET_S = 40.0  # Stop hook timeout is 60 s; later workflows are logged unmeasured
+MIN_CALL_S = 3.0
+MAX_BLOCK_ITEMS = 10
+MAX_BLOCKS_PER_HOUR = 3  # after this, findings are logged, not blocked (stop_hook_active loop guard)
 SKIP_PREFIXES = (
     ".tmp/",
     "evals/",
@@ -99,25 +104,31 @@ def _sha_file(path: Path) -> str:
         return "missing"
 
 
+def _porcelain_paths(raw: str) -> set[str]:
+    """Paths from `git status --porcelain -z`: entries are "XY path"; a rename/copy is followed by its old path."""
+    out, parts, k = set(), raw.split("\0"), 0
+    while k < len(parts):
+        ent = parts[k]
+        k += 1
+        if len(ent) < 4:
+            continue
+        out.add(ent[3:])
+        if ent[0] in "RC":  # the next field is the source path of the rename/copy
+            k += 1
+    return out
+
+
 def changed_files(state: dict) -> tuple[list[str], dict]:
     """Files changed since the last watermark: commits since state['head'] plus dirty files whose content hash moved."""
     head = _git("rev-parse", "HEAD").strip()
     files: set[str] = set()
     if state.get("head") and head and state["head"] != head:
-        files |= set(_git("diff", "--name-only", f"{state['head']}..{head}").split())
-    dirty = {
-        ln[3:].strip().strip('"')
-        for ln in _git("status", "--porcelain", "--untracked-files=all").splitlines()
-        if ln[3:].strip()
-    }
+        files |= {f for f in _git("diff", "--name-only", "-z", f"{state['head']}..{head}").split("\0") if f}
+    dirty = _porcelain_paths(_git("status", "--porcelain", "-z", "--untracked-files=all"))
     hashes = {f: _sha_file(ROOT / f) for f in dirty}
     files |= {f for f, h in hashes.items() if state.get("dirty", {}).get(f) != h}
     first_run = not state.get("head")
-    new_state = {
-        "head": head,
-        "dirty": hashes,
-        "ts": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-    }
+    new_state = {"head": head, "dirty": hashes, "ts": datetime.now(timezone.utc).isoformat(timespec="seconds")}
     return ([] if first_run else sorted(files)), new_state
 
 
@@ -182,11 +193,13 @@ def evaluate(
     base: str | None,
     live: bool,
     decide: Callable[..., Any] | None = None,
+    deadline: float | None = None,
 ) -> list[dict]:
     """One row per (workflow, question). verdict: pass | unsure | fail | unmeasured."""
     from execution.modules import eval_sheet as es  # noqa: PLC0415
 
     by = {r["_slug"]: r for r in rubrics}
+    real_jev = False
     rows: list[dict] = []
     for slug, files in sorted(hits.items()):
         qs = questions_for(by[slug])
@@ -212,8 +225,12 @@ def evaluate(
                     reason = "no Jev key"
                 else:
                     decide = jev.decide
+                    real_jev = True
+            left = (deadline - time.monotonic()) if deadline is not None else None
+            if reason is None and left is not None and left < MIN_CALL_S:
+                reason = "turn time budget reached"
             if reason is None:
-                res = decide(state, qs)
+                res = decide(state, qs, timeout_s=min(8.0, left)) if (left is not None and real_jev) else decide(state, qs)
                 cost = float(getattr(res, "cost_usd", 0.0) or 0.0)
                 _add_spend(cost)
                 from execution.modules import jev_client as jev  # noqa: PLC0415
@@ -277,15 +294,13 @@ def block_reason(rows: list[dict]) -> str | None:
     fails = [r for r in rows if r["verdict"] == "fail"]
     if not fails:
         return None
-    lines = [
-        f"Shadow eval: {len(fails)} confident NO on this turn's changes. Fix each (or show it is a false alarm "
-        "with evidence), then continue:"
-    ]
-    for i, r in enumerate(fails, 1):
-        lines.append(
-            f"{i}. [{r['workflow']} / {r['axis']}] {r['text']} (P(yes)={r['p_yes']}; files: "
-            f"{', '.join(r['files'][:4])}; rule: {r['source'][:120]})"
-        )
+    lines = [f"Shadow eval: {len(fails)} confident NO on this turn's changes. Fix each (or show it is a false alarm "
+             "with evidence), then continue:"]
+    for i, r in enumerate(fails[:MAX_BLOCK_ITEMS], 1):
+        lines.append(f"{i}. [{r['workflow']} / {r['axis']}] {r['text'][:140]} (P(yes)={r['p_yes']}; files: "
+                     f"{', '.join(r['files'][:3])[:160]}; rule: {r['source'][:100]})")
+    if len(fails) > MAX_BLOCK_ITEMS:
+        lines.append(f"(+{len(fails) - MAX_BLOCK_ITEMS} more in .tmp/shadow_eval/log.jsonl)")
     return "\n".join(lines)
 
 
@@ -309,23 +324,26 @@ def cmd_hook(
     except (OSError, json.JSONDecodeError):
         state = {}
     files, new_state = changed_files(state)
+    new_state["blocked"] = state.get("blocked", [])[-50:]
+    new_state["block_times"] = [t for t in state.get("block_times", []) if t > time.time() - 3600]
+    STATE.mkdir(parents=True, exist_ok=True)
+    sp.write_text(json.dumps(new_state), encoding="utf-8")  # advance first: a killed hook never re-spends
     rubrics = load_rubrics()
     hits = match(rubrics, files)
-    rows = (
-        evaluate(hits, rubrics, state.get("head"), live=live, decide=decide)
-        if hits
-        else []
-    )
+    deadline = time.monotonic() + HOOK_BUDGET_S
+    rows = evaluate(hits, rubrics, state.get("head"), live=live, decide=decide, deadline=deadline) if hits else []
+    if rows and all(r.get("reason") == "no Jev key" for r in rows):
+        rows = [{"workflow": "*", "qid": "*", "axis": "-", "text": "no Jev key", "files": [], "source": "",
+                 "verdict": "unmeasured", "reason": "no Jev key", "questions": len(rows)}]
     _log(rows, session)
     reason = block_reason(rows)
     key = hashlib.sha256((reason or "").encode()).hexdigest()[:16] if reason else None
-    already = key is not None and key in state.get("blocked", [])
-    new_state["blocked"] = (
-        state.get("blocked", []) + ([key] if key and not already else [])
-    )[-50:]
-    STATE.mkdir(parents=True, exist_ok=True)
-    sp.write_text(json.dumps(new_state), encoding="utf-8")
-    if reason and not already:
+    already = key is not None and key in new_state["blocked"]
+    throttled = len(new_state["block_times"]) >= MAX_BLOCKS_PER_HOUR
+    if reason and not already and not throttled:
+        new_state["blocked"].append(key)
+        new_state["block_times"].append(time.time())
+        sp.write_text(json.dumps(new_state), encoding="utf-8")
         return json.dumps({"decision": "block", "reason": reason})
     return ""
 
