@@ -651,3 +651,117 @@ def test_full_replay_reports_numbers(monkeypatch):
     k = row["kpis"]
     assert all(isinstance(k[m], float) for m in ("precision", "recall", "f1", "effective_recall"))
     assert "jev_replay_incomplete" not in row["codes"] and "Jev replay skipped" not in report
+
+
+# ---- sweep: several per-prompt caps from one Jev replay ----
+def _sweep_world():
+    setup_world()
+    for i in range(4):  # extra lessons matching b1 so k=4/5 surface more than k=3
+        lesson(f"dep{i}", f"Deploy rule number {i} for client pages.", f"deploy, client page {i}")
+
+
+def test_sweep_does_one_replay_for_three_caps_and_writes_nothing(monkeypatch):
+    _sweep_world()
+    ev.label_missing([str(b["prompt"]) for b in ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl")],
+                     brain.active(brain.load()[0]), labels := {}, {})
+    (ev.eval_dir() / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+    calls = _fake_jev(monkeypatch)
+    before = sorted(p.name for p in ev.eval_dir().rglob("*"))
+    text, res = ev.sweep([3, 4, 5])
+    n = len(ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl"))
+    assert len(calls) == n  # one replay, not three
+    assert res["measured"] and set(res["rows"]) == {3, 4, 5}
+    assert sorted(p.name for p in ev.eval_dir().rglob("*")) == before and not ev.history_path().exists()
+    assert res["rows"][5]["avg_inject_chars"] >= res["rows"][3]["avg_inject_chars"]
+    assert f"| {brain.PROMPT_TOP_K} (live) | {brain.PROMPT_MAX_CHARS} |" in text
+
+
+def test_sweep_k3_equals_run_on_same_picks(monkeypatch):
+    _sweep_world()
+    _fake_jev(monkeypatch)
+    _, row = ev.run(label=True, dry_run=True)  # labels every pair (fake judge), same deterministic fake picks
+    labels = {}
+    ev.label_missing([str(b["prompt"]) for b in ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl")],
+                     brain.active(brain.load()[0]), labels, {})
+    (ev.eval_dir() / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
+    _, res = ev.sweep(sorted({3, brain.PROMPT_TOP_K}))
+    k3 = res["rows"][brain.PROMPT_TOP_K]  # the live cap row equals run() on the same picks
+    for m in ("precision", "recall", "f1", "effective_recall", "noise_rate", "avg_inject_chars"):
+        assert k3[m] == row["kpis"][m], m
+    assert all(k3[c] == row["kpis"][c] for c in k3 if c.startswith("recall_"))
+
+
+def test_sweep_label_gap_unmeasured_without_spend_then_labels_only_gap(monkeypatch):
+    _sweep_world()
+    _fake_jev(monkeypatch)
+    judged = []
+    real = ev._judge_prompt
+    monkeypatch.setattr(ev, "_judge_prompt", lambda p, chunk: (judged.append((p, [x.id for x in chunk])), real(p, chunk))[1])
+    _, res = ev.sweep([3, 4, 5])  # nothing labelled: every retrieved pair is a gap, no judge call
+    assert judged == [] and res["rows"][5]["label_gap"] >= res["rows"][3]["label_gap"] > 0
+    assert res["rows"][3]["precision"] is None
+    _, res2 = ev.sweep([3, 4, 5], label=True)
+    assert judged and all(len(ids) <= 5 for _, ids in judged)  # only surfaced pairs, never the full lesson menu
+    assert res2["rows"][5]["label_gap"] == 0 and res2["labelled_now"] == res["rows"][5]["label_gap"]
+    assert not (ev.eval_dir() / "labels.json").exists()
+
+
+def test_sweep_incomplete_replay_is_unmeasured(monkeypatch):
+    _sweep_world()
+    _fake_jev(monkeypatch, cost=0.06)
+    text, res = ev.sweep([3, 4, 5])
+    assert not res["measured"] and res["rows"] == {} and "unmeasured" in text
+
+
+def test_live_retrieve_hybrid_unchanged_default_cap(monkeypatch):
+    _sweep_world()
+    lessons, _ = brain.load()
+    picks = {x.id: 0.9 for x in brain.active(lessons)}
+    live = brain.retrieve_hybrid("deploy the client page tonight", lessons, picks=picks)
+    assert len(live) == brain.PROMPT_TOP_K
+    assert live == brain.retrieve_hybrid("deploy the client page tonight", lessons, picks=picks, top_k=brain.PROMPT_TOP_K)
+    assert len(brain.retrieve_hybrid("deploy the client page tonight", lessons, picks=picks, top_k=5)) == 5
+
+
+def test_parse_top_k_bounds():
+    assert ev.parse_top_k("5,3,4,3") == [3, 4, 5]
+    for bad in ("", "0", "11", "a"):
+        with pytest.raises(SystemExit):
+            ev.parse_top_k(bad)
+
+
+def test_cap_chars_stops_at_first_overflow():
+    _sweep_world()
+    lessons, _ = brain.load()
+    hits = [("kw", x) for x in brain.active(lessons)][:4]
+    sizes = [len(brain.bullet(x)) for _, x in hits]
+    assert brain.cap_chars(hits, sizes[0] + sizes[1]) == hits[:2]
+    assert brain.cap_chars(hits, sizes[0] - 1) == []
+    assert brain.cap_chars(hits, 10_000) == hits
+
+
+def test_eval_cut_equals_live_injection_on_same_hits(monkeypatch):
+    _sweep_world()
+    _fake_jev(monkeypatch)
+    lessons, _ = brain.load()
+    prompt = "deploy the client page tonight please"
+    full = brain.retrieve_hybrid(prompt, lessons)
+    cap = sum(len(brain.bullet(x)) for _, x in full[:2]) + 1  # live budget fits exactly two bullets
+    monkeypatch.setattr(brain, "PROMPT_MAX_CHARS", cap)
+    out = brain.hook_prompt({"prompt": prompt, "session_id": "s-cap"})
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    live_ids = [ln.rsplit("[", 1)[1].rstrip("]") for ln in ctx.splitlines() if ln.startswith("- ")]
+    eval_ids = [x.id for _, x in brain.cap_chars(brain.retrieve_hybrid(prompt, lessons))]
+    assert live_ids == eval_ids and len(eval_ids) == 2
+
+
+def test_benchmark_metrics_applies_the_char_cap(monkeypatch):
+    _sweep_world()
+    _fake_jev(monkeypatch)
+    prompts = [str(b["prompt"]) for b in ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl")]
+    lessons, _ = brain.load()
+    picks, _ = ev.jev_picks(prompts, lessons)
+    bench_rows = ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl")
+    small = ev.benchmark_metrics(bench_rows, lessons, {}, picks, top_k=5, max_chars=150)
+    big = ev.benchmark_metrics(bench_rows, lessons, {}, picks, top_k=5, max_chars=5000)
+    assert small["avg_inject_chars"] <= 150 < big["avg_inject_chars"]

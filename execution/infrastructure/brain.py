@@ -55,8 +55,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CORE_MIN_STRENGTH = 3
 CORE_MAX_ITEMS = 12
 CORE_MAX_CHARS = 2200
-PROMPT_TOP_K = 3
-PROMPT_MAX_CHARS = 900
+PROMPT_TOP_K = 5  # 2026-11-25 sweep (brain_eval.py sweep): k 3 -> 5 lifted benchmark recall; see brain_eval.md
+PROMPT_MAX_CHARS = 1500  # 5 x the longest bullet (300), so the char cap never silently truncates k
 PROMPT_MIN_SCORE = 3.5
 LONG_PROMPT_TERMS = (
     20  # content words above which two lone one-word trigger hits are not evidence
@@ -415,11 +415,14 @@ def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str], status: dict
 
 
 def retrieve_hybrid(prompt: str, lessons: list[Lesson], exclude: set[str] | None = None,
-                    use_jev: bool = True, picks: dict[str, float] | None = None) -> list[tuple[str, Lesson]]:
-    """Keyword hits + Jev picks, at most PROMPT_TOP_K. Returns (source, lesson); source is
-    kw | jev | both. Agreement ranks first, then Jev probability, then keyword score."""
+                    use_jev: bool = True, picks: dict[str, float] | None = None,
+                    top_k: int | None = None) -> list[tuple[str, Lesson]]:
+    """Keyword hits + Jev picks, at most top_k (default PROMPT_TOP_K; live callers pass none). Returns
+    (source, lesson); source is kw | jev | both. Agreement ranks first, then Jev probability, then keyword score.
+    `top_k` exists for brain_eval's sweep, which scores several caps from one Jev replay."""
     exclude = exclude or set()
-    kw = {x.id: (sc, x) for sc, x in retrieve(prompt, lessons, exclude=exclude, top_k=PROMPT_TOP_K * 2)}
+    k = PROMPT_TOP_K if top_k is None else max(1, int(top_k))
+    kw = {x.id: (sc, x) for sc, x in retrieve(prompt, lessons, exclude=exclude, top_k=k * 2)}
     if picks is None:
         picks = jev_pick(prompt, lessons, exclude) if use_jev else {}
     by_id = {x.id: x for x in active(lessons)}
@@ -427,9 +430,24 @@ def retrieve_hybrid(prompt: str, lessons: list[Lesson], exclude: set[str] | None
     def rank(i: str) -> tuple:
         return (-(i in kw and i in picks), -picks.get(i, 0.0), -(kw[i][0] if i in kw else 0.0), i)
     out = []
-    for i in sorted(ids, key=rank)[:PROMPT_TOP_K]:
+    for i in sorted(ids, key=rank)[:k]:
         src = "both" if i in kw and i in picks else ("kw" if i in kw else "jev")
         out.append((src, by_id[i]))
+    return out
+
+
+def cap_chars(hits: list[tuple[str, Lesson]], max_chars: int | None = None) -> list[tuple[str, Lesson]]:
+    """The per-prompt char budget, shared by hook_prompt and brain_eval (one code path): keep hits in rank
+    order and stop at the first bullet that would push the total past max_chars (default PROMPT_MAX_CHARS)."""
+    cap = PROMPT_MAX_CHARS if max_chars is None else int(max_chars)
+    out: list[tuple[str, Lesson]] = []
+    used = 0
+    for src, x in hits:
+        n = len(bullet(x))
+        if used + n > cap:
+            break
+        out.append((src, x))
+        used += n
     return out
 
 
@@ -748,14 +766,7 @@ def hook_prompt(payload: dict[str, Any]) -> str:
     lessons, _ = load()
     hits = retrieve_hybrid(prompt, lessons, exclude=set(st.get("injected", [])))
     sources = {x.id: src for src, x in hits}
-    lines: list[str] = []
-    used = 0
-    for _, x in hits:
-        b = bullet(x)
-        if used + len(b) > PROMPT_MAX_CHARS:
-            break
-        lines.append(b)
-        used += len(b)
+    lines = [bullet(x) for _, x in cap_chars(hits)]
     ids = [ln.rsplit("[", 1)[1].rstrip("]") for ln in lines]
     # counter suffix: the same prompt sent twice is two turns, logged twice
     turn_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12] + f"-{int(st.get('turns', 0)) + 2}"
