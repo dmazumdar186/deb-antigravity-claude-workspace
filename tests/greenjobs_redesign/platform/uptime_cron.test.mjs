@@ -65,12 +65,12 @@ test('down URL: one audit row + one ops alert per URL per hour; up URL: nothing'
   assert.equal(rows.n, 1);
 });
 
-test('dry run: the row is written, no mail leaves; a network error counts as down; off-tick minutes skip', async () => {
-  const { runUptime, mailer, env, sent } = await setup({ UPTIME_ENABLED: '1', UPTIME_TARGETS: 'https://www.greenjobs.ie/', OPS_ALERT_EMAIL: 'ops@greenjobs.ie' });
+test('no provider key: the row is written, no mail leaves; a network error counts as down; off-tick minutes skip', async () => {
+  const { runUptime, mailer, env, sent } = await setup({ UPTIME_ENABLED: '1', UPTIME_TARGETS: 'https://www.greenjobs.ie/', OPS_ALERT_EMAIL: 'ops@greenjobs.ie', RESEND_API_KEY: '' });
   const f = fakeFetch({ 'www.greenjobs.ie': 'throw' });
   const r = await runUptime(env, { fetchImpl: f, mailer, now: TICK });
   assert.deepEqual(r.down, ['https://www.greenjobs.ie/']);
-  assert.equal(sent.length, 0, 'DRY_RUN=1: never mailed');
+  assert.equal(sent.length, 0, 'no provider key: never mailed');
   const off = await runUptime(env, { fetchImpl: f, mailer, now: new Date('2026-12-03T09:11:00Z') });
   assert.equal(off.reason, 'not_this_tick');
 });
@@ -79,4 +79,20 @@ test('scheduled() runs the uptime check only when UPTIME_ENABLED = "1"', async (
   const w = await makeWorld();
   const outOff = await w.handler.scheduled({}, w.env, {});
   assert.equal(outOff.uptime, undefined);
+});
+
+test('DRY_RUN=1 with monitoring on: the ops alert reaches OPS_ALERT_EMAIL, member mail stays blocked (go/no-go 14 on Wed 2)', async () => {
+  const { runUptime, mailer, env, sent } = await setup({
+    DRY_RUN: '1', LIVE_CONFIRM: '', RESEND_API_KEY: 'k', MAIL_PROVIDER: 'resend',
+    UPTIME_ENABLED: '1', UPTIME_TARGETS: 'https://wrong-target.greenjobs.ie/', OPS_ALERT_EMAIL: 'ops@greenjobs.ie',
+  });
+  const r = await runUptime(env, { fetchImpl: fakeFetch({ 'wrong-target.greenjobs.ie': 'throw' }), mailer, now: TICK });
+  assert.equal(r.alerted, 1);
+  assert.deepEqual(sent.map((p) => p.to), [['ops@greenjobs.ie']]);
+  const member = await mailer.deliver(env, env.DB, { from: env.MAIL_FROM, to: ['candidate@example.com'], subject: 's', text: 't' }, { idempotencyKey: 'app-1', now: TICK });
+  assert.equal(member.status, 'dry_run', 'member mail is still held by DRY_RUN=1');
+  assert.equal(sent.length, 1);
+  const { isOpsLive } = await workerModule('mail.js');
+  assert.equal(isOpsLive({ ...env, UPTIME_ENABLED: '0' }), false, 'monitoring off: no ops send in dry run');
+  assert.equal(isOpsLive({ ...env, OPS_ALERT_EMAIL: '' }), false);
 });

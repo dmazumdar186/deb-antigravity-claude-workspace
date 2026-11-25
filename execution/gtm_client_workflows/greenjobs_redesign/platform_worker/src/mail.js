@@ -41,6 +41,15 @@ export function isLive(env, stream = 'transactional') {
   return env.DRY_RUN === '0' && env.LIVE_CONFIRM === 'send-applications' && streamConfig(env, stream).provider === 'resend' && !!streamKey(env, stream);
 }
 
+/** Ops alerts (uptime) to the operator's own inbox: live as soon as monitoring is switched on, even while DRY_RUN = "1"
+ *  holds every member mail back (go/no-go 14 tests the alert before the 3 Dec switch). Ops-only mail, no member data:
+ *  needs UPTIME_ENABLED = "1", a valid OPS_ALERT_EMAIL, MAIL_FROM, and the transactional provider + key. */
+export function isOpsLive(env) {
+  if (isLive(env)) return true;
+  return env.UPTIME_ENABLED === '1' && isValidEmail(env.OPS_ALERT_EMAIL || '') && !!String(env.MAIL_FROM || '').trim()
+    && streamConfig(env).provider === 'resend' && !!streamKey(env);
+}
+
 // Header values: every control char and Unicode line/paragraph separator collapses to one space.
 const HEADER_UNSAFE_RE = new RegExp('[\\u0000-\\u001F\\u007F\\u2028\\u2029]+', 'g');
 
@@ -175,7 +184,7 @@ export function createMailer({ transport } = {}) {
           .run();
         const first = !!(res && res.meta && res.meta.changes > 0);
         const to = env.OPS_ALERT_EMAIL || '';
-        if (!first || !to || !isValidEmail(to) || !isLive(env)) return false;
+        if (!first || !to || !isValidEmail(to) || !isOpsLive(env)) return false;
         if (!(await underCap(env, db, now))) return false;
         const send = transport || resendTransport();
         const payload = { from: headerSafe(env.MAIL_FROM), to: [headerSafe(to, 254)], subject: headerSafe(email.subject), text: email.text };

@@ -480,3 +480,29 @@ def test_unowned_folder_grace_is_ten_minutes():
     finally:
         shutil.rmtree(young, ignore_errors=True)
         shutil.rmtree(old, ignore_errors=True)
+
+
+@pytest.mark.skipif(not Path("/proc/self/stat").exists(), reason="Linux /proc start time")
+def test_reused_pid_with_a_different_start_time_is_stale(tmp_path):
+    import subprocess as sp
+
+    child = sp.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=sp.DEVNULL)
+    try:
+        real = dpa_guard.proc_start(child.pid)
+        assert real and real.isdigit()
+        d = tmp_path / "gj_run_reuse"
+        d.mkdir()
+        (d / dpa_guard.OWNER_FILE).write_text(f"{child.pid} {real}", encoding="ascii")
+        assert dpa_guard._owner_alive(d) is True, "same pid, same start: the owner run is alive"
+        (d / dpa_guard.OWNER_FILE).write_text(f"{child.pid} {int(real) + 12345}", encoding="ascii")
+        assert dpa_guard._owner_alive(d) is False, "same pid, other start: a reused pid, the folder is stale"
+        stale = Path(tempfile.mkdtemp(prefix="gj_run_"))
+        (stale / dpa_guard.OWNER_FILE).write_text(f"{child.pid} {int(real) + 12345}", encoding="ascii")
+        with dpa_guard.RunDir():
+            assert not stale.exists(), "swept at the next run start, not after 24 h"
+    finally:
+        child.kill()
+        child.wait()
+    with dpa_guard.RunDir() as d2:
+        pid, start = (d2 / dpa_guard.OWNER_FILE).read_text(encoding="ascii").split()
+        assert int(pid) == os.getpid() and start == dpa_guard.proc_start(os.getpid())

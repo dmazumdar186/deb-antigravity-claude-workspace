@@ -179,12 +179,53 @@ def _win_pid_alive(pid: int) -> bool:
         k32.CloseHandle(h)
 
 
-def _owner_alive(root: Path) -> bool | None:
-    """True / False for a recorded owner pid; None when no readable owner is recorded."""
-    try:
-        pid = int((root / OWNER_FILE).read_text(encoding="ascii").strip())
-    except (OSError, ValueError):
+def _win_start_time(pid: int) -> str | None:
+    """Windows process creation time (FILETIME ticks) via GetProcessTimes; None when it cannot be read."""
+    import ctypes  # noqa: PLC0415  (Windows only)
+
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
         return None
+    try:
+        t = [ctypes.c_ulonglong(0) for _ in range(4)]  # creation, exit, kernel, user
+        if not k32.GetProcessTimes(h, *(ctypes.byref(x) for x in t)):
+            return None
+        return str(t[0].value)
+    finally:
+        k32.CloseHandle(h)
+
+
+def proc_start(pid: int) -> str | None:
+    """A token that changes when a pid is reused: Linux /proc/<pid>/stat starttime (field 22), Windows creation time.
+    None where neither exists (then the pid check and the 24 h rule decide)."""
+    if os.name == "nt":
+        return _win_start_time(pid)
+    try:
+        raw = Path(f"/proc/{pid}/stat").read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return None
+    fields = raw[raw.rfind(")") + 2:].split()  # after "pid (comm) ": field 3 is fields[0]
+    return fields[19] if len(fields) > 19 else None
+
+
+def owner_marker() -> str:
+    return f"{os.getpid()} {proc_start(os.getpid()) or ''}".strip()
+
+
+def _owner_alive(root: Path) -> bool | None:
+    """True / False for a recorded owner; None when no readable owner is recorded. A live pid whose start time differs
+    from the recorded one is a reused pid: the run that owned the folder is gone (False)."""
+    try:
+        parts = (root / OWNER_FILE).read_text(encoding="ascii").split()
+        pid = int(parts[0])
+        started = parts[1] if len(parts) > 1 else None
+    except (OSError, ValueError, IndexError):
+        return None
+    if started is not None:
+        now_start = proc_start(pid)
+        if now_start is not None and now_start != started:
+            return False  # pid reused by another process
     if pid == os.getpid():
         return True
     if os.name == "nt":
@@ -252,7 +293,7 @@ class RunDir:
     def __enter__(self) -> Path:
         self.path = Path(tempfile.mkdtemp(prefix=RUN_PREFIX))
         os.chmod(self.path, 0o700)
-        (self.path / OWNER_FILE).write_text(str(os.getpid()), encoding="ascii")
+        (self.path / OWNER_FILE).write_text(owner_marker(), encoding="ascii")  # "pid start-time"
         sweep_stale(keep=self.path)  # folders of runs killed outright (no finally/atexit ran) go now
         atexit.register(self.cleanup)
         for sig in (signal.SIGINT, signal.SIGTERM):

@@ -50,7 +50,8 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 | Before every promote, and on demand, by hand | D1 export to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
 | Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
 | Daily, 3-16 Dec 2026 | Acceptance check | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | `GJ/ops/acceptance_check.py` |
-| Weekly (Mon) | Dependency audit (automatic), Keith's 5-line email draft | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
+| Weekly (Mon) | Dependency audit (automatic), Keith's weekly email draft (6 lines, with the requests done that week) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
+| As each request is done | Log it for the weekly update: one line, no personal data (an email address is refused) | `python3 GJ/ops/keith_weekly.py log "What was done" [--status open]` | `GJ/ops/keith_weekly.py` (log at `~/greenjobs_archive/requests_log.jsonl`) |
 | Monthly | Monthly report, compat-date check (automatic in the first week) | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE` | `GJ/ops/monthly_report.py` |
 | Quarterly | Restore drill | `python3 GJ/ops/d1_restore_drill.py --live` | `GJ/ops/d1_restore_drill.py` |
 
@@ -63,16 +64,23 @@ empty today, so no client email can go live yet (`GJ/ops/notify.py`).
 
 1. set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox) in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline (section 7).
 2. Check: `npx wrangler@4 tail --env production` shows the cron run, and a deliberately wrong extra target sends one
-   alert mail within 10 minutes. Remove the wrong target afterwards.
+   alert mail within 10 minutes. This works before the switch too: with monitoring on, ops alerts to
+   `OPS_ALERT_EMAIL` go out while `DRY_RUN = "1"` still holds back every member mail (`mail.js` `isOpsLive`). It needs
+   `MAIL_FROM` and the Resend key set. Remove the wrong target afterwards.
 3. Until this is done, the acceptance check (`acceptance_check.py`, precondition `PRE-MON`) fails every day.
 
 ### 2.2 Fri 27 Nov: dated design screenshots for the sign-off
 
 The Proposal says ProdCraft keeps dated screenshots of the test boards shown for the sign-off.
-1. `python3 GJ/ops/design_snapshot.py --date 2026-11-27` serves the same build the test boards show, runs
-   `GJ/capture_states.mjs`, and saves the PNGs and a `manifest.json` (build git sha, test-board URLs, sha256 per PNG) in
+1. `python3 GJ/ops/design_snapshot.py --date 2026-11-27` captures the two test boards Keith was given
+   (https://greenjobs-stg-ie.pages.dev/ie/ and https://greenjobs-stg-uk.pages.dev/uk/; 1440 light, 1440 dark and
+   390, full page) with `GJ/ops/capture_boards.mjs`. It saves the PNGs in
    `~/greenjobs_archive/greenjobs_design_signoff_2026-11-27/`. The folder is never inside the repo; the script refuses
    that path.
+   `manifest.json` records each board's deployed version. The boards expose no version, so this is the fetch time,
+   HTTP status, ETag, Last-Modified, CF-Ray and the sha256 of the page HTML, plus the sha256 of each PNG.
+   Use `--local` only if the test boards cannot be reached: it captures the local build with `GJ/capture_states.mjs`,
+   and the manifest then records the git sha.
 2. It also logs one line to `design_snapshots.jsonl` in the state directory, with the date, folder, PNG count and
    build sha.
 3. Once GreenJobs' R2 is open, upload the folder:
@@ -257,7 +265,7 @@ set that `employer_accounts` row to `disabled`.
 | Report | Command | Notes |
 |---|---|---|
 | Status page and measures (SLA, M1-M11, backup age, drill) | `python3 GJ/ops/metrics.py --inputs DIR` | Writes `status.json`, `status.html`, `measures_ie.json`, `measures_uk.json` in the state directory. Missing inputs show UNMEASURED |
-| Keith's weekly email (5 lines) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
+| Keith's weekly email (6 lines; last: requests done this week, from `keith_weekly.py log`) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT" [--out FILE]` | Renders text only; never sends. Outward text goes through the redteam gate first |
 | Monthly report | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE [--out FILE]` | Same rule; traffic from `traffic_<month>.json` in the inputs |
 | Acceptance, 10 working days | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | Evidence is the operator's dated `acceptance_evidence.json`; list `GJ/ops/acceptance_list.json` is reconciled item by item with the switch-over items in section 02 of the Proposal and Agreement (engineer, pending merge) |
 | Redirect coverage | `python3 GJ/ops/redirects.py build [--live-ids FILE]`, then `python3 GJ/ops/redirects.py crawl --live` | 1,206 old URLs mapped; `crawl --live` measures the real result after the switch |

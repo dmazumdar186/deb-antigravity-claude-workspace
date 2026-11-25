@@ -158,7 +158,7 @@ def test_weekly_renders_five_lines_without_fake_numbers(world, tmp_path):
     ms = {s: C.read_json(tmp_path / "o" / f"measures_{s}.json") for s in ("ie", "uk")}
     text = K.render(st, ms, "Diana moves the .ie nameservers")
     lines = text.splitlines()
-    assert len(lines) == 5 and lines[0] == "Red items: none" and "not measured yet" in lines[1] and "not measured yet" in lines[3]
+    assert len(lines) == 6 and lines[0] == "Red items: none" and lines[5] == "No requests this week" and "not measured yet" in lines[1] and "not measured yet" in lines[3]
     inp, st_dir, out = world
     st = M.run(inp, st_dir, out, NOW)
     ms = {s: C.read_json(out / f"measures_{s}.json") for s in ("ie", "uk")}
@@ -205,3 +205,52 @@ def test_nothing_keith_sees_carries_an_agreed_service_level(world, tmp_path):
         assert banned.lower() not in text.lower(), banned
     src = (M.__file__ and open(M.__file__, encoding="utf-8").read())
     assert "Service level:" not in src and "target 99.9%" not in src and "internal aim" in src
+
+
+def test_weekly_lists_requests_done_in_the_week_only(tmp_path):
+    from datetime import date
+
+    log = tmp_path / "archive" / "requests_log.jsonl"
+    K.log_request("Added the Cork office address to the footer", date(2026, 12, 7), path=log)
+    K.log_request("Reopened job 1043 for the employer", date(2026, 12, 13), path=log)
+    K.log_request("Old request from last week", date(2026, 12, 6), path=log)  # outside the week
+    K.log_request("Next week's", date(2026, 12, 14), path=log)  # outside the week
+    K.log_request("Still waiting on the logo", date(2026, 12, 9), status="open", path=log)  # not done
+    reqs = K.requests_done(log, date(2026, 12, 13))
+    assert reqs == ["Added the Cork office address to the footer", "Reopened job 1043 for the employer"]
+    st = {"metrics": []}
+    ms = {s: {"measures": {}} for s in ("ie", "uk")}
+    text = K.render(st, ms, "x", reqs)
+    assert text.splitlines()[-1] == "Requests done this week: Added the Cork office address to the footer; Reopened job 1043 for the employer"
+
+
+def test_weekly_empty_requests_and_missing_log(tmp_path):
+    from datetime import date
+
+    assert K.requests_done(tmp_path / "none.jsonl", date(2026, 12, 13)) == []
+    st = {"metrics": []}
+    ms = {s: {"measures": {}} for s in ("ie", "uk")}
+    assert K.render(st, ms, "x", []).splitlines()[-1] == "No requests this week"
+
+
+def test_weekly_request_with_an_email_is_refused_and_masked_if_hand_edited(tmp_path, capsys):
+    from datetime import date
+
+    log = tmp_path / "requests_log.jsonl"
+    with pytest.raises(ValueError, match="email"):
+        K.log_request("Reset sign-in for mary.smith@gmail.com", date(2026, 12, 8), path=log)
+    assert not log.exists()
+    assert K.main(["log", "Reset sign-in for mary.smith@gmail.com", "--date", "2026-12-08", "--requests-log", str(log)]) == 2
+    assert "mary.smith" not in capsys.readouterr().out
+    log.write_text('{"date": "2026-12-08", "request": "Reset sign-in for mary.smith@gmail.com", "status": "done"}\n')
+    (line,) = K.requests_done(log, date(2026, 12, 13))
+    assert "mary.smith" not in line and "[email removed]" in line
+    with pytest.raises(ValueError, match="outside the git checkout"):
+        K.log_request("x", date(2026, 12, 8), path=C.REPO / ".tmp" / "requests_log.jsonl")
+
+
+def test_weekly_log_cli_appends_one_line(tmp_path):
+    log = tmp_path / "requests_log.jsonl"
+    assert K.main(["log", "Changed the UK footer phone line", "--date", "2026-12-08", "--requests-log", str(log)]) == 0
+    (row,) = C.read_jsonl(log)
+    assert row == {"date": "2026-12-08", "request": "Changed the UK footer phone line", "status": "done"}
