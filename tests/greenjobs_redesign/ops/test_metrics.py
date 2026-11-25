@@ -254,3 +254,13 @@ def test_weekly_log_cli_appends_one_line(tmp_path):
     assert K.main(["log", "Changed the UK footer phone line", "--date", "2026-12-08", "--requests-log", str(log)]) == 0
     (row,) = C.read_jsonl(log)
     assert row == {"date": "2026-12-08", "request": "Changed the UK footer phone line", "status": "done"}
+
+
+def test_weekly_log_warns_on_a_first_last_name_pair(tmp_path, capsys):
+    assert K.name_warning("Reset sign-in for Mary Smith") and "M. S." in K.name_warning("Reset sign-in for Mary Smith")
+    assert K.name_warning("Added the Cork office address to the footer") is None
+    assert K.name_warning("Changed the Google Jobs feed for Green Jobs Ireland") is None
+    log = tmp_path / "requests_log.jsonl"
+    assert K.main(["log", "Reset sign-in for Mary Smith", "--date", "2026-12-08", "--requests-log", str(log)]) == 0
+    err = capsys.readouterr().err
+    assert "looks like a person's name" in err and "Mary" not in err and "Smith" not in err

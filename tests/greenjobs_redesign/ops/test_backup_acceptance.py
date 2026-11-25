@@ -268,10 +268,22 @@ def test_acceptance_fails_while_uptime_monitoring_is_off(tmp_path):
     assert shipped["grade"] == "FAIL" and "UPTIME_ENABLED" in shipped["why"]
     on = tmp_path / "wrangler.toml"
     on.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = "https://www.greenjobs.ie/"\n'
-                  'OPS_ALERT_EMAIL = "ops@greenjobs.ie"\n', encoding="utf-8")
+                  'OPS_ALERT_EMAIL = "ops@greenjobs.ie"\nMAIL_PROVIDER = "resend"\n'
+                  'MAIL_FROM = "GreenJobs <ops@send.greenjobs.ie>"\n', encoding="utf-8")
     assert A.grade_precondition(pre, on)["grade"] == "PASS"
     half = tmp_path / "half.toml"
     half.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = ""\n', encoding="utf-8")
-    assert "UPTIME_TARGETS, OPS_ALERT_EMAIL" in A.grade_precondition(pre, half)["why"]
+    assert "UPTIME_TARGETS" in A.grade_precondition(pre, half)["why"]
     entry = A.run(spec["start"], A.LIST, tmp_path, tmp_path, tmp_path / "ev.json", force=True)
     assert entry["verdict"] == "FAIL" and entry["preconditions"]["PRE-MON"]["grade"] == "FAIL"
+
+
+@pytest.mark.parametrize("provider,sender", [("none", "GreenJobs <ops@send.greenjobs.ie>"), ("resend", "")])
+def test_pre_mon_fails_while_the_ops_alert_cannot_be_sent(tmp_path, provider, sender):
+    (pre,) = json.loads(A.LIST.read_text())["preconditions"]
+    f = tmp_path / "wrangler.toml"
+    f.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nUPTIME_TARGETS = "https://www.greenjobs.ie/"\n'
+                 f'OPS_ALERT_EMAIL = "ops@greenjobs.ie"\nMAIL_PROVIDER = "{provider}"\nMAIL_FROM = "{sender}"\n',
+                 encoding="utf-8")
+    g = A.grade_precondition(pre, f)
+    assert g["grade"] == "FAIL" and ("MAIL_PROVIDER" if provider == "none" else "MAIL_FROM") in g["why"]

@@ -77,7 +77,7 @@ and the current mail host**. Only the web records change on switch day. This spl
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
 
 - [ ] **[OPERATOR CHANGE]** Switch on monitoring once GreenJobs' Cloudflare account and alert inbox are open:
-      set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox) in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline (RUNBOOK 2.1). Until then the acceptance precondition `PRE-MON` fails.
+      set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox), plus `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender, e.g. `"GreenJobs <alerts-ops@send.greenjobs.ie>"`) and the `RESEND_API_KEY` secret, in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline. Without the provider and sender the alert cannot be sent (`mail.js` `isOpsLive`) (RUNBOOK 2.1). Until then the acceptance precondition `PRE-MON` fails.
 
 ### T-1, Wed 2 Dec
 

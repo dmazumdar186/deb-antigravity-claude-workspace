@@ -259,7 +259,8 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 12. All 10 zones active on Cloudflare from two public resolvers, records equal to the inventory (MX, SPF, DKIM
     byte-identical), Universal SSL active; sector Bulk Redirects ready; logos and banners captured twice.
 13. Code worker items C1-C12 merged, suite green, staging smoke green.
-14. Monitoring switched on in production: `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS` (both boards) and `OPS_ALERT_EMAIL`
+14. Monitoring switched on in production: `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS` (both boards), `OPS_ALERT_EMAIL`,
+    `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender) and the `RESEND_API_KEY` secret
     set in `[env.production.vars]` and deployed (RUNBOOK 2.1). First alert received from a deliberately wrong target.
     `acceptance_check.py` precondition `PRE-MON` PASS. First manual `d1_backup.py --live` export taken. `dns_watcher`
     and `metrics` run by hand.

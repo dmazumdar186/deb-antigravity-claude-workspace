@@ -174,16 +174,18 @@
   "preconditions": [
     {
       "id": "PRE-MON",
-      "text": "Uptime monitoring is switched on in production (Worker cron: UPTIME_ENABLED = \"1\", UPTIME_TARGETS and OPS_ALERT_EMAIL set in wrangler.toml [env.production.vars]); not a section 02 deliverable, but no acceptance day passes while it is off",
+      "text": "Uptime monitoring is switched on in production (Worker cron: UPTIME_ENABLED = \"1\", UPTIME_TARGETS, OPS_ALERT_EMAIL, MAIL_PROVIDER = \"resend\" and MAIL_FROM set in wrangler.toml [env.production.vars]); not a section 02 deliverable, but no acceptance day passes while it is off",
       "check": {
         "type": "wrangler_vars",
         "env": "production",
         "require": {
-          "UPTIME_ENABLED": "1"
+          "UPTIME_ENABLED": "1",
+          "MAIL_PROVIDER": "resend"
         },
         "nonempty": [
           "UPTIME_TARGETS",
-          "OPS_ALERT_EMAIL"
+          "OPS_ALERT_EMAIL",
+          "MAIL_FROM"
         ]
       }
     }

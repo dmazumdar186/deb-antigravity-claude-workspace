@@ -35,6 +35,22 @@ from monthly_report import NM, PLAIN  # noqa: E402
 REQUESTS_LOG = Path.home() / "greenjobs_archive" / "requests_log.jsonl"
 EMAIL = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 MAX_REQUEST = 200
+# Light check only (warn, not refuse): two capitalised words in a row look like a person's name. Common board words
+# that are capitalised in requests are let through.
+NAME_PAIR = re.compile(r"\b([A-Z][a-z]{1,20})\s+([A-Z][a-z]{1,20})\b")
+NOT_NAMES = {"Green", "Jobs", "Google", "Cloudflare", "Resend", "Strategies", "Gaia", "Irish", "Ireland", "United",
+             "Kingdom", "Northern", "Cork", "Dublin", "Galway", "Limerick", "London", "Belfast", "Monday", "Tuesday",
+             "Wednesday", "Thursday", "Friday", "Saturday", "Sunday", "January", "February", "March", "April", "May",
+             "June", "July", "August", "September", "October", "November", "December", "Job", "Alert", "Alerts",
+             "Added", "Changed", "Fixed", "Removed", "Reopened", "Closed", "Updated", "Reset", "Moved", "The", "New"}
+
+
+def name_warning(text: str) -> str | None:
+    """A warning when the text looks like it names a person (First Last); None otherwise."""
+    for a, b in NAME_PAIR.findall(text):
+        if a not in NOT_NAMES and b not in NOT_NAMES:
+            return f"warning: '{a[0]}. {b[0]}.' looks like a person's name; describe the request, never the member"
+    return None
 
 
 def log_request(text: str, day: date, status: str = "done", path: Path = REQUESTS_LOG) -> dict[str, str]:
@@ -112,6 +128,9 @@ def main_log(argv: list[str]) -> int:
     except ValueError as e:
         print(f"FAIL  {e}", file=sys.stderr)
         return 2
+    w = name_warning(row["request"])
+    if w:
+        print(w, file=sys.stderr)
     print(f"logged {row['date']} ({row['status']})")
     return 0
 

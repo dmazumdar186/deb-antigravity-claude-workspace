@@ -51,7 +51,7 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 | Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
 | Daily, 3-16 Dec 2026 | Acceptance check | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | `GJ/ops/acceptance_check.py` |
 | Weekly (Mon) | Dependency audit (automatic), Keith's weekly email draft (6 lines, with the requests done that week) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
-| As each request is done | Log it for the weekly update: one line, no personal data (an email address is refused) | `python3 GJ/ops/keith_weekly.py log "What was done" [--status open]` | `GJ/ops/keith_weekly.py` (log at `~/greenjobs_archive/requests_log.jsonl`) |
+| As each request is done | Log it for the weekly update: one line. Describe the request, never the member: no names (a First Last pair gets a warning) and no email (refused) | `python3 GJ/ops/keith_weekly.py log "What was done" [--status open]` | `GJ/ops/keith_weekly.py` (log at `~/greenjobs_archive/requests_log.jsonl`) |
 | Monthly | Monthly report, compat-date check (automatic in the first week) | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE` | `GJ/ops/monthly_report.py` |
 | Quarterly | Restore drill | `python3 GJ/ops/d1_restore_drill.py --live` | `GJ/ops/d1_restore_drill.py` |
 
@@ -62,7 +62,7 @@ empty today, so no client email can go live yet (`GJ/ops/notify.py`).
 
 ### 2.1 Switch on monitoring (once GreenJobs' Cloudflare account and alert inbox are open)
 
-1. set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox) in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline (section 7).
+1. set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox), plus `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender, e.g. `"GreenJobs <alerts-ops@send.greenjobs.ie>"`) and the `RESEND_API_KEY` secret, in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline. Without the provider and sender the alert cannot be sent (`mail.js` `isOpsLive`) (section 7).
 2. Check: `npx wrangler@4 tail --env production` shows the cron run, and a deliberately wrong extra target sends one
    alert mail within 10 minutes. This works before the switch too: with monitoring on, ops alerts to
    `OPS_ALERT_EMAIL` go out while `DRY_RUN = "1"` still holds back every member mail (`mail.js` `isOpsLive`). It needs
