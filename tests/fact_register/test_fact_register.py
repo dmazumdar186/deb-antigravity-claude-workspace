@@ -308,3 +308,40 @@ def test_never_fixed_format_escape_judged_on_current_file(tmp_path):
     row = {"id": "f", "deliverable": "m.txt", "evidence": "operator", "date": "2026-11-25"}
     assert fr.replay_row(row, facts, repo, label=["FORMAT"])["result"] == "caught"
     assert fr.replay_row(row, facts, repo, label=["F3_alerts"])["result"] == "no_diff"
+
+
+GJ = fr.load_register("greenjobs")
+
+
+@pytest.mark.parametrize("text", [
+    "Nobody needs to re-register; every account keeps working access.",
+    "You will not need your email and password; the link does it.",
+    "Please reply within 2 business days if anything is unclear.",
+    "We are not using Cavuno; the site is our own build.",
+    "Sign-in works on the test site and no real email goes out.",
+    "EUR 600 a month plus VAT.",
+])
+def test_greenjobs_correct_sentences_do_not_fail(text):
+    assert fr.check_text(text, GJ, "2026-11-25")["contradictions"] == []  # audit round 1 false positives
+
+
+@pytest.mark.parametrize("text", [
+    "As I said last week, if the accounts open later the switch moves day for day.",
+    "Correction: sign in with your email and password as before.",
+    "I told you the switch moves day for day, and that still stands.",
+])
+def test_greenjobs_reported_but_not_withdrawn_still_fails(text):
+    assert fr.check_text(text, GJ, "2026-11-25")["contradictions"]
+
+
+def test_signoff_needs_a_short_line():
+    assert fr.format_findings("Subject: x\n\nBest case, the accounts open Monday.\n\nMore body.") == []
+
+
+@pytest.mark.parametrize("bad", [{"since": "2026-1-5"}, {"since": "2026-11-24", "until": "2026-11-20"}])
+def test_bad_dates_exit_3(tmp_path, bad):
+    fact = {"id": "x", "statement": "s", "source": "s", "topics": ["a"], **bad}
+    root = write_reg(tmp_path, {"facts": [fact]})
+    d = tmp_path / "d.txt"
+    d.write_text("a", encoding="utf-8")
+    assert fr.main(["check", "--project", "demo", "--draft", str(d), "--root", str(root)]) == 3

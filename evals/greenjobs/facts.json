@@ -313,8 +313,7 @@
       ],
       "contradicts": [
         "\\b(tested|sent|delivered|received)\\b[^.]{0,40}\\b(real|live|actual) (inbox|inboxes|mailbox|mailboxes|email address)",
-        "\\b(alerts?|sign-in links?|application emails?)\\b[^.]{0,20}\\b(are|have been) (going out|sent|delivered) (to|from) (real|live)",
-        "\\b(work|works|working)\\b[^.;]{0,30}\\btest site\\b(?![^.;]*\\bdry[- ]run\\b)"
+        "\\b(alerts?|sign-in links?|application emails?)\\b[^.]{0,20}\\b(are|have been) (going out|sent|delivered) (to|from) (real|live)"
       ],
       "source": "deliverables/greenjobs_migration_2026-11-06/handover/ACCOUNTS.md:20 (No sending domain verified; dry-run everywhere)",
       "since": "2026-11-21",
@@ -424,7 +423,7 @@
         "€\\s?999\\b|\\b999 ?(a|per|/) ?month",
         "€\\s?4,?998\\b",
         "\\bcost ?\\+ ?3 ?%",
-        "\\b(including|incl\\.?|plus|no) VAT\\b",
+        "\\b(including|incl\\.?|inclusive of) VAT\\b|\\bno VAT\\b",
         "\\bVAT[- ](registered|registration|number)\\b",
         "\\b1,?150\\b"
       ],
@@ -474,11 +473,11 @@
         "response times?"
       ],
       "contradicts": [
-        "\\b(within|in) (2|two) business days\\b",
-        "\\b(within|in) (1|one) business day\\b",
         "\\b4[- ]hours?\\b[^.]{0,30}\\b(response|outage|fix)",
         "\\b99\\.9 ?%",
-        "\\bquoted? (before|ahead of) (the )?work\\b"
+        "\\bquoted? (before|ahead of) (the )?work\\b",
+        "\\b(changes?|fix(es)?|requests?|updates?)\\b[^.;]{0,40}\\b(within|in) (2|two) business days\\b",
+        "\\b(we|I) (will )?(respond|reply|answer|get back)\\b[^.;]{0,20}\\b(within|in) (1|one) business day\\b"
       ],
       "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:47 (covered by the monthly fee in those 6 months, with no fixed hours)",
       "since": "2026-11-25",
@@ -639,8 +638,6 @@
     "F03_final_checks_gate": [
       "\\bswitch is planned for Thu 3 Dec,? (once|when|if)\\b(?![^.]*\\bchecks?\\b)"
     ],
-    "F20_no_real_email_sent": [
-      "\\b(work|works|working)\\b[^.;]{0,30}\\btest site\\b(?![^.;]*\\bdry[- ]run\\b)"
-    ]
+    "F20_no_real_email_sent": []
   }
 }

@@ -26,8 +26,12 @@ lexical `redteam_gate.py ground` step cannot see those. This check runs before r
   draft, or, if the fact itself changed, add the new fact (with `since`) and set `until` on the old one.
 - **Format** (email drafts only): any line starting `-`/`•`/`*`, or any text after the last sign-off line
   ("Thanks,", "Best," ...), fails (CLAUDE.md emails rule 2026-11-24).
-- **Retraction**: a sentence that quotes an old claim to withdraw it ("said", "wrote", "no longer applies",
-  "correction") is a must-check item, not a fail.
+- **Retraction**: a sentence that quotes an old claim to withdraw it needs BOTH a reported-speech verb ("said",
+  "wrote", "told you") and a withdrawal marker ("one change to my email", "no longer applies", "withdrawn"); then it is
+  a must-check item, not a fail. "Correction:" alone, or "I said X and that still stands", still fails.
+- **Negation**: a negation within 25 characters before the matched phrase ("nobody needs to re-register", "not
+  using X") demotes the hit to must-check.
+- Register validation: `since`/`until` must be YYYY-MM-DD and `until` after `since`, else exit 3.
 - **Must-check**: a sentence matching a fact's `topics` lists that fact; `--brief` writes the list for the round-1
   red-team brief (every lens gets it with the sources). It never fails on its own.
 - Register entries come from decision documents, operator rulings and client replies, each with a `source` line;
@@ -45,6 +49,19 @@ escapes often share one fix commit); `[]` = not a settled-fact issue (out_of_sco
 commit is judged on the current file. A register written after reading the escapes is
 in-sample; say so when reporting.
 
+## Steps
+
+1. Before red-team round 1: `check --project P --draft D --brief .tmp/redteam/<slug>.facts.md`; fix every CONTRADICTS
+   and FORMAT line; pass the brief to every lens with the sources (redteam skill step 1).
+2. When the operator rules or a client answers: add the fact (source, since), set `until` on the one it replaces.
+3. Weekly, after new escapes: label each in `escape_fact_labels.json`, run `replay`, sharpen facts that missed
+   (record them under `in_sample_added`), keep the 25 Nov sent emails at 0 false alarms.
+
+## Outputs
+
+stdout only (plus the optional `--brief` markdown). Nothing else is written. Must-check line lists show at most 10
+line numbers per fact.
+
 ## Output contract
 
 `check` prints one line per draft (`ok|FAIL contradictions= format= must_check=`), then each CONTRADICTS / FORMAT
@@ -58,10 +75,11 @@ written that morning (useful: such drafts needed withdrawing). The email format 
 
 ## GreenJobs baseline (2026-11-25)
 
-Register: 39 facts (27 current, 12 superseded), built blind from decision docs. Replay on 23 logged escapes:
-blind register 4/20 caught (20%), 15/20 caught or flagged (75%). After sharpening 8 facts on the escapes
-(`in_sample_added` in facts.json, in-sample): 12/19 caught (63%), 17/19 caught or flagged (89%); 3 out of scope
-(answer mapping, wording), 1 not replayable. False alarms on the 25 Nov sent emails: 0 of 5.
+Register: 39 facts (27 current, 12 superseded), built blind from decision docs. Replay on 23 logged escapes
+(19 replayable, 3 out of scope: answer mapping and wording, 1 not replayable), after audit round 1 fixes:
+blind register (facts.json minus `in_sample_added`) 4/19 caught (21%), 15/19 caught or flagged (79%); with the 7
+in-sample regexes 11/19 caught (58%), 17/19 caught or flagged (89%). False alarms on the 25 Nov sent emails: 0 of 5.
+Future escapes are the out-of-sample measure.
 
 ## Changelog
 

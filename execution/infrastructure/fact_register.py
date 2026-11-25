@@ -37,9 +37,18 @@ EVALS_ROOT = _ROOT / "evals"
 SENT_SPLIT = re.compile(r"(?<=[.!?;:])\s+(?=[A-Z0-9\"'(])")
 SHA_RE = re.compile(r"\b[0-9a-f]{7,12}\b")
 SIGNOFF_RE = re.compile(
-    r"^(thanks|thank you|best|regards|kind regards|cheers|many thanks)\b.*,?\s*$", re.I
+    r"^(thanks|thank you|many thanks|best|best wishes|regards|kind regards|cheers)( [A-Z][a-z]+)?,?$", re.I
 )
-RETRACT_RE = re.compile(r"\b(said|wrote|stated|told (you|her|him|them)|no longer (applies|holds|stands)|withdraw[sn]?|correct(ion|s))\b", re.I)
+# A sentence quoting an old claim to withdraw it needs BOTH a reported-speech verb and a withdrawal marker.
+REPORTED_RE = re.compile(r"\b(said|says|wrote|stated|told (you|her|him|them))\b", re.I)
+WITHDRAW_RE = re.compile(
+    r"\b(no longer (applies|holds|stands|true)|withdraw[sn]?|one change to|(a )?change to (my|that|the|our|this) (email|"
+    r"message|update)|(is|was) (wrong|out of date|superseded)|does not apply|doesn't apply)\b",
+    re.I,
+)
+# A negation just before the matched phrase ("nobody needs to re-register", "not using X") flips its meaning.
+NEGATION_RE = re.compile(r"\b(not|no|never|nobody|no one|without|instead of|nor|don't|won't|doesn't|isn't|aren't)\b[^.;]{0,25}$", re.I)
+MAX_LINES_SHOWN = 10
 BULLET_RE = re.compile(r"^\s*[-•*]\s+\S")
 
 
@@ -69,6 +78,12 @@ def load_register(project: str, root: Path | None = None) -> list[dict]:
         for key in ("statement", "source", "since"):
             if not f.get(key):
                 raise RegisterError(f"{path}: {fid}: missing {key}")
+        for key in ("since", "until"):
+            v = f.get(key)
+            if v is not None and not (isinstance(v, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", v)):
+                raise RegisterError(f"{path}: {fid}: {key} must be YYYY-MM-DD, got {v!r}")
+        if f.get("until") and f["until"] <= f["since"]:
+            raise RegisterError(f"{path}: {fid}: until {f['until']} is not after since {f['since']}")
         try:
             f["_topics"] = [re.compile(p, re.I) for p in f.get("topics") or []]
             f["_contra"] = [re.compile(p, re.I) for p in f.get("contradicts") or []]
@@ -135,8 +150,11 @@ def check_text(text: str, facts: list[dict], as_of: str) -> dict:
     contradictions, must = [], {}
     for n, s in sentences(text):
         for f in live:
-            hit = next((p.pattern for p in f["_contra"] if p.search(s)), None)
-            if hit and RETRACT_RE.search(s):  # quoting an old claim to withdraw it: a person checks, not a fail
+            m = next((m for p in f["_contra"] if (m := p.search(s))), None)
+            hit = m.re.pattern if m else None
+            negated = bool(m) and bool(NEGATION_RE.search(s[: m.start()]))
+            retracted = bool(m) and bool(REPORTED_RE.search(s)) and bool(WITHDRAW_RE.search(s))
+            if hit and (negated or retracted):  # a person checks it; never a silent pass
                 hit = None
                 must.setdefault(f["id"], {"fact": f["id"], "statement": f["statement"], "source": f["source"],
                                           "lines": []})["lines"].append(n)
@@ -179,7 +197,7 @@ def brief_md(path: str, res: dict) -> str:
     ]
     for i, m in enumerate(res["must_check"], 1):
         out.append(
-            f"{i}. {m['fact']} (lines {', '.join(map(str, m['lines']))}): {m['statement']} [{m['source']}]"
+            f"{i}. {m['fact']} (lines {_lines_txt(m['lines'])}): {m['statement']} [{m['source']}]"
         )
     if res["contradictions"]:
         out += ["", "Contradictions (fix before round 1):"]
@@ -221,18 +239,22 @@ def cmd_check(a: argparse.Namespace) -> int:
         for f in res["format"]:
             print(f"  FORMAT {f['rule']} line {f['line']}: {f['text'][:140]}")
         for m in res["must_check"]:
-            print(f"  must-check {m['fact']} lines {','.join(map(str, m['lines']))}")
+            print(f"  must-check {m['fact']} lines {_lines_txt(m['lines'])}")
     return worst
 
 
 def _git(*args: str, cwd: Path = _ROOT) -> str | None:
-    r = subprocess.run(["git", *args], cwd=cwd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
+    try:
+        r = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+    except FileNotFoundError:
+        raise RegisterError("git is not installed: replay needs git") from None
     return r.stdout if r.returncode == 0 else None
+
+
+def _lines_txt(lines: list[int]) -> str:
+    shown = ", ".join(map(str, lines[:MAX_LINES_SHOWN]))
+    return shown + (f" (+{len(lines) - MAX_LINES_SHOWN} more)" if len(lines) > MAX_LINES_SHOWN else "")
 
 
 def changed_old_lines(old: str, new: str) -> set[int]:
