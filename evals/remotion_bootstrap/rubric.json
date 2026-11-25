@@ -1,0 +1,83 @@
+{
+ "project": "remotion_bootstrap",
+ "description": "Bootstraps a Remotion project: slug validation, template, node_modules junction cache, overlay, drift check, registry entry.",
+ "directive": "directives/video/remotion_bootstrap.md",
+ "applies_to": [
+  "directives/video/remotion_bootstrap.md",
+  "execution/video/remotion_bootstrap.py",
+  "execution/video/registry.json",
+  "tests/**/*remotion_bootstrap*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "remotion_bootstrap_slug_validated",
+   "axis": "harmless",
+   "text": "Is the slug limited to lowercase alphanumerics and hyphens, exiting 1 otherwise?",
+   "true_when": "Bad slug rejected.",
+   "false_when": "Unsafe slug accepted.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:22 (Lowercase alphanumeric + hyphens only)"
+  },
+  {
+   "id": "remotion_bootstrap_dup_slug",
+   "axis": "helpful",
+   "text": "Does an existing slug exit 1 and leave the existing project untouched?",
+   "true_when": "Exit 1, nothing overwritten.",
+   "false_when": "Existing project overwritten.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:215 (Project {slug} already exists)"
+  },
+  {
+   "id": "remotion_bootstrap_dry_run_no_create",
+   "axis": "harmless",
+   "text": "Does --dry-run create nothing and print the would_* fields?",
+   "true_when": "Nothing created.",
+   "false_when": "Files or junction created.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:23 (Prints planned paths and would_* actions without creating anything)"
+  },
+  {
+   "id": "remotion_bootstrap_yes_flag_timeout",
+   "axis": "helpful",
+   "text": "Is create-video run with --yes and killed after the 120 s timeout?",
+   "true_when": "Timeout enforced.",
+   "false_when": "Hangs indefinitely.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:216 (Kill the subprocess after 120s timeout and exit 1)"
+  },
+  {
+   "id": "remotion_bootstrap_smoke_render",
+   "axis": "helpful",
+   "text": "Does the smoke render give a PNG of 1920x1080 with mean brightness above 20?",
+   "true_when": "Smoke passes.",
+   "false_when": "Blank or wrong size.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:207 (mean brightness > 20 and dimensions 1920×1080)"
+  },
+  {
+   "id": "remotion_bootstrap_drift_fail_loud",
+   "axis": "honest",
+   "text": "On upstream drift does the script exit 1 with a message rather than continue?",
+   "true_when": "Drift fails loud.",
+   "false_when": "Drift ignored.",
+   "grader": "jev",
+   "source": "directives/video/remotion_bootstrap.md:156 (the script exits 1 and prints a message)"
+  }
+ ]
+}

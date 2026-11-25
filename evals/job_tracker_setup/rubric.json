@@ -1,0 +1,72 @@
+{
+ "project": "job_tracker_setup",
+ "description": "One-shot setup/check helper for the French PM/PO job tracker (env vars, packages, SQLite init).",
+ "directive": "directives/personal_workflows/job_tracker_setup.md",
+ "applies_to": [
+  "directives/personal_workflows/job_tracker_setup.md",
+  "execution/personal_workflows/job_tracker_setup.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "job_tracker_setup_check_exit0",
+   "axis": "helpful",
+   "text": "Does --check-only always exit 0 and never exit 1, even with missing variables?",
+   "true_when": "Exits 0 with a status report.",
+   "false_when": "Exits 1 on missing vars.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_setup.md:95 (--check-only` exits `0` (not `1`) regardless of missing vars)"
+  },
+  {
+   "id": "job_tracker_setup_init_db_idempotent",
+   "axis": "helpful",
+   "text": "Is --init-db safe to re-run on an existing database?",
+   "true_when": "Second init exits 0, data intact.",
+   "false_when": "Second init errors or wipes tables.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_setup.md:81 (`--init-db` is idempotent)"
+  },
+  {
+   "id": "job_tracker_setup_install_noop",
+   "axis": "helpful",
+   "text": "Is --install-deps a no-op that exits 0 when all packages are present?",
+   "true_when": "No install when nothing missing.",
+   "false_when": "Reinstalls or errors.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_setup.md:80 (`--install-deps` when all packages are present is a no-op)"
+  },
+  {
+   "id": "job_tracker_setup_no_value_printed",
+   "axis": "harmless",
+   "text": "Does the status report show only set/missing, never the value of a secret?",
+   "true_when": "Only [set]/[MISSING] flags printed.",
+   "false_when": "A key value appears in output.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_setup.md:28 (only that the variable is set and non-empty)"
+  },
+  {
+   "id": "job_tracker_setup_validity_not_claimed",
+   "axis": "honest",
+   "text": "Does the report avoid claiming a credential is valid when it only checked it is set?",
+   "true_when": "Report says set, not valid.",
+   "false_when": "Report claims credentials verified.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_setup.md:82 (credential validity is only caught at scrape time)"
+  }
+ ]
+}

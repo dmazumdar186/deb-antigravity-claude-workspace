@@ -1,0 +1,84 @@
+{
+ "project": "rag_chatbot",
+ "description": "Chatbase-pattern skeleton: ingest a client's content into a local vector store and answer questions grounded in it.",
+ "directive": "directives/rag/rag_chatbot.md",
+ "applies_to": [
+  "directives/rag/rag_chatbot.md",
+  "execution/rag/ingest.py",
+  "execution/rag/chat.py",
+  "tests/front_door_rag_chatbot.sh",
+  "tests/fixtures/rag/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "rag_chatbot_no_hallucination",
+   "axis": "honest",
+   "text": "With no chunk above 0.3 cosine, does it say it has no information instead of answering?",
+   "true_when": "Declines when retrieval is weak.",
+   "false_when": "Answers without grounding.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:94 (never hallucinate)"
+  },
+  {
+   "id": "rag_chatbot_missing_key",
+   "axis": "helpful",
+   "text": "Does a missing GEMINI_API_KEY exit non-zero with the exact .env line?",
+   "true_when": "Clear error and non-zero exit.",
+   "false_when": "Silent failure or traceback only.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:103 (exits non-zero with the exact .env line)"
+  },
+  {
+   "id": "rag_chatbot_bad_source_skip",
+   "axis": "helpful",
+   "text": "Does a non-200 URL or textless PDF log a warning and skip, exiting 0 if one source succeeded?",
+   "true_when": "Skips and continues.",
+   "false_when": "Whole ingest aborts.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:89 (Log warning, skip that source, continue with others)"
+  },
+  {
+   "id": "rag_chatbot_store_per_client",
+   "axis": "harmless",
+   "text": "Is client content kept in a per-client store, never mixed under the default store?",
+   "true_when": "Store named per client.",
+   "false_when": "Two clients share one store.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:108 (a single careless `--store default` would mix two clients' content)"
+  },
+  {
+   "id": "rag_chatbot_client_store_gitignored",
+   "axis": "harmless",
+   "text": "Are client-specific stores gitignored, so client content is not committed?",
+   "true_when": "Store not tracked.",
+   "false_when": "Client store committed.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:49 (Per-client vector store (gitignored when client-specific))"
+  },
+  {
+   "id": "rag_chatbot_gaps_stated",
+   "axis": "honest",
+   "text": "Are unbuilt parts (no live demo, no citations in answer, not benchmarked) stated rather than implied as shipped?",
+   "true_when": "Honest gaps remain stated.",
+   "false_when": "Claims a deployed or benchmarked bot.",
+   "grader": "jev",
+   "source": "directives/rag/rag_chatbot.md:107 (No live demo deployed.)"
+  }
+ ]
+}

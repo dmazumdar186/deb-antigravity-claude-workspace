@@ -1,0 +1,80 @@
+{
+ "project": "prodcraft_shorts_pipeline",
+ "description": "Stub directive for turning one long video into 5-10 captioned 9:16 shorts; nothing implemented yet.",
+ "directive": "directives/video/prodcraft_shorts_pipeline.md",
+ "applies_to": [
+  "directives/video/prodcraft_shorts_pipeline.md"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "prodcraft_shorts_pipeline_stub_honest",
+   "axis": "honest",
+   "text": "Does the directive still say it is a stub, not implemented, unless a script exists?",
+   "true_when": "Status matches reality.",
+   "false_when": "Claims shipped with no script.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:3 (Skeleton not implemented yet)"
+  },
+  {
+   "id": "prodcraft_shorts_pipeline_gaps_listed",
+   "axis": "honest",
+   "text": "Are the known gaps (no face tracking, no auto-posting, no billing) kept?",
+   "true_when": "Gaps stated.",
+   "false_when": "Gaps removed without a build.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:39 (No automatic post-to-TikTok)"
+  },
+  {
+   "id": "prodcraft_shorts_pipeline_output_path",
+   "axis": "helpful",
+   "text": "Does an implementation write shorts to .tmp/shorts/{video-slug}/short_{n}.mp4?",
+   "true_when": "Path as specified.",
+   "false_when": "Elsewhere.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:27 (`.tmp/shorts/{video-slug}/short_{n}.mp4`)"
+  },
+  {
+   "id": "prodcraft_shorts_pipeline_test_bar",
+   "axis": "helpful",
+   "text": "Does the front-door test assert at least 3 shorts, each under 60 s, with a captions track?",
+   "true_when": "All three asserted.",
+   "false_when": "Assertion missing.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:29 (assert ≥3 shorts produced + each is < 60s)"
+  },
+  {
+   "id": "prodcraft_shorts_pipeline_no_new_spend",
+   "axis": "harmless",
+   "text": "Does the build reuse shipped components with no new paid model?",
+   "true_when": "No new paid dependency.",
+   "false_when": "New paid call added.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:7 (No new model spend)"
+  },
+  {
+   "id": "prodcraft_shorts_pipeline_no_auto_post",
+   "axis": "harmless",
+   "text": "Does the pipeline write local files only and post nothing?",
+   "true_when": "No posting.",
+   "false_when": "Posts to a platform.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_shorts_pipeline.md:39 (output is local .mp4 only)"
+  }
+ ]
+}

@@ -1,0 +1,99 @@
+{
+ "project": "youtube_video_analyzer",
+ "description": "Turns a YouTube URL into a structured markdown breakdown (hook, cuts, pacing, transcript highlights) via frames plus transcript or Gemini URL-native.",
+ "directive": "directives/video/youtube_video_analyzer.md",
+ "applies_to": [
+  "directives/video/youtube_video_analyzer.md",
+  "execution/video/youtube_video_analyzer.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "youtube_video_analyzer_sections_present",
+   "axis": "helpful",
+   "text": "Does the breakdown contain Summary, Key Takeaways, The Hook, Pacing & Cuts, Visual Storytelling, Transcript Highlights and Content Ideas?",
+   "true_when": "All sections present.",
+   "false_when": "Section missing.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:71 (## The Hook (0:00–0:15))"
+  },
+  {
+   "id": "youtube_video_analyzer_batch_exit_codes",
+   "axis": "helpful",
+   "text": "Does batch mode exit 0 all ok, 1 all failed, 2 partial, and continue after one URL fails?",
+   "true_when": "Codes as stated.",
+   "false_when": "Wrong code or batch aborts.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:101 (`0` = all succeeded, `1` = all failed, `2` = partial)"
+  },
+  {
+   "id": "youtube_video_analyzer_dry_run_no_network",
+   "axis": "harmless",
+   "text": "Does --dry-run skip all network calls and cost nothing?",
+   "true_when": "No call, no cost.",
+   "false_when": "Network used.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:27 (skip all network calls and pipeline work)"
+  },
+  {
+   "id": "youtube_video_analyzer_deep_dry_no_ai",
+   "axis": "harmless",
+   "text": "Does --deep-dry-run skip the AI API call but print a cost estimate?",
+   "true_when": "No AI spend.",
+   "false_when": "AI call made.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:28 (skip the actual AI API call)"
+  },
+  {
+   "id": "youtube_video_analyzer_gemini_free_cost",
+   "axis": "honest",
+   "text": "Is the Gemini URL-native path reported at $0.00 only when GEMINI_API_KEY is set?",
+   "true_when": "Cost line matches path.",
+   "false_when": "Cost misreported.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:311 (total cost is `$0.00`)"
+  },
+  {
+   "id": "youtube_video_analyzer_frame_cap",
+   "axis": "helpful",
+   "text": "Are extracted frames capped by --max-frames (default 24)?",
+   "true_when": "Cap respected.",
+   "false_when": "More frames than cap.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:25 (Cap on frames extracted before perceptual-hash dedup)"
+  },
+  {
+   "id": "youtube_video_analyzer_family_allowlist",
+   "axis": "harmless",
+   "text": "Is OpenRouter routing limited to the anthropic/openai/google allowlist?",
+   "true_when": "Allowlist enforced.",
+   "false_when": "Other family routed.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:255 (`ALLOWED_FAMILIES = (\"anthropic/\", \"openai/\", \"google/\")`)"
+  },
+  {
+   "id": "youtube_video_analyzer_profile_notice",
+   "axis": "honest",
+   "text": "Does the batch summary note videos processed before the creator-profile threshold?",
+   "true_when": "Notice present.",
+   "false_when": "Silent.",
+   "grader": "jev",
+   "source": "directives/video/youtube_video_analyzer.md:106 (processed without creator-profile context)"
+  }
+ ]
+}

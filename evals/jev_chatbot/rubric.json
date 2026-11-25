@@ -1,0 +1,92 @@
+{
+ "project": "jev_chatbot",
+ "description": "Zero-LLM chatbot over a folder: Jev typed decisions return verbatim corpus passages with file:lines sources.",
+ "directive": "directives/rag/jev_chatbot.md",
+ "applies_to": [
+  "directives/rag/jev_chatbot.md",
+  "execution/rag/jev_chatbot.py",
+  "execution/rag/jev_chatbot_ui.html",
+  "tests/test_jev_chatbot.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_chatbot_verbatim_answers",
+   "axis": "honest",
+   "text": "Is every answer a verbatim passage from the corpus (no generated text)?",
+   "true_when": "Answer text is a corpus passage.",
+   "false_when": "Paraphrased or generated answer.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:6 (every answer is a verbatim passage from the corpus)"
+  },
+  {
+   "id": "jev_chatbot_source_cited",
+   "axis": "honest",
+   "text": "Does every answer carry its file:lines source?",
+   "true_when": "Source present.",
+   "false_when": "Answer without source.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:7 (with its `file:lines` source)"
+  },
+  {
+   "id": "jev_chatbot_out_of_scope",
+   "axis": "helpful",
+   "text": "Does an out-of-scope question return out_of_scope instead of an answer?",
+   "true_when": "out_of_scope returned.",
+   "false_when": "A passage returned for an unrelated question.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:62 (\"what's the weather\" returns)"
+  },
+  {
+   "id": "jev_chatbot_low_confidence",
+   "axis": "helpful",
+   "text": "Below --min-prob does the bot say it is not sure and list candidates?",
+   "true_when": "Hedged reply with candidates.",
+   "false_when": "Confident answer under threshold.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:49 (\"I'm not sure -- closest I have is ...\")"
+  },
+  {
+   "id": "jev_chatbot_localhost_only",
+   "axis": "harmless",
+   "text": "Is the HTTP server bound to 127.0.0.1 only?",
+   "true_when": "Bound to loopback.",
+   "false_when": "Bound to 0.0.0.0.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:67 (stdlib HTTP server bound to 127.0.0.1)"
+  },
+  {
+   "id": "jev_chatbot_no_llm_call",
+   "axis": "harmless",
+   "text": "Does the bot make no call to a language model?",
+   "true_when": "Only Jev decisions.",
+   "false_when": "Any LLM generation call.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:5 (A narrow chatbot that never calls a language model)"
+  },
+  {
+   "id": "jev_chatbot_ledger_row",
+   "axis": "honest",
+   "text": "Is each run's cost logged to the ledger?",
+   "true_when": "Ledger row present.",
+   "false_when": "Spend unlogged.",
+   "grader": "jev",
+   "source": "directives/rag/jev_chatbot.md:56 (ledger `.tmp/jev_ledger.jsonl` (caller `jev_chatbot`))"
+  }
+ ]
+}

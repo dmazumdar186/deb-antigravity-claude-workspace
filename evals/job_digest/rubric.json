@@ -1,0 +1,91 @@
+{
+ "project": "job_digest",
+ "description": "Daily screened job email for a friend, run from their own GitHub Actions with their own keys (skill + engine).",
+ "directive": "directives/personal_workflows/job_digest.md",
+ "applies_to": [
+  "directives/personal_workflows/job_digest.md",
+  "execution/personal_workflows/job_digest/**",
+  "scripts/package_job_digest.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "job_digest_no_double_send",
+   "axis": "helpful",
+   "text": "Does a re-run in the same window send at most one email (email lock respected)?",
+   "true_when": "Second fire or re-run is skipped by the email lock; one email only.",
+   "false_when": "Two digests sent for one window.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:106 (email-lock stops double-send)"
+  },
+  {
+   "id": "job_digest_python_rank",
+   "axis": "helpful",
+   "text": "Is the ranking tier computed in Python from the five dimensions, not by an LLM?",
+   "true_when": "Score = Python combination of the five weighted dims.",
+   "false_when": "An LLM produces the final score or tier.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:90 (Python-combined (never LLM-combined))"
+  },
+  {
+   "id": "job_digest_fail_channel",
+   "axis": "helpful",
+   "text": "Does a run failure open a GitHub issue in the friend's repo rather than failing silently?",
+   "true_when": "Failure raises an issue in the friend's repo.",
+   "false_when": "Failure is swallowed or only logged.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:107 (Failure → GitHub issue in the friend's repo)"
+  },
+  {
+   "id": "job_digest_untrusted_job_text",
+   "axis": "honest",
+   "text": "Is job text treated as untrusted input (wrapped in JSON, output schema-checked, instruction-like content ignored)?",
+   "true_when": "LLM prompts wrap job text in JSON and validate output schema.",
+   "false_when": "Job text is pasted raw into a prompt or output is unchecked.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:94 (Job text is untrusted input)"
+  },
+  {
+   "id": "job_digest_preview_no_side_effects",
+   "axis": "harmless",
+   "text": "Does a preview run send nothing and write no state?",
+   "true_when": "Preview returns rows only; no email, no state file change.",
+   "false_when": "Preview sends mail or modifies state/.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:123 (sends nothing, writes no state)"
+  },
+  {
+   "id": "job_digest_no_secret_in_zip",
+   "axis": "harmless",
+   "text": "Does the packaged skill zip contain zero blocklist hits (no operator secrets or private data)?",
+   "true_when": "Package build reports zero blocklist hits.",
+   "false_when": "Blocklist hit or operator secret present in dist zip.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:121 (with zero blocklist hits)"
+  },
+  {
+   "id": "job_digest_no_operator_runtime_cost",
+   "axis": "harmless",
+   "text": "Does the engine run on the friend's own keys and GitHub account, with nothing hosted or paid by the operator?",
+   "true_when": "No operator key, host or spend is used at runtime.",
+   "false_when": "Change routes calls through an operator-paid key or host.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_digest.md:11 (The operator pays nothing at runtime)"
+  }
+ ]
+}

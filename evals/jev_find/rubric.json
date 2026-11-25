@@ -1,0 +1,82 @@
+{
+ "project": "jev_find",
+ "description": "Search by meaning: chunk a file, URL or folder and return the best paragraphs with file:lines and probability via Jev.",
+ "directive": "directives/rag/jev_find.md",
+ "applies_to": [
+  "directives/rag/jev_find.md",
+  "execution/rag/jev_find.py",
+  "tests/test_jev_find.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_find_hit_fields",
+   "axis": "helpful",
+   "text": "Does every hit have a file, a valid line range and a probability, sorted by probability?",
+   "true_when": "All hits complete and sorted.",
+   "false_when": "Hit missing a field or unsorted.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:52 (Every hit has a file, a valid line range and a probability)"
+  },
+  {
+   "id": "jev_find_call_bound",
+   "axis": "helpful",
+   "text": "Are calls at most batches plus 2?",
+   "true_when": "Call count within bound.",
+   "false_when": "More calls than the bound.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:53 (`calls == batches + 2` at most)"
+  },
+  {
+   "id": "jev_find_fail_open",
+   "axis": "helpful",
+   "text": "On errors does it return no hits instead of crashing?",
+   "true_when": "No crash on errors.",
+   "false_when": "Exception escapes.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:53 (errors fail open (no hits, never a crash))"
+  },
+  {
+   "id": "jev_find_dry_run_zero_calls",
+   "axis": "harmless",
+   "text": "Does --dry-run print the chunk plan with zero API calls?",
+   "true_when": "No call made.",
+   "false_when": "Dry run calls the API.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:29 (`--dry-run` (prints the chunk plan, zero calls))"
+  },
+  {
+   "id": "jev_find_dir_confined",
+   "axis": "harmless",
+   "text": "Does --dir mode read only files that resolve under --dir?",
+   "true_when": "Files confined.",
+   "false_when": "Reads outside the folder.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:28 (every file must resolve under `--dir`)"
+  },
+  {
+   "id": "jev_find_ledger_row",
+   "axis": "honest",
+   "text": "Is a ledger row written with the run cost?",
+   "true_when": "Row present.",
+   "false_when": "No row.",
+   "grader": "jev",
+   "source": "directives/rag/jev_find.md:48 (Ledger row in `.tmp/jev_ledger.jsonl` (`caller: jev_find`))"
+  }
+ ]
+}

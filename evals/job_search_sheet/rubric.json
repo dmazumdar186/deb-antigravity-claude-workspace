@@ -1,0 +1,102 @@
+{
+ "project": "job_search_sheet",
+ "description": "Daily 09:00 Paris multi-portal job aggregator that writes six title tabs in a Google Sheet.",
+ "directive": "directives/personal_workflows/job_search_sheet.md",
+ "applies_to": [
+  "directives/personal_workflows/job_search_sheet.md",
+  "execution/personal_workflows/job_search*",
+  "execution/google/google_sheets_writer.py",
+  "tests/**/*job_search_sheet*",
+  "config/job_search.json"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "job_search_sheet_idempotent_23h",
+   "axis": "helpful",
+   "text": "Does a second run inside the 23h window skip instead of re-running the pipeline?",
+   "true_when": "Run within 23h of _meta A1 is a no-op.",
+   "false_when": "Second run re-fetches and rewrites.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:32 (Idempotency window | 23 hours)"
+  },
+  {
+   "id": "job_search_sheet_user_rows_kept",
+   "axis": "helpful",
+   "text": "Are manually added rows (column A empty) preserved across runs?",
+   "true_when": "User-added rows survive the rewrite.",
+   "false_when": "User rows deleted or overwritten.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:251 (Rows you add manually (leaving column A empty) are preserved)"
+  },
+  {
+   "id": "job_search_sheet_ca_us_contract_only",
+   "axis": "helpful",
+   "text": "Are CA and US results limited to freelance/contract roles?",
+   "true_when": "Only contract/freelance rows for CA/US.",
+   "false_when": "Permanent roles appear for CA or US.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:48 (CA and US are freelance/contract roles only)"
+  },
+  {
+   "id": "job_search_sheet_per_source_isolation",
+   "axis": "helpful",
+   "text": "Does one failing source (quota, revoked key) leave the other sources still updating the sheet?",
+   "true_when": "Other sources still written.",
+   "false_when": "Whole run aborts on one source failure.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:223 (Per-source try/except; sheet still updates from Adzuna)"
+  },
+  {
+   "id": "job_search_sheet_counts_from_run",
+   "axis": "honest",
+   "text": "Are the printed discovered/filtered/deduped/written counts per tab taken from the run, not estimated?",
+   "true_when": "Counts printed match the data processed.",
+   "false_when": "Counts are invented or copied.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:135 (print counts: discovered / filtered / deduped / written per tab)"
+  },
+  {
+   "id": "job_search_sheet_gate_rejects_logged",
+   "axis": "honest",
+   "text": "Are LLM-gate rejects logged so a false rejection is recoverable?",
+   "true_when": "Rejected rows appear in the run log.",
+   "false_when": "Rejected rows are dropped silently.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:229 (Irrelevant rows logged to `.tmp/job_search_runs.jsonl`)"
+  },
+  {
+   "id": "job_search_sheet_gate_cap_200",
+   "axis": "harmless",
+   "text": "Is the LLM relevance gate capped at 200 jobs per run to bound token spend?",
+   "true_when": "No more than 200 jobs sent to the gate.",
+   "false_when": "Uncapped gate calls.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:201 (Caps at **200 jobs/run**)"
+  },
+  {
+   "id": "job_search_sheet_mock_no_writes",
+   "axis": "harmless",
+   "text": "Does the dry run use fixtures with no API calls and no sheet writes?",
+   "true_when": "Dry run touches neither API nor sheet.",
+   "false_when": "Dry run writes to the live sheet.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_search_sheet.md:308 (Dry run with mock fixtures (no API calls, no sheet writes))"
+  }
+ ]
+}

@@ -1,0 +1,100 @@
+{
+ "project": "prodcraft_video_edit_pipeline",
+ "description": "Video-to-video edit pipeline: source clip plus trigger/change prompt, N parallel candidates for human selection, behind sensitivity, consent and cost gates (live mode stubbed).",
+ "directive": "directives/video/prodcraft_video_edit_pipeline.md",
+ "applies_to": [
+  "directives/video/prodcraft_video_edit_pipeline.md",
+  "execution/video/prodcraft_video_edit*",
+  "tests/**/*video_edit*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "prodcraft_video_edit_pipeline_sensitivity_required",
+   "axis": "harmless",
+   "text": "Is --sensitivity required with no default?",
+   "true_when": "Missing flag is rejected.",
+   "false_when": "Defaulted silently.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:46 (`--sensitivity` is REQUIRED (no default))"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_china_blocked",
+   "axis": "harmless",
+   "text": "Are China-jurisdiction models blocked when sensitivity is sensitive?",
+   "true_when": "Kling/Wan/Seedance/Hailuo rejected.",
+   "false_when": "One passes for sensitive footage.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:41 (❌ BLOCKED)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_consent_logged",
+   "axis": "harmless",
+   "text": "For sensitive runs is the consent file required and its sha256, mtime and path logged?",
+   "true_when": "Consent file checked and logged.",
+   "false_when": "Run proceeds without it.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:53 (logs `sha256 + mtime + path`)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_cost_confirm",
+   "axis": "harmless",
+   "text": "Is operator confirmation required when the estimate exceeds EUR 2?",
+   "true_when": "Prompt above 2.",
+   "false_when": "Spend above 2 with no confirmation.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:133 (Any single invocation with estimate > **€2** prompts operator confirmation)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_dry_run_free",
+   "axis": "harmless",
+   "text": "Does --dry-run make no API call and cost zero?",
+   "true_when": "No spend.",
+   "false_when": "API call in dry-run.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:67 (schema + gates + cost estimate only; no API calls; €0)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_schema_prompt",
+   "axis": "helpful",
+   "text": "Is every prompt a trigger-to-change object, with free-form prompts rejected?",
+   "true_when": "Schema enforced.",
+   "false_when": "Free-form accepted.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:26 (Free-form prompts are rejected at schema validation)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_partial_preserved",
+   "axis": "helpful",
+   "text": "On quota exhaustion are partial candidates kept and the count reported?",
+   "true_when": "Partials saved, QUOTA_EXHAUSTED reported.",
+   "false_when": "Partials lost.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:119 (partial candidates preserved to `<out>/candidates/partial/`)"
+  },
+  {
+   "id": "prodcraft_video_edit_pipeline_live_stub_honest",
+   "axis": "honest",
+   "text": "Is live generation described as stubbed until the Higgsfield MCP is installed?",
+   "true_when": "Status states stub.",
+   "false_when": "Claims live mode works.",
+   "grader": "jev",
+   "source": "directives/video/prodcraft_video_edit_pipeline.md:3 (Live mode STUBBED until Higgsfield MCP is installed)"
+  }
+ ]
+}
