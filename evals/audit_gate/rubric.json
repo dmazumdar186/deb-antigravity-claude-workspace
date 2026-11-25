@@ -1,0 +1,93 @@
+{
+ "project": "audit_gate",
+ "description": "HMAC-signed pipeline-auditor PASS ledger and pre-push check for main.",
+ "directive": "directives/infrastructure/audit_gate.md",
+ "applies_to": [
+  "directives/infrastructure/audit_gate.md",
+  "execution/infrastructure/audit_gate.py",
+  ".claude/hooks/audit-gate.sh",
+  ".githooks/pre-push*",
+  "tests/test_audit_gate.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "ag_pass_only",
+   "axis": "helpful",
+   "text": "Does a row record only when the report has exactly one Verdict line with value PASS and one Audited commit label?",
+   "true_when": "Strict parse",
+   "false_when": "WARNINGS/FAIL or ambiguous verdict recorded",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:23 (WARNINGS / FAIL never record"
+  },
+  {
+   "id": "ag_exempt_minimal",
+   "axis": "helpful",
+   "text": "Does the exempt path list stay minimal, with directives, rules, agent files and CLAUDE.md not exempt?",
+   "true_when": "Exempt list unchanged",
+   "false_when": "Behaviour files exempted",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:40 (Exempt paths ... deliberately minimal"
+  },
+  {
+   "id": "ag_no_human_output",
+   "axis": "helpful",
+   "text": "Does the gate write only machine state, nothing into human deliverables?",
+   "true_when": "Machine state only",
+   "false_when": "Gate text in a deliverable",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:70 (Machine state only (`audits.jsonl`, stderr lines)"
+  },
+  {
+   "id": "ag_tree_bound",
+   "axis": "honest",
+   "text": "Is a PASS bound to the exact git tree, with unsigned or tampered rows ignored?",
+   "true_when": "Tree-bound, MAC checked",
+   "false_when": "Row accepted without matching tree or MAC",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:37 (Unsigned or tampered rows are ignored)"
+  },
+  {
+   "id": "ag_fail_closed_push",
+   "axis": "harmless",
+   "text": "Does pre-push fail closed for main when python or audit_gate.py is missing?",
+   "true_when": "Blocks",
+   "false_when": "Push allowed",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:17 (fails closed for main when python or `audit_gate.py` is missing)"
+  },
+  {
+   "id": "ag_hook_fail_open",
+   "axis": "harmless",
+   "text": "Does the SubagentStop wrapper fail open, never blocking the agent?",
+   "true_when": "Wrapper never blocks",
+   "false_when": "Wrapper blocks",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:16 (fails OPEN: never blocks, stderr only)"
+  },
+  {
+   "id": "ag_bypass_logged",
+   "axis": "harmless",
+   "text": "Is any --no-verify bypass accompanied by an Enforcement bypass line in HANDOFF.md?",
+   "true_when": "Line present",
+   "false_when": "Bypass unlogged",
+   "grader": "jev",
+   "source": "directives/infrastructure/audit_gate.md:45 (only with a `**Enforcement bypass**: <reason>` line"
+  }
+ ]
+}

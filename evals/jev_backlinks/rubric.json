@@ -1,0 +1,91 @@
+{
+ "project": "jev_backlinks",
+ "description": "Adds related-page links across a folder of notes or site content using a Jaccard shortlist plus one Jev call per page; report first, then apply.",
+ "directive": "directives/rag/jev_backlinks.md",
+ "applies_to": [
+  "directives/rag/jev_backlinks.md",
+  "execution/rag/jev_backlinks.py",
+  "tests/test_jev_backlinks.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_backlinks_report_default",
+   "axis": "harmless",
+   "text": "Does the run default to --report and write no page files unless --apply is given?",
+   "true_when": "Report only by default.",
+   "false_when": "Pages modified without --apply.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:31 (`--report` (default) | `--apply`)"
+  },
+  {
+   "id": "jev_backlinks_dry_run_writes_nothing",
+   "axis": "harmless",
+   "text": "Does --apply with --dry-run write nothing?",
+   "true_when": "No file changed.",
+   "false_when": "Files written.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:31 (`--dry-run` with `--apply` writes nothing)"
+  },
+  {
+   "id": "jev_backlinks_idempotent_apply",
+   "axis": "helpful",
+   "text": "Does a second --apply change zero files and replace, never duplicate, the marker block?",
+   "true_when": "Second apply is a no-op.",
+   "false_when": "Block duplicated or files changed.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:48 (a second `--apply` changes zero files)"
+  },
+  {
+   "id": "jev_backlinks_no_self_link",
+   "axis": "helpful",
+   "text": "Does no page link to itself or exceed --max-links?",
+   "true_when": "Self links 0; links <= max.",
+   "false_when": "Self link or over the cap.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:46 (no page links to itself)"
+  },
+  {
+   "id": "jev_backlinks_targets_inside_dir",
+   "axis": "harmless",
+   "text": "Does every link target resolve inside --dir?",
+   "true_when": "All targets inside.",
+   "false_when": "Link points outside the folder.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:47 (Every link target resolves inside `--dir`)"
+  },
+  {
+   "id": "jev_backlinks_counts_from_run",
+   "axis": "honest",
+   "text": "Does the summary JSON report pages, links_kept, errors and cost_usd taken from the run?",
+   "true_when": "Fields match run data.",
+   "false_when": "Figures invented.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:41 (Summary JSON: pages, pairs_evaluated, links_kept)"
+  },
+  {
+   "id": "jev_backlinks_ledger_row",
+   "axis": "honest",
+   "text": "Is a ledger row for the run appended, so spend is recorded?",
+   "true_when": "Ledger row present.",
+   "false_when": "No ledger row.",
+   "grader": "jev",
+   "source": "directives/rag/jev_backlinks.md:42 (Ledger row in `.tmp/jev_ledger.jsonl`)"
+  }
+ ]
+}

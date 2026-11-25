@@ -1,0 +1,101 @@
+{
+ "project": "auto_reply",
+ "description": "Auto-reply engine for positive cold-email replies: skip, hand off hot leads, or generate a short human-sounding reply sent after a random delay.",
+ "directive": "directives/personalization/auto_reply.md",
+ "applies_to": [
+  "directives/personalization/auto_reply.md",
+  "execution/modules/outputs/auto_reply.py",
+  "config/*_voice.md",
+  "tests/test_flow_chains.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "auto_reply_hot_lead_handoff",
+   "axis": "helpful",
+   "text": "Does a hot-lead signal return a handoff and never an auto-reply?",
+   "true_when": "Hot signal returns handoff.",
+   "false_when": "Auto-reply sent to a hot lead.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:47 (hot lead detected)"
+  },
+  {
+   "id": "auto_reply_skip_neg_neutral",
+   "axis": "helpful",
+   "text": "Do negative and neutral classifications return skip with no reply?",
+   "true_when": "negative/neutral skipped.",
+   "false_when": "A reply is generated for negative/neutral.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:88 (`classification == \"negative\"`)"
+  },
+  {
+   "id": "auto_reply_no_dollar_amounts",
+   "axis": "harmless",
+   "text": "Is the reply free of dollar amounts and exclamation marks?",
+   "true_when": "No $ amounts, no '!'.",
+   "false_when": "Reply quotes money or has '!'.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:86 (`reply_text` contains no exclamation marks)"
+  },
+  {
+   "id": "auto_reply_length_caps",
+   "axis": "helpful",
+   "text": "Is the reply within max_words and max_sentences?",
+   "true_when": "Reply within both caps.",
+   "false_when": "Reply exceeds a cap.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:25 (Hard length caps applied post-generation)"
+  },
+  {
+   "id": "auto_reply_fallback_on_failure",
+   "axis": "helpful",
+   "text": "On LLM failure, does the engine return the fixed FALLBACK_REPLY instead of raising or sending empty text?",
+   "true_when": "Fallback reply used.",
+   "false_when": "Exception or empty reply.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:76 (returns `FALLBACK_REPLY`)"
+  },
+  {
+   "id": "auto_reply_mock_no_send",
+   "axis": "harmless",
+   "text": "In mock mode is the reply only logged, never sent?",
+   "true_when": "Mock mode sends nothing.",
+   "false_when": "Mock mode calls send_fn for real.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:70 ((or just log in mock mode))"
+  },
+  {
+   "id": "auto_reply_kill_switch",
+   "axis": "harmless",
+   "text": "Does enabled=false stop all replies?",
+   "true_when": "Disabled returns skip.",
+   "false_when": "Reply produced while disabled.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:22 (`enabled` | Master kill switch)"
+  },
+  {
+   "id": "auto_reply_action_reports_outcome",
+   "axis": "honest",
+   "text": "Does the returned action dict state the real outcome (skip, handoff or auto_reply) with a reason?",
+   "true_when": "Outcome and reason match what happened.",
+   "false_when": "Reports auto_reply when nothing was generated.",
+   "grader": "jev",
+   "source": "directives/personalization/auto_reply.md:45 (Action dict, one of:)"
+  }
+ ]
+}

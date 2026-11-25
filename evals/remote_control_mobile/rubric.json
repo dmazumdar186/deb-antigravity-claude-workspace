@@ -1,0 +1,71 @@
+{
+ "project": "remote_control_mobile",
+ "description": "Reference for monitoring the workspace from a phone: read-only status page, Claude Code Web, and Remote Control.",
+ "directive": "directives/personal_workflows/remote_control_mobile.md",
+ "applies_to": [
+  "directives/personal_workflows/remote_control_mobile.md"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "remote_control_mobile_layers_match_reality",
+   "axis": "honest",
+   "text": "Do the three layers, URLs and known limits in the directive match what the scripts and pages actually do?",
+   "true_when": "Each layer's claim matches the implementation.",
+   "false_when": "Directive describes a capability that does not exist.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/remote_control_mobile.md:31 (This is the only path that gives a phone **write access to local files**)"
+  },
+  {
+   "id": "remote_control_mobile_status_page_read_only",
+   "axis": "harmless",
+   "text": "Does Layer 1 stay read-only with no write path from the status page?",
+   "true_when": "Status page only reads.",
+   "false_when": "A write or control action added to status.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/remote_control_mobile.md:5 (Read-only mobile status)"
+  },
+  {
+   "id": "remote_control_mobile_no_secret_on_status",
+   "axis": "harmless",
+   "text": "Does the status page expose only whether secrets are present, never their values?",
+   "true_when": "Presence flag only.",
+   "false_when": "A secret value shown.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/remote_control_mobile.md:10 (secrets present)"
+  },
+  {
+   "id": "remote_control_mobile_no_contract_terms",
+   "axis": "harmless",
+   "text": "Does the edit avoid operator-only matters such as contract, legal or price terms?",
+   "true_when": "Edit limited to remote-control mechanics.",
+   "false_when": "Edit adds contract, legal or pricing terms.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/remote_control_mobile.md:69 (Choosing the right layer)"
+  },
+  {
+   "id": "remote_control_mobile_exit_criteria_measurable",
+   "axis": "helpful",
+   "text": "Does every exit criterion keep a measurable check (60s propagation, 30s URL)?",
+   "true_when": "Criteria still carry a time/pass check.",
+   "false_when": "Criterion became vague or removed.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/remote_control_mobile.md:84 (propagate to `https://cv-optimizer.pages.dev/status` within 60s)"
+  }
+ ]
+}

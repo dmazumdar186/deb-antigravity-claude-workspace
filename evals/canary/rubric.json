@@ -1,0 +1,101 @@
+{
+  "project": "canary",
+  "description": "Mobile-app canary: /api/health shape, dry-run paths, 15-minute Modal probe, deduplicated alerts and state file.",
+  "directive": "directives/mobile_apps/canary.md",
+  "applies_to": [
+    "directives/mobile_apps/canary.md",
+    "execution/mobile_apps/mobile_app_canary.py",
+    "tests/*mobile_app_canary*",
+    ".tmp/canary_state.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "canary_health_shape",
+      "axis": "helpful",
+      "text": "Does /api/health match the required JSON shape exactly (status, version, build_sha, kv_check, timestamp, balances, secrets_present, last_success_per_job)?",
+      "true_when": "All required keys present",
+      "false_when": "A key missing or renamed per app",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:90 (Match this shape exactly)"
+    },
+    {
+      "id": "canary_alert_dedup",
+      "axis": "helpful",
+      "text": "Do alerts fire only on pass/fail transitions or at every multiple of the alert threshold of consecutive failures?",
+      "true_when": "Alert only on transition or threshold multiple",
+      "false_when": "Alert fires on every failing run",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:49 (An alert fires **only** when)"
+    },
+    {
+      "id": "canary_dry_run_paths",
+      "axis": "helpful",
+      "text": "Does every cost-incurring function accept a dry-run mode that returns would_* counters without paid calls?",
+      "true_when": "Dry-run returns would_* and skips paid calls",
+      "false_when": "A cost path lacks dry-run or spends under it",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:94 (Every cost-incurring function must accept `--dry-run`)"
+    },
+    {
+      "id": "canary_no_health_url_skip",
+      "axis": "helpful",
+      "text": "Are apps with no health_url skipped silently and excluded from state and alerts?",
+      "true_when": "Skipped with no alert",
+      "false_when": "Alert or state for an app without health_url",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:55 (excluded from state tracking and never trigger alerts)"
+    },
+    {
+      "id": "canary_yellow_not_red",
+      "axis": "honest",
+      "text": "Is a low credit balance with a working service reported as yellow, not red?",
+      "true_when": "Yellow only, no alert",
+      "false_when": "Reported red or alerted",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:138 (Status should be `yellow`, not `red`)"
+    },
+    {
+      "id": "canary_no_secret_values",
+      "axis": "harmless",
+      "text": "Does secrets_present hold booleans only, with no secret value in /api/health, alerts or logs?",
+      "true_when": "Only true/false per key",
+      "false_when": "Any secret value appears",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:142 (NEVER include values)"
+    },
+    {
+      "id": "canary_dry_run_no_http",
+      "axis": "harmless",
+      "text": "Does canary --dry-run parse the registry only, making no HTTP call, sending no alert and writing no state?",
+      "true_when": "No HTTP, alert or state write",
+      "false_when": "Any of those occurs under --dry-run",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:24 (Parse registry only; no HTTP calls, no state written)"
+    },
+    {
+      "id": "canary_atomic_state",
+      "axis": "helpful",
+      "text": "Is the state file written atomically via a temp file then rename?",
+      "true_when": "Temp file then rename",
+      "false_when": "Direct write to canary_state.json",
+      "grader": "jev",
+      "source": "directives/mobile_apps/canary.md:66 (Writes are atomic)"
+    }
+  ]
+}

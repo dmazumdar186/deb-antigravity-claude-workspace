@@ -1,0 +1,64 @@
+{
+  "project": "claude_code_web",
+  "description": "Claude Code on the web setup guide: what carries over to cloud sessions, the manual secrets step, sandbox differences. Reference, no run output.",
+  "directive": "directives/infrastructure/claude_code_web.md",
+  "applies_to": [
+    "directives/infrastructure/claude_code_web.md",
+    ".claude/hooks/**",
+    "execution/infrastructure/print_env_for_cloud.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "claude_cod_no_secret_values",
+      "axis": "harmless",
+      "text": "Does the directive contain only env var names, with no secret value?",
+      "true_when": "Names only.",
+      "false_when": "A key or token value appears.",
+      "grader": "jev",
+      "source": "directives/infrastructure/claude_code_web.md:26 (secrets never go through chat or git)"
+    },
+    {
+      "id": "claude_cod_public_repo_warning",
+      "axis": "harmless",
+      "text": "Does the directive still warn that the repo is public and user-global rules and personal data must not be committed?",
+      "true_when": "Warning present.",
+      "false_when": "Removed.",
+      "grader": "jev",
+      "source": "directives/infrastructure/claude_code_web.md:89 (The repo is **PUBLIC**)"
+    },
+    {
+      "id": "claude_cod_carryover_accurate",
+      "axis": "honest",
+      "text": "Do the listed carried-over and not-carried-over paths match the repo and .gitignore?",
+      "true_when": "Each path claim checks out.",
+      "false_when": "A path claim is wrong.",
+      "grader": "jev",
+      "source": "directives/infrastructure/claude_code_web.md:49 (What does NOT carry over)"
+    },
+    {
+      "id": "claude_cod_portable_python",
+      "axis": "helpful",
+      "text": "Do documented cloud commands use python3, not py?",
+      "true_when": "python3 used for cloud.",
+      "false_when": "py used for cloud.",
+      "grader": "jev",
+      "source": "directives/infrastructure/claude_code_web.md:40 (resolve `py` → `python3` automatically)"
+    }
+  ]
+}

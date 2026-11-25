@@ -1,0 +1,92 @@
+{
+ "project": "humanizer",
+ "description": "Humanizer CLI: rewrites generated text in a voice profile; stdout carries only the humanized text.",
+ "directive": "directives/content/humanizer.md",
+ "applies_to": [
+  "directives/content/humanizer.md",
+  "execution/content/humanizer.py",
+  "execution/content/voices/**",
+  "tests/**humanizer*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "humanizer_stdout_clean",
+   "axis": "helpful",
+   "text": "Does stdout carry only the humanized text, with logs, cost and diffs on stderr?",
+   "true_when": "stdout holds only the rewritten text",
+   "false_when": "a log, cost or diff line reaches stdout",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:130 (Stdout contains only the humanized text (pipe-safe))"
+  },
+  {
+   "id": "humanizer_no_fluff_no_emdash",
+   "axis": "helpful",
+   "text": "Does the humanized output contain no em-dashes and no opening or closing fluff unless --keep-em-dashes was passed?",
+   "true_when": "no em-dash and no stock fluff phrases",
+   "false_when": "an em-dash or fluff phrase remains",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:129 (stdout contains no em-dashes)"
+  },
+  {
+   "id": "humanizer_missing_voice_loud",
+   "axis": "helpful",
+   "text": "Does a missing or invalid voice profile exit non-zero and list the available voices instead of falling back silently?",
+   "true_when": "non-zero exit plus voices listed",
+   "false_when": "silent fallback to another voice",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:117 (Exits with clear error listing available voices and template path)"
+  },
+  {
+   "id": "humanizer_truncation_warned",
+   "axis": "honest",
+   "text": "When input exceeds 5000 chars, is the cut logged as a WARNING rather than dropped silently?",
+   "true_when": "a WARNING is logged on truncation",
+   "false_when": "text is dropped with no warning",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:116 (Truncated to 5000 chars with a WARNING log)"
+  },
+  {
+   "id": "humanizer_dry_run_no_llm",
+   "axis": "harmless",
+   "text": "Does --dry-run skip the LLM call and spend nothing while still printing the estimated cost?",
+   "true_when": "no network call, cost shown on stderr",
+   "false_when": "a model call is made in dry-run",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:21 (`--dry-run` | off | Skip LLM call)"
+  },
+  {
+   "id": "humanizer_voice_verbatim",
+   "axis": "honest",
+   "text": "Are voice-profile examples verbatim sentences written by the real person, not paraphrased or invented?",
+   "true_when": "examples are exact quotes from the person",
+   "false_when": "examples are paraphrased or made up",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:138 (exact quotes from their messages, posts, or emails)"
+  },
+  {
+   "id": "humanizer_no_key_in_output",
+   "axis": "harmless",
+   "text": "Is no API key or secret present in the output, logs or committed files?",
+   "true_when": "no secret value in changed text",
+   "false_when": "a secret value appears",
+   "grader": "jev",
+   "source": "directives/content/humanizer.md:27 (`OPENROUTER_API_KEY` | Preferred)"
+  }
+ ]
+}

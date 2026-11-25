@@ -1,0 +1,100 @@
+{
+  "project": "instantly_add_followup_step",
+  "description": "Append a red-teamed follow-up step to a paused Instantly campaign and resume only when safe.",
+  "directive": "directives/infrastructure/instantly_add_followup_step.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_add_followup_step.md",
+    "execution/infrastructure/instantly_add_followup_step.py",
+    "tests/**/test_instantly_add_followup*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "instan_gate",
+      "axis": "harmless",
+      "text": "Does the script refuse a draft that did not pass redteam_gate check?",
+      "true_when": "refuses",
+      "false_when": "proceeds unchecked",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:18 (Refuse unless the draft passed the red-team gate)"
+    },
+    {
+      "id": "instan_dryrun",
+      "axis": "harmless",
+      "text": "Without --live, is no PATCH sent to Instantly?",
+      "true_when": "no PATCH",
+      "false_when": "PATCH sent",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:12 (`--live` to PATCH the sequence)"
+    },
+    {
+      "id": "instan_idem",
+      "axis": "helpful",
+      "text": "Is a step already holding this text skipped instead of appended again?",
+      "true_when": "skipped",
+      "false_when": "duplicate step added",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:19 (if a step already holds this text, skip (idempotent))"
+    },
+    {
+      "id": "instan_paused",
+      "axis": "harmless",
+      "text": "Does it refuse to edit an active campaign?",
+      "true_when": "refuses",
+      "false_when": "edits active campaign",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:20 (Refuse to edit an active campaign (pause first))"
+    },
+    {
+      "id": "instan_backup",
+      "axis": "helpful",
+      "text": "Is the sequence backed up to .tmp/instantly_followup_step/ before any PATCH?",
+      "true_when": "backup exists first",
+      "false_when": "no backup",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:21 (Back up the sequence, PATCH with the new step appended)"
+    },
+    {
+      "id": "instan_verify",
+      "axis": "honest",
+      "text": "After PATCH does it re-GET and confirm the new step is present and step 1 unchanged?",
+      "true_when": "verified",
+      "false_when": "assumed success",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:21 (re-GET and verify the new step is present and step 1 is unchanged)"
+    },
+    {
+      "id": "instan_activate",
+      "axis": "harmless",
+      "text": "Does --activate resume only when every lead is active or paused, else leave it paused and say why?",
+      "true_when": "guarded resume",
+      "false_when": "resumes with completed/bounced leads",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:23 (`leads_will_receive_step` is true only if every lead is active or paused)"
+    },
+    {
+      "id": "instan_blank",
+      "axis": "helpful",
+      "text": "Is the appended step's subject blank so it threads?",
+      "true_when": "blank subject",
+      "false_when": "subject set",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_add_followup_step.md:4 (appending a red-teamed step (blank subject))"
+    }
+  ]
+}

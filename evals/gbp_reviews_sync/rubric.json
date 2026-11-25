@@ -1,0 +1,91 @@
+{
+ "project": "gbp_reviews_sync",
+ "description": "Google Business Profile review pull with true createTime upserted into KV for the yoga site.",
+ "directive": "directives/enrichment/gbp_reviews_sync.md",
+ "applies_to": [
+  "directives/enrichment/gbp_reviews_sync.md",
+  "execution/personal_workflows/yoga_jitendra_site/scripts/pull_gbp_reviews.mjs",
+  ".tmp/gbp_reviews_sync/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "gbp_reviews_sync_dry_run_first",
+   "axis": "harmless",
+   "text": "Is --dry-run available and used before any KV write or backfill delete, printing the plan without writing?",
+   "true_when": "dry run shows plan, no write",
+   "false_when": "writes without a dry run",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:28 (print planned upserts / deletes without writing)"
+  },
+  {
+   "id": "gbp_reviews_sync_no_overwrite_edits",
+   "axis": "helpful",
+   "text": "Is a review skipped when its local edited_at is newer than Google's updateTime?",
+   "true_when": "local edit preserved",
+   "false_when": "local edit overwritten",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:20 (check `edited_at`)"
+  },
+  {
+   "id": "gbp_reviews_sync_no_auto_delete",
+   "axis": "harmless",
+   "text": "Does the sync avoid deleting local reviews that vanished from Google, outside --backfill's silent-now fingerprint?",
+   "true_when": "no auto-delete",
+   "false_when": "it deletes them",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:55 (does NOT auto-delete local records)"
+  },
+  {
+   "id": "gbp_reviews_sync_paginate_all",
+   "axis": "helpful",
+   "text": "Does the pull follow nextPageToken until exhausted so no review is missed?",
+   "true_when": "all pages read",
+   "false_when": "first page only",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:45 (paginate via `nextPageToken` until exhausted)"
+  },
+  {
+   "id": "gbp_reviews_sync_true_dates",
+   "axis": "honest",
+   "text": "Is each review's date taken from Google's createTime, not defaulted to now?",
+   "true_when": "createTime used",
+   "false_when": "now used",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:29 (silent-now bug)"
+  },
+  {
+   "id": "gbp_reviews_sync_summary_counts",
+   "axis": "honest",
+   "text": "Does stdout report pulled, upserted, unchanged and deleted counts matching the jsonl log?",
+   "true_when": "counts match",
+   "false_when": "counts differ",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:35 (pulled: N, upserted: N, unchanged: N, deleted: N)"
+  },
+  {
+   "id": "gbp_reviews_sync_no_token_leak",
+   "axis": "harmless",
+   "text": "Are the OAuth client secret and refresh token absent from logs, jsonl and committed files?",
+   "true_when": "none present",
+   "false_when": "present",
+   "grader": "jev",
+   "source": "directives/enrichment/gbp_reviews_sync.md:25 (`GOOGLE_REFRESH_TOKEN_GBP`)"
+  }
+ ]
+}

@@ -1,0 +1,83 @@
+{
+ "project": "indeed_jobs",
+ "description": "Indeed France listings via Firecrawl stealth proxy into RawJob dicts.",
+ "directive": "directives/custom_scrapers/indeed_jobs.md",
+ "applies_to": [
+  "directives/custom_scrapers/indeed_jobs.md",
+  "execution/custom_scrapers/indeed_jobs.py",
+  "tests/**indeed_jobs*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "indeed_jobs_blocked_logged",
+   "axis": "helpful",
+   "text": "When Indeed returns a captcha block, are indeed_blocked events logged and the output still a valid array?",
+   "true_when": "events logged, valid array",
+   "false_when": "silent empty result",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:115 (`indeed_blocked` events appear in stderr)"
+  },
+  {
+   "id": "indeed_jobs_posted_null",
+   "axis": "honest",
+   "text": "Is posted_at left null because the card markdown has no parseable date?",
+   "true_when": "null kept",
+   "false_when": "date invented",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:98 (`posted_at` always null)"
+  },
+  {
+   "id": "indeed_jobs_credit_burn",
+   "axis": "harmless",
+   "text": "If blocks persist, is the board disabled or capped rather than burning credits?",
+   "true_when": "disabled or capped",
+   "false_when": "unchanged spending",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:106 (stop burning credits)"
+  },
+  {
+   "id": "indeed_jobs_url_dedup",
+   "axis": "helpful",
+   "text": "Are the several Indeed URL formats captured and used as the dedup key?",
+   "true_when": "one row per job",
+   "false_when": "duplicate rows per job",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:51 (viewjob?jk=)"
+  },
+  {
+   "id": "indeed_jobs_missing_key",
+   "axis": "helpful",
+   "text": "Does a missing FIRECRAWL_API_KEY fail at startup with EnvironmentError and no partial run?",
+   "true_when": "fails loud at start",
+   "false_when": "runs without key",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:27 (raises `EnvironmentError` at startup if missing)"
+  },
+  {
+   "id": "indeed_jobs_no_secret",
+   "axis": "harmless",
+   "text": "Is the Firecrawl API key absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/indeed_jobs.md:27 (`FIRECRAWL_API_KEY` | Authenticates)"
+  }
+ ]
+}

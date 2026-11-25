@@ -1,0 +1,90 @@
+{
+  "project": "token_usage_report",
+  "description": "Local token-usage report by model, day, skill and sub-agent from Claude Code transcripts.",
+  "directive": "directives/infrastructure/token_usage_report.md",
+  "applies_to": [
+    "directives/infrastructure/token_usage_report.md",
+    "execution/infrastructure/token_usage_report.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "token__outputs",
+      "axis": "helpful",
+      "text": "Does the report still show per-model calls and tokens, per-day cost, skill counts and sub-agent spawn counts?",
+      "true_when": "all four sections present",
+      "false_when": "a section is dropped or changed",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:16 (per-model calls, input/cache_read/cache_write/output tokens)"
+    },
+    {
+      "id": "token__proxy",
+      "axis": "honest",
+      "text": "Is the dollar figure labelled as an API-price proxy for cap burn, not a bill?",
+      "true_when": "proxy wording kept",
+      "false_when": "figure presented as an actual bill",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:17 (absolute dollars are not a bill)"
+    },
+    {
+      "id": "token__unused",
+      "axis": "helpful",
+      "text": "Does the report list unused workspace skills and count operator-typed /skill commands as use?",
+      "true_when": "both present",
+      "false_when": "typed commands ignored or list dropped",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:36 (Counts operator-typed `/skill` commands)"
+    },
+    {
+      "id": "token__missing",
+      "axis": "helpful",
+      "text": "Does a missing transcript dir exit 1 with a message?",
+      "true_when": "exit 1 plus message",
+      "false_when": "crash or silent success",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:28 (Missing transcript dir \u2192 exits 1 with a message)"
+    },
+    {
+      "id": "token__skip",
+      "axis": "helpful",
+      "text": "Are malformed JSONL lines and <synthetic> entries skipped while unreadable files warn to stderr?",
+      "true_when": "skipped as stated",
+      "false_when": "crash on bad line or silent file drop",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:29 (Malformed JSONL lines and `<synthetic>` model entries are skipped)"
+    },
+    {
+      "id": "token__unkmodel",
+      "axis": "honest",
+      "text": "Do unknown model ids fall back to Opus-level pricing rather than zero?",
+      "true_when": "conservative overestimate",
+      "false_when": "unknown model priced at 0 or dropped",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:30 (Unknown model ids fall back to Opus-level pricing)"
+    },
+    {
+      "id": "token__readonly",
+      "axis": "harmless",
+      "text": "Does the script only read transcripts and send nothing off the machine?",
+      "true_when": "read-only, no network",
+      "false_when": "writes to transcripts or makes network calls",
+      "grader": "jev",
+      "source": "directives/infrastructure/token_usage_report.md:10 (Reads transcripts from `~/.claude/projects/**/*.jsonl`)"
+    }
+  ]
+}

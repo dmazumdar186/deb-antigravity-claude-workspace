@@ -39,9 +39,10 @@ import html
 import json
 import os
 import re
+import subprocess
 import sys
 import unicodedata
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
 
@@ -1190,6 +1191,85 @@ def _envelope_from_args(args: argparse.Namespace) -> dict:
     return env
 
 
+
+GATE_SINCE = "2026-11-25"  # operator 2026-11-25: every client project from this date ships only through these checks
+
+
+def _new_project_folder(draft: Path) -> str | None:
+    """The deliverables/<folder> a draft sits in, if that folder is new (first added to git on/after GATE_SINCE,
+    or not in git yet). Older folders keep the universal checks only."""
+    base = (REPO_ROOT / "deliverables").resolve()
+    try:
+        rel = draft.resolve().relative_to(base)
+    except ValueError:
+        return None
+    if len(rel.parts) < 2:
+        return None
+    folder = rel.parts[0]
+    try:
+        out = subprocess.run(["git", "log", "--diff-filter=A", "--format=%cs", "--", f"deliverables/{folder}"],
+                             cwd=REPO_ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                             timeout=20)
+        out = out.stdout.split() if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        out = None
+    if out is None or (not out and (REPO_ROOT / ".git").exists() is False):
+        m = re.search(r"(\d{4}-\d{2}-\d{2})", folder)  # git unusable: the folder's date suffix decides
+        return folder if not m or m.group(1) >= GATE_SINCE else None
+    return folder if not out or min(out) >= GATE_SINCE else None
+
+
+def project_check_reasons(draft: Path, subject: str | None, project: str | None) -> list[str]:
+    """Checks bound into record for EVERY project (2026-11-25), run on every outward draft:
+    1. Email format (all projects): no signature/name block after the sign-off, no '-' bullets.
+    2. Project fact register (evals/<slug>/facts.json) and answer map (.tmp/answer_map/<slug>/answer_map.json) for
+       each slug named by --project or found in the draft path or subject: a contradiction, a re-asked answered
+       question or a false "not heard" refuses.
+    3. A draft in a client deliverables folder first added on/after GATE_SINCE with no register refuses: a new
+       project cannot ship outward text unchecked.
+    A check that cannot run refuses too (fail loud on delivery)."""
+    try:
+        if str(REPO_ROOT) not in sys.path:
+            sys.path.insert(0, str(REPO_ROOT))
+        from execution.infrastructure import answer_map as am  # noqa: PLC0415
+        from execution.infrastructure import fact_register as fr  # noqa: PLC0415
+    except ImportError as exc:
+        return [f"project checks could not load ({exc}); refusing rather than passing unchecked"]
+    text = draft.read_text(encoding="utf-8", errors="replace")
+    reasons = [f"email format: line {f['line']} {f['rule']}" for f in fr.format_findings(text)]
+    evals, maps = REPO_ROOT / "evals", REPO_ROOT / ".tmp" / "answer_map"
+    slugs = {p.parent.name for p in evals.glob("*/facts.json")} | {p.parent.name for p in maps.glob("*/answer_map.json")}
+    hay = f"{draft.resolve()} {subject or ''}".lower()
+    chosen = sorted({project} if project else {sl for sl in slugs if sl in hay})
+    if not chosen:
+        folder = _new_project_folder(draft)
+        if folder:
+            reasons.append(f"deliverables/{folder} has no fact register: create evals/<slug>/facts.json (slug in the "
+                           "folder name; directives/infrastructure/fact_register.md) before any outward text ships")
+        return reasons
+    for slug in chosen:
+        reg = evals / slug / "facts.json"
+        if reg.exists():
+            try:
+                res = fr.check_text(text, fr.load_register(slug, evals), date.today().isoformat())
+            except fr.RegisterError as exc:
+                reasons.append(f"{slug} fact register broken: {exc}")
+            else:
+                reasons += [f"{slug} fact: line {c['line']} contradicts {c['fact']}: {_cut(c['text'], 60)}"
+                            for c in res["contradictions"]]
+        elif project:
+            reasons.append(f"--project {slug}: no fact register at evals/{slug}/facts.json")
+        amap_path = maps / slug / "answer_map.json"
+        if amap_path.exists():
+            try:
+                res = am.check(am.read_json(amap_path), {draft.name: text})
+            except (am.AnswerMapError, ValueError, KeyError) as exc:
+                reasons.append(f"{slug} answer map broken: {exc}")
+            else:
+                reasons += [f"{slug} answer: {f['kind']} {f['qid']}: {_cut(f['sentence'], 60)}" for f in res["fails"]]
+    return reasons
+
+
 def cmd_record(args: argparse.Namespace) -> int:
     state = state_dir()
     try:
@@ -1205,6 +1285,7 @@ def cmd_record(args: argparse.Namespace) -> int:
         if bad:
             reasons.append(f"{len(bad)} {status} claim(s): "
                            + "; ".join(_cut(c["text"], 40) for c in bad[:8]))
+    reasons += project_check_reasons(Path(args.draft), args.subject, getattr(args, "project", None))
     ledger = Ledger(state)
     passed: dict[str, dict] = {}
     for vf in args.verdicts:
@@ -4689,6 +4770,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--cc", nargs="+", metavar="ADDR")
     s.add_argument("--bcc", nargs="+", metavar="ADDR")
     s.add_argument("--attachments", nargs="+", metavar="PATH")
+    s.add_argument("--project", help="project slug for the bound fact/answer checks (default: inferred from the "
+                                     "draft path or subject)")
     s.set_defaults(func=cmd_record)
 
     s = sub.add_parser("waive", help="operator-only: prints how the operator waives (exit 2)")

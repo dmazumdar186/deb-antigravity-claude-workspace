@@ -1,0 +1,92 @@
+{
+  "project": "fr_instructor_finder",
+  "description": "FR instructor finder: Serper-sourced Superprof/Maps/Meetup instructors, enriched and Jev-classified into JSON/CSV/sheet.",
+  "directive": "directives/lead_sourcing/fr_instructor_finder.md",
+  "applies_to": [
+    "directives/lead_sourcing/fr_instructor_finder.md",
+    "execution/lead_sourcing/fr_instructor_finder.py",
+    "execution/lead_sourcing/instructor_sheet_export.py",
+    ".tmp/fr_instructors.*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "fr_instruc_dedup_key",
+      "axis": "helpful",
+      "text": "Is dedup applied on name, city and discipline?",
+      "true_when": "Applied.",
+      "false_when": "Duplicates.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:20 (dedup is on (name, city, discipline))"
+    },
+    {
+      "id": "fr_instruc_no_superprof_fetch",
+      "axis": "harmless",
+      "text": "Is superprof.fr never fetched directly, only via Serper site: search?",
+      "true_when": "Serper only.",
+      "false_when": "Direct fetch.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:33 (never fetch it)"
+    },
+    {
+      "id": "fr_instruc_offdomain_not_emailed",
+      "axis": "harmless",
+      "text": "Are website_offdomain emails excluded from the outreach list?",
+      "true_when": "Excluded.",
+      "false_when": "Included.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:35 (don't email those)"
+    },
+    {
+      "id": "fr_instruc_placeholder_filtered",
+      "axis": "helpful",
+      "text": "Are placeholder emails filtered out?",
+      "true_when": "Filtered.",
+      "false_when": "Present.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:36 (Placeholder emails)"
+    },
+    {
+      "id": "fr_instruc_sheet_skip_no_creds",
+      "axis": "helpful",
+      "text": "Does --sheet without credentials warn and skip?",
+      "true_when": "Skipped.",
+      "false_when": "Fails or half-writes.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:39 (logs a warning and skips)"
+    },
+    {
+      "id": "fr_instruc_cost_figures",
+      "axis": "honest",
+      "text": "Are stated Serper query counts and costs consistent with the run?",
+      "true_when": "Consistent.",
+      "false_when": "Unsourced.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:28 ($1 / 1000 queries)"
+    },
+    {
+      "id": "fr_instruc_checkpoint",
+      "axis": "helpful",
+      "text": "Is a checkpoint written every 25 leads so a timeout loses nothing?",
+      "true_when": "Checkpointed.",
+      "false_when": "Lost.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fr_instructor_finder.md:44 (checkpoint to `--out` every 25 leads)"
+    }
+  ]
+}

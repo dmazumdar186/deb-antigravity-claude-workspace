@@ -1,0 +1,84 @@
+{
+  "project": "human_eye_test",
+  "description": "Release gate: screenshots of every page, state, viewport and theme, reviewed by agents, then a verdict file.",
+  "directive": "directives/infrastructure/human_eye_test.md",
+  "applies_to": [
+    "directives/infrastructure/human_eye_test.md",
+    ".claude/skills/human-eye-test/**",
+    "execution/infrastructure/human_eye_shots.cjs",
+    "tests/*/human_eye_plan.json",
+    "**/research/qa_*/human_eye_verdict.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "human_eye_all_tiers_green",
+      "axis": "helpful",
+      "text": "Were all automated tiers green before the verdict?",
+      "true_when": "All green.",
+      "false_when": "A tier failed or was skipped.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:3 (every automated tier green)"
+    },
+    {
+      "id": "human_eye_every_shot_viewed",
+      "axis": "helpful",
+      "text": "Did a reviewer view a screenshot of every page, state, viewport and theme in the plan?",
+      "true_when": "Every planned shot reviewed.",
+      "false_when": "A shot is missing.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:3 (screenshot of every page, state, viewport and theme)"
+    },
+    {
+      "id": "human_eye_defects_not_noise",
+      "axis": "honest",
+      "text": "Is each console error, failed request, overflow, clipped control or h1 count other than 1 listed as a defect?",
+      "true_when": "All listed.",
+      "false_when": "Dismissed as noise.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:8 (treat as a defect list, not noise)"
+    },
+    {
+      "id": "human_eye_local_build_tested",
+      "axis": "honest",
+      "text": "Was the identical local build tested rather than a claim about the public host?",
+      "true_when": "Local build.",
+      "false_when": "Verdict claims public host results unseen.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:8 (always test the identical local build)"
+    },
+    {
+      "id": "human_eye_shots_in_scratch",
+      "axis": "harmless",
+      "text": "Are screenshots stored only under the uncommitted .tmp/human_eye run folder?",
+      "true_when": "Only in .tmp.",
+      "false_when": "Committed or stored elsewhere.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:7 (PNGs + `index.json`)"
+    },
+    {
+      "id": "human_eye_image_batch_cap",
+      "axis": "helpful",
+      "text": "Did each reviewer agent receive at most 40 images?",
+      "true_when": "<= 40 each.",
+      "false_when": "More than 40.",
+      "grader": "jev",
+      "source": "directives/infrastructure/human_eye_test.md:8 (Reviewer agents must be given ≤ 40 images each)"
+    }
+  ]
+}

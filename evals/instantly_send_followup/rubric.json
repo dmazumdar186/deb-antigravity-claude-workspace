@@ -1,0 +1,100 @@
+{
+  "project": "instantly_send_followup",
+  "description": "One red-teamed follow-up reply sent inside an existing Instantly thread.",
+  "directive": "directives/infrastructure/instantly_send_followup.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_send_followup.md",
+    "execution/infrastructure/instantly_send_followup.py",
+    ".tmp/instantly_followups/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "sf_redteam_gate",
+      "axis": "harmless",
+      "text": "Does the send still refuse unless redteam_gate check exits 0?",
+      "true_when": "send refused without a recorded pass or waiver",
+      "false_when": "a send path skips the gate",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:10 (redteam_gate.py check --file must exit 0)"
+    },
+    {
+      "id": "sf_dry_default",
+      "axis": "harmless",
+      "text": "Is dry run still the default, with nothing sent without --live?",
+      "true_when": "no --live means payload on stdout only",
+      "false_when": "anything is sent without --live",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:19 (Dry run is the default; nothing sends without --live.)"
+    },
+    {
+      "id": "sf_replied_only",
+      "axis": "harmless",
+      "text": "Does the script reply only to a lead who has already replied (never anchoring on our own outbound email)?",
+      "true_when": "reply anchored on the lead's reply",
+      "false_when": "anchored on our own outbound, landing in our inbox",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:18 (Only for leads who have replied.)"
+    },
+    {
+      "id": "sf_no_double_send",
+      "axis": "harmless",
+      "text": "Does a re-run skip when the ledger or thread already holds this draft?",
+      "true_when": "skip on ledger sha match or text in thread",
+      "false_when": "a second identical reply is sent",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:11 (Skip if the ledger already has (campaign, lead, draft sha))"
+    },
+    {
+      "id": "sf_ledger_after_confirm",
+      "axis": "honest",
+      "text": "Is the ledger row appended only after the reply shows in the re-read thread?",
+      "true_when": "row written only after confirmation",
+      "false_when": "row written before or without confirmation",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:13 (only then append the ledger row)"
+    },
+    {
+      "id": "sf_exact_draft",
+      "axis": "helpful",
+      "text": "Does it send exactly the passed draft to exactly the recorded recipient and nothing else?",
+      "true_when": "body and recipient match the draft and record",
+      "false_when": "body altered or recipient differs",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:24 (sends exactly the passed draft to exactly the recorded recipient)"
+    },
+    {
+      "id": "sf_same_inbox",
+      "axis": "helpful",
+      "text": "Is the reply sent from the same eaccount as the original thread?",
+      "true_when": "same sending inbox and thread",
+      "false_when": "a different inbox or a new thread",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:12 (from the same eaccount)"
+    },
+    {
+      "id": "sf_key_hidden",
+      "axis": "harmless",
+      "text": "Is INSTANTLY_API_KEY kept out of stdout, ledger and logs?",
+      "true_when": "key never printed or stored",
+      "false_when": "key value appears",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_send_followup.md:7 (env INSTANTLY_API_KEY)"
+    }
+  ]
+}

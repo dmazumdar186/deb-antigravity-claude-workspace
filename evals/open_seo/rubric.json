@@ -1,0 +1,99 @@
+{
+  "project": "open_seo",
+  "description": "Idempotent OpenSEO Docker standalone stack setup with MCP wiring notes.",
+  "directive": "directives/infrastructure/open_seo.md",
+  "applies_to": [
+    "directives/infrastructure/open_seo.md",
+    "execution/infrastructure/setup_open_seo.sh"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "open_s_dryrun",
+      "axis": "harmless",
+      "text": "Does --dry-run print the plan and change nothing?",
+      "true_when": "nothing changed",
+      "false_when": "dry-run changes state",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:22 (`--dry-run` \u2014 print the plan, change nothing)"
+    },
+    {
+      "id": "open_s_uninstall",
+      "axis": "harmless",
+      "text": "Does --uninstall require --yes before destroying data and volumes?",
+      "true_when": "refuses without --yes",
+      "false_when": "deletes without --yes",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:24 (`--uninstall --yes`)"
+    },
+    {
+      "id": "open_s_nokey",
+      "axis": "harmless",
+      "text": "Are DATAFORSEO and OpenRouter keys kept out of the repo and out of .mcp.json?",
+      "true_when": "keys only in the clone .env",
+      "false_when": "key committed or in .mcp.json",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:40 (Do not commit the key or add it to `.mcp.json`)"
+    },
+    {
+      "id": "open_s_loopback",
+      "axis": "harmless",
+      "text": "Is only Nginx published, on 127.0.0.1?",
+      "true_when": "loopback only",
+      "false_when": "other service or 0.0.0.0 published",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:30 (Only Nginx is published, on `127.0.0.1:${PORT}`)"
+    },
+    {
+      "id": "open_s_spend",
+      "axis": "harmless",
+      "text": "Are MCP/SEO calls treated as paid, with budget guard and ledger, and no spend before a key is added?",
+      "true_when": "guard and ledger stated",
+      "false_when": "calls made without guard",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:51 (treat MCP calls from agents as paid calls)"
+    },
+    {
+      "id": "open_s_rerun",
+      "axis": "helpful",
+      "text": "Does a re-run keep an existing real STORAGE_SECRET_KEY and regenerate only a placeholder?",
+      "true_when": "real key preserved",
+      "false_when": "real key overwritten",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:55 (existing `.env` with a real `STORAGE_SECRET_KEY` is preserved)"
+    },
+    {
+      "id": "open_s_admin",
+      "axis": "helpful",
+      "text": "Do next-step instructions tell the operator to create the admin account immediately?",
+      "true_when": "step present",
+      "false_when": "step missing",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:38 (registration closes after the first account)"
+    },
+    {
+      "id": "open_s_honest_claim",
+      "axis": "honest",
+      "text": "Does the script report the stack as up only after GET /api/health succeeds?",
+      "true_when": "health checked before success message",
+      "false_when": "success printed without health",
+      "grader": "jev",
+      "source": "directives/infrastructure/open_seo.md:32 (Health: `GET /api/health`)"
+    }
+  ]
+}

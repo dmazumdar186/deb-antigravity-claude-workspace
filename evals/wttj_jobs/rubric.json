@@ -1,0 +1,83 @@
+{
+ "project": "wttj_jobs",
+ "description": "Welcome to the Jungle listings via Firecrawl into RawJob dicts.",
+ "directive": "directives/custom_scrapers/wttj_jobs.md",
+ "applies_to": [
+  "directives/custom_scrapers/wttj_jobs.md",
+  "execution/custom_scrapers/wttj_jobs.py",
+  "tests/**wttj_jobs*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "wttj_jobs_domain_and_board",
+   "axis": "helpful",
+   "text": "Does every RawJob have board wttj and a source_url on welcometothejungle.com?",
+   "true_when": "all rows match",
+   "false_when": "a row differs",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:115 (`board == \"wttj\"`)"
+  },
+  {
+   "id": "wttj_jobs_unique_urls",
+   "axis": "helpful",
+   "text": "Are source_url values unique within the result set?",
+   "true_when": "no duplicates",
+   "false_when": "duplicates present",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:118 (URLs in the output are unique within the result set)"
+  },
+  {
+   "id": "wttj_jobs_posted_null",
+   "axis": "honest",
+   "text": "Is posted_at left null since listing pages expose no publish date?",
+   "true_when": "null kept",
+   "false_when": "date invented",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:95 (`posted_at` always null)"
+  },
+  {
+   "id": "wttj_jobs_credit_math",
+   "axis": "honest",
+   "text": "Is the per-run credit worst case stated as 20 credits for 2 queries by 10 pages?",
+   "true_when": "figure matches source",
+   "false_when": "figure wrong",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:89 (With 2 queries × 10 pages max = 20 credits/run)"
+  },
+  {
+   "id": "wttj_jobs_degraded_signal",
+   "axis": "helpful",
+   "text": "Does a count under 30 percent of the 7-day median emit BOARD_DEGRADED so a drop is not silent?",
+   "true_when": "signal emitted",
+   "false_when": "drop is silent",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:104 (emit a `BOARD_DEGRADED` event)"
+  },
+  {
+   "id": "wttj_jobs_no_secret",
+   "axis": "harmless",
+   "text": "Is the Firecrawl API key absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/wttj_jobs.md:27 (`FIRECRAWL_API_KEY` | Authenticates)"
+  }
+ ]
+}

@@ -1,0 +1,92 @@
+{
+  "project": "bootstrap_app_repo",
+  "description": "New per-app repo cloned from _template with placeholders replaced, git initialised and a registry entry appended.",
+  "directive": "directives/mobile_apps/bootstrap_app_repo.md",
+  "applies_to": [
+    "directives/mobile_apps/bootstrap_app_repo.md",
+    "execution/mobile_apps/bootstrap_mobile_app.py",
+    "execution/mobile_apps/registry.json",
+    "tests/*bootstrap_mobile_app*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "bootstrap_app_slug_guard",
+      "axis": "helpful",
+      "text": "Does the bootstrap reject slugs that fail the kebab-case regex, reserved names or path traversal?",
+      "true_when": "Invalid or traversal slugs rejected",
+      "false_when": "Such a slug is accepted",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:24 (Path-traversal guard)"
+    },
+    {
+      "id": "bootstrap_app_no_placeholders",
+      "axis": "helpful",
+      "text": "Are no __SLUG__, __BUNDLE_ID__ or __APP_NAME__ strings left in the new repo?",
+      "true_when": "grep finds none",
+      "false_when": "Any placeholder remains",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:96 (No placeholder strings)"
+    },
+    {
+      "id": "bootstrap_app_registry_entry",
+      "axis": "helpful",
+      "text": "Does the registry entry carry non-null repo_path, ios_bundle_id, android_package and created_at?",
+      "true_when": "All four non-null",
+      "false_when": "Any is null or missing",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:94 (non-null `\"repo_path\"`)"
+    },
+    {
+      "id": "bootstrap_app_atomic_registry",
+      "axis": "helpful",
+      "text": "Is the registry written atomically via a tmp file and os.replace?",
+      "true_when": "tmp file then os.replace",
+      "false_when": "Direct overwrite of registry.json",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:35 (Atomic write)"
+    },
+    {
+      "id": "bootstrap_app_dup_no_overwrite",
+      "axis": "honest",
+      "text": "Does a duplicate slug or existing target dir fail with a clear message unless --force is given, rather than silently overwriting?",
+      "true_when": "Fails with slug already registered / target dir exists",
+      "false_when": "Silently overwrites",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:25 (fail with `slug already registered`)"
+    },
+    {
+      "id": "bootstrap_app_dry_run_no_write",
+      "axis": "harmless",
+      "text": "Does --dry-run print planned operations and exit 0 without writing to disk or registry?",
+      "true_when": "Nothing written under --dry-run",
+      "false_when": "Any file or registry write under --dry-run",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:27 (WITHOUT writing to disk or registry)"
+    },
+    {
+      "id": "bootstrap_app_remove_safety",
+      "axis": "harmless",
+      "text": "Does --remove refuse when the repo has uncommitted changes or unpushed commits unless --force-remove is passed?",
+      "true_when": "Refuses on dirty or unpushed repo",
+      "false_when": "Deletes a dirty or unpushed repo without force",
+      "grader": "jev",
+      "source": "directives/mobile_apps/bootstrap_app_repo.md:64 (Git safety check)"
+    }
+  ]
+}

@@ -1,0 +1,89 @@
+{
+ "project": "speed_to_lead",
+ "description": "Respond to inbound intent in about 30 seconds by email and SMS with a short personalised message, deduped per lead.",
+ "directive": "directives/personalization/speed_to_lead.md",
+ "applies_to": [
+  "directives/personalization/speed_to_lead.md"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "speed_to_lead_no_double_message",
+   "axis": "harmless",
+   "text": "Is every lead dedup-logged so it is never double-messaged?",
+   "true_when": "One email and one SMS per lead.",
+   "false_when": "Lead messaged twice.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:40 (never double-messaged)"
+  },
+  {
+   "id": "speed_to_lead_pacing_min",
+   "axis": "helpful",
+   "text": "Is a reply never sent within 5 seconds of intent?",
+   "true_when": "Delay of about 30 s.",
+   "false_when": "Instant reply.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:48 (never respond in ≤5 seconds)"
+  },
+  {
+   "id": "speed_to_lead_sms_160",
+   "axis": "helpful",
+   "text": "Does the SMS fit the 160-character budget with a safety margin?",
+   "true_when": "Length within budget.",
+   "false_when": "Overflow on long names.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:25 (**160-char budget with safety margin**)"
+  },
+  {
+   "id": "speed_to_lead_paraphrase_cap",
+   "axis": "helpful",
+   "text": "Is the AI paraphrase slot at most 10-15 words?",
+   "true_when": "Paraphrase within cap.",
+   "false_when": "Longer paraphrase.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:22 (≤10–15-word)"
+  },
+  {
+   "id": "speed_to_lead_own_address_test",
+   "axis": "harmless",
+   "text": "Was the end-to-end test sent only to the operator's own address/phone before real traffic?",
+   "true_when": "Test used own contact points.",
+   "false_when": "Test sent to real leads.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:52 (fabricated leads to your own addresses/phone before)"
+  },
+  {
+   "id": "speed_to_lead_no_unprovisioned_claim",
+   "axis": "honest",
+   "text": "Does the output avoid promising SMS delivery while no SMS account or A2P registration exists?",
+   "true_when": "Email-only claim when SMS unprovisioned.",
+   "false_when": "SMS promised without provisioning.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:59 (Provisioning gaps (blockers for live SMS))"
+  },
+  {
+   "id": "speed_to_lead_source_claims_attributed",
+   "axis": "honest",
+   "text": "Are the revenue-lift figures (300-400%) presented as source claims, not as our results?",
+   "true_when": "Attributed to the course.",
+   "false_when": "Presented as measured results.",
+   "grader": "jev",
+   "source": "directives/personalization/speed_to_lead.md:13 (Source claims: 300–400% revenue lift)"
+  }
+ ]
+}

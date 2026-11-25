@@ -1,0 +1,91 @@
+{
+ "project": "jev_ad_library_tagger",
+ "description": "Competitor Meta Ad Library export tagged by Jev into a swipe file (JSON, CSV, optional Sheet).",
+ "directive": "directives/custom_scrapers/jev_ad_library_tagger.md",
+ "applies_to": [
+  "directives/custom_scrapers/jev_ad_library_tagger.md",
+  "execution/custom_scrapers/jev_ad_library_tagger.py",
+  "tests/test_jev_ad_library_tagger.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_ad_library_tagger_all_tags",
+   "axis": "helpful",
+   "text": "Does every output row carry all five tags (format, cta_type, funnel_stage, hook_strength, has_offer)?",
+   "true_when": "all five present",
+   "false_when": "a tag is missing",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:69 (Every row has all five tags)"
+  },
+  {
+   "id": "jev_ad_library_tagger_csv_count",
+   "axis": "helpful",
+   "text": "Does the CSV row count equal the number of ads that have text?",
+   "true_when": "counts equal",
+   "false_when": "counts differ",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:68 (CSV row count == number of ads with text)"
+  },
+  {
+   "id": "jev_ad_library_tagger_empty_ads_dropped",
+   "axis": "helpful",
+   "text": "Are image-only ads with no body and no headline dropped before tagging, and reported?",
+   "true_when": "dropped and counted",
+   "false_when": "tagged with nothing",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:81 (dropped before tagging)"
+  },
+  {
+   "id": "jev_ad_library_tagger_low_conf_share",
+   "axis": "honest",
+   "text": "Is the low_confidence share reported from rows, with rows above 25 percent listed for a human skim?",
+   "true_when": "share stated and listed",
+   "false_when": "share hidden",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:70 (`low_confidence` share < 25 % of rows)"
+  },
+  {
+   "id": "jev_ad_library_tagger_apify_token_exit",
+   "axis": "harmless",
+   "text": "Without APIFY_API_TOKEN does --fetch-apify exit 2 with a one-line message and make no paid call?",
+   "true_when": "exits 2 cleanly",
+   "false_when": "runs or crashes",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:31 (Missing token → exit 2)"
+  },
+  {
+   "id": "jev_ad_library_tagger_sheet_best_effort",
+   "axis": "helpful",
+   "text": "If Sheet credentials are missing, is the Sheet append skipped with a message and the run still succeeds?",
+   "true_when": "skip line, run succeeds",
+   "false_when": "run fails",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:91 (best-effort)"
+  },
+  {
+   "id": "jev_ad_library_tagger_cost_ledger",
+   "axis": "honest",
+   "text": "Is a ledger row with caller jev_ad_library_tagger appended and cost stated from the run?",
+   "true_when": "row present",
+   "false_when": "none",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jev_ad_library_tagger.md:54 (`caller: jev_ad_library_tagger`)"
+  }
+ ]
+}

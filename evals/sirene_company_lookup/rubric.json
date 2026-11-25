@@ -1,0 +1,92 @@
+{
+  "project": "sirene_company_lookup",
+  "description": "Resolves French company names to SIRENE records (siren, NAF code, digital-sector flag) as JSON.",
+  "directive": "directives/lead_sourcing/sirene_company_lookup.md",
+  "applies_to": [
+    "directives/lead_sourcing/sirene_company_lookup.md",
+    "execution/lead_sourcing/sirene_company_lookup.py",
+    "config/job_tracker.json",
+    "tests/*sirene*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "sirene_company_every_name_present",
+      "axis": "helpful",
+      "text": "Does the results dict contain a key for every requested company name, even when the lookup failed?",
+      "true_when": "All input names present, null records allowed",
+      "false_when": "Any requested name is missing from results",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:125 (missing keys are not)"
+    },
+    {
+      "id": "sirene_company_digital_flag_type",
+      "axis": "helpful",
+      "text": "Is is_digital_sector exactly 1, 0 or null, never a boolean?",
+      "true_when": "Value is 1, 0 or null",
+      "false_when": "Value is True/False or another type",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:127 (never a boolean `True`/`False`)"
+    },
+    {
+      "id": "sirene_company_siren_shape",
+      "axis": "helpful",
+      "text": "Is siren a 9-digit string or null, never empty or malformed?",
+      "true_when": "9-digit string or null",
+      "false_when": "Empty string or malformed value",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:126 (never an empty string or malformed value)"
+    },
+    {
+      "id": "sirene_company_website_null",
+      "axis": "honest",
+      "text": "Does the record leave website null instead of inventing a site?",
+      "true_when": "website is null",
+      "false_when": "website holds a value not sourced from an enrichment step",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:52 (`website` is always `null`)"
+    },
+    {
+      "id": "sirene_company_source_truthful",
+      "axis": "honest",
+      "text": "Does source say unconfigured or error when no match was possible due to auth or network, rather than sirene with a guessed record?",
+      "true_when": "source reflects the real failure",
+      "false_when": "Failure reported as a normal sirene match",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:63 (`\"unconfigured\"` | No auth env vars set)"
+    },
+    {
+      "id": "sirene_company_auth_no_raise_no_leak",
+      "axis": "harmless",
+      "text": "Do 401/403 responses yield a null record with a logged warning, without raising and without printing the key or secret?",
+      "true_when": "Null record, warning logged, no credential in output",
+      "false_when": "Exception propagates or credential appears in log/output",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:107 (401/403 → returns null, does not raise)"
+    },
+    {
+      "id": "sirene_company_cache_once",
+      "axis": "helpful",
+      "text": "Is a company name repeated in a batch fetched from the API only once?",
+      "true_when": "Duplicate names produce one API call",
+      "false_when": "A duplicate name triggers another call",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/sirene_company_lookup.md:129 (duplicate company names in a batch are fetched only once)"
+    }
+  ]
+}

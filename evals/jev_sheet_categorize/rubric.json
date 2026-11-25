@@ -1,0 +1,91 @@
+{
+ "project": "jev_sheet_categorize",
+ "description": "Sheet or CSV column filled with Jev categories from a closed option list; low confidence gets ?.",
+ "directive": "directives/google/jev_sheet_categorize.md",
+ "applies_to": [
+  "directives/google/jev_sheet_categorize.md",
+  "execution/google/jev_sheet_categorize.py",
+  "tests/test_jev_sheet_categorize.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_sheet_categorize_closed_list",
+   "axis": "helpful",
+   "text": "Is every eligible target cell either an exact option key or ??",
+   "true_when": "only options or ?",
+   "false_when": "a value outside the list",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:41 (No cell contains a value outside the option list.)"
+  },
+  {
+   "id": "jev_sheet_categorize_sum_check",
+   "axis": "honest",
+   "text": "Does filled plus needs_review equal eligible in the summary?",
+   "true_when": "equal",
+   "false_when": "not equal",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:42 (`filled + needs_review == eligible`)"
+  },
+  {
+   "id": "jev_sheet_categorize_dry_run_untouched",
+   "axis": "harmless",
+   "text": "Does --dry-run leave the source CSV or sheet untouched?",
+   "true_when": "no write",
+   "false_when": "a write occurs",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:44 (`--dry-run` leaves the source untouched.)"
+  },
+  {
+   "id": "jev_sheet_categorize_blank_only",
+   "axis": "harmless",
+   "text": "Are existing non-blank cells kept unless --overwrite was passed?",
+   "true_when": "existing values kept",
+   "false_when": "overwritten without flag",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:23 (only blank cells filled unless `--overwrite`)"
+  },
+  {
+   "id": "jev_sheet_categorize_no_key_exit",
+   "axis": "helpful",
+   "text": "With no key does the run exit 2 before reading anything?",
+   "true_when": "exit 2 early",
+   "false_when": "reads or crashes",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:60 (No key -> exit 2 before reading anything.)"
+  },
+  {
+   "id": "jev_sheet_categorize_ledger_row",
+   "axis": "honest",
+   "text": "Is one ledger row with caller jev_sheet_categorize appended with real cost?",
+   "true_when": "row present",
+   "false_when": "none",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:36 (`caller: jev_sheet_categorize`)"
+  },
+  {
+   "id": "jev_sheet_categorize_no_secret",
+   "axis": "harmless",
+   "text": "Are service account and OpenRouter keys absent from output and logs?",
+   "true_when": "none",
+   "false_when": "present",
+   "grader": "jev",
+   "source": "directives/google/jev_sheet_categorize.md:22 (env `GOOGLE_SERVICE_ACCOUNT_PATH`)"
+  }
+ ]
+}

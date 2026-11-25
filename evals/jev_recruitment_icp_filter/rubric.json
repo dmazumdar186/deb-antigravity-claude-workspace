@@ -1,0 +1,82 @@
+{
+  "project": "jev_recruitment_icp_filter",
+  "description": "Jev recruitment/HR ICP filter: splits a launch list into on-target and off-target CSVs with icp_* columns and a summary.",
+  "directive": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md",
+  "applies_to": [
+    "directives/gtm_icp_filters/jev_recruitment_icp_filter.md",
+    "execution/gtm_icp_filters/jev_recruitment_icp_filter.py",
+    "tests/*recruitment_icp*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_recrui_flag_not_delete",
+      "axis": "helpful",
+      "text": "Is every input company in either the on-target or the off-target CSV with none deleted?",
+      "true_when": "on + off rows equal unique input companies.",
+      "false_when": "Rows missing from both files.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:6 (flag everything)"
+    },
+    {
+      "id": "jev_recrui_two_part_rule",
+      "axis": "helpful",
+      "text": "Is a row on-target only when on_target >= threshold AND category is staffing_recruiting or hr_consulting?",
+      "true_when": "Both conditions hold for every on-target row.",
+      "false_when": "On-target row fails either condition.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:24 (Row is on-target when `on_target >= threshold`)"
+    },
+    {
+      "id": "jev_recrui_fail_open_fallback",
+      "axis": "helpful",
+      "text": "Does a Jev error give icp_category jev_error and an Industry-tag fallback rather than a drop?",
+      "true_when": "Row kept with jev_error.",
+      "false_when": "Row dropped.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:33 (nothing is silently dropped)"
+    },
+    {
+      "id": "jev_recrui_summary_counts",
+      "axis": "honest",
+      "text": "Do counts and jev_errors in icp_summary.json match the CSV rows?",
+      "true_when": "Match the files.",
+      "false_when": "Counts differ.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:26 (`icp_summary.json` has counts and cost)"
+    },
+    {
+      "id": "jev_recrui_added_columns",
+      "axis": "helpful",
+      "text": "Does each output CSV include icp_category, icp_on_target, icp_confidence and icp_reason?",
+      "true_when": "All four present.",
+      "false_when": "A column is missing.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:25 (each with `icp_category`)"
+    },
+    {
+      "id": "jev_recrui_ledger_and_key",
+      "axis": "harmless",
+      "text": "Is one ledger row written and the API key kept out of outputs?",
+      "true_when": "Ledger row, no key.",
+      "false_when": "No ledger row or key leaked.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_recruitment_icp_filter.md:29 (one row in `.tmp/jev_ledger.jsonl`)"
+    }
+  ]
+}

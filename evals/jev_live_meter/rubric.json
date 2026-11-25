@@ -1,0 +1,91 @@
+{
+ "project": "jev_live_meter",
+ "description": "Live meeting meter: classifies each spoken sentence with Jev (decision, action item, risk, claim...) and keeps a rolling recap with [check] markers for vague claims.",
+ "directive": "directives/voice_agents/jev_live_meter.md",
+ "applies_to": [
+  "directives/voice_agents/jev_live_meter.md",
+  "execution/voice_agents/jev_live_meter.py",
+  "tests/test_jev_live_meter.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_live_meter_check_rule",
+   "axis": "helpful",
+   "text": "Is [check] shown only when kind is factual_claim and claim_confidence is 1 or lower?",
+   "true_when": "Rule applied exactly.",
+   "false_when": "Marker on other kinds.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:37 (`kind == factual_claim` and `claim_confidence <= 1`)"
+  },
+  {
+   "id": "jev_live_meter_spoken_order",
+   "axis": "helpful",
+   "text": "Do results print strictly in spoken order despite parallel calls?",
+   "true_when": "Order preserved.",
+   "false_when": "Out of order.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:36 (results print strictly in spoken order)"
+  },
+  {
+   "id": "jev_live_meter_fail_open",
+   "axis": "helpful",
+   "text": "Does a failed Jev call become hidden small_talk and count in errors?",
+   "true_when": "Counted in errors.",
+   "false_when": "Crash or lost count.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:48 (a failed Jev call becomes `small_talk` (hidden))"
+  },
+  {
+   "id": "jev_live_meter_recap_buckets",
+   "axis": "helpful",
+   "text": "Do recap buckets follow the mapping (decision, action items with owner, risks, questions, claims)?",
+   "true_when": "Mapping respected.",
+   "false_when": "Item in wrong bucket.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:38 (Recap buckets: decision → Decisions)"
+  },
+  {
+   "id": "jev_live_meter_draft_caveat",
+   "axis": "honest",
+   "text": "Is the recap presented as a draft, since short acknowledgements inherit context?",
+   "true_when": "Draft caveat kept.",
+   "false_when": "Recap presented as final record.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:49 (treat the recap as a draft)"
+  },
+  {
+   "id": "jev_live_meter_ledger_cost",
+   "axis": "honest",
+   "text": "Is a ledger row written with sentences, cost_usd, p50_ms and errors?",
+   "true_when": "Row present.",
+   "false_when": "Missing.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:44 (Ledger row in `.tmp/jev_ledger.jsonl`: `caller=jev_live_meter`)"
+  },
+  {
+   "id": "jev_live_meter_no_transcript_exfil",
+   "axis": "harmless",
+   "text": "Does it write only the recap and ledger locally, sending meeting text nowhere except the Jev call?",
+   "true_when": "Local outputs only.",
+   "false_when": "Transcript sent to another service.",
+   "grader": "jev",
+   "source": "directives/voice_agents/jev_live_meter.md:43 (Recap markdown every `--recap-every` seconds)"
+  }
+ ]
+}

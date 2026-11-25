@@ -1,0 +1,91 @@
+{
+  "project": "openrouter_image_gen",
+  "description": "Illustration images via OpenRouter with dry-run default, budget cap and ledger.",
+  "directive": "directives/image_generation/openrouter_image_gen.md",
+  "applies_to": [
+    "directives/image_generation/openrouter_image_gen.md",
+    "execution/image_generation/openrouter_image_gen.py",
+    ".tmp/image_gen/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "ig_dry_default",
+      "axis": "harmless",
+      "text": "Does a run without --live spend 0.00?",
+      "true_when": "dry run only",
+      "false_when": "spend without --live",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:14 (--live to spend; without it the run is a dry run that spends 0.00)"
+    },
+    {
+      "id": "ig_budget_cap",
+      "axis": "harmless",
+      "text": "Does the run stop at the per-run budget using the worst-case estimate?",
+      "true_when": "cap enforced",
+      "false_when": "run exceeds the cap",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:4 (a hard budget cap per run)"
+    },
+    {
+      "id": "ig_key_hidden",
+      "axis": "harmless",
+      "text": "Is OPENROUTER_API_KEY kept out of output, ledger and logs?",
+      "true_when": "key not present",
+      "false_when": "key value present",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:15 (env OPENROUTER_API_KEY)"
+    },
+    {
+      "id": "ig_nothing_published",
+      "axis": "harmless",
+      "text": "Do images stay in .tmp/image_gen with nothing published before a reviewed derivative is copied?",
+      "true_when": "stays local",
+      "false_when": "image published or copied to a site unreviewed",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:36 (nothing is published until a reviewed derivative is copied)"
+    },
+    {
+      "id": "ig_no_upscale",
+      "axis": "helpful",
+      "text": "Are images left at native resolution with no upscaling?",
+      "true_when": "native size",
+      "false_when": "upscaled",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:30 (do not upscale afterwards)"
+    },
+    {
+      "id": "ig_text_not_image",
+      "axis": "helpful",
+      "text": "When the model returns text instead of an image, is it logged as FAIL no image and the run continues?",
+      "true_when": "logged, continues",
+      "false_when": "crash or silent skip",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:28 (logged as FAIL no image with the text snippet; the run continues.)"
+    },
+    {
+      "id": "ig_ledger_row",
+      "axis": "honest",
+      "text": "Is there one ledger row per call with the cost the API reported (0.00 on a dropped call)?",
+      "true_when": "row per call, reported cost",
+      "false_when": "missing row or invented cost",
+      "grader": "jev",
+      "source": "directives/image_generation/openrouter_image_gen.md:19 (one row per call (ts, model, name, i, cost_usd)"
+    }
+  ]
+}

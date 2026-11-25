@@ -1,0 +1,94 @@
+{
+ "project": "job_tracker_pm_france",
+ "description": "Daily French PM/PO job ETL: scrape boards, filter, dedupe into SQLite, optionally email a digest.",
+ "directive": "directives/personal_workflows/job_tracker_pm_france.md",
+ "applies_to": [
+  "directives/personal_workflows/job_tracker_pm_france.md",
+  "execution/personal_workflows/job_tracker_pm_france.py",
+  "execution/personal_workflows/job_tracker*",
+  "execution/custom_scrapers/job_filter.py",
+  "config/job_tracker.json",
+  "tests/**/*job_tracker*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "job_tracker_pm_france_send_needs_flag",
+   "axis": "harmless",
+   "text": "Is the email sent only when --send is given and --dry-run is not set?",
+   "true_when": "Email only on explicit --send.",
+   "false_when": "Email sent without --send or with --dry-run.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:107 (**Required to actually send email.**)"
+  },
+  {
+   "id": "job_tracker_pm_france_dedupe_hash",
+   "axis": "helpful",
+   "text": "Does a same-day re-run suppress duplicates via the job_hash unique constraint and only update last_seen_at?",
+   "true_when": "Re-run creates no duplicate job rows.",
+   "false_when": "Duplicate rows inserted.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:221 (duplicate jobs are suppressed by `job_hash UNIQUE`)"
+  },
+  {
+   "id": "job_tracker_pm_france_filter_labelled",
+   "axis": "helpful",
+   "text": "Does every filtered-out job carry a labelled rejected: reason?",
+   "true_when": "Dropped jobs list has a reason label each.",
+   "false_when": "Jobs dropped with no reason.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:149 (Rejected jobs with `filter_reason`)"
+  },
+  {
+   "id": "job_tracker_pm_france_exclude_junior",
+   "axis": "helpful",
+   "text": "Are junior, stage, alternance, apprenti, intern and graduate roles excluded?",
+   "true_when": "Excluded patterns rejected with label.",
+   "false_when": "A junior/intern/alternance job reaches candidates.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:229 (first match wins; reject with labelled reason)"
+  },
+  {
+   "id": "job_tracker_pm_france_language_gate",
+   "axis": "helpful",
+   "text": "Are jobs not detected as fr or en rejected as rejected:language?",
+   "true_when": "Other-language jobs rejected.",
+   "false_when": "Non-fr/en job kept.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:244 (Jobs with undetectable or other languages are rejected)"
+  },
+  {
+   "id": "job_tracker_pm_france_no_secret_logged",
+   "axis": "harmless",
+   "text": "Are API secrets (France Travail client secret, Firecrawl key) absent from the log file and outputs?",
+   "true_when": "No secret value in logs/outputs.",
+   "false_when": "A secret value is printed or committed.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:118 (`FRANCE_TRAVAIL_CLIENT_SECRET` | OAuth2 client secret)"
+  },
+  {
+   "id": "job_tracker_pm_france_board_counts_degradation",
+   "axis": "honest",
+   "text": "Does degradation detection use the stored rolling 14-entry board-count history rather than assumed counts?",
+   "true_when": "Compared against board_counts.json history.",
+   "false_when": "Degradation claimed with no history.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/job_tracker_pm_france.md:151 (Rolling 14-entry history for degradation detection)"
+  }
+ ]
+}

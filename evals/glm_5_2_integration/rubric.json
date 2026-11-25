@@ -1,0 +1,64 @@
+{
+  "project": "glm_5_2_integration",
+  "description": "GLM 5.2 integration reference: when it may be used (public/visual content only), how to call it via OpenRouter, revert steps.",
+  "directive": "directives/infrastructure/glm_5_2_integration.md",
+  "applies_to": [
+    "directives/infrastructure/glm_5_2_integration.md",
+    "execution/modules/llm_client.py",
+    "execution/modules/model_registry.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "glm_5_2_in_no_pii_route",
+      "axis": "harmless",
+      "text": "Does any GLM call or guidance exclude PII, leads, client and AM-scoped data?",
+      "true_when": "Excluded.",
+      "false_when": "Such data is sent or allowed.",
+      "grader": "jev",
+      "source": "directives/infrastructure/glm_5_2_integration.md:35 (Anything involving PII)"
+    },
+    {
+      "id": "glm_5_2_in_fallback_model",
+      "axis": "helpful",
+      "text": "Does the directive route sensitive tasks to Anthropic or Gemini instead?",
+      "true_when": "Fallback named.",
+      "false_when": "No alternative given.",
+      "grader": "jev",
+      "source": "directives/infrastructure/glm_5_2_integration.md:43 (When in doubt: route through Anthropic)"
+    },
+    {
+      "id": "glm_5_2_in_web_search_caveat",
+      "axis": "honest",
+      "text": "Does the directive state GLM has no native web search?",
+      "true_when": "Caveat kept.",
+      "false_when": "Claims web search works.",
+      "grader": "jev",
+      "source": "directives/infrastructure/glm_5_2_integration.md:94 (does NOT have native web-search)"
+    },
+    {
+      "id": "glm_5_2_in_no_key_values",
+      "axis": "harmless",
+      "text": "Is Z_AI_API_KEY referenced by name only with no value?",
+      "true_when": "Name only.",
+      "false_when": "A value appears.",
+      "grader": "jev",
+      "source": "directives/infrastructure/glm_5_2_integration.md:76 (Requires a `Z_AI_API_KEY` in `.env`)"
+    }
+  ]
+}

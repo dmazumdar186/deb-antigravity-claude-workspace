@@ -1,0 +1,82 @@
+{
+  "project": "instantly_campaign_cleanup",
+  "description": "Instantly campaign cleanup: delete leads outside a verified allowlist, blocklist bounced domains, optionally resume. Dry-run by default.",
+  "directive": "directives/infrastructure/instantly_campaign_cleanup.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_campaign_cleanup.md",
+    "execution/infrastructure/instantly_campaign_cleanup.py",
+    "tests/test_instantly_campaign_cleanup_unit.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "instantly_dry_run_default",
+      "axis": "harmless",
+      "text": "Does the run make no write unless --no-dry-run is passed?",
+      "true_when": "Counts only.",
+      "false_when": "Writes without the flag.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:19 (Default is dry run (counts only))"
+    },
+    {
+      "id": "instantly_spare_repliers",
+      "axis": "harmless",
+      "text": "Are leads with a reply or positive interest never deleted?",
+      "true_when": "All spared.",
+      "false_when": "A replier was deleted.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:42 (are never deleted (`spared_replied`))"
+    },
+    {
+      "id": "instantly_no_email_skipped",
+      "axis": "harmless",
+      "text": "Are leads without an email skipped, not deleted?",
+      "true_when": "Skipped.",
+      "false_when": "Deleted.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:43 (Leads with no `email` are skipped)"
+    },
+    {
+      "id": "instantly_malformed_not_blocklisted",
+      "axis": "harmless",
+      "text": "Are malformed bounce addresses kept off the blocklist?",
+      "true_when": "Ignored.",
+      "false_when": "Blocklisted.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:45 (Malformed bounce addresses)"
+    },
+    {
+      "id": "instantly_would_delete_reconciles",
+      "axis": "honest",
+      "text": "Does would_delete match campaign_leads minus allowlist_size?",
+      "true_when": "Reconciles.",
+      "false_when": "Does not.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:41 (sanity-check `would_delete` against)"
+    },
+    {
+      "id": "instantly_allowlist_remaining",
+      "axis": "helpful",
+      "text": "After a live run, is every remaining lead allowlisted or a replier?",
+      "true_when": "Yes.",
+      "false_when": "A non-allowlisted lead remains.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_campaign_cleanup.md:30 (Every remaining campaign lead)"
+    }
+  ]
+}

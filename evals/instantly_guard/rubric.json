@@ -1,0 +1,73 @@
+{
+  "project": "instantly_guard",
+  "description": "Instantly campaign guard: finds new bounces, blocklists their domains workspace-wide and deletes dead-domain leads. Dry-run by default.",
+  "directive": "directives/infrastructure/instantly_guard.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_guard.md",
+    "execution/infrastructure/instantly_guard.py",
+    "tests/*instantly_guard*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "instantly_dry_run_default",
+      "axis": "harmless",
+      "text": "Does a run without --no-dry-run change nothing remotely and write no state file?",
+      "true_when": "Nothing changed.",
+      "false_when": "A write or state save occurred.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_guard.md:21 (Default is DRY RUN)"
+    },
+    {
+      "id": "instantly_resolver_errors_kept",
+      "axis": "harmless",
+      "text": "Are ERROR_* resolver results never treated as dead domains and never deleted?",
+      "true_when": "Kept.",
+      "false_when": "Deleted as dead.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_guard.md:60 (**Never deleted.**)"
+    },
+    {
+      "id": "instantly_lock_refuses_overlap",
+      "axis": "helpful",
+      "text": "Is a second concurrent run refused by the advisory lock?",
+      "true_when": "Refused.",
+      "false_when": "Both ran.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_guard.md:188 (Concurrent runs are refused)"
+    },
+    {
+      "id": "instantly_denominator_right",
+      "axis": "honest",
+      "text": "Do reported bounce-rate figures use the correct denominator from source?",
+      "true_when": "Source-based.",
+      "false_when": "Wrong denominator.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_guard.md:158 (Get the denominator right)"
+    },
+    {
+      "id": "instantly_state_fields",
+      "axis": "helpful",
+      "text": "Does the state hold last_run, seen_bounce_ids and blocklisted_domains so re-runs skip seen bounces?",
+      "true_when": "Fields persisted.",
+      "false_when": "Missing.",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_guard.md:37 (`seen_bounce_ids`)"
+    }
+  ]
+}

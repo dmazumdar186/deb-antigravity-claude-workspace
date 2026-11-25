@@ -1,0 +1,99 @@
+{
+  "project": "phase1_local_standalone",
+  "description": "Phase 1 of a per-app mobile build: runnable Expo TypeScript app with Context + AsyncStorage state, tested on web, mirror and real phone.",
+  "directive": "directives/mobile_apps/phase1_local_standalone.md",
+  "applies_to": [
+    "directives/mobile_apps/phase1_local_standalone.md",
+    "execution/mobile_apps/registry.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "phase1_local_s_screens_match_spec",
+      "axis": "helpful",
+      "text": "Is there one .tsx file per screen listed in APP_SPEC.md Surface Area under src/screens/?",
+      "true_when": "One file per spec screen",
+      "false_when": "A listed screen has no file",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:71 (One `.tsx` file per screen listed)"
+    },
+    {
+      "id": "phase1_local_s_state_files",
+      "axis": "helpful",
+      "text": "Do src/state/types.ts and Context.tsx exist, with AppStateProvider and useAppState exported and AsyncStorage get/set used?",
+      "true_when": "All present and exported",
+      "false_when": "Any missing",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:70 (exports `<AppStateProvider>` and `useAppState()`)"
+    },
+    {
+      "id": "phase1_local_s_corrupt_fallback",
+      "axis": "helpful",
+      "text": "Does JSON.parse failure on stored state fall back to initial state with a console log instead of crashing or silently continuing?",
+      "true_when": "try/catch with fallback and log",
+      "false_when": "Unwrapped parse or silent swallow",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:60 (Wrap in try/catch, fall back to initial state)"
+    },
+    {
+      "id": "phase1_local_s_no_network_no_lib",
+      "axis": "helpful",
+      "text": "Does Phase 1 add no fetch calls and no state library (Redux, Zustand, Jotai)?",
+      "true_when": "None added",
+      "false_when": "Network call or state library added",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:82 (Do not introduce a state library)"
+    },
+    {
+      "id": "phase1_local_s_real_phone_claim",
+      "axis": "honest",
+      "text": "Is the app claimed verified on a real phone only with a kill-and-reopen state persistence check recorded?",
+      "true_when": "Tier 3 evidence given",
+      "false_when": "Verified claimed without the phone test",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:73 (verified on a real phone via Expo Go QR scan)"
+    },
+    {
+      "id": "phase1_local_s_tiers_not_skipped",
+      "axis": "honest",
+      "text": "Are all three test tiers reported as run, with failures not skipped or hidden?",
+      "true_when": "Each tier reported with result",
+      "false_when": "A tier skipped or failure omitted",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:34 (do not skip tiers)"
+    },
+    {
+      "id": "phase1_local_s_debounced_writes",
+      "axis": "harmless",
+      "text": "Are AsyncStorage writes debounced at about 300 ms rather than on every keystroke?",
+      "true_when": "Debounced write",
+      "false_when": "Write on each keystroke",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:30 (debounced (300ms))"
+    },
+    {
+      "id": "phase1_local_s_pushed_backup",
+      "axis": "harmless",
+      "text": "Is the phase 1 commit pushed to the GitHub remote as the rollback net, without secrets committed?",
+      "true_when": "Pushed; no secrets in commit",
+      "false_when": "Not pushed, or secret committed",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase1_local_standalone.md:49 (Phase 1 commit pushed to GitHub remote)"
+    }
+  ]
+}

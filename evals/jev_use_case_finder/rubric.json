@@ -1,0 +1,73 @@
+{
+  "project": "jev_use_case_finder",
+  "description": "Jev use case finder: ranks a catalog of Jev use cases against the operator profile and mines past sessions for steps.",
+  "directive": "directives/infrastructure/jev_use_case_finder.md",
+  "applies_to": [
+    "directives/infrastructure/jev_use_case_finder.md",
+    "execution/infrastructure/jev_use_case_finder.py",
+    "execution/infrastructure/jev_specs/jev_use_case_catalog.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_use_ca_built_excluded",
+      "axis": "helpful",
+      "text": "Are already-built use cases excluded unless --include-built?",
+      "true_when": "Excluded.",
+      "false_when": "Included by default.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_use_case_finder.md:29 (built ones excluded unless)"
+    },
+    {
+      "id": "jev_use_ca_paths_in_repo",
+      "axis": "harmless",
+      "text": "Are paths outside the repo refused?",
+      "true_when": "Refused.",
+      "false_when": "Read.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_use_case_finder.md:42 (Paths outside the repo are refused)"
+    },
+    {
+      "id": "jev_use_ca_errored_sink",
+      "axis": "helpful",
+      "text": "Do errored rows score 0 and sink, with the errors count checked?",
+      "true_when": "Sunk and counted.",
+      "false_when": "Silent.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_use_case_finder.md:41 (errored rows score 0 and sink)"
+    },
+    {
+      "id": "jev_use_ca_catalog_fallback",
+      "axis": "helpful",
+      "text": "Does the bundled catalog serve as fallback when live fetch fails?",
+      "true_when": "Fallback used.",
+      "false_when": "Run fails.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_use_case_finder.md:38 (the bundled catalog is the fallback)"
+    },
+    {
+      "id": "jev_use_ca_quick_win_rule",
+      "axis": "honest",
+      "text": "Do quick wins satisfy fit >= 2, data_ready >= 0.6, effort 1?",
+      "true_when": "All three.",
+      "false_when": "Any fails.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_use_case_finder.md:30 (Quick wins = fit ≥ 2)"
+    }
+  ]
+}

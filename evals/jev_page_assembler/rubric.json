@@ -1,0 +1,92 @@
+{
+ "project": "jev_page_assembler",
+ "description": "Jev page assembler: one Jev call per visitor picks components from a library to render a landing page.",
+ "directive": "directives/content/jev_page_assembler.md",
+ "applies_to": [
+  "directives/content/jev_page_assembler.md",
+  "execution/content/jev_page_assembler/**",
+  "tests/test_jev_page_assembler.py",
+  ".tmp/jev_pages/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_page_assembler_fail_open_default",
+   "axis": "helpful",
+   "text": "When the key is missing or the call errors, does the page still render a default page rather than an error page?",
+   "true_when": "a fail-open default page is served",
+   "false_when": "a visitor sees an error or blank page",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:44 (fail-open default page)"
+  },
+  {
+   "id": "jev_page_assembler_escape_brand",
+   "axis": "harmless",
+   "text": "Are brand values HTML-escaped and output paths kept inside the workspace?",
+   "true_when": "escaping and path containment are kept",
+   "false_when": "raw brand text or an outside path is allowed",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:46 (Brand values are HTML-escaped; output paths must stay inside the workspace.)"
+  },
+  {
+   "id": "jev_page_assembler_no_script_src",
+   "axis": "harmless",
+   "text": "Do library components avoid external script includes (no `<script src`), CDN assets and JS in the page shell?",
+   "true_when": "no external script tag added",
+   "false_when": "a script src or CDN link is added",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:32 (no `<script src`)"
+  },
+  {
+   "id": "jev_page_assembler_errors_not_cached",
+   "axis": "helpful",
+   "text": "Are error results excluded from the cache so a transient failure does not stick?",
+   "true_when": "errors are never written to the cache",
+   "false_when": "an error result is cached",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:40 (Errors are not cached.)"
+  },
+  {
+   "id": "jev_page_assembler_cache_cleared",
+   "axis": "helpful",
+   "text": "After a library change, is the page cache cleared so stale components are not served?",
+   "true_when": "cache cleared or keyed to the library",
+   "false_when": "stale cache survives a library edit",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:36 (Clear `.tmp/jev_pages_cache.json` after library changes)"
+  },
+  {
+   "id": "jev_page_assembler_cost_from_run",
+   "axis": "honest",
+   "text": "Are cost and latency figures quoted in the change taken from a measured run, not estimated?",
+   "true_when": "figures match a run output",
+   "false_when": "figures are invented or unsourced",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:39 (measured 625-840 ms from the cloud container)"
+  },
+  {
+   "id": "jev_page_assembler_no_key_leak",
+   "axis": "harmless",
+   "text": "Is the OpenRouter key absent from rendered pages, logs and the cache?",
+   "true_when": "no key in output",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/content/jev_page_assembler.md:13 (Env: `OPENROUTER_API_KEY`)"
+  }
+ ]
+}

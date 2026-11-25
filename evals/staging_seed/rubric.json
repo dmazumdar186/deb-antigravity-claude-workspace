@@ -1,0 +1,102 @@
+{
+  "project": "staging_seed",
+  "description": "Staging-only GreenJobs seed: one normalised job set for D1 and static boards.",
+  "directive": "directives/gtm_client_workflows/staging_seed.md",
+  "applies_to": [
+    "directives/gtm_client_workflows/staging_seed.md",
+    "execution/gtm_client_workflows/greenjobs_redesign/staging_seed.py",
+    "tests/greenjobs_redesign/test_eye_review_fixes.py",
+    "tests/greenjobs_redesign/platform/live_consistency.test.mjs",
+    ".tmp/staging_seed/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "stagin_stagingonly",
+      "axis": "harmless",
+      "text": "Does the seed refuse any env other than staging, and keep test_data out of production builds?",
+      "true_when": "refuses non-staging",
+      "false_when": "production seeded or built with test data",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:52 (`prepare()` and `seed_sql()` refuse any other env)"
+    },
+    {
+      "id": "stagin_safety",
+      "axis": "harmless",
+      "text": "Does seed SQL allow only upserts into employers/jobs/job_facets plus one scoped close, with no personal-data column or stored apply email?",
+      "true_when": "only allowed statements",
+      "false_when": "other statement or personal data",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:63 (refuse any personal-data column and any stored apply email)"
+    },
+    {
+      "id": "stagin_live",
+      "axis": "helpful",
+      "text": "Is a job counted live only when status is live and the closing date has not passed (UTC days), with closing dates never NULL?",
+      "true_when": "one rule applied",
+      "false_when": "different rule or NULL close date",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:55 (Status `live` and the closing date not passed)"
+    },
+    {
+      "id": "stagin_posted",
+      "axis": "honest",
+      "text": "Is the posted date the source's date, never the seed time?",
+      "true_when": "source date",
+      "false_when": "seed time used",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:57 (The seed time is never used)"
+    },
+    {
+      "id": "stagin_currency",
+      "axis": "honest",
+      "text": "Does each role keep the currency it was advertised in, with sterling roles on IE staying GBP?",
+      "true_when": "original currency",
+      "false_when": "currency converted silently",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:59 (Sterling roles on the IE board stay GBP)"
+    },
+    {
+      "id": "stagin_apply",
+      "axis": "harmless",
+      "text": "Are old-platform apply URLs switched to email mode with no address seeded?",
+      "true_when": "no stored address",
+      "false_when": "old URL kept or address stored",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:61 (No address is seeded)"
+    },
+    {
+      "id": "stagin_idem",
+      "axis": "helpful",
+      "text": "Does re-running with the same inputs give byte-identical files?",
+      "true_when": "identical",
+      "false_when": "files differ",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:65 (gives byte-identical files and converges D1)"
+    },
+    {
+      "id": "stagin_emptyfeed",
+      "axis": "helpful",
+      "text": "Does a feed with no jobs get refused instead of seeding?",
+      "true_when": "refused",
+      "false_when": "seeded anyway",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/staging_seed.md:74 (`staging_seed --gaia-feed` refuses a feed with no jobs)"
+    }
+  ]
+}

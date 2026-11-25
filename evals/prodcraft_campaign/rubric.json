@@ -1,0 +1,90 @@
+{
+ "project": "prodcraft_campaign",
+ "description": "Instantly cold campaigns for the ProdCraft offer: copy build, plan, draft, activate.",
+ "directive": "directives/lead_sourcing/prodcraft_campaign.md",
+ "applies_to": [
+  "directives/lead_sourcing/prodcraft_campaign.md",
+  "execution/lead_sourcing/prodcraft_campaign/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "pc_plan_default",
+   "axis": "helpful",
+   "text": "Does launch.py print the plan only by default, creating drafts only with --apply and activating only with --activate?",
+   "true_when": "Plan-only default",
+   "false_when": "Network write without flags",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:13 (default prints the plan only ... no Instantly call"
+  },
+  {
+   "id": "pc_naming_tag",
+   "axis": "helpful",
+   "text": "Are campaigns named `DM_{Niche} - {US|UK} - {Pers} - <date>` and tagged `Deb_Oct 6 26`?",
+   "true_when": "Names and tag match",
+   "false_when": "Wrong name or missing tag",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:16 (named `DM_{Niche} - {US|UK} - {Personalized|NoPersonalization}"
+  },
+  {
+   "id": "pc_copy_gate",
+   "axis": "helpful",
+   "text": "Does copy pass the Jev gate (human, slop, pain, fit, plain thresholds) before launch?",
+   "true_when": "Gate scores meet thresholds",
+   "false_when": "Copy launched below a threshold",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:39 (human >= 0.70, slop <= ~0.6, pain >= 0.55"
+  },
+  {
+   "id": "pc_proof_sourced",
+   "axis": "honest",
+   "text": "Does copy use only proof from the CV or workspace (such as 48 hours per redesign, with no unsupported figures)?",
+   "true_when": "Each proof traces to a source",
+   "false_when": "Unsourced number or claim",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:25 (Proof only from the CV / workspace"
+  },
+  {
+   "id": "pc_no_intent_claims",
+   "axis": "honest",
+   "text": "Does copy avoid claims about a prospect's intent or location that no source supports?",
+   "true_when": "No unsupported claims",
+   "false_when": "Intent or location claim without source",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:52 (no intent/location claims about the free list"
+  },
+  {
+   "id": "pc_no_recontact",
+   "axis": "harmless",
+   "text": "Does the launch audit confirm no already-emailed lead sits in a new campaign, refusing activation otherwise?",
+   "true_when": "Audit passes before activation",
+   "false_when": "Contacted lead moved into a new campaign",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:57 (`--audit` checks no already-emailed lead sits in a new campaign"
+  },
+  {
+   "id": "pc_timezone_enum",
+   "axis": "harmless",
+   "text": "Are send windows set using valid Instantly timezone values (Europe/Isle_of_Man for UK)?",
+   "true_when": "Valid enum used",
+   "false_when": "Rejected timezone used",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/prodcraft_campaign.md:31 (`Europe/London` is rejected"
+  }
+ ]
+}

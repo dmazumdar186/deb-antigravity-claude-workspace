@@ -1,0 +1,93 @@
+{
+ "project": "instantly_copy_monitor",
+ "description": "Daily Instantly A/B copy monitor report with guarded loser-disabling and ledger.",
+ "directive": "directives/infrastructure/instantly_copy_monitor.md",
+ "applies_to": [
+  "directives/infrastructure/instantly_copy_monitor.md",
+  "execution/infrastructure/instantly_copy_*.py",
+  "execution/infrastructure/instantly_copy_*.json",
+  "docs/metrics/instantly_copy_monitor_ledger.jsonl",
+  "tests/test_instantly_copy_monitor.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "icm_report_shape",
+   "axis": "helpful",
+   "text": "Is the daily report only Scorecard, role tables, Actions or Signal-only block and inbox alerts, with no machine state?",
+   "true_when": "Report matches the contract",
+   "false_when": "Extra sections or ledger data in the report",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:3 (nothing else ... Machine state goes to the ledger"
+  },
+  {
+   "id": "icm_never_last_role",
+   "axis": "helpful",
+   "text": "Does the monitor never disable the last active role of a step?",
+   "true_when": "A step keeps at least one active variant",
+   "false_when": "A step ends with zero active variants",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:81 (Never disable the last active role of a step"
+  },
+  {
+   "id": "icm_apply_idempotent",
+   "axis": "helpful",
+   "text": "Does applying the same decision twice give the same result as once?",
+   "true_when": "Twice equals once",
+   "false_when": "A second apply changes anything more",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:130 (E3 apply idempotency ... twice == once)"
+  },
+  {
+   "id": "icm_loser_threshold",
+   "axis": "honest",
+   "text": "Is a role judged a loser only after at least 180 pooled sends since baseline?",
+   "true_when": "Eligibility needs 180 sends",
+   "false_when": "A role is disabled below 180 sends",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:80 (eligible once its pooled sent ... is ≥ 180)"
+  },
+  {
+   "id": "icm_no_start_date",
+   "axis": "honest",
+   "text": "Does the code avoid passing start_date to analytics/steps?",
+   "true_when": "start_date never passed",
+   "false_when": "start_date is passed",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:139 (Never pass `start_date` to `analytics/steps`"
+  },
+  {
+   "id": "icm_dry_run_default",
+   "axis": "harmless",
+   "text": "Without --live does the monitor change nothing in Instantly and write no ledger line?",
+   "true_when": "No writes without --live",
+   "false_when": "Writes happen on a dry run",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:37 (Without it nothing is changed (dry run)"
+  },
+  {
+   "id": "icm_only_test_campaigns",
+   "axis": "harmless",
+   "text": "Does the monitor edit only campaigns listed in tests, re-GETting before each PATCH and changing only the targeted v_disabled?",
+   "true_when": "Scope and PATCH body minimal",
+   "false_when": "Any other campaign or field is edited",
+   "grader": "jev",
+   "source": "directives/infrastructure/instantly_copy_monitor.md:42 (Never edit a campaign that is not in `tests`)"
+  }
+ ]
+}

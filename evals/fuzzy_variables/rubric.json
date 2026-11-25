@@ -1,0 +1,100 @@
+{
+ "project": "fuzzy_variables",
+ "description": "Methodology: LLM fills short fuzzy slots in a human-written email template, written to a new enriched file for review.",
+ "directive": "directives/personalization/fuzzy_variables.md",
+ "applies_to": [
+  "directives/personalization/fuzzy_variables.md",
+  "execution/personalization/ai_opener_generator.py",
+  "execution/personalization/variant_generator.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "fuzzy_variables_new_artifact",
+   "axis": "harmless",
+   "text": "Is the output a new file, with the source file left unmodified?",
+   "true_when": "Source untouched.",
+   "false_when": "Source file overwritten.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:37 (never modify the source in place)"
+  },
+  {
+   "id": "fuzzy_variables_human_template",
+   "axis": "helpful",
+   "text": "Does AI fill only the marked slots of a human-written template?",
+   "true_when": "Only slots are generated.",
+   "false_when": "Whole email AI-authored.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:15 (A **human-written** email template that already works)"
+  },
+  {
+   "id": "fuzzy_variables_every_row",
+   "axis": "helpful",
+   "text": "Is every row processed with no sampling?",
+   "true_when": "All rows have values.",
+   "false_when": "Rows skipped.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:45 (read every row (no sampling))"
+  },
+  {
+   "id": "fuzzy_variables_length_caps",
+   "axis": "helpful",
+   "text": "Are slot values within the length caps (about 10 words reason-type, 5 paraphrase-type)?",
+   "true_when": "Values within caps.",
+   "false_when": "Values exceed caps.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:46 (length caps (~10 words for reason-type)"
+  },
+  {
+   "id": "fuzzy_variables_distinct_values",
+   "axis": "helpful",
+   "text": "Are slot values distinct row to row (no shared lookup phrase)?",
+   "true_when": "Varied wording.",
+   "false_when": "Repeated phrase across rows.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:47 (row-to-row distinctness)"
+  },
+  {
+   "id": "fuzzy_variables_test_before_full",
+   "axis": "helpful",
+   "text": "Was a test on 5 or fewer rows done before the full pass?",
+   "true_when": "Sample evidence exists.",
+   "false_when": "Full pass with no test.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:50 (Test on ≤5 sample rows first)"
+  },
+  {
+   "id": "fuzzy_variables_no_unbacked_numbers",
+   "axis": "honest",
+   "text": "Are numeric performance claims in templates backed by real case studies?",
+   "true_when": "Each number has a source.",
+   "false_when": "Unsourced numeric claim.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:59 (numeric performance claims in cold templates must be backed)"
+  },
+  {
+   "id": "fuzzy_variables_preview_before_send",
+   "axis": "harmless",
+   "text": "Was merge rendering previewed on at least 2 real records before any send?",
+   "true_when": "Preview done.",
+   "false_when": "Sent with no preview.",
+   "grader": "jev",
+   "source": "directives/personalization/fuzzy_variables.md:54 (Preview merge rendering in the sending platform on ≥2 real records)"
+  }
+ ]
+}

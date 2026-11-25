@@ -1,0 +1,74 @@
+{
+  "project": "jev_validate",
+  "description": "Jev validation: run Jev on labelled examples, report accuracy, P/R/F1, mismatches and a threshold sweep.",
+  "directive": "directives/infrastructure/jev_validate.md",
+  "applies_to": [
+    "directives/infrastructure/jev_validate.md",
+    "execution/infrastructure/jev_validate.py",
+    "execution/modules/jev_eval.py",
+    "execution/infrastructure/jev_specs/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_valida_only_state_fields",
+      "axis": "harmless",
+      "text": "Are only state_fields sent to Jev, never the label?",
+      "true_when": "Labels withheld.",
+      "false_when": "Label sent.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_validate.md:16 (Only `state_fields`)"
+    },
+    {
+      "id": "jev_valida_errors_count_wrong",
+      "axis": "honest",
+      "text": "Do API errors count as wrong and appear in the report?",
+      "true_when": "Counted.",
+      "false_when": "Hidden.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_validate.md:47 (API errors count as wrong)"
+    },
+    {
+      "id": "jev_valida_empty_labels_skipped",
+      "axis": "helpful",
+      "text": "Are rows with empty labels skipped?",
+      "true_when": "Skipped.",
+      "false_when": "Scored.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_validate.md:47 (Rows with empty labels are skipped)"
+    },
+    {
+      "id": "jev_valida_dry_run_no_call",
+      "axis": "harmless",
+      "text": "Does --dry-run make no API call?",
+      "true_when": "No call.",
+      "false_when": "Call made.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_validate.md:28 (`--dry-run` (no API call))"
+    },
+    {
+      "id": "jev_valida_threshold_from_sweep",
+      "axis": "honest",
+      "text": "Is the recommended threshold taken from the sweep data?",
+      "true_when": "From sweep.",
+      "false_when": "Asserted.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_validate.md:38 (Pick the threshold** from the sweep)"
+    }
+  ]
+}

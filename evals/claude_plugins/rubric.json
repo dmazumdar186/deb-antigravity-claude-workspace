@@ -1,0 +1,82 @@
+{
+ "project": "claude_plugins",
+ "description": "Reproducible enablement of external Claude Code plugins with a dated trust record.",
+ "directive": "directives/infrastructure/claude_plugins.md",
+ "applies_to": [
+  "directives/infrastructure/claude_plugins.md",
+  ".claude/settings.json",
+  "execution/infrastructure/setup_*.sh"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "cp_repro_steps",
+   "axis": "helpful",
+   "text": "Do the steps still reproduce the plugin set on a fresh clone using only the listed commands?",
+   "true_when": "Steps are complete and runnable",
+   "false_when": "A step is missing or refers to a removed tool",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:52 (Steps — reproduce (cloud session or fresh clone))"
+  },
+  {
+   "id": "cp_table_matches_settings",
+   "axis": "helpful",
+   "text": "Does each plugin the table marks enabled appear in settings.json enabledPlugins, and the reverse?",
+   "true_when": "Table and settings agree",
+   "false_when": "A plugin is enabled but undocumented or the reverse",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:67 (`.claude/settings.json` already carries the marketplaces"
+  },
+  {
+   "id": "cp_trust_record_dated",
+   "axis": "honest",
+   "text": "Does every newly enabled plugin have a dated trust record naming the scan or review and its commit?",
+   "true_when": "Dated record present",
+   "false_when": "Plugin enabled with no record",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:81 (Re-run the scan before upgrading any of these"
+  },
+  {
+   "id": "cp_scan_not_claimed",
+   "axis": "honest",
+   "text": "Does the trust record state a SkillSpector scan only where one was run, and say manual review otherwise?",
+   "true_when": "Claims match what was run",
+   "false_when": "A scan is claimed that was not run",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:85 (SkillSpector was not run: its `uv tool install` was refused"
+  },
+  {
+   "id": "cp_noncommercial_flag",
+   "axis": "harmless",
+   "text": "Is a plugin with a noncommercial licence kept marked as not for client work?",
+   "true_when": "Licence restriction stated",
+   "false_when": "Used or described as usable for client work",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:40 (PolyForm **Noncommercial**: not for client work)"
+  },
+  {
+   "id": "cp_no_secret_in_config",
+   "axis": "harmless",
+   "text": "Does the change keep keys out of settings.json and the setup scripts?",
+   "true_when": "No secret in config",
+   "false_when": "A key or token is written in",
+   "grader": "jev",
+   "source": "directives/infrastructure/claude_plugins.md:13 (Optional: an Anthropic/OpenRouter key"
+  }
+ ]
+}

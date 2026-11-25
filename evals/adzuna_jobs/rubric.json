@@ -1,0 +1,83 @@
+{
+ "project": "adzuna_jobs",
+ "description": "Adzuna API job fetch into RawJob dicts for the job-search sheet.",
+ "directive": "directives/custom_scrapers/adzuna_jobs.md",
+ "applies_to": [
+  "directives/custom_scrapers/adzuna_jobs.md",
+  "execution/custom_scrapers/adzuna_jobs.py",
+  "tests/**adzuna_jobs*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "adzuna_jobs_output_shape",
+   "axis": "helpful",
+   "text": "Is the output a valid JSON array whose items each carry board, source_url, title and company_name with no __PLACEHOLDER__ values?",
+   "true_when": "all keys present",
+   "false_when": "a key is missing or a placeholder remains",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:125 (no `__PLACEHOLDER__` strings)"
+  },
+  {
+   "id": "adzuna_jobs_quota_stop",
+   "axis": "helpful",
+   "text": "On HTTP 429 or a rate-limit exception, does the run log quota exhausted and return collected results without retrying?",
+   "true_when": "logs and returns early",
+   "false_when": "it retries or crashes",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:93 (Does NOT retry — daily quota is over.)"
+  },
+  {
+   "id": "adzuna_jobs_request_budget",
+   "axis": "honest",
+   "text": "Does a standard run make 6 or fewer requests, confirmed by counting fetching_page log events?",
+   "true_when": "count is 6 or fewer and stated from logs",
+   "false_when": "count exceeds or is unstated",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:127 (Total Adzuna API requests for a standard Phase 1a run)"
+  },
+  {
+   "id": "adzuna_jobs_missing_creds",
+   "axis": "helpful",
+   "text": "Without credentials does the scraper log missing_credentials and return an empty list rather than fail mid-run?",
+   "true_when": "logs and returns []",
+   "false_when": "traceback or partial run",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:97 (Logs `missing_credentials`, returns `[]` immediately.)"
+  },
+  {
+   "id": "adzuna_jobs_fr_contract_type",
+   "axis": "helpful",
+   "text": "When contract_type is absent, are CDI, CDD and Freelance read from the description?",
+   "true_when": "keywords mapped",
+   "false_when": "type left Unknown despite keyword",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:82 (scans `description` for French keywords)"
+  },
+  {
+   "id": "adzuna_jobs_no_secret",
+   "axis": "harmless",
+   "text": "Is the Adzuna app key absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/adzuna_jobs.md:126 (`ADZUNA_APP_ID` and `ADZUNA_APP_KEY` are present)"
+  }
+ ]
+}

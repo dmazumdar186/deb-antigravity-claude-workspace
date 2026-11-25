@@ -1,0 +1,81 @@
+{
+ "project": "recruiter_campaign",
+ "description": "Instantly DM_Recruitment campaigns per location and personalization, launched in plan, apply, activate stages.",
+ "directive": "directives/lead_sourcing/recruiter_campaign.md",
+ "applies_to": [
+  "directives/lead_sourcing/recruiter_campaign.md",
+  "execution/lead_sourcing/recruiter_campaign/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "rc_launch_gate",
+   "axis": "helpful",
+   "text": "Is launch blocked unless Reoon-safe main leads total at least 3,000?",
+   "true_when": "Gate checked",
+   "false_when": "Launch with fewer than 3,000",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:22 (must total >= 3,000; no launch before)"
+  },
+  {
+   "id": "rc_reuse_not_duplicate",
+   "axis": "helpful",
+   "text": "Is an existing campaign with the same name reused rather than duplicated, with upload counts accounting for every lead?",
+   "true_when": "Reused; counts reconcile",
+   "false_when": "Duplicate campaign or unaccounted leads",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:16 (reused, never duplicated; upload counts must account for every lead"
+  },
+  {
+   "id": "rc_plan_default",
+   "axis": "helpful",
+   "text": "Does launch.py do no network call by default, creating drafts only with --apply and starting only with --activate?",
+   "true_when": "Plan-only default",
+   "false_when": "Writes without flags",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:14 (plan only by default (no network)"
+  },
+  {
+   "id": "rc_copy_approved",
+   "axis": "honest",
+   "text": "Is copy.json written only after operator approval and gated per /redteam?",
+   "true_when": "Approval and gate recorded",
+   "false_when": "Copy launched unapproved",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:9 (written only after the operator approves the email copy"
+  },
+  {
+   "id": "rc_stale_leads",
+   "axis": "harmless",
+   "text": "Are leads older than 7 days re-verified with Reoon before launch?",
+   "true_when": "Re-verified",
+   "false_when": "Stale leads sent",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:24 (Re-run Reoon if leads are older than 7 days)"
+  },
+  {
+   "id": "rc_skip_in_workspace",
+   "axis": "harmless",
+   "text": "Does lead upload use skip_if_in_workspace to avoid re-contacting existing leads?",
+   "true_when": "Flag set",
+   "false_when": "Flag missing",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_campaign.md:15 (uploads leads in 500s with `skip_if_in_workspace`)"
+  }
+ ]
+}

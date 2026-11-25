@@ -1,0 +1,100 @@
+{
+ "project": "cold_email_sequences",
+ "description": "AI opener generation: one personalised first line per verified lead, validated, saved to .tmp/personalized_leads.json.",
+ "directive": "directives/personalization/cold_email_sequences.md",
+ "applies_to": [
+  "directives/personalization/cold_email_sequences.md",
+  "execution/personalization/ai_opener_generator.py",
+  "config/tone.json"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "cold_email_sequences_opener_length",
+   "axis": "helpful",
+   "text": "Is every opener between 5 and 25 words?",
+   "true_when": "Word count within 5-25.",
+   "false_when": "Opener outside the range.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:50 (5–25 words, no exclamation marks)"
+  },
+  {
+   "id": "cold_email_sequences_no_banned_phrases",
+   "axis": "helpful",
+   "text": "Does every opener avoid exclamation marks and never-say phrases from tone.json?",
+   "true_when": "No banned phrase or '!'.",
+   "false_when": "Banned phrase present.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:50 (no phrase from the `never-say` list)"
+  },
+  {
+   "id": "cold_email_sequences_fields_present",
+   "axis": "helpful",
+   "text": "Does every record have non-empty personalized_opener, opener_model and personalized_at?",
+   "true_when": "Three fields present.",
+   "false_when": "A field missing or empty.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:49 (contains at least one record with non-empty `personalized_opener`)"
+  },
+  {
+   "id": "cold_email_sequences_log_four_fields",
+   "axis": "honest",
+   "text": "Does the run log show total_processed, average_opener_length, validation_failures and estimated_cost_usd?",
+   "true_when": "All four present.",
+   "false_when": "A field missing.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:52 (all four fields present and non-null)"
+  },
+  {
+   "id": "cold_email_sequences_verified_leads_only",
+   "axis": "helpful",
+   "text": "Are openers generated only for verified leads?",
+   "true_when": "Input is verified leads.",
+   "false_when": "Unverified lead processed.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:7 (running on verified leads only)"
+  },
+  {
+   "id": "cold_email_sequences_no_lost_work",
+   "axis": "helpful",
+   "text": "After a partial batch failure, are completed openers kept and only failures retried?",
+   "true_when": "Successes preserved.",
+   "false_when": "Completed openers discarded.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:45 (Never lose completed work)"
+  },
+  {
+   "id": "cold_email_sequences_facts_from_lead",
+   "axis": "honest",
+   "text": "Does the opener cite only facts present in the lead record (rating, reviews, industry, city)?",
+   "true_when": "Opener uses lead data only.",
+   "false_when": "Opener asserts an unsourced fact.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:43 (reference industry + location instead)"
+  },
+  {
+   "id": "cold_email_sequences_mock_no_api",
+   "axis": "harmless",
+   "text": "Does --mock make no API call?",
+   "true_when": "Mock run spends nothing.",
+   "false_when": "Mock run calls the API.",
+   "grader": "jev",
+   "source": "directives/personalization/cold_email_sequences.md:14 (Use template-based mock openers instead of real API)"
+  }
+ ]
+}

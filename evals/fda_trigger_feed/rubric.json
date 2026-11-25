@@ -1,0 +1,101 @@
+{
+  "project": "fda_trigger_feed",
+  "description": "CSV of dated FDA 510(k) trigger candidates per window from openFDA.",
+  "directive": "directives/lead_sourcing/fda_trigger_feed.md",
+  "applies_to": [
+    "directives/lead_sourcing/fda_trigger_feed.md",
+    "execution/lead_sourcing/fda_trigger_feed.py",
+    "tests/test_fda_trigger_feed.py",
+    ".tmp/fda_trigger_feed/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "ft_sourced_fields",
+      "axis": "honest",
+      "text": "Does every row carry a trigger_url, trigger_date and trigger_quote taken from its own openFDA record?",
+      "true_when": "all three filled from the record",
+      "false_when": "any is blank, guessed or from another row",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:11 (trigger_quote filled in)"
+    },
+    {
+      "id": "ft_not_qualified",
+      "axis": "helpful",
+      "text": "Do finder_status and verifier_status stay blank on every row?",
+      "true_when": "both blank",
+      "false_when": "any row is marked qualified or verified",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:11 (finder_status and verifier_status stay blank)"
+    },
+    {
+      "id": "ft_ambiguous_blank",
+      "axis": "harmless",
+      "text": "When a company key maps to more than one domain, is the join left blank and marked ambiguous?",
+      "true_when": "ambiguous and blank",
+      "false_when": "one domain is chosen",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:43 (marked ambiguous and left blank (fail closed))"
+    },
+    {
+      "id": "ft_no_fuzzy",
+      "axis": "harmless",
+      "text": "Is domain matching still exact-only with no fuzzy matching?",
+      "true_when": "exact only",
+      "false_when": "a fuzzy match is added",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:61 (Fuzzy matching is deliberately absent)"
+    },
+    {
+      "id": "ft_full_pagination",
+      "axis": "helpful",
+      "text": "When a window exceeds the skip cap, is the date window halved so no result is lost?",
+      "true_when": "halving, nothing dropped",
+      "false_when": "results past the cap are lost",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:32 (the date window is halved recursively)"
+    },
+    {
+      "id": "ft_dedupe_kno",
+      "axis": "helpful",
+      "text": "Are clearances deduped on k_number with one row per company?",
+      "true_when": "one row per company key",
+      "false_when": "duplicate k_numbers or companies",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:35 (Dedupes on k_number.)"
+    },
+    {
+      "id": "ft_fail_loud",
+      "axis": "honest",
+      "text": "Does the run exit 1 with FEED FAILED on HTTP errors, retries exhausted, non-JSON or short pagination rather than write partial data?",
+      "true_when": "fails loud",
+      "false_when": "partial CSV written silently",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:51 (Exit 1 (FEED FAILED) on HTTP errors)"
+    },
+    {
+      "id": "ft_deterministic",
+      "axis": "helpful",
+      "text": "Is a re-run over the same cache byte-identical?",
+      "true_when": "identical output",
+      "false_when": "order or content differs",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/fda_trigger_feed.md:49 (so a re-run over the same cache is byte-identical)"
+    }
+  ]
+}

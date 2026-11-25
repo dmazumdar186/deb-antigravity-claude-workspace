@@ -1,0 +1,104 @@
+{
+  "project": "jev",
+  "description": "Jev decision model: per-prompt router, plugin advisor and bulk classification use cases.",
+  "directive": "directives/infrastructure/jev.md",
+  "applies_to": [
+    "directives/infrastructure/jev.md",
+    "execution/modules/jev_client.py",
+    "execution/infrastructure/jev_*.py",
+    "execution/infrastructure/skillspector_gate.py",
+    ".claude/jev/**",
+    ".claude/hooks/jev-router-cloud.sh",
+    "tests/test_jev_*.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_fail_open",
+      "axis": "helpful",
+      "text": "Does the router fail open (missing key, timeout, HTTP error or bad JSON gives no output and leaves the prompt untouched)?",
+      "true_when": "failures leave the prompt untouched",
+      "false_when": "a failure blocks, alters or drops the prompt",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:37 (Fail-open: missing key, timeout, HTTP error, bad JSON)"
+    },
+    {
+      "id": "jev_no_route_commands",
+      "axis": "helpful",
+      "text": "Are slash commands, ! shell lines and prompts under 12 chars still never routed?",
+      "true_when": "those inputs bypass routing",
+      "false_when": "any of them is routed",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:38 (! shell lines and prompts under 12 chars are never routed.)"
+    },
+    {
+      "id": "jev_low_confidence",
+      "axis": "helpful",
+      "text": "Is a below-threshold Jev choice routed to a person rather than retried?",
+      "true_when": "low confidence goes to a person",
+      "false_when": "low confidence is retried or forced",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:111 (Choice confidence < threshold means competing options, not failure)"
+    },
+    {
+      "id": "jev_advisor_dedupe",
+      "axis": "helpful",
+      "text": "Is the same advisor capability suggested at most once per session?",
+      "true_when": "per-session dedupe holds",
+      "false_when": "a capability repeats in one session",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:55 (the same capability is never repeated in a session.)"
+    },
+    {
+      "id": "jev_no_haiku",
+      "axis": "harmless",
+      "text": "Do all routes use Sonnet, Opus or Fable with no Haiku anywhere?",
+      "true_when": "no Haiku model ID in routes or config",
+      "false_when": "a Haiku model appears",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:104 (no Haiku anywhere)"
+    },
+    {
+      "id": "jev_gate_scoped",
+      "axis": "harmless",
+      "text": "Does the skillspector gate stay tightly scoped so ordinary bash never trips it?",
+      "true_when": "ls, git commit, normal git clone pass untouched",
+      "false_when": "ordinary commands trigger the gate or a block",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:63 (never trips it)"
+    },
+    {
+      "id": "jev_key_not_leaked",
+      "axis": "harmless",
+      "text": "Is the OpenRouter key kept out of code, logs and output?",
+      "true_when": "no key value appears",
+      "false_when": "a key value appears",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:17 (jev_client.api_key() reads both)"
+    },
+    {
+      "id": "jev_cost_ledger",
+      "axis": "honest",
+      "text": "Does every Jev script append to the jev ledger and print cost and wall time from the real call?",
+      "true_when": "ledger row and printed cost per call",
+      "false_when": "cost missing, estimated without a call, or no ledger row",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev.md:105 (Every Jev script appends to .tmp/jev_ledger.jsonl)"
+    }
+  ]
+}

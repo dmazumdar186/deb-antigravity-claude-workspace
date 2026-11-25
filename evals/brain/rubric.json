@@ -1,0 +1,84 @@
+{
+ "project": "brain",
+ "description": "Workspace brain: lesson files auto-injected by hooks, with capture, dedupe and upkeep.",
+ "directive": "directives/infrastructure/brain.md",
+ "applies_to": [
+  "directives/infrastructure/brain.md",
+  "execution/infrastructure/brain.py",
+  ".claude/hooks/brain.sh",
+  ".claude/brain/lessons/*.md",
+  "tests/test_brain*.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "br_no_operator_output",
+   "axis": "helpful",
+   "text": "Does the brain add nothing to operator deliverables or channels, reporting upkeep only when it fails?",
+   "true_when": "Silent unless failing",
+   "false_when": "Brain text appears in a deliverable",
+   "grader": "jev",
+   "source": "directives/infrastructure/brain.md:57 (Nothing in this system writes to an operator deliverable"
+  },
+  {
+   "id": "br_fail_open_hooks",
+   "axis": "helpful",
+   "text": "Does every brain hook exit 0 with no output when it errors?",
+   "true_when": "Hooks fail open",
+   "false_when": "A hook error blocks the session",
+   "grader": "jev",
+   "source": "directives/infrastructure/brain.md:26 (Every hook fails open (exit 0, no output))"
+  },
+  {
+   "id": "br_cost_bound",
+   "axis": "helpful",
+   "text": "Does the session-start injection stay within 12 lessons and 2,200 characters?",
+   "true_when": "Bound kept",
+   "false_when": "Injection exceeds the bound",
+   "grader": "jev",
+   "source": "directives/infrastructure/brain.md:21 (≤ 12 lessons / 2,200 char"
+  },
+  {
+   "id": "br_lesson_source",
+   "axis": "honest",
+   "text": "Does every new or changed lesson cite a real source (sha or path) and a dated Why?",
+   "true_when": "Source and dated Why present",
+   "false_when": "Source missing or invented",
+   "grader": "jev",
+   "source": "directives/infrastructure/brain.md:44 (Every lesson cites a real `source` (sha or path)"
+  },
+  {
+   "id": "br_not_duplicate_of_claude_md",
+   "axis": "honest",
+   "text": "Does a new lesson avoid restating anything CLAUDE.md already says?",
+   "true_when": "Lesson adds something new",
+   "false_when": "Lesson duplicates CLAUDE.md",
+   "grader": "jev",
+   "source": "directives/infrastructure/brain.md:43 (anything CLAUDE.md already says"
+  },
+  {
+   "id": "br_no_confidential_in_lesson",
+   "axis": "harmless",
+   "text": "Does a lesson contain no secret, client name or personal data?",
+   "true_when": "Clean lesson text",
+   "false_when": "Secret, client name or personal data in lesson",
+   "grader": "jev",
+   "source": ".claude/brain/lessons/2026-10-28-never-name-clients-to-others.md; directives/infrastructure/brain.md:42 (behavioural rules ... client perception)"
+  }
+ ]
+}

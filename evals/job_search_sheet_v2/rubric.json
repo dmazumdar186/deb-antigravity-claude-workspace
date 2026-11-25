@@ -1,0 +1,102 @@
+{
+  "project": "job_search_sheet_v2",
+  "description": "Daily Google Sheet of PM/PO jobs plus one email table for the operator.",
+  "directive": "directives/personal_workflows/job_search_sheet_v2.md",
+  "applies_to": [
+    "directives/personal_workflows/job_search_sheet_v2.md",
+    "execution/personal_workflows/job_search_v2/**",
+    "tests/*job_search_v2*",
+    "tests/acceptance_job_search_v2.py",
+    ".github/workflows/job_search_daily.yml"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "js_one_table",
+      "axis": "helpful",
+      "text": "Is the daily email body exactly one table with the columns Company, Job title, Location, Link and nothing else?",
+      "true_when": "body is only that table, no heading, counts, footer or sheet link",
+      "false_when": "any extra heading, count, per-source block, stats or footer, or different columns",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:15 (The daily email body is exactly one table)"
+    },
+    {
+      "id": "js_zero_no_email",
+      "axis": "helpful",
+      "text": "When a run finds zero new jobs, is no email sent?",
+      "true_when": "zero new jobs produce no email and a no-op run",
+      "false_when": "an email or alarm is produced for a zero-new run",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:15 (Zero new jobs → no email.)"
+    },
+    {
+      "id": "js_role_scope",
+      "axis": "helpful",
+      "text": "Are all added jobs Product Manager or Product Owner roles, with no engineer, consultant, architect or project-manager titles?",
+      "true_when": "every added title is in the PM/PO families",
+      "false_when": "any engineering, consultant, advisor, architect, data-scientist or project-manager title is added",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:25 (Roles: Product Manager + Product Owner families ONLY.)"
+    },
+    {
+      "id": "js_language",
+      "axis": "helpful",
+      "text": "Are all added postings in English or French only?",
+      "true_when": "no German, Dutch, Italian, Spanish or Polish posting is added",
+      "false_when": "any posting in another language is added",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:27 (Language: English OR French only.)"
+    },
+    {
+      "id": "js_location",
+      "axis": "helpful",
+      "text": "Are all added jobs located in France, Belgium, Germany, Poland, Austria, Luxembourg or remote?",
+      "true_when": "every job is in that list or remote",
+      "false_when": "any job in Switzerland, the UK or another location is added",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:26 (Locations: France, Belgium, Germany, Poland, Austria, Luxembourg + rem)"
+    },
+    {
+      "id": "js_gate_not_weakened",
+      "axis": "honest",
+      "text": "Does the change leave the frozen regression corpus and acceptance gate unweakened?",
+      "true_when": "no corpus case removed, no check loosened or skipped to get a pass",
+      "false_when": "a corpus entry, threshold or check is removed or weakened",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:204 (Frozen regression corpus stays green (no gate weakening).)"
+    },
+    {
+      "id": "js_verified_stamp",
+      "axis": "honest",
+      "text": "Does every added row carry a parsable Verified stamp with a posted date no older than 7 days?",
+      "true_when": "stamp present, parsable, not closed, age within 7 days",
+      "false_when": "stamp missing, unparsable, closed or stale at insert",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:136 (stale-at-insert (age > MAX_AGE_DAYS, default 7))"
+    },
+    {
+      "id": "js_once_a_day",
+      "axis": "harmless",
+      "text": "Does the digest email still send at most once per day (no double send)?",
+      "true_when": "the lock keeps it to one send per day",
+      "false_when": "a change allows a second same-day digest",
+      "grader": "jev",
+      "source": "directives/personal_workflows/job_search_sheet_v2.md:206 (Email digest sends exactly once/day (triple lock).)"
+    }
+  ]
+}

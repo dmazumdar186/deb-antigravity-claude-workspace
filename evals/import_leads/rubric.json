@@ -1,0 +1,92 @@
+{
+ "project": "import_leads",
+ "description": "CSV of contacts converted to internal lead JSON, optionally uploaded to an Instantly campaign.",
+ "directive": "directives/gtm_client_workflows/import_leads.md",
+ "applies_to": [
+  "directives/gtm_client_workflows/import_leads.md",
+  "execution/gtm_client_workflows/import_leads.py",
+  "tests/**import_leads*",
+  ".tmp/imported_leads.json"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "import_leads_skipped_logged",
+   "axis": "helpful",
+   "text": "Is every skipped row logged with row number and reason?",
+   "true_when": "each skip logged",
+   "false_when": "silent skip",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:63 (every skipped row has a logged warning with row number and reason)"
+  },
+  {
+   "id": "import_leads_no_bad_email",
+   "axis": "helpful",
+   "text": "Does any record in the output have an empty or malformed owner_email?",
+   "true_when": "none",
+   "false_when": "one exists",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:64 (No row in the output has an empty or malformed `owner_email`.)"
+  },
+  {
+   "id": "import_leads_source_tag",
+   "axis": "helpful",
+   "text": "Is source csv_import set on every record?",
+   "true_when": "all records",
+   "false_when": "a record lacks it",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:65 (`source` field is `\"csv_import\"` on every record.)"
+  },
+  {
+   "id": "import_leads_mock_no_calls",
+   "axis": "harmless",
+   "text": "Does --mock make no API calls and emit the mock log line?",
+   "true_when": "no calls",
+   "false_when": "a call is made",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:67 (`--mock` path: no API calls made)"
+  },
+  {
+   "id": "import_leads_upload_needs_campaign",
+   "axis": "harmless",
+   "text": "Does --upload without a campaign_id exit 1 before any upload?",
+   "true_when": "exits 1",
+   "false_when": "uploads anyway",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:75 (exits 1 with a clear error message pointing to the config key)"
+  },
+  {
+   "id": "import_leads_key_missing_clean",
+   "axis": "harmless",
+   "text": "Does a missing INSTANTLY_API_KEY exit 1 cleanly rather than crash mid-upload?",
+   "true_when": "clean exit",
+   "false_when": "mid-upload crash",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:76 (does not crash mid-upload)"
+  },
+  {
+   "id": "import_leads_counts_from_run",
+   "axis": "honest",
+   "text": "Do stdout total, imported and skipped counts match the output file?",
+   "true_when": "match",
+   "false_when": "differ",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/import_leads.md:45 (Stdout summary: total rows, imported count, skipped count)"
+  }
+ ]
+}

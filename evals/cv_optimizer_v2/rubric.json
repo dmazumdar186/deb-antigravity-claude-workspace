@@ -1,0 +1,101 @@
+{
+  "project": "cv_optimizer_v2",
+  "description": "Cloudflare Pages + Worker CV optimizer returning an HTML preview, ATS score, recommendations and detected language from a CV PDF and JD.",
+  "directive": "directives/personal_workflows/cv_optimizer_v2.md",
+  "applies_to": [
+    "directives/personal_workflows/cv_optimizer_v2.md",
+    "execution/personal_workflows/cv_optimizer_v2/**",
+    "tests/test_cv_optimizer_v2_front_door*",
+    "tests/fixtures/cv_optimize_request.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "cv_optimizer_v_cvspec_fields",
+      "axis": "helpful",
+      "text": "Does a valid request return a CVSpec with language_detected, ats_score above 0, name and experience?",
+      "true_when": "All fields present",
+      "false_when": "Any missing or score 0",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:36 (`language_detected`, `ats_score > 0`)"
+    },
+    {
+      "id": "cv_optimizer_v_jd_required",
+      "axis": "helpful",
+      "text": "Does a request with neither jd_url nor jd_text get rejected?",
+      "true_when": "Rejected",
+      "false_when": "Accepted",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:18 (At least one of `jd_url` or `jd_text` must be provided)"
+    },
+    {
+      "id": "cv_optimizer_v_login_wall",
+      "axis": "helpful",
+      "text": "Does a login-walled JD URL return jd_scrape_failed with reason login_wall and a prompt to paste text?",
+      "true_when": "Error and prompt shown",
+      "false_when": "Silent failure",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:48 (jd_scrape_failed)"
+    },
+    {
+      "id": "cv_optimizer_v_bad_secret_rejected",
+      "axis": "honest",
+      "text": "Is auth claimed enforced only because a bad-secret request was actually rejected?",
+      "true_when": "Rejection test cited",
+      "false_when": "Auth claimed without test",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:82 (test_optimize_rejects_bad_secret)"
+    },
+    {
+      "id": "cv_optimizer_v_last_verified",
+      "axis": "honest",
+      "text": "Is full CVSpec success claimed only when a live run with WORKER_SECRET actually passed?",
+      "true_when": "Live run evidence",
+      "false_when": "Claimed while pending",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:82 (Full CVSpec run pending)"
+    },
+    {
+      "id": "cv_optimizer_v_no_secret_in_bundle",
+      "axis": "harmless",
+      "text": "Does app.js contain no WORKER_SECRET or API key strings?",
+      "true_when": "No secrets in app.js",
+      "false_when": "Any secret string",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:35 (contains NO secret strings)"
+    },
+    {
+      "id": "cv_optimizer_v_live_opt_in",
+      "axis": "harmless",
+      "text": "Is the Gemini-calling synthetic gated behind CV_OPTIMIZE_LIVE=1 so default runs spend nothing?",
+      "true_when": "Gated, skipped by default",
+      "false_when": "Runs by default",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:73 (skipped by default to protect free-tier quota)"
+    },
+    {
+      "id": "cv_optimizer_v_am_untouched",
+      "axis": "harmless",
+      "text": "Does the change leave AM credentials, endpoints and data untouched?",
+      "true_when": "AM untouched",
+      "false_when": "AM touched",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_optimizer_v2.md:54 (does NOT touch AM credentials)"
+    }
+  ]
+}

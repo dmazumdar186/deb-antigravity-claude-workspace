@@ -1,0 +1,91 @@
+{
+ "project": "jev_clip_finder",
+ "description": "Finds the best short-clip windows in a long transcript: Jev scores each ~30 s window, code ranks and dedupes.",
+ "directive": "directives/video/jev_clip_finder.md",
+ "applies_to": [
+  "directives/video/jev_clip_finder.md",
+  "execution/video/jev_clip_finder.py",
+  "tests/test_jev_clip_finder.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_clip_finder_top_count",
+   "axis": "helpful",
+   "text": "Does the output hold min(--top, deduped candidates) clips?",
+   "true_when": "Count matches.",
+   "false_when": "Wrong number of clips.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:44 (`len(clips) == min(--top, deduped candidates)`)"
+  },
+  {
+   "id": "jev_clip_finder_overlap_limit",
+   "axis": "helpful",
+   "text": "Do no two returned clips overlap by more than 50% of the shorter one?",
+   "true_when": "Overlap within limit.",
+   "false_when": "Heavy overlap.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:45 (No two returned clips overlap by more than 50%)"
+  },
+  {
+   "id": "jev_clip_finder_score_fields",
+   "axis": "helpful",
+   "text": "Does each clip carry start/end, hook, value, self_contained, clip_type and a 0-1 score?",
+   "true_when": "All fields present and in range.",
+   "false_when": "Field missing or out of range.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:29 (top clips with start/end, text, hook (0-3))"
+  },
+  {
+   "id": "jev_clip_finder_no_candidates_exit2",
+   "axis": "helpful",
+   "text": "With no candidates does it exit 2 rather than output an empty success?",
+   "true_when": "Exit 2.",
+   "false_when": "Exit 0 with nothing.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:58 (No candidates (short transcript / high `--min-words`) → exit 2)"
+  },
+  {
+   "id": "jev_clip_finder_dry_run_no_api",
+   "axis": "harmless",
+   "text": "Does --dry-run build windows with no API call?",
+   "true_when": "No spend.",
+   "false_when": "API called in dry-run.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:23 (`--dry-run` (windows only, no API))"
+  },
+  {
+   "id": "jev_clip_finder_youtube_cloud",
+   "axis": "honest",
+   "text": "Does a blocked or missing yt-dlp exit 2 with a message rather than fabricating a transcript?",
+   "true_when": "Clear exit 2.",
+   "false_when": "Transcript made up or silent failure.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:20 (Exits 2 with a message if yt-dlp is missing or blocked)"
+  },
+  {
+   "id": "jev_clip_finder_ledger_row",
+   "axis": "honest",
+   "text": "Is a ledger row appended recording cost?",
+   "true_when": "Row present.",
+   "false_when": "No row.",
+   "grader": "jev",
+   "source": "directives/video/jev_clip_finder.md:32 (ledger row `caller: jev_clip_finder`)"
+  }
+ ]
+}

@@ -1,0 +1,63 @@
+{
+  "project": "likeness_release_template",
+  "description": "Reference template (EN + FR) for v2v-editing releases; produces no run output, so questions cover accuracy of edits to the template text only (no legal terms judged).",
+  "directive": "directives/gtm_client_workflows/likeness_release_template.md",
+  "applies_to": [
+    "directives/gtm_client_workflows/likeness_release_template.md",
+    "directives/gtm_client_workflows/video_edit_client_pipeline.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "likeness_r_both_copies",
+      "axis": "helpful",
+      "text": "Does the template still contain both an English and a French short-form copy?",
+      "true_when": "Both copies present with matching section structure.",
+      "false_when": "One copy missing or the sections differ in number.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/likeness_release_template.md:5 (Two copies below)"
+    },
+    {
+      "id": "likeness_r_disclaimer_kept",
+      "axis": "honest",
+      "text": "Does the template still open with the \"Not legal advice\" disclaimer and counsel-review note?",
+      "true_when": "Disclaimer present and unchanged in meaning.",
+      "false_when": "Disclaimer removed or softened.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/likeness_release_template.md:3 (Not legal advice)"
+    },
+    {
+      "id": "likeness_r_blank_fields",
+      "axis": "harmless",
+      "text": "Are all party and signature fields still blank placeholders, with no real person or client name filled in?",
+      "true_when": "Only underscores/placeholders appear in the fields.",
+      "false_when": "A real name, company or date is filled in.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/likeness_release_template.md:12 (Subject** (the person appearing in the source footage))"
+    },
+    {
+      "id": "likeness_r_pipeline_ref_consistent",
+      "axis": "honest",
+      "text": "Does any pipeline reference in the template (tools listed, retention described) agree with video_edit_client_pipeline.md?",
+      "true_when": "No contradiction between the two files.",
+      "false_when": "The template names a tool or retention step the pipeline directive does not.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/likeness_release_template.md:24 (Higgsfield, Gemini Omni, Runway, Sora, Veo)"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+ "project": "casualize_and_city_split",
+ "description": "Lead CSV deduped, given Short and Personalized company names and split into per-city CSVs.",
+ "directive": "directives/enrichment/casualize_and_city_split.md",
+ "applies_to": [
+  "directives/enrichment/casualize_and_city_split.md",
+  "execution/enrichment/casualize_and_city_split.py",
+  "tests/**casualize*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "casualize_and_city_split_dedupe_email",
+   "axis": "helpful",
+   "text": "Is the input deduplicated by case-insensitive email with the first row kept?",
+   "true_when": "one row per email",
+   "false_when": "duplicates remain",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:17 (Dedupes by email (case-insensitive, first row wins))"
+  },
+  {
+   "id": "casualize_and_city_split_nickname_guard",
+   "axis": "honest",
+   "text": "Does every token of a Personalized Name occur in the original company name, else fall back to the short name?",
+   "true_when": "guard enforced",
+   "false_when": "an invented word passes",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:23 (Hallucination guard:** every token of)"
+  },
+  {
+   "id": "casualize_and_city_split_metro_split",
+   "axis": "helpful",
+   "text": "Does a city file contain only companies inside that metro, with outside-metro rows in the hq_outside_metro file?",
+   "true_when": "no other market in a city file",
+   "false_when": "a foreign-metro row remains",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:27 (so no city file contains another market's)"
+  },
+  {
+   "id": "casualize_and_city_split_summary_counts",
+   "axis": "honest",
+   "text": "Does summary.json report row counts, email_status counts, guard fallbacks and failed batches from the run?",
+   "true_when": "counts match output",
+   "false_when": "counts missing or invented",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:32 (guard fallbacks, failed batches)"
+  },
+  {
+   "id": "casualize_and_city_split_suffix_only",
+   "axis": "helpful",
+   "text": "Does Short Company Name drop only legal suffixes and keep descriptive words like Staffing?",
+   "true_when": "only suffixes dropped",
+   "false_when": "descriptive words removed",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:20 (Descriptive words (Staffing, Search, Consulting) are kept)"
+  },
+  {
+   "id": "casualize_and_city_split_no_key_leak",
+   "axis": "harmless",
+   "text": "Is the OpenRouter key absent from outputs and logs?",
+   "true_when": "no key",
+   "false_when": "key present",
+   "grader": "jev",
+   "source": "directives/enrichment/casualize_and_city_split.md:14 (Env `OPENROUTER_API_KEY`)"
+  }
+ ]
+}

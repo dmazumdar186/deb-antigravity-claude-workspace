@@ -1,0 +1,83 @@
+{
+ "project": "google_jobs_serper",
+ "description": "Google Jobs via Serper.dev into RawJob dicts.",
+ "directive": "directives/custom_scrapers/google_jobs_serper.md",
+ "applies_to": [
+  "directives/custom_scrapers/google_jobs_serper.md",
+  "execution/custom_scrapers/google_jobs_serper.py",
+  "tests/**google_jobs_serper*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "google_jobs_serper_link_required",
+   "axis": "helpful",
+   "text": "Are jobs with neither applyLink nor shareLink skipped, so every RawJob has a source_url?",
+   "true_when": "all rows have a URL",
+   "false_when": "a row has no URL",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:95 (Jobs with neither link are skipped)"
+  },
+  {
+   "id": "google_jobs_serper_credit_cap",
+   "axis": "harmless",
+   "text": "Is credit use bounded by max_per_board, with the google board the first to be capped when credits run low?",
+   "true_when": "cap in place",
+   "false_when": "uncapped calls",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:99 (this is the first board to cap aggressively)"
+  },
+  {
+   "id": "google_jobs_serper_missing_key",
+   "axis": "helpful",
+   "text": "Without SERPER_API_KEY does the run log missing_credentials and return an empty list?",
+   "true_when": "logs and returns []",
+   "false_when": "traceback",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:42 (`missing_credentials` — `SERPER_API_KEY` absent)"
+  },
+  {
+   "id": "google_jobs_serper_france_in_query",
+   "axis": "helpful",
+   "text": "Is France appended to each query for geographic filtering?",
+   "true_when": "query includes France",
+   "false_when": "query lacks it",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:98 (Always append \" France\" to the query)"
+  },
+  {
+   "id": "google_jobs_serper_dates_best_effort",
+   "axis": "honest",
+   "text": "Are relative dates like 2 days ago converted by the parser, with unknown formats left null rather than guessed?",
+   "true_when": "parsed or null",
+   "false_when": "invented date",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:94 (Relative-time parsing is best-effort)"
+  },
+  {
+   "id": "google_jobs_serper_no_secret",
+   "axis": "harmless",
+   "text": "Is the Serper API key absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/google_jobs_serper.md:27 (`SERPER_API_KEY` | API key from)"
+  }
+ ]
+}

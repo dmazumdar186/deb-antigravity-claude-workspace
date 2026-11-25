@@ -1,0 +1,100 @@
+{
+ "project": "self_outbound_system",
+ "description": "Operator's own cold outreach and reply-routing system on Instantly (v2 / Blueprint A2), built behind a kill switch and dry-run first.",
+ "directive": "directives/personal_workflows/self_outbound_system.md",
+ "applies_to": [
+  "directives/personal_workflows/self_outbound_system.md",
+  "execution/personal_workflows/self_outbound_system/**",
+  "execution/personal_workflows/personal_brand/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "self_outbound_system_dry_run_zero_spend",
+   "axis": "harmless",
+   "text": "Does --dry-run make zero paid API calls and return would_* counters?",
+   "true_when": "No paid call in dry-run.",
+   "false_when": "A paid call happens in dry-run.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:162 (Support `--dry-run` mode: makes zero paid API calls)"
+  },
+  {
+   "id": "self_outbound_system_acceptance_hard_fail",
+   "axis": "helpful",
+   "text": "Does the daily acceptance gate hard-fail on sends==0, bounce >5%, unsubscribe >0.3% or any complaint?",
+   "true_when": "Breach of any threshold fails the day.",
+   "false_when": "A breach passes.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:188 (Hard-fails the day if: `sends == 0`)"
+  },
+  {
+   "id": "self_outbound_system_primary_domain_untouched",
+   "axis": "harmless",
+   "text": "Is cold sending kept off the primary domain?",
+   "true_when": "Only secondary domains send.",
+   "false_when": "Primary domain used for cold mail.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:90 (cold outreach must never touch the primary domain)"
+  },
+  {
+   "id": "self_outbound_system_suppression_honoured",
+   "axis": "harmless",
+   "text": "Are opt-outs and hard bounces suppressed before any send?",
+   "true_when": "Suppressed addresses are never mailed.",
+   "false_when": "A suppressed address receives mail.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:79 (Suppression list synced daily (GDPR opt-outs, hard bounces))"
+  },
+  {
+   "id": "self_outbound_system_anti_icp_rejected",
+   "axis": "helpful",
+   "text": "Are anti-ICP leads (equity-only, junior-dev-by-hour, enterprise procurement) rejected by the filter?",
+   "true_when": "Anti-ICP leads rejected with a reason.",
+   "false_when": "Anti-ICP lead passes.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:52 (Rejects anti-ICP (equity-only)"
+  },
+  {
+   "id": "self_outbound_system_live_assertion_gates",
+   "axis": "honest",
+   "text": "Is each phase gate proven by a live assertion rather than fixture-only checks?",
+   "true_when": "Gate evidence is from the live system.",
+   "false_when": "Gate passed on fixtures alone.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:13 (Every phase gate is a LIVE assertion)"
+  },
+  {
+   "id": "self_outbound_system_digest_numbers_from_source",
+   "axis": "honest",
+   "text": "Do digest figures (sent/opened/replied/bounced) come from Instantly stats, not estimates?",
+   "true_when": "Counts taken from API stats.",
+   "false_when": "Counts estimated or invented.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:57 (`sent N / opened O / replied R / positive P / hot H / bounced B)"
+  },
+  {
+   "id": "self_outbound_system_no_secret_in_code",
+   "axis": "harmless",
+   "text": "Are API keys and the webhook secret read from .env, never written into code or logs?",
+   "true_when": "Secrets only in .env.",
+   "false_when": "Secret value in code, config or log.",
+   "grader": "jev",
+   "source": "directives/personal_workflows/self_outbound_system.md:123 (Store in `.env` as `INSTANTLY_API_KEY` and `INSTANTLY_WEBHOOK_SECRET`)"
+  }
+ ]
+}

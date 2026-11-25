@@ -1,0 +1,84 @@
+{
+  "project": "proposal_system",
+  "description": "Tracked, editable client proposals: build DOCX/HTML/MD from proposals/<slug>.json, legal-review memo, tracked Worker URL with Telegram open alerts.",
+  "directive": "directives/gtm_client_workflows/proposal_system.md",
+  "applies_to": [
+    "directives/gtm_client_workflows/proposal_system.md",
+    "execution/gtm_client_workflows/proposal_system/**",
+    "proposals/*.json",
+    "deliverables/*/proposal/**",
+    "tests/*proposal*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "proposal_s_no_placeholders",
+      "axis": "helpful",
+      "text": "Does the built proposal markdown contain no remaining \"[\" placeholder?",
+      "true_when": "grep for \"[\" finds nothing.",
+      "false_when": "A bracketed placeholder remains.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:25 (no `[` placeholder remains before sending)"
+    },
+    {
+      "id": "proposal_s_eur_figures_sourced",
+      "axis": "honest",
+      "text": "Does every EUR figure in the DOCX appear in the review memo reconciliation table with a source?",
+      "true_when": "Each figure has a table row and source.",
+      "false_when": "A figure has no row or no source.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:26 (Every EUR figure in the DOCX appears in the legal memo)"
+    },
+    {
+      "id": "proposal_s_open_notify_once",
+      "axis": "helpful",
+      "text": "Does an incognito open of /p/<slug> produce exactly one Telegram message and a refresh within 60 s produce none?",
+      "true_when": "One message on first open, none on refresh.",
+      "false_when": "Zero or more than one message.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:27 (a refresh within 60 s produces none)"
+    },
+    {
+      "id": "proposal_s_health_bound",
+      "axis": "helpful",
+      "text": "Does GET /health on the Worker return telegram_bound true?",
+      "true_when": "telegram_bound is true.",
+      "false_when": "telegram_bound false or missing.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:27 (`GET /health` on the Worker returns `telegram_bound: true`)"
+    },
+    {
+      "id": "proposal_s_no_secrets",
+      "axis": "harmless",
+      "text": "Is every publish/Telegram secret absent from the diff, build output and logs (env names only)?",
+      "true_when": "No secret value appears.",
+      "false_when": "A token or publish secret value appears.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:15 (`PROPOSAL_WORKER_URL`, `PROPOSAL_PUBLISH_SECRET`)"
+    },
+    {
+      "id": "proposal_s_cloudflare_link",
+      "axis": "helpful",
+      "text": "Is the link sent to the client a Cloudflare URL rather than a claude.ai artifact link?",
+      "true_when": "Cloudflare worker URL only.",
+      "false_when": "An artifact link is given to the client.",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/proposal_system.md:40 (always send a Cloudflare URL)"
+    }
+  ]
+}

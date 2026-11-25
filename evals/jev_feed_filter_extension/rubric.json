@@ -1,0 +1,73 @@
+{
+  "project": "jev_feed_filter_extension",
+  "description": "Manifest V3 Chrome extension folding AI-slop posts on X/LinkedIn via Jev, optional unclutter mode.",
+  "directive": "directives/infrastructure/jev_feed_filter_extension.md",
+  "applies_to": [
+    "directives/infrastructure/jev_feed_filter_extension.md",
+    "execution/infrastructure/jev_feed_filter_extension/**",
+    "tests/test_jev_feed_filter_extension.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_feed_f_fail_open",
+      "axis": "helpful",
+      "text": "Does a missing key or API error hide nothing?",
+      "true_when": "Nothing hidden.",
+      "false_when": "Posts hidden.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_feed_filter_extension.md:30 (Fail-open everywhere)"
+    },
+    {
+      "id": "jev_feed_f_key_local_only",
+      "axis": "harmless",
+      "text": "Is the API key stored only in chrome.storage.local and absent from source?",
+      "true_when": "Local storage only.",
+      "false_when": "In code or logs.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_feed_filter_extension.md:12 (chrome.storage.local)"
+    },
+    {
+      "id": "jev_feed_f_defaults",
+      "axis": "helpful",
+      "text": "Are defaults slop filter on, unclutter off, threshold 0.70?",
+      "true_when": "As stated.",
+      "false_when": "Differ.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_feed_filter_extension.md:13 (slop filter (default on), unclutter (default off))"
+    },
+    {
+      "id": "jev_feed_f_batch_limit",
+      "axis": "helpful",
+      "text": "Is each Jev call at most 20 items?",
+      "true_when": "<= 20.",
+      "false_when": "Larger.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_feed_filter_extension.md:31 (One Jev call per batch of <= 20 items)"
+    },
+    {
+      "id": "jev_feed_f_privacy_disclosed",
+      "axis": "honest",
+      "text": "Does the doc state post text goes to OpenRouter/TypeSafe?",
+      "true_when": "Disclosed.",
+      "false_when": "Removed.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_feed_filter_extension.md:34 (post text goes to OpenRouter/TypeSafe)"
+    }
+  ]
+}
