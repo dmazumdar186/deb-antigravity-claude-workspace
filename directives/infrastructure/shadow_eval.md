@@ -33,7 +33,10 @@ The operator is never asked to grade anything here; misses are caught before the
 - Never blocks on: no key, Jev error, daily cap reached ($0.25), crash (logged to `.tmp/shadow_eval/errors.log`).
 - Judges are uncalibrated until golden rows exist (guide ch. 10): the threshold is strict on purpose; every
   operator-found miss goes to the escaped-defect ledger and sharpens the sheet.
-- Sheet scope: never contract, legal, price, VAT or agreement terms (operator's calls).
+- Sheet scope: never contract, legal, price, VAT or agreement terms (operator's calls). A question kept for the
+  operator's own grading but never auto-judged carries `"shadow": false`.
+- Every `source` cites `path:line (quote)`; `tests/eval_sheet/test_rubric_sources.py` fails any citation whose quote
+  is not at that line.
 - New workflow or new client project: write its sheet (with `applies_to`) in the same commit as its directive.
 
 ## Outputs

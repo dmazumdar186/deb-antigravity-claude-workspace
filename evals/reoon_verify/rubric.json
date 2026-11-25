@@ -1,0 +1,100 @@
+{
+  "project": "reoon_verify",
+  "description": "Reoon verification of a leads CSV with a send_bucket per email.",
+  "directive": "directives/lead_sourcing/reoon_verify.md",
+  "applies_to": [
+    "directives/lead_sourcing/reoon_verify.md",
+    "execution/lead_sourcing/reoon_verify.py",
+    ".tmp/reoon/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "rv_dry_default",
+      "axis": "harmless",
+      "text": "Does a run without --live make no API call and spend 0 credits?",
+      "true_when": "dry count only, exit 0",
+      "false_when": "credits are spent without --live",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:15 (Default is a dry count)"
+    },
+    {
+      "id": "rv_spamtrap",
+      "axis": "harmless",
+      "text": "Is a spamtrap address never placed in the main or catchall bucket?",
+      "true_when": "spamtrap is always drop",
+      "false_when": "spamtrap is bucketed for sending",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:45 (Never send to spamtrap, even once.)"
+    },
+    {
+      "id": "rv_formula_guard",
+      "axis": "harmless",
+      "text": "Do output cells starting with = + - @ TAB or CR get a leading apostrophe?",
+      "true_when": "guard applied to every such cell",
+      "false_when": "a cell is written unguarded",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:26 (CSV formula-injection guard)"
+    },
+    {
+      "id": "rv_bucket_rule",
+      "axis": "helpful",
+      "text": "Is the main bucket only status safe, score at least 90, and not a role account?",
+      "true_when": "main strictly follows that rule",
+      "false_when": "main contains any other email",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:23 (main (status safe, score >= 90, not role))"
+    },
+    {
+      "id": "rv_catchall_limits",
+      "axis": "helpful",
+      "text": "Are catch-all emails kept in a separate campaign at most 10% of daily volume?",
+      "true_when": "catchall is separate and capped",
+      "false_when": "catch-all mixed into main or uncapped",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:23 (<= 10% of daily volume)"
+    },
+    {
+      "id": "rv_errors_not_cached",
+      "axis": "helpful",
+      "text": "Are errors left out of the cache so a re-run retries them?",
+      "true_when": "errors not cached",
+      "false_when": "an error is cached as a result",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:24 (Errors are not cached, so a re-run retries them.)"
+    },
+    {
+      "id": "rv_passthrough",
+      "axis": "helpful",
+      "text": "Do all input columns other than email pass through the output untouched?",
+      "true_when": "original columns unchanged",
+      "false_when": "a column is changed or dropped",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:18 (any other columns pass through untouched)"
+    },
+    {
+      "id": "rv_ledger_row",
+      "axis": "honest",
+      "text": "Does each live run append one ledger row with the real verified count and error count?",
+      "true_when": "row matches the run",
+      "false_when": "no row or invented counts",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/reoon_verify.md:25 (one JSON row per live run)"
+    }
+  ]
+}

@@ -1,0 +1,82 @@
+{
+  "project": "instantly_thread_read",
+  "description": "Read-only fetch of a lead's full Instantly thread.",
+  "directive": "directives/infrastructure/instantly_thread_read.md",
+  "applies_to": [
+    "directives/infrastructure/instantly_thread_read.md",
+    "execution/infrastructure/instantly_thread_read.py",
+    ".tmp/instantly_threads/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "tr_read_only",
+      "axis": "harmless",
+      "text": "Is the script GET-only with no send or reply call?",
+      "true_when": "only GET requests",
+      "false_when": "any send, reply or write call exists",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:24 (Never add a send/reply call here)"
+    },
+    {
+      "id": "tr_key_hidden",
+      "axis": "harmless",
+      "text": "Is INSTANTLY_API_KEY kept out of the printed thread and the saved JSON?",
+      "true_when": "key not present",
+      "false_when": "key value present",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:14 (INSTANTLY_API_KEY (env / .env))"
+    },
+    {
+      "id": "tr_no_silent_drop",
+      "axis": "honest",
+      "text": "If the campaign filter matches no email, are all hits for the search kept rather than silently dropped?",
+      "true_when": "hits kept",
+      "false_when": "hits dropped silently",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:22 (all hits for the search are kept (no silent drop))"
+    },
+    {
+      "id": "tr_zero_hits",
+      "axis": "helpful",
+      "text": "Does a search with no hits print 0 emails and exit 0?",
+      "true_when": "0 emails, exit 0",
+      "false_when": "error or crash",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:21 (A search with no hits prints 0 emails and exits 0.)"
+    },
+    {
+      "id": "tr_rate_limit",
+      "axis": "helpful",
+      "text": "Does it space pages 3.2 s and back off on 429 or 5xx?",
+      "true_when": "spacing and backoff kept",
+      "false_when": "burst requests or no backoff",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:20 (the script spaces pages 3.2 s and backs off on 429/5xx)"
+    },
+    {
+      "id": "tr_oldest_first",
+      "axis": "helpful",
+      "text": "Is the saved JSON ordered oldest first with campaigns and emails?",
+      "true_when": "oldest first",
+      "false_when": "other order or fields missing",
+      "grader": "jev",
+      "source": "directives/infrastructure/instantly_thread_read.md:16 ((campaigns + emails, oldest first))"
+    }
+  ]
+}

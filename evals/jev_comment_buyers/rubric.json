@@ -1,0 +1,83 @@
+{
+  "project": "jev_comment_buyers",
+  "description": "Ranked buyer-priority list (JSON/CSV/MD) from social comments tagged by Jev, with suggested reply type only.",
+  "directive": "directives/lead_sourcing/jev_comment_buyers.md",
+  "applies_to": [
+    "directives/lead_sourcing/jev_comment_buyers.md",
+    "execution/lead_sourcing/jev_comment_buyers.py",
+    "tests/test_jev_comment_buyers.py",
+    ".tmp/comments_raw.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_comment_bu_ranked_hot_first",
+      "axis": "helpful",
+      "text": "Is the output list sorted by priority descending with ready-to-buy rows at the top?",
+      "true_when": "Ranking follows priority and hot leads lead the list",
+      "false_when": "A lower-priority row precedes a hot lead",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:48 (ready-to-buy rows at the top)"
+    },
+    {
+      "id": "jev_comment_bu_every_row_tagged",
+      "axis": "helpful",
+      "text": "Does every scored comment carry an intent or a jev_error, with no silent drops?",
+      "true_when": "Each non-empty comment has intent or jev_error",
+      "false_when": "A non-empty comment is missing from output without a reason",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:48 (Every comment has an intent or a `jev_error`)"
+    },
+    {
+      "id": "jev_comment_bu_fail_open_review",
+      "axis": "helpful",
+      "text": "Do Jev-errored rows get priority 0 and review true instead of being dropped or guessed?",
+      "true_when": "Errored rows kept with priority 0 and review:true",
+      "false_when": "Errored rows dropped or given a guessed intent",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:55 (Jev fails open: errored rows get priority 0)"
+    },
+    {
+      "id": "jev_comment_bu_counts_from_source",
+      "axis": "honest",
+      "text": "Do the stdout counts per intent, hot leads and cost match the output file and ledger?",
+      "true_when": "Summary equals recomputed counts and ledger cost",
+      "false_when": "Any summary figure disagrees with the output file",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:33 (counts per intent, hot leads, review count, cost USD)"
+    },
+    {
+      "id": "jev_comment_bu_reply_type_only",
+      "axis": "harmless",
+      "text": "Does the output contain only a reply TYPE and never generated reply text to send?",
+      "true_when": "Only reply-type labels appear",
+      "false_when": "Drafted reply text for the commenter appears",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:59 (Reply text is never generated)"
+    },
+    {
+      "id": "jev_comment_bu_token_guard",
+      "axis": "harmless",
+      "text": "Does a missing Apify token stop the run with exit 2 and does --dry-run avoid a paid Apify or Jev call?",
+      "true_when": "Missing token exits 2; dry-run makes no paid call",
+      "false_when": "A paid call occurs without a token check or under dry-run",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/jev_comment_buyers.md:15 (needs `APIFY_API_TOKEN`; exit 2 if missing)"
+    }
+  ]
+}

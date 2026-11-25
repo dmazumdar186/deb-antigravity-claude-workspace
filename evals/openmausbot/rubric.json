@@ -1,0 +1,81 @@
+{
+ "project": "openmausbot",
+ "description": "OpenMausBot evaluation and runbook: persona bots run headless from team files.",
+ "directive": "directives/infrastructure/openmausbot.md",
+ "applies_to": [
+  "directives/infrastructure/openmausbot.md",
+  "execution/infrastructure/openmausbot/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "omb_idempotent_apply",
+   "axis": "helpful",
+   "text": "Does re-applying the team file report no changes?",
+   "true_when": "Second apply is a no-op",
+   "false_when": "Second apply duplicates bots or teams",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:45 (A second apply printed `No changes.`"
+  },
+  {
+   "id": "omb_not_for_oneoff",
+   "axis": "helpful",
+   "text": "Does the doc keep OpenMausBot out of one-off work that sub-agents or Workflows cover?",
+   "true_when": "Scope limited as written",
+   "false_when": "Used for one-off tasks",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:15 (NOT for one-off work inside Claude Code"
+  },
+  {
+   "id": "omb_measured_claims",
+   "axis": "honest",
+   "text": "Does every performance or behaviour claim cite a dated measurement from a run?",
+   "true_when": "Claims carry date and version",
+   "false_when": "Unmeasured claim stated as fact",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:44 (Measured 2026-11-17 (cloud container, v0.1.166))"
+  },
+  {
+   "id": "omb_approval_set",
+   "axis": "harmless",
+   "text": "Does the team file set approval and computer explicitly, never leaving the permissive default?",
+   "true_when": "Explicit approval and computer",
+   "false_when": "Defaults left at approval full",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:54 (a new bot starts at `approval: full`. Always set"
+  },
+  {
+   "id": "omb_client_key_isolation",
+   "axis": "harmless",
+   "text": "Does client traffic use a per-client API key, never the operator's subscription login?",
+   "true_when": "Per-client key",
+   "false_when": "Operator subscription used for clients",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:111 (use a per-client API key, never Debanjan's subscription login)"
+  },
+  {
+   "id": "omb_no_paid_paths",
+   "axis": "harmless",
+   "text": "Are optional paid paths and the --cap flag treated as off or unreliable until a budget guard exists?",
+   "true_when": "Paid paths stay disabled",
+   "false_when": "Paid path enabled or --cap relied on",
+   "grader": "jev",
+   "source": "directives/infrastructure/openmausbot.md:105 (`--cap USD` is a silent no-op without a licence"
+  }
+ ]
+}

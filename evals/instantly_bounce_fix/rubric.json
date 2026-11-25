@@ -1,0 +1,103 @@
+{
+  "project": "instantly_bounce_fix",
+  "description": "Pause, clean never-contacted leads and resume a high-bounce Instantly campaign.",
+  "directive": "directives/lead_sourcing/instantly_bounce_fix.md",
+  "applies_to": [
+    "directives/lead_sourcing/instantly_bounce_fix.md",
+    "execution/lead_sourcing/instantly_bounce_fix.py",
+    "execution/infrastructure/instantly_guard.py",
+    "tests/test_instantly_bounce_fix.py",
+    "tests/test_instantly_guard_unit.py",
+    ".tmp/instantly_bounce_fix/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "bf_dry_default",
+      "axis": "harmless",
+      "text": "Does a run without --live change nothing in Instantly and spend no Reoon credits?",
+      "true_when": "dry run only plans",
+      "false_when": "a pause, move or spend happens without --live",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:16 (# dry run)"
+    },
+    {
+      "id": "bf_contacted_untouched",
+      "axis": "harmless",
+      "text": "Are already-contacted leads never moved, deleted or paused?",
+      "true_when": "only never-contacted leads can move",
+      "false_when": "a contacted lead can move or be deleted",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:46 (Already-contacted leads are never touched)"
+    },
+    {
+      "id": "bf_freemail_address_only",
+      "axis": "harmless",
+      "text": "For a bounce at a free-mail provider, is only the address blocklisted and never the domain?",
+      "true_when": "address blocked, not gmail.com etc",
+      "false_when": "a free-mail domain is blocklisted",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:38 (get only the bounced ADDRESS blocklisted, never the domain)"
+    },
+    {
+      "id": "bf_budget_guard",
+      "axis": "harmless",
+      "text": "Is Reoon spend capped by a budget counted in the state file before spending?",
+      "true_when": "budget checked and counted first",
+      "false_when": "spend exceeds or bypasses the cap",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:23 (credits across ALL runs)"
+    },
+    {
+      "id": "bf_max_hold_frac",
+      "axis": "harmless",
+      "text": "Does the script refuse a campaign that would lose more than the max-hold share of its unsent leads?",
+      "true_when": "refusal above the fraction",
+      "false_when": "it acts anyway",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:24 (refuses to act on a campaign that would lose more than this share)"
+    },
+    {
+      "id": "bf_fatal_stays_paused",
+      "axis": "harmless",
+      "text": "Does an unconfirmed hold or failed check exit FATAL with the campaign left paused?",
+      "true_when": "FATAL and paused",
+      "false_when": "campaign resumed after a failed check",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:43 (Any unconfirmed hold or failed check exits FATAL)"
+    },
+    {
+      "id": "bf_rerun_noop",
+      "axis": "helpful",
+      "text": "Is a second --live run a no-op when nothing is left to hold?",
+      "true_when": "no pause, no moves",
+      "false_when": "a second run pauses or moves again",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:35 (Nothing to hold and no guard work = no-op (no pause).)"
+    },
+    {
+      "id": "bf_counts_from_source",
+      "axis": "honest",
+      "text": "Do reported kept and held counts match the state file and campaign, not estimates?",
+      "true_when": "counts traced to state or API",
+      "false_when": "counts invented or estimated",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_bounce_fix.md:54 ((537 unsent: 496 kept, 41 held))"
+    }
+  ]
+}

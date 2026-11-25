@@ -1,0 +1,82 @@
+{
+ "project": "instantly_prune_finished",
+ "description": "Delete finished no-reply leads from the operator's own Instantly campaigns to free slots.",
+ "directive": "directives/lead_sourcing/instantly_prune_finished.md",
+ "applies_to": [
+  "directives/lead_sourcing/instantly_prune_finished.md",
+  "execution/lead_sourcing/instantly_prune_finished.py",
+  ".tmp/instantly_prune/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "ip_dry_run_default",
+   "axis": "helpful",
+   "text": "Does the script default to a dry run, deleting only with --apply --max N?",
+   "true_when": "Dry run default",
+   "false_when": "Deletes without --apply",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:14 (dry run by default; `--apply --max N` deletes)"
+  },
+  {
+   "id": "ip_batch_50",
+   "axis": "helpful",
+   "text": "Does the script send at most 50 ids per bulk DELETE?",
+   "true_when": "50 per call",
+   "false_when": "More than 50 per call",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:29 (at most 50 ids per call"
+  },
+  {
+   "id": "ip_finished_means_contacted",
+   "axis": "honest",
+   "text": "Is a lead deleted only if it was actually contacted (timestamp_last_contact set, not domain_complete)?",
+   "true_when": "Only contacted finishers",
+   "false_when": "Never-emailed colleague deleted",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:28 (script required timestamp_last_contact and excluded domain_com"
+  },
+  {
+   "id": "ip_protected_statuses",
+   "axis": "harmless",
+   "text": "Are repliers, interest-status, bounced, unsubscribed and active leads never deleted?",
+   "true_when": "Protected statuses kept",
+   "false_when": "Any protected lead deleted",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:26 (Repliers, any interest status, bounced, unsubscribed and active leads are never deleted)"
+  },
+  {
+   "id": "ip_scope_deb_only",
+   "axis": "harmless",
+   "text": "Is deletion limited to campaigns carrying a tag starting with Deb, excluding the 2 and 10 Nov campaigns by default?",
+   "true_when": "Scope respected",
+   "false_when": "Any other campaign touched",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:5 (never touch other campaigns)"
+  },
+  {
+   "id": "ip_backup_first",
+   "axis": "harmless",
+   "text": "Is the backup CSV of every candidate written before any delete?",
+   "true_when": "Backup precedes deletes",
+   "false_when": "Delete without backup",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/instantly_prune_finished.md:17 (written before any delete)"
+  }
+ ]
+}

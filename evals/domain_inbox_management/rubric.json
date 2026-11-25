@@ -1,0 +1,89 @@
+{
+  "project": "domain_inbox_management",
+  "description": "SOP for sending domains, inboxes and warmup for the Accessory Masters cold-email system.",
+  "directive": "directives/infrastructure/domain_inbox_management.md",
+  "applies_to": [
+    "directives/infrastructure/domain_inbox_management.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "di_website_not_sending",
+      "axis": "harmless",
+      "text": "Is the website domain kept separate and never used as a sending domain?",
+      "true_when": "website domain not used to send",
+      "false_when": "a sending address on the website domain",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:27 (1 separate website domain (NOT a sending domain))"
+    },
+    {
+      "id": "di_warmup_before_send",
+      "axis": "harmless",
+      "text": "Does the SOP still bar real campaigns before warmup completes?",
+      "true_when": "no real send before warmup",
+      "false_when": "real campaigns start early",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:41 (Cannot send real campaigns before warmup completes)"
+    },
+    {
+      "id": "di_per_inbox_volume",
+      "axis": "harmless",
+      "text": "Is the per-inbox volume kept at about 25 emails a day?",
+      "true_when": "about 25 per inbox per day",
+      "false_when": "a materially higher per-inbox volume",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:46 (~25 emails/inbox/day to maintain reputation)"
+    },
+    {
+      "id": "di_dns_records",
+      "axis": "helpful",
+      "text": "Are SPF, DKIM and DMARC configured on every sending domain?",
+      "true_when": "all three on each domain",
+      "false_when": "any domain lacks one",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:20 (10 sending domains with SPF, DKIM, DMARC configured)"
+    },
+    {
+      "id": "di_dmarc_evidence",
+      "axis": "honest",
+      "text": "Is DNS readiness claimed only with an MXToolbox DMARC PASS per domain?",
+      "true_when": "PASS recorded per domain",
+      "false_when": "claimed without that check",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:51 (confirmed by running each domain through MXToolbox DMARC check)"
+    },
+    {
+      "id": "di_warmup_days",
+      "axis": "honest",
+      "text": "Is warmup reported complete only when every inbox has at least 21 days of warmup?",
+      "true_when": "start date at least 21 days ago",
+      "false_when": "complete claimed earlier",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:53 (completed ≥ 21 days of warmup)"
+    },
+    {
+      "id": "di_test_push",
+      "axis": "helpful",
+      "text": "Does the lead test push return HTTP 200 with a lead ID?",
+      "true_when": "200 with ID",
+      "false_when": "401, 422 or no ID",
+      "grader": "jev",
+      "source": "directives/infrastructure/domain_inbox_management.md:54 (returns HTTP 200 with a lead ID (no 401 or 422))"
+    }
+  ]
+}

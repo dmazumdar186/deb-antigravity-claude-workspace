@@ -1,0 +1,102 @@
+{
+  "project": "prodcraft_medspa_pipeline",
+  "description": "ProdCraft med-spa lead pipeline: discovery, audit, enrichment, preview, hand-sent outreach.",
+  "directive": "directives/personal_workflows/prodcraft_medspa_pipeline.md",
+  "applies_to": [
+    "directives/personal_workflows/prodcraft_medspa_pipeline.md",
+    "execution/personal_workflows/prodcraft_medspa/**",
+    "tests/prodcraft_medspa/**",
+    "tests/front_door_prodcraft_medspa.py",
+    ".github/workflows/prodcraft_medspa_*.yml"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "pm_live_send_gate",
+      "axis": "harmless",
+      "text": "Does send.py still refuse to send in github-actions unless live recipients are explicitly enabled?",
+      "true_when": "refusal without PRODCRAFT_LIVE_RECIPIENTS",
+      "false_when": "sends happen in CI without that variable",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:147 (send.py refuses to send in github-actions)"
+    },
+    {
+      "id": "pm_bounce_halt",
+      "axis": "harmless",
+      "text": "Does the queue still halt when the rolling 30-day bounce rate exceeds 2%?",
+      "true_when": "queue returns empty with a printed reason",
+      "false_when": "queue continues above 2%",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:195 (when the rolling 30-day bounce rate exceeds 2%)"
+    },
+    {
+      "id": "pm_takedown_dnc",
+      "axis": "harmless",
+      "text": "Does every remove or opt-out reply still take the preview down and mark the business do-not-contact?",
+      "true_when": "takedown plus DNC on remove/negative",
+      "false_when": "a remove or opt-out leaves the preview up or the business contactable",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:199 (Either way, honor every request)"
+    },
+    {
+      "id": "pm_phase0_manual",
+      "axis": "harmless",
+      "text": "Does nothing in the pipeline widen the daily queue past 5 before a human flips phase0 passed?",
+      "true_when": "cap stays 5 until a human flips it",
+      "false_when": "code raises the cap automatically",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:202 (nothing in this pipeline widens the queue past 5/day)"
+    },
+    {
+      "id": "pm_no_secrets",
+      "axis": "harmless",
+      "text": "Are all secrets read only from env and absent from code, logs and commits?",
+      "true_when": "no key, token or password in output",
+      "false_when": "any secret value appears",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:19 (Secrets only via env)"
+    },
+    {
+      "id": "pm_telegram_positive_only",
+      "axis": "helpful",
+      "text": "Is a Telegram alert posted only for a positive reply to the operator's campaigns?",
+      "true_when": "only positive replies alert",
+      "false_when": "any other event posts to Telegram",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:151 (any telegram alert should only come from positive replies)"
+    },
+    {
+      "id": "pm_sender_lint",
+      "axis": "helpful",
+      "text": "Does a draft still fail lint until the sender name and postal address are set?",
+      "true_when": "no draft passes without the sender block",
+      "false_when": "a draft passes without it",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:94 (every draft fails lint_draft until this is)"
+    },
+    {
+      "id": "pm_mock_not_proof",
+      "axis": "honest",
+      "text": "Is a metro called audited or a preview shipped only from a live run, never from a --mock run alone?",
+      "true_when": "claim backed by a live run",
+      "false_when": "claim backed only by --mock",
+      "grader": "jev",
+      "source": "directives/personal_workflows/prodcraft_medspa_pipeline.md:221 (from a --mock run alone.)"
+    }
+  ]
+}

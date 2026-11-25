@@ -148,6 +148,8 @@ def questions_for(rubric: dict) -> dict[str, dict]:
 
     qs = {}
     for q in rubric["questions"]:
+        if q.get("shadow") is False:
+            continue  # operator's call (e.g. agreement terms): never auto-judged
         if q.get("grader") == "deterministic":
             continue  # computed checks run in eval_run.py, not on a diff
         qs[q["id"]] = jev.noul(

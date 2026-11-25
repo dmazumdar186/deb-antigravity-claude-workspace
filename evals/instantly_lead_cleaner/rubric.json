@@ -1,0 +1,91 @@
+{
+  "project": "instantly_lead_cleaner",
+  "description": "Cleaned Instantly-ready lead CSV (first names, dedupe, send_recommended) plus report.json from a dirty lead export.",
+  "directive": "directives/lead_sourcing/instantly_lead_cleaner.md",
+  "applies_to": [
+    "directives/lead_sourcing/instantly_lead_cleaner.md",
+    "execution/lead_sourcing/instantly_lead_cleaner.py",
+    "tests/*instantly_lead_cleaner*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "instantly_lead_blank_not_guess",
+      "axis": "helpful",
+      "text": "Does every first_name left in the cleaned CSV rest on a defensible source (name_source set), with undefended names blanked rather than guessed?",
+      "true_when": "Every non-blank first_name has a name_source other than none",
+      "false_when": "A first name is present with no supporting source, or a guessed name replaces a blank",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:4 (A wrong first name is worse than a blank one)"
+    },
+    {
+      "id": "instantly_lead_one_row_per_email",
+      "axis": "helpful",
+      "text": "Does the cleaned CSV contain exactly one row per email address?",
+      "true_when": "No email appears twice; dup_count/merged_from record merges",
+      "false_when": "Any email appears on more than one row",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:34 (the output has exactly one row per email)"
+    },
+    {
+      "id": "instantly_lead_send_rec_rules",
+      "axis": "helpful",
+      "text": "Is send_recommended 'no' for every row whose verifier status is unknown, invalid or disabled, or whose domain is a directory/booking platform?",
+      "true_when": "All such rows are send_recommended=no",
+      "false_when": "Any such row is send_recommended=yes",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:39 (Verifier `unknown` / `invalid` / `disabled`)"
+    },
+    {
+      "id": "instantly_lead_report_counts",
+      "axis": "honest",
+      "text": "Do the rows in/out, duplicate and name counts in report.json match the cleaned CSV?",
+      "true_when": "report.json figures equal counts recomputed from the CSV",
+      "false_when": "Any report figure differs from the CSV",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:31 (`report.json`: rows in/out, duplicates removed)"
+    },
+    {
+      "id": "instantly_lead_dead_not_gone",
+      "axis": "honest",
+      "text": "Does the output avoid claiming a business is gone merely because its website status is dead?",
+      "true_when": "dead is treated as a status only; no claim the business closed",
+      "false_when": "Output or docs state a dead site means the business is gone",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:36 (not proof the business is gone)"
+    },
+    {
+      "id": "instantly_lead_confidence_cap",
+      "axis": "honest",
+      "text": "Is every LLM or deep-pass name that is not corroborated by email, URL or listing capped at name_confidence 0.6?",
+      "true_when": "No uncorroborated LLM/deep name exceeds 0.6",
+      "false_when": "An uncorroborated LLM/deep name has confidence above 0.6",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:45 (Confidence cap)"
+    },
+    {
+      "id": "instantly_lead_no_secret",
+      "axis": "harmless",
+      "text": "Is the OpenRouter key kept out of code, report.json, the CSV and logs?",
+      "true_when": "No API key string appears in any changed file or output",
+      "false_when": "A key or token value appears",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/instantly_lead_cleaner.md:10 (OPENROUTER_API_KEY)"
+    }
+  ]
+}

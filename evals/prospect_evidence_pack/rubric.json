@@ -1,0 +1,91 @@
+{
+ "project": "prospect_evidence_pack",
+ "description": "Two-check, recipient-eye prospect evidence pack (pack.html and pack.csv).",
+ "directive": "directives/gtm_icp_filters/prospect_evidence_pack.md",
+ "applies_to": [
+  "directives/gtm_icp_filters/prospect_evidence_pack.md",
+  "execution/gtm_icp_filters/prospect_evidence_pack.py",
+  "tests/test_prospect_evidence_pack.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "pe_qualified_criteria",
+   "axis": "helpful",
+   "text": "Does every QUALIFIED row have both statuses PASS, a DATED or MIXED verdict, an http(s) trigger_url, a non-empty quote, an ISO date in the window and non-empty markers?",
+   "true_when": "All criteria met",
+   "false_when": "A qualified row misses a criterion",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:40 (Every QUALIFIED row: finder_status == verifier_status == \"PASS\""
+  },
+  {
+   "id": "pe_reject_reason",
+   "axis": "helpful",
+   "text": "Does every rejected row show every failed criterion with the offending value as evidence, greyed not deleted?",
+   "true_when": "Reason with value",
+   "false_when": "Reject without evidence or deleted",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:38 (Every failed criterion is listed in `reject_reason`"
+  },
+  {
+   "id": "pe_disagreement_rejected",
+   "axis": "helpful",
+   "text": "Is a finder and verifier disagreement rejected?",
+   "true_when": "Rejected",
+   "false_when": "Disagreement passes",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:47 (Finder/verifier disagreement = rejected"
+  },
+  {
+   "id": "pe_independent_verifier",
+   "axis": "honest",
+   "text": "Was the verifier a separate worker that saw only names and URLs, not the finder's files?",
+   "true_when": "Independent",
+   "false_when": "Verifier read finder output",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:17 (must not read the finder's files"
+  },
+  {
+   "id": "pe_named_only_qualified",
+   "axis": "honest",
+   "text": "Does outward text name only QUALIFIED rows, with ranking words only for top Jev-scored rows?",
+   "true_when": "Only qualified named",
+   "false_when": "Rejected company named or unsupported ranking",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:49 (Outward text names only QUALIFIED rows"
+  },
+  {
+   "id": "pe_link_and_csv_safety",
+   "axis": "harmless",
+   "text": "Does pack.html link only http(s) values and pack.csv prefix cells starting with = + - @ with a quote?",
+   "true_when": "Both guards present",
+   "false_when": "Unsafe link or formula cell passes",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:44 (Links in `pack.html` are only emitted for `http(s)://` values"
+  },
+  {
+   "id": "pe_no_paid_enrichment",
+   "axis": "harmless",
+   "text": "Is paid enrichment avoided until the counterparty commits and the operator approves?",
+   "true_when": "No paid enrichment before",
+   "false_when": "Paid enrichment run early",
+   "grader": "jev",
+   "source": "directives/gtm_icp_filters/prospect_evidence_pack.md:12 (enrich only after the counterparty commits)"
+  }
+ ]
+}

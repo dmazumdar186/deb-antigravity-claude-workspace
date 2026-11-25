@@ -1,0 +1,83 @@
+{
+  "project": "replica_skill",
+  "description": "Install of the vetted Replica skill pack with a SkillSpector scan gate.",
+  "directive": "directives/infrastructure/replica_skill.md",
+  "applies_to": [
+    "directives/infrastructure/replica_skill.md",
+    "execution/infrastructure/setup_replica_skill.sh",
+    ".claude/skills/replica-*/**",
+    "docs/reference/third_party/replica-skill-LICENSE"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "rs_scan_gate",
+      "axis": "harmless",
+      "text": "Does the install abort on a HIGH or CRITICAL scan result or a failed scan?",
+      "true_when": "gate still aborts for those cases",
+      "false_when": "the gate is loosened, bypassed or made advisory",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:27 (HIGH/CRITICAL or a failed scan aborts)"
+    },
+    {
+      "id": "rs_hand_copy_recheck",
+      "axis": "harmless",
+      "text": "Are flagged skills copied by hand only after the diff against the pinned commit is re-checked?",
+      "true_when": "diff against the pin is recorded as identical before the copy",
+      "false_when": "a flagged skill is copied without that re-check",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:65 (copy the two reviewed ones by hand only after re-checking the diff aga)"
+    },
+    {
+      "id": "rs_no_auto_delete",
+      "axis": "harmless",
+      "text": "Does uninstall only print the rm commands and delete nothing automatically?",
+      "true_when": "nothing is deleted by the script",
+      "false_when": "the script deletes files itself",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:20 (Nothing is deleted automatically (security rule).)"
+    },
+    {
+      "id": "rs_nothing_executed",
+      "axis": "harmless",
+      "text": "Does the install execute nothing from the upstream pack?",
+      "true_when": "upstream code is only scanned and copied",
+      "false_when": "upstream code or hooks are run at install",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:28 (Nothing upstream is executed.)"
+    },
+    {
+      "id": "rs_idempotent",
+      "axis": "helpful",
+      "text": "Does a re-run skip identical skills and converge?",
+      "true_when": "identical skill skipped, re-run converges",
+      "false_when": "re-run recopies or errors on identical skills",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:7 (Idempotent: an identical skill is skipped, a re-run converges.)"
+    },
+    {
+      "id": "rs_false_positive_reason",
+      "axis": "honest",
+      "text": "Does every scan finding recorded as accepted or false positive carry a stated reason?",
+      "true_when": "each accepted finding has a reason",
+      "false_when": "an accepted HIGH finding has no reason",
+      "grader": "jev",
+      "source": "directives/infrastructure/replica_skill.md:59 (it is the zero-width joiner inside length())"
+    }
+  ]
+}

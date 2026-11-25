@@ -1,0 +1,93 @@
+{
+ "project": "linkedin_connect_send",
+ "description": "Daily LinkedIn connection requests (20/day) from the operator's browser plus one table email.",
+ "directive": "directives/personal_workflows/linkedin_connect_send.md",
+ "applies_to": [
+  "directives/personal_workflows/linkedin_connect_send.md",
+  "execution/personal_workflows/linkedin_connect_send.py",
+  "execution/personal_workflows/linkedin_connect_queue.py",
+  "execution/personal_workflows/linkedin_connect_setup.cmd",
+  "tests/test_linkedin_connect_*.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "lcs_email_contract",
+   "axis": "helpful",
+   "text": "Is the daily email subject `LinkedIn connects <date> (<n> sent)` with a body of exactly one HTML table and nothing else?",
+   "true_when": "Subject and single-table body match",
+   "false_when": "Extra text, counts, notes or a second block in the body",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:48 (Body = ONE HTML table ... and nothing else)"
+  },
+  {
+   "id": "lcs_daily_cap",
+   "axis": "helpful",
+   "text": "Does the run send at most 20 requests a day and refuse a 21st sent row?",
+   "true_when": "Cap held at 20 from the ledger",
+   "false_when": "More than 20 sent in a day",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:131 (`Q.mark` refuses a 21st `sent` the same day)"
+  },
+  {
+   "id": "lcs_no_double_send",
+   "axis": "helpful",
+   "text": "Does a day that already emailed (marker present) re-run as a silent no-op?",
+   "true_when": "Re-run does nothing",
+   "false_when": "A second run sends again or emails again",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:100 (`emailed_<date>.txt` exists → exit 0 silently)"
+  },
+  {
+   "id": "lcs_n_from_ledger",
+   "axis": "honest",
+   "text": "Is n in the subject the count of people marked sent that day from the ledger?",
+   "true_when": "n equals ledger sent rows",
+   "false_when": "n estimated or taken from clicks",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:48 (n = people marked `sent` that day)"
+  },
+  {
+   "id": "lcs_stop_on_warning",
+   "axis": "honest",
+   "text": "On a captcha, security check or weekly-limit warning, does the run stop the day and mark nothing further?",
+   "true_when": "Stops and marks nothing",
+   "false_when": "Continues or marks people sent after a warning",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:106 (captcha / \"security check\" ... → **stop the day**"
+  },
+  {
+   "id": "lcs_dry_run_clean",
+   "axis": "harmless",
+   "text": "Does --dry-run write no ledger rows, no marker and send no email?",
+   "true_when": "Dry run has no side effects",
+   "false_when": "Dry run writes ledger or sends",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:53 (`--dry-run`: no ledger writes, no marker"
+  },
+  {
+   "id": "lcs_no_pii_committed",
+   "axis": "harmless",
+   "text": "Are the ledger, master list, debug screenshots and send.log kept out of commits and emails?",
+   "true_when": "PII stays in the data dir",
+   "false_when": "PII files committed or emailed",
+   "grader": "jev",
+   "source": "directives/personal_workflows/linkedin_connect_send.md:52 (PII: data dir only, never committed)"
+  }
+ ]
+}

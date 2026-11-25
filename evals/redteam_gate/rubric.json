@@ -1,0 +1,93 @@
+{
+ "project": "redteam_gate",
+ "description": "Deterministic red-team gate for outward text (grounding, pass ledger, hook blocks).",
+ "directive": "directives/infrastructure/redteam_gate.md",
+ "applies_to": [
+  "directives/infrastructure/redteam_gate.md",
+  "execution/infrastructure/redteam_gate.py",
+  "tests/test_redteam_gate.py",
+  "tests/test_redteam_project_checks.py",
+  ".claude/hooks/redteam*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "rt_output_contract",
+   "axis": "helpful",
+   "text": "Does the operator-facing result contain only the vetted draft text, with no claim tables, verdict files or ledger rows?",
+   "true_when": "Only draft text reaches the operator",
+   "false_when": "Claim tables, verdicts or ledger rows appear in the email or reply",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:11 (vetted draft text only; claim tables ... machine state)"
+  },
+  {
+   "id": "rt_round_cap",
+   "axis": "helpful",
+   "text": "Does the change keep the round cap at 2 by default, 3 only for class complex, never above 3?",
+   "true_when": "Cap logic unchanged or still within 2/3/never above 3",
+   "false_when": "Cap raised, removed or bypassable",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:14 (max 2 rounds by default, 3 only for complex"
+  },
+  {
+   "id": "rt_claims_traced",
+   "axis": "honest",
+   "text": "Does the change keep every money, date, number, quote and name in a draft required to appear in a source, with weak matches failing?",
+   "true_when": "Weak or missing grounding still fails ground and record",
+   "false_when": "A claim can pass without a source match",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:190 (Weak fails `ground` and `record`)"
+  },
+  {
+   "id": "rt_limits_stated",
+   "axis": "honest",
+   "text": "Does the change avoid claiming the gate blocks bypasses that the directive lists as known limits?",
+   "true_when": "Known limits remain stated plainly",
+   "false_when": "Docs or code claim a wall the hooks cannot provide",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:40 (Limit, stated plainly: the hooks run as the same user)"
+  },
+  {
+   "id": "rt_fail_closed",
+   "axis": "harmless",
+   "text": "Do the PreToolUse hooks still deny outward tools (send, draft, deploy) when no matching signed pass exists?",
+   "true_when": "Unpassed outward text is denied",
+   "false_when": "An outward tool call can proceed without a recorded pass",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:95 (Hook rules (PreToolUse, fail-closed))"
+  },
+  {
+   "id": "rt_envelope_subset",
+   "axis": "harmless",
+   "text": "Must recipients, subject and attachments of an outward call still match the recorded pass (recipients a subset, attachment hashes recorded)?",
+   "true_when": "Envelope check intact",
+   "false_when": "An unrecorded recipient or attachment is accepted",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:101 (to/cc/bcc (if given) must each be a subset)"
+  },
+  {
+   "id": "rt_no_secret_in_state",
+   "axis": "harmless",
+   "text": "Does the change keep ledger keys and secrets out of logs, drafts and committed files?",
+   "true_when": "No key material in output",
+   "false_when": "A signing key or secret is printed or committed",
+   "grader": "jev",
+   "source": "directives/infrastructure/redteam_gate.md:250 (HMAC-signed ledger rows)"
+  }
+ ]
+}

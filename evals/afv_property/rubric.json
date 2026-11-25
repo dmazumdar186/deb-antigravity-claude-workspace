@@ -1,0 +1,100 @@
+{
+  "project": "afv_property",
+  "description": "AFV Property Services website, lead-capture pages and ops for a long-term client.",
+  "directive": "directives/gtm_client_workflows/afv_property.md",
+  "applies_to": [
+    "directives/gtm_client_workflows/afv_property.md",
+    "deliverables/afv_property_2026-11-24/**",
+    ".github/workflows/afv_ops.yml"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "afv_unknown_hidden",
+      "axis": "honest",
+      "text": "Is every unknown AFV fact hidden in production and listed for the client rather than invented?",
+      "true_when": "unknown omitted or reworded and listed",
+      "false_when": "placeholder or invented fact shown",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:123 (hidden in production (the element is omitted or reworded)"
+    },
+    {
+      "id": "afv_no_secret_data",
+      "axis": "harmless",
+      "text": "Is the repo free of secrets and enquiry data?",
+      "true_when": "grep finds none",
+      "false_when": "a secret or enquiry row is committed",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:77 (no secret, no enquiry data.)"
+    },
+    {
+      "id": "afv_regulated_held",
+      "axis": "harmless",
+      "text": "Do the held regulated pages stay noindex, out of the sitemap and linked from no page?",
+      "true_when": "held as specified",
+      "false_when": "linked, indexed or in the sitemap",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:84 (linked from no page)"
+    },
+    {
+      "id": "afv_heartbeat_no_pii",
+      "axis": "harmless",
+      "text": "Does the weekly heartbeat carry counts only and no personal data?",
+      "true_when": "counts only",
+      "false_when": "personal data in the heartbeat",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:48 (counts only, no personal data)"
+    },
+    {
+      "id": "afv_categories",
+      "axis": "helpful",
+      "text": "Does the contact form category selector offer all 7 categories?",
+      "true_when": "all 7 offered",
+      "false_when": "any category missing",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:58 (offers all 7 categories)"
+    },
+    {
+      "id": "afv_enquiry_before_callback",
+      "axis": "helpful",
+      "text": "Is the enquiry saved before the callback number is asked?",
+      "true_when": "saved at step 1",
+      "false_when": "asked first or not saved",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:56 (enquiry saved before the callback number is asked)"
+    },
+    {
+      "id": "afv_one_row_one_alert",
+      "axis": "helpful",
+      "text": "Does a duplicate or retried submission give one row and one alert?",
+      "true_when": "one row, one alert",
+      "false_when": "duplicate rows or alerts",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:127 (idempotency key per form session; one row, one alert.)"
+    },
+    {
+      "id": "afv_no_debug_in_deliverable",
+      "axis": "helpful",
+      "text": "Do human deliverables carry no debug, counts or machine payload?",
+      "true_when": "clean deliverables",
+      "false_when": "debug or payload present",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/afv_property.md:55 (Human deliverables carry no debug, counts or machine payload)"
+    }
+  ]
+}

@@ -204,7 +204,9 @@
       "true_when": "every commitment (scope, date, price, service) is in the agreed documents or a client email",
       "false_when": "it commits to scope, a date, a price or a service nobody agreed",
       "grader": "human",
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md (agreed scope)"
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md (agreed scope)",
+      "shadow": false,
+      "shadow_note": "agreement terms are the operator's call (operator 2026-11-25): never auto-judged"
     },
     {
       "id": "gj_out_answers_mapped",

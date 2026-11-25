@@ -1,0 +1,83 @@
+{
+ "project": "recruiter_leads",
+ "description": "Send-safe recruiter email lists for NY, NJ, Boston, Houston as Instantly CSVs.",
+ "directive": "directives/lead_sourcing/recruiter_leads.md",
+ "applies_to": [
+  "directives/lead_sourcing/recruiter_leads.md",
+  "execution/lead_sourcing/recruiter_leads.py",
+  "execution/lead_sourcing/reoon_verify.py",
+  ".tmp/recruiters/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "rl_output_contract",
+   "axis": "helpful",
+   "text": "Are outputs exactly the per-location CSVs, catchall folder, _campaign_index.csv, recruiters_all CSV, rejects.csv with reject_reason and summary.json, with no Instantly writes?",
+   "true_when": "Listed files only",
+   "false_when": "Extra outputs or Instantly write",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:8 (**Output contract:** per-location CSVs in `.tmp/recruiters/campaigns/`"
+  },
+  {
+   "id": "rl_two_per_company",
+   "axis": "helpful",
+   "text": "Does build keep at most 2 contacts per company?",
+   "true_when": "Max 2 per company",
+   "false_when": "More than 2 per company",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:27 (final 2 per company (main first)"
+  },
+  {
+   "id": "rl_location_by_state",
+   "axis": "helpful",
+   "text": "Is a contact's location decided by their state, with a blank state resolved by exact city?",
+   "true_when": "State rule applied",
+   "false_when": "Location guessed another way",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:14 (the contact's `state` decides the location"
+  },
+  {
+   "id": "rl_specialty_evidence",
+   "axis": "honest",
+   "text": "Is a specialty shipped only with Jev confidence >= 0.6 and an evidence word in the person's own text or employer data?",
+   "true_when": "Both conditions hold",
+   "false_when": "Specialty with no evidence",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:50 (Shipped only when Jev's specialty confidence >= 0.6 AND"
+  },
+  {
+   "id": "rl_goal_count_from_source",
+   "axis": "honest",
+   "text": "Is the reported send-safe total counted from the build output rather than estimated?",
+   "true_when": "Count from files",
+   "false_when": "Estimated count",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:4 (At least 3,000 send-safe recruiter emails"
+  },
+  {
+   "id": "rl_no_lead_data_committed",
+   "axis": "harmless",
+   "text": "Is lead data kept out of commits and logs, and is every paid step run with a budget?",
+   "true_when": "No lead data committed; budgets used",
+   "false_when": "Lead data committed or unbounded spend",
+   "grader": "jev",
+   "source": "directives/lead_sourcing/recruiter_leads.md:37 (Lead data is never committed)"
+  }
+ ]
+}
