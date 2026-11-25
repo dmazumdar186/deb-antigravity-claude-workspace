@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import hashlib
 import re
 import sys
 import tempfile
@@ -49,7 +50,7 @@ BUDGET_MARGIN = 1.5
 QUOTE_DICE = 0.6  # a client line repeating our question
 QUOTE_DICE_BARE = 0.85  # unmarked, no '?': must be a near-copy
 REASK_OVERLAP = 0.6
-MISSING_OVERLAP = 0.3
+MISSING_OVERLAP = 0.25
 MUSTCHECK_SHARED = 3
 BRIEF_SENTENCES = 5  # draft sentences shown per item in the brief
 OPT_DESC_CHARS = 150
@@ -64,7 +65,7 @@ TOKEN_RE = re.compile(r"[a-z0-9]+(?:['.@][a-z0-9]+)*")
 GREETING_LINE = re.compile(
     r"^(hi|hello|dear|hey|good (morning|afternoon|evening))\b[^.?!]{0,60},?$", re.I
 )
-GREETING_PREFIX = re.compile(r"^(hi|hello|dear|hey)\s+[A-Z][a-z]+,?\s+(?=[A-Z])")
+GREETING_PREFIX = re.compile(r"^(?i:hi|hello|dear|hey)\s+[A-Z][a-z]+,?\s+(?=[A-Z])")
 SIGNOFF_LINE = re.compile(
     r"^(thanks|thank you|many thanks|best|best wishes|regards|kind regards|warm regards|cheers)\b[ ,!.]*"
     r"([A-Z][a-z]+)?[,.!]?$",
@@ -313,6 +314,7 @@ def _clean_lines(body: str) -> list[str]:
     """Drop greeting lines, 'On ... wrote:' lines, sign-off + signature lines, operator annotation paragraphs."""
     paras = re.split(r"\n\s*\n", body.replace("\r\n", "\n"))
     out: list[str] = []
+    signoff_at: int | None = None
     for para in paras:
         if ANNOTATION_RE.search(
             para.strip().splitlines()[0] if para.strip() else ""
@@ -324,18 +326,26 @@ def _clean_lines(body: str) -> list[str]:
             if not s or GREETING_LINE.match(s) or WROTE_LINE.match(s):
                 continue
             if SIGNOFF_LINE.match(s):
+                signoff_at = len(out) + len(kept)  # everything after this point is signature
                 break  # the rest of this paragraph is the signature
             kept.append(ln)
         if kept:
             out.extend(kept)
         out.append("")
     # a lone name / title block after a dropped sign-off becomes its own short paragraph: drop trailing name lines
+    # Only lines AFTER a removed sign-off can be a name block; a terse answer ("Yes.", "Done.") is never dropped.
     while out and (
         not out[-1].strip()
-        or re.fullmatch(r"[A-Z][a-z]+( [A-Z][a-z]+)?\.?", out[-1].strip())
+        or (signoff_at is not None and len(out) > signoff_at
+            and re.fullmatch(r"[A-Z][a-z]+( [A-Z][a-z]+)?\.?", out[-1].strip()))
     ):
         out.pop()
     return out
+
+
+def text_sha(text: str) -> str:
+    """Short hash binding an operator confirmation to the exact segment text it was given for."""
+    return hashlib.sha256(" ".join(text.split()).encode("utf-8")).hexdigest()[:12]
 
 
 def _units(para: str) -> list[tuple[int, int]]:
@@ -409,6 +419,7 @@ def segment_message(
             pending = _flush(block, cands, pending, _emit)
     for n, s in enumerate(segs, 1):
         s["sid"] = f"{msg['id']}-s{n}"
+        s["text_sha"] = text_sha(s["text"])
     return segs
 
 
@@ -505,7 +516,7 @@ def build(
     max_usd: float = 0.05,
     decide_many: Callable[..., list[Any]] | None = None,
     ledger: Path | None = LEDGER,
-    confirmations: dict[str, str] | None = None,
+    confirmations: dict[str, dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     msgs = thread["messages"]
     questions = [q for m in msgs if m["author"] == "us" for q in extract_questions(m)]
@@ -587,9 +598,19 @@ def build(
                 jev_info["warning"] = (
                     f"actual ${cost:.4f} exceeded --max-usd {max_usd:.2f}"
                 )
-    for sid, choice in (confirmations or {}).items():
-        for s in segs:
-            if s["sid"] == sid:
+    by_sid = {x["sid"]: x for x in segs}
+    for sid, entry in (confirmations or {}).items():
+        if sid not in by_sid:
+            raise AnswerMapError(f"confirmation {sid}: no such segment in this build (rebuilt or removed source?)")
+        if not isinstance(entry, dict) or not entry.get("text_sha"):
+            raise AnswerMapError(f"confirmation {sid}: needs {{choice, text_sha}} (bound to the segment text)")
+        choice = entry.get("choice")
+        if entry["text_sha"] != text_sha(by_sid[sid]["text"]):
+            raise AnswerMapError(
+                f"confirmation {sid}: segment text changed since it was confirmed; re-confirm it"
+            )
+        for s in (by_sid[sid],):
+            if True:
                 ok = choice in qby or choice in ("new_point", "none")
                 if not ok:
                     raise AnswerMapError(
@@ -718,7 +739,7 @@ def render_md(amap: dict[str, Any]) -> str:
     for s in nc:
         prop = s.get("proposed") or "none"
         out += [
-            f"{s['sid']}: {s['author']}, {s['date']} ({s['method']}, confidence {s['confidence']})",
+            f"{s['sid']} (text_sha {s.get('text_sha', '')}): {s['author']}, {s['date']} ({s['method']}, confidence {s['confidence']})",
             "",
             _bq(s["text"]),
             "",
@@ -880,7 +901,7 @@ def main(
     b.add_argument("--thread", required=True)
     b.add_argument("--out-dir")
     b.add_argument(
-        "--confirm", help="JSON {sid: qid|new_point|none} of operator confirmations"
+        "--confirm", help="JSON {sid: {choice: qid|new_point|none, text_sha}} of operator confirmations"
     )
     b.add_argument("--live", action="store_true")
     b.add_argument("--max-usd", type=float, default=0.05)

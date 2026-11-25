@@ -21,7 +21,7 @@ stops a draft that re-asks or calls an answered question unanswered.
   skipped as non-client words.
 - Or an already-built `thread.json` (`{project, messages: [{id, author: "us"|name, date, subject, body}]}`), e.g. a
   Gmail export.
-- Optional `confirmations.json` in the map folder: `{sid: qid | "new_point" | "none"}`, the operator's rulings.
+- Optional `confirmations.json` in the map folder: `{sid: {choice: qid | "new_point" | "none", text_sha}}`, the operator's rulings. `text_sha` (shown in ANSWER_MAP.md next to each sid) binds a ruling to the exact segment text: a changed text or an unknown sid stops the build (exit 3) until it is re-confirmed; a ruling is never silently re-applied to different words.
 
 ## Tools/Scripts
 
@@ -85,6 +85,8 @@ confirmation" with each segment verbatim and the proposed question. No paraphras
 - Jev error or a pick of a later-dated question: `needs_confirm`, with a note.
 
 ## Changelog
+
+- 2026-11-25: audit round 1 fixes: terse answers ("Yes.", "Done.") never dropped as a name block (only lines after a removed sign-off are); confirmations bound to text_sha; greeting prefix case-insensitive; says-missing threshold 0.25.
 
 - 2026-11-25: created after the GreenJobs grading (6/9 fails on "earlier answers used under the question they
   answered").

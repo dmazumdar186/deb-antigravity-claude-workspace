@@ -207,7 +207,8 @@ def test_budget_refusal_sends_nothing():
 
 def test_operator_confirmation_applies():
     r = msg("r8", "keith", "2026-11-23", "Yes, done.")
-    amap = am.build(thread(r), confirmations={"r8-s1": "2026-11-22-out1-1"})
+    sha = am.text_sha("Yes, done.")
+    amap = am.build(thread(r), confirmations={"r8-s1": {"choice": "2026-11-22-out1-1", "text_sha": sha}})
     s = amap["segments"][0]
     assert (s["status"], s["method"], s["qid"]) == (
         "confirmed",
@@ -215,7 +216,20 @@ def test_operator_confirmation_applies():
         "2026-11-22-out1-1",
     )
     with pytest.raises(am.AnswerMapError):
-        am.build(thread(r), confirmations={"r8-s1": "bogus"})
+        am.build(thread(r), confirmations={"r8-s1": {"choice": "bogus", "text_sha": sha}})
+    with pytest.raises(am.AnswerMapError):  # legacy unbound form refused
+        am.build(thread(r), confirmations={"r8-s1": "2026-11-22-out1-1"})
+    with pytest.raises(am.AnswerMapError):  # unknown segment id is loud, not ignored
+        am.build(thread(r), confirmations={"ghost-s9": {"choice": "none", "text_sha": sha}})
+    changed = msg("r8", "keith", "2026-11-23", "Actually, no.")
+    with pytest.raises(am.AnswerMapError):  # source text changed since confirmation
+        am.build(thread(changed), confirmations={"r8-s1": {"choice": "2026-11-22-out1-1", "text_sha": sha}})
+
+
+@pytest.mark.parametrize("body", ["Yes.", "Hi Debanjan,\n\nDone.\n\nThanks,\nKeith", "Agreed Keith"])
+def test_terse_answers_are_never_dropped(body):
+    amap = am.build(thread(msg("r9", "keith", "2026-11-23", body)))
+    assert len(amap["segments"]) == 1
 
 
 # ------------------------------------------------------------------ check
@@ -364,3 +378,11 @@ def test_from_files_rejects_bad_source_name(tmp_path):
         )
         == 3
     )
+
+
+def test_short_still_waiting_sentence_fails(answered_map):
+    q = next(q for q in answered_map["questions"] if q.get("answered"))
+    words = [w for w in am.tokens(q["text"])][:2]
+    draft = f"Still waiting on Keith about {' '.join(words)}."
+    res = am.check(answered_map, {"d.txt": draft})
+    assert any(f["kind"] == "says-missing" for f in res["fails"])
