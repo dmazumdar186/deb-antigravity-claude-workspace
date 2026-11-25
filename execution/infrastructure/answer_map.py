@@ -50,7 +50,8 @@ QUOTE_DICE = 0.6  # a client line repeating our question
 QUOTE_DICE_BARE = 0.85  # unmarked, no '?': must be a near-copy
 REASK_OVERLAP = 0.6
 MISSING_OVERLAP = 0.3
-MUSTCHECK_SHARED = 2
+MUSTCHECK_SHARED = 3
+BRIEF_SENTENCES = 5  # draft sentences shown per item in the brief
 OPT_DESC_CHARS = 150
 TERSE_WORDS = 25  # a reply this short rarely repeats our words
 TERSE_WEAK = 0.15
@@ -803,7 +804,14 @@ def check(amap: dict[str, Any], drafts: dict[str, str]) -> dict[str, Any]:
                     )
                     if sent not in item["draft_sentences"]:
                         item["draft_sentences"].append(sent)
-    return {"ok": not fails, "fails": fails, "must_check": list(must.values())}
+    seen: set[tuple[str, str, str, str]] = set()
+    uniq = []
+    for f in fails:  # a numbered ask is also a sentence: report each (draft, kind, question, wording) once
+        key = (f["draft"], f["kind"], f["qid"], re.sub(r"^\s*\d+\.\s*", "", f["sentence"]).strip())
+        if key not in seen:
+            seen.add(key)
+            uniq.append(f)
+    return {"ok": not uniq, "fails": uniq, "must_check": list(must.values())}
 
 
 def _good(q: dict[str, Any]) -> list[dict[str, Any]]:
@@ -825,7 +833,11 @@ def render_brief(res: dict[str, Any]) -> str:
         out += [f"## {m['qid']} (asked {m['date']}){tag}", "", _bq(m["question"]), ""]
         for a in m["answers"]:
             out += [f"Answer from {a['author']}, {a['date']}:", "", _bq(a["quote"]), ""]
-        out += ["Draft sentences:", ""] + [_bq(s) + "\n" for s in m["draft_sentences"]]
+        shown = m["draft_sentences"][:BRIEF_SENTENCES]
+        more = len(m["draft_sentences"]) - len(shown)
+        out += ["Draft sentences:", ""] + [_bq(s) + "\n" for s in shown]
+        if more > 0:
+            out += [f"(+{more} more draft sentences touch this question)", ""]
     if not res["must_check"] and not res["fails"]:
         out += ["Nothing in the draft touches an answered question.", ""]
     return "\n".join(out)
