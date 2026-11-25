@@ -334,170 +334,6 @@
       "until": null
     },
     {
-      "id": "F22_member_data_stays",
-      "statement": "All member data stays in GreenJobs' own accounts (Cloudflare D1/R2, Resend); downloads go straight into GreenJobs' R2 and ProdCraft keeps no lasting copies, only short-lived working files deleted at the end of each run.",
-      "topics": [
-        "\\bcop(y|ies)\\b[^.]{0,30}\\b(data|member|keep|hold)",
-        "member data",
-        "\\b(where|stays?|held|hold)\\b[^.]{0,30}\\bdata\\b"
-      ],
-      "contradicts": [
-        "\\b(keep|hold|store)s? no copies\\b",
-        "\\bno copies beyond short-lived\\b",
-        "\\bscratch D1 on (our|ProdCraft'?s?|my) account",
-        "\\b(we|I|ProdCraft) (keep|keeps|hold|holds|store|stores) (a )?(copy|copies|backup|backups)\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:21 (Email: \"I keep no lasting copies of it\", matching DPA 1.2)",
-      "since": "2026-11-24",
-      "until": null
-    },
-    {
-      "id": "F23_dpa_signing",
-      "statement": "The data processing agreement is between GreenJobs Ltd (Controller) and Debanjan Mazumdar, trading as ProdCraft (Processor); it is to be returned signed by Thu 26 Nov if possible and Mon 30 Nov at the latest, and nothing is downloaded until it is signed.",
-      "topics": [
-        "\\bDPA\\b",
-        "data processing agreement",
-        "\\bsign(ed)?\\b[^.]{0,30}\\b(agreement|DPA)\\b",
-        "trading as"
-      ],
-      "contradicts": [
-        "\\bentrepreneur individuel\\b",
-        "\\bSIRET\\b",
-        "\\bDPA\\b[^.]{0,40}\\bby (Fri(day)? 27|Tue(sday)? 1|Wed(nesday)? 2) (Nov|Dec)",
-        "GreenJobs Ltd or Gaia Talent|Gaia Talent Ltd or GreenJobs"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OPERATOR_RULING_DPA_2026-11-24.txt:6 (signed by Thu 26 Nov if you can, and by Mon 30 Nov)",
-      "since": "2026-11-24",
-      "until": null
-    },
-    {
-      "id": "F24_liability_cap",
-      "statement": "Liability is capped at one EUR 3,600 cap (6 months of fees) shared by both documents, with indirect loss, loss of data and regulatory fines excluded as far as the law allows.",
-      "topics": [
-        "liabilit(y|ies)",
-        "\\bcap(ped)?\\b",
-        "indemnit(y|ies)"
-      ],
-      "contradicts": [
-        "\\b12 months'? (of )?fees\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:29 (liability (one €3,600 cap shared by both documents))",
-      "since": "2026-11-24",
-      "until": null
-    },
-    {
-      "id": "F25_price_v1_sept",
-      "statement": "Proposal v1.0: EUR 4,998 build (EUR 1,999 front end + EUR 2,999 migration) and a EUR 999 a month Maintain plan; tools at cost +3%.",
-      "topics": [
-        "€|\\bEUR\\b",
-        "\\b(price|fee|cost|month)\\b"
-      ],
-      "contradicts": [],
-      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:50 (Platform migration: €2,999 ... Total €4,998)",
-      "since": "2026-09-30",
-      "until": "2026-10-05"
-    },
-    {
-      "id": "F26_price_v2_official",
-      "statement": "Official offer of 5 Oct: EUR 1,500 at signing for the front-end rebuild, migration EUR 0 in exchange for publicity, EUR 600 a month locked for 6 months.",
-      "topics": [
-        "€|\\bEUR\\b",
-        "\\b(price|fee|cost|month)\\b"
-      ],
-      "contradicts": [],
-      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:137 (Official, 5 Oct | €1,500 at signing | €0 for publicity)",
-      "since": "2026-10-05",
-      "until": "2026-11-24"
-    },
-    {
-      "id": "F27_price_current",
-      "statement": "Migration EUR 0; EUR 600 a month fixed for 6 months from the switch-over, then EUR 600 until a new price is agreed in writing; a one-off EUR 1,500 build fee due by Wed 31 Mar 2027; nothing else charged in those 6 months except urgent breach assistance; payment within 14 days of invoice, fees exclusive of any VAT; providers bill GreenJobs directly.",
-      "topics": [
-        "€|\\bEUR\\b",
-        "\\b(price|fee|fees|invoice|payment|VAT)\\b",
-        "\\b1,?500\\b",
-        "\\b600\\b"
-      ],
-      "contradicts": [
-        "\\b1,?500\\b[^.]{0,20}\\b(at|on) sign",
-        "€\\s?999\\b|\\b999 ?(a|per|/) ?month",
-        "€\\s?4,?998\\b",
-        "\\bcost ?\\+ ?3 ?%",
-        "\\b(including|incl\\.?|inclusive of) VAT\\b|\\bno VAT\\b",
-        "\\bVAT[- ](registered|registration|number)\\b",
-        "\\b1,?150\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OPERATOR_ANSWERS_SA_2026-11-24.txt:4 (EUR 1,500 one-off fee due by Wed 31 Mar 2027)",
-      "since": "2026-11-24",
-      "until": null
-    },
-    {
-      "id": "F28_running_costs",
-      "statement": "Platform costs are as proposed: Cloudflare about $5 and Resend about $20 a month, in GreenJobs' own accounts and billed to GreenJobs; the email plan is sized on real counts and decided by Keith.",
-      "topics": [
-        "\\b(Cloudflare|Resend)\\b[^.]{0,40}\\b(cost|plan|\\$|month|bill)",
-        "running costs?",
-        "email (plan|sending)"
-      ],
-      "contradicts": [
-        "\\$\\s?1,?150\\b",
-        "\\bScale\\b[^.]{0,20}\\bplan\\b",
-        "\\bCloudflare \\$ ?5\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/handover/ACCOUNTS.md:5 (Cloudflare about $5 and Resend about $20 a month at cost)",
-      "since": "2026-11-21",
-      "until": null
-    },
-    {
-      "id": "F29_support_2_business_days",
-      "statement": "Requested changes are applied within 2 business days (urgent posting fixes the same day), responses within 1 business day.",
-      "topics": [
-        "business days?",
-        "working days?",
-        "\\b(change|support) requests?\\b"
-      ],
-      "contradicts": [],
-      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:80 (Requested changes applied within 2 business days)",
-      "since": "2026-09-30",
-      "until": "2026-11-24"
-    },
-    {
-      "id": "F30_support_current",
-      "statement": "In the first 6 months changes and support (help on working days for staff and advertisers, sign-in help for members) are covered by the monthly fee with no fixed hours: the timing of each request is agreed in writing (email is enough), ProdCraft may decline a new feature, faults are fixed with reasonable efforts and uptime is a target; access help runs for 10 working days after the switch.",
-      "topics": [
-        "business days?",
-        "working days?",
-        "\\b(change|support) requests?\\b",
-        "\\bsupport\\b",
-        "\\buptime\\b",
-        "response times?"
-      ],
-      "contradicts": [
-        "\\b4[- ]hours?\\b[^.]{0,30}\\b(response|outage|fix)",
-        "\\b99\\.9 ?%",
-        "\\bquoted? (before|ahead of) (the )?work\\b",
-        "\\b(changes?|fix(es)?|requests?|updates?)\\b[^.;]{0,40}\\b(within|in) (2|two) business days\\b",
-        "\\b(we|I) (will )?(respond|reply|answer|get back)\\b[^.;]{0,20}\\b(within|in) (1|one) business day\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:47 (covered by the monthly fee in those 6 months, with no fixed hours)",
-      "since": "2026-11-25",
-      "until": null
-    },
-    {
-      "id": "F31_eleven_inputs",
-      "statement": "The 11 open inputs from GreenJobs' change document of 28 Sep go in within one working day of arriving complete, and ProdCraft says what is missing within one working day.",
-      "topics": [
-        "\\b(11|eleven) (open )?(inputs|changes|items)\\b",
-        "change (document|list)"
-      ],
-      "contradicts": [
-        "\\b(applied|go in|done)\\b[^.]{0,10}\\bthe (same )?day (they|it) arrives?\\b"
-      ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:35 (go in within one working day of arriving complete)",
-      "since": "2026-11-25",
-      "until": null
-    },
-    {
       "id": "F32_accounts_deadline_v1",
       "statement": "Diana opens the Cloudflare and Resend accounts by Mon 30 Nov; if they open later, the switch moves day for day.",
       "topics": [
@@ -623,12 +459,6 @@
     "F18_alerts_reconfirm": [
       "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
     ],
-    "F28_running_costs": [
-      "\\bCloudflare \\$ ?5\\b"
-    ],
-    "F23_dpa_signing": [
-      "GreenJobs Ltd or Gaia Talent|Gaia Talent Ltd or GreenJobs"
-    ],
     "F07_strategies_via_keith": [
       "\\bKeith (sends|will send|is sending)\\b"
     ],
@@ -639,5 +469,6 @@
       "\\bswitch is planned for Thu 3 Dec,? (once|when|if)\\b(?![^.]*\\bchecks?\\b)"
     ],
     "F20_no_real_email_sent": []
-  }
+  },
+  "scope": "Operational project facts only. Contract, legal, DPA, price, VAT, cost and support terms are the operator's calls (operator 2026-11-25) and are never auto-checked here."
 }

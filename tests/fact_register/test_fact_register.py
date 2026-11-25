@@ -316,10 +316,8 @@ GJ = fr.load_register("greenjobs")
 @pytest.mark.parametrize("text", [
     "Nobody needs to re-register; every account keeps working access.",
     "You will not need your email and password; the link does it.",
-    "Please reply within 2 business days if anything is unclear.",
     "We are not using Cavuno; the site is our own build.",
     "Sign-in works on the test site and no real email goes out.",
-    "EUR 600 a month plus VAT.",
 ])
 def test_greenjobs_correct_sentences_do_not_fail(text):
     assert fr.check_text(text, GJ, "2026-11-25")["contradictions"] == []  # audit round 1 false positives

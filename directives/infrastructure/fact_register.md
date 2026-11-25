@@ -34,6 +34,8 @@ lexical `redteam_gate.py ground` step cannot see those. This check runs before r
 - Register validation: `since`/`until` must be YYYY-MM-DD and `until` after `since`, else exit 3.
 - **Must-check**: a sentence matching a fact's `topics` lists that fact; `--brief` writes the list for the round-1
   red-team brief (every lens gets it with the sources). It never fails on its own.
+- **Scope**: operational project facts only (dates, what moves, sign-in, alerts, who does what). Never contract,
+  legal, DPA, price, VAT, cost or support terms: those are the operator's calls unless the operator asks.
 - Register entries come from decision documents, operator rulings and client replies, each with a `source` line;
   never from a model's recall. When the operator rules or a client answers, update the register in the same commit.
 - Every escape later logged in `escaped_defects.py` that the register should have caught: add or sharpen the fact.
@@ -77,11 +79,10 @@ nothing", demotes a real contradiction to must-check; it is still listed in the 
 
 ## GreenJobs baseline (2026-11-25)
 
-Register: 39 facts (27 current, 12 superseded), built blind from decision docs. Replay on 23 logged escapes
-(19 replayable, 3 out of scope: answer mapping and wording, 1 not replayable), after audit round 1 fixes:
-blind register (facts.json minus `in_sample_added`) 4/19 caught (21%), 15/19 caught or flagged (79%); with the 7
-in-sample regexes 11/19 caught (58%), 17/19 caught or flagged (89%). False alarms on the 25 Nov sent emails: 0 of 5.
-Future escapes are the out-of-sample measure.
+Register: 29 operational facts (built blind from decision docs). Scope rule (operator 2026-11-25): contract, legal,
+DPA, price, VAT, cost and support terms are the operator's calls and never go in a register; escapes about them are
+out of scope. Replay on 23 logged escapes: 12 replayable, 10 out of scope, 1 not replayable; 7/12 caught (58%),
+12/12 caught or flagged (100%), in-sample regexes included. False alarms on the 25 Nov sent emails: 0 of 5.
 
 ## Changelog
 
