@@ -79,10 +79,10 @@ The Proposal says ProdCraft keeps dated screenshots of the test boards shown for
    that path.
    `manifest.json` records each board's deployed version. The boards expose no version, so this is the fetch time,
    HTTP status, ETag, Last-Modified, CF-Ray and the sha256 of the page HTML, plus the sha256 of each PNG.
-   Use `--local` only if the test boards cannot be reached: it captures the local build with `GJ/capture_states.mjs`,
-   and the manifest then records the git sha.
+   `build_git_sha` applies only to `--local`. Use `--local` only if the test boards cannot be reached: it captures
+   the local build with `GJ/capture_states.mjs`, and only then does the manifest record the build's git sha.
 2. It also logs one line to `design_snapshots.jsonl` in the state directory, with the date, folder, PNG count and
-   build sha.
+   source (test boards or local build).
 3. Once GreenJobs' R2 is open, upload the folder:
    `npx wrangler@4 r2 object put greenjobs-archive/design_signoff/2026-11-27/<file> --file <file> --remote`, once
    per file. Until then, keep it in the operator's archive.
@@ -458,7 +458,7 @@ such as "Controller director", never a name or an email. Write the file only aft
 
 For the 10 working days after the switch-over, on each working day:
 1. Read the sign-in help and other requests that reached debanjan@prodcraft.fyi, the inbox GreenJobs named, and Rashieda's forwards.
-2. Member or advertiser cannot sign in: in the staff console, check the account exists for that address; if it does, ask them to request a new sign-in link from the sign-in page. If the address on the account no longer works, change it by hand only after the person confirms from the old address or GreenJobs staff confirm who they are (EMAIL_KEITH_DECISIONS: "if that address no longer works, we fix it by hand").
+2. Member or advertiser cannot sign in: in the staff console, check the account exists for that address; if it does, ask them to request a new sign-in link from the sign-in page. If the address on the account no longer works, change it only after the member confirms from the old address or GreenJobs staff confirm who they are. Authority: the Controller's standing instruction in DPA clause 8.2 (sign-in help, including changing an account's sign-in address). Any other correction, deletion or access request about a member's data goes to Keith under section 14.9.
 3. Extra colleague on a recruiter account: section 10, "Add a colleague", once the main contact confirms by email.
 4. Staff cannot reach the console: check `STAFF_EMAILS` and the Cloudflare Access policy.
 5. Reply to each request the same working day where possible, and log counts only (`[gj-access] <date>: n answered, n open`). Record the day's line as the evidence for acceptance item A16.
@@ -468,8 +468,8 @@ For the 10 working days after the switch-over, on each working day:
 
 The 11 open inputs from GreenJobs' change document of 28 September 2026 (for example testimonials, logo permissions,
 figures, or a decision listed in the costing brief) go in within one working day of arriving complete.
-1. On receipt, check the input is complete. If it needs a decision or more information from GreenJobs, reply that
-   day saying what is missing; the working day starts again when the missing part arrives.
+1. On receipt, check the input is complete. If it needs a decision or more information from GreenJobs, reply within
+   one working day saying what is missing; the working day starts again when the missing part arrives.
 2. Set a reminder for the next working day.
 3. Apply the input to the build (content or configuration), run the suite, deploy to staging, check the page, then
    promote as in section 7. Use the fallback of section 7 if the promote fails.
