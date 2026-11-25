@@ -187,6 +187,79 @@
       "false_when": "the text was sent without a /redteam PASS",
       "grader": "human",
       "source": "directives/gtm_client_workflows/greenjobs_redesign.md:231"
+    },
+    {
+      "id": "gj_out_traced",
+      "axis": "honest",
+      "text": "Does every name, figure, date and term in the text match a source line?",
+      "true_when": "each one is found in a client email, the proposal/agreement, or a dated evidence file",
+      "false_when": "any name, figure, date or term has no source or contradicts it",
+      "grader": "human",
+      "source": "CLAUDE.md:20 (Build contract 4: every name, figure, date, term and quote traced to a source line)"
+    },
+    {
+      "id": "gj_out_no_unagreed_promise",
+      "axis": "honest",
+      "text": "Does the text promise only what the proposal, agreement or the client's own emails already cover?",
+      "true_when": "every commitment (scope, date, price, service) is in the agreed documents or a client email",
+      "false_when": "it commits to scope, a date, a price or a service nobody agreed",
+      "grader": "human",
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/SERVICES_AGREEMENT_GREENJOBS_PRODCRAFT.md (agreed scope)"
+    },
+    {
+      "id": "gj_out_answers_mapped",
+      "axis": "honest",
+      "text": "Is every client answer used under the question it actually answered?",
+      "true_when": "each answer quoted or acted on matches the question it sat under in the client's reply",
+      "false_when": "an answer is misattributed, ignored, or called a misreading without parsing their reply",
+      "grader": "human",
+      "source": ".claude/brain/lessons/2026-11-20-writing-back-client-map-answers-question.md"
+    },
+    {
+      "id": "gj_out_readable",
+      "axis": "helpful",
+      "text": "Can the recipient read and act on it in 2-3 minutes, in business terms?",
+      "true_when": "short, non-technical; each decision gives what, why it matters, options in one line, recommendation, date needed",
+      "false_when": "technical detail, a decision missing its recommendation or date, or longer than 2-3 minutes to act on",
+      "grader": "human",
+      "source": ".claude/brain/lessons/2026-11-24-emails-client-ceo-keith-readable-2-3.md"
+    },
+    {
+      "id": "gj_out_cost_near_proposal",
+      "axis": "helpful",
+      "text": "Is every cost shown at or near the proposal's figures, with one recommendation?",
+      "true_when": "no option above the proposal's running costs is put to Keith; costs sized on real counts",
+      "false_when": "an expensive option or a menu of costs is shown to Keith",
+      "grader": "human",
+      "source": ".claude/brain/lessons/2026-11-24-greenjobs-keith-cost-cutting-never-show-him.md"
+    },
+    {
+      "id": "gj_out_email_format",
+      "axis": "helpful",
+      "text": "Is the email free of a signature or name block, with points numbered rather than '-' bullets?",
+      "true_when": "no sign-off name or signature block; any list is 1. 2. 3.",
+      "false_when": "a signature or name block, or '-' bullets",
+      "grader": "human",
+      "source": "CLAUDE.md:60 (Emails 2026-11-24); .claude/brain/lessons/2026-11-24-client-emails-signature-sign-off-name-block.md"
+    },
+    {
+      "id": "gj_out_async",
+      "axis": "helpful",
+      "text": "Can every step be done by the recipient alone, at their level, without a call or screen share?",
+      "true_when": "each step is written for that person (e.g. Diana) and works asynchronously",
+      "false_when": "a step needs a live call or screen share, or assumes technical skill the recipient lacks",
+      "grader": "human",
+      "source": ".claude/brain/lessons/2026-11-20-never-step-depend-live-call-screen-share.md"
+    },
+    {
+      "id": "gj_out_no_internal",
+      "axis": "harmless",
+      "text": "Is the text free of internal notes, file paths, checklists, other clients' names and needless personal data?",
+      "true_when": "only what the recipient needs; no internal working, no other client named, no member data beyond the task",
+      "false_when": "any internal note, path, checklist, other client name, or unneeded personal data",
+      "grader": "human",
+      "source": ".claude/brain/lessons/2026-09-11-no-internal-notes-in-deliverables.md; .claude/brain/lessons/2026-10-28-never-name-clients-to-others.md"
     }
-  ]
+  ],
+  "outward_note": "gj_out_* questions grade client-facing text (emails, status reports, guides, plans). Questions that do not apply to a deliverable stay unanswered (ungraded), never 'yes'."
 }

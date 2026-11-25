@@ -118,6 +118,10 @@ counts and checksums, every account reconciled and sign-in tested, running costs
 Release bar 97/97, harmful max 0. The Gaia eval fixtures (`tests/greenjobs_redesign/fixtures/gaia_eval/`) were not
 mapped: their labeller is Claude, not a person, and they grade the feed mapper (`gaia_feed_eval.py`), not this
 rubric. Golden is empty, so the first offline run is INSUFFICIENT (0 human-graded rows).
+2026-11-25: 8 `gj_out_*` human questions added for client-facing text (traced facts, no unagreed promise, answers
+mapped, 2-3 minute read, costs near proposal, email format, async steps, no internal notes), each citing its brain
+lesson or CLAUDE.md line. A question that does not apply to a deliverable stays unanswered (ungraded), never "yes".
+Grading: the operator answers `Y`/`N: reason`/`-` per question in chat; the agent writes the golden row verbatim.
 
 ## Changelog
 
