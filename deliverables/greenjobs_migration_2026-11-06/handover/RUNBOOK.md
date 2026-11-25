@@ -32,16 +32,23 @@ Operator state directory for the ops scripts: `.tmp/greenjobs_ops/` (scratch, ne
 
 ## 2. Daily, weekly, monthly
 
-Scheduling: **not yet done.** No workflow or scheduler in the repo runs the ops scripts (only `greenjobs-audit` is
-scheduled, see section 12). Until a scheduler is set up, run them by hand at the cadence below. `dns_watcher.py` names
-"a GitHub Actions cron or the operator's machine" as the intended host.
+What runs on a schedule, and what does not (checked against the code 25 Nov 2026):
+- **Uptime:** the production Worker's own cron (`GJ/platform_worker/src/uptime.js`) checks the boards every 10 minutes
+  and mails `OPS_ALERT_EMAIL` when one is down, once monitoring is switched on (section 2.1). Until then it is off.
+- **Backups:** D1 Time Travel keeps 30 days of point-in-time restore automatically, inside Cloudflare. `d1_backup.py
+  --live` is a **manual** export to R2, run before every promote and on demand. No scheduler runs it.
+- **`dns_watcher.py` and `metrics.py`:** run **by hand** at the cadence below. No scheduler runs them, and only
+  `greenjobs-audit` is scheduled in GitHub (section 12). `uptime_probe.py --live` stays the manual check for mail
+  records and the posting checks.
 
 | Cadence | Task | Command | Script |
 |---|---|---|---|
-| Every 5 min | Uptime and posting-outage probe | `python3 GJ/ops/uptime_probe.py --live [--send]` | `GJ/ops/uptime_probe.py` |
-| Every 10 min | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
-| Daily, outside 09:00-17:00 UTC | D1 backup to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
-| Daily | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
+| Every 10 min, automatic | Board uptime + alert (Worker cron, once switched on) | none (section 2.1) | `GJ/platform_worker/src/uptime.js` |
+| Daily, by hand | Mail records and posting checks | `python3 GJ/ops/uptime_probe.py --live [--send]` | `GJ/ops/uptime_probe.py` |
+| Every 10 min, by hand | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
+| Automatic | D1 point-in-time restore (Time Travel, 30 days) | none | Cloudflare D1 |
+| Before every promote, and on demand, by hand | D1 export to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
+| Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
 | Daily, 3-16 Dec 2026 | Acceptance check | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | `GJ/ops/acceptance_check.py` |
 | Weekly (Mon) | Dependency audit (automatic), Keith's 5-line email draft | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
 | Monthly | Monthly report, compat-date check (automatic in the first week) | `python3 GJ/ops/monthly_report.py --month YYYY-MM --changes FILE` | `GJ/ops/monthly_report.py` |
@@ -51,6 +58,27 @@ scheduled, see section 12). Until a scheduler is set up, run them by hand at the
 `RESEND_API_KEY`, `OPS_MAIL_FROM` and the recipient variable (`OPS_ALERT_EMAIL` for the operator; `DIANA_EMAIL` for the
 DNS "done" email). Client-facing templates additionally need their sha256 in `GJ/ops/approved_templates.json`, which is
 empty today, so no client email can go live yet (`GJ/ops/notify.py`).
+
+### 2.1 Switch on monitoring (once GreenJobs' Cloudflare account and alert inbox are open)
+
+1. set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox) in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline (section 7).
+2. Check: `npx wrangler@4 tail --env production` shows the cron run, and a deliberately wrong extra target sends one
+   alert mail within 10 minutes. Remove the wrong target afterwards.
+3. Until this is done, the acceptance check (`acceptance_check.py`, precondition `PRE-MON`) fails every day.
+
+### 2.2 Fri 27 Nov: dated design screenshots for the sign-off
+
+The Proposal says ProdCraft keeps dated screenshots of the test boards shown for the sign-off.
+1. `python3 GJ/ops/design_snapshot.py --date 2026-11-27` serves the same build the test boards show, runs
+   `GJ/capture_states.mjs`, and saves the PNGs and a `manifest.json` (build git sha, test-board URLs, sha256 per PNG) in
+   `~/greenjobs_archive/greenjobs_design_signoff_2026-11-27/`. The folder is never inside the repo; the script refuses
+   that path.
+2. It also logs one line to `design_snapshots.jsonl` in the state directory, with the date, folder, PNG count and
+   build sha.
+3. Once GreenJobs' R2 is open, upload the folder:
+   `npx wrangler@4 r2 object put greenjobs-archive/design_signoff/2026-11-27/<file> --file <file> --remote`, once
+   per file. Until then, keep it in the operator's archive.
+4. Do not commit any PNG.
 
 Daily check by a person (10 minutes): open the status page `status/status.html` in the state directory
 (written by `metrics.py`); anything red or UNMEASURED is read before anything else. A figure with no input shows
@@ -99,8 +127,9 @@ A failed live send with a CV answers 502 `delivery_failed` and the candidate res
 
 ## 6. Restore from backup
 
-D1 is backed up daily by `GJ/ops/d1_backup.py --live` to the R2 bucket `greenjobs-backups`
-(`GJ_BACKUP_BUCKET`), object `d1/<date>.sql`. This needs R2 enabled on the production account (**not yet done**; R2 is
+D1 point-in-time restore is D1 Time Travel (automatic, 30 days). `GJ/ops/d1_backup.py --live` is a manual export to
+the R2 bucket `greenjobs-backups` (`GJ_BACKUP_BUCKET`), object `d1/<date>.sql`, run before every promote and on
+demand; no scheduler runs it. This needs R2 enabled on the production account (**not yet done**; R2 is
 not enabled on the staging account either, `deploy/environments.json` `_r2_note`). Before every production promote the
 pipeline records a D1 Time Travel bookmark inside Cloudflare; no D1 export runs on the GitHub runner (`GJ/deploy/release.py`).
 
@@ -254,7 +283,8 @@ Inventory and owners: `GJ/deploy/DEPENDENCIES.md`.
 
 - Production Cloudflare account, zones, Pages projects, Worker, D1, Access application, Resend domain: not created.
 - Production `wrangler.toml` ids and Access values (`REPLACE_WITH_PRODUCTION_D1_ID`, empty `ACCESS_*`, `STAFF_EMAILS`).
-- Scheduling of probe, backup, DNS watcher, metrics, acceptance (no workflow or scheduler runs them).
+- Monitoring switch-on (section 2.1). `dns_watcher.py`, `metrics.py`, `acceptance_check.py` and the `d1_backup.py`
+  export are run by hand; backups between exports are D1 Time Travel.
 - R2 on the production account (backup exports and CVs need it); first live backup export and restore drill.
 - Live email (`DRY_RUN` is `"1"` everywhere); approved client email templates (`approved_templates.json` empty).
 - Domain switch and the cutover rehearsal; the eight network-domain forwards (included once at the switch-over, Proposal and Agreement section 02, Network domains).

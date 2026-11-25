@@ -55,7 +55,7 @@ PROMISE_TITLES = OrderedDict(
         ("P16", "Export archive (Strategies export bot)"),
         ("P17", "10 working days of acceptance checks"),
         ("P18", "JobPosting structured data and sitemaps"),
-        ("P20", "Service levels (99.9% uptime, 4 h posting outage, 1 business day)"),
+        ("P20", "Internal aims, not agreed service levels (99.9% uptime, 4 h posting outage, 1 working day)"),
         ("P21", "Change-document items re-verified on the new build"),
         ("P23", "The two site-manager fixes"),
         ("P24", "Analytics (GA4)"),

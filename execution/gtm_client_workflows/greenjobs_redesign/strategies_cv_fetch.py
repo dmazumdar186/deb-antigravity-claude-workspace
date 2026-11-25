@@ -9,6 +9,7 @@ description: Streams the file behind Strategies' CV link into this run's gj_run_
   Dry run by default: it checks the arguments and prints the plan, with no network and no file written.
 inputs: --url (https; http only for localhost; file:// only inside the run folder or a test fixture), --site ie|uk,
   --live, --r2 (required with --live), --r2-prefix (default cv_inbox), --member ID|EMAIL (a single non-zip file);
+  the zip password from env GJ_CV_ZIP_PASSWORD or --password-stdin (never an argument; ZipCrypto zips; AES refused);
   R2 env as for strategies_export_bot.py (R2_BUCKET, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT or
   CLOUDFLARE_ACCOUNT_ID); the signed-DPA marker .tmp/greenjobs_dpa_signed.json for --live.
 outputs: R2 objects (x-amz-meta-sha256); stdout counts only (files, bytes, matched, unmatched), never a file name
@@ -24,6 +25,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import mimetypes
+import os
 import re
 import shutil
 import sys
@@ -111,11 +113,15 @@ def member_of(parts: list[str], site: str) -> str | None:
     return None
 
 
-def extract(archive: Path, into: Path) -> list[Path]:
-    """Safe extract: no absolute paths or '..', per-file and total caps, CV extensions only."""
+def extract(archive: Path, into: Path, password: str | None = None) -> list[Path]:
+    """Safe extract: no absolute paths or '..', per-file and total caps, CV extensions only. A password-protected zip
+    (standard ZipCrypto) opens with `password`; a wrong or missing password, or AES encryption, is a DataError whose
+    message never names a member (a CV file name can carry a member's name or email)."""
     out: list[Path] = []
     total = 0
     with zipfile.ZipFile(archive) as z:
+        if password:
+            z.setpassword(password.encode("utf-8"))
         infos = [i for i in z.infolist() if not i.is_dir()]
         if len(infos) > MAX_MEMBERS:
             raise DataError("archive has too many files")
@@ -131,8 +137,19 @@ def extract(archive: Path, into: Path) -> list[Path]:
             if total > MAX_DOWNLOAD:
                 raise DataError("archive expands beyond the cap")
             target.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(i) as src, target.open("wb") as dst:
-                shutil.copyfileobj(src, dst)
+            try:
+                with z.open(i) as src, target.open("wb") as dst:
+                    shutil.copyfileobj(src, dst)
+            except RuntimeError:  # zipfile: "Bad password for file ..." / "... is encrypted, password required ..."
+                raise DataError(
+                    "the zip is password-protected and the password is missing or wrong "
+                    "(set GJ_CV_ZIP_PASSWORD or pass --password-stdin)"
+                ) from None
+            except NotImplementedError:  # AES-encrypted members: zipfile reads ZipCrypto only
+                raise DataError("the zip uses AES encryption, which this tool cannot open: ask Strategies for a "
+                                "standard (ZipCrypto) password zip") from None
+            except zipfile.BadZipFile:  # its message can name the member
+                raise DataError("an archive entry is corrupt (CRC or header check failed)") from None
             out.append(target)
     return out
 
@@ -161,7 +178,7 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
         if n == 0:
             raise DataError("the link returned an empty file")
         if zipfile.is_zipfile(dl):
-            files = extract(dl, d / "x")
+            files = extract(dl, d / "x", a.zip_password)
             base = d / "x"
         else:
             if not a.member:
@@ -210,15 +227,25 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--r2", action="store_true")
     ap.add_argument("--r2-prefix", default="cv_inbox")
     ap.add_argument("--member")
+    ap.add_argument("--password-stdin", action="store_true",
+                    help="read the zip password from stdin (one line); else env GJ_CV_ZIP_PASSWORD. Never an argument")
     a = ap.parse_args(argv)
     out = bot.Out()
+    a.zip_password = os.environ.get("GJ_CV_ZIP_PASSWORD") or None
+    if a.password_stdin:
+        a.zip_password = sys.stdin.readline().rstrip("\r\n") or None
+    if a.zip_password:
+        out.secret(a.zip_password)  # redacted from every line printed
     try:
         return run(a, out)
     except (bot.Refusal, dpa_guard.DpaRefusal) as e:
         out.say(str(e))
         return EXIT_USAGE
-    except (DataError, zipfile.BadZipFile) as e:
+    except DataError as e:
         out.say(f"FAIL (download): {e}")
+        return EXIT_DATA
+    except zipfile.BadZipFile:  # its message can name a member: say nothing more specific
+        out.say("FAIL (download): not a readable zip archive")
         return EXIT_DATA
     except bot.TransportError as e:
         out.say(f"FAIL (transport): {e}")

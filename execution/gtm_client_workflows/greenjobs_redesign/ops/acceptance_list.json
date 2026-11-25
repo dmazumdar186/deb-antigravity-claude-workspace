@@ -1,5 +1,5 @@
 {
-  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 8) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS.",
+  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 8) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS. The min_ok 0.999 on the probe items (A1, A4) is an internal grading threshold for these daily checks, not an agreed service level or uptime commitment.",
   "start": "2026-12-03",
   "working_days": 10,
   "section02_items": {
@@ -169,6 +169,23 @@
         "type": "evidence"
       },
       "section02": "what_moves"
+    }
+  ],
+  "preconditions": [
+    {
+      "id": "PRE-MON",
+      "text": "Uptime monitoring is switched on in production (Worker cron: UPTIME_ENABLED = \"1\", UPTIME_TARGETS and OPS_ALERT_EMAIL set in wrangler.toml [env.production.vars]); not a section 02 deliverable, but no acceptance day passes while it is off",
+      "check": {
+        "type": "wrangler_vars",
+        "env": "production",
+        "require": {
+          "UPTIME_ENABLED": "1"
+        },
+        "nonempty": [
+          "UPTIME_TARGETS",
+          "OPS_ALERT_EMAIL"
+        ]
+      }
     }
   ]
 }

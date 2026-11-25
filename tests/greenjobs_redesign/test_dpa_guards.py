@@ -429,3 +429,54 @@ def test_stale_run_folder_from_a_killed_run_is_swept_when_the_next_run_starts():
         assert not EMAIL.search(dpa_guard.DELETION_LOG.read_text(encoding="utf-8"))
     finally:
         shutil.rmtree(alive, ignore_errors=True)
+
+
+def test_owner_check_on_windows_uses_openprocess_never_os_kill(monkeypatch, tmp_path):
+    import types
+
+    calls = {"open": [], "kill": 0}
+
+    class K32:
+        def OpenProcess(self, access, inherit, pid):  # noqa: N802
+            calls["open"].append((access, pid))
+            return 0 if pid == 4242 else 77
+
+        def GetExitCodeProcess(self, h, ref):  # noqa: N802
+            ref._obj.value = dpa_guard.STILL_ACTIVE if calls["open"][-1][1] == 1111 else 0
+            return 1
+
+        def CloseHandle(self, h):  # noqa: N802
+            return 1
+
+    import ctypes
+
+    monkeypatch.setattr(ctypes, "windll", types.SimpleNamespace(kernel32=K32()), raising=False)
+    monkeypatch.setattr(dpa_guard.os, "name", "nt")
+
+    def no_kill(*a):
+        calls["kill"] += 1
+        raise AssertionError("os.kill sends CTRL_C_EVENT on Windows")
+
+    monkeypatch.setattr(dpa_guard.os, "kill", no_kill)
+    d = tmp_path / "gj_run_x"
+    d.mkdir()
+    for pid, want in ((1111, True), (2222, False), (4242, False)):
+        (d / dpa_guard.OWNER_FILE).write_text(str(pid), encoding="ascii")
+        assert dpa_guard._owner_alive(d) is want, pid
+    assert calls["kill"] == 0
+    assert all(a == dpa_guard.PROCESS_QUERY_LIMITED_INFORMATION for a, _ in calls["open"])
+
+
+def test_unowned_folder_grace_is_ten_minutes():
+    assert dpa_guard.UNOWNED_GRACE_S == 600
+    young = Path(tempfile.mkdtemp(prefix="gj_run_"))  # no owner file (e.g. killed right after mkdtemp)
+    old = Path(tempfile.mkdtemp(prefix="gj_run_"))
+    try:
+        t0 = os.stat(old).st_mtime
+        os.utime(old, (t0 - 11 * 60, t0 - 11 * 60))  # 11 minutes old
+        dpa_guard.sweep_stale(now=t0)
+        assert young.exists(), "under 10 minutes: kept (it may be a run that is just starting)"
+        assert not old.exists(), "over 10 minutes with no owner: swept at the next run"
+    finally:
+        shutil.rmtree(young, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)

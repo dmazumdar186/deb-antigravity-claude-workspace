@@ -57,11 +57,25 @@ def count_sql(names: list[str]) -> str:
     )
 
 
+class CountsError(ValueError):
+    """The row-count query answered but its output is empty or not the JSON we expect (fail loud)."""
+
+
 def parse_counts(stdout: str) -> dict[str, int]:
-    """wrangler d1 execute --json -> [{"results": [{"t":..,"n":..}], ...}]"""
-    js = json.loads(stdout[stdout.index("[") :])
-    rows = [r for block in js for r in block.get("results", [])]
-    return {r["t"]: int(r["n"]) for r in rows}
+    """wrangler d1 execute --json -> [{"results": [{"t":..,"n":..}], ...}]. Raises CountsError, never a bare
+    ValueError, when the output is empty or does not parse: a backup with no counts is a failed backup."""
+    i = (stdout or "").find("[")
+    if i < 0:
+        raise CountsError("row counts: wrangler exited 0 but printed no JSON (empty or unexpected output)")
+    try:
+        js = json.loads(stdout[i:])
+        rows = [r for block in js for r in block.get("results", [])]
+        counts = {r["t"]: int(r["n"]) for r in rows}
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        raise CountsError(f"row counts: output does not parse ({type(e).__name__})") from None
+    if not counts:
+        raise CountsError("row counts: the query returned no rows")
+    return counts
 
 
 def run_cmd(cmd: list[str]) -> tuple[int, str]:
@@ -153,7 +167,12 @@ def backup(
             return {"status": "failed", **row}
         # Counts first, export second: rows written between the two make the dump >= counts, which the drill accepts.
         code, out = runner(cmds["counts"])
-        counts = parse_counts(out) if code == 0 else {}
+        counts: dict[str, int] = {}
+        if code == 0:
+            try:
+                counts = parse_counts(out)
+            except CountsError as e:
+                code, out = 1, str(e)  # fail loud: recorded as a failed backup, no export, no upload
         if code == 0:
             code, out = runner(cmds["export"])
         if code == 0 and (not dump.exists() or dump.stat().st_size == 0):

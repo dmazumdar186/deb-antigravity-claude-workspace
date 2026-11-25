@@ -157,7 +157,26 @@ OWNER_FILE = ".gj_owner_pid"
 STALE_AFTER_S = 24 * 3600  # a folder whose owner looks alive is still swept after a day (DPA 8.2: "the same day")
 
 
-UNOWNED_GRACE_S = 3600  # no owner file (a folder from an older build, or killed within ms of mkdtemp): an hour's grace
+UNOWNED_GRACE_S = 600  # no owner file (an older build's folder, or killed within ms of mkdtemp): 10 minutes' grace
+PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+STILL_ACTIVE = 259
+
+
+def _win_pid_alive(pid: int) -> bool:
+    """Windows: os.kill(pid, 0) would send CTRL_C_EVENT, so ask the kernel instead (no new dependency)."""
+    import ctypes  # noqa: PLC0415  (Windows only)
+
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    if not h:
+        return False  # no such process (or not ours to query: then not our run folder's owner either)
+    try:
+        code = ctypes.c_ulong(0)
+        if not k32.GetExitCodeProcess(h, ctypes.byref(code)):
+            return True  # cannot tell: keep it; the 24 h rule still applies
+        return code.value == STILL_ACTIVE
+    finally:
+        k32.CloseHandle(h)
 
 
 def _owner_alive(root: Path) -> bool | None:
@@ -168,13 +187,15 @@ def _owner_alive(root: Path) -> bool | None:
         return None
     if pid == os.getpid():
         return True
+    if os.name == "nt":
+        return _win_pid_alive(pid)
     try:
         os.kill(pid, 0)
     except ProcessLookupError:
         return False
     except PermissionError:  # alive, another user's process (not ours anyway)
         return True
-    except OSError:  # Windows and other platforms without signal 0: fall back on the age rule
+    except OSError:  # a platform without signal 0: fall back on the 24 h age rule
         return True
     return True
 

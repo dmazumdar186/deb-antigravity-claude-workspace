@@ -44,6 +44,10 @@ and the current mail host**. Only the web records change on switch day. This spl
 ### Fri 27 Nov
 
 - [ ] Staging sign-off by Keith on the test address. No sign-off on an item: it moves to phase 2.
+- [ ] Dated design screenshots of what Keith signed off: **[READ-ONLY]**
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/design_snapshot.py --date 2026-11-27`. This writes
+      `~/greenjobs_archive/greenjobs_design_signoff_2026-11-27/` (PNGs + manifest) and one log line. Upload it to
+      GreenJobs' R2 once storage is open, else keep it in the operator's archive. Never commit it (RUNBOOK 2.2).
 - [ ] Path A: zone created in GreenJobs' Cloudflare account; every inventoried record recreated **exactly**,
       MX / SPF / DKIM / DMARC first. Proxy off (DNS only) on every mail-related and verification record.
 - [ ] Diff the Cloudflare zone against the export. **[READ-ONLY]**
@@ -71,6 +75,9 @@ and the current mail host**. Only the web records change on switch day. This spl
       (`release.py check-config` refuses any other sender domain). The apex SPF record for the mailboxes, MX and
       the `mail.` / `webmail.` records are not edited. Verify in Resend; send a test to our own inbox.
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
+
+- [ ] **[OPERATOR CHANGE]** Switch on monitoring once GreenJobs' Cloudflare account and alert inbox are open:
+      set `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS = "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"` and `OPS_ALERT_EMAIL` (the operator's alert inbox) in `GJ/platform_worker/wrangler.toml` `[env.production.vars]`, then deploy through the pipeline (RUNBOOK 2.1). Until then the acceptance precondition `PRE-MON` fails.
 
 ### T-1, Wed 2 Dec
 
@@ -217,6 +224,7 @@ Fri 4 Dec, Mon 7 to Fri 11 Dec, Mon 14 to Thu 17 Dec. Each day, both sites, repo
 - [ ] 5 random old URLs still 301.
 - [ ] Search Console: coverage and Google for Jobs errors; GA4 traffic in line with the day before.
 - [ ] After Sun 6 Dec: TTL raised back to the original values (**[OPERATOR CHANGE]**, Mon 7 Dec).
+- [ ] Monitoring on (`acceptance_check.py` precondition `PRE-MON` PASS); no uptime alert left unexplained.
 
 ## 6. Employer entitlements and newsletter: open questions for Strategies / Keith (written 2026-11-22)
 

@@ -393,7 +393,8 @@ script cannot break them by accident.
 2. **Deleting the run folder.** `RunDir` deletes the folder through try/finally, atexit and SIGINT/SIGTERM handlers.
    A run killed outright (SIGKILL, power cut) skips all three, so every `RunDir` start also runs `sweep_stale()`.
    It deletes and logs (`run_id` = `stale:<suffix>`) each `gj_run_*` folder whose owner pid (`.gj_owner_pid`) has
-   exited, which has no owner and is more than an hour old, or which is more than 24 h old.
+   exited, which has no owner and is more than 10 minutes old, or which is more than 24 h old. On Windows the owner
+   check uses OpenProcess + GetExitCodeProcess (ctypes), never `os.kill(pid, 0)`, which would send CTRL_C_EVENT.
    It is used by the export bot's live staging, `ops/d1_backup.py` and `ops/d1_restore_drill.py`. Each run appends one
    line to `.tmp/gj_deletion_log.jsonl` with `run_id`, `at`, `files`, `bytes` and `deleted`, and no personal data.
 3. **What AI tools and logs see.** `mask_email()` (`a***@d***.ie`) and `scrub()` are the one masking helper.
@@ -414,7 +415,9 @@ script cannot break them by accident.
   the file into the run folder and extracts a zip there (zip-slip, per-file and total caps, CV extensions only).
   It uploads each CV to R2 at `cv_inbox/<site>/<CandidatePK|email>/<file>`, the `--cv-dir` layout
   accounts_import matches; a file with no member goes under `_unmatched/` and is counted. Then it wipes the
-  folder. Live needs the signed-DPA marker and `--r2`. Output is counts only. For the import, pull `cv_inbox/<site>/`
+  folder. Live needs the signed-DPA marker and `--r2`. Output is counts only. A password-protected (ZipCrypto) zip
+  takes its password from env `GJ_CV_ZIP_PASSWORD` or `--password-stdin`, never from argv. A wrong or missing
+  password, or AES encryption, exits 3 with a message that names no member, and the folder is still wiped. For the import, pull `cv_inbox/<site>/`
   into `$GJ_RUN_DIR` and pass it as `--cv-dir`. Tests: `tests/greenjobs_redesign/test_strategies_cv_fetch.py`.
 - Monitoring (2026-11-24): the Worker's own cron runs `src/uptime.js`. Every `UPTIME_EVERY_MIN` (10) minutes it
   sends a GET to each `UPTIME_TARGETS` https URL. A down URL writes one audit_log `uptime.down` row per URL per hour,
@@ -423,6 +426,12 @@ script cannot break them by accident.
   the Controller's account, routes and alert inbox are configured. To turn it on, set both in
   `[env.production.vars]`. Backups need no scheduler: D1 Time Travel keeps 30 days of point-in-time restore, and
   `ops/d1_backup.py` stays the manual or scheduled R2 export. Test: `tests/greenjobs_redesign/platform/uptime_cron.test.mjs`.
+- Monitoring precondition (2026-11-25): `ops/acceptance_list.json` `preconditions` holds `PRE-MON`.
+  `acceptance_check.py` FAILs every acceptance day until production's wrangler vars have `UPTIME_ENABLED = "1"`,
+  `UPTIME_TARGETS` and `OPS_ALERT_EMAIL`.
+- Sign-off screenshots (2026-11-25): `ops/design_snapshot.py --date 2026-11-27` writes
+  `~/greenjobs_archive/greenjobs_design_signoff_<date>/` (PNGs + manifest, never in the repo) and logs one line
+  (RUNBOOK 2.2).
 - Repo scan: `tests/greenjobs_redesign/test_repo_member_data.py` fails on a member email in a tracked GreenJobs data
   file, or a CV-like document outside small synthetic fixtures. Operator, client-staff and partner business domains
   are allowed.

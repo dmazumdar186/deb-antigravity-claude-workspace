@@ -94,7 +94,7 @@ person named, section 4); **OP** / **KEITH** (decision); **RISK** (accepted, wit
 | PD L3.3 | DMARC missing on .ie; bulk-sender rules | PLAN step 8: `_dmarc.greenjobs.ie TXT "v=DMARC1; p=none; rua=mailto:<GreenJobs address>"` and `rua` added to .co.uk (p stays none; today's Hosting Ireland mail unaffected). Reports read in week 1 before any tightening |
 | PD L3.5 | Sector domains go dark or break HTTPS after Sun 6 | PLAN: the 8 domains become free Cloudflare zones at step 8 with every record copied (their own MX/SPF at secureserver.net included); Diana moves their NS with the boards (guides/123reg.md Step 2 already written for this); Bulk Redirects with path-level 301s on Thu 3; 123 Reg forwarding only as fallback. Waste and water have no apex A today: `www.` and apex both get the redirect |
 | PX CEO1 | Email bill may be 57 times the quote, learned Mon 30 | KEITH (a) asked this week with prices (KE decision 1: split recommended, Resend + SES); real counts from Diana's row counts and Sat 28 sharpen it |
-| PX CTO1 | Watchers and backups on nobody's schedule | PLAN: `uptime_probe`, `dns_watcher`, `d1_backup`, `metrics` scheduled through the engineer's cron (pending merge), plus D1 Time Travel for point-in-time recovery; first alert received (go/no-go 14) |
+| PX CTO1 | Watchers and backups on nobody's schedule | Corrected 25 Nov to match RUNBOOK section 2 and the code. Backups are D1 Time Travel (automatic, 30 days) plus the manual `d1_backup.py --live` export to R2 before a promote. Uptime runs on the production Worker's own cron (`platform_worker/src/uptime.js`), off until switched on (`UPTIME_ENABLED`, `UPTIME_TARGETS`, `OPS_ALERT_EMAIL`). `dns_watcher` and `metrics` are run by hand per RUNBOOK. First alert received (go/no-go 14) |
 | PX CTO2 | GreenJobs does not own the code or pipeline on 3 Dec | RISK accepted to Mon 7 Dec: ProdCraft holds deploy access during support, and adding a GitHub organisation to Diana's list this week would break the one-email rule. Status says "handover partial". Ask (GitHub organisation via click guide) goes in the Mon 7 email; repo moved by Fri 11 Dec |
 | PX CTO4 | Monthly quota shared, caps cannot reserve sign-in mail | CODE C11 (separate senders) + T5 quota guard; if Keith picks one Resend plan: `LIST_MAIL_DAILY_CAP` = (quota − projected transactional − 20%) ÷ 30 |
 | PX CDO2 | Where data lands before GreenJobs storage exists | Superseded 24 Nov (DPA 8.1): no local volume and no cloud host. The bot runs on the operator's own computer; live pulls run only with `--r2` once GreenJobs' R2 is open, and nothing is downloaded before then. Same rule for CVs |
@@ -129,7 +129,7 @@ named human for customer-side checks.
 | Mon 30 | 09:00 | Accounts open (latest) | Diana | | R1: switch still Thu 3 if NS by Tue 1 12:00 and Resend by Wed 2 12:00; else operator ruling, Keith (c) standby |
 | Mon 30 | 12:00 | NS change, 2 boards + 8 sector domains (guides sent) | Diana | DNS watcher | Not dark (old NS still serve); hard latest Tue 1 12:00, else Path B |
 | Mon 30 | day | Keith (a) decided; caps and streams set to it | Keith; us | V reads config | Undecided: transactional only, alerts held (safe default) |
-| Mon 30 | day | Production provisioned: D1, Worker, Pages, Access (`STAFF_EMAILS`: Rashieda, Diana, Debanjan), secrets, R2, watchers scheduled; e2e gate on staging; recovery list to Rashieda | Us | V runs check-config | |
+| Mon 30 | day | Production provisioned: D1, Worker, Pages, Access (`STAFF_EMAILS`: Rashieda, Diana, Debanjan), secrets, R2, monitoring switched on (RUNBOOK 2.1); e2e gate on staging; recovery list to Rashieda | Us | V runs check-config | |
 | Tue 1 | 12:00 | Resend verified on both streams; test sign-in to Gmail, Outlook, one company mailbox | Us | V probe | F-RESEND: Diana adds the records at the current host |
 | Tue 1 | day | TTL 300; Universal SSL; staff console sign-in; rollback rehearsal incl. D1 export (T12); CV upload rehearsal; "pause list mail" test | Us; Rashieda (console) | V + Rashieda | |
 | Tue 1 | 17:00 | Rashieda answers the recovery list | Rashieda | | Unanswered line = staff posts for them; access on first email |
@@ -259,7 +259,10 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 12. All 10 zones active on Cloudflare from two public resolvers, records equal to the inventory (MX, SPF, DKIM
     byte-identical), Universal SSL active; sector Bulk Redirects ready; logos and banners captured twice.
 13. Code worker items C1-C12 merged, suite green, staging smoke green.
-14. Watchers (`uptime_probe`, `dns_watcher`, `d1_backup`, `metrics`) scheduled on GreenJobs' account; first alert received.
+14. Monitoring switched on in production: `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS` (both boards) and `OPS_ALERT_EMAIL`
+    set in `[env.production.vars]` and deployed (RUNBOOK 2.1). First alert received from a deliberately wrong target.
+    `acceptance_check.py` precondition `PRE-MON` PASS. First manual `d1_backup.py --live` export taken. `dns_watcher`
+    and `metrics` run by hand.
 15. Wed-night sequence fits 17:00-03:00 and 06:00-08:45 on the Rehearsal 1 and 2 times.
 16. Rashieda's Thu 3 cover confirmed, with a named backup; code fetcher (T1) worked on a real login.
 17. Acceptance: every gradable counted item PASS (416 / 416; P1-DNS and E33 are Thursday gates, P10/P26/P28 phase 2);

@@ -42,7 +42,7 @@ PLAIN = {  # red items in plain words for a non-technical reader
     "B2": "the quarterly restore test is overdue or failed",
     # SLA1 (uptime) has no entry: the contract makes no uptime commitment, so uptime is reported as a measured figure
     # only (the "Uptime:" line), never against an "agreed" target (2026-11-24).
-    "SLA2": "a problem was not answered within the agreed response time",
+    "SLA2": "a reported problem was open past 1 working day",  # internal aim, no agreed response time (2026-11-25)
 }
 ROUTES = {
     "console": "posted in the console",

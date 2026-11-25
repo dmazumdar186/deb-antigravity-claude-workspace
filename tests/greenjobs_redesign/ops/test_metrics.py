@@ -193,3 +193,15 @@ def test_monthly_report_states_uptime_as_a_figure_with_no_agreed_target(world, t
     assert "Uptime: 100.0% of checks answered on both boards" in text
     assert "99.9" not in text and "agreed" not in text.lower()
     assert "SLA1" not in MR.PLAIN
+
+
+def test_nothing_keith_sees_carries_an_agreed_service_level(world, tmp_path):
+    inp, st_dir, _out = world
+    f = MR.figures("2026-12", inp, st_dir)
+    status = {"metrics": [{"id": "SLA1", "name": "u", "grade": "FAIL"}, {"id": "SLA2", "name": "r", "grade": "FAIL"}]}
+    text = MR.render(f, status, ["n"])
+    assert "open past 1 working day" in text
+    for banned in ("agreed", "service level", "SLA", "99.9", "business day"):
+        assert banned.lower() not in text.lower(), banned
+    src = (M.__file__ and open(M.__file__, encoding="utf-8").read())
+    assert "Service level:" not in src and "target 99.9%" not in src and "internal aim" in src
