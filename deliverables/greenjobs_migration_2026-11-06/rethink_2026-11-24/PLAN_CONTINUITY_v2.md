@@ -139,10 +139,10 @@ named human for customer-side checks.
 | Wed 2 | 17:00-03:00 | Re-pull with `--refresh` in priority order (jobs, applications, recruiters, alerts, registration, profiles), import, reconcile [DPA]; CV export at Strategies | Us (bot); on call D | Bot alerts on failure | Unfinished profiles: switch on Tue-night profiles, load the rest Thu (data, not access) |
 | Thu 3 | 03:00-06:00 | Rest block; bot alerts by phone on failure | D | | |
 | Thu 3 | 06:00-08:45 | Final delta; re-import; reconcile exit 0; two-way public-board diff | Us | V | Board diff catches any missed job; Rashieda re-posts |
-| Thu 3 | 08:00 | CV files delivered (secure link) | Strategies | | Up to Fri 4 12:00; candidates upload on apply |
+| Thu 3 | afternoon | CV files delivered (secure link); Keith 25 Nov 15:21: Strategies runs it in hours on Thu 3, "probably ... the afternoon" (out-of-hours run is a significant charge, declined) | Strategies | | Up to Fri 4 12:00; candidates upload on apply |
 | Thu 3 | 08:55 | Re-check: Wed-delta reconcile, go/no-go items 4-5 | V | D | Rollback trigger check |
 | Thu 3 | 09:00-12:00 | Switch: 09:00 live vars, 09:10 IE, 10:15 UK, sector Bulk Redirects; 12:00 confirmation | D | V (scripted checks); Rashieda 09:30 (console, live jobs, test sign-in) | Rollback (pre-approved rule) |
-| Thu 3 | by 18:00 | CVs from Strategies' link straight into R2 (operator's computer, no local copy), index on site + CandidatePK, `reconcile_accounts --cv-dir` exit 0 | Us | V (M-C1 to M-C4) | Continues Fri; CV gap is not an access gap |
+| Thu 3-Fri 4 | from delivery, by Fri 4 | CVs from Strategies' link straight into R2 (operator's computer, no local copy), index on site + CandidatePK, `reconcile_accounts --cv-dir` exit 0 | Us | V (M-C1 to M-C4) | Continues Fri; CV gap is not an access gap |
 | Thu 3 | from 09:30 | Freeze backlog posted; access emails answered | Rashieda; D second responder | | D posts from the job emails |
 | Fri 4 | 07:00 | First digest on the ramp (consented rows, per Keith b) | Us | M-M5 | Pause list mail |
 | Fri 4 | 09:00 | Step 24: delta of registration, profiles, recruiters, alerts, jobs, applications since Thu 06:00; reconcile (M-R6) [DPA] | Us | V | Sat 5 repeat |
@@ -255,7 +255,7 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 9. R2 buckets exist; CV upload rehearsed at a rate that clears the expected count by Thu 18:00; first D1 backup taken
    (P9); `CVName` collisions 0 or C9 merged.
 10. Rollback values saved and diffed by D and V; rollback rehearsal incl. the D1 export (T12) timed.
-11. Strategies confirmed the CV export date (Wed 2, or no later than Fri 4 12:00) and the index form.
+11. Strategies confirmed the CV export date (Wed 2, or no later than Fri 4 12:00) and the index form. Date: DONE 25 Nov (Thu 3 Dec afternoon, per Keith); index form and per-site file count still asked (reply drafted 25 Nov).
 12. All 10 zones active on Cloudflare from two public resolvers, records equal to the inventory (MX, SPF, DKIM
     byte-identical), Universal SSL active; sector Bulk Redirects ready; logos and banners captured twice.
 13. Code worker items C1-C12 merged, suite green, staging smoke green.
