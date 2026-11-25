@@ -161,7 +161,7 @@ jobs:
         run: |
           [ -f "$LEDGER/summary.md" ] && cat "$LEDGER/summary.md" >> "$GITHUB_STEP_SUMMARY" || echo "no deploy record" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload deploy ledger artifact (no member data: the runner never exports D1)
+      - name: "Upload deploy ledger artifact (no member data: the runner never exports D1)"
         if: always()
         uses: actions/upload-artifact@v4
         with:
