@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source:
+source: 1c8aeafe
 supersedes:
 ---
 Answer only what the client asked; move every detail, date or promise not asked for into the next deliverable, since each extra sentence is new red-team surface.

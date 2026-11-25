@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 78cc505d
 supersedes:
 ---
 Pitch client guides at the reader's level: GreenJobs' Diana is a senior consultant; never explain basic computer tasks (screenshots, downloads folder) to client staff

@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source:
+source: d0b9a4a1
 supersedes:
 ---
 Gate commits on the test runner's exit code, never on piped output (tail hides failure); commit only when the suite exits 0.

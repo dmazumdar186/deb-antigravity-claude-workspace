@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 9f4dd4ff
 supersedes:
 ---
 Client emails: no signature or sign-off name block (the operator's Gmail adds it) and number every point (1. 2. 3.), never '-' bullets; applies to all emails unless the operator says otherwise

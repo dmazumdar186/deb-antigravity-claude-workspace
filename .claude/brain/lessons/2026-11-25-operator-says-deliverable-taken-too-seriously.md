@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-25
 confirmed: 2026-11-25
-source:
+source: 6380f4c5
 supersedes: 2026-11-25-operator-says-deliverable-taken-too-seriously-2
 ---
 When the operator says a deliverable should not be taken too seriously, cap review at one lens round plus one legal pass, then ship; never loop rounds past the 2-round cap

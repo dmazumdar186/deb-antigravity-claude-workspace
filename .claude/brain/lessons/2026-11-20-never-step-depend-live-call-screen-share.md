@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source:
+source: 9a036ea8
 supersedes:
 ---
 Never make a client's step depend on a live call or screen-share; design every client ask as async (written click-guide, one-time secret link, automated check that confirms it was done).

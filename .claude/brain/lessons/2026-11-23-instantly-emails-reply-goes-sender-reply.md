@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-23
 confirmed: 2026-11-23
-source:
+source: b84c9c5b
 supersedes:
 ---
 Instantly /emails/reply goes to the sender of reply_to_uuid; to follow up a lead who has not replied, use a campaign sequence step, never a reply to our own outbound email

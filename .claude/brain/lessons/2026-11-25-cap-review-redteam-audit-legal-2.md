@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-25
 confirmed: 2026-11-25
-source:
+source: 079409aa
 supersedes:
 ---
 Cap every review (redteam, audit, legal) at 2 rounds, 3 only for SaaS/full-stack, never 4: brief round 1 with every source so it catches everything, batch operator decisions once, one fix pass, round 2 checks only the diff and must be 0

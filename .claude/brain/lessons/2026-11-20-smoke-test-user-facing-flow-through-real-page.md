@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source:
+source: b1ee9ba9
 supersedes:
 ---
 Smoke-test every user-facing flow through the real page in a real browser (fill and submit the form), not only by calling the API directly.
