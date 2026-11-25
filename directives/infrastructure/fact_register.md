@@ -14,6 +14,11 @@ lexical `redteam_gate.py ground` step cannot see those. This check runs before r
   exclusive: a superseded fact keeps its window so a replay on an old draft uses the facts known then.
 - Draft files (plain text / markdown; emails carry a `Subject:` line in the first 5 lines).
 
+## Enforcement
+
+Bound into `redteam_gate.py record` for every project (see `directives/infrastructure/redteam_gate.md`, "Bound project
+checks"): a new client project (deliverables folder from 2026-11-25) cannot record a pass without a register.
+
 ## Tools/Scripts
 
 - `python3 execution/infrastructure/fact_register.py check --project P --draft D... [--as-of DATE] [--brief OUT.md] [--json]`

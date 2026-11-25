@@ -195,6 +195,17 @@ Money, percent, number+unit, dates, quotes ≥ 3 words, names, and an EN+FR over
   signature (Debanjan, Mazumdar, Founder, ProdCraft, debanjan@prodcraft.fyi), greetings/closings,
   month and day names. False positives are fixed by adding the thread/brief as a source.
 
+## Bound project checks (2026-11-25, all projects)
+
+`record` also runs `project_check_reasons` on every draft and refuses on any finding:
+1. Email format lint for every project (no signature/name block after the sign-off, no "-" bullets).
+2. For each project slug named by `--project` or found in the draft path or subject: the fact register
+   (`evals/<slug>/facts.json`, `directives/infrastructure/fact_register.md`) and the answer map
+   (`.tmp/answer_map/<slug>/answer_map.json`, `directives/infrastructure/answer_map.md`).
+3. A draft in a `deliverables/<folder>` first added to git on/after 2026-11-25 (or untracked) with no register is
+   refused: every new client project gets a register before its first outward text.
+A check that cannot load refuses (fail closed). Tests: `tests/test_redteam_project_checks.py`.
+
 ## Edge Cases (incl. known limits)
 - Sentence-initial words are not name candidates: after line start or ". ! ? … : ;" plus space
   (`Title: Come`, `Body: Pour`), also across a spaced " / " that follows one ("Jeevana. / Come").
