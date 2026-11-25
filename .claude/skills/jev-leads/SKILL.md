@@ -1,6 +1,6 @@
 ---
 name: jev-leads
-description: Jev-gated lead pipeline: hygiene, suppression, ICP qualify, signals, reply/inbound triage, LinkedIn diff. Triggers on "generate leads", "enrich leads", "qualify leads", "score leads", "ICP filter", "lead signals", "triage replies", /jev-leads.
+description: 'Jev-gated lead pipeline: hygiene, suppression, ICP qualify, signals, reply/inbound triage, LinkedIn diff. Triggers on "generate leads", "enrich leads", "qualify leads", "score leads", "ICP filter", "lead signals", "triage replies", /jev-leads.'
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep
 ---
 # jev-leads

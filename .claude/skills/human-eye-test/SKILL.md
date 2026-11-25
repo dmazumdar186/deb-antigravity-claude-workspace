@@ -1,6 +1,10 @@
 ---
 name: human-eye-test
-description: Release gate that ends with eyes on pixels. Runs every automated tier, then screenshots every page/state/viewport/theme, has reviewer agents READ each image against a defect checklist, walks the product as a user, runs the panel, and writes a verdict with evidence. Triggers on "human eye test", "release gate", "are we sure it works", /human-eye-test.
+description: >-
+  Release gate ending with eyes on pixels: runs all test tiers, screenshots
+  every page/state/viewport/theme, reviewer agents read each image, then a
+  verdict. Triggers: "human eye test", "release gate", "are we sure it works",
+  /human-eye-test.
 allowed-tools: Read, Grep, Glob, Bash, Edit, Write, Agent
 user_invocable: true
 ---

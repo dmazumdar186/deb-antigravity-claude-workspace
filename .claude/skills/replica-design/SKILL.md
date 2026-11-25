@@ -1,13 +1,10 @@
 ---
 name: replica-design
 description: >-
-  Rebuilds an app's design system for a clone: colour roles, type scale,
-  spacing, radius, shadows and every component with its states, as design
-  tokens plus component specs, with original assets instead of the target's
-  logos, icons, illustrations or licensed fonts. Includes a WCAG contrast
-  checker. Use when the user says "match the design", "rebuild the design
-  system", "get the colours and fonts", "make it look like X", "design tokens
-  for my clone", or after /replica-architect.
+  Rebuilds an app design system for a clone: colour roles, type, spacing,
+  components as tokens plus specs, original assets, WCAG contrast checker. Use
+  for "match the design", "design tokens", "make it look like X", or after
+  /replica-architect.
 ---
 
 # replica-design

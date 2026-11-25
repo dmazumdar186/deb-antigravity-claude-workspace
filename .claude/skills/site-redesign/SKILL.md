@@ -1,6 +1,6 @@
 ---
 name: site-redesign
-description: Prospectus-style concept site (scrubbed cover, deck), eye-reviewed, deployed + pitch. Triggers: "redesign <site>", "rebuild their website", "build a site for", "website concept", "mockup website", "design a website", "pitch site", /site-redesign.
+description: 'Prospectus-style concept site (scrubbed cover, deck), eye-reviewed, deployed + pitch. Triggers: "redesign <site>", "rebuild their website", "build a site for", "website concept", "mockup website", "design a website", "pitch site", /site-redesign.'
 allowed-tools: Bash, Read, Write, Edit, Glob, Grep, Agent, WebSearch, WebFetch
 user_invocable: true
 ---

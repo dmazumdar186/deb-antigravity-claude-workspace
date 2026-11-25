@@ -1,12 +1,10 @@
 ---
 name: replica-backend
 description: >-
-  Builds the backend of an app clone: auth, database migrations and access
-  rules, payments with Stripe, email, background jobs and third-party
-  integrations through official APIs only, plus a security checklist. Use when
-  the user says "add login", "set up auth", "wire up the database", "add
-  payments", "connect Stripe", "add Google Calendar", "send emails",
-  "backend for my clone", or when /replica-build is running on fake data.
+  Builds a clone backend: auth, migrations, access rules, Stripe payments,
+  email, jobs, official-API integrations, security checklist. Use for "add
+  login", "connect Stripe", "wire up the database", or when /replica-build is
+  on fake data.
 ---
 
 # replica-backend

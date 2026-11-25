@@ -1,6 +1,6 @@
 ---
 name: redteam
-description: Mandatory red-team gate before ANY outward text is sent, drafted to Gmail, or handed to the operator as final: emails, negotiation replies, proposals, offers, pitches. Triggers on "red team", /redteam.
+description: 'Mandatory red-team gate before ANY outward text is sent, drafted to Gmail, or handed to the operator as final: emails, negotiation replies, proposals, offers, pitches. Triggers on "red team", /redteam.'
 user_invocable: true
 ---
 

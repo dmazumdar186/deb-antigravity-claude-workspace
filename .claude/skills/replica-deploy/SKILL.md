@@ -1,13 +1,10 @@
 ---
 name: replica-deploy
 description: >-
-  Ships an app clone live on the user's own domain: a preflight gate (tests
-  green, parity must-haves done, rebrand sweep clean, listing linted, legal
-  pages up), production database and env vars, the host, DNS records for the
-  domain and for email, Stripe live mode, OAuth redirects, monitoring, and
-  mobile builds to TestFlight and Play. Use when the user says "deploy it",
-  "ship it", "put it live", "connect my domain", "go to production",
-  "publish the app", or after /replica-launch.
+  Ships a clone live on the user's domain: preflight gate, prod DB and env,
+  host, DNS and email records, Stripe live, OAuth, monitoring,
+  TestFlight/Play. Use for "deploy it", "ship it", "connect my domain", "go to
+  production", or after /replica-launch.
 ---
 
 # replica-deploy

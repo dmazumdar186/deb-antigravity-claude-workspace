@@ -1,12 +1,9 @@
 ---
 name: replica-launch
 description: >-
-  Writes the launch for an app clone: the landing page built on the
-  positioning angle, pricing set against the original's public pricing and
-  its users' complaints, and the App Store and Google Play listing linted
-  against the stores' limits and copycat rules. Use when the user says
-  "landing page", "pricing", "how much should I charge", "App Store
-  listing", "store screenshots", "launch plan", "Product Hunt", or after
+  Writes the clone launch: landing page on the positioning angle, pricing vs
+  the original, linted App Store/Play listing. Use for "landing page",
+  "pricing", "App Store listing", "launch plan", "Product Hunt", or after
   /replica-brand.
 ---
 

@@ -1,13 +1,10 @@
 ---
 name: replica-diff
 description: >-
-  Compares an app clone against the original: a feature parity score from the
-  feature matrix (weighted by must, should, could) with the missing list in
-  build order, plus a screenshot layout diff that ignores colour so a rebrand
-  does not count against you. Two standard-library Python tools. Use when the
-  user says "how close is my clone", "compare it to the original", "what's
-  missing", "parity check", "diff the screens", "is it ready", or after
-  /replica-test.
+  Compares a clone to the original: weighted feature parity score with missing
+  list in build order, plus colour-blind screenshot layout diff. Use for "how
+  close is my clone", "parity check", "what's missing", or after /replica-
+  test.
 ---
 
 # replica-diff

@@ -1,13 +1,10 @@
 ---
 name: replica-test
 description: >-
-  Clicks through every flow of an app clone and tests it for bugs: a test plan
-  generated from the recon flows with happy paths and edge cases, Playwright
-  end-to-end tests where possible, a browser click-through where not, and bug
-  reports in a fixed format with severity, steps and evidence. Use when the
-  user says "test my clone", "find bugs", "QA this", "click through
-  everything", "write e2e tests", "does it work", or after /replica-build or
-  /replica-backend.
+  Tests an app clone: plan from recon flows, Playwright e2e or browser click-
+  through, bug reports with severity and steps. Use for "test my clone", "find
+  bugs", "QA this", "write e2e tests", or after /replica-build or /replica-
+  backend.
 ---
 
 # replica-test
