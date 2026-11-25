@@ -1,17 +1,17 @@
 {
-  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 8) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS. The min_ok 0.999 on the probe items (A1, A4) is an internal grading threshold for these daily checks, not an agreed service level or uptime commitment.",
+  "_note": "Daily checks for 10 working days after the switch-over (the acceptance_check.py run; Proposal and Agreement, section 02, 'Switch-over'). Reconciled on 24 Nov 2026 (round 9) with the 9 numbered switch-over items and the 'What moves' paragraph of section 02 of 'GreenJobs - Proposal and Agreement' (it replaces the old services agreement) on 24 Nov 2026: every item names the section 02 deliverable it checks ('section02', labels in 'section02_items'), and every deliverable has at least one item. Backups and mail-host checks are maintenance, graded in status.json, not here. Failures caused by a third party or a late GreenJobs step (section 03) are not acceptance failures. Evidence items need a dated entry in acceptance_evidence.json for the day checked; without one they are UNMEASURED, never PASS. The min_ok 0.999 on the probe items (A1, A4) is an internal grading threshold for these daily checks, not an agreed service level or uptime commitment.",
   "start": "2026-12-03",
   "working_days": 10,
   "section02_items": {
     "1": "both boards live on greenjobs.ie and greenjobs.co.uk with GreenJobs' current jobs; staff post, edit and close jobs in the admin console",
-    "2": "advertisers who post their own jobs today can do so on the new boards",
+    "2": "advertisers who post their own jobs today can do so on the new boards once they sign in by the emailed link",
     "3": "job alert emails, once GreenJobs has decided on email sending, starting in small batches",
-    "4": "old page addresses redirect to the matching new pages",
+    "4": "the old page addresses in ProdCraft's redirect map (about 1,200) redirect to the matching new pages",
     "5": "each job page carries Google for Jobs data, and both boards have sitemaps",
     "6": "applications go to the inbox GreenJobs chooses",
     "7": "sign-in by a link emailed to the address on the account",
     "8": "daily checks of the switch-over items for 10 working days after the switch",
-    "9": "a weekly update until the switch-over is complete",
+    "9": "access help for staff, advertisers and members during the 10 working days after the switch-over",
     "what_moves": "what moves from Strategies' reports, and CV files once Strategies delivers them"
   },
   "items": [
@@ -154,7 +154,7 @@
     },
     {
       "id": "A16",
-      "text": "The weekly update to Keith was sent this week (until the switch-over is complete)",
+      "text": "Access requests from staff, advertisers and members received that working day are answered (RUNBOOK 16)",
       "source": "Proposal and Agreement, section 02, item 9",
       "section02": 9,
       "check": {
