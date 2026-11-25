@@ -53,7 +53,7 @@ jobs:
             --write-json "$RUNNER_TEMP/a/patches.json" --out-md "$RUNNER_TEMP/a/audit.md"
           echo "rc=$?" >> "$GITHUB_OUTPUT"
 
-      - name: Compatibility date (monthly: first week of the month, or on manual dispatch)
+      - name: "Compatibility date (monthly: first week of the month, or on manual dispatch)"
         id: compat
         run: |
           set +e
