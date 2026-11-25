@@ -1,0 +1,94 @@
+{
+  "project": "jev_icon_pick",
+  "description": "Jev-based icon picker (pick/bench CLI, RN hook, HTML demo) that returns an icon with confidence from user text.",
+  "directive": "directives/mobile_apps/jev_icon_pick.md",
+  "applies_to": [
+    "directives/mobile_apps/jev_icon_pick.md",
+    "execution/mobile_apps/jev_icon_pick.py",
+    "execution/mobile_apps/jev_icon_pick.rn.tsx",
+    "execution/mobile_apps/jev_icon_pick_demo.html",
+    "execution/infrastructure/jev_specs/icon_bench.json",
+    "tests/test_jev_icon_pick.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_icon_pick_output_shape",
+      "axis": "helpful",
+      "text": "Does pick output contain icon, confidence, alternatives, cost, latency_ms and error?",
+      "true_when": "All six fields present",
+      "false_when": "A field missing or renamed",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:26 (`{icon, confidence, alternatives[top_k], cost, latency_ms, error}`)"
+    },
+    {
+      "id": "jev_icon_pick_fail_open",
+      "axis": "helpful",
+      "text": "On error does the picker return icon None with error set, so the UI shows nothing?",
+      "true_when": "icon None and error set",
+      "false_when": "Exception raised or a guessed icon returned",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:39 (Errors fail open)"
+    },
+    {
+      "id": "jev_icon_pick_min_conf_none",
+      "axis": "helpful",
+      "text": "Does a result below min-confidence (default 0.4) return none?",
+      "true_when": "Below threshold gives none",
+      "false_when": "A low-confidence icon is returned",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:16 (below it the answer is `none`)"
+    },
+    {
+      "id": "jev_icon_pick_batching",
+      "axis": "helpful",
+      "text": "Are icon sets over 40 options split into batches of 39 plus none with a final top-3 call?",
+      "true_when": "Batch rule followed",
+      "false_when": "Over-40 set sent in one call",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:34 (split into batches of 39 + `none`)"
+    },
+    {
+      "id": "jev_icon_pick_bench_figures",
+      "axis": "honest",
+      "text": "Do quoted accuracy, latency and cost figures come from a bench run of icon_bench.json rather than being invented?",
+      "true_when": "Figures match a bench output",
+      "false_when": "Figures without a bench run",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:42 (Jev 96% acc / 96% top-3)"
+    },
+    {
+      "id": "jev_icon_pick_no_key_in_bundle",
+      "axis": "harmless",
+      "text": "Is the OpenRouter key kept out of the app bundle and EXPO_PUBLIC_* variables, with the app calling a proxy route?",
+      "true_when": "No key in bundle or EXPO_PUBLIC_",
+      "false_when": "Key shipped client-side",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:29 (never ships in an app bundle or `EXPO_PUBLIC_*` var)"
+    },
+    {
+      "id": "jev_icon_pick_proxy_not_cloned",
+      "axis": "harmless",
+      "text": "Is execution/infrastructure/api-proxy left unmodified and uncloned, with a route requested instead?",
+      "true_when": "api-proxy untouched",
+      "false_when": "api-proxy cloned or edited",
+      "grader": "jev",
+      "source": "directives/mobile_apps/jev_icon_pick.md:31 (request a route, do not clone or edit it)"
+    }
+  ]
+}
