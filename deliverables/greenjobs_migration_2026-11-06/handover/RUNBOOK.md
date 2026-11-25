@@ -307,12 +307,13 @@ one line in `.claude/notes/` as `[gj-dpa] <step>: <date>, <counts only>`: never 
 ### 14.1 Mailbox and working-list deletion (DPA 8.2, 8.4, Schedule 3)
 
 Run **at the end of every script run**, **the day after any interrupted run**, **every Friday**, and **on each deadline day**: on receiving a forwarded email that
-holds member data, or an access request a member sends directly, set a reminder for the second working day after receipt; on sending a working list, set a reminder
+holds member data, or a sign-in help or other request a member sends directly, set a reminder for the second working day after receipt; on sending a working list, set a reminder
 for the seventh day after sending. Run the checklist when each reminder fires.
 
-1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data, and every access request a member sent directly
+1. Mailbox debanjan@prodcraft.fyi, Inbox and All Mail: find every email forwarded by GreenJobs that holds member data, and every sign-in help or other request a member sent directly
    (CSV, CV, application or member details). Delete each one received 2 or more working days ago.
-2. Sent: find every working list sent to GreenJobs staff. Delete each one sent 7 or more days ago.
+2. Sent: find every working list sent to GreenJobs staff. Delete each one sent 7 or more days ago. Also find every reply
+   sent to a member's direct email; delete each one 2 or more working days after the member's email was received.
 3. Bin: select the emails deleted in steps 1 and 2 and choose "Delete forever". The bin must hold none of them.
 4. Machine running the scripts (only the Processor's own computer, or the Controller's Cloudflare account): no folder
    named `gj_export_*` or `gj_run_*`, or file named `.strat_import_*`, is left in the system temp folder; no Strategies CSV or CV
@@ -456,9 +457,21 @@ such as "Controller director", never a name or an email. Write the file only aft
 ## 16. Access help after the switch-over (Proposal and Agreement, section 02, item 9)
 
 For the 10 working days after the switch-over, on each working day:
-1. Read the access requests that reached debanjan@prodcraft.fyi, the inbox GreenJobs named, and Rashieda's forwards.
+1. Read the sign-in help and other requests that reached debanjan@prodcraft.fyi, the inbox GreenJobs named, and Rashieda's forwards.
 2. Member or advertiser cannot sign in: in the staff console, check the account exists for that address; if it does, ask them to request a new sign-in link from the sign-in page. If the address on the account no longer works, change it by hand only after the person confirms from the old address or GreenJobs staff confirm who they are (EMAIL_KEITH_DECISIONS: "if that address no longer works, we fix it by hand").
 3. Extra colleague on a recruiter account: section 10, "Add a colleague", once the main contact confirms by email.
 4. Staff cannot reach the console: check `STAFF_EMAILS` and the Cloudflare Access policy.
 5. Reply to each request the same working day where possible, and log counts only (`[gj-access] <date>: n answered, n open`). Record the day's line as the evidence for acceptance item A16.
-6. An access request a member sends directly to debanjan@prodcraft.fyi is handled the same way as one GreenJobs forwards: answered or passed on, then deleted from the mailbox and its bin within 2 working days of receipt (section 14.1; DPA 8.2, Schedule 2 row 3).
+6. Sign-in help or another request a member sends directly to debanjan@prodcraft.fyi is handled the same way as one GreenJobs forwards. A request about the member's data (access, correction, deletion) is first passed on to Keith under section 14.9 (DPA 6.5). The member's email and ProdCraft's reply are deleted from the mailbox, Sent folder and bin within 2 working days of receipt (section 14.1; DPA 8.2, Schedule 2 row 3).
+
+## 17. The 11 change-document inputs (Proposal and Agreement, section 02, "Changes and support")
+
+When GreenJobs sends one of the 11 open inputs from its change document (for example testimonials, logo permissions,
+figures or a decision listed in the costing brief):
+1. Set a reminder for the next working day on receipt.
+2. Apply the input to the build (content or configuration), run the suite, deploy to staging, check the page, then
+   promote as in section 7. Use the fallback of section 7 if the promote fails.
+3. Log it the same day: `python3 GJ/ops/keith_weekly.py log "Change-document input applied: <item>"` (no personal
+   data; an email address is refused). It appears in that week's update to Keith.
+4. If an input cannot go in within one working day of arriving (for example it needs a decision), reply to the sender
+   that day saying what is missing.

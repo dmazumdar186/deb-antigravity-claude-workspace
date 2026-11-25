@@ -61,3 +61,10 @@ P5. Email: changes and support covered for the first 6 months, timing agreed per
 P6. Access requests members send directly to debanjan@prodcraft.fyi: DPA 8.2, Schedule 2 row 3 and Schedule 3, same handling and 2-working-day deletion as forwarded emails; RUNBOOK 14.1 and 16 updated.
 P7. Section 03 already read "is planned for" (Round 9).
 P8. Register: DPA 6.3 split into the clause 8 measures (type a) and the Article 32 "mandatory standard (statutory; risk-based, not provable by test)", counted separately.
+
+Round 11 (25 Nov). Operator rulings O1-O2 and the last check findings; supersedes conflicting earlier lines.
+O1. "ProdCraft may decline a request for a new feature. Changes and support requests are taken on, with timing agreed in writing." What is agreed in writing is the timing of each request and, for a new feature, whether it is taken on (supersedes Round 10 P3.1).
+O2. "The 11 open inputs from GreenJobs' change document go in within one working day of arriving." (supersedes Round 10 P3.3); RUNBOOK section 17 applies and logs each input.
+F1. Second phase: "Included in the monthly fee; the scope of each item is agreed in writing before it starts."
+F2-F4. DPA 8.2, Schedule 2 row 3 and Schedule 3: "sign-in help and other requests members send directly to the Processor's mailbox", with the Processor's replies in its Sent folder, deleted within 2 working days of receipt; a member's request is first passed on under clause 6.5 ("or answered" removed). RUNBOOK 14.1 and 16 updated.
+F5. Register rows updated; F6 email unchanged (still true under O1).

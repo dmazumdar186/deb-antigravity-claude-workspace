@@ -46,7 +46,7 @@ The boards use the design shown on the test boards on Friday 27 November 2026 (h
 
 #### Second phase
 
-Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee, with the scope of each item agreed in writing as under "Changes and support". Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
+Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee; the scope of each item is agreed in writing before it starts. Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
 
 #### Maintenance, from the switch-over
 
@@ -58,7 +58,7 @@ Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broad
 
 **Providers.** GreenJobs holds the provider accounts (Cloudflare, Resend, any other email provider, Google, registrars, posting tools) and pays them directly. ProdCraft does not guarantee the providers' uptime, security or email delivery, and does not answer for Strategies, or for what Strategies' exports contain or omit, or for their timing.
 
-**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; ProdCraft may decline a request. Faults in what ProdCraft delivered are fixed with reasonable efforts. The 11 open inputs from GreenJobs' change document go in the day they arrive. After the first 6 months the same applies until a new price is agreed.
+**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) the timing of each request and, for a new feature, whether it is taken on. ProdCraft may decline a request for a new feature. Changes and support requests are taken on, with timing agreed in writing. Faults in what ProdCraft delivered are fixed with reasonable efforts. The 11 open inputs from GreenJobs' change document go in within one working day of arriving. After the first 6 months the same applies until a new price is agreed.
 
 **Not included.** Online purchasing and card payment, articles, reports and paid advertising.
 
