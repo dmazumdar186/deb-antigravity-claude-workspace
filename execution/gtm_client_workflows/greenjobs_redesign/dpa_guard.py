@@ -9,7 +9,9 @@ description: Four promises the signed DPA makes, so a script cannot break them b
      (.tmp/gj_deletion_log.jsonl): run_id, ISO timestamp, files, bytes, deleted=true.
   3. What AI tools and logs see: mask_email() (a***@d***.ie) and scrub() (every email in a string masked) are the one
      masking helper; scripts route printed and logged text through scrub().
-  4. No live download before the DPA is signed: require_dpa_signed() needs .tmp/greenjobs_dpa_signed.json holding
+  4. No live download without a recorded go-ahead: require_dpa_signed() needs .tmp/greenjobs_dpa_signed.json holding
+     either the operator's go-ahead {"authorised_on": "YYYY-MM-DD", "authorised_by": "operator"} (ruling 25 Nov 2026:
+     the switch date is fixed, signatures follow) or
      {"signed_on": "YYYY-MM-DD", "signed_by": "<role>"} (a role, never a name or email).
 inputs: CLI `run -- CMD ...`: makes one run folder, exports it as GJ_RUN_DIR to CMD (e.g. an export, import and
   `wrangler d1 execute` chain in `sh -c`), deletes it afterwards whatever CMD did, logs the deletion.
@@ -351,6 +353,18 @@ def require_dpa_signed(marker: Path | None = None) -> dict:
             + type(e).__name__
             + "]"
         ) from None
+    if isinstance(obj, dict) and set(obj) == {"authorised_on", "authorised_by"}:
+        # Operator ruling 2026-11-25: the switch date is fixed and work does not wait for signatures.
+        # The operator's go-ahead unblocks live runs; every other guard (run folder, masking, R2) still applies.
+        try:
+            auth_on = date.fromisoformat(str(obj.get("authorised_on")))
+        except ValueError:
+            raise DpaRefusal(f"refused: {m.name}: authorised_on must be YYYY-MM-DD") from None
+        if str(obj.get("authorised_by")) != "operator":
+            raise DpaRefusal(f"refused: {m.name}: authorised_by must be \"operator\"")
+        if auth_on > datetime.now(timezone.utc).date():
+            raise DpaRefusal(f"refused: {m.name}: authorised_on is in the future")
+        return obj
     try:
         signed_on = date.fromisoformat(str(obj.get("signed_on")))
     except ValueError:

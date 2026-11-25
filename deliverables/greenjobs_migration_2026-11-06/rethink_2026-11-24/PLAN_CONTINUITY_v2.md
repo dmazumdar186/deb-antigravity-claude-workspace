@@ -238,7 +238,7 @@ Plus: correct CUTOVER_RUNBOOK:227 (E6 `Pending`), drop `strategies_full_import.p
 
 Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8 from her side.
 
-1. DPA signed; every download since Fri 27 ran after it.
+1. Operator go-ahead marker in place (ruling 25 Nov: signatures do not gate the work; the date is fixed).
 2. Production provisioned (Q-PROD): D1, Worker, Pages, Access with staff emails, `ACCOUNT_SIGNING_KEY`, inboxes (P3), `CVS` binding.
 3. Mail: both Resend streams verified (P4); sign-in link reached Gmail, Outlook and one company inbox (not spam);
    caps and streams match Keith (a); re-confirm mail off; bounce/complaint webhook writing `mail_suppression`;

@@ -506,3 +506,24 @@ def test_reused_pid_with_a_different_start_time_is_stale(tmp_path):
     with dpa_guard.RunDir() as d2:
         pid, start = (d2 / dpa_guard.OWNER_FILE).read_text(encoding="ascii").split()
         assert int(pid) == os.getpid() and start == dpa_guard.proc_start(os.getpid())
+
+
+def test_operator_go_ahead_unblocks_live(tmp_path):
+    import dpa_guard
+    m = tmp_path / "greenjobs_dpa_signed.json"
+    m.write_text('{"authorised_on": "2026-11-25", "authorised_by": "operator"}', encoding="utf-8")
+    assert dpa_guard.require_dpa_signed(m)["authorised_by"] == "operator"
+
+
+def test_operator_go_ahead_rejects_other_authoriser_and_future(tmp_path):
+    import pytest, dpa_guard
+    m = tmp_path / "greenjobs_dpa_signed.json"
+    m.write_text('{"authorised_on": "2026-11-25", "authorised_by": "someone@x.com"}', encoding="utf-8")
+    with pytest.raises(dpa_guard.DpaRefusal):
+        dpa_guard.require_dpa_signed(m)
+    m.write_text('{"authorised_on": "2999-01-01", "authorised_by": "operator"}', encoding="utf-8")
+    with pytest.raises(dpa_guard.DpaRefusal):
+        dpa_guard.require_dpa_signed(m)
+    m.unlink()
+    with pytest.raises(dpa_guard.DpaRefusal):
+        dpa_guard.require_dpa_signed(m)

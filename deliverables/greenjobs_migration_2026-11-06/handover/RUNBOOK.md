@@ -451,8 +451,9 @@ by the Client, never ownership. Log the date. The GA4 measurement IDs the boards
 
 `strategies_export_bot.py --live` refuses with exit 2, before any network call, until
 `.tmp/greenjobs_dpa_signed.json` exists and holds `{"signed_on": "YYYY-MM-DD", "signed_by": "<role>"}`. Use a role
-such as "Controller director", never a name or an email. Write the file only after both parties have signed (DPA
-1.4). Offline plans do not need it.
+such as "Controller director", never a name or an email. Operator ruling 25 Nov 2026: the switch date is fixed and work does not wait for signatures, so the operator's
+go-ahead `{"authorised_on": "YYYY-MM-DD", "authorised_by": "operator"}` is also accepted (written 25 Nov). Offline
+plans do not need it.
 
 ## 16. Access help after the switch-over (Proposal and Agreement, section 02, item 9)
 
