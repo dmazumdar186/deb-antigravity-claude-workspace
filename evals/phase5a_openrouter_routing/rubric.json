@@ -1,0 +1,99 @@
+{
+  "project": "phase5a_openrouter_routing",
+  "description": "Phase 5a of a per-app mobile build: backend/llm.py with OpenRouter routing matrix, cache-aware pricing, response guards and dry-run.",
+  "directive": "directives/mobile_apps/phase5a_openrouter_routing.md",
+  "applies_to": [
+    "directives/mobile_apps/phase5a_openrouter_routing.md",
+    "execution/mobile_apps/registry.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "phase5a_openro_tiers_routes",
+      "axis": "helpful",
+      "text": "Does ROUTES define simple and complex tiers each with model, fallback and max_tokens, and do tasks pick a tier rather than a model?",
+      "true_when": "Tiers defined; tasks use tiers",
+      "false_when": "Task names a model directly",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:36 (never picks a model directly)"
+    },
+    {
+      "id": "phase5a_openro_four_price_fields",
+      "axis": "helpful",
+      "text": "Does PRICING give input, cache_read, cache_write and output prices per Claude model?",
+      "true_when": "All four per model",
+      "false_when": "A price field missing or flat rate",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:96 (4 entries per Claude model)"
+    },
+    {
+      "id": "phase5a_openro_guards_applied",
+      "axis": "helpful",
+      "text": "Does apply_guards enforce a sentence limit and strip dollar amounts?",
+      "true_when": "Both present",
+      "false_when": "Either missing",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:100 (max-sentence limit and dollar-amount strip)"
+    },
+    {
+      "id": "phase5a_openro_empty_fallback",
+      "axis": "helpful",
+      "text": "On empty content or 5xx does the helper swap to the fallback model and retry once?",
+      "true_when": "Fallback retry once",
+      "false_when": "No fallback or endless retry",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:70 (swap to `route[\"fallback\"]` and retry once)"
+    },
+    {
+      "id": "phase5a_openro_cost_from_four",
+      "axis": "honest",
+      "text": "Is the logged cost_usd computed from all four token-count fields rather than a flat rate?",
+      "true_when": "Four-field formula",
+      "false_when": "Flat-rate cost",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:99 (computed from all 4 token-count fields)"
+    },
+    {
+      "id": "phase5a_openro_dry_run_no_call",
+      "axis": "harmless",
+      "text": "Does call_llm with dry_run return would_call and estimated_cost_usd with no HTTP call?",
+      "true_when": "No HTTP under dry-run",
+      "false_when": "HTTP call made under dry-run",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:71 (would_call)"
+    },
+    {
+      "id": "phase5a_openro_key_in_modal_only",
+      "axis": "harmless",
+      "text": "Is OPENROUTER_API_KEY held only in Modal secrets and never in the app bundle, code or logs, with LLM calls made only inside Modal?",
+      "true_when": "Key only in Modal secrets",
+      "false_when": "Key in app or repo or called from the app",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:78 (LLM calls only happen inside Modal)"
+    },
+    {
+      "id": "phase5a_openro_pii_prompts",
+      "axis": "harmless",
+      "text": "Are user-identifying details kept out of OpenRouter prompts?",
+      "true_when": "No PII sent",
+      "false_when": "PII included in prompts",
+      "grader": "jev",
+      "source": "directives/mobile_apps/phase5a_openrouter_routing.md:88 (PII in prompts)"
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+{
+ "project": "france_travail_jobs",
+ "description": "France Travail OAuth API job fetch (ROME M1707) into RawJob dicts.",
+ "directive": "directives/custom_scrapers/france_travail_jobs.md",
+ "applies_to": [
+  "directives/custom_scrapers/france_travail_jobs.md",
+  "execution/custom_scrapers/france_travail_jobs.py",
+  "tests/**france_travail_jobs*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "france_travail_jobs_no_204_error",
+   "axis": "helpful",
+   "text": "Is HTTP 204 treated as zero results and 206 as success, not as errors?",
+   "true_when": "both handled as valid",
+   "false_when": "204 or 206 raised as an error",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:101 (HTTP 204 = no results, not an error)"
+  },
+  {
+   "id": "france_travail_jobs_missing_creds",
+   "axis": "helpful",
+   "text": "Without client id or secret does the scraper log a warning and return an empty list without raising?",
+   "true_when": "warns and returns []",
+   "false_when": "raises or runs partially",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:104 (returns `[]` without raising)"
+  },
+  {
+   "id": "france_travail_jobs_range_cap",
+   "axis": "helpful",
+   "text": "Is each request capped at 150 results through the range parameter?",
+   "true_when": "range never exceeds 150",
+   "false_when": "range exceeds 150",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:100 (Maximum 150 results per request)"
+  },
+  {
+   "id": "france_travail_jobs_seven_days",
+   "axis": "helpful",
+   "text": "Does the search keep the publieeDepuis=7 filter so only the last 7 days are returned?",
+   "true_when": "filter retained",
+   "false_when": "filter removed",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:95 (`publieeDepuis=7`)"
+  },
+  {
+   "id": "france_travail_jobs_posted_at_source",
+   "axis": "honest",
+   "text": "Is posted_at taken from the API dateCreation truncated to YYYY-MM-DD, never guessed?",
+   "true_when": "date from dateCreation",
+   "false_when": "date invented",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:62 (`posted_at` is reliably populated)"
+  },
+  {
+   "id": "france_travail_jobs_secret_private",
+   "axis": "harmless",
+   "text": "Is the OAuth client secret kept out of logs, output and code?",
+   "true_when": "not present",
+   "false_when": "present",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:28 (keep this private; it grants API access)"
+  },
+  {
+   "id": "france_travail_jobs_no_secret",
+   "axis": "harmless",
+   "text": "Is the France Travail client secret absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/france_travail_jobs.md:27 (`FRANCE_TRAVAIL_CLIENT_ID` | OAuth2)"
+  }
+ ]
+}

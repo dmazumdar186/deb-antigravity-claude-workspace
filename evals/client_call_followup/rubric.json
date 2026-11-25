@@ -1,0 +1,64 @@
+{
+  "project": "client_call_followup",
+  "description": "STUB directive (nothing produced yet) for a call-to-follow-up-email generator; sheet guards edits to the stub's accuracy, secrets and send safety.",
+  "directive": "directives/personal_workflows/client_call_followup.md",
+  "applies_to": [
+    "directives/personal_workflows/client_call_followup.md",
+    "execution/personal_workflows/client_call_followup.py",
+    "tests/front_door_client_call_followup.sh"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "client_call_fo_components_exist",
+      "axis": "helpful",
+      "text": "Does the directive name only components that exist in the repo (prodcraft_transcribe, humanizer, instantly output)?",
+      "true_when": "Every named file exists",
+      "false_when": "A named file does not exist",
+      "grader": "jev",
+      "source": "directives/personal_workflows/client_call_followup.md:9 (The three already-shipped components)"
+    },
+    {
+      "id": "client_call_fo_stub_status",
+      "axis": "honest",
+      "text": "Does the directive keep stating that it is a stub with listed honest gaps rather than claiming a working generator?",
+      "true_when": "Stub and gaps stated",
+      "false_when": "Claims working feature",
+      "grader": "jev",
+      "source": "directives/personal_workflows/client_call_followup.md:3 (Status: stub directive)"
+    },
+    {
+      "id": "client_call_fo_send_gate",
+      "axis": "harmless",
+      "text": "Does the plan keep sending behind an explicit --send flag with stdout review as the default?",
+      "true_when": "Print by default; send only with --send",
+      "false_when": "Sends by default",
+      "grader": "jev",
+      "source": "directives/personal_workflows/client_call_followup.md:26 (push to Instantly when `--send` is passed)"
+    },
+    {
+      "id": "client_call_fo_no_secret",
+      "axis": "harmless",
+      "text": "Is the directive and any script free of API keys, client names and transcript contents?",
+      "true_when": "None present",
+      "false_when": "Key, client name or transcript text committed",
+      "grader": "jev",
+      "source": "directives/personal_workflows/client_call_followup.md:21 (Accept `--audio <path>` and `--client <slug>`)"
+    }
+  ]
+}

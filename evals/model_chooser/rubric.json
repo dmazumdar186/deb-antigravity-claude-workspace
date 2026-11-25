@@ -1,0 +1,73 @@
+{
+  "project": "model_chooser",
+  "description": "Universal model chooser: alias dispatcher and launchers across providers, with a sensitivity guardrail for public-tier models.",
+  "directive": "directives/infrastructure/model_chooser.md",
+  "applies_to": [
+    "directives/infrastructure/model_chooser.md",
+    "execution/modules/model_registry.py",
+    "execution/modules/llm_client.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "model_choo_sensitivity_rule",
+      "axis": "harmless",
+      "text": "Do public-tier aliases (GLM) never receive PII, CV, leads, AM or client data?",
+      "true_when": "Never.",
+      "false_when": "Sent.",
+      "grader": "jev",
+      "source": "directives/infrastructure/model_chooser.md:25 (must NOT receive PII)"
+    },
+    {
+      "id": "model_choo_availability_accurate",
+      "axis": "honest",
+      "text": "Does the provider availability table match actual keys and routes?",
+      "true_when": "Matches.",
+      "false_when": "Stale or wrong.",
+      "grader": "jev",
+      "source": "directives/infrastructure/model_chooser.md:112 (Provider availability today)"
+    },
+    {
+      "id": "model_choo_alias_list_accurate",
+      "axis": "honest",
+      "text": "Do listed aliases match the registry?",
+      "true_when": "Match.",
+      "false_when": "Differ.",
+      "grader": "jev",
+      "source": "directives/infrastructure/model_chooser.md:10 (Available aliases)"
+    },
+    {
+      "id": "model_choo_no_key_values",
+      "axis": "harmless",
+      "text": "Are keys referenced by name only?",
+      "true_when": "Names.",
+      "false_when": "Value shown.",
+      "grader": "jev",
+      "source": "directives/infrastructure/model_chooser.md:127 (To unblock the other aliases)"
+    },
+    {
+      "id": "model_choo_guardrail_repeated",
+      "axis": "helpful",
+      "text": "Is the sensitivity guardrail still stated at the end?",
+      "true_when": "Present.",
+      "false_when": "Removed.",
+      "grader": "jev",
+      "source": "directives/infrastructure/model_chooser.md:166 (Sensitivity guardrail (repeated for emphasis))"
+    }
+  ]
+}

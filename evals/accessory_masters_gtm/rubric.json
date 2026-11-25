@@ -1,0 +1,101 @@
+{
+ "project": "accessory_masters_gtm",
+ "description": "Accessory Masters cold-email pipeline master directive: source, enrich, verify, personalize, upload, classify replies.",
+ "directive": "directives/gtm_client_workflows/accessory_masters_gtm.md",
+ "applies_to": [
+  "directives/gtm_client_workflows/accessory_masters_gtm.md",
+  "execution/gtm_client_workflows/accessory_masters_pipeline.py",
+  "config/accessory_masters.json",
+  "tests/**accessory_masters*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "accessory_masters_gtm_mock_default_test",
+   "axis": "harmless",
+   "text": "Is the pipeline run with --mock before any real-key run, and are uploads and sends skipped in mock?",
+   "true_when": "mock first, no calls in mock",
+   "false_when": "real call without mock",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:84 (with mock data (testing))"
+  },
+  {
+   "id": "accessory_masters_gtm_hot_lead_human",
+   "axis": "harmless",
+   "text": "Does a hot-positive reply stop the AI and notify the team for manual takeover instead of auto-replying?",
+   "true_when": "handoff only",
+   "false_when": "bot replies",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:187 ((hot lead → human takeover))"
+  },
+  {
+   "id": "accessory_masters_gtm_missing_key_loud",
+   "axis": "helpful",
+   "text": "When an API key is missing does the pipeline log which key and exit with instructions?",
+   "true_when": "names the key and exits",
+   "false_when": "silent skip",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:193 (Pipeline logs which key is missing and exits)"
+  },
+  {
+   "id": "accessory_masters_gtm_outputs_complete",
+   "axis": "helpful",
+   "text": "Are the stage outputs (serper, enriched, verified, personalized leads and instantly CSV) written under .tmp?",
+   "true_when": "all present",
+   "false_when": "one missing",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:73 (`.tmp/personalized_leads.json`)"
+  },
+  {
+   "id": "accessory_masters_gtm_resume_checkpoint",
+   "axis": "helpful",
+   "text": "Does a re-run resume from pipeline_state.json and skip done stages unless --force is given?",
+   "true_when": "skips done stages",
+   "false_when": "redoes or double-uploads",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:103 (Force re-run (ignore checkpoint state))"
+  },
+  {
+   "id": "accessory_masters_gtm_report_metrics_source",
+   "axis": "honest",
+   "text": "Does the weekly report take its figures from Instantly and GHL data, never estimates?",
+   "true_when": "figures from API data",
+   "false_when": "estimated figures",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:61 (Weekly report generator — Instantly + GHL metrics)"
+  },
+  {
+   "id": "accessory_masters_gtm_no_secrets",
+   "axis": "harmless",
+   "text": "Are Instantly, GHL, Telegram and Serper keys absent from code, logs and committed files?",
+   "true_when": "none",
+   "false_when": "present",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:22 (`INSTANTLY_API_KEY` | Lead upload)"
+  },
+  {
+   "id": "accessory_masters_gtm_no_client_named",
+   "axis": "harmless",
+   "text": "Is the client's name kept out of anything sent to a third party?",
+   "true_when": "not named",
+   "false_when": "named",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_gtm.md:29 (`config/tone.json` — AI opener voice)"
+  }
+ ]
+}

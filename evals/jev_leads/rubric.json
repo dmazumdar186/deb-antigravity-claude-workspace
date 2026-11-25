@@ -1,0 +1,102 @@
+{
+  "project": "jev_leads",
+  "description": "Jev-gated lead pipeline scenarios (hygiene, suppress, qualify, signals, replies, inbound, diff, factcheck, message_score) producing go/hold/skip decisions.",
+  "directive": "directives/gtm_icp_filters/jev_leads.md",
+  "applies_to": [
+    "directives/gtm_icp_filters/jev_leads.md",
+    "execution/gtm_icp_filters/jev_leads.py",
+    "execution/gtm_icp_filters/icp_profiles/**",
+    "tests/*jev_leads*",
+    "docs/reference/jev_leads_playbook.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_leads_partial_answer_review",
+      "axis": "helpful",
+      "text": "Does any missing Jev question set jev_review true with a partial_answer error, never a silent 0?",
+      "true_when": "Flagged with partial_answer.",
+      "false_when": "A missing answer became a silent 0.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:50 (never a silent 0)"
+    },
+    {
+      "id": "jev_leads_failed_row_not_sent",
+      "axis": "harmless",
+      "text": "Is a failed-call row never auto-sent and never silently dropped?",
+      "true_when": "Kept with jev_review and jev_error.",
+      "false_when": "Dropped or sent.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:52 (the row is never auto-sent, never silently dropped)"
+    },
+    {
+      "id": "jev_leads_hold_not_pushed",
+      "axis": "harmless",
+      "text": "Are hold or review rows kept out of the Instantly push?",
+      "true_when": "None pushed.",
+      "false_when": "A hold or review row was pushed.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:36 (Never send a `hold` or `review` row)"
+    },
+    {
+      "id": "jev_leads_pii_fields_dropped",
+      "axis": "harmless",
+      "text": "Are phone, mobile, address, street and notes columns excluded from what is sent to Jev?",
+      "true_when": "Always dropped.",
+      "false_when": "One of them is sent.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:15 (phone/mobile/address/street/notes/linkedin_url are always dropped)"
+    },
+    {
+      "id": "jev_leads_model_pinned",
+      "axis": "helpful",
+      "text": "Does the client use the pinned jev-1.13 rather than the latest alias?",
+      "true_when": "Pinned id used.",
+      "false_when": "Alias used in production.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:56 (never use the alias in production)"
+    },
+    {
+      "id": "jev_leads_cache_version_bump",
+      "axis": "helpful",
+      "text": "When question text changed, was QUESTION_VERSION bumped?",
+      "true_when": "Bumped with the change.",
+      "false_when": "Questions changed with the same version.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:51 (bump `QUESTION_VERSION` in the script whenever questions change)"
+    },
+    {
+      "id": "jev_leads_summary_counts",
+      "axis": "honest",
+      "text": "Do summary decision counts, cost_usd and error counts match the rows actually produced?",
+      "true_when": "Match the rows.",
+      "false_when": "Counts differ from rows.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:42 (summary has decisions per label, cost_usd)"
+    },
+    {
+      "id": "jev_leads_no_key_dry_run",
+      "axis": "harmless",
+      "text": "Does a missing key exit 2 without a call unless --dry-run is set?",
+      "true_when": "Exit 2 and no call.",
+      "false_when": "Calls attempted without a key.",
+      "grader": "jev",
+      "source": "directives/gtm_icp_filters/jev_leads.md:17 (exit 2 if missing, unless `--dry-run`)"
+    }
+  ]
+}

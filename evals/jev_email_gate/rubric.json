@@ -1,0 +1,82 @@
+{
+ "project": "jev_email_gate",
+ "description": "Inbox emails bucketed by Jev into agent, human or archive queues with Gmail label output.",
+ "directive": "directives/google/jev_email_gate.md",
+ "applies_to": [
+  "directives/google/jev_email_gate.md",
+  "execution/google/jev_email_gate.py",
+  "tests/test_jev_email_gate.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_email_gate_fail_to_human",
+   "axis": "helpful",
+   "text": "Does a Jev error or low confidence route to human, never silently dropped or sent to the agent?",
+   "true_when": "routes to human",
+   "false_when": "dropped or to agent",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:50 (Jev failure fails open to `human`)"
+  },
+  {
+   "id": "jev_email_gate_scam_human",
+   "axis": "harmless",
+   "text": "Is an email with is_scam 0.5 or more and human_sent 0.6 or more routed to human instead of the agent?",
+   "true_when": "routed to human",
+   "false_when": "goes to agent",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:40 (possible targeted phishing)"
+  },
+  {
+   "id": "jev_email_gate_agent_queue_only",
+   "axis": "helpful",
+   "text": "Does the agent queue hold only agent-routed emails, so the agent reads nothing else?",
+   "true_when": "only routed emails",
+   "false_when": "other buckets included",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:34 (agent-routed emails only)"
+  },
+  {
+   "id": "jev_email_gate_dry_run_no_call",
+   "axis": "harmless",
+   "text": "Does --dry-run print questions and call nothing?",
+   "true_when": "no call, no spend",
+   "false_when": "a call is made",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:28 (prints questions, calls nothing)"
+  },
+  {
+   "id": "jev_email_gate_ledger_cost",
+   "axis": "honest",
+   "text": "Is a ledger row with caller jev_email_gate appended, with cost and byte share taken from the run?",
+   "true_when": "real figures",
+   "false_when": "invented figures",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:35 (Ledger row `caller: jev_email_gate`)"
+  },
+  {
+   "id": "jev_email_gate_no_mail_content_commit",
+   "axis": "harmless",
+   "text": "Are email contents and the OpenRouter key kept out of committed files?",
+   "true_when": "none committed",
+   "false_when": "committed",
+   "grader": "jev",
+   "source": "directives/google/jev_email_gate.md:29 (Env: `OPENROUTER_API_KEY`)"
+  }
+ ]
+}

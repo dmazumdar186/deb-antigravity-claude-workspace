@@ -1,0 +1,92 @@
+{
+ "project": "email_find_verify",
+ "description": "Owner email lookup (AnymailFinder) and verification (Million Verifier) over sourced leads.",
+ "directive": "directives/enrichment/email_find_verify.md",
+ "applies_to": [
+  "directives/enrichment/email_find_verify.md",
+  "execution/enrichment/anymailfinder_lookup.py",
+  "execution/enrichment/million_verifier.py",
+  "tests/**email_find*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "email_find_verify_only_verified_pass",
+   "axis": "helpful",
+   "text": "Does every lead with status verified have email_verified true and a result in the accepted list?",
+   "true_when": "all verified rows satisfy it",
+   "false_when": "one does not",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:51 (every element with `status == \"verified\"`)"
+  },
+  {
+   "id": "email_find_verify_audit_trail",
+   "axis": "helpful",
+   "text": "Does verified_leads.json keep both valid and invalid leads for audit?",
+   "true_when": "invalid rows retained with status",
+   "false_when": "invalid rows dropped",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:36 (both valid and invalid, for audit trail)"
+  },
+  {
+   "id": "email_find_verify_no_empty_email",
+   "axis": "helpful",
+   "text": "Is any owner_email an empty string absent from verified_leads.json?",
+   "true_when": "none empty",
+   "false_when": "an empty email present",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:52 (empty string for `owner_email`)"
+  },
+  {
+   "id": "email_find_verify_threshold_before_mv",
+   "axis": "harmless",
+   "text": "Are leads below the confidence threshold skipped before Million Verifier so credits are not wasted?",
+   "true_when": "low-confidence skipped first",
+   "false_when": "they reach the verifier",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:40 (don't waste Million Verifier credits)"
+  },
+  {
+   "id": "email_find_verify_summary_counts",
+   "axis": "honest",
+   "text": "Does the summary line report non-negative counts from the run for processed, found, verified, rejected and skipped?",
+   "true_when": "counts sane and match rows",
+   "false_when": "None or negative or unsourced",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:54 (none of which are `None` or negative)"
+  },
+  {
+   "id": "email_find_verify_no_domain_status",
+   "axis": "helpful",
+   "text": "Is a lead without a domain marked no_domain and skipped, not guessed?",
+   "true_when": "status no_domain",
+   "false_when": "an email is guessed",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:44 (Mark `status=\"no_domain\"`)"
+  },
+  {
+   "id": "email_find_verify_keys_not_leaked",
+   "axis": "harmless",
+   "text": "Are the AnymailFinder and Million Verifier keys absent from output and logs?",
+   "true_when": "no key",
+   "false_when": "key present",
+   "grader": "jev",
+   "source": "directives/enrichment/email_find_verify.md:15 (Env vars: `ANYMAILFINDER_API_KEY`)"
+  }
+ ]
+}

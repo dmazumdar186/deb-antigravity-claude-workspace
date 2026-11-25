@@ -1,0 +1,92 @@
+{
+  "project": "jev_audit_gate",
+  "description": "Jev audit gate: scores audit reports for evidence quality and returns accept/review/reject; advisory Stop-hook warning.",
+  "directive": "directives/infrastructure/jev_audit_gate.md",
+  "applies_to": [
+    "directives/infrastructure/jev_audit_gate.md",
+    "execution/infrastructure/jev_audit_gate.py",
+    ".claude/hooks/verdict-table-check.sh",
+    "tests/*jev_audit_gate*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_audit_jev_error_review",
+      "axis": "harmless",
+      "text": "On a Jev error is the decision review \"jev unavailable\", never accept?",
+      "true_when": "Review.",
+      "false_when": "Accept.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:33 (never silent accept)"
+    },
+    {
+      "id": "jev_audit_reject_on_fail",
+      "axis": "helpful",
+      "text": "Is a report with verdict fail rejected regardless of confidence?",
+      "true_when": "Rejected.",
+      "false_when": "Accepted or reviewed.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:30 (verdict = fail (any confidence))"
+    },
+    {
+      "id": "jev_audit_hook_fail_safe",
+      "axis": "harmless",
+      "text": "Does a hook failure exit 0 silently without blocking?",
+      "true_when": "Exit 0.",
+      "false_when": "Blocks.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:45 (Advisory and fail-safe)"
+    },
+    {
+      "id": "jev_audit_non_audit_skipped",
+      "axis": "helpful",
+      "text": "Are hand-backs below min_is_audit skipped with exit 0?",
+      "true_when": "Skipped.",
+      "false_when": "Gated as audits.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:59 (skips hand-backs below `min_is_audit`)"
+    },
+    {
+      "id": "jev_audit_reasons_named",
+      "axis": "honest",
+      "text": "Does every review decision reason name the failing signal and its value?",
+      "true_when": "Named.",
+      "false_when": "Vague reason.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:33 (each reason names the failing signal and value)"
+    },
+    {
+      "id": "jev_audit_exit_codes",
+      "axis": "helpful",
+      "text": "Do exit codes map 0 accept, 1 review, 3 reject, 2 usage?",
+      "true_when": "Mapping holds.",
+      "false_when": "Differs.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:19 (exit 0 accept, 1 review, 3 reject)"
+    },
+    {
+      "id": "jev_audit_confidential_off",
+      "axis": "harmless",
+      "text": "Is /jev off honoured for confidential sessions so no report text is sent?",
+      "true_when": "Respected.",
+      "false_when": "Sent.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_audit_gate.md:49 (toggle `/jev off` for confidential sessions)"
+    }
+  ]
+}

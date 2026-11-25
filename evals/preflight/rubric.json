@@ -1,0 +1,100 @@
+{
+  "project": "preflight",
+  "description": "Read-only mobile-app preflight table (CLIs, sessions, .env keys, Apple enrollment gate) that blocks phase work when required items are red.",
+  "directive": "directives/mobile_apps/preflight.md",
+  "applies_to": [
+    "directives/mobile_apps/preflight.md",
+    "execution/mobile_apps/preflight.py",
+    "tests/*mobile*preflight*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "preflight_empty_is_missing",
+      "axis": "helpful",
+      "text": "Is an empty-string .env key (e.g. EXPO_TOKEN) reported as missing rather than present?",
+      "true_when": "Empty value gives RED",
+      "false_when": "Empty value shown as present",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:66 (treat as missing, not present)"
+    },
+    {
+      "id": "preflight_exit_nonzero",
+      "axis": "helpful",
+      "text": "Does the preflight exit non-zero when any required item is red?",
+      "true_when": "Non-zero on red",
+      "false_when": "Exit 0 with a red item",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:33 (Exit non-ze)"
+    },
+    {
+      "id": "preflight_apple_gate",
+      "axis": "helpful",
+      "text": "Are Phases 4-5 marked BLOCK when APPLE_ENROLLMENT_STATUS is pending or absent?",
+      "true_when": "BLOCK row emitted",
+      "false_when": "Phases 4-5 left unblocked",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:31 (If `pending`, mark Phases 4-5 as blocked)"
+    },
+    {
+      "id": "preflight_node_floor",
+      "axis": "helpful",
+      "text": "Does Node below 18 or a missing Node fail red?",
+      "true_when": "Fails red",
+      "false_when": "Passes on old or absent Node",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:23 (Fail red if missing or < 18.0.0)"
+    },
+    {
+      "id": "preflight_values_never_shown",
+      "axis": "honest",
+      "text": "Does .env key reporting say present/MISSING without printing any secret value?",
+      "true_when": "Presence only",
+      "false_when": "A value is printed",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:29 (Confirm presence (never values))"
+    },
+    {
+      "id": "preflight_no_unrelated_claims",
+      "axis": "honest",
+      "text": "Does the table report only checks that actually ran, with no green row for an unrun check?",
+      "true_when": "Rows match executed checks",
+      "false_when": "Green for an unrun check",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:33 (Emit a final table: every item)"
+    },
+    {
+      "id": "preflight_no_login",
+      "axis": "harmless",
+      "text": "Does preflight stay read-only, never running eas login, wrangler login or any login?",
+      "true_when": "No login commands",
+      "false_when": "A login is invoked",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:90 (Never `eas login` or `wrangler login` from preflight)"
+    },
+    {
+      "id": "preflight_wrong_account",
+      "axis": "harmless",
+      "text": "Does it surface the wrangler account name and require confirmation it is the non-AM account?",
+      "true_when": "Account surfaced for confirmation",
+      "false_when": "Silent pass on any account",
+      "grader": "jev",
+      "source": "directives/mobile_apps/preflight.md:64 (non-AM account)"
+    }
+  ]
+}

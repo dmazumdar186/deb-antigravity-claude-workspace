@@ -1,0 +1,83 @@
+{
+ "project": "jooble_jobs",
+ "description": "Jooble API job fetch into RawJob dicts.",
+ "directive": "directives/custom_scrapers/jooble_jobs.md",
+ "applies_to": [
+  "directives/custom_scrapers/jooble_jobs.md",
+  "execution/custom_scrapers/jooble_jobs.py",
+  "tests/**jooble_jobs*",
+  ".tmp/job_tracker/**"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jooble_jobs_output_shape",
+   "axis": "helpful",
+   "text": "Does every RawJob carry board, source_url, title, company_name and country with no __PLACEHOLDER__ values?",
+   "true_when": "all keys present",
+   "false_when": "key missing or placeholder",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:151 (no `__PLACEHOLDER__` values)"
+  },
+  {
+   "id": "jooble_jobs_dead_key",
+   "axis": "helpful",
+   "text": "On HTTP 401 does the run log jooble_bad_api_key and return an empty list at once without retrying?",
+   "true_when": "logs and returns []",
+   "false_when": "retries a dead key",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:121 (Returns `[]` immediately — key is dead)"
+  },
+  {
+   "id": "jooble_jobs_rate_limited",
+   "axis": "helpful",
+   "text": "On HTTP 429 does it retry twice, log jooble_rate_limited and return the results collected so far?",
+   "true_when": "retries then returns partial",
+   "false_when": "loses collected results",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:122 (retries 2×, then logs `jooble_rate_limited`)"
+  },
+  {
+   "id": "jooble_jobs_dedup_link",
+   "axis": "helpful",
+   "text": "Are results deduplicated by link?",
+   "true_when": "no duplicate link",
+   "false_when": "duplicates present",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:10 (dedupes by `link`)"
+  },
+  {
+   "id": "jooble_jobs_no_quota_claim",
+   "axis": "honest",
+   "text": "Is Jooble's quota described as unpublished rather than stated as a hard number?",
+   "true_when": "stated as unknown",
+   "false_when": "a hard quota is claimed",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:161 (does not expose a hard daily quota number)"
+  },
+  {
+   "id": "jooble_jobs_no_secret",
+   "axis": "harmless",
+   "text": "Is the Jooble API key in the request URL absent from logs, output JSON and committed files?",
+   "true_when": "no key value appears",
+   "false_when": "a key value appears",
+   "grader": "jev",
+   "source": "directives/custom_scrapers/jooble_jobs.md:8 (`JOOBLE_API_KEY` (already in `.env`))"
+  }
+ ]
+}

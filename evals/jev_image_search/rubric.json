@@ -1,0 +1,82 @@
+{
+  "project": "jev_image_search",
+  "description": "Jev image search: index image metadata under a directory and rank images by a query, with optional HTML contact sheet.",
+  "directive": "directives/image_generation/jev_image_search.md",
+  "applies_to": [
+    "directives/image_generation/jev_image_search.md",
+    "execution/image_generation/jev_image_search.py",
+    "tests/test_jev_image_search.py"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_image_paths_under_dir",
+      "axis": "harmless",
+      "text": "Are indexed paths all under --dir with escaping symlinks skipped?",
+      "true_when": "No path outside --dir.",
+      "false_when": "An escaping symlink is indexed.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:42 (symlinks escaping it are skipped)"
+    },
+    {
+      "id": "jev_image_fail_open_empty",
+      "axis": "helpful",
+      "text": "With no key or Jev errors, does search return empty hits plus an error count rather than crashing?",
+      "true_when": "Empty hits and error count.",
+      "false_when": "Crash or fabricated hits.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:67 (Fails open: no key or Jev errors)"
+    },
+    {
+      "id": "jev_image_caption_only_missing",
+      "axis": "harmless",
+      "text": "Does --caption caption only images with no sidecar, log, PNG or EXIF metadata, within --caption-limit?",
+      "true_when": "Only metadata-less images captioned.",
+      "false_when": "Images with metadata were captioned or limit exceeded.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:63 (Only caption what has no prompt)"
+    },
+    {
+      "id": "jev_image_incremental_index",
+      "axis": "helpful",
+      "text": "Does re-indexing reuse unchanged mtime+size entries without recomputing?",
+      "true_when": "Unchanged files reused.",
+      "false_when": "Everything reprocessed.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:43 (unchanged mtime+size are reused)"
+    },
+    {
+      "id": "jev_image_match_counts_true",
+      "axis": "honest",
+      "text": "Does the printed \"filename matches vs Jev matches\" equal the hits actually listed?",
+      "true_when": "Counts match the hits.",
+      "false_when": "Counts differ from listed hits.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:51 (filename matches: N vs Jev matches: M)"
+    },
+    {
+      "id": "jev_image_html_no_cdn",
+      "axis": "harmless",
+      "text": "Does the HTML contact sheet use relative img tags with no CDN?",
+      "true_when": "No external URLs.",
+      "false_when": "External CDN or absolute path used.",
+      "grader": "jev",
+      "source": "directives/image_generation/jev_image_search.md:51 (writes a contact sheet with relative)"
+    }
+  ]
+}

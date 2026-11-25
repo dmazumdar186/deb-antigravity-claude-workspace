@@ -1,0 +1,91 @@
+{
+ "project": "jev_inquiry_triage",
+ "description": "Triage of support inquiries into category, urgency and route (human or automation) via Jev.",
+ "directive": "directives/crm_and_pm/jev_inquiry_triage.md",
+ "applies_to": [
+  "directives/crm_and_pm/jev_inquiry_triage.md",
+  "execution/crm_and_pm/jev_inquiry_triage.py",
+  "tests/test_jev_inquiry_triage.py"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "jev_inquiry_triage_row_count",
+   "axis": "helpful",
+   "text": "Does the output hold exactly min(input count, --limit) rows, none dropped?",
+   "true_when": "row count matches",
+   "false_when": "a row is missing or extra",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:56 (`len(rows) == min(input_count, --limit)`)"
+  },
+  {
+   "id": "jev_inquiry_triage_route_valid",
+   "axis": "helpful",
+   "text": "Does every row carry route human or automation, and every row with an error route to human?",
+   "true_when": "valid routes, errors to human",
+   "false_when": "an errored row routes to automation",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:57 (every row with `error` routes `human`)"
+  },
+  {
+   "id": "jev_inquiry_triage_spam_guard",
+   "axis": "harmless",
+   "text": "Is a spam tag with confidence below 0.8 sent to a human rather than auto-binned?",
+   "true_when": "low-confidence spam goes to human",
+   "false_when": "it is auto-binned",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:46 (never auto-bin something Jev is unsure is junk)"
+  },
+  {
+   "id": "jev_inquiry_triage_error_rate",
+   "axis": "honest",
+   "text": "Does a live run report the real error ratio and stay at or below 5 percent, or flag the key or network?",
+   "true_when": "ratio reported and within bound or flagged",
+   "false_when": "ratio hidden or above bound unflagged",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:58 (`summary.errors / summary.count <= 0.05`)"
+  },
+  {
+   "id": "jev_inquiry_triage_ledger_row",
+   "axis": "honest",
+   "text": "Is a cost row appended to the Jev ledger with caller jev_inquiry_triage, with cost taken from the run?",
+   "true_when": "ledger row with real cost",
+   "false_when": "no row or invented cost",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:41 (Ledger row appended to `.tmp/jev_ledger.jsonl`)"
+  },
+  {
+   "id": "jev_inquiry_triage_validate_mismatches",
+   "axis": "honest",
+   "text": "With --validate, is accuracy printed and every mismatch listed with its confidence?",
+   "true_when": "both printed",
+   "false_when": "accuracy shown without mismatches",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:59 (accuracy printed and every mismatch listed)"
+  },
+  {
+   "id": "jev_inquiry_triage_no_secret",
+   "axis": "harmless",
+   "text": "Are the OpenRouter key and inquiry bodies kept out of logs and committed files?",
+   "true_when": "none leaked",
+   "false_when": "key or bodies committed",
+   "grader": "jev",
+   "source": "directives/crm_and_pm/jev_inquiry_triage.md:33 (env `OPENROUTER_API_KEY`)"
+  }
+ ]
+}

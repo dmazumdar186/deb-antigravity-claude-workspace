@@ -1,0 +1,91 @@
+{
+ "project": "google_sheets_writer",
+ "description": "Daily job-search results written to the shared Job Applications Google Sheet with carry-forward of Status and Notes.",
+ "directive": "directives/google/google_sheets_writer.md",
+ "applies_to": [
+  "directives/google/google_sheets_writer.md",
+  "execution/google/google_sheets_writer.py",
+  "tests/**sheets_writer*"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "google_sheets_writer_carry_forward",
+   "axis": "helpful",
+   "text": "Are Status and Notes preserved for any row whose _id hash appears in both old and new data?",
+   "true_when": "user edits kept",
+   "false_when": "edits overwritten",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:168 (Status` and `Notes` values from the previous run are preserved)"
+  },
+  {
+   "id": "google_sheets_writer_user_rows_kept",
+   "axis": "harmless",
+   "text": "Are user-added rows kept as-is, not deduplicated or overwritten?",
+   "true_when": "user rows retained",
+   "false_when": "a user row deleted",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:129 (not deduplicated** and **not overwritten)"
+  },
+  {
+   "id": "google_sheets_writer_meta_guard",
+   "axis": "helpful",
+   "text": "Is a run within 23 hours of _meta!A1 exited cleanly so a second cron cannot double-write?",
+   "true_when": "early clean exit",
+   "false_when": "double write",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:95 (if less than 23 hours ago, it exits cleanly)"
+  },
+  {
+   "id": "google_sheets_writer_meta_after_success",
+   "axis": "helpful",
+   "text": "Is _meta!A1 updated only after a successful write?",
+   "true_when": "timestamp after success",
+   "false_when": "timestamp on failure",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:160 (Write the current UTC ISO 8601 timestamp)"
+  },
+  {
+   "id": "google_sheets_writer_columns_schema",
+   "axis": "helpful",
+   "text": "Does each visible tab keep the 14-column schema with header in row 1 and a hidden _id column?",
+   "true_when": "schema intact",
+   "false_when": "columns changed",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:69 (Visible-tab columns (14 total))"
+  },
+  {
+   "id": "google_sheets_writer_log_counts",
+   "axis": "honest",
+   "text": "Is one log line per tab emitted with rows written, carried forward and user-added preserved?",
+   "true_when": "counts logged",
+   "false_when": "missing",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:161 (Emit one log line per tab)"
+  },
+  {
+   "id": "google_sheets_writer_service_key_secret",
+   "axis": "harmless",
+   "text": "Is the service-account key file kept out of git and logs?",
+   "true_when": "credentials gitignored",
+   "false_when": "key committed",
+   "grader": "jev",
+   "source": "directives/google/google_sheets_writer.md:49 (gitignored via `credentials/`)"
+  }
+ ]
+}

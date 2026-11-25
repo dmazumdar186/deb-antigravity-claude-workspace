@@ -1,0 +1,82 @@
+{
+  "project": "free_cc_proxy",
+  "description": "Free-Claude-Code local proxy integration source of truth (personal mode only). Reference doc; questions cover accuracy and the sensitivity gate.",
+  "directive": "directives/infrastructure/free_cc_proxy.md",
+  "applies_to": [
+    "directives/infrastructure/free_cc_proxy.md",
+    "directives/infrastructure/model_chooser.md",
+    "directives/infrastructure/glm_5_2_integration.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "free_cc_pr_sensitive_gate_kept",
+      "axis": "harmless",
+      "text": "Does the directive still forbid PII, CV, leads, AM-scoped and client data from touching the proxy?",
+      "true_when": "Gate intact.",
+      "false_when": "Gate removed or weakened.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:79 (MUST NOT touch this proxy)"
+    },
+    {
+      "id": "free_cc_pr_sha_pinned",
+      "axis": "harmless",
+      "text": "Is the proxy still installed from the pinned commit SHA rather than main?",
+      "true_when": "Pinned SHA d281d52.",
+      "false_when": "Install from main.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:13 (Pinned commit SHA)"
+    },
+    {
+      "id": "free_cc_pr_loopback_admin",
+      "axis": "harmless",
+      "text": "Is the Admin UI documented as loopback-only?",
+      "true_when": "Loopback only.",
+      "false_when": "Exposed on the network.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:125 (Loopback-only Admin UI)"
+    },
+    {
+      "id": "free_cc_pr_no_key_values",
+      "axis": "harmless",
+      "text": "Does the directive show env key names only, no key value?",
+      "true_when": "No value.",
+      "false_when": "A key value appears.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:70 (mirrored from workspace `.env`)"
+    },
+    {
+      "id": "free_cc_pr_pinned_claims_true",
+      "axis": "honest",
+      "text": "Do the install table values (pinned commit, port) match the actual install?",
+      "true_when": "Match.",
+      "false_when": "Differ.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:51 (Pinned commit | `d281d52`)"
+    },
+    {
+      "id": "free_cc_pr_revert_documented",
+      "axis": "helpful",
+      "text": "Does the directive still give a full revert procedure?",
+      "true_when": "Revert section present.",
+      "false_when": "Missing.",
+      "grader": "jev",
+      "source": "directives/infrastructure/free_cc_proxy.md:168 (Revert procedure (full backout))"
+    }
+  ]
+}

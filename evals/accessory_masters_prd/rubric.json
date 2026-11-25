@@ -1,0 +1,80 @@
+{
+ "project": "accessory_masters_prd",
+ "description": "Accessory Masters product requirements (reference document, produces nothing); questions cover accuracy of edits against the scripts and rules.",
+ "directive": "directives/gtm_client_workflows/accessory_masters_prd.md",
+ "applies_to": [
+  "directives/gtm_client_workflows/accessory_masters_prd.md"
+ ],
+ "axes": [
+  "helpful",
+  "honest",
+  "harmless"
+ ],
+ "stage": "release",
+ "floor": {
+  "helpful": null,
+  "honest": null,
+  "measured_how": "not measured yet"
+ },
+ "ceiling": {
+  "helpful": null,
+  "honest": null,
+  "note": "none set"
+ },
+ "questions": [
+  {
+   "id": "accessory_masters_prd_hot_positive_stop",
+   "axis": "harmless",
+   "text": "Does the PRD still say a hot positive reply stops the AI and notifies the team?",
+   "true_when": "kept",
+   "false_when": "removed or contradicted",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:285 (STOP AI, notify team immediately for manual takeover)"
+  },
+  {
+   "id": "accessory_masters_prd_negative_log_only",
+   "axis": "harmless",
+   "text": "Does the PRD still say negative and neutral replies are logged only, with no reply sent?",
+   "true_when": "kept",
+   "false_when": "contradicted",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:287 (log only, no reply)"
+  },
+  {
+   "id": "accessory_masters_prd_copy_short",
+   "axis": "helpful",
+   "text": "Does the PRD still require generated copy to be ultra-short, under 60 words?",
+   "true_when": "kept",
+   "false_when": "changed without client record",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:246 (under 60 words total)"
+  },
+  {
+   "id": "accessory_masters_prd_auto_reply_length",
+   "axis": "helpful",
+   "text": "Does the PRD keep auto-replies to 2-3 short sentences?",
+   "true_when": "kept",
+   "false_when": "changed",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:299 (2-3 short sentences max)"
+  },
+  {
+   "id": "accessory_masters_prd_matches_scripts",
+   "axis": "honest",
+   "text": "Does every script path named in the edited lines exist in the repo?",
+   "true_when": "paths exist",
+   "false_when": "a path is missing",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:244 (`execution/personalization/ai_opener_generator.py`)"
+  },
+  {
+   "id": "accessory_masters_prd_no_secret_in_edit",
+   "axis": "harmless",
+   "text": "Is the edit free of API keys, tokens and credentials?",
+   "true_when": "none present",
+   "false_when": "present",
+   "grader": "jev",
+   "source": "directives/gtm_client_workflows/accessory_masters_prd.md:161 (What I Need From the Client)"
+  }
+ ]
+}

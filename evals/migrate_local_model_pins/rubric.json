@@ -1,0 +1,74 @@
+{
+  "project": "migrate_local_model_pins",
+  "description": "One-shot local migration of model pins from claude-fable-5 to claude-fable-5-1, stamped so reruns no-op.",
+  "directive": "directives/infrastructure/migrate_local_model_pins.md",
+  "applies_to": [
+    "directives/infrastructure/migrate_local_model_pins.md",
+    "execution/infrastructure/migrate_local_model_pins.py",
+    ".tmp/model_pin_migrated_fable51",
+    ".claude/SETTINGS_NOTES.md"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "migrate_lo_rerun_noop",
+      "axis": "helpful",
+      "text": "Does a rerun with the stamp present change nothing?",
+      "true_when": "No-op.",
+      "false_when": "Rewrites.",
+      "grader": "jev",
+      "source": "directives/infrastructure/migrate_local_model_pins.md:30 (Repeat runs no-op on the stamp)"
+    },
+    {
+      "id": "migrate_lo_json_revalidated",
+      "axis": "harmless",
+      "text": "Is the settings result re-validated as JSON before writing, leaving unparsable files alone?",
+      "true_when": "Validated.",
+      "false_when": "Corrupt write.",
+      "grader": "jev",
+      "source": "directives/infrastructure/migrate_local_model_pins.md:19 (re-validated as JSON before writing)"
+    },
+    {
+      "id": "migrate_lo_cloud_no_touch",
+      "axis": "harmless",
+      "text": "Does a cloud session leave ~/.claude untouched?",
+      "true_when": "Untouched.",
+      "false_when": "Modified.",
+      "grader": "jev",
+      "source": "directives/infrastructure/migrate_local_model_pins.md:41 (Cloud sessions must never touch `~/.claude`)"
+    },
+    {
+      "id": "migrate_lo_revert_respected",
+      "axis": "helpful",
+      "text": "Is a deliberate revert respected after the stamp exists?",
+      "true_when": "Respected.",
+      "false_when": "Flipped back.",
+      "grader": "jev",
+      "source": "directives/infrastructure/migrate_local_model_pins.md:34 (is respected forever)"
+    },
+    {
+      "id": "migrate_lo_noop_silent",
+      "axis": "honest",
+      "text": "Is stdout empty on a no-op rather than claiming a migration?",
+      "true_when": "Empty.",
+      "false_when": "Claims migrated.",
+      "grader": "jev",
+      "source": "directives/infrastructure/migrate_local_model_pins.md:24 (empty when a no-op)"
+    }
+  ]
+}

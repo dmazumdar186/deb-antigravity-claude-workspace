@@ -1,0 +1,93 @@
+{
+  "project": "cv_builder_ai_pm",
+  "description": "Lean two-page generic Senior AI PM CV in English and French, gated by ATS check and copied to deliverables/cv_ai_pm.",
+  "directive": "directives/personal_workflows/cv_builder_ai_pm.md",
+  "applies_to": [
+    "directives/personal_workflows/cv_builder_ai_pm.md",
+    "execution/personal_workflows/cv_builder_ai_pm_*.py",
+    "tests/cv_ats_check_pm.py",
+    "tests/cv_recruiter_panel.py",
+    "deliverables/cv_ai_pm/*.pdf"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "cv_builder_ai_ats_zero",
+      "axis": "helpful",
+      "text": "Does cv_ats_check_pm report 0 findings for both ai_pm_en and ai_pm_fr?",
+      "true_when": "0 findings both",
+      "false_when": "Any finding",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:28 (Must report 0 findings)"
+    },
+    {
+      "id": "cv_builder_ai_two_pages_budget",
+      "axis": "helpful",
+      "text": "Is each PDF exactly 2 pages with at most 750 extracted words and page 1 self-contained?",
+      "true_when": "2 pages, <= 750 words",
+      "false_when": "3 pages or over budget",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:36 (≤ 750 extracted words per language)"
+    },
+    {
+      "id": "cv_builder_ai_clean_glyphs",
+      "axis": "helpful",
+      "text": "Does text extraction show no (cid: tokens, so bullets render correctly?",
+      "true_when": "No (cid: tokens",
+      "false_when": "(cid: present",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:46 (no `(cid:` tokens)"
+    },
+    {
+      "id": "cv_builder_ai_deliverables_copied",
+      "axis": "helpful",
+      "text": "Are only PDFs that passed the gate copied to deliverables/cv_ai_pm/?",
+      "true_when": "Passing PDFs only",
+      "false_when": "Unchecked or failing PDF copied",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:30 (Copy passing PDFs to `deliverables/cv_ai_pm/`)"
+    },
+    {
+      "id": "cv_builder_ai_gate_claims",
+      "axis": "honest",
+      "text": "Are word counts, keyword coverage and findings reported from the gate output rather than recalled?",
+      "true_when": "Figures from a run",
+      "false_when": "Figures asserted without a run",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:60 (EN 692 / FR 747 words)"
+    },
+    {
+      "id": "cv_builder_ai_no_client_names",
+      "axis": "harmless",
+      "text": "Is the CV free of the forbidden client names (Accessory Masters, Elite Broker, Hedgestone) and API-key patterns?",
+      "true_when": "None present",
+      "false_when": "Any present",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:51 (Forbidden tokens)"
+    },
+    {
+      "id": "cv_builder_ai_panel_key",
+      "axis": "harmless",
+      "text": "Is GEMINI_API_KEY used only locally for the paid recruiter panel and never committed or run unguarded in cloud?",
+      "true_when": "Key from local env only",
+      "false_when": "Key committed or panel spend unguarded",
+      "grader": "jev",
+      "source": "directives/personal_workflows/cv_builder_ai_pm.md:49 (`GEMINI_API_KEY` is not configured in the cloud)"
+    }
+  ]
+}

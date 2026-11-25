@@ -1,0 +1,74 @@
+{
+  "project": "jev_skill_pick",
+  "description": "Jev skill picker CLI: pick a workspace skill for a prompt and benchmark against a labelled set.",
+  "directive": "directives/infrastructure/jev_skill_pick.md",
+  "applies_to": [
+    "directives/infrastructure/jev_skill_pick.md",
+    "execution/infrastructure/jev_skill_pick.py",
+    "execution/infrastructure/jev_specs/skill_bench.json",
+    "tests/*jev_skill_pick*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "jev_skill_no_key_exit2",
+      "axis": "harmless",
+      "text": "Does a missing key exit 2 with no call?",
+      "true_when": "Exit 2.",
+      "false_when": "Call attempted.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_skill_pick.md:38 (No key → exit 2)"
+    },
+    {
+      "id": "jev_skill_error_none",
+      "axis": "helpful",
+      "text": "On a Jev error is skill none returned with the error surfaced and no stage 2?",
+      "true_when": "As stated.",
+      "false_when": "Silent wrong skill.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_skill_pick.md:38 (Jev error → `skill=none`)"
+    },
+    {
+      "id": "jev_skill_hidden_skills_excluded",
+      "axis": "helpful",
+      "text": "Are skills with disable-model-invocation true excluded from the menu?",
+      "true_when": "Excluded.",
+      "false_when": "Included.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_skill_pick.md:31 (`disable-model-invocation: true` hides it from the menu)"
+    },
+    {
+      "id": "jev_skill_bench_case_per_skill",
+      "axis": "helpful",
+      "text": "Does a newly added skill have a bench case?",
+      "true_when": "Case added.",
+      "false_when": "None.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_skill_pick.md:32 (Add a bench case for every new skill)"
+    },
+    {
+      "id": "jev_skill_bench_numbers",
+      "axis": "honest",
+      "text": "Do reported accuracy figures come from the bench run output?",
+      "true_when": "From run.",
+      "false_when": "Unsourced.",
+      "grader": "jev",
+      "source": "directives/infrastructure/jev_skill_pick.md:24 (accuracy, stage-1 accuracy, top-3 accuracy)"
+    }
+  ]
+}

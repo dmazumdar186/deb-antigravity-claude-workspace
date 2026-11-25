@@ -1,0 +1,73 @@
+{
+  "project": "workspace_sast",
+  "description": "Workspace SAST pre-pass: secrets, unused imports, subprocess and workspace rules before audit rounds; warn-only hook.",
+  "directive": "directives/infrastructure/workspace_sast.md",
+  "applies_to": [
+    "directives/infrastructure/workspace_sast.md",
+    "execution/infrastructure/workspace_sast.py",
+    "tests/*sast*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "workspace_exit_codes",
+      "axis": "helpful",
+      "text": "Do exit codes map 0 clean/warn-only, 1 critical or high, 2 no tools?",
+      "true_when": "Mapping holds.",
+      "false_when": "Differs.",
+      "grader": "jev",
+      "source": "directives/infrastructure/workspace_sast.md:136 (0 = clean or warn-only, 1 = critical/high)"
+    },
+    {
+      "id": "workspace_warn_only_hook",
+      "axis": "harmless",
+      "text": "Does the hook never block an edit in warn-only mode?",
+      "true_when": "Never blocks.",
+      "false_when": "Blocks.",
+      "grader": "jev",
+      "source": "directives/infrastructure/workspace_sast.md:115 (so it never blocks the edit)"
+    },
+    {
+      "id": "workspace_suppression_reasoned",
+      "axis": "honest",
+      "text": "Does each noqa suppression carry a reason?",
+      "true_when": "Reason given.",
+      "false_when": "Bare suppression.",
+      "grader": "jev",
+      "source": "directives/infrastructure/workspace_sast.md:103 (test fixture, not a real secret)"
+    },
+    {
+      "id": "workspace_exit_criteria_rule",
+      "axis": "helpful",
+      "text": "Does the exit-criteria-missing rule apply to directives with 30+ lines outside subagent/?",
+      "true_when": "Per rule.",
+      "false_when": "Wrong scope.",
+      "grader": "jev",
+      "source": "directives/infrastructure/workspace_sast.md:42 (Each directive must contain an `## Exit Criteria` heading)"
+    },
+    {
+      "id": "workspace_am_lockdown",
+      "axis": "harmless",
+      "text": "Are AM-locked files skipped by the rules?",
+      "true_when": "Skipped.",
+      "false_when": "Scanned or edited.",
+      "grader": "jev",
+      "source": "directives/infrastructure/workspace_sast.md:125 (AM Lockdown)"
+    }
+  ]
+}

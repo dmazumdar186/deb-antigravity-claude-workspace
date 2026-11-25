@@ -1,0 +1,83 @@
+{
+  "project": "google_maps_sourcing",
+  "description": "Google Maps lead sourcing via Serper, with Prospeo fallback, to .tmp/serper_leads.json.",
+  "directive": "directives/lead_sourcing/google_maps_sourcing.md",
+  "applies_to": [
+    "directives/lead_sourcing/google_maps_sourcing.md",
+    "execution/lead_sourcing/serper_maps_scraper.py",
+    "execution/lead_sourcing/prospeo_leads.py",
+    ".tmp/serper_leads.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "google_map_dedup_key",
+      "axis": "helpful",
+      "text": "Is every record deduplicated by domain plus business name?",
+      "true_when": "No duplicates.",
+      "false_when": "Duplicates.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:32 (Compute `dedup_key` for each record)"
+    },
+    {
+      "id": "google_map_required_fields",
+      "axis": "helpful",
+      "text": "Does every record have business_name, dedup_key, source and status sourced?",
+      "true_when": "All present.",
+      "false_when": "Missing.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:52 (Every record contains at minimum)"
+    },
+    {
+      "id": "google_map_zero_leads_loud",
+      "axis": "honest",
+      "text": "Does zero leads log a warning rather than succeed silently?",
+      "true_when": "Warned.",
+      "false_when": "Silent.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:51 (do not silently succeed)"
+    },
+    {
+      "id": "google_map_no_owner_search",
+      "axis": "helpful",
+      "text": "Does the run avoid owner-name lookup at this stage?",
+      "true_when": "None.",
+      "false_when": "Attempted.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:42 (Do NOT try to find owners at this stage)"
+    },
+    {
+      "id": "google_map_credit_watch",
+      "axis": "harmless",
+      "text": "Is Serper credit use tracked with retry backoff on API calls?",
+      "true_when": "Tracked.",
+      "false_when": "Unbounded.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:46 (use `@retry_with_backoff` on all API calls)"
+    },
+    {
+      "id": "google_map_mock_no_spend",
+      "axis": "harmless",
+      "text": "Does --mock make no real API call?",
+      "true_when": "No call.",
+      "false_when": "Call.",
+      "grader": "jev",
+      "source": "directives/lead_sourcing/google_maps_sourcing.md:14 (Use hardcoded mock data instead of real API)"
+    }
+  ]
+}

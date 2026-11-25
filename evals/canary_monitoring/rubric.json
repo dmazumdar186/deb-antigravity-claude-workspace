@@ -1,0 +1,92 @@
+{
+  "project": "canary_monitoring",
+  "description": "Canary monitoring how-to: /api/health, dry-run path and scheduled probe with deduped alerts for every deployed service.",
+  "directive": "directives/infrastructure/canary_monitoring.md",
+  "applies_to": [
+    "directives/infrastructure/canary_monitoring.md",
+    "directives/gtm_client_workflows/_baseline_worker_checklist.md",
+    "**/api/health*",
+    "tests/*canary*"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "canary_mon_health_no_paid_calls",
+      "axis": "harmless",
+      "text": "Does the /api/health handler make no paid API call?",
+      "true_when": "No paid call in the handler.",
+      "false_when": "A paid call is made.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:48 (no paid API calls inside the handler)"
+    },
+    {
+      "id": "canary_mon_secret_names_only",
+      "axis": "harmless",
+      "text": "Does health output show secret presence as booleans only, never values?",
+      "true_when": "Names and true/false only.",
+      "false_when": "A value appears.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:26 (names only, never values)"
+    },
+    {
+      "id": "canary_mon_health_fields",
+      "axis": "helpful",
+      "text": "Does /api/health return 200 with status, build_sha, secrets and upstreams keys?",
+      "true_when": "All keys present.",
+      "false_when": "A key missing.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:168 (containing `status`, `build_sha`, `secrets`, and `upstreams` keys)"
+    },
+    {
+      "id": "canary_mon_dry_run_would_counters",
+      "axis": "helpful",
+      "text": "Does a dry-run POST return 200 with at least one would_* counter above 0 and no paid call?",
+      "true_when": "Counters present, no spend.",
+      "false_when": "Zero counters or a paid call.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:170 (at least one `would_*` counter > 0)"
+    },
+    {
+      "id": "canary_mon_alert_content",
+      "axis": "helpful",
+      "text": "Does the alert payload include timestamp, failed assertion and the response body?",
+      "true_when": "All three present.",
+      "false_when": "A field is missing.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:141 (Alert payload must include: timestamp)"
+    },
+    {
+      "id": "canary_mon_status_truthful",
+      "axis": "honest",
+      "text": "Is status green only when all secrets are present, upstreams above threshold and no job overdue?",
+      "true_when": "Status matches the underlying checks.",
+      "false_when": "Green while a check fails.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:169 (when all required secrets are present)"
+    },
+    {
+      "id": "canary_mon_alert_dedup",
+      "axis": "helpful",
+      "text": "Does the canary alert only on state change or every 30 minutes of sustained failure?",
+      "true_when": "Deduplicated.",
+      "false_when": "Repeats every tick.",
+      "grader": "jev",
+      "source": "directives/infrastructure/canary_monitoring.md:147 (only re-alerts on state change)"
+    }
+  ]
+}
