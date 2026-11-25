@@ -167,3 +167,7 @@ deliverables/afv_property_*/quote/
 
 # raw generated video sources (large); web-encoded copies live in site/
 deliverables/afv_property_*/research/hero_cine/*.mp4
+
+# eval run history: only projects with operator-graded golden rows keep it in git
+evals/*/history.jsonl
+!evals/greenjobs/history.jsonl
