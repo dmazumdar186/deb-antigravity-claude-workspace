@@ -72,6 +72,8 @@ finding with the fact and source, then must-check ids. `replay` prints one row p
 Missing or malformed register, bad regex, duplicate id, missing draft, bad project slug → exit 3. A fact not yet
 `since` on the as-of date is inactive (a late fact is not a miss). Sentences never span lines. Dates are day-granular: a fact settled on the evening of day D also flags a draft
 written that morning (useful: such drafts needed withdrawing). The email format lint has no date window.
+Known limits (audit round 2, MINOR): an unrelated negation in an earlier clause within 25 characters, or "withdraw
+nothing", demotes a real contradiction to must-check; it is still listed in the round-1 brief, never silently passed.
 
 ## GreenJobs baseline (2026-11-25)
 

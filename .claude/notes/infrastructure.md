@@ -1,0 +1,1 @@
+- [fact-register] replay scoring: shared fix commits inflate catch rates (16/20 claimed vs 4/20 real); score per labelled fact. Negation guard + withdrawal marker needed to keep sent retraction sentences at 0 false alarms. (2026-11-25)
