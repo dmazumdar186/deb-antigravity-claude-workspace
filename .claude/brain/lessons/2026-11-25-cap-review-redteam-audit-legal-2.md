@@ -1,0 +1,14 @@
+---
+id: 2026-11-25-cap-review-redteam-audit-legal-2
+triggers: redteam, audit, review, round, lens, verify, check
+scope: all
+strength: 2
+status: active
+created: 2026-11-25
+confirmed: 2026-11-25
+source:
+supersedes:
+---
+Cap every review (redteam, audit, legal) at 2 rounds, 3 only for SaaS/full-stack, never 4: brief round 1 with every source so it catches everything, batch operator decisions once, one fix pass, round 2 checks only the diff and must be 0
+
+Why: 2026-11-25 operator: Keith agreement ran 14 rounds and burned the weekly limit; lenses were told to judge fresh each round so they kept finding new issues

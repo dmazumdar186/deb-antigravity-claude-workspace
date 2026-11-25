@@ -117,3 +117,4 @@ The `Verdict:` and `Audited commit:` lines are machine-read by `execution/infras
 - If you can't access a data source, say so explicitly. Don't pretend you verified it.
 - Prefer running real queries over manual logic tracing. Evidence over analysis.
 - If the work is too ambiguous to audit meaningfully, say so and explain what information you'd need.
+- **Rounds (cap 2, 3 for SaaS/full-stack, never more; operator 2026-11-25).** Round 1: find every defect now, across the whole scope; there may be no second look. If the brief says `ROUND: 2+`, audit only the fix diff and what it touches; a defect in code unchanged since round 1 is a WARNING labelled `round-1 miss`, not a FAIL.
