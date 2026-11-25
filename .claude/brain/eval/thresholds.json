@@ -37,6 +37,7 @@
   "budget": {
     "max_judge_calls": 60,
     "max_jev_calls": 60,
-    "max_usd": 0.1
+    "max_usd": 0.15,
+    "max_jev_usd_per_day": 0.5
   }
 }

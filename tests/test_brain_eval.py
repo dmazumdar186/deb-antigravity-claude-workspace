@@ -549,3 +549,105 @@ def test_young_unexercised_lesson_is_not_dead_until_grace_ends(sandbox, monkeypa
     monkeypatch.setenv("BRAIN_TODAY", "2026-11-24")  # 14 days after creation: grace over
     _, row2 = ev.run(label=True, dry_run=True)
     assert "young" in row2["kpis"]["dead_lessons"]
+
+
+# --- Jev replay budget (2026-11-25: eval replays hit the live 0.25 cap mid-run; recall 0.309 recorded as measured) ---
+class _SerialPool:
+    """Deterministic stand-in for ThreadPoolExecutor so the cap is crossed at a known prompt."""
+
+    def __init__(self, *a, **k):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def map(self, fn, it):
+        return [fn(x) for x in it]
+
+
+def _fake_jev(monkeypatch, cost=0.0002):
+    from execution.modules import jev_client as jc
+
+    calls = []
+
+    def decide(state, qs, **kw):
+        calls.append(state)
+        return jc.JevResult(answers={q: {"noul": 0.9} for q in qs}, cost_usd=cost)
+
+    monkeypatch.setattr(brain, "_jev_enabled", lambda: True)
+    monkeypatch.setattr(jc, "available", lambda: True)
+    monkeypatch.setattr(jc, "decide", decide)
+    monkeypatch.setattr(jc, "append_ledger", lambda *a, **k: None)
+    monkeypatch.setattr(ev, "ThreadPoolExecutor", _SerialPool)
+    return calls
+
+
+def _seed_live_spend(usd):
+    p = brain._spend_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"{usd:.6f}", encoding="utf-8")
+    return p
+
+
+def test_replay_cap_mid_run_marks_hybrid_unmeasured_with_fault_line(monkeypatch):
+    setup_world()
+    calls = _fake_jev(monkeypatch, cost=0.06)  # run cap 0.10: call 2 crosses it, the rest are skipped
+    report, row = ev.run(label=True, dry_run=False)
+    k = row["kpis"]
+    n = len(ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl"))
+    assert n > 2 and len(calls) == 2
+    for m in ("precision", "recall", "f1", "effective_recall"):
+        assert k[m] is None, m
+    assert "jev_replay_incomplete" in row["codes"] and "recall_floor" not in row["codes"]
+    assert row["verdict"] not in ("PASS", "PASS-PARTIAL")
+    assert f"Jev replay skipped/failed for {n - 2} of {n} benchmark prompts (cap {n - 2})" in report
+    assert "[WARN] Jev replay skipped" in report or "[FAIL] Jev replay skipped" in report
+    assert k["kw_recall"] is not None  # the keyword baseline is still measured
+
+
+def test_replay_not_blocked_by_live_cap_and_does_not_consume_it(monkeypatch):
+    setup_world()
+    live = _seed_live_spend(brain.JEV_DAILY_USD_CAP + 1)
+    calls = _fake_jev(monkeypatch)
+    report, row = ev.run(label=True, dry_run=False)
+    n = len(ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl"))
+    assert len(calls) == n
+    assert float(live.read_text(encoding="utf-8")) == pytest.approx(brain.JEV_DAILY_USD_CAP + 1)
+    assert brain._spent_today(ev.eval_spend_file()) == pytest.approx(0.0002 * n)
+    assert "jev_replay_incomplete" not in row["codes"] and row["kpis"]["recall"] is not None
+
+
+def test_replay_eval_daily_cap_skips_whole_run_without_spending(monkeypatch):
+    setup_world()
+    calls = _fake_jev(monkeypatch)
+    sf = ev.eval_spend_file()
+    sf.parent.mkdir(parents=True, exist_ok=True)
+    sf.write_text(f"{ev.EVAL_JEV_DAILY_USD_CAP:.6f}", encoding="utf-8")
+    report, row = ev.run(label=True, dry_run=False)
+    assert calls == [] and row["kpis"]["recall"] is None and "jev_replay_incomplete" in row["codes"]
+
+
+def test_live_cap_still_enforced_on_live_path(monkeypatch):
+    setup_world()
+    lessons, _ = brain.load()
+    calls = _fake_jev(monkeypatch)
+    _seed_live_spend(brain.JEV_DAILY_USD_CAP)
+    st: dict = {}
+    assert brain.jev_pick("deploy the client page", lessons, set(), status=st) == {}
+    assert st["reason"] == "cap" and calls == []
+    assert [s for s, _ in brain.retrieve_hybrid("deploy the client page", lessons)] == ["kw"] and calls == []
+    _seed_live_spend(0.0)
+    assert brain.jev_pick("deploy the client page", lessons, set(), status=st) and st["reason"] == "ok"
+    assert brain._spent_today() == pytest.approx(0.0002)
+
+
+def test_full_replay_reports_numbers(monkeypatch):
+    setup_world()
+    _fake_jev(monkeypatch)
+    report, row = ev.run(label=True, dry_run=False)
+    k = row["kpis"]
+    assert all(isinstance(k[m], float) for m in ("precision", "recall", "f1", "effective_recall"))
+    assert "jev_replay_incomplete" not in row["codes"] and "Jev replay skipped" not in report

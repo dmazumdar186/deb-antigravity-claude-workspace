@@ -179,13 +179,54 @@ def label_missing(prompts: list[str], lessons: list[brain.Lesson], labels: dict[
     return info
 
 
-def jev_picks(prompts: list[str], lessons: list[brain.Lesson]) -> tuple[dict[str, dict[str, float]], dict[str, Any]]:
-    """Run the deployed semantic retriever (Jev) once per benchmark prompt. Spends ~$0.0002/prompt."""
-    with ThreadPoolExecutor(max_workers=8) as pool:
+EVAL_JEV_DAILY_USD_CAP = 0.50  # eval replays' own daily cap (~7 full runs at ~$0.065); never the live hook's cap
+EVAL_JEV_EST_USD_PER_PROMPT = 0.0007  # pre-check only: skip a run that cannot finish inside the eval budget
+REPLAY_OK = ("ok", "empty_pool")  # "empty_pool" = nothing left to pick from, a real (empty) answer
+
+
+def eval_spend_file() -> Path:
+    """Eval replays' own daily spend file, separate from brain._spend_file() so they neither consume nor are
+    blocked by the live session cap (2026-11-25)."""
+    return brain.tmp_dir() / f"brain_eval_jev_spend_{brain.today().isoformat()}.txt"
+
+
+def jev_picks(prompts: list[str], lessons: list[brain.Lesson],
+              budget: dict[str, Any] | None = None) -> tuple[dict[str, dict[str, float]], dict[str, Any]]:
+    """Run the deployed semantic retriever (Jev) once per benchmark prompt (~$0.00045/prompt) on the eval's
+    own budget: per run `max_usd`, per day `max_jev_usd_per_day` (default EVAL_JEV_DAILY_USD_CAP), tracked in
+    eval_spend_file(). Every prompt whose replay did not complete is counted by reason in `jev_skipped` /
+    `jev_skip_reasons`; the caller must then treat the hybrid as unmeasured."""
+    budget = budget or {}
+    run_cap = float(budget.get("max_usd", 0.10))
+    day_cap = float(budget.get("max_jev_usd_per_day", EVAL_JEV_DAILY_USD_CAP))
+    sf = eval_spend_file()
+    before = brain._spent_today(sf)
+    cap = min(day_cap, before + run_cap)
+    statuses: list[dict[str, Any]] = [{} for _ in prompts]
+    if prompts and cap - before < len(prompts) * EVAL_JEV_EST_USD_PER_PROMPT:
+        # Cannot finish: spend nothing rather than buy a partial (unusable) replay.
+        for st in statuses:
+            st.update(reason="cap", detail=f"eval budget left {cap - before:.4f} < est. {len(prompts) * EVAL_JEV_EST_USD_PER_PROMPT:.4f}")
+        got: list[dict[str, float]] = [{} for _ in prompts]
+    else:
         # Mirror hook_prompt: core lessons are injected at session start, so live retrieval excludes them.
         core_ids = {x.id for x in brain.core(lessons)}
-        got = list(pool.map(lambda p: brain.jev_pick(p, lessons, core_ids), prompts))
-    return dict(zip(prompts, got)), {"jev_calls": len(prompts), "jev_empty": sum(1 for g in got if not g)}
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            got = list(pool.map(
+                lambda i: brain.jev_pick(prompts[i], lessons, core_ids, status=statuses[i], spend_file=sf, cap_usd=cap),
+                range(len(prompts))))
+    reasons: dict[str, int] = {}
+    for st in statuses:
+        r = st.get("reason", "error")
+        if r not in REPLAY_OK:
+            reasons[r] = reasons.get(r, 0) + 1
+    return dict(zip(prompts, got)), {
+        "jev_calls": len(prompts),
+        "jev_empty": sum(1 for g in got if not g),
+        "jev_skipped": sum(reasons.values()),
+        "jev_skip_reasons": reasons,
+        "jev_usd": round(max(0.0, brain._spent_today(sf) - before), 6),
+    }
 
 
 # ---------------------------------------------------------------------------------------------
@@ -658,7 +699,11 @@ def judge(
         add("judge_errors", f"judge/retriever error: {err}")
     if ctx.get("skipped_budget"):
         add("budget_skipped", f"{ctx['skipped_budget']} label calls skipped by the budget guard")
-    for name in ("precision", "recall", "f1"):
+    if ctx.get("jev_skipped"):
+        why = ", ".join(f"{r} {n}" for r, n in sorted(ctx.get("jev_skip_reasons", {}).items()))
+        add("jev_replay_incomplete", f"Jev replay skipped/failed for {ctx['jev_skipped']} of {ctx.get('jev_prompts', '?')} "
+                                     f"benchmark prompts ({why}): hybrid unmeasured (precision/recall/f1/effective_recall not scored)")
+    for name in ("precision", "recall", "f1", "effective_recall"):
         if k.get(name) is None:
             add("unmeasured", f"{name} unmeasured this run (benchmark not labelled or Jev replay failed); not a pass")
     if k.get("live_precision_kw") is None:
@@ -715,11 +760,12 @@ def run(label: bool, dry_run: bool, acks: list[str] | None = None,
     picks = None
     if label and bench:
         spend = label_missing(prompts, act, labels, th.get("budget", {}))
-        before = brain._spent_today()
-        picks, pinfo = jev_picks(prompts, lessons)
-        pinfo["jev_usd"] = round(max(0.0, brain._spent_today() - before), 6)
+        picks, pinfo = jev_picks(prompts, lessons, th.get("budget", {}))
         spend.update(pinfo)
-        if pinfo["jev_empty"] == len(prompts):
+        if pinfo["jev_skipped"]:
+            # Any prompt scored without its Jev replay is a degraded retriever: never score it as the hybrid.
+            picks = None
+        elif pinfo["jev_empty"] == len(prompts):
             picks = None  # Jev unavailable: hybrid cannot be measured this run
             spend["errors"].append("Jev returned nothing for every prompt: hybrid unmeasured")
 
@@ -847,6 +893,9 @@ def run(label: bool, dry_run: bool, acks: list[str] | None = None,
         "acks": ack_rows,
         "judge_errors": list(spend.get("errors", [])),
         "skipped_budget": spend.get("skipped_budget", 0),
+        "jev_skipped": spend.get("jev_skipped", 0),
+        "jev_skip_reasons": spend.get("jev_skip_reasons", {}),
+        "jev_prompts": len(prompts),
     }
     verdict, faults, codes = judge(kpis, history, th, ctx)
     for a in ack_rows:  # bind each ack to the exact fault lines it covered this run

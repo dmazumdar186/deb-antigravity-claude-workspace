@@ -335,9 +335,9 @@ def _spend_file() -> Path:
     return tmp_dir() / f"brain_jev_spend_{today().isoformat()}.txt"
 
 
-def _spent_today() -> float:
+def _spent_today(path: Path | None = None) -> float:
     try:
-        return float(_spend_file().read_text(encoding="utf-8").strip() or 0)
+        return float((path or _spend_file()).read_text(encoding="utf-8").strip() or 0)
     except (OSError, ValueError):
         return 0.0
 
@@ -345,29 +345,47 @@ def _spent_today() -> float:
 _SPEND_LOCK = threading.Lock()
 
 
-def _add_spend(usd: float) -> None:
+def _add_spend(usd: float, path: Path | None = None) -> None:
     # Locked read-modify-write: the eval replays jev_pick on 8 threads; unlocked, updates were lost and
     # a 48-call run recorded spend 0.0 (2026-11-12). Cross-process races remain possible but rare.
     with _SPEND_LOCK:
-        p = _spend_file()
+        p = path or _spend_file()
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(f"{_spent_today() + usd:.6f}", encoding="utf-8")
+        p.write_text(f"{_spent_today(p) + usd:.6f}", encoding="utf-8")
 
 
-def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str]) -> dict[str, float]:
+def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str], status: dict[str, Any] | None = None,
+             spend_file: Path | None = None, cap_usd: float | None = None) -> dict[str, float]:
     """Semantic recall for one prompt: {lesson_id: p} for every lesson Jev rates relevant (one call).
-    {} when Jev is off (/jev off), unavailable, over the daily cap, slow or failing -> keywords only."""
-    pool = [x for x in active(lessons) if x.id not in exclude]
-    if not pool or not _jev_enabled() or _spent_today() >= JEV_DAILY_USD_CAP:
+    {} when Jev is off (/jev off), unavailable, over the daily cap, slow or failing -> keywords only.
+    Optional (eval only; live callers pass none): `status` receives {"reason": ok|empty_pool|off|cap|import|
+    unavailable|timeout|error, "detail": str} so a replay can tell "nothing relevant" from "never asked";
+    `spend_file`/`cap_usd` swap the live daily ledger and cap for a separate budget (2026-11-25: eval replays
+    exhausted the live 0.25 cap mid-run and recorded a keyword-only recall as measured)."""
+    st = status if status is not None else {}
+    st.update(reason="ok", detail="")
+
+    def miss(reason: str, detail: str = "") -> dict[str, float]:
+        st.update(reason=reason, detail=detail[:160])
         return {}
+
+    pool = [x for x in active(lessons) if x.id not in exclude]
+    if not pool:
+        return miss("empty_pool")
+    if not _jev_enabled():
+        return miss("off", "/jev off")
+    cap = JEV_DAILY_USD_CAP if cap_usd is None else cap_usd
+    spent = _spent_today(spend_file) if spend_file else _spent_today()
+    if spent >= cap:
+        return miss("cap", f"spent {spent:.4f} >= cap {cap:.4f}")
     try:
         sys.path.insert(0, str(ROOT))
         from execution.modules import jev_client as jev  # noqa: PLC0415
     except Exception as exc:  # noqa: BLE001 — optional dependency; keyword path still runs
         print(f"brain jev_pick import: {exc}", file=sys.stderr)
-        return {}
+        return miss("import", str(exc))
     if not jev.available():
-        return {}
+        return miss("unavailable")
     qs = {
         f"l{i}": jev.noul(
             # Triggers as applicability context (retriever only; the live judge below stays rule-only so it never
@@ -384,11 +402,12 @@ def jev_pick(prompt: str, lessons: list[Lesson], exclude: set[str]) -> dict[str,
         r = jev.decide({"operator_prompt": prompt[:4000]}, qs, timeout_s=JEV_PICK_TIMEOUT_S)
     except Exception as exc:  # noqa: BLE001 — never block a prompt on recall
         print(f"brain jev_pick: {exc}", file=sys.stderr)
-        return {}
+        return miss("timeout" if "timeout" in str(exc).lower() or "timed out" in str(exc).lower() else "error", str(exc))
     if r.error:
-        return {}
+        err = str(r.error)
+        return miss("timeout" if "timeout" in err.lower() or "timed out" in err.lower() else "error", err)
     try:
-        _add_spend(float(r.cost_usd or 0))
+        _add_spend(float(r.cost_usd or 0), spend_file) if spend_file else _add_spend(float(r.cost_usd or 0))
         jev.append_ledger({"caller": "brain_pick", "cost": r.cost_usd}, tmp_dir() / "jev_ledger.jsonl")
     except Exception as exc:  # noqa: BLE001 — telemetry only
         print(f"brain jev_pick ledger: {exc}", file=sys.stderr)
