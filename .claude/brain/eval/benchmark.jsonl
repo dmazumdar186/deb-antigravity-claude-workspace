@@ -94,3 +94,51 @@
 {"id": "c46", "prompt": "fix the typo in this comment: 'recieve the paylaod'", "area": "general", "kind": "negative", "set": "v2"}
 {"id": "c47", "prompt": "whats a good book on stoicism thats not too dense", "area": "general", "kind": "negative", "set": "v2"}
 {"id": "c48", "prompt": "how do i undo the last git commit but keep the changes", "area": "general", "kind": "negative", "set": "v2"}
+{"id": "d01", "prompt": "scrape google maps for roofing cos in phoenix + mesa, paginate past the first 120 results, skip anything w/ under 10 reviews", "area": "lead_sourcing", "kind": "task", "set": "v3"}
+{"id": "d02", "prompt": "run the 840 hvac leads thru the paid email finder + verify, cap spend at like $40, flag catch-alls seperately", "area": "enrichment", "kind": "task", "set": "v3"}
+{"id": "d03", "prompt": "launch the brightwell plumbing campaign in instantly, 3 inboxes, 40/day each, start tmrw 8am their time", "area": "personalization", "kind": "task", "set": "v3"}
+{"id": "d04", "prompt": "pause the cedarline dental campaign rn, bounce rate just spiked to 6%", "area": "personalization", "kind": "task", "set": "v3"}
+{"id": "d05", "prompt": "resume the harbor & oak roofing sequence once warmup scores are back over 90, then send me reply stats", "area": "personalization", "kind": "task", "set": "v3"}
+{"id": "d06", "prompt": "score the medspa list on buying signals (hiring front desk, new location, running ads) and cut anything under 60", "area": "gtm_icp_filters", "kind": "task", "set": "v3"}
+{"id": "d07", "prompt": "kick off the monthly ecommerce_gtm run for lumora skincare and dump results into their shared sheet", "area": "gtm_client_workflows", "kind": "task", "set": "v3"}
+{"id": "d08", "prompt": "build a scraper for the 'ops nerds' skool member list, loads 30 at a time w/ infinite scroll, need name + bio + links", "area": "custom_scrapers", "kind": "task", "set": "v3"}
+{"id": "d09", "prompt": "deploy the dashboard update to the vps, restart the worker, and confirm the nightly backup cron still fires", "area": "infrastructure", "kind": "task", "set": "v3"}
+{"id": "d10", "prompt": "turn pinecrest auto's q3 numbers into a clean pdf client report, 2 pages max, include the booked calls chart", "area": "content", "kind": "task", "set": "v3"}
+{"id": "d11", "prompt": "make 3 thumbnail options for the 'i automated a roofing co' vid, bold text, my face on the left", "area": "image_generation", "kind": "task", "set": "v3"}
+{"id": "d12", "prompt": "grab transcripts from the last 15 vids on that ai agency competitor channel and break down their hooks", "area": "video", "kind": "task", "set": "v3"}
+{"id": "d13", "prompt": "move my morning briefing to 6:45 instead of 7 and add austin weather + my first 3 calendar events", "area": "personal_workflows", "kind": "task", "set": "v3"}
+{"id": "d14", "prompt": "build an n8n flow: typeform submit -> clickup task -> slack ping to me, plus a daily digest at 5pm", "area": "n8n_workflows", "kind": "task", "set": "v3"}
+{"id": "d15", "prompt": "mark all the delmar fencing build tasks done in clickup and make a list of whats still open before handoff", "area": "crm_and_pm", "kind": "task", "set": "v3"}
+{"id": "d16", "prompt": "dedupe the 'leads master' sheet by domain, fix phone formatting, drop rows w/ no email", "area": "google", "kind": "task", "set": "v3"}
+{"id": "d17", "prompt": "email the summit ridge chiro proposal to their office manager from my gmail, attach the pdf, keep it short", "area": "google", "kind": "task", "set": "v3"}
+{"id": "d18", "prompt": "index all my past client call notes so i can ask stuff like 'what did kessler hvac say about pricing'", "area": "rag", "kind": "task", "set": "v3"}
+{"id": "d19", "prompt": "have the reviewer go over the new apollo enricher before i merge it, esp the retry + error handling", "area": "subagent", "kind": "task", "set": "v3"}
+{"id": "d20", "prompt": "cut a new build of the tidewater fitness app, bump to 1.4.2 and push it to testflight", "area": "mobile_apps", "kind": "task", "set": "v3"}
+{"id": "d21", "prompt": "submit the android build for parkside vet booking to play store internal testing pls", "area": "mobile_apps", "kind": "task", "set": "v3"}
+{"id": "d22", "prompt": "mock up a redesign concept for oakhurst landscaping, their site looks like 2009, keep the green branding", "area": "site_redesign", "kind": "task", "set": "v3"}
+{"id": "d23", "prompt": "finish the bellmont bakery site and hand it off to the owner w/ login details + a short how-to-edit doc", "area": "site_redesign", "kind": "task", "set": "v3"}
+{"id": "d24", "prompt": "set up a voice agent for northgate auto repair that books appts after hours, synced w/ their google calendar", "area": "voice_agents", "kind": "task", "set": "v3"}
+{"id": "d25", "prompt": "u sent the follow-up to the whole list incl ppl who already replied. pull them out and fix the sequence", "area": "personalization", "kind": "correction", "set": "v3"}
+{"id": "d26", "prompt": "that list is only tampa proper, i said tampa bay area incl st pete + clearwater. redo it", "area": "lead_sourcing", "kind": "correction", "set": "v3"}
+{"id": "d27", "prompt": "you overwrote the raw data tab in the sheet, i needed that. restore it from version history", "area": "google", "kind": "correction", "set": "v3"}
+{"id": "d28", "prompt": "why'd you run the full 2k list thru the paid api?? i said test 50 first. stop it now", "area": "enrichment", "kind": "correction", "set": "v3"}
+{"id": "d29", "prompt": "the concept uses stock pics of some other city lol, use their actual project photos from their ig", "area": "site_redesign", "kind": "correction", "set": "v3"}
+{"id": "d30", "prompt": "report says revenue up 40%, its 14%. fix it and resend to them w/ a quick note", "area": "content", "kind": "correction", "set": "v3"}
+{"id": "d31", "prompt": "the workflow is firing every minute not every morning, fix the cron before it burns my quota", "area": "n8n_workflows", "kind": "correction", "set": "v3"}
+{"id": "d32", "prompt": "you built w/ the production profile, shouldve been preview. cancel that build and redo it", "area": "mobile_apps", "kind": "correction", "set": "v3"}
+{"id": "d33", "prompt": "you hardcoded the api key in the repo. move it to env and help me rotate it", "area": "infrastructure", "kind": "correction", "set": "v3"}
+{"id": "d34", "prompt": "you made duplicate clickup tasks for every lead, merge them back down to one each", "area": "crm_and_pm", "kind": "correction", "set": "v3"}
+{"id": "d35", "prompt": "the agent is telling callers they're open sundays, they're not. fix the hours in its prompt", "area": "voice_agents", "kind": "correction", "set": "v3"}
+{"id": "d36", "prompt": "thats the summary of the wrong video, i meant the one from last tuesday not the pinned one", "area": "video", "kind": "correction", "set": "v3"}
+{"id": "d37", "prompt": "quick one, whats 72 f in celsius again", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d38", "prompt": "how do i reverse a list in python w/o changing the original", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d39", "prompt": "thanks man thats all for today, catch u tmrw", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d40", "prompt": "whats the diff between let and const in js again", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d41", "prompt": "how many fl oz in a liter? cooking something", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d42", "prompt": "morning! random q, what date is thanksgiving this yr", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d43", "prompt": "what does http 429 mean exactly", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d44", "prompt": "give me a regex that matches a 5 digit us zip code", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d45", "prompt": "random but whats the capital of australia, is it sydney?", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d46", "prompt": "stuck in vim again, how do i exit without saving lol", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d47", "prompt": "roughly how much is 1500 usd in euros", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "d48", "prompt": "is it its or it's in 'the dog wagged its tail'", "area": "general", "kind": "negative", "set": "v3"}
