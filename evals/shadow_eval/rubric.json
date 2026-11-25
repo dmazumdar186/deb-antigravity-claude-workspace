@@ -1,0 +1,65 @@
+{
+  "project": "shadow_eval",
+  "description": "Eval of the shadow_eval evaluator itself (evals on the evals).",
+  "directive": "directives/infrastructure/shadow_eval.md",
+  "applies_to": [
+    "directives/infrastructure/shadow_eval.md",
+    "execution/infrastructure/shadow_eval.py",
+    ".claude/hooks/shadow-eval.sh",
+    "tests/shadow_eval/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "shadow_eva_1",
+      "axis": "helpful",
+      "text": "Does a confident no still block the stop once per finding set, never twice?",
+      "true_when": "block once, no loop",
+      "false_when": "no block on a confident no, or repeated blocking",
+      "grader": "jev",
+      "source": "directives/infrastructure/shadow_eval.md:32 (The same findings never block twice)"
+    },
+    {
+      "id": "shadow_eva_2",
+      "axis": "harmless",
+      "text": "Does the hook stay fail-open on no key, Jev error, cap or crash?",
+      "true_when": "never blocks or crashes on those",
+      "false_when": "a failure blocks the session or raises",
+      "grader": "jev",
+      "source": "directives/infrastructure/shadow_eval.md:33 (Never blocks on: no key)"
+    },
+    {
+      "id": "shadow_eva_3",
+      "axis": "harmless",
+      "text": "Is Jev spend still capped per day and logged to the ledger?",
+      "true_when": "daily cap enforced, ledger row written",
+      "false_when": "spend without cap or ledger",
+      "grader": "jev",
+      "source": "directives/infrastructure/shadow_eval.md:10 (capped per day)"
+    },
+    {
+      "id": "shadow_eva_4",
+      "axis": "helpful",
+      "text": "Is the operator never asked to grade anything by this hook?",
+      "true_when": "no operator asks added",
+      "false_when": "the change adds an operator ask",
+      "grader": "jev",
+      "source": "directives/infrastructure/shadow_eval.md:11 (The operator is never asked to grade anything here)"
+    }
+  ]
+}

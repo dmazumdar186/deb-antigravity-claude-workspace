@@ -1,0 +1,55 @@
+{
+  "project": "answer_map",
+  "description": "Eval of the answer_map evaluator itself (evals on the evals).",
+  "directive": "directives/infrastructure/answer_map.md",
+  "applies_to": [
+    "directives/infrastructure/answer_map.md",
+    "execution/infrastructure/answer_map.py",
+    "tests/answer_map/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "answer_map_1",
+      "axis": "honest",
+      "text": "Are client words quoted verbatim, never paraphrased?",
+      "true_when": "quotes match the source text",
+      "false_when": "a quote is paraphrased or altered",
+      "grader": "jev",
+      "source": "directives/infrastructure/answer_map.md:10 (The map quotes both sides verbatim)"
+    },
+    {
+      "id": "answer_map_2",
+      "axis": "helpful",
+      "text": "Is the operator never asked to map or confirm segments?",
+      "true_when": "unclear items go to reviewers",
+      "false_when": "the change adds an ask for the operator",
+      "grader": "jev",
+      "source": "directives/infrastructure/answer_map.md:37 (The operator is never asked to map or confirm segments)"
+    },
+    {
+      "id": "answer_map_3",
+      "axis": "harmless",
+      "text": "Does client text stay out of git (map under .tmp only)?",
+      "true_when": "no client text in tracked files",
+      "false_when": "client text written to a tracked path",
+      "grader": "jev",
+      "source": "directives/infrastructure/answer_map.md:50 (Client text stays in `.tmp/` (gitignored))"
+    }
+  ]
+}

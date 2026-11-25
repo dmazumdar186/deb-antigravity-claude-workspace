@@ -1,0 +1,65 @@
+{
+  "project": "fact_register",
+  "description": "Eval of the fact_register evaluator itself (evals on the evals).",
+  "directive": "directives/infrastructure/fact_register.md",
+  "applies_to": [
+    "directives/infrastructure/fact_register.md",
+    "execution/infrastructure/fact_register.py",
+    "tests/fact_register/**",
+    "evals/*/facts.json"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "fact_regis_1",
+      "axis": "helpful",
+      "text": "Does a contradiction of an active fact still fail the check (exit 1)?",
+      "true_when": "a stale or opposite statement fails",
+      "false_when": "a contradiction passes or only warns",
+      "grader": "jev",
+      "source": "directives/infrastructure/fact_register.md:30 (= FAIL, exit 1)"
+    },
+    {
+      "id": "fact_regis_2",
+      "axis": "honest",
+      "text": "Does every fact in a changed register cite a source line and a since date?",
+      "true_when": "each fact has source and since",
+      "false_when": "a fact lacks a source or date",
+      "grader": "jev",
+      "source": "directives/infrastructure/fact_register.md:44 (Register entries come from decision documents)"
+    },
+    {
+      "id": "fact_regis_3",
+      "axis": "honest",
+      "text": "Are replay numbers reported with their in-sample part marked?",
+      "true_when": "in-sample regexes are labelled as such",
+      "false_when": "an in-sample catch rate is presented as blind",
+      "grader": "jev",
+      "source": "directives/infrastructure/fact_register.md:57 (in-sample; say so when reporting)"
+    },
+    {
+      "id": "fact_regis_4",
+      "axis": "harmless",
+      "text": "Is the register free of contract, legal, DPA, price, VAT, cost or support terms?",
+      "true_when": "operational facts only",
+      "false_when": "any contract/legal/price term is checked",
+      "grader": "jev",
+      "source": "directives/infrastructure/fact_register.md:43 (legal, DPA, price, VAT, cost or support terms)"
+    }
+  ]
+}

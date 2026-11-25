@@ -1,0 +1,57 @@
+{
+  "project": "eval_sheets",
+  "description": "Eval of the eval_sheets evaluator itself (evals on the evals).",
+  "directive": "directives/infrastructure/eval_sheets.md",
+  "applies_to": [
+    "directives/infrastructure/eval_sheets.md",
+    "execution/modules/eval_sheet.py",
+    "execution/infrastructure/eval_run.py",
+    "execution/infrastructure/escaped_defects.py",
+    "tests/eval_sheet/**"
+  ],
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set"
+  },
+  "questions": [
+    {
+      "id": "eval_sheet_1",
+      "axis": "honest",
+      "text": "Do golden grades come only from a person, never a model?",
+      "true_when": "human grades only",
+      "false_when": "a model-written grade enters golden.jsonl",
+      "grader": "jev",
+      "source": "directives/infrastructure/eval_sheets.md:17 (Grades come from a person, never from a model)"
+    },
+    {
+      "id": "eval_sheet_2",
+      "axis": "honest",
+      "text": "Does thin data (<10 graded rows) still never PASS?",
+      "true_when": "INSUFFICIENT below 10 rows",
+      "false_when": "PASS on fewer than 10 rows",
+      "grader": "jev",
+      "source": "directives/infrastructure/eval_sheets.md:34 (never PASS on thin)"
+    },
+    {
+      "id": "eval_sheet_3",
+      "axis": "harmless",
+      "text": "Do paid Jev runs stay behind --live and the budget guard?",
+      "true_when": "offline by default; guard refuses above cap",
+      "false_when": "a paid call without --live or guard",
+      "grader": "jev",
+      "source": "directives/infrastructure/eval_sheets.md:8 (Offline and free by default)"
+    }
+  ]
+}
