@@ -2,7 +2,7 @@ Subject: Re: GreenJobs migration – data exports and timing
 
 Hi Keith,
 
-The data processing agreement is attached as promised, with the proposal updated to today's scope as our agreement: €600 a month, price fixed for 6 months from the switch on Thu 3 Dec, either side able to end on 30 days' notice, and €1,500 due by Wed 31 Mar 2027. It replaces the earlier proposal: uptime becomes a target, and for the first 6 months changes and support are covered by the monthly fee.
+The data processing agreement is attached as promised, with the proposal updated to today's scope as our agreement: €600 a month, price fixed for 6 months from the switch on Thu 3 Dec, either side able to end on 30 days' notice, and €1,500 due by Wed 31 Mar 2027. It replaces the earlier proposal: for the first 6 months, changes and support are covered by the monthly fee, with timing agreed per request instead of fixed response times, and uptime becomes a target.
 
 Please return both signed by Thu 26 Nov, Mon 30 Nov at the latest. I keep no lasting copies of member data.
 
@@ -62,7 +62,7 @@ The boards use the design shown on the test boards on Friday 27 November 2026 (h
 
 #### Second phase
 
-Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee. Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
+Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broadbean, Idibu or LogicMelon, and posting from the one CRM GreenJobs confirms in writing. Included in the monthly fee, with the scope of each item agreed in writing as under "Changes and support". Target late January 2027, not a commitment; each feed and the CRM posting depend on that provider's onboarding, and the providers' own fees are GreenJobs'.
 
 #### Maintenance, from the switch-over
 
@@ -74,7 +74,7 @@ Candidate and employer log-ins beyond the emailed sign-in link, feeds from Broad
 
 **Providers.** GreenJobs holds the provider accounts (Cloudflare, Resend, any other email provider, Google, registrars, posting tools) and pays them directly. ProdCraft does not guarantee the providers' uptime, security or email delivery, and does not answer for Strategies, or for what Strategies' exports contain or omit, or for their timing.
 
-**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; faults in what ProdCraft delivered are fixed.
+**Changes and support.** During the first 6 months, changes, new features and support that GreenJobs asks for are covered by the monthly fee. There are no fixed hours: ProdCraft and GreenJobs agree in writing (email is enough) which requests are taken on and when; ProdCraft may decline a request. Faults in what ProdCraft delivered are fixed with reasonable efforts. The 11 open inputs from GreenJobs' change document go in the day they arrive. After the first 6 months the same applies until a new price is agreed.
 
 **Not included.** Online purchasing and card payment, articles, reports and paid advertising.
 
@@ -101,8 +101,8 @@ The switch date is planned for Thursday 3 December 2026, once ProdCraft's final 
 | Maintenance, second phase, changes and support | €600 per month |
 | Build of the boards, one-off | €1,500 |
 
-- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over, then by agreement in writing. During those 6 months nothing is charged above the €600 a month, except the one-off €1,500.
-- Either side can end this agreement with 30 days' written notice.
+- The €600 is due at the start of each month from the switch-over. The price is fixed for 6 months from the switch-over; after that it stays €600 a month until both sides agree a new price in writing. Either side can end the agreement on 30 days' written notice.
+- During those 6 months nothing is charged above the €600 a month, except the one-off €1,500 and urgent breach assistance under DPA clause 6.6.
 - The €1,500 is due by Wednesday 31 March 2027, including if this agreement ends earlier, unless ProdCraft ends it before the switch-over for a reason other than a missing GreenJobs step.
 - Payment within 14 days of invoice. Fees are stated exclusive of any VAT or similar tax that may apply.
 
@@ -197,7 +197,7 @@ The Processor is one person working inside the Controller's accounts. Its duties
 ## 8. Security measures
 
 1. **Where the data is held.** All member data is held in the Controller's own accounts: the database (Cloudflare D1), file storage (Cloudflare R2), and Resend or any other email provider the Controller chooses for email. Strategies exports are downloaded straight into the Controller's R2 storage, once the Controller has turned it on; nothing is downloaded before then. CV files go straight from Strategies' link to the Controller's R2 storage, once the Controller has turned it on. Backup exports are kept in the Controller's R2 storage, once the Controller has turned it on.
-2. **Transient processing only.** Scripts that handle member data run only on the Processor's own computer or inside the Controller's Cloudflare account. While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, including a failed run; if a run is interrupted, its temporary folder is deleted when the next run starts. Emails the Controller forwards that hold member data are deleted from the mailbox, including its bin, within 2 working days of receipt. The Controller sends member data by secure link, not by email, wherever possible. Apart from these and working lists under clause 8.4, no other copy is kept on the Processor's devices or accounts (Schedule 2 and Schedule 3).
+2. **Transient processing only.** Scripts that handle member data run only on the Processor's own computer or inside the Controller's Cloudflare account. While a script runs, data may pass through memory or a temporary working folder on the machine running it. That folder is deleted at the end of each run, including a failed run; if a run is interrupted, its temporary folder is deleted when the next run starts. Emails the Controller forwards that hold member data, and access requests members send directly to the Processor's mailbox, are deleted from the mailbox, including its bin, within 2 working days of receipt (after any request has been passed on or answered). The Controller sends member data by secure link, not by email, wherever possible. Apart from these and working lists under clause 8.4, no other copy is kept on the Processor's devices or accounts (Schedule 2 and Schedule 3).
 3. **AI tools.** AI tools see counts and masked identifiers only, never member records, CSV rows or CV files. If a member record or CV file reaches an AI tool, the Processor treats it as a personal data breach under clause 9.
 4. **Code, logs and tests.** No member data in source code or the code repository. Logs and reports hold counts and masked identifiers (such as masked email addresses) only; working lists for the Controller's staff are sent to them and deleted from the Processor's mailbox, including its bin, within 7 days. Rehearsal imports run only in the Controller's own database; staging and test sites use test data only.
 5. **Access.** Two-factor sign-in on every account the Processor controls that holds or reaches the data; the Controller turns on two-factor sign-in for its own accounts listed in Schedule 1. Least-privilege roles; credentials kept in a password manager and not shared further.
@@ -249,6 +249,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 |---|---|---|
 | 1 | Google (Gmail mailbox debanjan@prodcraft.fyi) | the mailbox that receives Strategies sign-in codes and any email the Controller forwards; forwarded member emails are deleted from the mailbox, including its bin, within 2 working days of receipt |
 | 2 | Google (same mailbox) | working lists sent to the Controller's staff under clause 8.4; deleted from the mailbox, including its bin, within 7 days |
+| 3 | Google (same mailbox) | access requests members send directly to debanjan@prodcraft.fyi; handled as under clause 8.2 and deleted from the mailbox, including its bin, within 2 working days of receipt |
 
 ## Schedule 3: Where each copy is held
 
@@ -262,6 +263,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | rehearsal and test imports | the Controller's own database; staging uses test data only |
 | temporary working folder of a script run | deleted at the end of the run, including a failed run; if a run is interrupted, when the next run starts |
 | emails forwarded by the Controller holding member data | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |
+| access requests sent by members directly to the Processor | the Processor's mailbox, deleted from the mailbox, including its bin, within 2 working days of receipt |
 | working lists sent to the Controller's staff | the Processor's mailbox, deleted from the mailbox, including its bin, within 7 days |
 
 ## Schedule 4: Record of processing

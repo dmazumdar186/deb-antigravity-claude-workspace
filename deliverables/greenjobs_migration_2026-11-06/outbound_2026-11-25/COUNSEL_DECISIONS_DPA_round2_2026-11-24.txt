@@ -51,3 +51,13 @@ R4. Switch date: "is planned for Thursday 3 December 2026" (DPA 1.3) and "The sw
 Fixes: F1 DPA 6.3 "Take all measures required by Article 32, including those in clause 8" (supersedes Round 7 item 8 on 6.3); F2 second phase includes candidate and employer log-ins beyond the emailed link (supersedes Round 7 item 3); F3 self-posting once advertisers sign in by the emailed link; F4 redirect map "about 1,200" (RUNBOOK:234, 1,206 mapped); F5 new switch-over item 9, access help for 10 working days (RUNBOOK section 16; the weekly update moves to maintenance); F6 grammar; F7 email wording; F8 "newsletter CSVs" removed from DPA Schedule 3 (newsletters are not in section 02); F9 register refreshed.
 
 Round 9b (25 Nov). Engineer round 4 merged (9c370c2c). Proposal design sentence: "ProdCraft keeps dated screenshots of the design shown" (the snapshot is of the local build of that design, with the build's git sha). DPA 6.3 is recorded as a statutory Article 32 duty (type a), with the clause 8 measures evidenced by code guards G1-G4. Register citations refreshed to the merged code and the shifted RUNBOOK lines.
+
+Round 10 (25 Nov). Findings from the round-9 checks; supersedes conflicting earlier lines.
+P1. Proposal 04: "During those 6 months nothing is charged above the €600 a month, except the one-off €1,500 and urgent breach assistance under DPA clause 6.6" (the operator chose both R1 and R3).
+P2. After 6 months the price stays €600 a month until both sides agree a new price in writing; either side can end on 30 days' written notice; "Changes and support" applies the same way after the first 6 months until a new price is agreed.
+P3. "Changes and support": ProdCraft may decline a request; faults are fixed with reasonable efforts; the 11 open change-document inputs go in the day they arrive (22 Nov promise, QUESTIONS_FOR_KEITH.txt:25).
+P4. Second phase: in the monthly fee, scope of each item agreed in writing as under "Changes and support"; target late January 2027, not a commitment.
+P5. Email: changes and support covered for the first 6 months, timing agreed per request instead of fixed response times, uptime a target.
+P6. Access requests members send directly to debanjan@prodcraft.fyi: DPA 8.2, Schedule 2 row 3 and Schedule 3, same handling and 2-working-day deletion as forwarded emails; RUNBOOK 14.1 and 16 updated.
+P7. Section 03 already read "is planned for" (Round 9).
+P8. Register: DPA 6.3 split into the clause 8 measures (type a) and the Article 32 "mandatory standard (statutory; risk-based, not provable by test)", counted separately.
