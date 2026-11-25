@@ -1,8 +1,8 @@
 """Red-team gate for outward text: deterministic layer (claim grounding, pass ledger, hooks).
 
 description: Deterministic red-team gate for outward text: grounds draft claims against sources, records HMAC-signed 4-lens passes bound to logged lens runs, gates Gmail/Calendar/Bash senders.
-inputs: CLI subcommands sha|ground|record|check|waive|hook|post-hook|subagent-hook|prompt-hook (--draft, --sources, --verdicts, --subject, --to, --cc, --bcc, --attachments, --file); hook JSON on stdin; env REDTEAM_DIR, REDTEAM_KEY_FILE, REDTEAM_HOOK (=1 for hook-only subcommands), REDTEAM_TRANSCRIPT_ROOT.
-outputs: stdout claim table/JSON/sha12; .tmp/redteam/{ground/<sha12>.json, passes.jsonl, verdicts.jsonl, waivers.jsonl, drafts.jsonl} (every row HMAC-signed); ~/.claude/redteam/hmac.key (created 0600 on first use); PreToolUse deny JSON; UserPromptSubmit additionalContext JSON. Exit 0 ok, 1 ungrounded/weak, 2 usage, 3 refused/not passed.
+inputs: CLI subcommands sha|ground|record|check|waive|hook|post-hook|subagent-hook|prompt-hook (--draft, --sources, --max-rounds 1-3 (default 2), --class complex (default 3), --verdicts, --subject, --to, --cc, --bcc, --attachments, --file); hook JSON on stdin; env REDTEAM_DIR, REDTEAM_KEY_FILE, REDTEAM_HOOK (=1 for hook-only subcommands), REDTEAM_TRANSCRIPT_ROOT.
+outputs: stdout claim table/JSON/sha12; .tmp/redteam/{ground/<sha12>.json, passes.jsonl, verdicts.jsonl, waivers.jsonl, drafts.jsonl, rounds.jsonl} (every row HMAC-signed; rounds = distinct sha12 per resolved draft path, ground refuses exit 3 past the cap unless the sha has an operator waiver); ~/.claude/redteam/hmac.key (created 0600 on first use); PreToolUse deny JSON; UserPromptSubmit additionalContext JSON. Exit 0 ok, 1 ungrounded/weak, 2 usage, 3 refused/not passed.
 
 Details
 -------
@@ -62,6 +62,12 @@ REASON_EXCERPT_CHARS = 60
 SELF_COPY_SHARE = 0.6
 
 PASSES, VERDICTS, WAIVERS, DRAFTS = "passes.jsonl", "verdicts.jsonl", "waivers.jsonl", "drafts.jsonl"
+ROUNDS = "rounds.jsonl"
+# Operator rule 2026-11-25: no review may ever exceed 3 rounds (default 2; 3 only for complex
+# SaaS / full-stack systems via --class complex).
+ROUND_CAP_DEFAULT, ROUND_CAP_COMPLEX, ROUND_CAP_HARD = 2, 3, 3
+ROUND_CAP_MSG = ("Do not run another round: hand the operator the open BLOCKER/MAJOR findings and "
+                 "the decision each needs.")
 HOOK_CMDS = {"hook", "post-hook", "subagent-hook", "prompt-hook"}
 KEY_BYTES = 32
 
@@ -1086,9 +1092,50 @@ def cmd_sha(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def round_cap(args: argparse.Namespace) -> int:
+    """Validated per-draft round cap (raises UsageError above the operator's hard cap of 3)."""
+    n = getattr(args, "max_rounds", None)
+    if n is None:
+        return ROUND_CAP_COMPLEX if getattr(args, "cls", None) == "complex" else ROUND_CAP_DEFAULT
+    if not 1 <= n <= ROUND_CAP_HARD:
+        raise UsageError(f"--max-rounds {n} not allowed: operator rule 2026-11-25, no review may "
+                         f"ever go beyond {ROUND_CAP_HARD} rounds (allowed 1-{ROUND_CAP_HARD}).")
+    return n
+
+
+def draft_rounds(state: Path, draft_key: str) -> list[str]:
+    """Distinct sha12s grounded on this draft path, in first-seen order (signed rows only)."""
+    rows, _ = read_signed(state / ROUNDS)
+    seen: list[str] = []
+    for r in rows:
+        if r.get("draft_path_resolved") == draft_key and r.get("sha12") not in seen:
+            seen.append(str(r.get("sha12")))
+    return seen
+
+
+def count_round(state: Path, draft: Path, sha12: str, cap: int) -> str | None:
+    """Log a new round for a new sha on this draft path; refusal message if it would exceed cap.
+    Re-grounding a logged sha is not a new round; an operator waiver row lets the sha through."""
+    key = str(draft.resolve())
+    seen = draft_rounds(state, key)
+    if sha12 in seen:
+        return None
+    if len(seen) + 1 > cap and sha12 not in Ledger(state).waived12:
+        return f"Round cap reached ({len(seen)} rounds on this draft). {ROUND_CAP_MSG}"
+    _append_jsonl(state / ROUNDS, {"draft_path_resolved": key, "sha12": sha12, "ts": _now()})
+    return None
+
+
 def cmd_ground(args: argparse.Namespace) -> int:
+    state = state_dir()
     try:
-        result = run_ground(Path(args.draft), args.sources, state_dir())
+        cap = round_cap(args)
+        text, h = _read_draft(Path(args.draft))
+        refusal = count_round(state, Path(args.draft), sha_of(text, h)[:12], cap)
+        if refusal:
+            print(refusal)
+            return EXIT_REFUSED
+        result = run_ground(Path(args.draft), args.sources, state)
     except UsageError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_USAGE
@@ -1196,6 +1243,8 @@ def cmd_record(args: argparse.Namespace) -> int:
     })
     print(f"recorded: {sha12} {result['draft']} ({s['grounded']}/{s['total']} claims grounded, "
           f"{s['overclaims']} overclaim warnings)")
+    rounds = len(draft_rounds(state, str(Path(args.draft).resolve())))
+    print(f"Lenses 4/4 PASS in {rounds} rounds")
     return EXIT_OK
 
 
@@ -4622,6 +4671,12 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--draft", required=True)
     s.add_argument("--sources", nargs="+", required=True, help="files or directories")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--max-rounds", type=int, default=None,
+                   help=f"round cap per draft path, 1-{ROUND_CAP_HARD} (default "
+                        f"{ROUND_CAP_DEFAULT}; operator rule 2026-11-25: never above "
+                        f"{ROUND_CAP_HARD}); exit 3 when a new sha would exceed it")
+    s.add_argument("--class", dest="cls", choices=["complex"],
+                   help=f"complex SaaS / full-stack system: default cap {ROUND_CAP_COMPLEX}")
     s.set_defaults(func=cmd_ground)
 
     s = sub.add_parser("record", help="record a pass: 0 ungrounded/weak + 4 logged lens PASS "

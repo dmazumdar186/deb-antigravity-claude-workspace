@@ -2745,3 +2745,67 @@ def test_names_sentence_initial_after_slash_break_and_label():
 def test_slash_break_draft_grounds_and_records(tmp_path, state, capsys):
     text = "Title: I’m Jeevana. / Come to the mat in Paris, as you are."
     _record_text(tmp_path, text, capsys, source="Jeevana teaches yoga in Paris.\n")
+
+
+# ------------------------------------------------------------------ round cap (operator rule 2026-11-25)
+
+def _ground_round(tmp_path, capsys, text, name="cap.txt", extra=None):
+    draft = _write(tmp_path / name, text)
+    src = _write(tmp_path / "src" / "notes.md", "Thread with Marc and Anna.\n")
+    return _run(["ground", "--draft", str(draft), "--sources", str(src), *(extra or [])], capsys)
+
+
+def test_round_cap_default_refuses_third_sha(tmp_path, state, capsys):
+    assert _ground_round(tmp_path, capsys, "Hello Marc, draft one.")[0] == 0
+    assert _ground_round(tmp_path, capsys, "Hello Marc, draft two.")[0] == 0
+    rc, out = _ground_round(tmp_path, capsys, "Hello Marc, draft three.")
+    assert rc == 3 and "Round cap reached (2 rounds on this draft)" in out
+    assert "hand the operator the open BLOCKER/MAJOR findings" in out
+    assert len(rg._read_jsonl(state / "rounds.jsonl")) == 2
+    # Only an operator waiver on that exact sha lets it through.
+    sha12 = rg.sha_of("Hello Marc, draft three.")[:12]
+    assert _stdin_main(["prompt-hook"], json.dumps(_prompt_payload(
+        f"redteam waive {sha12} operator accepts round 3"))) == 0
+    capsys.readouterr()
+    assert _ground_round(tmp_path, capsys, "Hello Marc, draft three.")[0] == 0
+
+
+def test_round_cap_same_sha_counts_once(tmp_path, state, capsys):
+    for _ in range(3):
+        assert _ground_round(tmp_path, capsys, "Hello Marc, same text.")[0] == 0
+    rows = rg._read_jsonl(state / "rounds.jsonl")
+    assert len(rows) == 1 and rows[0]["mac"]
+    assert _ground_round(tmp_path, capsys, "Hello Marc, second text.")[0] == 0
+
+
+def test_round_cap_complex_allows_three(tmp_path, state, capsys):
+    for i in range(3):
+        assert _ground_round(tmp_path, capsys, f"Hello Marc, v{i}.",
+                             extra=["--class", "complex"])[0] == 0
+    rc, out = _ground_round(tmp_path, capsys, "Hello Marc, v3.", extra=["--class", "complex"])
+    assert rc == 3 and "Round cap reached (3 rounds" in out
+
+
+def test_round_cap_above_three_is_usage_error(tmp_path, state, capsys):
+    draft = _write(tmp_path / "cap.txt", "Hello Marc.")
+    src = _write(tmp_path / "src" / "notes.md", "Thread with Marc.\n")
+    rc = rg.main(["ground", "--draft", str(draft), "--sources", str(src), "--max-rounds", "4"])
+    err = capsys.readouterr().err
+    assert rc == 2 and "operator rule 2026-11-25" in err
+    assert not (state / "rounds.jsonl").exists()
+
+
+def test_round_cap_paths_counted_independently(tmp_path, state, capsys):
+    for name in ("a.txt", "b.txt"):
+        assert _ground_round(tmp_path, capsys, "Hello Marc, one.", name=name)[0] == 0
+        assert _ground_round(tmp_path, capsys, "Hello Marc, two.", name=name)[0] == 0
+    assert _ground_round(tmp_path, capsys, "Hello Marc, three.", name="a.txt")[0] == 3
+    assert _ground_round(tmp_path, capsys, "Hello Marc, three.", name="b.txt")[0] == 3
+
+
+def test_record_prints_round_count(tmp_path, state, capsys):
+    draft, src, sha12 = _av_setup(tmp_path)
+    assert _run(["ground", "--draft", str(draft), "--sources", str(src)], capsys)[0] == 0
+    rc, out = _run(["record", "--draft", str(draft), "--sources", str(src), "--verdicts",
+                    *_verdicts(tmp_path, sha12)], capsys)
+    assert rc == 0 and "Lenses 4/4 PASS in 1 rounds" in out

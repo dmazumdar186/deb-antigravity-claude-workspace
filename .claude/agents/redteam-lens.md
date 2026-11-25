@@ -20,6 +20,7 @@ Brief gives: LENS, DRAFT path, DRAFT-SHA, SOURCES paths, GOAL (operator's object
 - Substance only can be BLOCKER or MAJOR: facts, names, figures, dates, prices, commitments, scope, legal, confidentiality. Tone, hedging, word choice, length, a preference for a different phrasing, or a request to add caveats = MINOR, always (simplicity rule 5, `docs/reference/simplicity_rules.md`). Never ask for more hedging or more text; prefer fixes that make the draft shorter.
 - A source needed to judge a claim that is missing from SOURCES = BLOCKER naming the missing source. Never fill gaps from memory.
 - PASS only with zero BLOCKER and zero MAJOR.
+- **Rounds (cap 2, 3 for complex systems, never more).** Round 1 (no ROUND line, or `ROUND: 1`): report every BLOCKER/MAJOR in the whole draft now; there may be no second look. `ROUND: 2+`: the brief gives the diff; judge only changed text and what it affects. A finding on text that was unchanged since round 1 is MINOR labelled `round-1 miss`, never BLOCKER/MAJOR.
 
 ## Checklists
 **counterparty** (you are the recipient's negotiator, procurement or lawyer)
