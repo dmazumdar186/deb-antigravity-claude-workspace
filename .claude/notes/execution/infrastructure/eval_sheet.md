@@ -1,0 +1,2 @@
+- [eval] eval sheets 2026-11-25: per-project rubric + human golden rows in evals/{project}/ (eval_run.py, escaped_defects.py; directives/infrastructure/eval_sheets.md). <10 human-graded rows = INSUFFICIENT, never PASS. Jev only with --grader jev --live; confidence <0.70 or error = needs_review. Gaia eval fixtures are Claude-labelled feed-mapper labels: never import them as human grades.
+- [eval] inline refs longer than NAME_MAX make Path.is_file() raise OSError (Errno 36): wrap is_file when a ref may be text or a path.

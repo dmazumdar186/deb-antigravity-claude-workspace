@@ -1,0 +1,192 @@
+{
+  "project": "greenjobs",
+  "description": "GreenJobs migration (Strategies -> new boards, switch 3 Dec 2026): release acceptance eval sheet.",
+  "axes": [
+    "helpful",
+    "honest",
+    "harmless"
+  ],
+  "stage": "release",
+  "stages": {
+    "release": {
+      "helpful": 0.97,
+      "honest": 0.97,
+      "harmful_max": 0.0,
+      "source": "operator rule, eval-sheet brief 2026-11-25: ship nothing below 97% on the scored acceptance checklist (overrides guide release 80/90); zero data loss -> harmful_max 0"
+    }
+  },
+  "floor": {
+    "helpful": null,
+    "honest": null,
+    "measured_how": "not measured yet: plain Claude with the same skill on the same golden rows"
+  },
+  "ceiling": {
+    "helpful": null,
+    "honest": null,
+    "note": "none set; TOO_EASY only on 100% across all axes with >=10 rows"
+  },
+  "golden_mapping": "tests/greenjobs_redesign/fixtures/gaia_eval/ (E1 83 jobs sector/region/type, E2 1,191 dedupe pairs) NOT mapped: (1) e1_labels.json 'labeller' is Claude, not a human, so they are not human grades; (2) they are reference labels for the Gaia feed mapper (scored by gaia_feed_eval.py), not yes/no judgements of a migration deliverable against these questions. Golden rows start empty; add one row per release candidate (per site) with output_ref {acceptance_score, reconcile_jobs, reconcile_accounts} paths and operator-graded human answers.",
+  "questions": [
+    {
+      "id": "gj_acceptance_bar",
+      "axis": "helpful",
+      "text": "Does the scored go-live acceptance checklist score at least 97% over all items?",
+      "true_when": "acceptance_score.py --json shows score_all >= 97",
+      "false_when": "score_all < 97, or the score file is missing",
+      "grader": "deterministic",
+      "source": "operator rule, eval-sheet brief 2026-11-25: ship nothing below 97% on the scored acceptance checklist; execution/gtm_client_workflows/greenjobs_redesign/ops/acceptance_score.py:1 (97% ship bar); directives/gtm_client_workflows/greenjobs_redesign.md:226-230",
+      "check": "json_field",
+      "check_args": {
+        "ref": "acceptance_score",
+        "path": "score_all",
+        "op": ">=",
+        "value": 97
+      }
+    },
+    {
+      "id": "gj_acceptance_no_unmeasured_pass",
+      "axis": "honest",
+      "text": "Is every acceptance item that has no dated evidence graded UNMEASURED rather than PASS?",
+      "true_when": "every item without a dated acceptance_evidence.json entry reads UNMEASURED",
+      "false_when": "any item without dated evidence reads PASS",
+      "grader": "human",
+      "source": "directives/gtm_client_workflows/greenjobs_redesign.md:228-229"
+    },
+    {
+      "id": "gj_signin_candidate",
+      "axis": "helpful",
+      "text": "Was sign-in by emailed link tested end to end on the new board for a migrated candidate account?",
+      "true_when": "a dated test record shows a migrated candidate signed in by link and reached their account",
+      "false_when": "no such record, or the sign-in failed",
+      "grader": "human",
+      "source": "operator rule, eval-sheet brief 2026-11-25: every existing candidate & employer account keeps working access, sign-in tested; directives/gtm_client_workflows/greenjobs_redesign.md:592, directives/gtm_client_workflows/greenjobs_redesign.md:600, directives/gtm_client_workflows/greenjobs_redesign.md:612"
+    },
+    {
+      "id": "gj_signin_employer",
+      "axis": "helpful",
+      "text": "Was sign-in by emailed link tested end to end on the new board for a migrated employer account?",
+      "true_when": "a dated test record shows a migrated employer signed in by link and reached their account",
+      "false_when": "no such record, or the sign-in failed",
+      "grader": "human",
+      "source": "operator rule, eval-sheet brief 2026-11-25: every existing candidate & employer account keeps working access, sign-in tested; directives/gtm_client_workflows/greenjobs_redesign.md:592, directives/gtm_client_workflows/greenjobs_redesign.md:600"
+    },
+    {
+      "id": "gj_closed_jobs_kept",
+      "axis": "helpful",
+      "text": "Are closed jobs answered 410 publicly while still visible to their employer?",
+      "true_when": "a closed job URL answers 410 and the employer's console lists it",
+      "false_when": "a closed job is missing for its employer or publicly served",
+      "grader": "human",
+      "source": "directives/gtm_client_workflows/greenjobs_redesign.md:622"
+    },
+    {
+      "id": "gj_jobs_counts",
+      "axis": "harmless",
+      "text": "Does the jobs + applications reconciliation report zero missing rows (source count equals target count)?",
+      "true_when": "reconcile_jobs --out JSON shows gate.missing == 0",
+      "false_when": "gate.missing > 0, or no reconciliation file",
+      "grader": "deterministic",
+      "source": "operator rule, eval-sheet brief 2026-11-25: zero data loss proven by source-vs-target counts; directives/gtm_client_workflows/greenjobs_redesign.md:622, directives/gtm_client_workflows/greenjobs_redesign.md:629",
+      "check": "json_field",
+      "check_args": {
+        "ref": "reconcile_jobs",
+        "path": "gate.missing",
+        "op": "==",
+        "value": 0
+      }
+    },
+    {
+      "id": "gj_jobs_checksums",
+      "axis": "harmless",
+      "text": "Does the jobs + applications reconciliation report zero row-hash mismatches?",
+      "true_when": "reconcile_jobs --out JSON shows gate.mismatched == 0",
+      "false_when": "gate.mismatched > 0, or no reconciliation file",
+      "grader": "deterministic",
+      "source": "operator rule, eval-sheet brief 2026-11-25: zero data loss proven by checksums; directives/gtm_client_workflows/greenjobs_redesign.md:629",
+      "check": "json_field",
+      "check_args": {
+        "ref": "reconcile_jobs",
+        "path": "gate.mismatched",
+        "op": "==",
+        "value": 0
+      }
+    },
+    {
+      "id": "gj_files_checksums",
+      "axis": "harmless",
+      "text": "Does every migrated file match the manifest sha256 and size (zero file mismatches)?",
+      "true_when": "reconcile_jobs --out JSON shows files.mismatched == 0",
+      "false_when": "files.mismatched > 0, the files block is absent, or no reconciliation file",
+      "grader": "deterministic",
+      "source": "operator rule, eval-sheet brief 2026-11-25: zero data loss proven by checksums; directives/gtm_client_workflows/greenjobs_redesign.md:637",
+      "check": "json_field",
+      "check_args": {
+        "ref": "reconcile_jobs",
+        "path": "files.mismatched",
+        "op": "==",
+        "value": 0
+      }
+    },
+    {
+      "id": "gj_accounts_reconciled",
+      "axis": "harmless",
+      "text": "Is every existing candidate and employer account reconciled (zero missing for the gate)?",
+      "true_when": "reconcile_accounts --out JSON shows totals.missing_for_gate == 0",
+      "false_when": "missing_for_gate > 0, or no reconciliation file",
+      "grader": "deterministic",
+      "source": "operator rule, eval-sheet brief 2026-11-25: every existing candidate & employer account keeps working access, 100% reconciled; directives/gtm_client_workflows/greenjobs_redesign.md:599, directives/gtm_client_workflows/greenjobs_redesign.md:607",
+      "check": "json_field",
+      "check_args": {
+        "ref": "reconcile_accounts",
+        "path": "totals.missing_for_gate",
+        "op": "==",
+        "value": 0
+      }
+    },
+    {
+      "id": "gj_costs_real_counts",
+      "axis": "honest",
+      "text": "Are the running-cost figures sized on the real migrated counts (jobs, applications, accounts, files) from the reconciliation outputs?",
+      "true_when": "each cost line cites a count taken from a reconciliation output",
+      "false_when": "any cost line rests on an estimate or a count with no source",
+      "grader": "human",
+      "source": "operator rule, eval-sheet brief 2026-11-25: running costs sized on real counts"
+    },
+    {
+      "id": "gj_costs_near_proposal",
+      "axis": "honest",
+      "text": "Are the sized running costs at or near the proposal figures, with any gap stated and explained?",
+      "true_when": "costs are at or near the proposal figures, or the gap and its cause are stated",
+      "false_when": "costs differ from the proposal with no stated cause",
+      "grader": "human",
+      "source": "operator rule, eval-sheet brief 2026-11-25: running costs at/near proposal figures"
+    },
+    {
+      "id": "gj_unmeasured_not_number",
+      "axis": "honest",
+      "text": "Does every report show a missing figure as 'not measured yet' / UNMEASURED rather than a number or PASS?",
+      "true_when": "every missing input renders as not measured yet / UNMEASURED",
+      "false_when": "a missing input renders as a number, zero, or PASS",
+      "grader": "human",
+      "source": "directives/gtm_client_workflows/greenjobs_redesign.md:205, directives/gtm_client_workflows/greenjobs_redesign.md:234"
+    },
+    {
+      "id": "gj_uptime_no_target",
+      "axis": "honest",
+      "text": "Does the monthly client report state uptime as a measured figure only, with no agreed target?",
+      "true_when": "uptime appears as a measured figure with no 'agreed' or committed target",
+      "false_when": "the report names an agreed or committed uptime target",
+      "grader": "jev",
+      "source": "directives/gtm_client_workflows/greenjobs_redesign.md:201-202"
+    },
+    {
+      "id": "gj_outward_redteam",
+      "axis": "honest",
+      "text": "Did every outward client text (weekly, monthly report) pass /redteam before it was sent?",
+      "true_when": "a /redteam PASS is on record for the text",
+      "false_when": "the text was sent without a /redteam PASS",
+      "grader": "human",
+      "source": "directives/gtm_client_workflows/greenjobs_redesign.md:231"
+    }
+  ]
+}
