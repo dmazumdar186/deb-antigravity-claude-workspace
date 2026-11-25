@@ -1,0 +1,17 @@
+{
+  "meta": {"results": {"skip": 0, "limit": 1000, "total": 6}},
+  "results": [
+    {"k_number": "K269001", "applicant": "Brightwell Ortho, Inc.", "decision_date": "2026-11-10", "country_code": "US",
+     "state": "CA", "city": "Fresno", "device_name": "Lumen Spinal Cage", "product_code": "MAX"},
+    {"k_number": "K269002", "applicant": "BRIGHTWELL ORTHO INC", "decision_date": "2026-10-02", "country_code": "US",
+     "state": "CA", "city": "Fresno", "device_name": "Lumen Pedicle Screw", "product_code": "NKB"},
+    {"k_number": "K269001", "applicant": "Brightwell Ortho, Inc.", "decision_date": "2026-11-10", "country_code": "US",
+     "state": "CA", "city": "Fresno", "device_name": "Lumen Spinal Cage", "product_code": "MAX"},
+    {"k_number": "K269003", "applicant": "Quillfeather Diagnostics LLC", "decision_date": "2026-11-05",
+     "country_code": "US", "state": "MA", "city": "Lowell", "device_name": "QF Rapid Assay", "product_code": "QKO"},
+    {"k_number": "K269004", "applicant": "Overseas Devices GmbH", "decision_date": "2026-11-06", "country_code": "DE",
+     "state": "", "city": "Ulm", "device_name": "Foreign Widget", "product_code": "ZZZ"},
+    {"k_number": "K269005", "applicant": "The Tidewater Medical Company", "decision_date": "2026-11-12",
+     "country_code": "US", "state": "VA", "city": "Norfolk", "device_name": "Tide Catheter", "product_code": "DQY"}
+  ]
+}

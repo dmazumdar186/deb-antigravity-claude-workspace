@@ -26,12 +26,20 @@ verdict DATED / MIXED / MODERN (MODERN = reject); D not already the reader's cli
 ## Outputs
 
 - `pack.html` (cards: link, trigger quote + source + date, markers, verdicts, both screenshots; rejects greyed with reason)
-  and `pack.csv`, via `python3 execution/gtm_icp_filters/prospect_evidence_pack.py --dir .tmp/<client>/pack`.
+  and `pack.csv` (with `reject_reason`), via
+  `python3 execution/gtm_icp_filters/prospect_evidence_pack.py --dir .tmp/<client>/pack --window-start YYYY-MM-DD --window-end YYYY-MM-DD`.
+  The window is required (inclusive). Screenshots are copied as `img/<company-slug>__desk__<name>.png` /
+  `__mob__`, so two companies with the same basename (`desk.png`) no longer overwrite each other.
+- Candidate rows for medtech can come from `directives/lead_sourcing/fda_trigger_feed.md`, which prefills the trigger fields.
+  First lines come from `trigger_first_line.md` and attribution from `referral_ledger.md`.
 
 ## Exit Criteria
 
-- Every QUALIFIED row: finder_status == verifier_status == "PASS", visual_verdict != "MODERN", trigger_url and
-  trigger_quote non-empty, trigger_date inside the window, markers non-empty, both PNGs exist.
+The script enforces every criterion below, fail closed. Every failed criterion is listed in `reject_reason`, with the
+offending value as evidence (2026-11-25; before then only the first three were checked):
+- Every QUALIFIED row: finder_status == verifier_status == "PASS", visual_verdict is DATED or MIXED (blank = reject),
+  trigger_url is http(s), trigger_quote non-empty, trigger_date is ISO `YYYY-MM-DD` and inside the window,
+  markers non-empty, and both PNGs exist on disk.
 - Finder/verifier disagreement = rejected (shown greyed, not deleted).
 - Operator has spot-checked two random cards before any outward text uses the list.
 - Outward text names only QUALIFIED rows; ranking words ("best", "stand out") only for the top Jev-scored rows.
