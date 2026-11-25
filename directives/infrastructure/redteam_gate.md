@@ -11,7 +11,7 @@ The semantic half (four `redteam-lens` subagents) is run via `/redteam`.
 **Output contract:** the operator receives the vetted draft text only; claim tables, verdict files
 and ledger rows are machine state under `.tmp/redteam/` and never go into the email or the reply.
 
-**Loop policy (2026-11-09, simplicity rule 5):** max 2 lens rounds; only substance (facts, names, figures, dates, prices, commitments, scope, legal, confidentiality) can be BLOCKER/MAJOR; tone, hedging and wording are MINOR advice. See `docs/reference/simplicity_rules.md`.
+**Loop policy (2026-11-09, simplicity rule 5; hard cap enforced in code 2026-11-25):** target 1 round that catches everything, round 2 confirms 0 issues; max 2 rounds by default, 3 only for complex SaaS / full-stack systems (`ground --class complex`), never more than 3 (operator rule 2026-11-25, after a 14-round contract review). `ground` counts each new draft sha per draft path as a round and refuses (exit 3) past the cap: stop and hand the operator the open BLOCKER/MAJOR findings and the decision each needs. Only an operator waiver of that sha (`redteam waive <sha12>`) lets it through; only substance (facts, names, figures, dates, prices, commitments, scope, legal, confidentiality) can be BLOCKER/MAJOR; tone, hedging and wording are MINOR advice. See `docs/reference/simplicity_rules.md`.
 
 ## Threat model
 The main agent is not malicious, but it cuts corners under pressure: it may skip the reviewers,
@@ -61,11 +61,17 @@ merely mention the gate or ledgers are no longer blocked (removed 2026-11-05: fa
 ## Tools/Scripts
 `execution/infrastructure/redteam_gate.py` (stdlib, no network, no LLM):
 - `sha --draft PATH` → 12-hex DRAFT-SHA.
-- `ground --draft PATH --sources P... [--json]` → claim table; `ground/<sha12>.json`. Exit 0 all
-  grounded, 1 any ungrounded or weak (overclaims warn only), 2 usage.
+- `ground --draft PATH --sources P... [--json] [--max-rounds 1-3] [--class complex]` → claim
+  table; `ground/<sha12>.json`. Exit 0 all grounded, 1 any ungrounded or weak (overclaims warn
+  only), 2 usage (incl. `--max-rounds` outside 1-3), 3 round cap reached. Each new sha on a draft
+  path is a round, logged signed to `rounds.jsonl` {draft_path_resolved, sha12, ts}; re-grounding
+  the same sha is not a new round. Cap: default 2, `--class complex` 3, never above 3. Past the
+  cap it prints "Round cap reached (N rounds on this draft). Do not run another round: ..." unless
+  the new sha has an operator waiver row. No self-service override.
 - `record --draft PATH --sources ... --verdicts V1..V4 [--subject S] [--to A..] [--cc A..]
   [--bcc A..] [--attachments PATH..]` → needs 0 ungrounded + 0 weak and four logged PASS
   verdicts on the current sha12. Exit 0 recorded/already, 3 refused (every reason), 2 usage.
+  Prints `Lenses 4/4 PASS in R rounds` (R from `rounds.jsonl`).
 - `check --file PATH` → exit 0 passed/waived (re-verified), 3 not.
 - Hook handlers (stdin JSON), wired via `.claude/hooks/redteam-outward-gate.sh <mode>`:
   `pre`→`hook` (PreToolUse, fail-closed), `post`→`post-hook` (Gmail drafts), `subagent`→
