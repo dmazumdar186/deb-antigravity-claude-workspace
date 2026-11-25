@@ -272,3 +272,39 @@ def test_replay_caught_flagged_missed(tmp_path):
         )["result"]
         == "no_diff"
     )
+
+
+def test_retraction_sentence_is_must_check_not_fail(tmp_path):
+    facts = fr.load_register("demo", write_reg(tmp_path))
+    res = fr.check_text("My email of Mon said job alerts are on; that no longer applies.", facts, "2026-11-25")
+    assert res["contradictions"] == [] and "F3_alerts" in [m["fact"] for m in res["must_check"]]
+
+
+def test_replay_label_scopes_catch_to_its_fact(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "t@example.com")
+    _git(repo, "config", "user.name", "t")
+    f = repo / "mail.txt"
+    f.write_text("Job alerts are on.\nPlease sign in with your password.", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "before")
+    f.write_text("Job alerts are held.\nUse the emailed link.", encoding="utf-8")
+    _git(repo, "commit", "-qam", "fix both")
+    sha = _git(repo, "rev-parse", "--short=10", "HEAD")
+    facts = fr.load_register("demo", write_reg(tmp_path))
+    row = {"id": "a", "deliverable": "mail.txt", "evidence": sha, "category": "wrong_fact"}
+    assert fr.replay_row(row, facts, repo, label=["F3_alerts"])["result"] == "caught"
+    assert fr.replay_row(row, facts, repo, label=["F9_unrelated"])["result"] == "missed"  # a hit on another fact is not a catch
+    assert fr.replay_row(row, facts, repo, label=[])["result"] == "out_of_scope"
+
+
+def test_never_fixed_format_escape_judged_on_current_file(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "m.txt").write_text("Subject: x\n\nHi,\n\nThanks,\nName\n", encoding="utf-8")
+    facts = fr.load_register("demo", write_reg(tmp_path))
+    row = {"id": "f", "deliverable": "m.txt", "evidence": "operator", "date": "2026-11-25"}
+    assert fr.replay_row(row, facts, repo, label=["FORMAT"])["result"] == "caught"
+    assert fr.replay_row(row, facts, repo, label=["F3_alerts"])["result"] == "no_diff"

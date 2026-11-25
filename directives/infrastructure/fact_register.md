@@ -26,6 +26,8 @@ lexical `redteam_gate.py ground` step cannot see those. This check runs before r
   draft, or, if the fact itself changed, add the new fact (with `since`) and set `until` on the old one.
 - **Format** (email drafts only): any line starting `-`/`•`/`*`, or any text after the last sign-off line
   ("Thanks,", "Best," ...), fails (CLAUDE.md emails rule 2026-11-24).
+- **Retraction**: a sentence that quotes an old claim to withdraw it ("said", "wrote", "no longer applies",
+  "correction") is a must-check item, not a fail.
 - **Must-check**: a sentence matching a fact's `topics` lists that fact; `--brief` writes the list for the round-1
   red-team brief (every lens gets it with the sources). It never fails on its own.
 - Register entries come from decision documents, operator rulings and client replies, each with a `source` line;
@@ -37,7 +39,10 @@ lexical `redteam_gate.py ground` step cannot see those. This check runs before r
 `replay` re-runs the check on the version before each logged escape's fix commit (register as of that commit's
 date). `caught` = a contradiction or format finding on the lines the fix changed; `flagged` = a must-check item on
 those lines; `missed`; `no_diff` = evidence has no replayable commit (operator-found, no fix commit). Report
-caught_rate and caught_or_flagged_rate over replayable rows. A register written after reading the escapes is
+caught_rate and caught_or_flagged_rate over replayable rows. `evals/P/escape_fact_labels.json` (`{labels: {escape_id:
+[fact ids] | [] | ["FORMAT"]}}`) scopes each escape to its facts: a hit on another fact is not a catch (several
+escapes often share one fix commit); `[]` = not a settled-fact issue (out_of_scope). A FORMAT escape with no fix
+commit is judged on the current file. A register written after reading the escapes is
 in-sample; say so when reporting.
 
 ## Output contract
@@ -48,7 +53,15 @@ finding with the fact and source, then must-check ids. `replay` prints one row p
 ## Edge cases
 
 Missing or malformed register, bad regex, duplicate id, missing draft, bad project slug → exit 3. A fact not yet
-`since` on the as-of date is inactive (a late fact is not a miss). Sentences never span lines.
+`since` on the as-of date is inactive (a late fact is not a miss). Sentences never span lines. Dates are day-granular: a fact settled on the evening of day D also flags a draft
+written that morning (useful: such drafts needed withdrawing). The email format lint has no date window.
+
+## GreenJobs baseline (2026-11-25)
+
+Register: 39 facts (27 current, 12 superseded), built blind from decision docs. Replay on 23 logged escapes:
+blind register 4/20 caught (20%), 15/20 caught or flagged (75%). After sharpening 8 facts on the escapes
+(`in_sample_added` in facts.json, in-sample): 12/19 caught (63%), 17/19 caught or flagged (89%); 3 out of scope
+(answer mapping, wording), 1 not replayable. False alarms on the 25 Nov sent emails: 0 of 5.
 
 ## Changelog
 

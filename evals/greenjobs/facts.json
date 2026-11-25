@@ -1,0 +1,646 @@
+{
+  "project": "greenjobs",
+  "note": "Settled GreenJobs facts as of 2026-11-25, built only from decision/source docs (no escaped/golden/outbound diffs). Facts with 'until' are superseded and kept for history; a sentence matching a live fact's 'contradicts' states a stale or opposite version. Regexes are Python re, IGNORECASE, sentence-level. 'Who may be named' had no settled source and is not covered. Contradiction regexes marked in_sample were added 2026-11-25 after replaying the logged escapes (in-sample; measure future escapes for out-of-sample).",
+  "facts": [
+    {
+      "id": "F01_switch_date_day_for_day",
+      "statement": "The switch is Thu 3 Dec 2026, and it moves day for day if GreenJobs' own inputs (accounts by Mon 30 Nov, Diana's nameserver change) arrive late.",
+      "topics": [
+        "\\bswitch(-| )?(over|date|day)?\\b[^.]{0,60}\\b(3|third) Dec",
+        "\\b(go(es)?[- ]live|switch(es|ing)?(-| )?over|the switch)\\b",
+        "\\bThu(rsday)? 3 Dec",
+        "day for day"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:90 (The date moves day for day only for GreenJobs' own inputs)",
+      "since": "2026-11-22",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F02_switch_date_fixed",
+      "statement": "The switch is planned for Thu 3 Dec 2026 and that date is fixed: late inputs no longer move it day for day; where a step is late, its fallback applies and only the affected item follows the step.",
+      "topics": [
+        "\\bswitch(-| )?(over|date|day)?\\b[^.]{0,60}\\b(3|third) Dec",
+        "\\b(go(es)?[- ]live|switch(es|ing)?(-| )?over|the switch)\\b",
+        "\\bThu(rsday)? 3 Dec",
+        "day for day",
+        "\\b(date|switch)\\b[^.]{0,40}\\b(move|moves|slip|slips|later|postpone)"
+      ],
+      "contradicts": [
+        "(?<!no longer )(?<!not )(?<!never )(?<!n\\'t )\\b(move|moves|moved|slip|slips|shift|shifts)\\b[^.]{0,20}\\bday for day\\b",
+        "\\bday for day\\b[^.]{0,30}\\b(slip|move|delay)",
+        "if (they|the accounts?|it) (open|opens|arrive|arrives|come|comes) later[^.]{0,60}\\b(switch|date)\\b[^.]{0,20}\\b(move|moves|slip|slips)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:117 (3 Dec is fixed. Late GreenJobs inputs no longer move the date)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F03_final_checks_gate",
+      "statement": "The switch also waits for ProdCraft's final checks to pass (nothing unchecked goes onto client production); Thu 3 Dec is the earliest day.",
+      "topics": [
+        "final checks?",
+        "\\bgo/no-go\\b",
+        "\\bchecks? (pass|passes|passed)\\b",
+        "end-to-end test"
+      ],
+      "contradicts": [
+        "\\bswitch\\b[^.]{0,40}\\b(whatever happens|no matter what|regardless|unconditionally|guaranteed)\\b",
+        "\\bguarantee[sd]?\\b[^.]{0,30}\\b3 Dec",
+        "\\bswitch is planned for Thu 3 Dec,? (once|when|if)\\b(?![^.]*\\bchecks?\\b)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:36 (03 timing | Switch once ProdCraft's final checks pass)",
+      "since": "2026-11-22",
+      "until": null
+    },
+    {
+      "id": "F04_strategies_copies_never_move_date",
+      "statement": "Strategies' data copies, the first included, never move the switch date: missing records are listed to Keith the same day and loaded on arrival.",
+      "topics": [
+        "\\bStrategies\\b[^.]{0,60}\\b(date|switch|late|delay)",
+        "missing records?"
+      ],
+      "contradicts": [
+        "\\bswitch\\b[^.]{0,80}\\bonce\\b[^.]{0,80}\\bStrategies'? (first )?(full )?copy\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:90 (a late copy never moves the date)",
+      "since": "2026-11-22",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F05_strategies_switch_condition",
+      "statement": "After 24 Nov the only Strategies dependency of the switch is the admin login used to run the report downloads (with a fallback if it is late); the CV files may follow the switch, up to Fri 4 Dec, and candidates can upload a CV meanwhile.",
+      "topics": [
+        "admin (login|access|user)",
+        "\\bStrategies\\b[^.]{0,60}\\b(date|switch|late|delay|login)",
+        "\\bCV (files?|export)\\b[^.]{0,40}\\b(date|Thu|Fri|Wed|deliver)"
+      ],
+      "contradicts": [
+        "\\bswitch\\b[^.]{0,40}\\b(waits?|depends?) (for|on) (the )?CV (files|export)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:16 (switch conditions are only signature, admin login, accounts with R2)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F06_strategies_requests_not_commitments",
+      "statement": "Dates and items asked of Strategies are requests passed through Keith, not commitments: Strategies has said it will check developer availability for the CV export date and confirm; no third-party outcome is promised.",
+      "topics": [
+        "\\bStrategies\\b",
+        "\\bPaul\\b"
+      ],
+      "contradicts": [
+        "\\bStrategies\\b[^.]{0,20}\\b(has|have) (confirmed|agreed|committed)\\b[^.]{0,40}\\b(CV|date|login|export|deliver)",
+        "\\bStrategies\\b[^.]{0,20}\\bwill (deliver|send|provide|supply) (the )?(CV|files|export)[^.]{0,30}\\bby\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/replies_2026-11-20/SOURCE_strategies_2026-11-24.txt:27 (I'll check developer availability and confirm what we can accommodate)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F07_strategies_via_keith",
+      "statement": "Strategies is Keith's supplier: requests and missing-record lists go to Keith to pass on; ProdCraft does not chase Strategies directly.",
+      "topics": [
+        "\\b(chase|contact|email|ask|write to)\\b[^.]{0,20}\\b(Strategies|Paul)\\b",
+        "\\bpass (it |this )?on to (Strategies|Paul)"
+      ],
+      "contradicts": [
+        "\\bI('ll| will| have)? (chase|chased|contact|contacted|email|emailed|write to|wrote to) (Strategies|Paul)\\b",
+        "\\bKeith (sends|will send|is sending)\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:97 (Strategies is Keith's supplier ... we do not chase Strategies directly)",
+      "since": "2026-11-22",
+      "until": null
+    },
+    {
+      "id": "F08_strategies_full_copies",
+      "statement": "Strategies was asked for full copies of every table and stored file: a first full copy Fri 27 Nov, another after 17:00 Wed 2 Dec, and jobs, applications and members by 09:00 Thu 3 Dec.",
+      "topics": [
+        "full (copy|export)",
+        "\\bStrategies\\b[^.]{0,40}\\b(export|copy|data)"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:80 (first copy Fri 27 Nov, full copy again taken after 17:00)",
+      "since": "2026-11-22",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F09_data_source_reports_only",
+      "statement": "Strategies supplies no database copy, schema, row counts, file manifest or site files; the data comes from the admin 'Download Reports' CSVs (recruiters, candidate registration, profiles, jobs, applications), which ProdCraft downloads itself once the admin login exists and the DPA is signed, plus one manual CV-file export per site by Strategies.",
+      "topics": [
+        "\\bDownload Reports\\b",
+        "\\b(export|exports|copy|copies|download|downloads)\\b[^.]{0,40}\\b(Strategies|data|records|CSV)",
+        "\\bStrategies\\b[^.]{0,40}\\b(export|copy|data|send)"
+      ],
+      "contradicts": [
+        "\\b(first|second|final|next) full (copy|export)\\b",
+        "\\bfull (copy|export) (from|by) Strategies\\b",
+        "\\bStrategies\\b[^.]{0,20}\\b(will |is to |has agreed to )?(send|sends|supply|supplies|provide|provides)\\b[^.]{0,15}\\b(a |the |us a |us the )?(full|complete) (copy|export|database)",
+        "\\bStrategies'? (row counts|file (list|manifest)|counts and file list)",
+        "\\bchecked against Strategies'? (counts|row counts|file list)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/replies_2026-11-20/SOURCE_strategies_2026-11-24.txt:12 (export your data directly from the admin area ... 'Download Reports')",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F10_what_does_not_move",
+      "statement": "Some data cannot move from Strategies: passwords (and hashes), saved jobs, cover letters, screening-question answers, extra recruiter users of a company and stored form messages; a colleague login is added once the main contact confirms by email.",
+      "topics": [
+        "saved jobs",
+        "cover letters?",
+        "\\banswers\\b[^.]{0,30}\\bquestions?",
+        "\\b(does|do|will|can)( not|n't) (move|come across|carry over)",
+        "what (moves|does not move|doesn't move)",
+        "colleague"
+      ],
+      "contradicts": [
+        "\\b(saved jobs|cover letters|screening answers)\\b\\s+(will\\s+)?(move|moves|are moved|carry over|carries over|are carried (over|across)|come across|are kept|stay)\\b",
+        "\\ball (account |member |candidate )?(data|records) (will )?(move|moves|come across|carry over)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY.md:163 (impossible ... E11 answers, E16 extra recruiter users, E34 cover letters, E37 saved jobs)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F11_cvs",
+      "statement": "CV files move only through Strategies' one manual CV export per site; they go straight into GreenJobs' own Cloudflare R2 storage, and a candidate whose CV has not arrived can upload one when applying.",
+      "topics": [
+        "\\bCVs?\\b"
+      ],
+      "contradicts": [
+        "\\bCVs?\\b[^.]{0,40}\\b(ride|attached) (on|to) the (mail|email)s? only",
+        "\\bCVs?\\b[^.]{0,40}\\b(on|to) (my|our|ProdCraft'?s?) (computer|laptop|account|server)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/replies_2026-11-20/SOURCE_strategies_2026-11-24.txt:25 (only one export of the CV files for each of the two sites)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F12_logos_banners",
+      "statement": "Employer logos and banners carry across only where they appear on the public pages captured from the live sites; employers without one re-upload in the console.",
+      "topics": [
+        "\\blogos?\\b",
+        "\\bbanners?\\b"
+      ],
+      "contradicts": [
+        "\\ball (employer |the )?(logos|banners)\\b[^.]{0,40}\\b(carried|moved|come|brought) (across|over)",
+        "\\blogos(,| and) banners\\b[^.]{0,30}\\b(are |will be )?carried across\\b(?! only)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY.md:196 (Only logos/banners on public pages; employers without one re-upload)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F13_signin_password_or_link",
+      "statement": "Existing users sign in with the same email and current password where Strategies supplies the password data; otherwise the sign-in page emails a one-time link.",
+      "topics": [
+        "sign[- ]?in",
+        "log[- ]?in",
+        "password"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:93 (same email address and current password where Strategies supplies)",
+      "since": "2026-11-22",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F14_signin_link_only",
+      "statement": "Every account signs in by an emailed one-time link (valid 15 minutes, single use), using the account's email address; passwords are not carried over and password sign-in is off.",
+      "topics": [
+        "sign[- ]?in",
+        "log[- ]?in",
+        "password",
+        "username"
+      ],
+      "contradicts": [
+        "\\b(same |existing |current )?(email|username)( address)? (and|\\+|with) (your |their |the )?(current |existing |same )?password\\b",
+        "\\b(current|existing|same|old) passwords? (still )?(works?|will work|keeps? working|carr(y|ies) over)",
+        "\\bpasswords? (are |will be )?(carried|moved) (over|across)\\b",
+        "\\bsign in with (your |their )?(username|password)\\b",
+        "\\bpassword carried over\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/signin_link_only_2026-11-24.md:6 (password sign-in stays off ... every account signs in by emailed link)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F15_accounts_keep_access",
+      "statement": "Every existing candidate and employer account holder is imported and keeps working access; nobody needs to register again, and recruiters with no usable email are re-attached by staff.",
+      "topics": [
+        "\\baccounts?\\b[^.]{0,40}\\b(import|imported|keep|access|existing)",
+        "\\b(re-?register|sign up again|new account)"
+      ],
+      "contradicts": [
+        "\\b(need|needs|have|has) to (re-?register|sign up again|create a new account)\\b",
+        "\\b(lose|loses|lost) (their |your )?(account|access)\\b(?![^.]{0,20}\\b(no|never|nobody|not)\\b)"
+      ],
+      "source": ".claude/brain/lessons/2026-11-21-greenjobs-existing-candidate-employer-account-keeps.md:12 (every existing ... account keeps working access)",
+      "since": "2026-11-21",
+      "until": null
+    },
+    {
+      "id": "F16_employers_post_v1",
+      "statement": "CHM Recruit and Mattinson do not post themselves at the switch: staff post for them from 3 Dec and employer logins are phase 2, built behind a flag, off.",
+      "topics": [
+        "\\b(CHM|Mattinson)\\b",
+        "employer (log-?ins?|logins?|self-?posting)",
+        "self-?post"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:21 (staff post for them from 3 Dec ... Employer logins are phase 2)",
+      "since": "2026-11-20",
+      "until": "2026-11-21"
+    },
+    {
+      "id": "F17_employers_self_post",
+      "statement": "Employer logins and self-posting are on at the switch: CHM Recruit, Mattinson and other self-posting advertisers keep posting, editing and closing their own jobs once they sign in by the emailed link.",
+      "topics": [
+        "\\b(CHM|Mattinson)\\b",
+        "employer (log-?ins?|logins?|self-?posting)",
+        "self-?post",
+        "advertisers?\\b[^.]{0,30}\\bpost"
+      ],
+      "contradicts": [
+        "\\b(staff|Rashieda|we)\\b[^.]{0,20}\\bposts?\\b[^.]{0,30}\\b(for|on behalf of) (CHM|Mattinson)\\b",
+        "\\bemployer log-?ins?\\b[^.]{0,30}\\b(phase 2|second phase|off|later)\\b",
+        "\\b(CHM|Mattinson)\\b[^.]{0,40}\\b(stop|no longer) post"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:21 (employer logins and self-posting are ON at the switch)",
+      "since": "2026-11-21",
+      "until": null
+    },
+    {
+      "id": "F18_alerts_reconfirm",
+      "statement": "Job-alert subscribers are imported only where consent allows, and they re-confirm.",
+      "topics": [
+        "\\balerts?\\b",
+        "subscri(ber|ption)s?"
+      ],
+      "contradicts": [
+        "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:22 (Alert subscribers are imported only where consent allows, and they re-confirm)",
+      "since": "2026-11-20",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F19_alerts_held",
+      "statement": "Job alerts are built, but imported alert subscriptions are held with no re-confirmation mail until Keith decides on subscribers without recorded consent and on the email-sending setup; alert emails then start in small batches.",
+      "topics": [
+        "\\b(job )?alerts?\\b",
+        "subscri(ber|ption)s?",
+        "digest"
+      ],
+      "contradicts": [
+        "(?<!no )(?<!without )(?<!not )(?<!never )(?<![\\w-])(re-?confirm\\w*|re-?consent|confirmation)\\b[^.]{0,30}\\b(email|mail|message)s?\\b[^.]{0,40}\\b(alert|subscriber)s?",
+        "\\balert subscribers?\\b[^.]{0,40}\\b(will |are asked to |must )?re-?confirm",
+        "\\b(subscribers|they)\\b[^.]{0,15}(?<!not )(?<!n\\'t )\\bre-?confirm\\b(?!ation)",
+        "\\b(job )?alert(s| emails?)\\b[^.]{0,20}\\b(are|will be|go) (live|sending|sent|out) (on|from) (Thu(rsday)? )?3 Dec",
+        "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:15 (Job alert emails once GreenJobs decides on sending, in small batches)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F20_no_real_email_sent",
+      "statement": "No real email has gone out yet: the test boards run applications and alerts in dry-run, and no sending domain is verified in Resend until GreenJobs' accounts exist.",
+      "topics": [
+        "dry[- ]run",
+        "\\b(test|staging) (site|boards?)\\b",
+        "\\b(tested|testing)\\b[^.]{0,40}\\b(email|mail|alert|application|sign-in)"
+      ],
+      "contradicts": [
+        "\\b(tested|sent|delivered|received)\\b[^.]{0,40}\\b(real|live|actual) (inbox|inboxes|mailbox|mailboxes|email address)",
+        "\\b(alerts?|sign-in links?|application emails?)\\b[^.]{0,20}\\b(are|have been) (going out|sent|delivered) (to|from) (real|live)",
+        "\\b(work|works|working)\\b[^.;]{0,30}\\btest site\\b(?![^.;]*\\bdry[- ]run\\b)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/handover/ACCOUNTS.md:20 (No sending domain verified; dry-run everywhere)",
+      "since": "2026-11-21",
+      "until": null
+    },
+    {
+      "id": "F21_keith_signoff",
+      "statement": "Keith signs off the test boards by Fri 27 Nov; no change requests by then counts as sign-off, and ProdCraft keeps dated screenshots of the design shown.",
+      "topics": [
+        "sign[- ]?off",
+        "test (site|boards?)\\b[^.]{0,30}\\b(comment|change|review)"
+      ],
+      "contradicts": [
+        "\\b(need|needs|require|requires)\\b[^.]{0,20}\\bwritten sign-?off\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:92 (Silence on the test site by Fri 27 Nov is taken as sign-off)",
+      "since": "2026-11-22",
+      "until": null
+    },
+    {
+      "id": "F22_member_data_stays",
+      "statement": "All member data stays in GreenJobs' own accounts (Cloudflare D1/R2, Resend); downloads go straight into GreenJobs' R2 and ProdCraft keeps no lasting copies, only short-lived working files deleted at the end of each run.",
+      "topics": [
+        "\\bcop(y|ies)\\b[^.]{0,30}\\b(data|member|keep|hold)",
+        "member data",
+        "\\b(where|stays?|held|hold)\\b[^.]{0,30}\\bdata\\b"
+      ],
+      "contradicts": [
+        "\\b(keep|hold|store)s? no copies\\b",
+        "\\bno copies beyond short-lived\\b",
+        "\\bscratch D1 on (our|ProdCraft'?s?|my) account",
+        "\\b(we|I|ProdCraft) (keep|keeps|hold|holds|store|stores) (a )?(copy|copies|backup|backups)\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:21 (Email: \"I keep no lasting copies of it\", matching DPA 1.2)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F23_dpa_signing",
+      "statement": "The data processing agreement is between GreenJobs Ltd (Controller) and Debanjan Mazumdar, trading as ProdCraft (Processor); it is to be returned signed by Thu 26 Nov if possible and Mon 30 Nov at the latest, and nothing is downloaded until it is signed.",
+      "topics": [
+        "\\bDPA\\b",
+        "data processing agreement",
+        "\\bsign(ed)?\\b[^.]{0,30}\\b(agreement|DPA)\\b",
+        "trading as"
+      ],
+      "contradicts": [
+        "\\bentrepreneur individuel\\b",
+        "\\bSIRET\\b",
+        "\\bDPA\\b[^.]{0,40}\\bby (Fri(day)? 27|Tue(sday)? 1|Wed(nesday)? 2) (Nov|Dec)",
+        "GreenJobs Ltd or Gaia Talent|Gaia Talent Ltd or GreenJobs"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OPERATOR_RULING_DPA_2026-11-24.txt:6 (signed by Thu 26 Nov if you can, and by Mon 30 Nov)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F24_liability_cap",
+      "statement": "Liability is capped at one EUR 3,600 cap (6 months of fees) shared by both documents, with indirect loss, loss of data and regulatory fines excluded as far as the law allows.",
+      "topics": [
+        "liabilit(y|ies)",
+        "\\bcap(ped)?\\b",
+        "indemnit(y|ies)"
+      ],
+      "contradicts": [
+        "\\b12 months'? (of )?fees\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:29 (liability (one €3,600 cap shared by both documents))",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F25_price_v1_sept",
+      "statement": "Proposal v1.0: EUR 4,998 build (EUR 1,999 front end + EUR 2,999 migration) and a EUR 999 a month Maintain plan; tools at cost +3%.",
+      "topics": [
+        "€|\\bEUR\\b",
+        "\\b(price|fee|cost|month)\\b"
+      ],
+      "contradicts": [],
+      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:50 (Platform migration: €2,999 ... Total €4,998)",
+      "since": "2026-09-30",
+      "until": "2026-10-05"
+    },
+    {
+      "id": "F26_price_v2_official",
+      "statement": "Official offer of 5 Oct: EUR 1,500 at signing for the front-end rebuild, migration EUR 0 in exchange for publicity, EUR 600 a month locked for 6 months.",
+      "topics": [
+        "€|\\bEUR\\b",
+        "\\b(price|fee|cost|month)\\b"
+      ],
+      "contradicts": [],
+      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:137 (Official, 5 Oct | €1,500 at signing | €0 for publicity)",
+      "since": "2026-10-05",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F27_price_current",
+      "statement": "Migration EUR 0; EUR 600 a month fixed for 6 months from the switch-over, then EUR 600 until a new price is agreed in writing; a one-off EUR 1,500 build fee due by Wed 31 Mar 2027; nothing else charged in those 6 months except urgent breach assistance; payment within 14 days of invoice, fees exclusive of any VAT; providers bill GreenJobs directly.",
+      "topics": [
+        "€|\\bEUR\\b",
+        "\\b(price|fee|fees|invoice|payment|VAT)\\b",
+        "\\b1,?500\\b",
+        "\\b600\\b"
+      ],
+      "contradicts": [
+        "\\b1,?500\\b[^.]{0,20}\\b(at|on) sign",
+        "€\\s?999\\b|\\b999 ?(a|per|/) ?month",
+        "€\\s?4,?998\\b",
+        "\\bcost ?\\+ ?3 ?%",
+        "\\b(including|incl\\.?|plus|no) VAT\\b",
+        "\\bVAT[- ](registered|registration|number)\\b",
+        "\\b1,?150\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OPERATOR_ANSWERS_SA_2026-11-24.txt:4 (EUR 1,500 one-off fee due by Wed 31 Mar 2027)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F28_running_costs",
+      "statement": "Platform costs are as proposed: Cloudflare about $5 and Resend about $20 a month, in GreenJobs' own accounts and billed to GreenJobs; the email plan is sized on real counts and decided by Keith.",
+      "topics": [
+        "\\b(Cloudflare|Resend)\\b[^.]{0,40}\\b(cost|plan|\\$|month|bill)",
+        "running costs?",
+        "email (plan|sending)"
+      ],
+      "contradicts": [
+        "\\$\\s?1,?150\\b",
+        "\\bScale\\b[^.]{0,20}\\bplan\\b",
+        "\\bCloudflare \\$ ?5\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/handover/ACCOUNTS.md:5 (Cloudflare about $5 and Resend about $20 a month at cost)",
+      "since": "2026-11-21",
+      "until": null
+    },
+    {
+      "id": "F29_support_2_business_days",
+      "statement": "Requested changes are applied within 2 business days (urgent posting fixes the same day), responses within 1 business day.",
+      "topics": [
+        "business days?",
+        "working days?",
+        "\\b(change|support) requests?\\b"
+      ],
+      "contradicts": [],
+      "source": "deliverables/engagement_record_2026-11-20/B_greenjobs_redesign_proposal.md:80 (Requested changes applied within 2 business days)",
+      "since": "2026-09-30",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F30_support_current",
+      "statement": "In the first 6 months changes and support (help on working days for staff and advertisers, sign-in help for members) are covered by the monthly fee with no fixed hours: the timing of each request is agreed in writing (email is enough), ProdCraft may decline a new feature, faults are fixed with reasonable efforts and uptime is a target; access help runs for 10 working days after the switch.",
+      "topics": [
+        "business days?",
+        "working days?",
+        "\\b(change|support) requests?\\b",
+        "\\bsupport\\b",
+        "\\buptime\\b",
+        "response times?"
+      ],
+      "contradicts": [
+        "\\b(within|in) (2|two) business days\\b",
+        "\\b(within|in) (1|one) business day\\b",
+        "\\b4[- ]hours?\\b[^.]{0,30}\\b(response|outage|fix)",
+        "\\b99\\.9 ?%",
+        "\\bquoted? (before|ahead of) (the )?work\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:47 (covered by the monthly fee in those 6 months, with no fixed hours)",
+      "since": "2026-11-25",
+      "until": null
+    },
+    {
+      "id": "F31_eleven_inputs",
+      "statement": "The 11 open inputs from GreenJobs' change document of 28 Sep go in within one working day of arriving complete, and ProdCraft says what is missing within one working day.",
+      "topics": [
+        "\\b(11|eleven) (open )?(inputs|changes|items)\\b",
+        "change (document|list)"
+      ],
+      "contradicts": [
+        "\\b(applied|go in|done)\\b[^.]{0,10}\\bthe (same )?day (they|it) arrives?\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:35 (go in within one working day of arriving complete)",
+      "since": "2026-11-25",
+      "until": null
+    },
+    {
+      "id": "F32_accounts_deadline_v1",
+      "statement": "Diana opens the Cloudflare and Resend accounts by Mon 30 Nov; if they open later, the switch moves day for day.",
+      "topics": [
+        "\\b(Cloudflare|Resend)\\b[^.]{0,30}\\baccounts?\\b",
+        "\\baccounts?\\b[^.]{0,30}\\b(open|opened|by)\\b"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/HANDOFF_2026-11-23.md:17 (Accounts (Cloudflare, Resend) by Mon 30 Nov)",
+      "since": "2026-11-20",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F33_accounts_deadline",
+      "statement": "Diana opens the Cloudflare (Workers Paid, with R2 storage turned on) and Resend accounts by Fri 27 Nov if she can, Mon 30 Nov at the latest; earlier is the mitigation, not a later date.",
+      "topics": [
+        "\\b(Cloudflare|Resend)\\b[^.]{0,30}\\baccounts?\\b",
+        "\\baccounts?\\b[^.]{0,30}\\b(open|opened|by)\\b",
+        "\\bR2\\b"
+      ],
+      "contradicts": [
+        "if (they|the accounts?) open later\\b[^.]{0,60}\\b(move|moves|slip|slips)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY_v2.md:79 (\"by Fri 27 Nov if you can, Mon 30 Nov at the latest\")",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F34_domain_step",
+      "statement": "Diana changes nothing in domain settings until the go-ahead email, sent once the accounts are open and the email records are copied into Cloudflare; she then changes the nameservers within one working day of that email (target Mon 30 Nov).",
+      "topics": [
+        "nameservers?",
+        "\\bDNS\\b",
+        "domain (step|settings|guides?)",
+        "go-?ahead"
+      ],
+      "contradicts": [
+        "\\baim is to have this done by Mon(day)? 30 Nov",
+        "\\b(nameservers?|domain step)\\b[^.]{0,40}\\bby (Mon(day)? )?30 Nov(ember)?\\b(?![^.]{0,30}(target|aim))"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:101 (Step 2 is done \"within one working day of that email\")",
+      "since": "2026-11-23",
+      "until": null
+    },
+    {
+      "id": "F35_sector_domains_v1",
+      "statement": "The 8 sector domains are out of scope until Keith answers; forwarding config is prepared.",
+      "topics": [
+        "\\b(sector|network) (domains?|sites?)\\b",
+        "\\b(eight|8) (sector |network )?domains\\b"
+      ],
+      "contradicts": [],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:23 (Forwarding config for the 8 sector domains is prepared but out of scope)",
+      "since": "2026-11-20",
+      "until": "2026-11-24"
+    },
+    {
+      "id": "F36_sector_domains",
+      "statement": "The eight network domains are part of the greenjobs.co.uk site on Strategies; their forwarding is set up once at the switch-over, after GreenJobs moves them.",
+      "topics": [
+        "\\b(sector|network) (domains?|sites?)\\b",
+        "\\b(eight|8) (sector |network )?domains\\b"
+      ],
+      "contradicts": [
+        "\\b(sector|network) (domains?|sites?)\\b[^.]{0,40}\\bout of scope\\b",
+        "\\bquote (those|them|the (sector|network) domains) separately\\b",
+        "\\bten (separate |distinct )?sites\\b"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/COUNSEL_DECISIONS_DPA_round2_2026-11-24.txt:18 (forwarding of the eight network domains set up once at the switch-over)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F37_strategies_off_rollback",
+      "statement": "Strategies has said it switches the old sites off on Sun 6 Dec; the last rollback decision is Fri 4 Dec 17:00, after which problems are fixed forward.",
+      "topics": [
+        "\\b(switch|turn)(es|s)? (the old sites )?off\\b",
+        "\\brollback|roll back\\b",
+        "\\b6 Dec"
+      ],
+      "contradicts": [
+        "\\bStrategies\\b[^.]{0,40}\\b(switch|turn)(es|s)? (the old sites )?off\\b[^.]{0,20}\\b(on )?(Sat(urday)? 5|Mon(day)? 7|Fri(day)? 4) Dec"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-24/PLAN_CONTINUITY.md:11 (Strategies switches the old sites off Sun 6 Dec)",
+      "since": "2026-11-24",
+      "until": null
+    },
+    {
+      "id": "F38_own_build_no_third_party",
+      "statement": "The product is the GreenJobs site ProdCraft designed, running on Cloudflare in GreenJobs' own account; no third-party job-board product is bought (the Cavuno trial is cancelled).",
+      "topics": [
+        "\\bCavuno\\b",
+        "hosted job board",
+        "third[- ]party (service|product|board)"
+      ],
+      "contradicts": [
+        "\\bCavuno\\b(?![^.]{0,30}\\b(cancel|withdrawn|dropped))"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/rethink_2026-11-20/DECISION.md:3 (v1 (buy a hosted job board, Cavuno) is **withdrawn**)",
+      "since": "2026-11-20",
+      "until": null
+    },
+    {
+      "id": "F39_second_phase",
+      "statement": "The second phase (feeds from Broadbean, Idibu or LogicMelon, one CRM, and candidate and employer log-ins beyond the emailed link) is included in the monthly fee, with a target of late January 2027 that is not a commitment.",
+      "topics": [
+        "second phase|phase 2",
+        "\\b(Broadbean|Idibu|LogicMelon|CRM)\\b"
+      ],
+      "contradicts": [
+        "\\b(second phase|phase 2)\\b[^.]{0,60}\\b(will be|is) (delivered|live|done|ready) (by|in)\\b",
+        "\\b(second phase|phase 2)\\b[^.]{0,60}\\bDecember\\b",
+        "\\b(second phase|phase 2)\\b[^.]{0,40}\\b(quoted|extra|additional) (cost|fee|charge)"
+      ],
+      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:26 (Feeds and one CRM; target late January 2027, not a commitment)",
+      "since": "2026-11-24",
+      "until": null
+    }
+  ],
+  "in_sample_added": {
+    "F19_alerts_held": [
+      "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
+    ],
+    "F18_alerts_reconfirm": [
+      "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
+    ],
+    "F28_running_costs": [
+      "\\bCloudflare \\$ ?5\\b"
+    ],
+    "F23_dpa_signing": [
+      "GreenJobs Ltd or Gaia Talent|Gaia Talent Ltd or GreenJobs"
+    ],
+    "F07_strategies_via_keith": [
+      "\\bKeith (sends|will send|is sending)\\b"
+    ],
+    "F04_strategies_copies_never_move_date": [
+      "\\bswitch\\b[^.]{0,80}\\bonce\\b[^.]{0,80}\\bStrategies'? (first )?(full )?copy\\b"
+    ],
+    "F03_final_checks_gate": [
+      "\\bswitch is planned for Thu 3 Dec,? (once|when|if)\\b(?![^.]*\\bchecks?\\b)"
+    ],
+    "F20_no_real_email_sent": [
+      "\\b(work|works|working)\\b[^.;]{0,30}\\btest site\\b(?![^.;]*\\bdry[- ]run\\b)"
+    ]
+  }
+}

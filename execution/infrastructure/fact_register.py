@@ -39,6 +39,7 @@ SHA_RE = re.compile(r"\b[0-9a-f]{7,12}\b")
 SIGNOFF_RE = re.compile(
     r"^(thanks|thank you|best|regards|kind regards|cheers|many thanks)\b.*,?\s*$", re.I
 )
+RETRACT_RE = re.compile(r"\b(said|wrote|stated|told (you|her|him|them)|no longer (applies|holds|stands)|withdraw[sn]?|correct(ion|s))\b", re.I)
 BULLET_RE = re.compile(r"^\s*[-•*]\s+\S")
 
 
@@ -135,7 +136,11 @@ def check_text(text: str, facts: list[dict], as_of: str) -> dict:
     for n, s in sentences(text):
         for f in live:
             hit = next((p.pattern for p in f["_contra"] if p.search(s)), None)
-            if hit:
+            if hit and RETRACT_RE.search(s):  # quoting an old claim to withdraw it: a person checks, not a fail
+                hit = None
+                must.setdefault(f["id"], {"fact": f["id"], "statement": f["statement"], "source": f["source"],
+                                          "lines": []})["lines"].append(n)
+            elif hit:
                 contradictions.append(
                     {
                         "line": n,
@@ -243,7 +248,25 @@ def changed_old_lines(old: str, new: str) -> set[int]:
     return out
 
 
-def replay_row(row: dict, facts: list[dict], repo: Path = _ROOT) -> dict:
+def _judge(row_id: str, category: str | None, sha: str | None, as_of: str, old: str, lines: set[int] | None,
+           facts: list[dict], label: list[str] | None) -> dict:
+    """lines None = the whole text (escape never fixed). label None = unlabelled: any hit on the lines counts."""
+    res = check_text(old, facts, as_of)
+    on = (lambda n: True) if lines is None else (lambda n: n in lines)
+    want = (lambda fid: True) if label is None else (lambda fid: fid in label)
+    hard = any(on(c["line"]) and want(c["fact"]) for c in res["contradictions"])
+    hard = hard or any(on(f["line"]) and (label is None or "FORMAT" in label) for f in res["format"])
+    flag = any(want(m["fact"]) and any(on(n) for n in m["lines"]) for m in res["must_check"])
+    return {"id": row_id, "category": category, "sha": sha, "as_of": as_of, "labelled": label is not None,
+            "result": "caught" if hard else "flagged" if flag else "missed"}
+
+
+def replay_row(row: dict, facts: list[dict], repo: Path = _ROOT, label: list[str] | None = None) -> dict:
+    """Re-run the check on the text the escape shipped in. label = fact ids the escape is about ([] = not a fact
+    issue -> out_of_scope). Without a fix commit, an escape that was never fixed is judged on the current file."""
+    base = {"id": row["id"], "category": row.get("category"), "labelled": label is not None}
+    if label == []:
+        return {**base, "sha": None, "as_of": None, "result": "out_of_scope"}
     path = row["deliverable"]
     for sha in SHA_RE.findall(row.get("evidence", "")):
         if _git("cat-file", "-e", f"{sha}^{{commit}}", cwd=repo) is None:
@@ -252,24 +275,13 @@ def replay_row(row: dict, facts: list[dict], repo: Path = _ROOT) -> dict:
         if old is None or new is None or old == new:
             continue
         as_of = (_git("show", "-s", "--format=%cs", sha, cwd=repo) or "").strip()
-        lines = changed_old_lines(old, new)
-        res = check_text(old, facts, as_of)
-        hard = any(c["line"] in lines for c in res["contradictions"] + res["format"])
-        flag = any(set(m["lines"]) & lines for m in res["must_check"])
-        return {
-            "id": row["id"],
-            "category": row.get("category"),
-            "sha": sha,
-            "as_of": as_of,
-            "result": "caught" if hard else "flagged" if flag else "missed",
-        }
-    return {
-        "id": row["id"],
-        "category": row.get("category"),
-        "sha": None,
-        "as_of": None,
-        "result": "no_diff",
-    }
+        return _judge(row["id"], row.get("category"), sha, as_of, old, changed_old_lines(old, new), facts, label)
+    cur = repo / path
+    never_fixed = label is not None and "FORMAT" in label  # a format escape still in the file (no fix commit)
+    if never_fixed and cur.resolve().is_relative_to(repo.resolve()) and cur.is_file() and row.get("date"):
+        return _judge(row["id"], row.get("category"), None, row["date"],
+                      cur.read_text(encoding="utf-8", errors="replace"), None, facts, label)
+    return {**base, "sha": None, "as_of": None, "result": "no_diff"}
 
 
 def cmd_replay(a: argparse.Namespace) -> int:
@@ -284,10 +296,12 @@ def cmd_replay(a: argparse.Namespace) -> int:
         if ledger.exists()
         else []
     )
-    out = [replay_row(r, facts) for r in rows]
+    lab_path = (a.root or EVALS_ROOT) / a.project / "escape_fact_labels.json"
+    labels = json.loads(lab_path.read_text(encoding="utf-8")).get("labels", {}) if lab_path.exists() else {}
+    out = [replay_row(r, facts, label=labels.get(r["id"])) for r in rows]
     tally = {
         k: sum(o["result"] == k for o in out)
-        for k in ("caught", "flagged", "missed", "no_diff")
+        for k in ("caught", "flagged", "missed", "no_diff", "out_of_scope")
     }
     scored = tally["caught"] + tally["flagged"] + tally["missed"]
     summary = {
