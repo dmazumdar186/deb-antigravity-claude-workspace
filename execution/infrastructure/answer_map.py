@@ -733,7 +733,7 @@ def render_md(amap: dict[str, Any]) -> str:
         ]
     if not pts:
         out += ["None.", ""]
-    out += ["## Needs operator confirmation", ""]
+    out += ["## Unclear: reviewers check against the client's words", ""]
     qby = {q["qid"]: q for q in amap["questions"]}
     nc = [s for s in amap["segments"] if s["status"] == "needs_confirm"]
     for s in nc:

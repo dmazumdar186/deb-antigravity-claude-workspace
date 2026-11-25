@@ -122,7 +122,7 @@ def test_lexical_is_always_needs_confirm_and_terse_reply_goes_to_latest_ask():
     )
     assert amap["counts"]["answered_questions"] == 0
     md = am.render_md(amap)
-    assert "Needs operator confirmation" in md and "UNANSWERED" in md
+    assert "Unclear: reviewers check" in md and "UNANSWERED" in md
     assert (
         "> Yes but my guess is it'll be Wed as I haven't heard back yet." in md
     )  # verbatim

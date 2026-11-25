@@ -34,8 +34,9 @@ stops a draft that re-asks or calls an answered question unanswered.
 
 1. The map is built (or rebuilt) before drafting any reply or status report to the client; the drafter reads
    `ANSWER_MAP.md` first.
-2. The operator confirms every `needs_confirm` item once, by writing its `sid` into `confirmations.json`; rebuilds
-   keep the ruling (sids are stable: `<message id>-s<n>`).
+2. The operator is never asked to map or confirm segments (operator 2026-11-25: guardrails must save operator time,
+   not add asks). `needs_confirm` items go to the round-1 red-team lenses as "unclear: check against the
+   client's words". `confirmations.json` stays optional, for rulings the operator volunteers.
 3. Scope is what clients answered or said. Contract, legal, price and VAT terms are the operator's calls and are
    never settled by this map.
 4. Questions: every numbered point (`N. ` plus its indented continuation lines) and every `?` sentence outside a
@@ -54,7 +55,7 @@ stops a draft that re-asks or calls an answered question unanswered.
 ## Steps
 
 1. `from-files` with every sent email, status report and client SOURCE file for the project.
-2. `build` (offline). Read `ANSWER_MAP.md`: "Needs operator confirmation" first.
+2. `build` (offline). `ANSWER_MAP.md` lists unclear items under "Unclear: reviewers check against the client's words".
 3. Optional `build --live --max-usd 0.05` to cut the confirmation list; review what stays `needs_confirm`.
 4. Operator rules on each `needs_confirm` once (`confirmations.json`); rebuild.
 5. Draft. Then `check --draft D --brief .tmp/redteam/<slug>.answers.md`; fix every FAIL; the `/redteam` step 1
