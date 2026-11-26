@@ -76,8 +76,8 @@ and the current mail host**. Only the web records change on switch day. This spl
       the `mail.` / `webmail.` records are not edited. Verify in Resend; send a test to our own inbox.
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
 
-- [ ] Monitoring alerts by phone push (decided 26 Nov; no code sends email): forced-failure run of the hourly task
-      `trig_018DZQWcu9rX7B65ibMGK4u8` produced a push, and a daily alive push arrived within 26 h; both recorded under
+- [ ] Monitoring alerts to the operator's Telegram (decided 26 Nov; no code sends email): forced-failure run of the hourly task
+      `trig_018DZQWcu9rX7B65ibMGK4u8` produced a Telegram alert, and a daily 'GreenJobs monitor alive' line arrived within 26 h; both recorded under
       `PRE-MON` in `acceptance_evidence.json` (RUNBOOK 2.1). Production `OPS_ALERT_EMAIL` stays empty, Worker uptime cron off.
       Until then the acceptance precondition `PRE-MON` fails.
 
@@ -226,7 +226,7 @@ Fri 4 Dec, Mon 7 to Fri 11 Dec, Mon 14 to Thu 17 Dec. Each day, both sites, repo
 - [ ] 5 random old URLs still 301.
 - [ ] Search Console: coverage and Google for Jobs errors; GA4 traffic in line with the day before.
 - [ ] After Sun 6 Dec: TTL raised back to the original values (**[OPERATOR CHANGE]**, Mon 7 Dec).
-- [ ] Phone-push monitoring proven (`acceptance_check.py` precondition `PRE-MON` PASS); no alert push left unexplained.
+- [ ] Operator alert channel proven (`acceptance_check.py` precondition `PRE-MON` PASS); no alert left unexplained.
 
 ## 6. Employer entitlements and newsletter: open questions for Strategies / Keith (written 2026-11-22)
 

@@ -265,27 +265,27 @@ def test_acceptance_list_matches_proposal_section_02_item_by_item():
 NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)
 
 
-def _push_ev(alive_h_ago=2.0, forced=True, alive_note="daily alive push seen on phone"):
-    ev = {"alive_push": {"at": (NOW - timedelta(hours=alive_h_ago)).isoformat(), "note": alive_note}}
+def _alert_ev(alive_h_ago=2.0, forced=True, alive_note="daily alive line seen in Telegram"):
+    ev = {"alive_alert": {"at": (NOW - timedelta(hours=alive_h_ago)).isoformat(), "note": alive_note}}
     if forced:
-        ev["forced_failure_push"] = {"at": "2026-11-26T18:41:00+00:00", "note": "push seen after wrong-baseline run"}
+        ev["forced_failure_alert"] = {"at": "2026-11-26T18:41:00+00:00", "note": "Telegram alert seen after wrong-baseline run"}
     return {"PRE-MON": ev}
 
 
-def test_pre_mon_tests_the_push_channel_not_alert_email(tmp_path):
+def test_pre_mon_tests_the_alert_channel_not_alert_email(tmp_path):
     (pre,) = json.loads(A.LIST.read_text())["preconditions"]
-    assert pre["check"]["type"] == "push_channel" and "OPS_ALERT_EMAIL" in pre["check"]["forbid_nonempty"]
-    # the shipped wrangler.toml (Worker cron off, no alert address) passes with push evidence
-    assert A.grade_precondition(pre, evidence=_push_ev(), now=NOW)["grade"] == "PASS"
-    assert A.grade_precondition(pre, evidence=_push_ev(25.9), now=NOW)["grade"] == "PASS"
+    assert pre["check"]["type"] == "alert_channel" and "OPS_ALERT_EMAIL" in pre["check"]["forbid_nonempty"]
+    # the shipped wrangler.toml (Worker cron off, no alert address) passes with alert evidence
+    assert A.grade_precondition(pre, evidence=_alert_ev(), now=NOW)["grade"] == "PASS"
+    assert A.grade_precondition(pre, evidence=_alert_ev(25.9), now=NOW)["grade"] == "PASS"
     g = A.grade_precondition(pre, evidence={}, now=NOW)
-    assert g["grade"] == "FAIL" and "forced_failure_push" in g["why"] and "alive_push" in g["why"]
-    g = A.grade_precondition(pre, evidence=_push_ev(27), now=NOW)
+    assert g["grade"] == "FAIL" and "forced_failure_alert" in g["why"] and "alive_alert" in g["why"]
+    g = A.grade_precondition(pre, evidence=_alert_ev(27), now=NOW)
     assert g["grade"] == "FAIL" and "27.0 h old" in g["why"]
-    g = A.grade_precondition(pre, evidence=_push_ev(-1), now=NOW)
+    g = A.grade_precondition(pre, evidence=_alert_ev(-1), now=NOW)
     assert g["grade"] == "FAIL" and "future" in g["why"]
-    assert "forced_failure_push" in A.grade_precondition(pre, evidence=_push_ev(forced=False), now=NOW)["why"]
-    assert A.grade_precondition(pre, evidence=_push_ev(alive_note=" "), now=NOW)["grade"] == "FAIL"
+    assert "forced_failure_alert" in A.grade_precondition(pre, evidence=_alert_ev(forced=False), now=NOW)["why"]
+    assert A.grade_precondition(pre, evidence=_alert_ev(alive_note=" "), now=NOW)["grade"] == "FAIL"
     assert A.grade_precondition(pre, evidence={"PRE-MON": "yes"}, now=NOW)["grade"] == "FAIL"
 
 
@@ -293,18 +293,18 @@ def test_pre_mon_fails_when_code_would_send_alert_email(tmp_path):
     (pre,) = json.loads(A.LIST.read_text())["preconditions"]
     f = tmp_path / "wrangler.toml"
     f.write_text('[env.production.vars]\nUPTIME_ENABLED = "1"\nOPS_ALERT_EMAIL = "ops@greenjobs.ie"\n', encoding="utf-8")
-    g = A.grade_precondition(pre, f, _push_ev(), NOW)
+    g = A.grade_precondition(pre, f, _alert_ev(), NOW)
     assert g["grade"] == "FAIL" and "OPS_ALERT_EMAIL" in g["why"]
     bad = tmp_path / "bad.toml"
     bad.write_text("[env.production.vars\n", encoding="utf-8")
-    assert A.grade_precondition(pre, bad, _push_ev(), NOW)["grade"] == "FAIL"
+    assert A.grade_precondition(pre, bad, _alert_ev(), NOW)["grade"] == "FAIL"
 
 
-def test_acceptance_day_fails_without_push_evidence(tmp_path):
+def test_acceptance_day_fails_without_alert_evidence(tmp_path):
     spec = json.loads(A.LIST.read_text())
     entry = A.run(spec["start"], A.LIST, tmp_path, tmp_path, tmp_path / "ev.json", force=True, now=NOW)
     assert entry["verdict"] == "FAIL" and entry["preconditions"]["PRE-MON"]["grade"] == "FAIL"
     ev = tmp_path / "ev2.json"
-    ev.write_text(json.dumps(_push_ev()), encoding="utf-8")
+    ev.write_text(json.dumps(_alert_ev()), encoding="utf-8")
     entry = A.run(spec["start"], A.LIST, tmp_path, tmp_path, ev, force=True, now=NOW)
     assert entry["preconditions"]["PRE-MON"]["grade"] == "PASS"

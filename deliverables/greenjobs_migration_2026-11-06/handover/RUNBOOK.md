@@ -60,17 +60,18 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 DNS "done" email). Client-facing templates additionally need their sha256 in `GJ/ops/approved_templates.json`, which is
 empty today, so no client email can go live yet (`GJ/ops/notify.py`).
 
-### 2.1 Monitoring alerts: phone push (decided 26 Nov; no code sends email)
+### 2.1 Monitoring alerts to the operator (decided 26 Nov: Telegram; no code sends email)
 
-1. Alerts go to the operator's phone by push from the hourly Claude scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8`
-   (`dns_watcher.py --parity` now, `uptime_probe.py --live` from Thu 3 Dec). It pushes only on a failure (or a check
-   that cannot run two runs in a row), plus one daily alive push. The Worker uptime cron stays off
+1. Alerts go to the operator from the hourly Claude scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8`
+   (`dns_watcher.py --parity` now, `uptime_probe.py --live` from Thu 3 Dec), through `GJ/ops/telegram_alert.py` to his
+   own Telegram chat (phone push first, switched 26 Nov because it did not reach him). It alerts only on a confirmed
+   failure, plus one daily 'GreenJobs monitor alive' line. Operator confirmed the Telegram sample 26 Nov ~17:10 UTC. The Worker uptime cron stays off
    (`UPTIME_ENABLED = "0"`) and production `OPS_ALERT_EMAIL` stays empty: no code sends alert email.
-2. Prove the path once: run the task against a deliberately wrong baseline and see the push arrive. Record it, and each
-   daily alive push, in `acceptance_evidence.json`:
-   `{"PRE-MON": {"forced_failure_push": {"at": "<ISO>", "note": "..."}, "alive_push": {"at": "<ISO>", "note": "..."}}}`.
-3. The acceptance check (`acceptance_check.py`, precondition `PRE-MON`) FAILs every day until a forced-failure push is
-   recorded and the last alive push is at most 26 h old, and also if production sets `OPS_ALERT_EMAIL`.
+2. Prove the path once: run the task against a deliberately wrong baseline and see the alert arrive. Record it, and each
+   daily alive line, in `acceptance_evidence.json`:
+   `{"PRE-MON": {"forced_failure_alert": {"at": "<ISO>", "note": "..."}, "alive_alert": {"at": "<ISO>", "note": "..."}}}`.
+3. The acceptance check (`acceptance_check.py`, precondition `PRE-MON`) FAILs every day until a forced-failure alert is
+   recorded and the last alive alert is at most 26 h old, and also if production sets `OPS_ALERT_EMAIL`.
 
 ### 2.2 Fri 27 Nov: dated design screenshots for the sign-off
 

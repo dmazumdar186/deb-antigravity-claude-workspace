@@ -101,7 +101,9 @@ Remaining gaps of this channel and the smallest mitigation for each:
 ### 3B. Decided 26 Nov: option 1 (push channel)
 
 Applied 26 Nov: go/no-go item 14 (PLAN_CONTINUITY_v2), RUNBOOK 2.1, CUTOVER_RUNBOOK and `PRE-MON` (`acceptance_check.py` type
-`push_channel`) now test the phone push, not `OPS_ALERT_EMAIL`. The text below is kept as the record of the choice.
+`alert_channel`) now test the operator alert
+channel (forced-failure alert + alive alert within 26 h), not `OPS_ALERT_EMAIL`. Later on 26 Nov the channel moved from
+phone push to Telegram (`GJ/ops/telegram_alert.py`); the check is channel-neutral. The text below is kept as the record of the choice.
 
 
 Go/no-go item 14, RUNBOOK 2.1 and `PRE-MON` assume the Worker cron emails `OPS_ALERT_EMAIL` (code-sent email,
