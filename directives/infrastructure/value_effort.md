@@ -75,8 +75,9 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
   Jev replay. The base side then pairs old-wording labels with new-wording picks, which is biased toward head, so
   DEPLOY is withheld (HOLD) and the lesson ids are listed. A fair verdict needs a replay of each wording; each
   replay is $0.076 of the $0.50 daily eval cap.
-- Saved picks made on a different wording of a lesson (e.g. a relabel replay) make every verdict provisional,
-  even with no rule-text change between the refs: 2026-11-26 read REVERT for the k10 cap on such picks.
+- Stale saved picks (key != `brain_eval.raw_key` of the current lessons) make every verdict provisional, even with
+  no rule-text change between the refs. On 2026-11-26 the k10 cap read REVERT on stale picks. The likely causes,
+  unconfirmed: the replay ran while one lesson carried an uncommitted wording, and 10 lessons had no picks.
   Re-replay before trusting the verdict.
 - `brain_eval.py run` keeps only labels for the current wording of each lesson. Labels for an alternative
   wording survive `sweep` but not `run`.
