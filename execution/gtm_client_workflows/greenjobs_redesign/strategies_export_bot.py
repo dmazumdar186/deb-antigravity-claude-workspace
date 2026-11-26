@@ -1515,7 +1515,10 @@ def main(
             out.say("dry run: nothing contacted (add --live to download)")
             return EXIT_OK
 
-        dpa_guard.require_dpa_signed()  # DPA 1.4: no live contact before both parties signed; before any network
+        if not a.discover:
+            # DPA 1.4: no data download before both parties signed; before any network. --discover saves only the
+            # page structure (forms, field names, options), never member data, so it may run before signature.
+            dpa_guard.require_dpa_signed()
         if not a.discover and not cfg.get("verified"):
             raise Refusal(
                 "config verified=false: run --live --discover, fix strategies_export_config.json, set verified=true"

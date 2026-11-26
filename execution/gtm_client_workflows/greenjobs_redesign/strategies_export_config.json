@@ -19,10 +19,10 @@
     }
   },
   "login": {
-    "path": "/admin/",
-    "form_has_field": "password",
-    "user_field": "username",
-    "pass_field": "password",
+    "path": "/jobboard/admin/adminLogin.asp",
+    "form_has_field": "strPassword",
+    "user_field": "strUsername",
+    "pass_field": "strPassword",
     "ok_marker": "Download Reports",
     "code_marker": "code",
     "code_form_has_field": "code",
@@ -43,11 +43,43 @@
     "source": "admin_ui"
   },
   "reports": {
-    "recruiters": {"option_label": "Recruiters", "header_sheet": "Recruiters", "dated": true, "id_column": "ClientPK"},
-    "candidates": {"option_label": "Members registration", "header_sheet": "Members registration", "dated": true, "id_column": "CandidatePK"},
-    "profiles": {"option_label": "Members profile", "header_sheet": "Members profile", "dated": true, "id_column": "CandidatePK", "quiet_hours_utc": [9, 17]},
-    "jobs": {"option_label": "Jobs (All", "header_sheet": "Jobs (All", "dated": true, "id_column": "JobPK"},
-    "applications": {"option_label": "Job Applications", "header_sheet": "Job Applications", "dated": true},
-    "alerts": {"option_label": "Jobs By Email", "header_sheet": "Jobs By Email", "dated": false}
+    "recruiters": {
+      "option_label": "Recruiters",
+      "header_sheet": "Recruiters",
+      "dated": true,
+      "id_column": "ClientPK"
+    },
+    "candidates": {
+      "option_label": "Members registration",
+      "header_sheet": "Members registration",
+      "dated": true,
+      "id_column": "CandidatePK"
+    },
+    "profiles": {
+      "option_label": "Members profile",
+      "header_sheet": "Members profile",
+      "dated": true,
+      "id_column": "CandidatePK",
+      "quiet_hours_utc": [
+        9,
+        17
+      ]
+    },
+    "jobs": {
+      "option_label": "Jobs (All",
+      "header_sheet": "Jobs (All",
+      "dated": true,
+      "id_column": "JobPK"
+    },
+    "applications": {
+      "option_label": "Job Applications",
+      "header_sheet": "Job Applications",
+      "dated": true
+    },
+    "alerts": {
+      "option_label": "Jobs By Email",
+      "header_sheet": "Jobs By Email",
+      "dated": false
+    }
   }
 }

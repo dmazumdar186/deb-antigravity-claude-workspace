@@ -6,3 +6,5 @@ Applied:
 3. VAT: no VAT promise and no explanation in client text; fees stated exclusive of any VAT or similar tax that may apply; invoicing is the Supplier's right; payment within 14 days of invoice.
 4. All other open questions (OPEN_QUESTIONS.md) take the recommended defaults; the address stays as drafted; scripts handling member data run only on the Supplier's own computer or in the Client's Cloudflare account.
 5. Hard rule: every Supplier promise is either within the Supplier's control and evidenced today, conditional on a named dependency, a target / reasonable efforts, or deleted. No third-party outcome is promised.
+
+Operator ruling Thu 26 Nov 2026: the €600 is paid upfront, on the 15th of each month; the first payment, for November 2026, is due by (not on) Mon 30 Nov 2026. Supersedes the start-of-month and 14-day wording for the monthly fee.

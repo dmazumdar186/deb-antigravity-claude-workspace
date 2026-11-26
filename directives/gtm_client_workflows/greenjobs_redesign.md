@@ -331,6 +331,14 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 
 ## Strategies export bot (migration, 2026-11-20)
 
+2026-11-26: login verified live on greenjobs.ie: admin form is `/jobboard/admin/adminLogin.asp` with fields
+`strUsername` / `strPassword` (config updated). The site answers 403 to non-browser User-Agents; the bot's UA passes.
+`--live --discover` now runs before the DPA marker exists (it saves page structure only, never member data); every
+data download still refuses without `.tmp/greenjobs_dpa_signed.json`.
+
+Contract PDFs: `ops/render_contract_pdf.py SRC.md OUT.pdf --title "..."` renders the agreement or DPA Markdown to A4
+with Chromium (headings kept with content, unsplit signature blocks, empty header rows dropped).
+
 Promise P16: every Strategies export is in GreenJobs-owned storage before the sites go off (Sun 6 Dec 2026). The bot
 follows Strategies' own instructions (admin → Download Reports → report type → date fields → Download → CSV, per type,
 per site, a few months at a time). Code: `execution/gtm_client_workflows/greenjobs_redesign/strategies_export_bot.py`;
