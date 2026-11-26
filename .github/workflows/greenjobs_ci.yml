@@ -111,6 +111,11 @@ jobs:
           python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
           npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
 
+      - name: Playwright + Chromium for the browser smoke tests (deploy/browser_smoke.mjs resolves deploy/node_modules)
+        run: |
+          npm install --no-save --no-package-lock --prefix execution/gtm_client_workflows/greenjobs_redesign/deploy playwright@1.63.0
+          npx --prefix execution/gtm_client_workflows/greenjobs_redesign/deploy playwright install --with-deps chromium
+
       - name: Offline test pack (schema, import, apply mode, Gaia, Worker, BDD, no-CSV)
         env:
           PYTHON: python
