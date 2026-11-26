@@ -54,7 +54,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parents[2]
 CORE_MIN_STRENGTH = 3
 CORE_MAX_ITEMS = 12
-CORE_MAX_CHARS = 2200
+CORE_MAX_CHARS = 2500  # 2026-11-26: room for an 11th core lesson (operator: move fewest-steps lesson to core)
 PROMPT_TOP_K = 10  # 2026-11-26: k 5 -> 10, chosen on DEV (v1+v2) from saved raw picks, held-out v3 F1 up; brain_eval.md
 PROMPT_MAX_CHARS = 3000  # 10 x the longest bullet (300), so the char cap never silently truncates k
 PROMPT_MIN_SCORE = 3.5

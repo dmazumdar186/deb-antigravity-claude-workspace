@@ -2,10 +2,10 @@
 id: 2026-11-25-operator-asked-fewest-steps-never-end
 triggers: scope, build, evals, guardrails, next step, propose, should i build, digress, over-complicate, operator asked
 scope: all
-strength: 2
+strength: 4
 status: active
 created: 2026-11-25
-confirmed: 2026-11-25
+confirmed: 2026-11-26
 source: CLAUDE.md:22
 supersedes:
 ---

@@ -18,7 +18,7 @@ Hook `additionalContext` (session start / prompt) or a one-time Stop `block`; le
 
 | Moment | Hook | What enters context | Cost bound |
 |---|---|---|---|
-| Session start | `SessionStart` → `brain.sh start` | the **core**: lessons with strength ≥ 3, plus the capture instruction and a one-line upkeep flag when due | ≤ 12 lessons / 2,200 chars, once per session |
+| Session start | `SessionStart` → `brain.sh start` | the **core**: lessons with strength ≥ 3, plus the capture instruction and a one-line upkeep flag when due | ≤ 12 lessons / 2,500 chars, once per session |
 | Every prompt | `UserPromptSubmit` → `brain.sh prompt` | up to 10 lessons (`PROMPT_TOP_K`) from a **hybrid retriever**: keyword triggers (offline, whole words, plurals folded) plus one Jev relevance call over every lesson (`pick_question` wording, p ≥ `JEV_PICK_CUT` 0.6, 3.5 s timeout, daily cap $0.25, skipped under `/jev off`). Agreement ranks first. Each lesson appears at most once per session; a capture reminder is added when the prompt reads like a correction | ≤ 3000 chars (`PROMPT_MAX_CHARS`, 10 × the longest bullet), usually 0; about $0.0002 per prompt. Notifications and agent reports are skipped |
 | End of turn | `Stop` → `brain.sh stop` | blocks **once** if the assistant admitted a miss ("my mistake", "nice catch", "I overlooked"...) this turn and did not run `add`/`repeat` | ≤ 3 nudges per session |
 | End of turn (evidence) | same Stop hook | nothing; it appends one text-free observation row for the weekly eval (`directives/infrastructure/brain_eval.md`) when the turn had an injection, a correction or an admission | one Jev call only on those turns |
