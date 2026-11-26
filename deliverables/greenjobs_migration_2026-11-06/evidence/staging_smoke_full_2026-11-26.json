@@ -2,7 +2,7 @@
   "env": "staging",
   "mode": "full",
   "sha": "f700367f9586655b12d6907836025c5748be4c71",
-  "status": "fail",
+  "status": "pass",
   "canary": false,
   "checks": [
     {
@@ -153,7 +153,7 @@
     {
       "name": "browser_apply_cv[ie]",
       "status": "pass",
-      "detail": "CV sent; POST greenjobs-stg-ie.pages.dev/api/apply -> 201; status \"Application received. Thank you: it is on its way to the advertiser.\""
+      "detail": "CV sent; POST greenjobs-stg-ie.pages.dev/api/apply -> 200; status \"Application received. We already had it, so nothing was sent twice.\""
     },
     {
       "name": "browser_layout[ie]",
@@ -187,8 +187,8 @@
     },
     {
       "name": "export_auth",
-      "status": "fail",
-      "detail": "anon 401, token 401"
+      "status": "pass",
+      "detail": "anon 401, token 200"
     },
     {
       "name": "admin_create[email]",
@@ -208,7 +208,7 @@
     {
       "name": "board_job_page[open-email]",
       "status": "pass",
-      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-4017d829-caf6-44e0-9a52-f9d15b466e4a/ HTTP 200 (want 200), x-gj-render='worker'"
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-61305f6c-9ef5-4cae-8757-b70b8b72d895/ HTTP 200 (want 200), x-gj-render='worker'"
     },
     {
       "name": "account_sign_in_link",
@@ -258,7 +258,7 @@
     {
       "name": "board_job_page[open-link]",
       "status": "pass",
-      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-6a68d5a9-615b-4c41-87f1-0f685d1f0f46/ HTTP 200 (want 200), x-gj-render='worker'"
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-708fd931-b15f-42b9-a22f-7fce4cf3ccf9/ HTTP 200 (want 200), x-gj-render='worker'"
     },
     {
       "name": "job_link_mode_public",
@@ -283,7 +283,7 @@
     {
       "name": "board_job_page[closed-email]",
       "status": "pass",
-      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-4017d829-caf6-44e0-9a52-f9d15b466e4a/ HTTP 410 (want 410), x-gj-render='worker'"
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-61305f6c-9ef5-4cae-8757-b70b8b72d895/ HTTP 410 (want 410), x-gj-render='worker'"
     },
     {
       "name": "admin_close[link]",
@@ -298,7 +298,7 @@
     {
       "name": "board_job_page[closed-link]",
       "status": "pass",
-      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-6a68d5a9-615b-4c41-87f1-0f685d1f0f46/ HTTP 410 (want 410), x-gj-render='worker'"
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-708fd931-b15f-42b9-a22f-7fce4cf3ccf9/ HTTP 410 (want 410), x-gj-render='worker'"
     }
   ]
 }
