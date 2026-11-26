@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-20
 confirmed: 2026-11-20
-source: eff768f8
+source:
 supersedes:
 ---
 Before planning or changing any client system, reconstruct the engagement from first contact: proposal, sold scope, change lists, meetings, commits; plan only against that ledger.

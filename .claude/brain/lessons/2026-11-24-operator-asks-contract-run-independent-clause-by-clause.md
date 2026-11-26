@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source: f3a5c020
+source:
 supersedes:
 ---
 When the operator asks for a contract, run an independent clause-by-clause legal audit against the governing statute (e.g. GDPR Art 28(3)) on top of the lenses before calling it ready; lenses check wording, not legal completeness

@@ -27,6 +27,27 @@ set -eu
 REPO_ROOT=$(git rev-parse --show-toplevel)
 cd "$REPO_ROOT"
 
+# Value/effort gate (operator 2026-11-26, directives/infrastructure/value_effort.md): a commit that touches
+# per-call context must not lower value per token. Blocks HOLD/REVERT; warns when unmeasured. Operator override:
+# VALUE_EFFORT_ACK="<reason>" git commit ...  (record the reason in the commit message).
+CTX=$(git diff --cached --name-only | grep -E '^(CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.claude/(rules|skills|brain/lessons|jev|hooks)/|\.claude/settings\.json|execution/infrastructure/(brain|jev_router)\.py)' || true)
+if [ -n "$CTX" ] && [ -z "${VALUE_EFFORT_ACK:-}" ]; then
+    PY=$(command -v python3 || command -v py || true)
+    if [ -n "$PY" ] && [ -f execution/infrastructure/value_effort.py ]; then
+        set +e
+        OUT=$("$PY" execution/infrastructure/value_effort.py --base HEAD --boot 2000 2>&1)
+        RC=$?
+        set -e
+        case $RC in
+            0) ;;
+            1|2) printf '%s\n' "$OUT" >&2
+                 echo "[pre-commit] value/effort gate: not proven more efficient (exit $RC). Revert, measure, or set VALUE_EFFORT_ACK." >&2
+                 exit 1 ;;
+            *) echo "[pre-commit] value/effort gate unmeasured (exit $RC): $(printf '%s' "$OUT" | tail -1)" >&2 ;;
+        esac
+    fi
+fi
+
 # git ls-files --others (untracked), --exclude-standard (respect .gitignore).
 # Windows-safe: paths come back with forward slashes.
 UNTRACKED=$(git ls-files --others --exclude-standard || true)

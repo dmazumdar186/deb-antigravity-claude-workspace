@@ -36,8 +36,7 @@
       "ops": {
         "kind": "github_workflow",
         "workflow_file": "job_search_daily.yml",
-        "runs": 10,
-        "cadence_runs": 40
+        "runs": 10
       },
       "security": {
         "allow": [
@@ -78,65 +77,6 @@
           "key": "wttj_jobs_last_day",
           "min": 1,
           "label": ">= 1 WTTJ job per day"
-        },
-        {
-          "id": "cadence",
-          "kind": "cadence",
-          "label": "cadence (D1-D5, N5)",
-          "expected_interval_hours": 24,
-          "window_days": 10,
-          "trigger": {
-            "file": ".github/workflows/job_search_daily.yml",
-            "pattern": "^\\s*- cron: \"[^\"]+\""
-          },
-          "runs": [
-            {
-              "kind": "github_runs"
-            },
-            {
-              "kind": "jsonl",
-              "path": ".tmp/job_search_v2/run_log.jsonl",
-              "time_field": "run_id",
-              "time_regex": "^(\\d{8}T\\d{6})",
-              "time_format": "%Y%m%dT%H%M%S",
-              "ok_field": "acceptance",
-              "ok_regex": "^(PASS|DEGRADED)",
-              "where": {
-                "dry_run": false,
-                "mode": "live"
-              },
-              "note_fields": [
-                "acceptance",
-                "email_lock"
-              ]
-            }
-          ],
-          "alerts": {
-            "file": ".github/workflows/job_search_daily.yml",
-            "pattern": "Open GitHub issue on failure",
-            "window_hours": 48,
-            "sources": [
-              {
-                "kind": "facts",
-                "key": "alert_dates"
-              }
-            ]
-          },
-          "controls": {
-            "doc_file": "directives/personal_workflows/job_search_sheet_v2.md",
-            "doc_pattern": "(?i)recover|re-run|rerun|disable the (cron|workflow)",
-            "guard_file": ".github/workflows/job_search_daily.yml",
-            "guard_pattern": "^concurrency:",
-            "evidence_regex": "(?i)lock|already sent"
-          },
-          "reviews": {
-            "sources": [
-              {
-                "kind": "file_dates",
-                "glob": "docs/reference/system_eval/job_search_v2/history/*.json"
-              }
-            ]
-          }
         }
       ]
     },
@@ -202,61 +142,6 @@
           "key": "report_email_time",
           "equals": "20:00",
           "label": "one email/day at 20:00"
-        },
-        {
-          "id": "cadence",
-          "kind": "cadence",
-          "label": "cadence (D1-D5, N5)",
-          "expected_interval_hours": 24,
-          "window_days": 10,
-          "trigger": {
-            "file": "directives/personal_workflows/linkedin_connect_daily.md",
-            "pattern": "three device-bound Claude cloud scheduled tasks"
-          },
-          "runs": [
-            {
-              "kind": "file_dates",
-              "glob": "data/linkedin_connect/drive/ledger_*.csv",
-              "date_regex": "ledger_(\\d{4}-\\d{2}-\\d{2})T(\\d{2})(\\d{2})",
-              "unattended": true
-            },
-            {
-              "kind": "facts",
-              "key": "run_dates",
-              "unattended": true
-            },
-            {
-              "kind": "facts",
-              "key": "last_drive_snapshot",
-              "unattended": true
-            }
-          ],
-          "alerts": {
-            "file": "directives/personal_workflows/linkedin_connect_daily.md",
-            "pattern": "reports a day with no snapshot",
-            "window_hours": 48,
-            "sources": [
-              {
-                "kind": "facts",
-                "key": "alert_dates"
-              }
-            ]
-          },
-          "controls": {
-            "doc_file": "directives/personal_workflows/linkedin_connect_daily.md",
-            "doc_pattern": "Stop immediately",
-            "guard_file": "execution/personal_workflows/linkedin_connect_queue.py",
-            "guard_pattern": "^def cmd_lock",
-            "evidence_regex": "(?i)0 to do|lock"
-          },
-          "reviews": {
-            "sources": [
-              {
-                "kind": "file_dates",
-                "glob": "docs/reference/system_eval/linkedin_connect/history/*.json"
-              }
-            ]
-          }
         }
       ]
     },

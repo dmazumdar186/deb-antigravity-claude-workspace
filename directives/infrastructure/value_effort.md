@@ -1,0 +1,84 @@
+# Value/effort gate (adopted 2026-11-26, operator order)
+
+**Goal.** Nothing that changes what the model sees on a call (brain caps, core, router, skills, rules,
+CLAUDE.md, hooks that inject context) ships until it is measured to raise efficiency: more value per token.
+Tokens and output efficiency are the workspace's revenue and profit.
+
+## Enforcement
+
+`.githooks/pre-commit` (installed by `bash scripts/install_hooks.sh`) runs the gate with `--base HEAD` against
+the working tree whenever a staged path is per-call context: CLAUDE.md / AGENTS.md / GEMINI.md, `.claude/rules|skills|
+brain/lessons|jev|hooks/`, `.claude/settings.json`, `brain.py`, `jev_router.py`. HOLD or REVERT blocks the commit;
+unmeasured warns. Operator override: `VALUE_EFFORT_ACK="<reason>" git commit ...`, with the reason in the message.
+Proven 2026-11-26: a staged 600-char rule probe was blocked (HOLD, G −1.1%).
+
+## Inputs
+
+`--base <ref before>` (default `HEAD~1`), `--head <ref after>` (default: working tree), `--prompts N` (30),
+`--calls c` (10), `--router-chars` (130, measured from the router's hook lines), `--boot` (10000), `--seed`, `--json`.
+Reads the benchmark, `labels.json`, `.tmp/brain_eval_jev_raw.json`, and at each ref the lesson strengths,
+`brain.py` caps, `.claude/jev/state.json` and model-invocable skill descriptions.
+
+## Tools/Scripts
+
+`execution/infrastructure/value_effort.py` (tests: `tests/test_value_effort.py`). $0: it scores from the saved
+raw Jev picks; if they are stale or absent, run `python3 execution/infrastructure/brain_eval.py sweep` once
+(Jev, budget-guarded).
+
+## Outputs
+
+A markdown table on stdout (JSON with `--json`): ER, core chars, skill-description chars, inject/prompt,
+router/prompt, tokens/session, cache-aware cost and η per state; then ΔER with its CI, Δtokens, G with its CI,
+P(G>0), VE and the verdict. Exit code per the verdict table. Writes nothing.
+
+## Steps
+
+1. Commit or stash the change; note the ref before it.
+2. Run `value_effort.py --base <ref before>`.
+3. Ship on DEPLOY or NOOP; HOLD keeps the base; REVERT reverts.
+4. Report ΔER (CI), Δtokens/session and G to the operator in one table.
+
+## The math
+
+Per benchmark prompt *i* (144 labelled prompts, `.claude/brain/eval/benchmark.jsonl`), state *s*:
+
+- `H_i = |rel_i ∩ (got_i ∪ Core_s)|`, `R_i = |rel_i|`, `J_i` = chars injected per prompt
+- value `ER_s = ΣH_i / ΣR_i` (effective recall: relevant lessons that reach the model)
+- fixed prefix `F_s` = core chars + model-invocable skill descriptions (re-sent every call)
+- per-prompt add `A_s` = mean `J_i` + Jev router chars (persists for the rest of the session)
+- tokens per session `T_s = c·(N·F_s + A_s·N(N+1)/2) / 4`; defaults N = 30 prompts, c = 10 calls/prompt
+- cache-aware cost = 1.25 × fresh tokens + 0.1 × re-read tokens (input-token equivalents)
+- efficiency `η_s = ER_s / T_s`; gain `G = η_head/η_base − 1`; value/effort `VE = ΔER / ΔT`
+- paired bootstrap (10,000 resamples of prompts) → 95% CI for ΔER and G, and P(G > 0)
+
+## Verdict (exit code)
+
+| Verdict | Rule | Action |
+|---|---|---|
+| DEPLOY (0) | P(G>0) ≥ 0.95 and CI_low(ΔER) ≥ −0.01 | ship |
+| NOOP (0) | no token and no value change | ship if wanted |
+| HOLD (2) | inconclusive | keep base; do not ship |
+| REVERT (1) | P(G>0) ≤ 0.05 | revert |
+
+Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
+
+## Edge cases
+
+- Changes with zero per-call tokens and no benchmark-visible value (a skill behind
+  `disable-model-invocation`, an offline eval) read NOOP on this gate. They still need their own measured
+  value before shipping; a NOOP is not evidence of benefit.
+- The judge's own reliability bounds every number: if `judge_sanity` in the brain eval is below floor
+  (0.062 on 2026-11-26), treat small G as noise and prefer HOLD.
+- The hook measures the working tree, so unstaged context edits count too; stage or stash them first.
+- New lessons have no saved Jev picks and are scored keyword-only until the next `brain_eval.py sweep`
+  (the report states the count).
+- N and c are a session model, not measured per session; override with `--prompts/--calls` from
+  `token_usage_report.py` when the shape of work changes.
+
+## History
+
+- 2026-11-26: born after an AIS-OS install session. Measured base 742cbd0e → 8079b02a: ΔER −0.011
+  [−0.047, +0.024], tokens/session −2.0%, G +0.2% [−3.9%, +4.7%], P(G>0) 0.54 → HOLD. Per change:
+  brain cap k5→k10 ΔER +0.050 [+0.028, +0.071] at +9.0% tokens, G −0.7% (HOLD); core promotion of the
+  fewest-steps lesson ΔER −0.060 [−0.083, −0.037] at −10.1% tokens (HOLD, value regression). Operator
+  ordered a full revert to 742cbd0e; the gate then read NOOP.

@@ -667,11 +667,10 @@ def test_sweep_does_one_replay_for_three_caps_and_writes_nothing(monkeypatch):
     (ev.eval_dir() / "labels.json").write_text(json.dumps(labels), encoding="utf-8")
     calls = _fake_jev(monkeypatch)
     before = sorted(p.name for p in ev.eval_dir().rglob("*"))
-    ks = sorted({3, 4, 5, brain.PROMPT_TOP_K})  # the live cap must be among them for the (live) marker
-    text, res = ev.sweep(ks)
+    text, res = ev.sweep([3, 4, 5])
     n = len(ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl"))
-    assert len(calls) == n  # one replay, not one per cap
-    assert res["measured"] and set(res["rows"]) == set(ks)
+    assert len(calls) == n  # one replay, not three
+    assert res["measured"] and set(res["rows"]) == {3, 4, 5}
     assert sorted(p.name for p in ev.eval_dir().rglob("*")) == before and not ev.history_path().exists()
     assert res["rows"][5]["avg_inject_chars"] >= res["rows"][3]["avg_inject_chars"]
     assert f"| {brain.PROMPT_TOP_K} (live) | {brain.PROMPT_MAX_CHARS} |" in text
@@ -716,8 +715,6 @@ def test_sweep_incomplete_replay_is_unmeasured(monkeypatch):
 
 def test_live_retrieve_hybrid_unchanged_default_cap(monkeypatch):
     _sweep_world()
-    for i in range(brain.PROMPT_TOP_K):  # more candidates than the live cap, so the cap is what binds
-        lesson(f"cap{i}", f"Client page rule number {i}.", f"deploy, client page cap {i}")
     lessons, _ = brain.load()
     picks = {x.id: 0.9 for x in brain.active(lessons)}
     live = brain.retrieve_hybrid("deploy the client page tonight", lessons, picks=picks)
