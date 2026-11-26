@@ -7,3 +7,4 @@
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-26-giving-operator-click-steps-third-party-dashboard-cloudflare": 1}, "sid": "323bf3ff", "turn": "e4fd881d978b-3", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-step-depend-live-call-screen-share": 0, "2026-11-26-giving-operator-click-steps-third-party-dashboard-cloudflare": 0}, "sid": "323bf3ff", "turn": "a946b8aa5395-5", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-11-exact-version-labels": 1}, "sid": "323bf3ff", "turn": "22dfecb1f253-8", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-10-31-payment-terms-50-50": 0, "2026-11-14-report-cost-bill-operator-euros-eur": 0, "2026-11-24-price-client-quote-proposal-fee-euros": 1}, "sid": "323bf3ff", "turn": "17115594f770-9", "v": 1}
