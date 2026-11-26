@@ -60,6 +60,9 @@ is below the estimate: top up at the Higgsfield API console, then re-run. On 202
   is 190 KB HTML / 1,090 links. The sites name "GreenJobs Ltd, Ennis" as owner, not Keith; the
   B Corp footer mark links to a B Lab explainer that never states GreenJobs' own certification —
   show the mark only, claim nothing.
+- 1% for the Planet: GreenJobs no longer holds the membership (client, 26 Nov 2026). No page, alt text or asset may
+  mention it (the footer "Commitments" column and the logo are gone); `brief.md` / `pages_*.json` keep the old site's
+  text as a record only. Guarded by `test_build.py` `test_no_one_percent_for_the_planet` and `platform/no_onepct.test.mjs`.
 - UK jobs carry no sector tags: sectors are keyword-derived (the evidence page says so).
 - greenjobs.ie shows UK-located roles with sterling figures relabelled as €. Sterling rule: `sterling_correction()`
   restores the greenjobs.co.uk twin's GBP figures when the twin matches by id, slug or title + employer AND the

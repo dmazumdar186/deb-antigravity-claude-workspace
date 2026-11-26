@@ -76,17 +76,12 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   const emails = [...new Set(data.contact.emails || [])].map((e) => `<li><a href="mailto:${esc(e)}">${esc(e)}</a></li>`).join('');
   let bcorp = '';
   let hdrBcorp = '';
-  let onepct = '';
   let bcorpFooter = '';
   if (BRIEF.b_corp && BRIEF.bcorp_size) {
     const [w, h] = BRIEF.bcorp_size;
     bcorp = `<img class="bcorp" src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" title="${BCORP_NOTE}" width="${w}" height="${h}" loading="lazy">`;
     hdrBcorp = `<span class="hdr__bcorp" title="${BCORP_NOTE}"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></span>`;
     bcorpFooter = `<p class="bcorp-line bcorp-line--footer">${bcorp}<span>${BCORP_NOTE}</span></p>`;
-  }
-  if (BRIEF.onepct_size) {
-    const [w, h] = BRIEF.onepct_size;
-    onepct = `<img src="${root}assets/logos/1fortheplanet.svg" alt="1% for the Planet member" width="${w}" height="${h}" loading="lazy" style="height:44px;width:auto;margin-top:12px;filter:brightness(1.4)">`;
   }
   const social = (data.social || []).slice(0, 4).map((u) => `<a href="${esc(u)}" rel="noopener" aria-label="${esc(host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>`).join('');
   return {
@@ -100,7 +95,7 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
     year: today.slice(0, 4), n_jobs: String(nJobs), fetched: esc(today), fetched_long: esc(dateLong(today)),
     social_wrap: social ? `<div class="ftr__social">${social}</div>` : '', demo_note: '', // a client board: no demo wording (eye r2 m1) canonical: canonical ? esc(canonical) : '',
     nav_list: NAV.map(([href, label]) => `<li><a href="${home}${href}">${label}</a></li>`).join(''), legal_links: legalLinks(home),
-    onepct, scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
+    scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
     // GAP 5: the live boards' banner slots (build_site.banner_slot_parts, root "/"); hrefs decided per request from
     // the live jobs (eye r5 R5-3): employer search only while it has live roles, else the advertiser's own site
     ...bannerSlots(site, liveJobs),

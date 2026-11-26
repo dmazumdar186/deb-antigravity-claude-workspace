@@ -2960,14 +2960,11 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         ordered.reverse()
     phones = "".join(f'<li>{esc(lbl)}: <a href="tel:{esc(re.sub(r"[^+0-9]", "", num))}">{esc(num)}</a></li>' for lbl, num in ordered)
     emails = "".join(f'<li><a href="mailto:{esc(e)}">{esc(e)}</a></li>' for e in dict.fromkeys(contact.get("emails") or []))
-    bcorp = onepct = hdr_bcorp = ""
+    bcorp = hdr_bcorp = ""
     if brief and brief.get("b_corp") and brief.get("bcorp_size"):
         w, h = brief["bcorp_size"]
         bcorp = f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}" loading="lazy">'
         hdr_bcorp = f'<span class="hdr__bcorp" title="{BCORP_NOTE}"><img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></span>'
-    if brief and brief.get("onepct_size"):
-        w, h = brief["onepct_size"]
-        onepct = f'<img src="{root}assets/logos/1fortheplanet.svg" alt="1% for the Planet member" width="{w}" height="{h}" loading="lazy" style="height:44px;width:auto;margin-top:12px;filter:brightness(1.4)">'
     social = "".join(
         f'<a href="{esc(u)}" rel="noopener" aria-label="{esc(_host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>'
         for u in (data.get("social") or [])[:4])
@@ -3002,7 +2999,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         "canonical": esc(f"{site_base}{data['ed']}/{same_path or 'index.html'}") if site_base else "",
         "nav_list": "".join(f'<li><a href="{home}{href}">{label}</a></li>' for href, label in NAV),
         "legal_links": cms_pages.footer_links(home),
-        "onepct": onepct, "scripts": "", "page": page, "country": esc(ed["name"]),
+        "scripts": "", "page": page, "country": esc(ed["name"]),
         "bcorp_footer": bcorp_line(brief, root, "footer"),
         **banner_slots(data.get("brand") or {}, data["ed"], root, {name_norm(j["employer"]) for j in data["jobs"]}),
     }
@@ -3726,7 +3723,7 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     ga = load_analytics(src, analytics)
     brief = read_brief(src)
     logos_dir = src / "assets" / "logos"
-    for key, name in (("bcorp_size", "b-corp-logo.svg"), ("onepct_size", "1fortheplanet.svg")):
+    for key, name in (("bcorp_size", "b-corp-logo.svg"),):
         if (logos_dir / name).is_file():
             brief[key] = image_size(logos_dir / name)
 
@@ -3794,7 +3791,6 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         n
         for k, n in (
             ("bcorp_size", "b-corp-logo.svg"),
-            ("onepct_size", "1fortheplanet.svg"),
         )
         if brief.get(k)
     }

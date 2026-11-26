@@ -401,7 +401,7 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .alertbox .row{display:grid;gap:10px;grid-template-columns:1fr;padding:0;border:0;background:none;border-radius:0}
 .alertbox .row:hover{box-shadow:none}
 .alertbox .row .in{min-width:0;width:100%}
-@media (min-width:520px){.alertbox .row{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (min-width:520px){.alertbox .row{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}}
 
 /* 9. FOOTER */
 .ftr{background:var(--dark-1);color:var(--dark-fg-2);padding-block:clamp(48px,6vw,80px) 32px;font-size:var(--small)}

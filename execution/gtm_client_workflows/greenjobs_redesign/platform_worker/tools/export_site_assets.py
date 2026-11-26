@@ -35,7 +35,6 @@ def payload(src: Path) -> dict:
     logos = src / "assets" / "logos"
     for key, name in (
         ("bcorp_size", "b-corp-logo.svg"),
-        ("onepct_size", "1fortheplanet.svg"),
     ):
         if (logos / name).is_file():
             brief[key] = list(build_site.image_size(logos / name))
@@ -74,7 +73,6 @@ def payload(src: Path) -> dict:
         "brief": {
             "b_corp": bool(brief.get("b_corp")),
             "bcorp_size": brief.get("bcorp_size"),
-            "onepct_size": brief.get("onepct_size"),
         },
     }
 

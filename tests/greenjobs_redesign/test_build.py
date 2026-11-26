@@ -1088,6 +1088,58 @@ def test_no_placeholder_proof_blocks(tmp_root: Path):
         )
 
 
+ONEPCT_BANNED = re.compile(
+    r"1\s*%\s*for\s*the\s*planet|1 percent|onepercentfortheplanet|one-percent-for-the-planet|1fortheplanet",
+    re.I,
+)
+
+
+def test_no_one_percent_for_the_planet(tmp_root: Path):
+    """Client request 2026-11-26: GreenJobs no longer holds a 1% for the Planet membership. No rendered page or
+    shipped file of the static build (both editions: text, footer, about, JSON-LD, meta, alt text, asset names) may
+    mention it. The Worker-rendered pages: tests/greenjobs_redesign/platform/no_onepct.test.mjs.
+    """
+    real = (SRC / "data" / "ie.json").exists() and (SRC / "data" / "uk.json").exists()
+    out = tmp_root / "site_no_onepct"
+    rc = (
+        build_site.build(SRC, out, editions=["ie", "uk"])
+        if real
+        else build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE)
+    )
+    check(rc == 0, "1% for the Planet: build for the scan returns 0")
+    files = [p for p in out.rglob("*") if p.is_file()]
+    pages = [p for p in files if p.suffix == ".html"]
+    named = [str(p.relative_to(out)) for p in files if ONEPCT_BANNED.search(p.name)]
+    hits = []
+    for p in files:
+        if p.suffix.lower() not in (
+            ".html",
+            ".xml",
+            ".json",
+            ".js",
+            ".txt",
+            ".css",
+            ".svg",
+            ".webmanifest",
+        ):
+            continue
+        m = ONEPCT_BANNED.search(p.read_text(encoding="utf-8", errors="replace"))
+        if m:
+            hits.append(f"{p.relative_to(out)}: {m.group(0)!r}")
+    check(
+        len(pages) > 50 and not hits and not named,
+        f"1% for the Planet: none of {len(pages)} rendered pages / {len(files)} files mention it or ship its logo (hits {hits[:5]}, files {named})",
+    )
+    check(
+        all(
+            "<h4>Commitments</h4>"
+            not in (out / ed / "index.html").read_text(encoding="utf-8")
+            for ed in ("ie", "uk")
+        ),
+        "1% for the Planet: the footer has no empty Commitments column left behind",
+    )
+
+
 def main() -> int:
     import inspect
 
@@ -1813,7 +1865,6 @@ def test_r1_pages_agree_and_job_ctx(tmp_root: Path):
         check('class="job__logo' in head, f"r1 #32: {j['id']} shows a logo or monogram")
         chips = re.findall(r'<span class="tag(?: tag--loc)?"[^>]*>([^<]*)</span>', page.split('class="job__meta"')[1].split("</div>")[0])
         check(len(chips) == len({c.strip().lower() for c in chips}), f"r1 #32: {j['id']} has no duplicate chip ({chips})")
-
 
 
 def test_r2_defects(tmp_root: Path):

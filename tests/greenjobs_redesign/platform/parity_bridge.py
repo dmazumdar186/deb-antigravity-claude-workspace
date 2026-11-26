@@ -110,7 +110,6 @@ def main() -> int:
     logos = SRC / "assets" / "logos"
     for key, name in (
         ("bcorp_size", "b-corp-logo.svg"),
-        ("onepct_size", "1fortheplanet.svg"),
     ):
         if (logos / name).is_file():
             brief[key] = b.image_size(logos / name)
