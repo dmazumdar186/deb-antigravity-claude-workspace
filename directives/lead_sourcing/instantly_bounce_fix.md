@@ -50,8 +50,17 @@ python3 execution/lead_sourcing/instantly_bounce_fix.py --campaign-name "<exact 
 - Held leads stay in the workspace (`skip_if_in_workspace` keeps them out of future uploads). Re-verify catchall
   or unknown ones later and move `main` ones back by hand if wanted.
 
+- Fresh cloud container: `.tmp/` (Reoon cache + state) is gone, so every unsent lead reads `unverified` and the
+  run refuses (100% hold). If the run log shows those leads were already kept as `main`, do not re-spend Reoon:
+  run the guard live and `set_status(..., "activate", ACTIVE)` directly, then confirm status 1.
+- Instantly's 5% is bounced / emails_sent; check which bounces predate the last cleanup before blaming the list.
+
 ## Run log
 - 2026-11-23: NY 10 Nov (537 unsent: 496 kept, 41 held), SF 13 Oct (0 unsent; 2 domains blocklisted), Agencies
   GB_FR_BE_NL_DE (1,147 unsent: 674 kept, 473 held, 434 of them catch-all). 1,684 Reoon credits (1,848 -> 234).
   `POST /leads/move` with ids + campaign + filter + limit + to_list_id worked (background job, polled via
   `GET /background-jobs/{id}`); fallback path was not needed. Second `--live` run: all three no-op.
+- 2026-11-26: NY 10 Nov re-paused (Bounce Protect) at 11/215 = 5.12%; 7 of 11 bounces predate the 11-23 cleanup.
+  389 unsent all 11-23 `main`; cloud had no cache, Reoon 234 credits < 389, so no re-verify. Guard blocklisted
+  bloomberg.com, bloomberg.net, fractal.ai, solohpartners.com; resumed, status 1. Headroom is thin: one bounce in
+  the next ~20 sends re-trips it.
