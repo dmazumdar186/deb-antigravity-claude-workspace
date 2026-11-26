@@ -1,38 +1,34 @@
-                                                                                         INVOICE
-              ProdCraft                                                          PC-2026-11-GJ
+                                                                                       INVOICE
+            ProdCraft                                                          PC-2026-11-GJ
 
 
 
-BILLED TO                           FROM                              D AT E S
+BILLED TO                           FROM                            D AT E S
 
-Gaia Talent Ltd T/A GreenJobs       ProdCraft                         Issued 26 November 2026
-Keith Molony                        Debanjan Mazumdar                 Due 30 November 2026
-Quin Road Business Park             6 rue des Malassis
-Ennis, County Clare                 94400 Vitry-sur-Seine, France
-V95 VW74, Ireland                   debanjan@prodcraft.fyi
+Gaia Talent Ltd T/A GreenJobs       ProdCraft                       Issued Nov 26, 2026
+Keith Molony, Managing              Debanjan Mazumdar
+Director                            6 rue des Malassis
+Quin Road Business Park             94400 Vitry-sur-Seine, France
+Ennis, County Clare                 debanjan@prodcraft.fyi
+V95 VW74, Ireland
 VAT IE 3553763UH
 Company number 615983
 keith@gaiatalent.com
 
-DESCRIPTION                                                                                AMOUNT
+DESCRIPTION                                                                              AMOUNT
 
 
-Maintenance, second phase, changes and support                                            €600.00
-November 2026, paid upfront
+Maintenance, second phase, changes and support                                          €600.00
+November 2026
 
 
-Subtotal                                                                                  €600.00
+Subtotal                                                                                €600.00
 
 
-Total due                                                                         €600.00
-PAY M E N T                                       NOTES
-
-Name: Debanjan Mazumdar                           No VAT charged on this invoice.
-IBAN: BE77 9055 6474 7242
-Swift/BIC: TRWIBEB1XXX
+Total due                                                                       €600.00
 
 
 
 
-ProdCraft · Invoice PC-2026-11-GJ                                        Gaia Talent Ltd T/A GreenJobs
+ProdCraft · Invoice PC-2026-11-GJ                                      Gaia Talent Ltd T/A GreenJobs
 

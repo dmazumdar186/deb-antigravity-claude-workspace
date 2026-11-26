@@ -19,3 +19,4 @@ Keith 11:03: "Attached are both documents signed and dated."
 - Operator opening the R2 page as Administrator 26 Nov: "No Access. You don't have permission to view this page."
 - Workers Paid: no dashboard path in docs; plan needs it before the switch (STATUS_2026-11-21.md D8); not in this email; Diana next works Wed 2 Dec.
 - Nameserver changes: guides say changes take hours (Hosting Ireland "few hours, up to 24"; LetsHost 24-48 h; 123 Reg "within an hour, up to 48 hours"); Cloudflare zone records can be added any time by API (cf_zone_copy.py --live), so records found in Step 1 screenshots are added before most resolvers see the change.
+Keith signature (every Keith email in this thread, e.g. "Signed documents" 26 Nov 11:03Z and "FYI Diana" 09:39): "*Keith Molony* *Managing Director* *Gaia Talent Ltd (BCorp)*"
