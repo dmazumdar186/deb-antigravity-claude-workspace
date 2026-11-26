@@ -189,6 +189,28 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   email-plan answer), writes every domain's DNS records to `.tmp/greenjobs_resend_dns.json` for the Cloudflare zones.
   Dry run by default; never re-creates a domain. Key: `GREENJOBS_RESEND_TOKEN`, else `RESEND_API_KEY` (cloud: proxy).
   2026-11-26: both `send.` domains created, status not_started until their records are in the zones.
+- **Cloudflare zone copy** `ops/cf_zone_copy.py [--plan | --live --confirm-account-name NAME [--account-id ID] |
+  --verify | --self-test] [--extra-records PATH] [--export-plan PATH] [--no-wildcard]`: copies the public DNS in
+  `zone_inventory_2026-11-20.json` into Free zones on the GreenJobs Cloudflare account, DNS only (proxied=false).
+  Nameservers are not moved, so live DNS is untouched and new zones stay `pending`. Default `--plan` is offline:
+  per-zone records + count table, plan in `.tmp/cf_zone_copy_plan.json` (2026-11-26: 10 zones, 66 records).
+  `--live` verifies the token (`/user/tokens/verify`; `cfat_` tokens `/accounts/{id}/tokens/verify`), needs exactly
+  one account (else `--account-id`) whose name equals `--confirm-account-name`, reuses an existing zone (greenjobs.ie
+  existed, pending, 0 records), creates a missing one (`type full`, `jump_start false`, plan never changed), then
+  creates only missing records (key type+name+content, TXT compared joined), tagged with a `cf_zone_copy` comment.
+  Never modifies or deletes; a type+name group holding a record not in the plan (or a CNAME clash) is printed as a
+  CONFLICT, left alone, exit 1. 429/5xx: Retry-After, ≤4 retries, 30 s timeouts. `--verify` (read-only) prints
+  expected/found/missing/extra, status and the two assigned nameservers per zone, writes
+  `.tmp/cf_zone_copy_verify.json` (NS for the registrar email), exit 1 on a missing zone or record.
+  `--extra-records` takes a list of `{zone,type,name,content,ttl,priority?}` or `resend_domains.py`'s export
+  directly (relative names get `.<zone>`). Token `GREENJOBS_CF_TOKEN`, never printed; spend always 0.00 (ledger row).
+  Extraction: only answers of the queried type; a query whose answers hold a CNAME is an alias chain (its A/MX are
+  the target's); a CNAME name gets nothing else; apex NS/SOA skipped; MX split, dots stripped; TTL clamped 60-86400;
+  dedupe. Edge cases: `renewablejobsuk.com` is NXDOMAIN, no zone. wastejobsuk/waterjobsuk answer every probed name
+  (DKIM selectors, `_dmarc`, mail, ftp...) with one CNAME to the Strategies host and have no apex A: that is a
+  wildcard, copied as one `*.<zone>` CNAME (`--no-wildcard` copies the 13 names singly). Sector MX/SPF stay at
+  secureserver.net as found. `--self-test` asserts the rules on a synthetic inventory plus a fake API (pagination,
+  429, name mismatch, idempotent re-run, conflict left alone).
 - **DNS watcher** `dns_watcher.py [--send]`, every 10 min: DoH NS/MX/TXT for the 10 domains vs
   `zone_inventory_2026-11-20.json`. Target = NS on `*.ns.cloudflare.com` and MX + SPF identical. First arrival drafts
   one "done, checked" email to Diana (`dns-done:<domain>`, never twice: state file + outbox key). MX/SPF drift → an
