@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-26
 confirmed: 2026-11-26
-source:
+source: a591f1d
 supersedes:
 ---
 Never create Gmail drafts or send email for the operator; give the final email text in the chat for the operator to send. The connected debolshop@gmail.com inbox is for reading client emails only.
