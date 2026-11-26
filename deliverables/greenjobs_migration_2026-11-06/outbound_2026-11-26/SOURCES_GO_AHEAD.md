@@ -12,3 +12,5 @@
 10. Deadline line: guides' Step 2 "If you can't do it by then, reply to the go-ahead email straight away and tell me" (hosting_ireland.md:39, letshost.md:40). Diana works Wed and Thu (SOURCES_DIANA_2026-11-26.md:12), hence "the day you get this email".
 11. "Nothing changes for visitors: the sites keep working as they are until the switch": guides' Step 2 closing line (hosting_ireland.md:62). Email claim dropped.
 12. Sector order matches 123reg.md list (solar before wind).
+13. Step 1, LetsHost (greenjobs.co.uk): zone export received 26 Nov 11:02 UTC (Diana fwd of ticket 8022211, LetsHost 10:43). Diffed: 2 missing (ctct1/ctct2._domainkey CNAME, Constant Contact DKIM) added; `localhost A 127.0.0.1` deliberately not copied (panel default, no function, same-origin risk). Verify greenjobs.co.uk 14/14, missing 0. Hosting Ireland (ticket 081720) and 123 Reg Step 1: still not received.
+14. Keith returned both documents signed and dated, 26 Nov 11:03 UTC ("Signed documents": GreenJobs-Proposal-and-Agreement.pdf, GreenJobs-Data-Processing-Agreement.pdf).

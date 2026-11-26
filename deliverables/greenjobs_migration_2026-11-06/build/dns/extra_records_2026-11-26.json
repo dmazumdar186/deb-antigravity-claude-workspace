@@ -1,0 +1,95 @@
+[
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "TXT",
+  "name": "resend._domainkey.send.greenjobs.co.uk",
+  "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCyRz/SGcP5gLGRcePl9tSA2pxpkZIcbwu5W7LZdqvbjFTSqRG8wjku0s4uBRU35SfOx9pV4gKL4pffTyAkCtugyJp8E1dOScGWG5dPlrNOpiGY5p6Esb68B3ZztFEKF5MQx/butxUOHb893DYr0SymG9NrQ/R5RYTm65QlKsRrlwIDAQAB",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "MX",
+  "name": "send.send.greenjobs.co.uk",
+  "content": "feedback-smtp.eu-west-1.amazonses.com",
+  "ttl": 3600,
+  "priority": 10
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "TXT",
+  "name": "send.send.greenjobs.co.uk",
+  "content": "v=spf1 include:amazonses.com ~all",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "rsend.send.greenjobs.co.uk",
+  "content": "send.forge.rmta.net",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "resend._domainkey.send.greenjobs.ie",
+  "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDApKC9FlsiQxy5NHqtmf6GQGXTY43cgiUTVovqoRT32bSxbDQ71En3hKbBDLt8fEbMCMbjM0Kg2WZpXAWUE07X6Bw5M0l6iU/K2Tn1EQ8EkB3oN2P08h3cApslS+hoW3NhLFz2tOFFWO3p8qfWWh02tpYFvGVXmvhEDQBnByjyrwIDAQAB",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "MX",
+  "name": "send.send.greenjobs.ie",
+  "content": "feedback-smtp.eu-west-1.amazonses.com",
+  "ttl": 3600,
+  "priority": 10
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "send.send.greenjobs.ie",
+  "content": "v=spf1 include:amazonses.com ~all",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "rsend.send.greenjobs.ie",
+  "content": "send.forge.rmta.net",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "blog.greenjobs.co.uk",
+  "content": "blog-greenjobs-co-uk.cname.strategiesuk.net",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "A",
+  "name": "blog.greenjobs.ie",
+  "content": "174.120.117.60",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "blog.greenjobs.ie",
+  "content": "\"v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all\"",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "ctct1._domainkey.greenjobs.co.uk",
+  "content": "100._domainkey.dkim1.ccsend.com",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "ctct2._domainkey.greenjobs.co.uk",
+  "content": "200._domainkey.dkim2.ccsend.com",
+  "ttl": 14400
+ }
+]
