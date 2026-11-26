@@ -174,18 +174,15 @@
   "preconditions": [
     {
       "id": "PRE-MON",
-      "text": "Uptime monitoring is switched on in production (Worker cron: UPTIME_ENABLED = \"1\", UPTIME_TARGETS, OPS_ALERT_EMAIL, MAIL_PROVIDER = \"resend\" and MAIL_FROM set in wrangler.toml [env.production.vars]); not a section 02 deliverable, but no acceptance day passes while it is off",
+      "text": "Operational alerts reach the operator's phone by push (hourly Claude scheduled task trig_018DZQWcu9rX7B65ibMGK4u8: dns_watcher --parity, uptime_probe --live from 3 Dec, push only on failure, plus a daily alive push): a forced-failure run produced a push, and an alive push was received within the last 26 h, both recorded under PRE-MON in acceptance_evidence.json; no code sends alert email (production wrangler vars leave OPS_ALERT_EMAIL empty, Worker uptime cron off). Not a section 02 deliverable, but no acceptance day passes while it fails",
       "check": {
-        "type": "wrangler_vars",
+        "type": "push_channel",
         "env": "production",
-        "require": {
-          "UPTIME_ENABLED": "1",
-          "MAIL_PROVIDER": "resend"
-        },
-        "nonempty": [
-          "UPTIME_TARGETS",
-          "OPS_ALERT_EMAIL",
-          "MAIL_FROM"
+        "forced_key": "forced_failure_push",
+        "alive_key": "alive_push",
+        "alive_max_age_h": 26,
+        "forbid_nonempty": [
+          "OPS_ALERT_EMAIL"
         ]
       }
     }

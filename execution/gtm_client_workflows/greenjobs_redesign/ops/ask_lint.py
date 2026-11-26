@@ -5,11 +5,13 @@ description: Reads a draft email (plain text) and the client step register
   dropped (lines starting '>' and everything after an "On ... wrote:" line). Each sentence
   that is an ask ("please", "can you", an imperative such as "do", "add", "send"...) and not
   an acknowledgement ("thanks for", "already", "nothing to redo", "ignore"...) is matched
-  against every step's trigger AND-groups; a match on a step whose status is done (and, with
+  against every step's trigger AND-groups; a match on a step whose status is done or answered (and, with
   --as-of, done at or before that time) is flagged with the quoted sentence and the step's
   evidence. Numbered list items under an ask that ends with ':' inherit that ask. Born from
   26 Nov 2026, when the client was asked to redo Step 1 and to add a card for R2, both done.
-  Offline, read-only, sends nothing.
+  Offline, read-only, sends nothing. --self-test reads a frozen copy of the register
+  (tests/fixtures/greenjobs_client_steps_2026-11-26.json, as of 26 Nov ~16:00 UTC) so live
+  register updates never break it.
 inputs: DRAFT_FILE [--steps JSON] [--as-of ISO] | --self-test
 outputs: stdout one "FLAG <step id> ..." block per hit, or "ask-lint: PASS"; exit 0 pass,
   1 flagged (or a self-test miss), 2 bad input
@@ -29,6 +31,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common as C  # noqa: E402
 
 STEPS = C.REPO / "deliverables" / "greenjobs_migration_2026-11-06" / "CLIENT_STEPS.json"
+# Frozen register (git 648184ee^, before 123 Reg Step 2 was marked done): the self-test cases are
+# about what was true on 26 Nov, so they must not move when the live register does.
+FIXTURE_STEPS = C.REPO / "tests" / "fixtures" / "greenjobs_client_steps_2026-11-26.json"
+DONE_STATUSES = ("done", "answered")
 REPLY_1540 = (
     C.REPO
     / "deliverables"
@@ -113,7 +119,7 @@ def term_in(term: str, text: str) -> bool:
 
 
 def done_by(step: dict[str, Any], as_of: datetime | None) -> bool:
-    if step.get("status") != "done":
+    if step.get("status") not in DONE_STATUSES:
         return False
     if as_of is None:
         return True
@@ -160,8 +166,8 @@ def load_steps(path: Path = STEPS) -> list[dict[str, Any]]:
     js = json.loads(Path(path).read_text(encoding="utf-8"))
     rows = js["steps"] if isinstance(js, dict) else js
     for r in rows:
-        if r.get("status") not in ("todo", "done", "n-a"):
-            raise ValueError(f"step {r.get('id')}: status must be todo/done/n-a")
+        if r.get("status") not in ("todo", "n-a", *DONE_STATUSES):
+            raise ValueError(f"step {r.get('id')}: status must be todo/done/answered/n-a")
         if not r.get("triggers"):
             raise ValueError(f"step {r.get('id')}: no trigger phrases")
     return rows
@@ -173,7 +179,7 @@ def report(hits: list[dict[str, Any]]) -> str:
     lines = []
     for h in hits:
         lines.append(
-            f'FLAG {h["step"]} (done {h["date"]}; evidence: {h["evidence"]})\n  "{h["sentence"]}"'
+            f'FLAG {h["step"]} ({h["status"]} {h["date"]}; evidence: {h["evidence"]})\n  "{h["sentence"]}"'
         )
     lines.append(
         f"ask-lint: {len(hits)} ask(s) for steps already done; fix the draft before /redteam"
@@ -194,7 +200,7 @@ Please carry on with Step 2 at 123 Reg once you have ticked the box.
 
 
 def self_test() -> int:
-    steps = load_steps()
+    steps = load_steps(FIXTURE_STEPS)
     fails = 0
 
     def check(label: str, ok: bool, detail: str = "") -> None:

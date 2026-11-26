@@ -1,6 +1,6 @@
 {
- "_doc": "Client step register for the GreenJobs migration. Read by execution/gtm_client_workflows/greenjobs_redesign/ops/ask_lint.py before any email to the client: an ask that matches the triggers of a step whose status is done is flagged. triggers: a list of AND-groups; a sentence matches a group when every term is in it (lowercased; '123 Reg'/'123-reg' become '123reg', 'step one/two' become 'step 1/2'; a term matches at a word start). date: UTC, ISO. Update a row the moment a step is done, with its evidence.",
- "updated": "2026-11-26T16:30:00Z",
+ "_doc": "Client step register for the GreenJobs migration. Read by execution/gtm_client_workflows/greenjobs_redesign/ops/ask_lint.py before any email to the client: an ask that matches the triggers of a step whose status is done or answered is flagged. triggers: a list of AND-groups; a sentence matches a group when every term is in it (lowercased; '123 Reg'/'123-reg' become '123reg', 'step one/two' become 'step 1/2'; a term matches at a word start). date: UTC, ISO. Update a row the moment a step is done, with its evidence.",
+ "updated": "2026-11-26T17:30:00Z",
  "steps": [
   {
    "id": "cf_account",
@@ -375,6 +375,261 @@
      "invoice",
      "november",
      "send"
+    ]
+   ]
+  },
+  {
+   "id": "default_apply_inbox",
+   "step": "Inbox for applications when a job gives none: the address in the company profile",
+   "scope": "apply routing",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 8: 'if not, we use the email address from their company profile' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D12)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "inbox",
+     "application"
+    ],
+    [
+     "apply",
+     "inbox"
+    ],
+    [
+     "default",
+     "inbox"
+    ],
+    [
+     "job gives no"
+    ],
+    [
+     "applications",
+     "go to"
+    ]
+   ]
+  },
+  {
+   "id": "banner_end_dates",
+   "step": "Banner and sponsorship end dates (Featured Employer, alert logo, Job of the week): end of December 2027",
+   "scope": "banners",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 9: 'Please set them up until the end of December 2027' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D13)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "banner",
+     "end date"
+    ],
+    [
+     "sponsorship",
+     "end date"
+    ],
+    [
+     "banner",
+     "until"
+    ],
+    [
+     "sponsorship",
+     "until"
+    ],
+    [
+     "featured employer",
+     "end"
+    ],
+    [
+     "job of the week",
+     "end"
+    ]
+   ]
+  },
+  {
+   "id": "form_routing",
+   "step": "Contact / Report a Concern / advertising form messages: all go to Rashieda",
+   "scope": "form routing",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 10: 'all info are redirected to Rashieda' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D14, R3)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "form",
+     "message"
+    ],
+    [
+     "contact form"
+    ],
+    [
+     "report a concern"
+    ],
+    [
+     "advertising form"
+    ],
+    [
+     "who reads",
+     "info@"
+    ]
+   ]
+  },
+  {
+   "id": "sector_mailboxes",
+   "step": "No email addresses in use on the 8 sector domains",
+   "scope": "sector domains",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 26 Nov 09:38 'no as I am aware' (outbound_2026-11-25/SOURCES_DIANA_2026-11-26.md:8; CLIENT_ASKS_MINIMISED_2026-11-26.md D11)",
+   "date": "2026-11-26T09:38:00Z",
+   "triggers": [
+    [
+     "email address",
+     "sector domain"
+    ],
+    [
+     "mailbox",
+     "sector domain"
+    ],
+    [
+     "email",
+     "windjobsuk"
+    ]
+   ]
+  },
+  {
+   "id": "company_details",
+   "step": "Company details and registration number (GAIA TALENT LTD T/A GREENJOBS, REG 615983)",
+   "scope": "contracts",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 09:59 company details, 10:05 'REG - 615983' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:5,8; CLIENT_ASKS_MINIMISED_2026-11-26.md D20, K3)",
+   "date": "2026-11-26T10:05:00Z",
+   "triggers": [
+    [
+     "company",
+     "registration"
+    ],
+    [
+     "company number"
+    ],
+    [
+     "registered office"
+    ],
+    [
+     "company details"
+    ],
+    [
+     "vat",
+     "number"
+    ]
+   ]
+  },
+  {
+   "id": "nov_payment",
+   "step": "November payment (EUR 600) scheduled for Mon 30 Nov",
+   "scope": "billing",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 10:16 'A payment of 600 is scheduled for Monday' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:9); invoice sent 15:40 (invoice_nov; CLIENT_ASKS_MINIMISED_2026-11-26.md D21)",
+   "date": "2026-11-26T10:16:00Z",
+   "triggers": [
+    [
+     "november",
+     "pay"
+    ],
+    [
+     "first payment"
+    ],
+    [
+     "600",
+     "pay"
+    ]
+   ]
+  },
+  {
+   "id": "strategies_admin_login",
+   "step": "Strategies admin login obtained and working",
+   "scope": "Strategies",
+   "owner": "Keith",
+   "status": "done",
+   "evidence": "outbound_2026-11-25/EMAIL_DIANA_2026-11-26.txt:15 'Admin login: it works now' (sent 26 Nov 10:18; CLIENT_ASKS_MINIMISED_2026-11-26.md K4, K24)",
+   "date": "2026-11-26T10:18:00Z",
+   "triggers": [
+    [
+     "strategies",
+     "admin login"
+    ],
+    [
+     "strategies",
+     "login"
+    ]
+   ]
+  },
+  {
+   "id": "cv_export_date",
+   "step": "CV export date from Strategies: afternoon of Thu 3 Dec",
+   "scope": "Strategies",
+   "owner": "Keith",
+   "status": "answered",
+   "evidence": "outbound_2026-11-25/EMAIL_KEITH_BOTH.txt:5 'Strategies' exports for the afternoon of Thu 3 Dec' (CLIENT_ASKS_MINIMISED_2026-11-26.md K5)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "cv",
+     "export",
+     "date"
+    ],
+    [
+     "strategies",
+     "export date"
+    ],
+    [
+     "strategies",
+     "export",
+     "when"
+    ]
+   ]
+  },
+  {
+   "id": "rashieda_notices",
+   "step": "CHM Recruit and Mattinson notices sent to Rashieda (v2 after correction); never re-ask",
+   "scope": "agency notices",
+   "owner": "operator",
+   "status": "done",
+   "evidence": "outbound_2026-11-24/EMAIL_RASHIEDA_NOTICES.txt and outbound_2026-11-24b/EMAIL_RASHIEDA_CORRECTION.txt (24 Nov; sent status unverified, CLIENT_ASKS_MINIMISED_2026-11-26.md R1)",
+   "date": "2026-11-24",
+   "triggers": [
+    [
+     "chm",
+     "notice"
+    ],
+    [
+     "mattinson",
+     "notice"
+    ],
+    [
+     "chm",
+     "forward"
+    ],
+    [
+     "mattinson",
+     "forward"
+    ]
+   ]
+  },
+  {
+   "id": "one_percent_planet_removal",
+   "step": "Remove '1% for the Planet' from the new site (client's request to us)",
+   "scope": "site content",
+   "owner": "operator",
+   "status": "todo",
+   "evidence": "Diana 26 Nov 16:32, Gmail thread '1% Planet' msg 1a218b4301a9e57d (CLIENT_ASKS_MINIMISED_2026-11-26.md D29); not an ask of the client",
+   "date": "2026-11-26T16:32:00Z",
+   "triggers": [
+    [
+     "1% for the planet"
+    ],
+    [
+     "planet",
+     "remove"
     ]
    ]
   }

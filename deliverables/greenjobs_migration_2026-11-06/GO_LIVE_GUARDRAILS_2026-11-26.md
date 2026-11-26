@@ -98,7 +98,11 @@ Remaining gaps of this channel and the smallest mitigation for each:
 6. **Coverage**: DNS, mail records and HTTP/posting only. Applications, mail quota, Worker errors, backups, 404s and
    cert expiry are not covered (gaps 3, 7, 9-12).
 
-### 3B. Decision still needed: what to do with the Worker's own alert email
+### 3B. Decided 26 Nov: option 1 (push channel)
+
+Applied 26 Nov: go/no-go item 14 (PLAN_CONTINUITY_v2), RUNBOOK 2.1, CUTOVER_RUNBOOK and `PRE-MON` (`acceptance_check.py` type
+`push_channel`) now test the phone push, not `OPS_ALERT_EMAIL`. The text below is kept as the record of the choice.
+
 
 Go/no-go item 14, RUNBOOK 2.1 and `PRE-MON` assume the Worker cron emails `OPS_ALERT_EMAIL` (code-sent email,
 operator-only recipient). Choose one:
