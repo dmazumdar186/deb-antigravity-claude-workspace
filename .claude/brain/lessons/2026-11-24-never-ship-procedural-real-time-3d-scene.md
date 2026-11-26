@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 717cbcb6
 supersedes:
 ---
 Never ship a procedural real-time 3D scene as a client's photoreal hero; use generated photoreal keyframes plus image-to-video or crossfades, scroll-scrubbed.
