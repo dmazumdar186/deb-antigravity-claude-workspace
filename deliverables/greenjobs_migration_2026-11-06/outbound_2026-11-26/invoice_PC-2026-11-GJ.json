@@ -21,5 +21,11 @@
    "qty": "1",
    "unit_price": "600.00"
   }
- ]
+ ],
+ "issuer": {
+  "address": [
+   "6 rue des Malassis",
+   "94400 Vitry-sur-Seine, France"
+  ]
+ }
 }
