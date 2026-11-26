@@ -312,19 +312,33 @@ def lens_operations(spec: dict, facts: dict, today: date, no_network: bool, time
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         repo = _github_repo()
         runs: list[dict] = []
+        n_ops = int(cfg.get("runs", 10))
+        # Cadence needs window_days x fires/day; one page, GitHub's per_page ceiling is 100.
+        n_fetch = max(1, min(100, max(n_ops, int(cfg.get("cadence_runs", n_ops)))))
+        fetched = False
         if no_network:
             gaps.append("network disabled")
         elif not token or not repo:
             gaps.append("GITHUB_TOKEN or repo unknown")
         else:
             url = (f"https://api.github.com/repos/{repo}/actions/workflows/{cfg['workflow_file']}/runs"
-                   f"?per_page={cfg.get('runs', 10)}&exclude_pull_requests=true")
+                   f"?per_page={n_fetch}&exclude_pull_requests=true")
             req = urllib.request.Request(url, headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "system_eval"})
             try:
                 with urllib.request.urlopen(req, timeout=min(timeout, 60)) as resp:
                     runs = json.loads(resp.read().decode("utf-8")).get("workflow_runs", [])
+                fetched = True
             except (urllib.error.URLError, OSError, ValueError) as exc:
                 gaps.append(f"GitHub API error: {str(exc)[:60]}")
+        if fetched:
+            # Dated run records for the cadence target, set on any successful fetch (an empty list is
+            # evidence of no runs, not a missing source). `truncated` = the fetch limit was hit.
+            metrics["run_records"] = [
+                {"at": r.get("run_started_at") or r.get("created_at"), "conclusion": r.get("conclusion"),
+                 "event": r.get("event"), "status": r.get("status"), "id": r.get("id")}
+                for r in runs]
+            metrics["run_records_truncated"] = len(runs) >= n_fetch
+        runs = runs[:n_ops]
         if runs:
             done = [r for r in runs if r.get("status") == "completed"]
             succ = [r for r in done if r.get("conclusion") == "success"]
@@ -444,7 +458,271 @@ def lens_security(spec: dict, files: list[Path], env_keys: list[str], timeout: i
                                                                "env_keys": env_keys, "connectors": cfg.get("connectors", [])}}
 
 
-def eval_targets(spec: dict, facts: dict, ops_metrics: dict) -> list[dict[str, Any]]:
+# ----------------------------------------------------------------------------- cadence (AIS-OS D1-D5 + N5)
+# Ported from the AIS-OS audit rubric (Nate Herk, MIT): Cadence D1-D5 and Context N5, each scored at the
+# rubric's 1/3/5 evidence levels (0 = no evidence). Core principle: config is not a run. A configured
+# trigger earns level 1 at most; every level >= 3 needs a dated run record from a readable evidence source.
+CADENCE_CHECKS = {
+    "D1": "real trigger",
+    "D2": "due executions",
+    "D3": "observability",
+    "D4": "control and recovery",
+    "D5": "maintenance loop",
+    "N5": "freshness and failure visibility",
+}
+
+
+def _parse_ts(value: Any, fmt: str | None = None) -> datetime | None:
+    """ISO date/datetime (or `fmt`) -> aware UTC datetime; None when unparsable."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    try:
+        dt = datetime.strptime(text, fmt) if fmt else datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+
+def _grep_quote(rel: str | None, pattern: str | None) -> tuple[bool, str]:
+    """(matched, evidence) for a config/doc check; evidence always names the path."""
+    if not rel or not pattern:
+        return False, "not configured"
+    try:
+        text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False, f"{rel} missing"
+    m = re.search(pattern, text, re.M)
+    if not m:
+        return False, f"{rel}: /{pattern}/ not found"
+    line = text.count("\n", 0, m.start()) + 1
+    return True, f'{rel}:{line} "{m.group(0).strip()[:60]}"'
+
+
+def _cadence_records(src: dict, facts: dict, ops_metrics: dict) -> tuple[list[dict] | None, str]:
+    """Read one evidence source -> (records or None if unreadable, label). Record: at, ok, auto, note."""
+    kind = src.get("kind")
+    auto_default = src.get("unattended")
+    recs: list[dict] = []
+    if kind == "github_runs":
+        rows = ops_metrics.get("run_records")
+        if rows is None:
+            return None, "github_runs (not fetched: " + (", ".join(ops_metrics.get("gaps") or ["no data"])) + ")"
+        for r in rows:
+            at = _parse_ts(r.get("at"))
+            if at is None or r.get("status") != "completed":
+                continue
+            recs.append({"at": at, "ok": r.get("conclusion") == "success", "auto": r.get("event") == "schedule",
+                         "note": f"run {r.get('id')} {r.get('event')} {r.get('conclusion')}"})
+        return recs, "github_runs"
+    if kind == "facts":
+        key = src["key"]
+        if key not in facts or facts[key] is None:
+            return None, f"fact {key} (not supplied)"
+        vals = facts[key] if isinstance(facts[key], list) else [facts[key]]
+        for v in vals:
+            item = v if isinstance(v, dict) else {"at": v}
+            at = _parse_ts(item.get("at"))
+            if at is None:
+                continue
+            recs.append({"at": at, "ok": item.get("ok", True), "auto": item.get("unattended", auto_default),
+                         "note": str(item.get("note", f"fact {key}"))})
+        return recs, f"fact {key}"
+    if kind == "file_dates":
+        pattern = src["glob"]
+        base = ROOT / pattern.split("*", 1)[0]
+        base = base if base.is_dir() else base.parent
+        if not base.is_dir():
+            return None, f"{pattern} (dir absent)"
+        rx = re.compile(src.get("date_regex", r"(\d{4}-\d{2}-\d{2})"))
+        for hit in sorted(glob.glob(str(ROOT / pattern))):
+            m = rx.search(Path(hit).name)
+            if not m:
+                continue
+            g = m.groups()
+            at = _parse_ts(g[0] + (f"T{g[1]}:{g[2]}" if len(g) >= 3 else ""))
+            if at:
+                recs.append({"at": at, "ok": True, "auto": auto_default, "note": Path(hit).name})
+        return recs, pattern
+    if kind == "jsonl":
+        path = ROOT / src["path"]
+        if not path.is_file():
+            return None, f"{src['path']} (absent)"
+        ok_rx = re.compile(src["ok_regex"]) if src.get("ok_regex") else None
+        t_rx = re.compile(src["time_regex"]) if src.get("time_regex") else None
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:
+            return None, f"{src['path']} (unreadable)"
+        for ln in lines:
+            try:
+                row = json.loads(ln)
+            except ValueError:
+                continue
+            if not isinstance(row, dict) or any(row.get(k) != v for k, v in src.get("where", {}).items()):
+                continue
+            raw = str(row.get(src.get("time_field", "at"), ""))
+            if t_rx:
+                m = t_rx.search(raw)
+                raw = m.group(1) if m else ""
+            at = _parse_ts(raw, src.get("time_format"))
+            if at is None:
+                continue
+            okv = row.get(src.get("ok_field", "ok"))
+            ok = bool(ok_rx.search(str(okv))) if ok_rx and okv is not None else (okv if isinstance(okv, bool) else None)
+            note = " ".join(str(row.get(f, "")) for f in src.get("note_fields", []))
+            recs.append({"at": at, "ok": ok, "auto": auto_default, "note": note.strip() or src["path"]})
+        return recs, src["path"]
+    return None, f"unknown source kind {kind!r}"
+
+
+def _read_sources(sources: list[dict], facts: dict, ops_metrics: dict) -> tuple[list[dict], list[str], list[str]]:
+    recs: list[dict] = []
+    read: list[str] = []
+    unread: list[str] = []
+    for src in sources:
+        got, label = _cadence_records(src, facts, ops_metrics)
+        if got is None:
+            unread.append(label)
+        else:
+            read.append(f"{label} n={len(got)}")
+            recs += got
+    return recs, read, unread
+
+
+def eval_cadence(target: dict, facts: dict, ops_metrics: dict, today: date, cadence_days: int = 10) -> dict[str, Any]:
+    """Score D1-D5 + N5 at levels 0/1/3/5 from dated evidence. Returns {status, note, checks}."""
+    window = int(target.get("window_days", cadence_days))
+    interval_h = float(target.get("expected_interval_hours", 24))
+    min_level = int(target.get("min_level", 3))
+    now = _utcnow() if today == date.today() else datetime.combine(today, datetime.max.time(), timezone.utc)
+    start = today - timedelta(days=window)
+    runs, read, unread = _read_sources(target.get("runs", []), facts, ops_metrics)
+    in_win = [r for r in runs if start <= r["at"].date() < today]
+    recent = [r for r in runs if start <= r["at"].date() <= today]
+    runs = recent  # an old success outside the window must not lift the config-is-not-a-run cap
+    ok_runs = [r for r in runs if r["ok"]]
+    ok_auto = [r for r in ok_runs if r["auto"]]
+    src_txt = "; ".join(read + [f"unread {u}" for u in unread]) or "no run sources configured"
+    no_run = f"config is not a run: 0 dated successful runs ({src_txt})"
+    checks: dict[str, dict] = {}
+
+    def put(cid: str, level: int, ev: list[str]) -> None:
+        if not ok_runs:  # config is not a run: nothing above level 1 without a dated success
+            if level > 1:
+                level = 1
+            if no_run not in ev:
+                ev = ev + [no_run]
+        checks[cid] = {"label": CADENCE_CHECKS[cid], "level": level, "evidence": ev}
+
+    trig = target.get("trigger", {})
+    t_ok, t_ev = _grep_quote(trig.get("file"), trig.get("pattern"))
+    lvl = 1 if t_ok else 0
+    if ok_runs:
+        lvl = 5 if ok_auto else max(lvl, 3)
+    newest = max(ok_runs, key=lambda r: r["at"]) if ok_runs else None
+    put("D1", lvl, [f"trigger {t_ev}"] + ([f"newest success {newest['at'].isoformat(timespec='minutes')} ({newest['note']})"] if newest else []))
+
+    weekdays = target.get("due_weekdays")  # 0=Mon; default every day
+    # Grace for a newly enabled routine comes only from the registry (`since`), never from the evidence
+    # itself: supplying fewer records must not shrink the set of due days.
+    since = _parse_ts(target.get("since"))
+    first = max(start, since.date()) if since else start
+    cut = ""
+    gh = ops_metrics.get("run_records") or []
+    if ops_metrics.get("run_records_truncated") and any(s.get("kind") == "github_runs" for s in target.get("runs", [])):
+        oldest = min((t for t in (_parse_ts(r.get("at")) for r in gh) if t), default=None)
+        if oldest and oldest.date() > first:
+            first = oldest.date()
+            cut = f"due days cut at oldest fetched run {first.isoformat()} (fetch limit {len(gh)})"
+    due = [start + timedelta(days=i) for i in range(window)]
+    due = [d for d in due if d >= first and (weekdays is None or d.weekday() in weekdays)]
+    hit = {r["at"].date() for r in in_win if r["ok"] and r["auto"]}
+    missed = [d.isoformat() for d in due if d not in hit]
+    if not in_win:
+        lvl = 0
+    elif len(hit) >= 2 and len(due) >= 2 and not missed:
+        lvl = 5
+    elif hit:
+        lvl = 3
+    else:
+        lvl = 1
+    ev = [f"{len(hit)}/{len(due)} due days {start.isoformat()}..{(today - timedelta(days=1)).isoformat()} had an unattended success"]
+    if cut:
+        ev.append(cut)
+    if missed:
+        ev.append("missed " + ", ".join(missed[:5]) + (f" (+{len(missed) - 5})" if len(missed) > 5 else ""))
+    put("D2", lvl, ev + [f"sources: {src_txt}"])
+
+    al = target.get("alerts", {})
+    a_ok, a_ev = _grep_quote(al.get("file"), al.get("pattern"))
+    alerts, a_read, a_unread = _read_sources(al.get("sources", []), facts, ops_metrics)
+    outcomes_known = bool(in_win) and all(r["ok"] is not None for r in in_win)
+    fails = [r for r in runs if r["ok"] is False]
+    hours = float(al.get("window_hours", 48))
+    proved = [f for f in fails
+              if any(timedelta(0) <= a["at"] - f["at"] <= timedelta(hours=hours) for a in alerts)
+              and any(o["ok"] and o["at"] > f["at"] for o in runs)]
+    lvl = 0 if not a_ok else (5 if outcomes_known and proved else (3 if outcomes_known else 1))
+    ev = [f"failure path {a_ev}", f"{len(in_win)} runs in window, outcomes {'known' if outcomes_known else 'missing'}",
+          f"{len(fails)} failed runs, {len(proved)} alerted+recovered (alerts: {'; '.join(a_read + [f'unread {u}' for u in a_unread]) or 'none configured'})"]
+    put("D3", lvl, ev)
+
+    ctl = target.get("controls", {})
+    d_ok, d_ev = _grep_quote(ctl.get("doc_file"), ctl.get("doc_pattern"))
+    g_ok, g_ev = _grep_quote(ctl.get("guard_file"), ctl.get("guard_pattern"))
+    erx = re.compile(ctl["evidence_regex"]) if ctl.get("evidence_regex") else None
+    shown = [r for r in runs if erx and erx.search(r["note"] or "")]
+    lvl = 0 if not d_ok else (5 if g_ok and shown else (3 if g_ok else 1))
+    put("D4", lvl, [f"stop/recovery doc {d_ev}", f"duplicate guard {g_ev}",
+                    f"{len(shown)} runs show the guard acting" + (f" ({shown[-1]['note'][:50]})" if shown else "")])
+
+    rv = target.get("reviews", {})
+    reviews, r_read, r_unread = _read_sources(rv.get("sources", []), facts, ops_metrics)
+    rdates = sorted({r["at"].date() for r in reviews if r["at"].date() < today})
+    if not rv.get("sources"):
+        lvl = 0
+    elif len(rdates) >= 2 and (today - rdates[-1]).days <= 2 * cadence_days:
+        lvl = 5
+    elif rdates:
+        lvl = 3
+    else:
+        lvl = 1
+    put("D5", lvl, [f"review every {cadence_days}d; {len(rdates)} dated reviews before {today.isoformat()}"
+                    + (f", newest {rdates[-1].isoformat()}" if rdates else ""),
+                    f"sources: {'; '.join(r_read + [f'unread {u}' for u in r_unread]) or 'none configured'}"])
+
+    age_h = (now - newest["at"]).total_seconds() / 3600 if newest else None
+    fresh = age_h is not None and age_h <= interval_h * float(target.get("stale_factor", 1.5))
+    lvl = 1
+    if fresh and outcomes_known:
+        lvl = 5 if alerts else 3
+    put("N5", lvl, [f"expected every {interval_h:.0f}h; newest success "
+                    + (f"{age_h:.0f}h old" if age_h is not None else "none") + ("" if fresh else " (STALE)"),
+                    f"{len(alerts)} alert records surfaced"])
+
+    for c in checks.values():
+        c["status"] = "met" if c["level"] >= min_level else "unmet"
+    if not read:  # no run source could be read: unknown (never a failure), as for missing facts
+        status = "unknown"
+    else:
+        status = "unmet" if any(c["status"] == "unmet" for c in checks.values()) else "met"
+    def short(c: dict) -> str:
+        if not ok_runs:
+            return "no dated run"
+        e = next((e for e in c["evidence"] if "missed" in e or "not found" in e or "STALE" in e), c["evidence"][0])
+        return e[:40]
+    bad = [f"{cid} {c['level']}/5 {short(c)}" for cid, c in checks.items() if c["status"] != "met"]
+    if not ok_runs and bad:  # one reason covers every capped check
+        bad = [", ".join(b.split(" no dated run")[0] for b in bad) + ": config is not a run"]
+    note = "; ".join(bad) if bad else ""
+    if status == "unknown":
+        note = "no run data"
+    return {"status": status, "note": note[:160], "checks": checks}
+
+
+def eval_targets(spec: dict, facts: dict, ops_metrics: dict, today: date | None = None,
+                 cadence_days: int = 10) -> list[dict[str, Any]]:
     out = []
     for t in spec.get("targets", []):
         status, note = "unknown", ""
@@ -480,12 +758,18 @@ def eval_targets(spec: dict, facts: dict, ops_metrics: dict) -> list[dict[str, A
                 except (TypeError, ValueError):
                     status = "unknown"
                 note = str(val)
+        elif kind == "cadence":
+            cad = eval_cadence(t, facts, ops_metrics, today or date.today(), cadence_days)
+            out.append({"id": t["id"], "label": t.get("label", t["id"]), "status": cad["status"],
+                        "note": cad["note"], "checks": cad["checks"], "advisory": True})
+            continue
         out.append({"id": t["id"], "label": t.get("label", t["id"]), "status": status, "note": note})
     return out
 
 
 # ----------------------------------------------------------------------------- orchestration
-def evaluate_system(name: str, spec: dict, facts: dict, today: date, no_network: bool, timeout: int) -> dict[str, Any]:
+def evaluate_system(name: str, spec: dict, facts: dict, today: date, no_network: bool, timeout: int,
+                    cadence_days: int = 10) -> dict[str, Any]:
     files = _expand_files(spec["code"] + spec.get("extra_files", []))
     arch = lens_architecture(name, spec, files)
     lenses = {
@@ -496,7 +780,7 @@ def evaluate_system(name: str, spec: dict, facts: dict, today: date, no_network:
         "algorithm": lens_algorithm(spec, timeout),
     }
     lenses["security"] = lens_security(spec, files, arch["metrics"]["env_keys"], timeout, no_network)
-    targets = eval_targets(spec, facts, lenses["operations"]["metrics"])
+    targets = eval_targets(spec, facts, lenses["operations"]["metrics"], today, cadence_days)
     scored = [v["score"] for v in lenses.values() if v["score"] is not None]
     overall = round(sum(scored) / len(scored), 1) if scored else None
     return {"system": name, "date": today.isoformat(), "generated_at": _utcnow().isoformat(timespec="seconds"),
@@ -513,7 +797,8 @@ def compare_runs(cur: dict, prev: dict | None) -> dict[str, Any]:
         deltas[lens] = d
         if d is not None and d <= -1:
             dropped.append(LENS_LABELS[lens])
-    unmet = [t["label"] for t in cur["targets"] if t["status"] == "unmet"]
+    # Cadence (AIS-OS D1-D5/N5) is advisory: shown as one bullet, never in the headline verdict.
+    unmet = [t["label"] for t in cur["targets"] if t["status"] == "unmet" and not t.get("advisory")]
     degraded = bool(dropped or unmet)
     return {"deltas": deltas, "dropped": dropped, "unmet": unmet, "degraded": degraded,
             "prev_scores": {l: (prev["lenses"][l]["score"] if prev and l in prev.get("lenses", {}) else None) for l in LENSES}}
@@ -551,10 +836,17 @@ def render_report(results: list[dict], comparisons: list[dict], today: date, cad
             prev = c["prev_scores"][lens]
             lines.append(f"| {LENS_LABELS[lens]} | {score} | {_fmt(prev)} | {_fmt_delta(c['deltas'][lens])} | {_headline(L['evidence'])} |")
     lines += ["", "## Behavioural targets"]
+    adv_unknown: list[str] = []
     for r in results:
         for t in r["targets"]:
+            if t.get("advisory") and t["status"] == "unknown":  # collapsed into one line below
+                adv_unknown.append(r["system"])
+                continue
             note = f" ({t['note']})" if t["note"] else ""
             lines.append(f"- {r['system']} / {t['label']}: {t['status']}{note}")
+    if adv_unknown:
+        known = any(t.get("advisory") and t["status"] != "unknown" for r in results for t in r["targets"])
+        lines.append("- cadence: unknown (no run data)" + (f" for {', '.join(adv_unknown)}" if known else ""))
     star: list[str] = []
     for r, c in zip(results, comparisons, strict=True):
         for lens in LENSES:
@@ -605,7 +897,8 @@ def cmd_run(args: argparse.Namespace, reg: dict) -> int:
             print(f"warning: unknown system {name}; skipped", file=sys.stderr)
             continue
         print(f"[system_eval] evaluating {name} ...", file=sys.stderr)
-        res = evaluate_system(name, spec, facts_all.get(name, {}), today, args.no_network, args.timeout)
+        res = evaluate_system(name, spec, facts_all.get(name, {}), today, args.no_network, args.timeout,
+                              reg.get("cadence_days", 10))
         sdir = base / name
         prev = _load_json(sdir / "latest.json")
         comp = compare_runs(res, prev)
