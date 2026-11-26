@@ -1,3 +1,5 @@
+> Internal red-team source file (never sent to anyone). Evidence for the 26 Nov GreenJobs emails.
+
 # Thread "GreenJobs migration – data exports and timing", 26 Nov 2026 (verbatim bodies, quotes and signatures removed; times UTC)
 
 Diana (accounts@gaiatalent.com) 09:59: "Can you please change the company details to: GAIA TALENT LTD T/A GREENJOBS, Quin Road Business Park, Ennis, County Clare, V95 VW74, VAT IE 3553763UH. Also cc me on the monthly invoices"

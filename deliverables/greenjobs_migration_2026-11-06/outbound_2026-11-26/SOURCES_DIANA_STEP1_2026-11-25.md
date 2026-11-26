@@ -1,3 +1,5 @@
+> Internal red-team source file (never sent to anyone). Evidence for the 26 Nov GreenJobs emails.
+
 # Diana Step 1 DNS extract (read-only Gmail check, 2026-11-26)
 
 Mailbox: debolshop@gmail.com. Diana's originals went to debanjan@prodcraft.fyi; they are visible here as Debanjan's forwards.
