@@ -8,7 +8,7 @@
 
 This proposal and agreement sets out the scope, timing, investment and terms for moving the GreenJobs job boards (greenjobs.ie and greenjobs.co.uk) off Strategies and maintaining them. It is signed with the data processing agreement between the same parties (the **DPA**).
 
-**Between** Gaia Talent Ltd, trading as GreenJobs, a company incorporated in **Ireland**, company number **[fill in]**, registered office **Quin Road Business Park, Ennis, County Clare, V95 VW74, Ireland**, VAT number **IE 3553763UH** (**GreenJobs**); and Debanjan Mazumdar, trading as ProdCraft, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (**ProdCraft**).
+**Between** Gaia Talent Ltd, trading as GreenJobs, a company incorporated in **Ireland**, company number **615983**, registered office **Quin Road Business Park, Ennis, County Clare, V95 VW74, Ireland**, VAT number **IE 3553763UH** (**GreenJobs**); and Debanjan Mazumdar, trading as ProdCraft, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (**ProdCraft**).
 
 ---
 
