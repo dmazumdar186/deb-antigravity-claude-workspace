@@ -33,7 +33,9 @@ def make_dump(path: Path, extra_job: bool = False) -> dict[str, int]:
     con.commit()
     path.write_text("\n".join(con.iterdump()), encoding="utf-8")
     return {
-        t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in BK.tables()
+        # table names come from the repo schema (BK.tables()), never from input; in-memory test DB
+        t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]  # nosemgrep
+        for t in BK.tables()
     }
 
 

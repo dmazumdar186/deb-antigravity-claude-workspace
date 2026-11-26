@@ -447,7 +447,11 @@ def test_keith_pages_and_copy(tmp_root: Path):
     out = tmp_root / "site_keith"
     rc = build_site.build(SRC, out, editions=["ie", "uk"], fixture=None if real else FIXTURE)
     check(rc == 0, "keith: build for copy checks returns 0")
-    pages = [p for p in out.rglob("index.html") if "for-keith" not in p.parts and not (p.parent.parent.name == "jobs")]
+    pages = [
+        p
+        for p in out.rglob("index.html")
+        if "for-keith" not in p.parts and p.parent.parent.name != "jobs"
+    ]
     hits = []
     for p in pages:
         text = p.read_text(encoding="utf-8")
@@ -852,7 +856,12 @@ def test_pf_a_hreflang_pairs(tmp_root: Path):
         check(sorted(langs) == ["en-GB", "en-IE", "x-default"] and all(h.startswith("https://") for _, h in links), f"pf-A14: {rel} carries absolute en-IE + en-GB + x-default alternates ({langs})")
         gb = dict(links).get("en-GB", "")
         check(gb.endswith("/uk/" + rel.split("/", 1)[1]), f"pf-A14: {rel} en-GB alternate is the UK twin of the same path ({gb})")
-    landing = next(p for p in (out / "ie").glob("*-jobs-*/index.html"))
+    # only landings whose UK twin is built carry the en-GB alternate; glob order differs by OS, so pick deterministically
+    landing = next(
+        p
+        for p in sorted((out / "ie").glob("*-jobs-*/index.html"))
+        if (out / "uk" / build_site.LANDING_PAIRS[p.parent.name] / "index.html").exists()
+    )
     head = landing.read_text(encoding="utf-8").split("</head>")[0]
     twin = build_site.LANDING_PAIRS[landing.parent.name]
     check('rel="canonical" href="https://' in head and f'hreflang="en-GB" href="https://greenjobs-redesign.pages.dev/uk/{twin}/index.html"' in head,
@@ -882,7 +891,7 @@ def test_pf_a_validator_rules(tmp_root: Path):
     check(patched(board, lambda t: t.replace('hreflang="en-GB" href="https://greenjobs-redesign.pages.dev/uk/jobs/index.html"', 'hreflang="en-GB" href="https://greenjobs-redesign.pages.dev/uk/nope/index.html"'), "not a built page"), "pf-A11: an hreflang target missing from the other edition fails")
     check(patched(board, lambda t: t.replace('hreflang="en-GB" href="https://greenjobs-redesign.pages.dev/uk/jobs/index.html"', 'hreflang="en-GB" href="../../uk/jobs/index.html"'), "must be absolute"), "pf-A11: a relative hreflang href fails")
     check(patched(board, lambda t: t.replace('<link rel="alternate" hreflang="x-default" href="https://greenjobs-redesign.pages.dev/ie/jobs/index.html">', ""), "x-default"), "pf-A11: alternates without an x-default fail")
-    landing = next(p for p in (out / "ie").glob("*-jobs-*/index.html"))
+    landing = sorted((out / "ie").glob("*-jobs-*/index.html"))[0]
     check(patched(landing, lambda t: re.sub(r'<article class="role\b.*?</article>', "", t, flags=re.S), "no role card"), "pf-A11: a landing page with zero role cards fails")
     dash = out / "ie" / "dashboard" / "index.html"
     check(patched(dash, lambda t: t.replace('<b class="kpi__v">—</b>', '<b class="kpi__v">42</b>', 1), "digit outside"), "pf-A11: a live number in a wired-at-launch tile fails")
