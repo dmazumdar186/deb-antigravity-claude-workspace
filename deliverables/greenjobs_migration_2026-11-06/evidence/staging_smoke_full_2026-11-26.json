@@ -1,0 +1,304 @@
+{
+  "env": "staging",
+  "mode": "full",
+  "sha": "f700367f9586655b12d6907836025c5748be4c71",
+  "status": "fail",
+  "canary": false,
+  "checks": [
+    {
+      "name": "health[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "health[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "security_headers[board:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[board:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "html_cache[ie]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[ie]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /ie/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[ie]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "html_cache[uk]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[uk]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /uk/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[uk]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "jobs_api[ie]",
+      "status": "pass",
+      "detail": "132 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[ie]",
+      "status": "pass",
+      "detail": "stats 132 vs list 132; figures compared: 22 (0 differ)"
+    },
+    {
+      "name": "jobs_api[uk]",
+      "status": "pass",
+      "detail": "77 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[uk]",
+      "status": "pass",
+      "detail": "stats 77 vs list 77; figures compared: 22 (0 differ)"
+    },
+    {
+      "name": "job_page[ie]",
+      "status": "pass",
+      "detail": "/ie/jobs/11501646/ 301 -> board, HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "job_page[uk]",
+      "status": "pass",
+      "detail": "/uk/jobs/11501639/ 301 -> board, HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "live_wiring[ie]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 132 over 1 page(s), total 132, stats 132"
+    },
+    {
+      "name": "live_wiring[uk]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 77 over 1 page(s), total 77, stats 77"
+    },
+    {
+      "name": "no_old_platform_links[ie]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "no_old_platform_links[uk]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "alert_signup[ie]",
+      "status": "pass",
+      "detail": "HTTP 202 check_email"
+    },
+    {
+      "name": "alert_signup[uk]",
+      "status": "pass",
+      "detail": "HTTP 202 check_email"
+    },
+    {
+      "name": "browser_apply[ie]",
+      "status": "pass",
+      "detail": "POST greenjobs-stg-ie.pages.dev/api/apply -> 200; status \"Application received. We already had it, so nothing was sent twice.\""
+    },
+    {
+      "name": "browser_apply_cv[ie]",
+      "status": "pass",
+      "detail": "CV sent; POST greenjobs-stg-ie.pages.dev/api/apply -> 201; status \"Application received. Thank you: it is on its way to the advertiser.\""
+    },
+    {
+      "name": "browser_layout[ie]",
+      "status": "pass",
+      "detail": "15 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_apply[uk]",
+      "status": "pass",
+      "detail": "POST greenjobs-stg-uk.pages.dev/api/apply -> 200; status \"Application received. We already had it, so nothing was sent twice.\""
+    },
+    {
+      "name": "browser_layout[uk]",
+      "status": "pass",
+      "detail": "10 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_link_apply",
+      "status": "pass",
+      "detail": "2 Apply button(s) -> https://gaiatalent.com/jobs/markets-regulation-manager/; want https://gaiatalent.com/jobs/markets-regulation-manager/; on-page forms 0"
+    },
+    {
+      "name": "redirects[ie]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "redirects[uk]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "export_auth",
+      "status": "fail",
+      "detail": "anon 401, token 401"
+    },
+    {
+      "name": "admin_create[email]",
+      "status": "pass",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "admin_create[link]",
+      "status": "pass",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "job_visible[email]",
+      "status": "pass",
+      "detail": "HTTP 200 after 0s (limit 900s)"
+    },
+    {
+      "name": "board_job_page[open-email]",
+      "status": "pass",
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-4017d829-caf6-44e0-9a52-f9d15b466e4a/ HTTP 200 (want 200), x-gj-render='worker'"
+    },
+    {
+      "name": "account_sign_in_link",
+      "status": "pass",
+      "detail": "HTTP 201"
+    },
+    {
+      "name": "account_sign_in",
+      "status": "pass",
+      "detail": "HTTP 200 on greenjobs-stg-ie.pages.dev"
+    },
+    {
+      "name": "account_page",
+      "status": "pass",
+      "detail": "signed_in=True"
+    },
+    {
+      "name": "account_save_job",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "account_cv_upload",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "account_apply_stored_cv",
+      "status": "pass",
+      "detail": "HTTP 201, delivery='dry_run'"
+    },
+    {
+      "name": "account_sign_out",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "apply[email]",
+      "status": "pass",
+      "detail": "HTTP 201, delivery='dry_run'"
+    },
+    {
+      "name": "job_visible[link]",
+      "status": "pass",
+      "detail": "HTTP 200 after 0s (limit 900s)"
+    },
+    {
+      "name": "board_job_page[open-link]",
+      "status": "pass",
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-6a68d5a9-615b-4c41-87f1-0f685d1f0f46/ HTTP 200 (want 200), x-gj-render='worker'"
+    },
+    {
+      "name": "job_link_mode_public",
+      "status": "pass",
+      "detail": "apply_mode='link'"
+    },
+    {
+      "name": "apply[link]",
+      "status": "pass",
+      "detail": "HTTP 409"
+    },
+    {
+      "name": "admin_close[email]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "closed_status[email]",
+      "status": "pass",
+      "detail": "HTTP 410, want 410"
+    },
+    {
+      "name": "board_job_page[closed-email]",
+      "status": "pass",
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-4017d829-caf6-44e0-9a52-f9d15b466e4a/ HTTP 410 (want 410), x-gj-render='worker'"
+    },
+    {
+      "name": "admin_close[link]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "closed_status[link]",
+      "status": "pass",
+      "detail": "HTTP 410, want 410"
+    },
+    {
+      "name": "board_job_page[closed-link]",
+      "status": "pass",
+      "detail": "https://greenjobs-stg-ie.pages.dev/ie/jobs/gj-6a68d5a9-615b-4c41-87f1-0f685d1f0f46/ HTTP 410 (want 410), x-gj-render='worker'"
+    }
+  ]
+}
