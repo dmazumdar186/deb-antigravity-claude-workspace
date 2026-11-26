@@ -259,10 +259,10 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 12. All 10 zones active on Cloudflare from two public resolvers, records equal to the inventory (MX, SPF, DKIM
     byte-identical), Universal SSL active; sector Bulk Redirects ready; logos and banners captured twice.
 13. Code worker items C1-C12 merged, suite green, staging smoke green.
-14. Monitoring alerts reach the operator's phone by push (decided 26 Nov; no code sends email): the hourly Claude
+14. Monitoring alerts reach the operator (decided 26 Nov; no code sends email): the hourly Claude
     scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8` runs `dns_watcher.py --parity` (and `uptime_probe.py --live` from
-    Thu 3 Dec) and pushes only on failure. A deliberately forced-failure run (e.g. a wrong baseline) produced a push on
-    the phone, and a daily alive push was received within the last 26 h; both recorded under `PRE-MON` in
+    Thu 3 Dec) and alerts only on failure, to his Telegram via `ops/telegram_alert.py` (phone push before 26 Nov). A
+    deliberately forced-failure run (e.g. a wrong baseline) produced an alert, and a daily 'GreenJobs monitor alive' Telegram line was received within the last 26 h; both recorded under `PRE-MON` in
     `acceptance_evidence.json`. Production `OPS_ALERT_EMAIL` stays empty and the Worker uptime cron off
     (`UPTIME_ENABLED = "0"`). `acceptance_check.py` precondition `PRE-MON` PASS. First manual `d1_backup.py --live`
     export taken. `dns_watcher` and `metrics` run by hand.

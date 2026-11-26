@@ -497,12 +497,13 @@ script cannot break them by accident.
   the Controller's account, routes and alert inbox are configured. To turn it on, set both in
   `[env.production.vars]`. Backups need no scheduler: D1 Time Travel keeps 30 days of point-in-time restore, and
   `ops/d1_backup.py` stays the manual or scheduled R2 export. Test: `tests/greenjobs_redesign/platform/uptime_cron.test.mjs`.
-- Monitoring precondition (2026-11-25, amended 2026-11-26 to the phone-push channel): `ops/acceptance_list.json`
-  `preconditions` holds `PRE-MON` (check type `push_channel`). Alerts go by phone push from the hourly Claude
-  scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8` (`dns_watcher --parity`; `uptime_probe --live` from 3 Dec; push only
-  on failure, plus a daily alive push); no code sends alert email, so the Worker uptime cron stays off.
+- Monitoring precondition (2026-11-25, amended 2026-11-26 to the operator alert channel):
+  `ops/acceptance_list.json` `preconditions` holds `PRE-MON` (check type `alert_channel`). Alerts come from the hourly
+  Claude scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8` (`dns_watcher --parity`; `uptime_probe --live` from 3 Dec;
+  only on failure, plus a daily alive line), sent to Telegram by `ops/telegram_alert.py` (see "Operator alerts to
+  Telegram"); no code sends alert email, so the Worker uptime cron stays off.
   `acceptance_check.py` FAILs every acceptance day unless `acceptance_evidence.json` `PRE-MON` holds a
-  `forced_failure_push` {at, note} and an `alive_push` {at, note} at most 26 h old (not in the future), and FAILs if
+  `forced_failure_alert` {at, note} and an `alive_alert` {at, note} at most 26 h old (not in the future), and FAILs if
   production's wrangler vars set `OPS_ALERT_EMAIL`. Go/no-go item 14 (PLAN_CONTINUITY_v2) tests the same.
   Tests: `tests/greenjobs_redesign/ops/test_backup_acceptance.py`.
 - Sign-off screenshots (2026-11-25): `ops/design_snapshot.py --date 2026-11-27` writes

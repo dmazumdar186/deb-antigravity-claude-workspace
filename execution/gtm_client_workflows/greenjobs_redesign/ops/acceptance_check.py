@@ -10,10 +10,11 @@ description: Reads acceptance_list.json and grades each item for one date
   never changed). Outside the 10-working-day window it does nothing.
 inputs: [--date YYYY-MM-DD] [--list FILE] [--state-dir DIR] [--status-dir DIR] [--evidence FILE] [--force]
   acceptance_evidence.json: {"A3": {"2026-12-03": {"ok": true, "note": "job 123 posted, edited, closed by Rashieda"}},
-    "PRE-MON": {"forced_failure_push": {"at": "<ISO>", "note": "push seen on phone after a wrong-baseline run"},
-                "alive_push": {"at": "<ISO>", "note": "daily alive push seen on phone"}}}
-  PRE-MON (push channel, decided 26 Nov; no code sends alert email): PASS only when a forced-failure run
-  produced a phone push AND a daily alive push was received within the last 26 h; production wrangler vars
+    "PRE-MON": {"forced_failure_alert": {"at": "<ISO>", "note": "Telegram alert seen after a wrong-baseline run"},
+                "alive_alert": {"at": "<ISO>", "note": "daily alive line seen in Telegram"}}}
+  PRE-MON (operator alert channel, decided 26 Nov: the hourly scheduled task, now Telegram via
+  ops/telegram_alert.py after phone push did not reach him; no code sends alert email): PASS only when a
+  forced-failure run produced an alert AND a daily alive alert was received within the last 26 h; production wrangler vars
   must not set OPS_ALERT_EMAIL (the Worker uptime cron stays off).
 outputs: <state>/acceptance_history.json; stdout day verdict; exit 1 when any item FAILs
 """
@@ -60,7 +61,7 @@ def _wrangler_vars(wrangler: Path, env: str) -> tuple[dict[str, Any] | None, str
     return ((cfg.get("env") or {}).get(env) or {}).get("vars") or {}, ""
 
 
-def _push_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any], now: datetime) -> dict[str, Any]:
+def _alert_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any], now: datetime) -> dict[str, Any]:
     c = item["check"]
     v, err = _wrangler_vars(wrangler, c.get("env", "production"))
     if v is None:
@@ -68,11 +69,11 @@ def _push_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any]
     code_mail = [k for k in c.get("forbid_nonempty", []) if str(v.get(k, "")).strip()]
     if code_mail:
         return {"grade": "FAIL", "why": f"[env.{c.get('env', 'production')}.vars] sets {', '.join(code_mail)}: "
-                "alerts go by phone push, no code sends alert email"}
+                "alerts go to the operator channel (Telegram), no code sends alert email"}
     ev = evidence.get(item["id"]) or {}
     if not isinstance(ev, dict):
-        return {"grade": "FAIL", "why": "push-channel evidence is not an object"}
-    probs = []
+        return {"grade": "FAIL", "why": "alert-channel evidence is not an object"}
+    probs: list[str] = []
     for key, max_age in ((c["forced_key"], None), (c["alive_key"], timedelta(hours=c["alive_max_age_h"]))):
         e = ev.get(key)
         at = C.parse_iso(e.get("at")) if isinstance(e, dict) else None
@@ -85,7 +86,7 @@ def _push_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any]
     if probs:
         return {"grade": "FAIL", "why": "; ".join(probs)}
     a = ev[c["alive_key"]]
-    return {"grade": "PASS", "why": f"forced-failure push {ev[c['forced_key']]['at']}; alive push {a['at']} "
+    return {"grade": "PASS", "why": f"forced-failure alert {ev[c['forced_key']]['at']}; alive alert {a['at']} "
             f"({(now - C.parse_iso(a['at'])).total_seconds() / 3600:.1f} h ago)"}
 
 
@@ -97,8 +98,8 @@ def grade_precondition(
 ) -> dict[str, Any]:
     """A switch that must be on after the switch-over (e.g. monitoring alerts). FAIL, never UNMEASURED, when it is off."""
     c = item["check"]
-    if c["type"] == "push_channel":
-        return _push_channel(item, wrangler, evidence or {}, now or datetime.now(timezone.utc))
+    if c["type"] == "alert_channel":
+        return _alert_channel(item, wrangler, evidence or {}, now or datetime.now(timezone.utc))
     if c["type"] != "wrangler_vars":
         raise ValueError(f"unknown precondition type {c['type']}")
     v, err = _wrangler_vars(wrangler, c["env"])
