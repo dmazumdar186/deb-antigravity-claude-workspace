@@ -240,12 +240,15 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   (local JSONL drafts) only; its Resend path, template approvals and cap are dormant and must not be re-enabled without
   the operator's word.
 - **Ask linter** `ask_lint.py DRAFT [--as-of ISO]` (run before `/redteam` on every client email): reads
-  `deliverables/greenjobs_migration_2026-11-06/CLIENT_STEPS.json` (rows id, step, scope, owner, status todo/done/n-a,
-  evidence, date, trigger AND-groups) and flags, with the quoted sentence, any ask matching a step already done
+  `deliverables/greenjobs_migration_2026-11-06/CLIENT_STEPS.json` (rows id, step, scope, owner, status todo/done/answered/n-a,
+  evidence, date, trigger AND-groups) and flags, with the quoted sentence, any ask matching a step already done or answered
   (exit 1). Quoted thread text dropped; acknowledgements ("thanks for", "already", "ignore") are not asks; numbered
   items under an ask ending in ":" inherit it; "123 Reg/123-reg" and "step one/two" normalised. `--as-of` judges a
   sent email by the register at its send time. Born 26 Nov: the client was asked to redo Step 1 and add a card for R2.
-  Update the register the moment a step is done. `--self-test` replays that bad draft and the 15:40 reply.
+  Update the register the moment a step is done. `--self-test` replays that bad draft and the 15:40 reply against
+  the frozen register `tests/fixtures/greenjobs_client_steps_2026-11-26.json` (26 Nov ~16:00, before 123 Reg Step 2
+  was done), so live register updates never break it; `test_ask_lint.py` also checks the live register (a 123 Reg
+  Step 2 ask is now flagged; answered questions such as banner end dates and form routing block re-asks).
 - **Probe + service levels** `uptime_probe.py --live` (`--send` refused), every 5 min: 20 hostnames must end on 200 at the
   canonical host (sector domains on their sector page), MX/SPF vs inventory, and per board the sev-1 posting checks
   (`/admin/` not 5xx/404, `GET /api/jobs` 200, `OPTIONS /api/apply` 2xx). `incidents.py` opens one incident per
@@ -491,9 +494,14 @@ script cannot break them by accident.
   the Controller's account, routes and alert inbox are configured. To turn it on, set both in
   `[env.production.vars]`. Backups need no scheduler: D1 Time Travel keeps 30 days of point-in-time restore, and
   `ops/d1_backup.py` stays the manual or scheduled R2 export. Test: `tests/greenjobs_redesign/platform/uptime_cron.test.mjs`.
-- Monitoring precondition (2026-11-25): `ops/acceptance_list.json` `preconditions` holds `PRE-MON`.
-  `acceptance_check.py` FAILs every acceptance day until production's wrangler vars have `UPTIME_ENABLED = "1"`,
-  `UPTIME_TARGETS` and `OPS_ALERT_EMAIL`.
+- Monitoring precondition (2026-11-25, amended 2026-11-26 to the phone-push channel): `ops/acceptance_list.json`
+  `preconditions` holds `PRE-MON` (check type `push_channel`). Alerts go by phone push from the hourly Claude
+  scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8` (`dns_watcher --parity`; `uptime_probe --live` from 3 Dec; push only
+  on failure, plus a daily alive push); no code sends alert email, so the Worker uptime cron stays off.
+  `acceptance_check.py` FAILs every acceptance day unless `acceptance_evidence.json` `PRE-MON` holds a
+  `forced_failure_push` {at, note} and an `alive_push` {at, note} at most 26 h old (not in the future), and FAILs if
+  production's wrangler vars set `OPS_ALERT_EMAIL`. Go/no-go item 14 (PLAN_CONTINUITY_v2) tests the same.
+  Tests: `tests/greenjobs_redesign/ops/test_backup_acceptance.py`.
 - Sign-off screenshots (2026-11-25): `ops/design_snapshot.py --date 2026-11-27` writes
   `~/greenjobs_archive/greenjobs_design_signoff_<date>/` (PNGs + manifest, never in the repo) and logs one line
   (RUNBOOK 2.2).
@@ -737,3 +745,7 @@ review" block, `platform/panel_2026_11_24.test.mjs`).
   `MAIL_WEBHOOK_SECRET_NAME` / `LIST_MAIL_WEBHOOK_SECRET_NAME`) write `mail_events` (migration 0012) and
   `mail_suppression` (hard bounce: all mail; complaint: list mail), which every send checks. check-config refuses a
   shared key, webhook secret or sender domain. Vendor and plan stay Keith's call; Resend is the default for both.
+
+## Operator alerts to Telegram (2026-11-26)
+
+`ops/telegram_alert.py --send --message "GreenJobs ..."` posts one line to the operator's own chat (env TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID). Operator order 26 Nov: phone push did not reach him, so alerts go to Telegram. Guards: the message must start with "GreenJobs " (exit 2 otherwise); dry-run without `--send`; the same message is deduped for 30 min (`.tmp/greenjobs_guard/telegram_sent.json`); the token is never printed. Exit codes: 0 sent, dry-run or duplicate; 1 send failed; 2 refused. The hourly scheduled task "GreenJobs live monitor (Telegram alerts)" calls it only for a failure confirmed by an immediate recheck, plus one "alive" line each morning after 08:00 UTC. Client email stays disabled in code; this path is operator-only.

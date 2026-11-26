@@ -3,6 +3,8 @@ telegram.py
 description: Reusable Telegram Bot API notification sender. Since 2026-11-19 (operator order)
     Telegram may carry ONLY positive replies to the operator's own campaigns; use
     notify_positive_reply() for that and nothing else. The CLI only prints a sample.
+    Exception (operator order 2026-11-26): GreenJobs operational monitor alerts to the
+    operator's own chat, only via greenjobs_redesign/ops/telegram_alert.py.
 inputs: Bot token, chat ID, message text or reply data with optional template.
 outputs: HTTP response status.
 """
