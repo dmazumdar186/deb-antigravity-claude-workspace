@@ -1,0 +1,14 @@
+Hi Diana,
+
+Sorry for the confusion. The screenshots you sent yesterday were Step 1, so there is nothing to redo. Your Cloudflare screenshots also show Workers Paid and R2 already set up, so please ignore the R2 steps in my last email.
+
+Thanks for doing LetsHost: the greenjobs.co.uk nameserver change is already visible. Please now do Step 2 for the other two, with these names:
+
+1. Hosting Ireland, greenjobs.ie: brenda.ns.cloudflare.com and lex.ns.cloudflare.com
+2. 123 Reg, all eight domains in that guide: brenda.ns.cloudflare.com and lex.ns.cloudflare.com
+
+Please do both before you finish today and reply "done" with the before and after screenshots the guides ask for. If you can't finish all of them today, tell me which domains are left. I'll email you once I've checked the changes worked.
+
+Attached is invoice PC-2026-11-GJ for November 2026 (€600). Thank you for arranging the payment.
+
+Thanks,
