@@ -2,13 +2,13 @@
 
 | | |
 |---|---|
-| **Prepared for** | Keith Molony, Managing Director, GreenJobs Ltd |
+| **Prepared for** | Keith Molony, Managing Director, Gaia Talent Ltd, trading as GreenJobs |
 | **Prepared by** | Debanjan Mazumdar, trading as ProdCraft |
 | **Date** | 26 November 2026 |
 
 This proposal and agreement sets out the scope, timing, investment and terms for moving the GreenJobs job boards (greenjobs.ie and greenjobs.co.uk) off Strategies and maintaining them. It is signed with the data processing agreement between the same parties (the **DPA**).
 
-**Between** GreenJobs Ltd, a company incorporated in **[fill in country]**, company number **[fill in]**, registered office **[fill in]** (**GreenJobs**); and Debanjan Mazumdar, trading as ProdCraft, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (**ProdCraft**).
+**Between** Gaia Talent Ltd, trading as GreenJobs, a company incorporated in **Ireland**, company number **[fill in]**, registered office **Quin Road Business Park, Ennis, County Clare, V95 VW74, Ireland**, VAT number **IE 3553763UH** (**GreenJobs**); and Debanjan Mazumdar, trading as ProdCraft, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (**ProdCraft**).
 
 ---
 
@@ -88,7 +88,7 @@ The switch date is planned for Thursday 3 December 2026, once ProdCraft's final 
 - The €600 is paid upfront, on the 15th of each month. The first payment, for November 2026, is due by Monday 30 November 2026. The price is fixed for 6 months from the switch-over; after that it stays €600 a month until both sides agree a new price in writing. Either side can end the agreement on 30 days' written notice.
 - During those 6 months nothing is charged above the €600 a month, except the one-off €1,500 and urgent breach assistance under DPA clause 6.6.
 - The €1,500 is due by Wednesday 31 March 2027, including if this agreement ends earlier, unless ProdCraft ends it before the switch-over for a reason other than a missing GreenJobs step.
-- Other invoices are paid within 14 days. Fees are stated exclusive of any VAT or similar tax that may apply.
+- Other invoices are paid within 14 days. Fees are stated exclusive of any VAT or similar tax that may apply. Invoices are sent to keith@gaiatalent.com, copying accounts@gaiatalent.com.
 
 ---
 
@@ -96,11 +96,11 @@ The switch date is planned for Thursday 3 December 2026, once ProdCraft's final 
 
 1. This proposal and agreement and the DPA replace every earlier proposal, offer and plan between the parties. Neither party relies on any statement not in these documents; this does not limit liability for fraud. Sections 04 and 05 survive the end of this agreement.
 2. The DPA governs data protection, liability (one cap of €3,600 shared by both documents), the indemnity, and Irish law and courts, for both documents.
-3. All infrastructure and data belong to GreenJobs Ltd. Ownership of the boards' source code passes to GreenJobs on payment of the €1,500; until then GreenJobs may use it freely. ProdCraft keeps its general tools and know-how, and grants GreenJobs a perpetual, royalty-free, non-exclusive licence to them as used in the boards.
+3. All infrastructure and data belong to Gaia Talent Ltd, trading as GreenJobs. Ownership of the boards' source code passes to GreenJobs on payment of the €1,500; until then GreenJobs may use it freely. ProdCraft keeps its general tools and know-how, and grants GreenJobs a perpetual, royalty-free, non-exclusive licence to them as used in the boards.
 4. Neither party is liable for delay caused by events beyond its reasonable control, including ProdCraft's illness for up to 10 working days.
 5. Notices and instructions by email: keith@gaiatalent.com and debanjan@prodcraft.fyi.
 
-**For GreenJobs Ltd**
+**For Gaia Talent Ltd, trading as GreenJobs**
 Name: Keith Molony
 Title: Managing Director, duly authorised
 Signature: **[fill in]**

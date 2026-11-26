@@ -2,7 +2,7 @@
 
 **Between**
 
-1. **GreenJobs Ltd**, a company incorporated in **[fill in country]**, company number **[fill in]**, registered office **[fill in]** (the **Controller**); and
+1. **Gaia Talent Ltd, trading as GreenJobs**, a company incorporated in **Ireland**, company number **[fill in]**, registered office **Quin Road Business Park, Ennis, County Clare, V95 VW74, Ireland**, VAT number **IE 3553763UH** (the **Controller**); and
 2. **Debanjan Mazumdar, trading as ProdCraft**, acting in the course of his trade, 6 rue des Malassis, 94400 Vitry-sur-Seine, France, debanjan@prodcraft.fyi (the **Processor**).
 
 This agreement meets Article 28(3) of the UK GDPR (greenjobs.co.uk members) and of the EU GDPR (greenjobs.ie members).
@@ -87,7 +87,7 @@ When the services end, the Processor's access is removed. If the Controller asks
 
 ## 12. Liability and indemnity
 
-This clause applies to all claims under or in connection with this agreement and the Proposal and Agreement. In it, the parties are the Controller (GreenJobs Ltd, "GreenJobs" in the Proposal and Agreement) and the Processor (ProdCraft).
+This clause applies to all claims under or in connection with this agreement and the Proposal and Agreement. In it, the parties are the Controller (Gaia Talent Ltd, trading as GreenJobs, "GreenJobs" in the Proposal and Agreement) and the Processor (ProdCraft).
 
 1. The Processor's total liability for all those claims together is limited to €3,600 (six times the monthly fee). This is one cap shared by both documents. It does not apply to the Controller's indemnity in 12.3 or to fees owed.
 2. To the extent the law allows, neither party is liable for indirect or consequential loss, loss of profit, loss of business or loss of data, and the Processor is not liable for regulatory fines and penalties imposed on the Controller.
@@ -140,7 +140,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 | | |
 |---|---|
 | Processor | Debanjan Mazumdar, trading as ProdCraft, France, debanjan@prodcraft.fyi |
-| Controller | GreenJobs Ltd (greenjobs.ie, greenjobs.co.uk) |
+| Controller | Gaia Talent Ltd, trading as GreenJobs (greenjobs.ie, greenjobs.co.uk) |
 | Purpose | Clause 3: building, migrating and maintaining the boards inside the Controller's accounts |
 | Data subjects | Clause 5 |
 | Types of data | Clause 4, including CVs that may hold special-category data |
@@ -152,7 +152,7 @@ The Controller holds these accounts in its own name, and the Processor is not li
 
 ## Signatures
 
-**For the Controller, GreenJobs Ltd**
+**For the Controller, Gaia Talent Ltd, trading as GreenJobs**
 Name: Keith Molony
 Title: Managing Director, duly authorised
 Signature: **[fill in]**
