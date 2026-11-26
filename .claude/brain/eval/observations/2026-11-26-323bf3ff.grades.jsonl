@@ -3,3 +3,4 @@
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-step-depend-live-call-screen-share": 0}, "sid": "323bf3ff", "turn": "6dc9706bc871-10", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-06-mark-state-after-confirmed-send": 0}, "sid": "323bf3ff", "turn": "6ff7a1079db4-11", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-24-pitch-client-guides-level-greenjobs-diana": 0}, "sid": "323bf3ff", "turn": "075e6c540a9e-12", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-answer-client-asked-move-detail-date": 1, "2026-11-25-contract-legal-dpa-price-vat-agreement": 0, "2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "323bf3ff", "turn": "6dc30cd2a1e5-2", "v": 1}
