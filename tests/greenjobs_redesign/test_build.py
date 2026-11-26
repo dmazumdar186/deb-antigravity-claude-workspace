@@ -447,7 +447,11 @@ def test_keith_pages_and_copy(tmp_root: Path):
     out = tmp_root / "site_keith"
     rc = build_site.build(SRC, out, editions=["ie", "uk"], fixture=None if real else FIXTURE)
     check(rc == 0, "keith: build for copy checks returns 0")
-    pages = [p for p in out.rglob("index.html") if "for-keith" not in p.parts and not (p.parent.parent.name == "jobs")]
+    pages = [
+        p
+        for p in out.rglob("index.html")
+        if "for-keith" not in p.parts and p.parent.parent.name != "jobs"
+    ]
     hits = []
     for p in pages:
         text = p.read_text(encoding="utf-8")
