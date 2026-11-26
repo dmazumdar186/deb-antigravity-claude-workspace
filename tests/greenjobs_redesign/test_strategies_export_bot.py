@@ -59,10 +59,10 @@ SINCE, UNTIL = "2024-01-01", "2026-11-20"
 EVENING = datetime(2026, 11, 20, 20, 0, tzinfo=timezone.utc)
 NOON = datetime(2026, 11, 20, 12, 0, tzinfo=timezone.utc)
 
-LABELS = {  # what the admin's select might say; the config matches by prefix
+LABELS = {  # the radio labels live --discover saw on the UK admin (2026-11-26); the config matches by prefix
     "recruiters": "Recruiters",
     "candidates": "Members registration details (all candidates)",
-    "profiles": "Members profile data (only candidates with a profile)",
+    "profiles": "Members profile data (only candidates who have saved a profile)",
     "jobs": "Jobs (All jobs only)",
     "alerts": "Jobs By Email (no filtering possible)",
     "applications": "Job Applications",
@@ -156,17 +156,24 @@ class MockState:
             return sid
 
 
+VALUES = {"recruiters": "R", "candidates": "C", "profiles": "CA", "jobs": "J", "alerts": "JBE", "applications": "JA"}
+
+
 def login_page() -> str:
     return (
-        "<html><body><h1>Admin login</h1><form method='post' action='login.asp'>"
-        "<input type='text' name='username'><input type='password' name='password'>"
+        "<html><body><h1>Admin login</h1><form method='post' action='adminLogin.asp'>"
+        "<input type='text' name='strUsername'><input type='password' name='strPassword'>"
         "<input type='hidden' name='redir' value='home.asp'>"
         "<input type='submit' name='btnLogin' value='Log in'></form></body></html>"
     )
 
 
 def reports_page(state: MockState, site: str) -> str:
-    opts = "".join(f"<option value='{i + 1}'>{LABELS[r]}" for i, r in enumerate(LABELS))
+    opts = "".join(
+        f"<tr><td><input type='radio' name='radDownloadType' value='{VALUES[r]}' id='rad{VALUES[r]}'></td>"
+        f"<td><label for='rad{VALUES[r]}'>{LABELS[r]}</label></td></tr>"
+        for r in LABELS
+    )
     tot = ""
     if state.show_totals:
         tot = (
@@ -180,19 +187,21 @@ def reports_page(state: MockState, site: str) -> str:
     return (
         "<html><body><h1>Download Reports</h1>"
         + tot
-        + "<form method='post' action='download.asp' name='frmReports'>"
-        f"<input type='hidden' name='tok' value='{TOKEN}'>"
-        f"<select name='ReportType'><option value=''>-- choose --{opts}</select>"
-        "<input type='text' name='DateFrom' value=''><input type='text' name='DateTo' value=''>"
+        + "<form method='post' action='download.asp' name='frmDownloadPage' id='frmDownloadPage'>"
+        f"<input type='hidden' name='t' value='{TOKEN}'>"
+        f"<table>{opts}</table>"
+        "<select name='lstClients'><option value=''>Any<option value='7'>Acme Ltd</select>"
+        "<input type='text' name='strName' maxlength='20'>"
+        "<input type='text' name='dtStartDate' value=''><input type='text' name='dtEndDate' value=''>"
         "<input type='checkbox' name='IncludeInactive' value='1' checked>"
-        "<input type='submit' name='btnDownload' value='Download'></form>"
+        "<input type='submit' name='cmdDownloadCand' value='Download'></form>"
         f"<a href='home.asp'>Home</a> <a href='logout.asp'>Log out</a> <a href='cand.asp?id=9'>{SENT_NAME}</a>"
         "</body></html>"
     )
 
 
 def make_handler(state: MockState):
-    rep_by_value = {str(i + 1): r for i, r in enumerate(LABELS)}
+    rep_by_value = {v: r for r, v in VALUES.items()}
 
     class H(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -290,16 +299,16 @@ def make_handler(state: MockState):
             parts = u.path.strip("/").split("/")
             site, page = parts[0], parts[-1] if len(parts) > 2 else ""
             form = (
-                dict(parse_qsl(self._body().decode()))
+                dict(parse_qsl(self._body().decode(), keep_blank_values=True))
                 if method == "POST"
                 else dict(parse_qsl(u.query))
             )
             sid = self._sid()
             authed = sid in state.sessions and state.sessions[sid] == site
-            if page == "login.asp" and method == "POST":
+            if page == "adminLogin.asp" and method == "POST":
                 if (
-                    form.get("username") == USER
-                    and form.get("password") == PW
+                    form.get("strUsername") == USER
+                    and form.get("strPassword") == PW
                     and form.get("btnLogin")
                 ):
                     sid = state.new_session("pending")
@@ -328,7 +337,7 @@ def make_handler(state: MockState):
                 return self._send(200, login_page().encode())
             if page == "home.asp":
                 return self._send(200, home_page().encode())
-            if page == "reports.asp":
+            if page == "downloadPage.asp":
                 return self._send(200, reports_page(state, site).encode())
             if page == "download.asp" and method == "POST":
                 if state.expire_once:
@@ -336,12 +345,13 @@ def make_handler(state: MockState):
                     state.sessions.clear()
                     return self._send(200, login_page().encode())
                 if (
-                    form.get("tok") != TOKEN
-                    or form.get("btnDownload") != "Download"
+                    form.get("t") != TOKEN
+                    or form.get("cmdDownloadCand") != "Download"
+                    or form.get("lstClients") != ""
                     or form.get("IncludeInactive") != "1"
                 ):
                     return self._send(400, b"<html>bad form</html>")
-                rep = rep_by_value.get(form.get("ReportType", ""))
+                rep = rep_by_value.get(form.get("radDownloadType", ""))
                 if not rep:
                     return self._send(400, b"<html>choose a report</html>")
                 head = header(site, rep)
@@ -351,13 +361,13 @@ def make_handler(state: MockState):
                 w = csv.writer(buf)
                 w.writerow(head)
                 lo = (
-                    datetime.strptime(form["DateFrom"], "%d/%m/%Y").date()
-                    if form.get("DateFrom")
+                    datetime.strptime(form["dtStartDate"], "%d/%m/%Y").date()
+                    if form.get("dtStartDate")
                     else None
                 )
                 hi = (
-                    datetime.strptime(form["DateTo"], "%d/%m/%Y").date()
-                    if form.get("DateTo")
+                    datetime.strptime(form["dtEndDate"], "%d/%m/%Y").date()
+                    if form.get("dtEndDate")
                     else None
                 )
                 for d, vals in dataset(site, rep, state.extra_old):
@@ -385,7 +395,7 @@ def make_handler(state: MockState):
 
 def home_page() -> str:
     return (
-        "<html><body><h1>Admin</h1><a href='reports.asp'>Download Reports</a> "
+        "<html><body><h1>Admin</h1><a href='downloadPage.asp'>Download Reports</a> "
         "<a href='logout.asp'>Log out</a></body></html>"
     )
 
@@ -772,10 +782,11 @@ def test_discover_saves_structure_only(tmp_path, mock, capsys):
     assert run(mock, out, "--discover", "--sites", "ie") == 0
     d = json.loads((out / "discover_ie.json").read_text(encoding="utf-8"))
     form = d["reports_page"]["forms"][0]
-    names = [f["name"] for f in form["fields"]]
-    assert names[:4] == ["tok", "ReportType", "DateFrom", "DateTo"]
-    labels = [o["label"] for o in form["fields"][1]["options"]]
-    assert "Jobs By Email (no filtering possible)" in labels
+    radios = {f["value"]: f["label"] for f in form["fields"] if f["type"] == "radio"}
+    assert radios["JBE"] == "Jobs By Email (no filtering possible)" and len(radios) == 6
+    by = {f["name"]: f for f in form["fields"]}
+    assert by["lstClients"]["options"][0]["label"] == "Any"
+    assert by["strName"]["maxlength"] == "20" and "value" not in by["t"]
     raw = (out / "discover_ie.json").read_text(encoding="utf-8")
     assert_clean(raw)
     assert "records" not in raw and mock.downloads == 0
@@ -1204,3 +1215,13 @@ def test_relogin_needing_a_new_code_checkpoints_alerts_and_resumes(
     assert (
         sum(1 for k in ents if k.endswith("@wed-night")) == 7
     )  # 6 jobs windows + alerts, one pull
+
+
+def test_radio_labels_parsed_and_value_drift_fails_loud(tmp_path, mock, capsys):
+    page = bot.parse_page(reports_page(mock, "ie"))
+    form = bot.find_form(page, "radDownloadType")
+    assert bot.option_value(form, "radDownloadType", "Members profile") == "CA"
+    mock.cfg["reports"]["alerts"]["option_value"] = "X"  # page no longer matches what --discover saw
+    mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
+    assert run(mock, tmp_path / "gj", "--sites", "ie", "--reports", "alerts") == 3
+    assert "config says 'X'" in capsys.readouterr().out and mock.downloads == 0

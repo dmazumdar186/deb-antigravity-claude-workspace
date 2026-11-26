@@ -336,6 +336,10 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 `--live --discover` now runs before the DPA marker exists (it saves page structure only, never member data); every
 data download still refuses without `.tmp/greenjobs_dpa_signed.json`.
 
+2026-11-26 (discover, both sites identical): `/jobboard/admin/downloadPage.asp`, form `frmDownloadPage` → `download.asp`,
+radio `radDownloadType` R=Recruiters, C=Members registration, CA=Members profile, J=Jobs (All), JBE=Jobs By Email,
+JA=Job Applications; dates `dtStartDate`/`dtEndDate` (format unconfirmed, no page hint); config still `verified: false`.
+
 Contract PDFs: `ops/render_contract_pdf.py SRC.md OUT.pdf --title "..."` renders the agreement or DPA Markdown to A4
 with Chromium (headings kept with content, unsplit signature blocks, empty header rows dropped).
 

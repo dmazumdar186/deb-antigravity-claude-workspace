@@ -1,5 +1,5 @@
 {
-  "_comment": "Page flow for strategies_export_bot.py. URLs, field names and option labels below are GUESSES: nobody has seen the Strategies admin yet. Run `--live --discover --out DIR` once per site, read DIR/discover_<site>.json, correct this file, then set verified=true. Live downloads refuse while verified=false. Report keys match strategies_import.py; header_sheet is the prefix of the sheet name in build/import/REAL_HEADERS_2026-11-19.json.",
+  "_comment": "Page flow for strategies_export_bot.py. Paths, field names and report values below come from live --discover runs on 2026-11-26 (both sites identical): /jobboard/admin/ -> 'Download Reports' -> downloadPage.asp, form frmDownloadPage posts to download.asp, report chosen by radio radDownloadType (matched by option_label prefix; option_value is the value discovery saw and must agree), dates dtStartDate/dtEndDate. date_format is NOT confirmed (the page shows no hint). verified stays false until one supervised test download confirms the date format and CSV headers. Live downloads refuse while verified=false. Report keys match strategies_import.py; header_sheet is the prefix of the sheet name in build/import/REAL_HEADERS_2026-11-19.json.",
   "verified": false,
   "date_format": "%d/%m/%Y",
   "earliest": "2005-01-01",
@@ -29,14 +29,14 @@
     "code_field": "code"
   },
   "reports_page": {
-    "path": "/admin/reports.asp",
+    "path": "/jobboard/admin/downloadPage.asp",
     "link_text": "Download Reports",
-    "form_has_field": "ReportType"
+    "form_has_field": "radDownloadType"
   },
   "fields": {
-    "type": "ReportType",
-    "from": "DateFrom",
-    "to": "DateTo"
+    "type": "radDownloadType",
+    "from": "dtStartDate",
+    "to": "dtEndDate"
   },
   "admin_totals": {
     "_comment": "Panel 24 Nov (fix 7). Strategies supplies no full export and no row counts (SOURCE_strategies_2026-11-24), so the totals are the ADMIN UI's own: typed by the operator from the admin search result counts (--admin-totals FILE, {site: {report: n}}) or read from the reports page by a per-report total_regex written after --discover. Precedence: typed > page. With neither, a cross-check from the reports' own counts (Recruiters.NoJobs vs Jobs rows, Jobs.NoApplications vs Applications rows) measures jobs and applications; any other line is UNMEASURED and the reconcile FAILS (exit 4) unless --accept-no-total is passed (recorded). Rows are counted DISTINCT by id_column (else the whole row), so overlapping windows never double count.",
@@ -47,13 +47,15 @@
       "option_label": "Recruiters",
       "header_sheet": "Recruiters",
       "dated": true,
-      "id_column": "ClientPK"
+      "id_column": "ClientPK",
+      "option_value": "R"
     },
     "candidates": {
       "option_label": "Members registration",
       "header_sheet": "Members registration",
       "dated": true,
-      "id_column": "CandidatePK"
+      "id_column": "CandidatePK",
+      "option_value": "C"
     },
     "profiles": {
       "option_label": "Members profile",
@@ -63,23 +65,27 @@
       "quiet_hours_utc": [
         9,
         17
-      ]
+      ],
+      "option_value": "CA"
     },
     "jobs": {
       "option_label": "Jobs (All",
       "header_sheet": "Jobs (All",
       "dated": true,
-      "id_column": "JobPK"
+      "id_column": "JobPK",
+      "option_value": "J"
     },
     "applications": {
       "option_label": "Job Applications",
       "header_sheet": "Job Applications",
-      "dated": true
+      "dated": true,
+      "option_value": "JA"
     },
     "alerts": {
       "option_label": "Jobs By Email",
       "header_sheet": "Jobs By Email",
-      "dated": false
+      "dated": false,
+      "option_value": "JBE"
     }
   }
 }

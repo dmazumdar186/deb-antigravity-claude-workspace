@@ -111,6 +111,8 @@ NAV_WORDS = re.compile(
     re.I,
 )
 MAX_OPTIONS = 50
+# A start tag that ends a radio/checkbox's trailing label text.
+LABEL_STOP = frozenset({"br", "p", "div", "li", "input", "select", "textarea", "label", "tr", "form", "table", "hr", "h1", "h2", "h3", "h4"})
 
 
 class Refusal(Exception):
@@ -387,6 +389,11 @@ class PageParser(HTMLParser):
         self._select: dict | None = None
         self._option: dict | None = None
         self._a: dict | None = None
+        self._lbl: dict | None = None  # radio/checkbox whose trailing UI text is its visible label
+        self._label_for: str | None = None  # open <label for=id>
+        self._label_text = ""
+        self._by_id: dict[str, dict] = {}
+        self._label_fors: list[tuple[str, str]] = []
 
     def _add(self, f: dict) -> None:
         if self._form is not None:
@@ -396,6 +403,8 @@ class PageParser(HTMLParser):
         a = {k.lower(): (v if v is not None else "") for k, v in attrs}
         if any(k.startswith("on") for k in a):
             self.handlers += 1
+        if tag in LABEL_STOP:
+            self._lbl = None
         if tag == "form":
             self._form = {
                 "action": a.get("action", ""),
@@ -406,15 +415,23 @@ class PageParser(HTMLParser):
             }
             self.forms.append(self._form)
         elif tag == "input":
-            self._add(
-                {
-                    "tag": "input",
-                    "type": (a.get("type") or "text").lower(),
-                    "name": a.get("name", ""),
-                    "value": a.get("value", ""),
-                    "checked": "checked" in a,
-                }
-            )
+            f = {
+                "tag": "input",
+                "type": (a.get("type") or "text").lower(),
+                "name": a.get("name", ""),
+                "value": a.get("value", ""),
+                "checked": "checked" in a,
+                "label": "",
+                "placeholder": a.get("placeholder", ""),
+                "maxlength": a.get("maxlength", ""),
+            }
+            self._add(f)
+            if f["type"] in ("radio", "checkbox"):
+                self._lbl = f
+                if a.get("id"):
+                    self._by_id[a["id"]] = f
+        elif tag == "label":
+            self._label_for, self._label_text = a.get("for", ""), ""
         elif tag == "textarea":
             self._add(
                 {
@@ -456,8 +473,24 @@ class PageParser(HTMLParser):
             self._option = None
         elif tag == "a":
             self._a = None
+        elif tag == "label":
+            if self._label_for:
+                self._label_fors.append((self._label_for, self._label_text))
+            self._label_for = None
+        if tag in ("form", "table", "label", "tr"):
+            self._lbl = None
+
+    def close(self) -> None:
+        super().close()
+        for fid, text in self._label_fors:  # <label for=id> beats trailing text
+            if fid in self._by_id and text.strip():
+                self._by_id[fid]["label"] = text
 
     def handle_data(self, data):
+        if self._label_for is not None:
+            self._label_text += data
+        if self._lbl is not None and len(self._lbl["label"]) < 200:
+            self._lbl["label"] += data
         if self._option is not None:
             self._option["label"] += data
         elif self._a is not None:
@@ -490,12 +523,18 @@ def option_value(form: dict, field_name: str, label_prefix: str) -> str:
         for f in form["fields"]
         if f["tag"] == "select" and f["name"].lower() == field_name.lower()
     ]
-    if not sel:
-        raise DataContractError(f"no select named {field_name!r} in the report form")
+    radios = [
+        f
+        for f in form["fields"]
+        if f["type"] == "radio" and f["name"].lower() == field_name.lower()
+    ]
+    if not sel and not radios:
+        raise DataContractError(f"no select or radio group named {field_name!r} in the report form")
+    opts = sel[0]["options"] if sel else radios
     hits = [
         o
-        for o in sel[0]["options"]
-        if o["label"].strip().lower().startswith(label_prefix.lower())
+        for o in opts
+        if " ".join(o["label"].split()).lower().startswith(label_prefix.lower())
     ]
     if len(hits) != 1:
         raise DataContractError(
@@ -561,8 +600,17 @@ def structure(page: PageParser) -> dict:
                     ]
                 else:
                     d["options_count"] = len(x["options"])
+                    sel = [o for o in x["options"] if o["selected"]] or x["options"][:1]
+                    if sel:  # the default the form posts (e.g. "all clients"); one label, not the list
+                        d["default_option"] = {"value": (sel[0]["value"] or "")[:40], "label": sel[0]["label"].strip()[:80]}
+            elif x["type"] == "text":  # format hints for date boxes; never the value
+                for k in ("placeholder", "maxlength"):
+                    if x.get(k):
+                        d[k] = x[k][:40]
             elif x["type"] in ("submit", "radio", "checkbox"):
                 d["value"] = x["value"][:40]
+                if x["type"] != "submit":  # visible UI label of the choice, never a field value
+                    d["label"] = " ".join(x.get("label", "").split())[:80]
             fields.append(d)
         forms.append(
             {
@@ -1029,7 +1077,12 @@ def download_one(ctx: Ctx, admin: Admin, site: str, rep: str, w: tuple[date, dat
     fmt = cfg.get("date_format", "%d/%m/%Y")
     for relogged in (False, True):
         form = find_form(parse_page(admin.page_html), cfg["reports_page"]["form_has_field"])
-        ov = {fields["type"]: option_value(form, fields["type"], rc["option_label"])}
+        val = option_value(form, fields["type"], rc["option_label"])
+        if rc.get("option_value") and val != rc["option_value"]:  # the page changed since --discover
+            raise DataContractError(
+                f"{key}: {rc['option_label']!r} has value {val!r} on the page, config says {rc['option_value']!r}"
+            )
+        ov = {fields["type"]: val}
         if w is not None:
             ov[fields["from"]], ov[fields["to"]] = w[0].strftime(fmt), w[1].strftime(fmt)
         try:
