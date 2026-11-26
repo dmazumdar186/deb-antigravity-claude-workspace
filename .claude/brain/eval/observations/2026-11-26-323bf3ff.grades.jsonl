@@ -6,3 +6,4 @@
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-answer-client-asked-move-detail-date": 1, "2026-11-25-contract-legal-dpa-price-vat-agreement": 0, "2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "323bf3ff", "turn": "6dc30cd2a1e5-2", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-26-giving-operator-click-steps-third-party-dashboard-cloudflare": 1}, "sid": "323bf3ff", "turn": "e4fd881d978b-3", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-step-depend-live-call-screen-share": 0, "2026-11-26-giving-operator-click-steps-third-party-dashboard-cloudflare": 0}, "sid": "323bf3ff", "turn": "a946b8aa5395-5", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-11-exact-version-labels": 1}, "sid": "323bf3ff", "turn": "22dfecb1f253-8", "v": 1}
