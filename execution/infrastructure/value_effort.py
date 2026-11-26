@@ -113,8 +113,14 @@ def skill_desc_chars(ref: str | None) -> int:
         head = txt.split("\n---", 1)[0]
         if re.search(r"^disable-model-invocation:\s*true", head, re.MULTILINE):
             continue
-        m = re.search(r"^description:\s*(.+)$", head, re.MULTILINE)
-        total += len(m.group(1).strip().strip("'\"")) if m else 0
+        m = re.search(r"^description:[ \t]*(.*)$", head, re.MULTILINE)
+        if not m:
+            continue
+        val = m.group(1).strip()
+        if val in {">", "|", ">-", "|-", ">+", "|+", ""}:  # YAML block scalar: the indented lines that follow
+            rest = head[m.end():].split("\n")[1:]
+            val = " ".join(ln.strip() for ln in rest if ln.startswith((" ", "\t")) and ln.strip())
+        total += len(val.strip("'\""))
     return total
 
 
@@ -384,8 +390,8 @@ def main() -> int:
     a = ap.parse_args()
     try:
         r = compare(load_state(a.base), load_state(a.head), a)
-    except (OSError, ValueError, KeyError) as exc:
-        print(f"value_effort: error {exc}", file=sys.stderr)
+    except Exception as exc:  # noqa: BLE001 - any crash must read "unmeasured" (3), never REVERT (1): the hook warns on 3
+        print(f"value_effort: error {type(exc).__name__}: {exc}", file=sys.stderr)
         return 3
     print(json.dumps(r, indent=1, default=str) if a.json else render(r, a))
     return {"DEPLOY": 0, "NOOP": 0, "REVERT": 1, "HOLD": 2}.get(r.get("verdict", ""), 3)

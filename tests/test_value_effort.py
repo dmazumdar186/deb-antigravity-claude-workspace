@@ -28,3 +28,19 @@ def test_verdicts():
 def test_cache_aware_cost_below_raw_tokens():
     t = ve.tokens(2000, 0, 500, 0, 30, 10)
     assert ve.cost_units(t, 2000, 0, 500, 30) < t
+
+
+def test_crash_reads_unmeasured(monkeypatch):
+    def boom(*_a, **_k):
+        raise ZeroDivisionError("x")
+    monkeypatch.setattr(ve, "load_state", boom)
+    monkeypatch.setattr(sys, "argv", ["value_effort.py", "--base", "HEAD"])
+    assert ve.main() == 3
+
+
+def test_folded_description_counted(tmp_path, monkeypatch):
+    sk = tmp_path / ".claude" / "skills" / "x"
+    sk.mkdir(parents=True)
+    (sk / "SKILL.md").write_text("---\nname: x\ndescription: >\n  hello world\n  again\n---\nbody\n", encoding="utf-8")
+    monkeypatch.setattr(ve, "ROOT", tmp_path)
+    assert ve.skill_desc_chars(None) == len("hello world again")
