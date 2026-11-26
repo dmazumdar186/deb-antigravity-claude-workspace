@@ -1,0 +1,9 @@
+To: accounts@gaiatalent.com
+Cc: keith@gaiatalent.com
+Subject: Re: GreenJobs migration – data exports and timing
+
+Hi Diana,
+
+Thank you, that's all done. I have checked all ten domains: each now uses the new nameservers, the websites load as before, and the email settings are unchanged. Nothing else is needed from you for this step.
+
+Thanks,
