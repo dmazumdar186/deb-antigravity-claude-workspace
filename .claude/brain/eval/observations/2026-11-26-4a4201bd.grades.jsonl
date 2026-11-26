@@ -2,3 +2,4 @@
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-26-asking-client-step-check-forwards-connected": 0}, "sid": "4a4201bd", "turn": "49899b20254a-4", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "4a4201bd", "turn": "ec99b56b1774-2", "v": 1}
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-answer-client-asked-move-detail-date": 1}, "sid": "4a4201bd", "turn": "c30c2375d422-3", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-10-audit-leads-across-all-campaigns": 0}, "sid": "4a4201bd", "turn": "4f81f188ca08-4", "v": 1}
