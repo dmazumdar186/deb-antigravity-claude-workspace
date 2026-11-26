@@ -77,8 +77,12 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
 
 ## History
 
-- 2026-11-26: born after an AIS-OS install session. Measured base 742cbd0e → 8079b02a: ΔER −0.011
-  [−0.047, +0.024], tokens/session −2.0%, G +0.2% [−3.9%, +4.7%], P(G>0) 0.54 → HOLD. Per change:
-  brain cap k5→k10 ΔER +0.050 [+0.028, +0.071] at +9.0% tokens, G −0.7% (HOLD); core promotion of the
-  fewest-steps lesson ΔER −0.060 [−0.083, −0.037] at −10.1% tokens (HOLD, value regression). Operator
-  ordered a full revert to 742cbd0e; the gate then read NOOP.
+- 2026-11-26: born after an AIS-OS install session (10,000 bootstrap resamples, 139 prompts, N=30, c=10).
+  | change | ΔER (95% CI) | Δtokens/session | G (95% CI) | P(G>0) | verdict |
+  |---|---|---|---|---|---|
+  | session net 742cbd0e → 8079b02a | −0.011 (−0.046, +0.024) | −31,661 | −0.6% (−5.0, +4.1) | 0.402 | HOLD |
+  | brain cap k5/1500 → k10/3000 | +0.050 (+0.028, +0.071) | +144,058 | +2.7% (+0.4, +5.2) | 0.988 | DEPLOY |
+  | core promotion (fewest-steps in, close-loop out) | −0.060 (−0.083, −0.037) | −175,719 | −3.2% (−6.2, −0.1) | 0.022 | REVERT |
+  Operator ordered a full revert (34d3e90a, gate NOOP vs 742cbd0e); the cap change was then re-deployed alone
+  through the gate (DEPLOY). grill-me and the system_eval cadence checks stay reverted: zero per-call tokens,
+  value unmeasured.
