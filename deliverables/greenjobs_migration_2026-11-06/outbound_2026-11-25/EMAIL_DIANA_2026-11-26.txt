@@ -5,21 +5,21 @@ Attachments: GreenJobs - Proposal and Agreement.pdf; GreenJobs - Data Processing
 
 Hi Diana,
 
-Thanks for your emails. I've planned everything below around your Wednesdays and Thursdays.
+Thanks for your emails, and for letting me know your working days.
 
 Your questions:
 1. Company details: both documents now name Gaia Talent Ltd, trading as GreenJobs, with the Ennis address, the VAT number and company number 615983; the updated copies are attached. The monthly invoices go to Keith, with you in copy.
-2. Resend sends the new sites' own emails: sign-in links, applications to recruiters and job alerts. Moving the newsletter is not part of this switch, so please keep Constant Contact.
+2. Resend sends the new sites' own emails, such as sign-in links and applications to recruiters. Moving the newsletter is not part of this switch, so please keep Constant Contact.
 3. Sector domains: thanks. As far as you know no one uses an email address on them, so I'll plan on that.
 4. Hosting Ireland and LetsHost: please forward their replies when they come.
-5. Admin login: it works now; I was on the wrong login page.
+5. Admin login: it works now, thanks.
 
 Today, Thu 26 Nov:
 6. You don't need to find Workers Paid or R2; I'll set them up myself. My guide asked you not to give me Administrator, but Cloudflare's narrower roles don't let me add the domains to the account, which the switch needs. Please change my role:
    a. In Cloudflare, open the Members page.
    b. On my row (debanjan@prodcraft.fyi), select ... > View & Edit permission policies.
    c. Edit my policy to the role Administrator and save.
-   You keep Super Administrator and the payment card, and you can remove me at any time. With it, I turn on Workers Paid ($5 a month) and R2, which is free to start. If Cloudflare asks for a payment card, I'll tell you.
+   You keep Super Administrator and the payment card, and you can remove me at any time. With it, I set up the domains, Workers Paid ($5 a month) and R2 (free to start). If any of these needs you, for example a payment card, I'll tell you.
 7. Domain step 2 (nameservers): once my role is changed, I set up the domains and send you my go-ahead email with the values. If it reaches you before you finish today, please do Step 2 of the three domain guides today. If not, please do it on Mon 30 Nov if you can get to your email; the agreement's date for it is 12:00 on Tue 1 Dec.
 
 Three answers, one line each, by Wed 2 Dec:
