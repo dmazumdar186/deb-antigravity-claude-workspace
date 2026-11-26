@@ -1,146 +1,637 @@
 {
-  "_doc": "Client step register for the GreenJobs migration. Read by execution/gtm_client_workflows/greenjobs_redesign/ops/ask_lint.py before any email to the client: an ask that matches the triggers of a step whose status is done is flagged. triggers: a list of AND-groups; a sentence matches a group when every term is in it (lowercased; '123 Reg'/'123-reg' become '123reg', 'step one/two' become 'step 1/2'; a term matches at a word start). date: UTC, ISO. Update a row the moment a step is done, with its evidence.",
-  "updated": "2026-11-26T16:30:00Z",
-  "steps": [
-    {
-      "id": "cf_account",
-      "step": "Cloudflare account created and the operator invited (role later raised to Administrator)",
-      "scope": "Cloudflare account",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "Admin login thread msg 1a2139f1903dc967 (25 Nov 16:51); Cloudflare API 26 Nov: debanjan@prodcraft.fyi Administrator, accounts@greenjobs.ie Super Administrator (THREAD_DIANA_2026-11-26.md, Diana 10:27)",
-      "date": "2026-11-25",
-      "triggers": [["create", "cloudflare account"], ["sign up", "cloudflare"], ["invite", "cloudflare"], ["invite me"], ["cloudflare", "role"], ["administrator", "role"], ["members page"]]
-    },
-    {
-      "id": "workers_r2_paid",
-      "step": "Workers Paid and R2 Paid bought by the client (invoice IN-90799247, $5.00, paid)",
-      "scope": "Cloudflare billing",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "Diana 26 Nov 15:04Z/15:06Z screenshots: Billing > Subscriptions Workers Paid, R2 Paid; Invoices IN-90799247 Paid; Diana 15:06Z 'I paid yesterday the 5$' (SOURCES_REPLY_1530.md item 3)",
-      "date": "2026-11-25",
-      "triggers": [["workers paid"], ["r2", "card"], ["r2", "pay"], ["r2", "subscri"], ["r2", "buy"], ["r2", "enable"], ["r2", "checkout"], ["add", "payment card"], ["workers", "subscri"]]
-    },
-    {
-      "id": "r2_buckets",
-      "step": "R2 buckets created",
-      "scope": "Cloudflare R2",
-      "owner": "operator",
-      "status": "done",
-      "evidence": "R2 API working 26 Nov 15:17Z; buckets created (SOURCES_REPLY_1530.md item 3)",
-      "date": "2026-11-26",
-      "triggers": [["r2", "bucket"], ["create", "bucket"]]
-    },
-    {
-      "id": "step1_hosting_ireland",
-      "step": "Step 1 screenshots, Hosting Ireland (greenjobs.ie)",
-      "scope": "greenjobs.ie",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "thread msg 1a2134ee501be6ab, 15 screenshots, 67 records visible (SOURCES_DIANA_STEP1_2026-11-25.md:11)",
-      "date": "2026-11-25",
-      "triggers": [["step 1", "hosting ireland"], ["step 1", "greenjobs.ie"], ["screenshot", "hosting ireland", "dns"], ["screenshot", "hosting ireland", "record"]]
-    },
-    {
-      "id": "step1_letshost",
-      "step": "Step 1 screenshots, LetsHost (greenjobs.co.uk)",
-      "scope": "greenjobs.co.uk",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "thread msg 1a2134ee501be6ab (SOURCES_DIANA_STEP1_2026-11-25.md)",
-      "date": "2026-11-25",
-      "triggers": [["step 1", "letshost"], ["step 1", "greenjobs.co.uk"], ["screenshot", "letshost", "dns"], ["screenshot", "letshost", "record"]]
-    },
-    {
-      "id": "step1_123reg",
-      "step": "Step 1 screenshots, 123 Reg (8 sector domains)",
-      "scope": "8 sector domains",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "thread msg 1a2134ee501be6ab (SOURCES_DIANA_STEP1_2026-11-25.md); operator 15:40 reply: 'The screenshots you sent yesterday were Step 1, so there is nothing to redo'",
-      "date": "2026-11-25",
-      "triggers": [["step 1", "123reg"], ["screenshot", "123reg", "dns"], ["screenshot", "123reg", "record"]]
-    },
-    {
-      "id": "zonefile_letshost",
-      "step": "LetsHost zone file for greenjobs.co.uk received (ticket 8022211)",
-      "scope": "greenjobs.co.uk",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "Diana 26 Nov 11:02 forward of LetsHost ticket 8022211 (THREAD_DIANA_2026-11-26.md); Cloudflare greenjobs.co.uk 14/14 vs export",
-      "date": "2026-11-26T11:02:00Z",
-      "triggers": [["zone file", "letshost"], ["zone file", "greenjobs.co.uk"], ["8022211"], ["ticket", "letshost"]]
-    },
-    {
-      "id": "zonefile_hosting_ireland",
-      "step": "Hosting Ireland zone file for greenjobs.ie (ticket 081720)",
-      "scope": "greenjobs.ie",
-      "owner": "Diana (Hosting Ireland support)",
-      "status": "todo",
-      "evidence": "ticket 081720 opened 25 Nov 16:03; Diana 26 Nov 09:38 'Nothing yet' (SOURCES_DIANA_STEP1_2026-11-25.md:11)",
-      "date": "2026-11-25",
-      "triggers": [["zone file", "hosting ireland"], ["zone file", "greenjobs.ie"], ["081720"]]
-    },
-    {
-      "id": "step2_letshost",
-      "step": "Step 2 nameserver change, LetsHost (greenjobs.co.uk active on Cloudflare)",
-      "scope": "greenjobs.co.uk",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "Cloudflare zone greenjobs.co.uk status active; resolver NS clark/maria.ns.cloudflare.com (LIVE_BASELINE_2026-11-26.json)",
-      "date": "2026-11-26T15:20:00Z",
-      "triggers": [["step 2", "letshost"], ["step 2", "greenjobs.co.uk"], ["nameserver", "letshost"], ["nameserver", "greenjobs.co.uk"]]
-    },
-    {
-      "id": "step2_hosting_ireland",
-      "step": "Step 2 nameserver change, Hosting Ireland (greenjobs.ie active on Cloudflare)",
-      "scope": "greenjobs.ie",
-      "owner": "Diana",
-      "status": "done",
-      "evidence": "Cloudflare zone greenjobs.ie status active (Cloudflare API 26 Nov; LIVE_BASELINE_2026-11-26.json cloudflare_status)",
-      "date": "2026-11-26T15:41:00Z",
-      "triggers": [["step 2", "hosting ireland"], ["step 2", "greenjobs.ie"], ["nameserver", "hosting ireland"], ["nameserver", "greenjobs.ie"]]
-    },
-    {
-      "id": "step2_123reg",
-      "step": "Step 2 nameserver change, 123 Reg (8 sector domains); client asked about the warning checkbox at 15:52, operator replied",
-      "scope": "8 sector domains",
-      "owner": "Diana",
-      "status": "todo",
-      "evidence": "in progress: Diana 15:52 msg 1a2188f7be920c32 'please confirm: tick and go to the next step?'; operator reply EMAIL_DIANA_REPLY_1552.txt; Cloudflare 26 Nov ~16:20: conservationjobsuk, ecologyjobsuk active, 6 pending",
-      "date": "2026-11-26T15:52:00Z",
-      "triggers": [["step 2", "123reg"], ["nameserver", "123reg"]]
-    },
-    {
-      "id": "resend_domains",
-      "step": "Resend sending domains send.greenjobs.ie and send.greenjobs.co.uk created and their records added to Cloudflare",
-      "scope": "Resend",
-      "owner": "operator",
-      "status": "done",
-      "evidence": "resend_domains.py 26 Nov; records in Cloudflare (dns_parity_exclusions.json extra_in_cf rows)",
-      "date": "2026-11-26",
-      "triggers": [["resend", "domain"], ["resend", "account"], ["resend", "sign up"]]
-    },
-    {
-      "id": "signed_proposal_dpa",
-      "step": "Signed Proposal and DPA returned by Keith",
-      "scope": "contract",
-      "owner": "Keith",
-      "status": "done",
-      "evidence": "Keith 26 Nov 11:03 'Attached are both documents signed and dated.' (THREAD_DIANA_2026-11-26.md)",
-      "date": "2026-11-26T11:03:00Z",
-      "triggers": [["sign", "proposal"], ["sign", "dpa"], ["signed", "copy"], ["sign", "agreement"]]
-    },
-    {
-      "id": "invoice_nov",
-      "step": "Invoice PC-2026-11-GJ (November 2026, EUR 600) sent",
-      "scope": "billing",
-      "owner": "operator",
-      "status": "done",
-      "evidence": "EMAIL_DIANA_REPLY_1540.txt 'Attached is invoice PC-2026-11-GJ'; outbound_2026-11-26/invoice_PC-2026-11-GJ.pdf",
-      "date": "2026-11-26T15:40:00Z",
-      "triggers": [["pc-2026-11-gj", "again"], ["invoice", "november", "send"]]
-    }
-  ]
+ "_doc": "Client step register for the GreenJobs migration. Read by execution/gtm_client_workflows/greenjobs_redesign/ops/ask_lint.py before any email to the client: an ask that matches the triggers of a step whose status is done or answered is flagged. triggers: a list of AND-groups; a sentence matches a group when every term is in it (lowercased; '123 Reg'/'123-reg' become '123reg', 'step one/two' become 'step 1/2'; a term matches at a word start). date: UTC, ISO. Update a row the moment a step is done, with its evidence.",
+ "updated": "2026-11-26T17:30:00Z",
+ "steps": [
+  {
+   "id": "cf_account",
+   "step": "Cloudflare account created and the operator invited (role later raised to Administrator)",
+   "scope": "Cloudflare account",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Admin login thread msg 1a2139f1903dc967 (25 Nov 16:51); Cloudflare API 26 Nov: debanjan@prodcraft.fyi Administrator, accounts@greenjobs.ie Super Administrator (THREAD_DIANA_2026-11-26.md, Diana 10:27)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "create",
+     "cloudflare account"
+    ],
+    [
+     "sign up",
+     "cloudflare"
+    ],
+    [
+     "invite",
+     "cloudflare"
+    ],
+    [
+     "invite me"
+    ],
+    [
+     "cloudflare",
+     "role"
+    ],
+    [
+     "administrator",
+     "role"
+    ],
+    [
+     "members page"
+    ]
+   ]
+  },
+  {
+   "id": "workers_r2_paid",
+   "step": "Workers Paid and R2 Paid bought by the client (invoice IN-90799247, $5.00, paid)",
+   "scope": "Cloudflare billing",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 26 Nov 15:04Z/15:06Z screenshots: Billing > Subscriptions Workers Paid, R2 Paid; Invoices IN-90799247 Paid; Diana 15:06Z 'I paid yesterday the 5$' (SOURCES_REPLY_1530.md item 3)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "workers paid"
+    ],
+    [
+     "r2",
+     "card"
+    ],
+    [
+     "r2",
+     "pay"
+    ],
+    [
+     "r2",
+     "subscri"
+    ],
+    [
+     "r2",
+     "buy"
+    ],
+    [
+     "r2",
+     "enable"
+    ],
+    [
+     "r2",
+     "checkout"
+    ],
+    [
+     "add",
+     "payment card"
+    ],
+    [
+     "workers",
+     "subscri"
+    ]
+   ]
+  },
+  {
+   "id": "r2_buckets",
+   "step": "R2 buckets created",
+   "scope": "Cloudflare R2",
+   "owner": "operator",
+   "status": "done",
+   "evidence": "R2 API working 26 Nov 15:17Z; buckets created (SOURCES_REPLY_1530.md item 3)",
+   "date": "2026-11-26",
+   "triggers": [
+    [
+     "r2",
+     "bucket"
+    ],
+    [
+     "create",
+     "bucket"
+    ]
+   ]
+  },
+  {
+   "id": "step1_hosting_ireland",
+   "step": "Step 1 screenshots, Hosting Ireland (greenjobs.ie)",
+   "scope": "greenjobs.ie",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "thread msg 1a2134ee501be6ab, 15 screenshots, 67 records visible (SOURCES_DIANA_STEP1_2026-11-25.md:11)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "step 1",
+     "hosting ireland"
+    ],
+    [
+     "step 1",
+     "greenjobs.ie"
+    ],
+    [
+     "screenshot",
+     "hosting ireland",
+     "dns"
+    ],
+    [
+     "screenshot",
+     "hosting ireland",
+     "record"
+    ]
+   ]
+  },
+  {
+   "id": "step1_letshost",
+   "step": "Step 1 screenshots, LetsHost (greenjobs.co.uk)",
+   "scope": "greenjobs.co.uk",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "thread msg 1a2134ee501be6ab (SOURCES_DIANA_STEP1_2026-11-25.md)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "step 1",
+     "letshost"
+    ],
+    [
+     "step 1",
+     "greenjobs.co.uk"
+    ],
+    [
+     "screenshot",
+     "letshost",
+     "dns"
+    ],
+    [
+     "screenshot",
+     "letshost",
+     "record"
+    ]
+   ]
+  },
+  {
+   "id": "step1_123reg",
+   "step": "Step 1 screenshots, 123 Reg (8 sector domains)",
+   "scope": "8 sector domains",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "thread msg 1a2134ee501be6ab (SOURCES_DIANA_STEP1_2026-11-25.md); operator 15:40 reply: 'The screenshots you sent yesterday were Step 1, so there is nothing to redo'",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "step 1",
+     "123reg"
+    ],
+    [
+     "screenshot",
+     "123reg",
+     "dns"
+    ],
+    [
+     "screenshot",
+     "123reg",
+     "record"
+    ]
+   ]
+  },
+  {
+   "id": "zonefile_letshost",
+   "step": "LetsHost zone file for greenjobs.co.uk received (ticket 8022211)",
+   "scope": "greenjobs.co.uk",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 26 Nov 11:02 forward of LetsHost ticket 8022211 (THREAD_DIANA_2026-11-26.md); Cloudflare greenjobs.co.uk 14/14 vs export",
+   "date": "2026-11-26T11:02:00Z",
+   "triggers": [
+    [
+     "zone file",
+     "letshost"
+    ],
+    [
+     "zone file",
+     "greenjobs.co.uk"
+    ],
+    [
+     "8022211"
+    ],
+    [
+     "ticket",
+     "letshost"
+    ]
+   ]
+  },
+  {
+   "id": "zonefile_hosting_ireland",
+   "step": "Hosting Ireland zone file for greenjobs.ie (ticket 081720)",
+   "scope": "greenjobs.ie",
+   "owner": "Diana (Hosting Ireland support)",
+   "status": "todo",
+   "evidence": "ticket 081720 opened 25 Nov 16:03; Diana 26 Nov 09:38 'Nothing yet' (SOURCES_DIANA_STEP1_2026-11-25.md:11)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "zone file",
+     "hosting ireland"
+    ],
+    [
+     "zone file",
+     "greenjobs.ie"
+    ],
+    [
+     "081720"
+    ]
+   ]
+  },
+  {
+   "id": "step2_letshost",
+   "step": "Step 2 nameserver change, LetsHost (greenjobs.co.uk active on Cloudflare)",
+   "scope": "greenjobs.co.uk",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Cloudflare zone greenjobs.co.uk status active; resolver NS clark/maria.ns.cloudflare.com (LIVE_BASELINE_2026-11-26.json)",
+   "date": "2026-11-26T15:20:00Z",
+   "triggers": [
+    [
+     "step 2",
+     "letshost"
+    ],
+    [
+     "step 2",
+     "greenjobs.co.uk"
+    ],
+    [
+     "nameserver",
+     "letshost"
+    ],
+    [
+     "nameserver",
+     "greenjobs.co.uk"
+    ]
+   ]
+  },
+  {
+   "id": "step2_hosting_ireland",
+   "step": "Step 2 nameserver change, Hosting Ireland (greenjobs.ie active on Cloudflare)",
+   "scope": "greenjobs.ie",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Cloudflare zone greenjobs.ie status active (Cloudflare API 26 Nov; LIVE_BASELINE_2026-11-26.json cloudflare_status)",
+   "date": "2026-11-26T15:41:00Z",
+   "triggers": [
+    [
+     "step 2",
+     "hosting ireland"
+    ],
+    [
+     "step 2",
+     "greenjobs.ie"
+    ],
+    [
+     "nameserver",
+     "hosting ireland"
+    ],
+    [
+     "nameserver",
+     "greenjobs.ie"
+    ]
+   ]
+  },
+  {
+   "id": "step2_123reg",
+   "step": "Step 2 nameserver change, 123 Reg (8 sector domains); client asked about the warning checkbox at 15:52, operator replied",
+   "scope": "8 sector domains",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 16:23 msg 1a218abee7e6c494 (17 screenshots, all 8 after-state brenda/lex); registry RDAP all 8 brenda/lex; Cloudflare all 10 zones active 26 Nov ~17:05 (POST_MOVE_CHECK_2026-11-26.json, dns_watcher --parity OK)",
+   "date": "2026-11-26T16:23:00Z",
+   "triggers": [
+    [
+     "step 2",
+     "123reg"
+    ],
+    [
+     "nameserver",
+     "123reg"
+    ]
+   ]
+  },
+  {
+   "id": "resend_domains",
+   "step": "Resend sending domains send.greenjobs.ie and send.greenjobs.co.uk created and their records added to Cloudflare",
+   "scope": "Resend",
+   "owner": "operator",
+   "status": "done",
+   "evidence": "resend_domains.py 26 Nov; records in Cloudflare (dns_parity_exclusions.json extra_in_cf rows)",
+   "date": "2026-11-26",
+   "triggers": [
+    [
+     "resend",
+     "domain"
+    ],
+    [
+     "resend",
+     "account"
+    ],
+    [
+     "resend",
+     "sign up"
+    ]
+   ]
+  },
+  {
+   "id": "signed_proposal_dpa",
+   "step": "Signed Proposal and DPA returned by Keith",
+   "scope": "contract",
+   "owner": "Keith",
+   "status": "done",
+   "evidence": "Keith 26 Nov 11:03 'Attached are both documents signed and dated.' (THREAD_DIANA_2026-11-26.md)",
+   "date": "2026-11-26T11:03:00Z",
+   "triggers": [
+    [
+     "sign",
+     "proposal"
+    ],
+    [
+     "sign",
+     "dpa"
+    ],
+    [
+     "signed",
+     "copy"
+    ],
+    [
+     "sign",
+     "agreement"
+    ]
+   ]
+  },
+  {
+   "id": "invoice_nov",
+   "step": "Invoice PC-2026-11-GJ (November 2026, EUR 600) sent",
+   "scope": "billing",
+   "owner": "operator",
+   "status": "done",
+   "evidence": "EMAIL_DIANA_REPLY_1540.txt 'Attached is invoice PC-2026-11-GJ'; outbound_2026-11-26/invoice_PC-2026-11-GJ.pdf",
+   "date": "2026-11-26T15:40:00Z",
+   "triggers": [
+    [
+     "pc-2026-11-gj",
+     "again"
+    ],
+    [
+     "invoice",
+     "november",
+     "send"
+    ]
+   ]
+  },
+  {
+   "id": "default_apply_inbox",
+   "step": "Inbox for applications when a job gives none: the address in the company profile",
+   "scope": "apply routing",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 8: 'if not, we use the email address from their company profile' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D12)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "inbox",
+     "application"
+    ],
+    [
+     "apply",
+     "inbox"
+    ],
+    [
+     "default",
+     "inbox"
+    ],
+    [
+     "job gives no"
+    ],
+    [
+     "applications",
+     "go to"
+    ]
+   ]
+  },
+  {
+   "id": "banner_end_dates",
+   "step": "Banner and sponsorship end dates (Featured Employer, alert logo, Job of the week): end of December 2027",
+   "scope": "banners",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 9: 'Please set them up until the end of December 2027' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D13)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "banner",
+     "end date"
+    ],
+    [
+     "sponsorship",
+     "end date"
+    ],
+    [
+     "banner",
+     "until"
+    ],
+    [
+     "sponsorship",
+     "until"
+    ],
+    [
+     "featured employer",
+     "end"
+    ],
+    [
+     "job of the week",
+     "end"
+    ]
+   ]
+  },
+  {
+   "id": "form_routing",
+   "step": "Contact / Report a Concern / advertising form messages: all go to Rashieda",
+   "scope": "form routing",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 10:45 item 10: 'all info are redirected to Rashieda' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:14; CLIENT_ASKS_MINIMISED_2026-11-26.md D14, R3)",
+   "date": "2026-11-26T10:45:00Z",
+   "triggers": [
+    [
+     "form",
+     "message"
+    ],
+    [
+     "contact form"
+    ],
+    [
+     "report a concern"
+    ],
+    [
+     "advertising form"
+    ],
+    [
+     "who reads",
+     "info@"
+    ]
+   ]
+  },
+  {
+   "id": "sector_mailboxes",
+   "step": "No email addresses in use on the 8 sector domains",
+   "scope": "sector domains",
+   "owner": "Diana",
+   "status": "answered",
+   "evidence": "Diana 26 Nov 09:38 'no as I am aware' (outbound_2026-11-25/SOURCES_DIANA_2026-11-26.md:8; CLIENT_ASKS_MINIMISED_2026-11-26.md D11)",
+   "date": "2026-11-26T09:38:00Z",
+   "triggers": [
+    [
+     "email address",
+     "sector domain"
+    ],
+    [
+     "mailbox",
+     "sector domain"
+    ],
+    [
+     "email",
+     "windjobsuk"
+    ]
+   ]
+  },
+  {
+   "id": "company_details",
+   "step": "Company details and registration number (GAIA TALENT LTD T/A GREENJOBS, REG 615983)",
+   "scope": "contracts",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 09:59 company details, 10:05 'REG - 615983' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:5,8; CLIENT_ASKS_MINIMISED_2026-11-26.md D20, K3)",
+   "date": "2026-11-26T10:05:00Z",
+   "triggers": [
+    [
+     "company",
+     "registration"
+    ],
+    [
+     "company number"
+    ],
+    [
+     "registered office"
+    ],
+    [
+     "company details"
+    ],
+    [
+     "vat",
+     "number"
+    ]
+   ]
+  },
+  {
+   "id": "nov_payment",
+   "step": "November payment (EUR 600) scheduled for Mon 30 Nov",
+   "scope": "billing",
+   "owner": "Diana",
+   "status": "done",
+   "evidence": "Diana 10:16 'A payment of 600 is scheduled for Monday' (outbound_2026-11-26/THREAD_DIANA_2026-11-26.md:9); invoice sent 15:40 (invoice_nov; CLIENT_ASKS_MINIMISED_2026-11-26.md D21)",
+   "date": "2026-11-26T10:16:00Z",
+   "triggers": [
+    [
+     "november",
+     "pay"
+    ],
+    [
+     "first payment"
+    ],
+    [
+     "600",
+     "pay"
+    ]
+   ]
+  },
+  {
+   "id": "strategies_admin_login",
+   "step": "Strategies admin login obtained and working",
+   "scope": "Strategies",
+   "owner": "Keith",
+   "status": "done",
+   "evidence": "outbound_2026-11-25/EMAIL_DIANA_2026-11-26.txt:15 'Admin login: it works now' (sent 26 Nov 10:18; CLIENT_ASKS_MINIMISED_2026-11-26.md K4, K24)",
+   "date": "2026-11-26T10:18:00Z",
+   "triggers": [
+    [
+     "strategies",
+     "admin login"
+    ],
+    [
+     "strategies",
+     "login"
+    ]
+   ]
+  },
+  {
+   "id": "cv_export_date",
+   "step": "CV export date from Strategies: afternoon of Thu 3 Dec",
+   "scope": "Strategies",
+   "owner": "Keith",
+   "status": "answered",
+   "evidence": "outbound_2026-11-25/EMAIL_KEITH_BOTH.txt:5 'Strategies' exports for the afternoon of Thu 3 Dec' (CLIENT_ASKS_MINIMISED_2026-11-26.md K5)",
+   "date": "2026-11-25",
+   "triggers": [
+    [
+     "cv",
+     "export",
+     "date"
+    ],
+    [
+     "strategies",
+     "export date"
+    ],
+    [
+     "strategies",
+     "export",
+     "when"
+    ]
+   ]
+  },
+  {
+   "id": "rashieda_notices",
+   "step": "CHM Recruit and Mattinson notices sent to Rashieda (v2 after correction); never re-ask",
+   "scope": "agency notices",
+   "owner": "operator",
+   "status": "done",
+   "evidence": "outbound_2026-11-24/EMAIL_RASHIEDA_NOTICES.txt and outbound_2026-11-24b/EMAIL_RASHIEDA_CORRECTION.txt (24 Nov; sent status unverified, CLIENT_ASKS_MINIMISED_2026-11-26.md R1)",
+   "date": "2026-11-24",
+   "triggers": [
+    [
+     "chm",
+     "notice"
+    ],
+    [
+     "mattinson",
+     "notice"
+    ],
+    [
+     "chm",
+     "forward"
+    ],
+    [
+     "mattinson",
+     "forward"
+    ]
+   ]
+  },
+  {
+   "id": "one_percent_planet_removal",
+   "step": "Remove '1% for the Planet' from the new site (client's request to us)",
+   "scope": "site content",
+   "owner": "operator",
+   "status": "todo",
+   "evidence": "Diana 26 Nov 16:32, Gmail thread '1% Planet' msg 1a218b4301a9e57d (CLIENT_ASKS_MINIMISED_2026-11-26.md D29); not an ask of the client",
+   "date": "2026-11-26T16:32:00Z",
+   "triggers": [
+    [
+     "1% for the planet"
+    ],
+    [
+     "planet",
+     "remove"
+    ]
+   ]
+  }
+ ]
 }

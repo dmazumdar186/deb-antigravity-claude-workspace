@@ -9,7 +9,12 @@ description: Reads acceptance_list.json and grades each item for one date
   date (a re-run the same day replaces that day's entry; earlier days are
   never changed). Outside the 10-working-day window it does nothing.
 inputs: [--date YYYY-MM-DD] [--list FILE] [--state-dir DIR] [--status-dir DIR] [--evidence FILE] [--force]
-  acceptance_evidence.json: {"A3": {"2026-12-03": {"ok": true, "note": "job 123 posted, edited, closed by Rashieda"}}}
+  acceptance_evidence.json: {"A3": {"2026-12-03": {"ok": true, "note": "job 123 posted, edited, closed by Rashieda"}},
+    "PRE-MON": {"forced_failure_push": {"at": "<ISO>", "note": "push seen on phone after a wrong-baseline run"},
+                "alive_push": {"at": "<ISO>", "note": "daily alive push seen on phone"}}}
+  PRE-MON (push channel, decided 26 Nov; no code sends alert email): PASS only when a forced-failure run
+  produced a phone push AND a daily alive push was received within the last 26 h; production wrangler vars
+  must not set OPS_ALERT_EMAIL (the Worker uptime cron stays off).
 outputs: <state>/acceptance_history.json; stdout day verdict; exit 1 when any item FAILs
 """
 
@@ -42,18 +47,63 @@ def window(start: str, n: int) -> list[str]:
 WRANGLER = Path(__file__).resolve().parents[1] / "platform_worker" / "wrangler.toml"
 
 
-def grade_precondition(item: dict[str, Any], wrangler: Path = WRANGLER) -> dict[str, Any]:
-    """A switch that must be on after the switch-over (e.g. uptime monitoring). FAIL, never UNMEASURED, when it is off."""
+MAX_FUTURE_SKEW = timedelta(minutes=10)
+
+
+def _wrangler_vars(wrangler: Path, env: str) -> tuple[dict[str, Any] | None, str]:
     import tomllib  # noqa: PLC0415  (3.11+)
 
-    c = item["check"]
-    if c["type"] != "wrangler_vars":
-        raise ValueError(f"unknown precondition type {c['type']}")
     try:
         cfg = tomllib.loads(wrangler.read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError) as e:
-        return {"grade": "FAIL", "why": f"wrangler.toml unreadable ({type(e).__name__})"}
-    v = ((cfg.get("env") or {}).get(c["env"]) or {}).get("vars") or {}
+        return None, f"wrangler.toml unreadable ({type(e).__name__})"
+    return ((cfg.get("env") or {}).get(env) or {}).get("vars") or {}, ""
+
+
+def _push_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any], now: datetime) -> dict[str, Any]:
+    c = item["check"]
+    v, err = _wrangler_vars(wrangler, c.get("env", "production"))
+    if v is None:
+        return {"grade": "FAIL", "why": err}
+    code_mail = [k for k in c.get("forbid_nonempty", []) if str(v.get(k, "")).strip()]
+    if code_mail:
+        return {"grade": "FAIL", "why": f"[env.{c.get('env', 'production')}.vars] sets {', '.join(code_mail)}: "
+                "alerts go by phone push, no code sends alert email"}
+    ev = evidence.get(item["id"]) or {}
+    if not isinstance(ev, dict):
+        return {"grade": "FAIL", "why": "push-channel evidence is not an object"}
+    probs = []
+    for key, max_age in ((c["forced_key"], None), (c["alive_key"], timedelta(hours=c["alive_max_age_h"]))):
+        e = ev.get(key)
+        at = C.parse_iso(e.get("at")) if isinstance(e, dict) else None
+        if at is None or not str((e or {}).get("note") or "").strip():
+            probs.append(f"no {key} entry with a time and a note")
+        elif at > now + MAX_FUTURE_SKEW:
+            probs.append(f"{key} at {e['at']} is in the future")
+        elif max_age is not None and now - at > max_age:
+            probs.append(f"{key} at {e['at']} is {(now - at).total_seconds() / 3600:.1f} h old (max {c['alive_max_age_h']} h)")
+    if probs:
+        return {"grade": "FAIL", "why": "; ".join(probs)}
+    a = ev[c["alive_key"]]
+    return {"grade": "PASS", "why": f"forced-failure push {ev[c['forced_key']]['at']}; alive push {a['at']} "
+            f"({(now - C.parse_iso(a['at'])).total_seconds() / 3600:.1f} h ago)"}
+
+
+def grade_precondition(
+    item: dict[str, Any],
+    wrangler: Path = WRANGLER,
+    evidence: dict[str, Any] | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
+    """A switch that must be on after the switch-over (e.g. monitoring alerts). FAIL, never UNMEASURED, when it is off."""
+    c = item["check"]
+    if c["type"] == "push_channel":
+        return _push_channel(item, wrangler, evidence or {}, now or datetime.now(timezone.utc))
+    if c["type"] != "wrangler_vars":
+        raise ValueError(f"unknown precondition type {c['type']}")
+    v, err = _wrangler_vars(wrangler, c["env"])
+    if v is None:
+        return {"grade": "FAIL", "why": err}
     off = [k for k, want in c.get("require", {}).items() if str(v.get(k, "")) != want]
     off += [k for k in c.get("nonempty", []) if not str(v.get(k, "")).strip()]
     if off:
@@ -132,6 +182,7 @@ def run(
     evidence_path: Path,
     force: bool = False,
     wrangler: Path = WRANGLER,
+    now: datetime | None = None,
 ) -> dict[str, Any] | None:
     spec = C.read_json(list_path)
     days = window(spec["start"], spec["working_days"])
@@ -148,7 +199,10 @@ def run(
         }
         for it in spec["items"]
     }
-    pre = {it["id"]: {"text": it["text"], **grade_precondition(it, wrangler)} for it in spec.get("preconditions", [])}
+    pre = {
+        it["id"]: {"text": it["text"], **grade_precondition(it, wrangler, evidence, now)}
+        for it in spec.get("preconditions", [])
+    }
     grades = [v["grade"] for v in items.values()] + [v["grade"] for v in pre.values()]
     verdict = (
         "FAIL"
@@ -190,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{a.date} is outside the acceptance window; nothing done")
         return 0
     print(f"{a.date} day {e['day']}/{e['of']}: {e['verdict']}")
-    for k, v in e["items"].items():
+    for k, v in {**e["items"], **e["preconditions"]}.items():
         print(f"  {v['grade']:<10} {k} {v['text']} ({v['why']})")
     return 1 if e["verdict"] == "FAIL" else 0
 

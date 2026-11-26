@@ -259,11 +259,13 @@ Go only if all hold. V re-runs every scripted item at 16:00; Rashieda checks 6-8
 12. All 10 zones active on Cloudflare from two public resolvers, records equal to the inventory (MX, SPF, DKIM
     byte-identical), Universal SSL active; sector Bulk Redirects ready; logos and banners captured twice.
 13. Code worker items C1-C12 merged, suite green, staging smoke green.
-14. Monitoring switched on in production: `UPTIME_ENABLED = "1"`, `UPTIME_TARGETS` (both boards), `OPS_ALERT_EMAIL`,
-    `MAIL_PROVIDER = "resend"`, `MAIL_FROM` (a `send.` sender) and the `RESEND_API_KEY` secret
-    set in `[env.production.vars]` and deployed (RUNBOOK 2.1). First alert received from a deliberately wrong target.
-    `acceptance_check.py` precondition `PRE-MON` PASS. First manual `d1_backup.py --live` export taken. `dns_watcher`
-    and `metrics` run by hand.
+14. Monitoring alerts reach the operator's phone by push (decided 26 Nov; no code sends email): the hourly Claude
+    scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8` runs `dns_watcher.py --parity` (and `uptime_probe.py --live` from
+    Thu 3 Dec) and pushes only on failure. A deliberately forced-failure run (e.g. a wrong baseline) produced a push on
+    the phone, and a daily alive push was received within the last 26 h; both recorded under `PRE-MON` in
+    `acceptance_evidence.json`. Production `OPS_ALERT_EMAIL` stays empty and the Worker uptime cron off
+    (`UPTIME_ENABLED = "0"`). `acceptance_check.py` precondition `PRE-MON` PASS. First manual `d1_backup.py --live`
+    export taken. `dns_watcher` and `metrics` run by hand.
 15. Wed-night sequence fits 17:00-03:00 and 06:00-08:45 on the Rehearsal 1 and 2 times.
 16. Rashieda's Thu 3 cover confirmed, with a named backup; code fetcher (T1) worked on a real login.
 17. Acceptance: every gradable counted item PASS (416 / 416; P1-DNS and E33 are Thursday gates, P10/P26/P28 phase 2);
