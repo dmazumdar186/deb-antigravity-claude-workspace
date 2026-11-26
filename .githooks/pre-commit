@@ -30,7 +30,10 @@ cd "$REPO_ROOT"
 # Value/effort gate (operator 2026-11-26, directives/infrastructure/value_effort.md): a commit that touches
 # per-call context must not lower value per token. Blocks HOLD/REVERT; warns when unmeasured. Operator override:
 # VALUE_EFFORT_ACK="<reason>" git commit ...  (record the reason in the commit message).
-CTX=$(git diff --cached --name-only | grep -E '^(CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.claude/(rules|skills|brain/lessons|jev|hooks)/|\.claude/settings\.json|execution/infrastructure/(brain|jev_router)\.py)' || true)
+# Newly ADDED lessons are exempt: the brain's capture step must never be blocked, and a new lesson has no
+# benchmark value until the weekly brain eval labels it. Edits to existing lessons stay gated.
+CTX=$(git diff --cached --name-status | awk '!($1 == "A" && $NF ~ /^\.claude\/brain\/lessons\//) {print $NF}' \
+    | grep -E '^(CLAUDE\.md|AGENTS\.md|GEMINI\.md|\.claude/(rules|skills|brain/lessons|jev|hooks)/|\.claude/settings\.json|execution/infrastructure/(brain|jev_router)\.py)' || true)
 if [ -n "$CTX" ] && [ -z "${VALUE_EFFORT_ACK:-}" ]; then
     PY=$(command -v python3 || command -v py || true)
     if [ -n "$PY" ] && [ -f execution/infrastructure/value_effort.py ]; then

@@ -9,7 +9,8 @@ Tokens and output efficiency are the workspace's revenue and profit.
 `.githooks/pre-commit` (installed by `bash scripts/install_hooks.sh`) runs the gate with `--base HEAD` against
 the working tree whenever a staged path is per-call context: CLAUDE.md / AGENTS.md / GEMINI.md, `.claude/rules|skills|
 brain/lessons|jev|hooks/`, `.claude/settings.json`, `brain.py`, `jev_router.py`. HOLD or REVERT blocks the commit;
-unmeasured warns. Operator override: `VALUE_EFFORT_ACK="<reason>" git commit ...`, with the reason in the message.
+unmeasured warns. Newly added lesson files are exempt, so the brain's capture step is never blocked; their value
+is measured by the weekly brain eval. Edits to existing lessons stay gated. Operator override: `VALUE_EFFORT_ACK="<reason>" git commit ...`, with the reason in the message.
 Proven 2026-11-26: a staged 600-char rule probe was blocked (HOLD, G −1.1%).
 
 ## Inputs
@@ -74,6 +75,11 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
   Jev replay. The base side then pairs old-wording labels with new-wording picks, which is biased toward head, so
   DEPLOY is withheld (HOLD) and the lesson ids are listed. A fair verdict needs a replay of each wording; each
   replay is $0.076 of the $0.50 daily eval cap.
+- Saved picks made on a different wording of a lesson (e.g. a relabel replay) make every verdict provisional,
+  even with no rule-text change between the refs: 2026-11-26 read REVERT for the k10 cap on such picks.
+  Re-replay before trusting the verdict.
+- `brain_eval.py run` keeps only labels for the current wording of each lesson. Labels for an alternative
+  wording survive `sweep` but not `run`.
 - New lessons have no saved Jev picks and are scored keyword-only until the next `brain_eval.py sweep`
   (the report states the count).
 - N and c are a session model, not measured per session; override with `--prompts/--calls` from
