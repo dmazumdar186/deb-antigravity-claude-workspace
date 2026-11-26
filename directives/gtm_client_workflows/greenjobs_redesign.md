@@ -184,6 +184,11 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   20 Nov: 1,206 old URLs, 100% to a served page, 58.8% to a specific page or filter, 497 to board/home/employers.
   `crawl --live` measures the graded M2 after the switch (read-only GETs). Apex records on wastejobsuk.com and
   waterjobsuk.com do not exist today: add proxied records for apex and www when (if) those zones move.
+- **Resend domains** `ops/resend_domains.py [--live] [--with-alerts]`: lists the GreenJobs Resend team's domains, adds the
+  missing `send.greenjobs.ie` / `send.greenjobs.co.uk` in eu-west-1 (`alerts.*` only with `--with-alerts`, after Keith's
+  email-plan answer), writes every domain's DNS records to `.tmp/greenjobs_resend_dns.json` for the Cloudflare zones.
+  Dry run by default; never re-creates a domain. Key: `GREENJOBS_RESEND_TOKEN`, else `RESEND_API_KEY` (cloud: proxy).
+  2026-11-26: both `send.` domains created, status not_started until their records are in the zones.
 - **DNS watcher** `dns_watcher.py [--send]`, every 10 min: DoH NS/MX/TXT for the 10 domains vs
   `zone_inventory_2026-11-20.json`. Target = NS on `*.ns.cloudflare.com` and MX + SPF identical. First arrival drafts
   one "done, checked" email to Diana (`dns-done:<domain>`, never twice: state file + outbox key). MX/SPF drift → an

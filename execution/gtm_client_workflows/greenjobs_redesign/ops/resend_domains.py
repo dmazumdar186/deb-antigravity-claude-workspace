@@ -10,7 +10,7 @@ description: Reads the domains in the GreenJobs Resend team and compares them wi
   re-created; a run with nothing missing is a no-op apart from refreshing --out.
   Sends no email and costs nothing (domains are free on every Resend plan).
 inputs: [--live] [--with-alerts] [--out PATH]
-  env: RESEND_API_KEY (in the cloud the proxy injects it; any placeholder works)
+  env: GREENJOBS_RESEND_TOKEN, else RESEND_API_KEY (in the cloud the proxy injects the key; a placeholder works)
 outputs: --out JSON (default .tmp/greenjobs_resend_dns.json); stdout one line per domain;
   exit 0 ok, 1 API error (fail loud)
 """
@@ -33,7 +33,11 @@ ROOT = Path(__file__).resolve().parents[4]
 
 
 def call(method: str, path: str, body: dict | None = None) -> dict:
-    key = os.environ.get("RESEND_API_KEY") or "proxy-injected"
+    key = (
+        os.environ.get("GREENJOBS_RESEND_TOKEN")
+        or os.environ.get("RESEND_API_KEY")
+        or "proxy-injected"
+    )
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(
         API + path,
