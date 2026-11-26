@@ -137,3 +137,15 @@ Targets are guesses with no AFV history; after 4 weeks of live traffic, reset ea
 
 - 2026-11-24: Created with the ten-seat executive panel (`board/EXEC_PANEL.md`) and Phase-1 advisory memo (`board/ADVISORY_MEMO_phase1.md`).
 - 2026-11-24 (fix round 3, board r2 P2-P4/P7 + panel r2): real scripts list, env names, current decisions, output contract (hidden facts, 7 categories, SEO bounds), KPIs with targets and falsification lines; decision log moved to `deliverables/afv_property_2026-11-24/DECISION_LOG.md`.
+
+## Business email: Zoho Mail (client decision, 2026-11-26)
+
+Axel chose **Zoho Mail** for AFV's business email. The operator does not run Zoho, so ProdCraft owns getting this right. Rules (sources: Zoho Mail admin help, checked 2026-11-26: [domain setup](https://www.zoho.com/mail/how-to/setup-my-domain-with-zoho-mail.html), [Cloudflare DNS for Zoho](https://www.zoho.com/mail/help/adminconsole/cloudflare.html), [DKIM](https://www.zoho.com/mail/help/adminconsole/dkim-configuration.html), [DMARC](https://www.zoho.com/mail/help/adminconsole/dmarc-policy.html)):
+
+1. **Exact values come from Axel's Zoho Admin Console, never from memory.** The data centre his account sits in (EU `.eu` or US `.com`) changes the MX hosts and SPF include. Read them from Zoho's domain/email configuration page (Tools & Configurations) and record them here before any DNS change.
+2. **Typical shape (verify in step 1):** MX `mx.zoho.<tld>` 10, `mx2.zoho.<tld>` 20, `mx3.zoho.<tld>` 50; SPF `v=spf1 include:zohomail.<tld> -all` (Zoho's documented form for .com; confirm the EU value in the console); DKIM TXT at `<selector>._domainkey` with the key Zoho generates (2048-bit preferred); DMARC TXT at `_dmarc` starting `p=none` with a report address, tightened later.
+3. **Exactly one SPF TXT record** on the domain. Multiple SPF records break SPF. If another sender is ever added (e.g. a form-alert mailer), merge its include into the single record.
+4. **Remove any previous provider's MX records** (Zoho: leftover MX can lose mail).
+5. **Pointing the website at the domain changes only A/CNAME records** (Cloudflare Pages custom domain). It must never edit MX, SPF, DKIM or DMARC. Diff the zone before and after.
+6. **Verify after every DNS change:** Zoho's built-in domain/MX/SPF/DKIM checks show green; `dig MX`, `dig TXT` return the expected values; send one test email each way (Zoho ⇄ an external Gmail) and check SPF/DKIM pass in the headers. DNS can take up to 12–24 h to propagate (Zoho).
+7. **Until handover**, site alerts still go to debanjan@prodcraft.fyi via ProdCraft's mail path; switching them to an AFV Zoho mailbox is a handover step, not part of the DNS cut-over.

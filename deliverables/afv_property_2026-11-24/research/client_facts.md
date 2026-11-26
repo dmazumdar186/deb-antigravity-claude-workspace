@@ -5,7 +5,7 @@ Sources: `research/spec.txt` (client spec AFVPS-SPEC-WEB-001-R01, 3 pages, recei
 ## Client
 - Company: **AFV Property Services Ltd** (logo text). Contact: Axel (first name only; surname, role title, email, phone, address, company number: UNKNOWN). New company, launching.
 - **Legal name today: AFV Investment Ltd.** Axel is asking his accountant to rename it **AFV Property Services Ltd** (not yet done, as of 2026-11-24). Site/footer must not state a legal name, company number or registered office until confirmed: use the trading name "AFV Property Services" and a `[registered company name and number]` placeholder.
-- Axel's covering message (2026-11-24, paraphrased): he sent the spec as the requirements; he **wants to create his business email address**; "you can use this submission to start with"; he may add things along the way. So: business domain + mailboxes are in scope (domain UNKNOWN; mailbox provider UNKNOWN; count UNKNOWN).
+- Axel's covering message (2026-11-24, paraphrased): he sent the spec as the requirements; he **wants to create his business email address**; "you can use this submission to start with"; he may add things along the way. So: business domain + mailboxes are in scope (domain UNKNOWN; mailbox provider: Zoho (Axel decided 2026-11-26); count UNKNOWN).
 - Tagline (verbatim): "Better homes, better value." / "We make property simpler."
 - Logo (`spec_images/photo_013.png`, 403x403 PNG; note `logo.png` is actually a house photo): serif "AFV" monogram in navy, thin navy roof outline with small four-pane window above, gold swoosh through the A, gold rule with diamond below, "AFV Property Services Ltd" in small serif.
 - Colours (approx., from the PDF): navy #13275A (headings #0F2B5B), gold #D49A3A (rules #D98F1E), white, text #333333; photos carry brick red ~#B5532F.
@@ -23,7 +23,7 @@ Sources: `research/spec.txt` (client spec AFVPS-SPEC-WEB-001-R01, 3 pages, recei
 
 ## Operator decisions (2026-11-24)
 - Supplier: ProdCraft, signed "Debanjan, Founder, ProdCraft, debanjan@prodcraft.fyi". ProdCraft is head of operations and head of technology for AFV long-term.
-- Currency GBP. **No VAT charged by ProdCraft for now** (registration in progress); quote says so plainly.
+- Currency EUR (operator rule 2026-11-24: all prices always in euros, every client). **No VAT charged by ProdCraft for now** (registration in progress). Website: €1,599 (€750 now, €849 once live on AFV's own domain); domain registered by AFV; SEO priced separately.
 - Quote price point: between conservative and UK market standard (operator may add ~£100 himself).
 - All email alerts (enquiries, callbacks) go to **debanjan@prodcraft.fyi only** until handover; also Telegram (TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID).
 - Imagery: Gemini / OpenAI image models (via OpenRouter, OPENROUTER_API_KEY) first; Higgsfield (HIGGSFIELD_API_KEY) only as fallback, hard cap €10 total media spend.
