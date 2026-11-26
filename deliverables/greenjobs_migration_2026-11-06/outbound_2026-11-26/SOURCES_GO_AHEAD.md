@@ -8,3 +8,7 @@
 6. "reply done with screenshots": point 13 (Hosting Ireland, LetsHost), point 16 (123 Reg).
 7. Eight sector domains: Keith's question (keith_pack_2026-11-20/QUESTIONS_FOR_KEITH.txt:36, silence by Wed 25 = forward); Diana 26 Nov: no email addresses on the sector domains ("no as I am aware"). renewablejobsuk.com is not registered (RDAP 404, NXDOMAIN) and is left out.
 8. Preconditions not yet seen in the inbox: Diana's Step 1 reply for each guide. Operator decides when to send.
+9. SEND RULE (round 1, all lenses): send only after Diana's Step 1 reply for each guide is in and its records are diffed against the Cloudflare zones (add any missing with `cf_zone_copy.py --live --extra-records`). Evidence the public copy can miss records: certificate logs on 26 Nov showed live blog.greenjobs.co.uk (CNAME) and blog.greenjobs.ie (A + TXT) absent from the 2026-11-20 inventory; added 26 Nov (greenjobs.ie 17, greenjobs.co.uk 12, verify missing 0).
+10. Deadline line: guides' Step 2 "If you can't do it by then, reply to the go-ahead email straight away and tell me" (hosting_ireland.md:39, letshost.md:40). Diana works Wed and Thu (SOURCES_DIANA_2026-11-26.md:12), hence "the day you get this email".
+11. "Nothing changes for visitors: the sites keep working as they are until the switch": guides' Step 2 closing line (hosting_ireland.md:62). Email claim dropped.
+12. Sector order matches 123reg.md list (solar before wind).

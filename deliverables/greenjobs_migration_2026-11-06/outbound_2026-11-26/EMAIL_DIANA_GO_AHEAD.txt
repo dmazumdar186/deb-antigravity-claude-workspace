@@ -4,15 +4,14 @@ Subject: GreenJobs: go ahead for the nameserver change
 
 Hi Diana,
 
-Go ahead. The domain records are now copied to GreenJobs' Cloudflare account, so you can do Step 2 of the three guides (Hosting Ireland, LetsHost and 123 Reg). Please do it within one working day, and by 12:00 on Tue 1 Dec at the latest. Nothing changes for visitors or for email: the sites and mailboxes keep working as they are until the switch on Thu 3 Dec.
+Go ahead. The domain records are now copied to GreenJobs' Cloudflare account, so you can do Step 2 of the three guides (Hosting Ireland, LetsHost and 123 Reg). Please do it the day you get this email if you can, and by 12:00 on Tue 1 Dec at the latest. If you can't, reply to this email straight away and tell me. Nothing changes for visitors: the sites keep working as they are until the switch on Thu 3 Dec.
 
 Use these two names for each domain:
 
 1. Hosting Ireland, greenjobs.ie: brenda.ns.cloudflare.com and lex.ns.cloudflare.com
 2. LetsHost, greenjobs.co.uk: clark.ns.cloudflare.com and maria.ns.cloudflare.com
-3. 123 Reg, all eight sector domains: brenda.ns.cloudflare.com and lex.ns.cloudflare.com. The eight are conservationjobsuk.com, ecologyjobsuk.com, environmentaljobsuk.com, renewableenergyjobsuk.com, windjobsuk.com, solarjobsuk.com, wastejobsuk.com and waterjobsuk.com.
+3. 123 Reg, all eight sector domains: brenda.ns.cloudflare.com and lex.ns.cloudflare.com. The eight are conservationjobsuk.com, ecologyjobsuk.com, environmentaljobsuk.com, renewableenergyjobsuk.com, solarjobsuk.com, windjobsuk.com, wastejobsuk.com and waterjobsuk.com.
 
 When each guide is done, reply "done" with its screenshots, as the guide says. I'll email you once I've checked the change worked.
 
 Thanks,
-Debanjan
