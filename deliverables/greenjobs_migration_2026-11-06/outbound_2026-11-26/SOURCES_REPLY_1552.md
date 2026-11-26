@@ -1,0 +1,9 @@
+# Sources for EMAIL_DIANA_REPLY_1552.txt (internal, never sent)
+
+1. Diana 26 Nov 15:52 UTC (msg 1a2188f7be920c32), verbatim: "please confirm: tick and go to the next step?" with two 123 Reg screenshots: conservationjobsuk.com Nameservers tab (before state, ns31/ns32.domaincontrol.com, "Change Nameservers" button) and the "Edit nameservers" dialog: yellow box "Before you change your domain's nameservers" warning that existing DNS records won't be copied over and the website and email may stop working until records exist at the new provider; unticked checkbox "I understand and wish to proceed with changing nameservers."; Continue greyed out.
+2. 123 Reg guide (guides/123reg.md) Step 2 points 5 to 12 do not mention this checkbox; point 12 "If a Continue button appears, click it."
+3. Every DNS record copied to Cloudflare: cf_zone_copy.py --verify 26 Nov 2026: each sector zone holds the public inventory records plus the email CNAME and _autodiscover._tcp SRV records (8 records each, missing 0). Diana 26 Nov: no email addresses on the sector domains. Zones exist and are pending in the GreenJobs Cloudflare account (API, 26 Nov 16:00 UTC).
+4. "the sites keep working": the records are already at the new provider, which is the condition the 123 Reg warning names. guides/123reg.md line 15: changing nameservers does not move the sites, which keep working as they are until the switch.
+5. Names: Cloudflare API zone name_servers 26 Nov: all 8 sector zones brenda.ns.cloudflare.com / lex.ns.cloudflare.com. Same names as in the operator's 15:40 email.
+6. Live: .com registry RDAP 26 Nov ~16:00 UTC still lists domaincontrol.com nameservers for all 8, consistent with Diana stopping at the warning.
+7. Recipients: Diana writes from accounts@gaiatalent.com (msg 1a2188f7be920c32 sender); Keith Molony keith@gaiatalent.com is cc on the thread and on the operator 15:40 email.
