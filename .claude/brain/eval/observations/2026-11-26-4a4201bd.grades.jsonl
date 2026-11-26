@@ -1,1 +1,3 @@
 {"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-05-vet-third-party-plugin-defaults": 1, "2026-11-05-windows-task-one-command-plus-alert": 0, "2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "4a4201bd", "turn": "f9be0d4b01cc-2", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-26-asking-client-step-check-forwards-connected": 0}, "sid": "4a4201bd", "turn": "49899b20254a-4", "v": 1}
+{"date": "2026-11-26", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "4a4201bd", "turn": "ec99b56b1774-2", "v": 1}

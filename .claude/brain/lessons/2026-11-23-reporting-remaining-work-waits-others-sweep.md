@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-23
 confirmed: 2026-11-23
-source:
+source: 69e6e45a
 supersedes:
 ---
 Before reporting that the remaining work waits on others, sweep the checklist caveats, handoff open items and env credentials for unblocked work, and start it in the same turn.

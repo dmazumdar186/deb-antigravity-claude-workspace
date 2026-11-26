@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-26
 confirmed: 2026-11-26
-source:
+source: 5745b6d7
 supersedes:
 ---
 AFV email is Zoho Mail: take MX/SPF/DKIM from Axel's Zoho console (.eu vs .com differs), keep one SPF record, and never touch MX/SPF/DKIM when pointing the site (A/CNAME only); full rules in the AFV directive.
