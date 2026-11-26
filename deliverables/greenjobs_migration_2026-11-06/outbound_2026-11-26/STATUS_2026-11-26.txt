@@ -4,21 +4,21 @@ Subject: GreenJobs move: status, Thu 26 Nov
 Hi Keith, Diana and Rashieda,
 
 Where we stand
-1. The switch is still planned for Thu 3 Dec. Strategies switches the old sites off on Sun 6 Dec.
+1. The switch is still planned for Thu 3 Dec. Strategies has said it switches the old sites off on Sun 6 Dec.
 2. Nothing changes for visitors until the switch.
 
 Done since the last update
-1. Domains: today Diana moved all 10 domains to the new nameservers. I checked every record against the old setup. The websites load as before and the email records are unchanged. Thank you, Diana; nothing else is needed from you for this step.
-2. A check on all 10 domains now runs every hour and alerts me if anything changes.
-3. Keith returned both documents signed: the Proposal and Agreement, and the Data Processing Agreement.
-4. My admin login to the old sites works, so I can download GreenJobs' data from them myself.
-5. Keith confirmed that Strategies sends its exports, CV files included, on the afternoon of Thu 3 Dec.
-6. "1% for the Planet" is off the new website. The preview site (greenjobs-redesign.pages.dev) was updated tonight without it. The current sites stay as they are until the switch.
+1. Domains: today Diana moved all 10 domains to the new nameservers. I checked the records against the old setup: the websites load as before and the email records are unchanged. conservationjobsuk.com still shows the security warning it showed before the change; that goes with the switch. Thank you, Diana; nothing else is needed from you for this step.
+2. An hourly check on all 10 domains alerts me if the nameservers, website or email records change.
+3. Thanks, Keith: both documents came back signed, the Proposal and Agreement and the Data Processing Agreement.
+4. My admin login works, so I can download GreenJobs' data myself.
+5. Keith confirmed that Strategies' CV file export is planned for the afternoon of Thu 3 Dec.
+6. "1% for the Planet" is off the new website. The test site was updated tonight without it. The current sites stay as they are until the switch.
 
-Left (who, what, by when)
+Left
 1. Keith: the test site design counts as signed off unless you ask for changes by Fri 27 Nov.
 
 Tomorrow
-1. I take the first full copy of GreenJobs' data from the old sites' admin pages.
+1. I start downloading GreenJobs' data from the Download Reports page in the old sites' admin area.
 
 Thanks,
