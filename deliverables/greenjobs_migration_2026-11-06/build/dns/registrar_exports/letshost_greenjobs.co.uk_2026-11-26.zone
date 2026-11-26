@@ -1,0 +1,13 @@
+; greenjobs.co.uk zone as sent by LetsHost, ticket 8022211, 26 Nov 2026 10:43 (Thomas Mannion),
+; forwarded by Diana 26 Nov 11:02 UTC, Gmail message 1a21785ece227c5e. Verbatim records; rollback source.
+greenjobs.co.uk. 14400 IN A 212.250.3.80
+localhost 14400 IN A 127.0.0.1
+greenjobs.co.uk. 14400 IN MX 0 mail.greenjobs.co.uk.
+mail 14400 IN A 185.43.232.13
+www 14400 IN CNAME www-greenjobs-co-uk.cname.strategiesuk.net.
+ftp 14400 IN CNAME greenjobs.co.uk.
+blog 14400 IN CNAME blog-greenjobs-co-uk.cname.strategiesuk.net.
+greenjobs.co.uk. 14400 IN TXT "v=spf1 +a +mx +include:spf.strategiesuk.net -all"
+ctct1._domainkey 14400 IN CNAME 100._domainkey.dkim1.ccsend.com.
+ctct2._domainkey 14400 IN CNAME 200._domainkey.dkim2.ccsend.com.
+_dmarc 14400 IN TXT "v=DMARC1; p=none;"

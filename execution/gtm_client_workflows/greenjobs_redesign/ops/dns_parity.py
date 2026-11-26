@@ -363,7 +363,7 @@ def check_domain(
         if not r["ok"]:
             unknown.append(f"{res} {name} {rtype}: {r['error']}")
             continue
-        if not r["values"] and want and excluded(ex, dom, name, rtype, "extra_in_cf"):
+        if not r["values"] and want and (name, rtype) not in bsets and excluded(ex, dom, name, rtype, "extra_in_cf"):
             k = f"{name} {rtype} @{res}"
             since = unseen[k] = unseen_prev.get(k, now)
             age_h = (C.parse_iso(now) - C.parse_iso(since)).total_seconds() / 3600

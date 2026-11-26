@@ -33,7 +33,7 @@ Internal, operator only. Written 26 Nov 2026 while the 123 Reg domains were movi
    2. ns6.dnsireland.com
    3. ns7.dnsireland.ie
 2. Who acts: Diana, in her own LetsHost login, following the undo section of `guides/letshost.md` lines 95 to 103.
-3. Restore source: the LetsHost zone file Diana forwarded on 26 Nov 11:02 (ticket 8022211), which is the authority for this domain, together with `build/dns/zone_inventory_2026-11-20.json`. Note that `LIVE_BASELINE_2026-11-26.json` for greenjobs.co.uk was captured after the move (its resolver_ns is clark and maria.ns.cloudflare.com), so for this one domain it is a copy of Cloudflare, not of LetsHost. The Resend records under send.greenjobs.co.uk were never at LetsHost and are not restored there.
+3. Restore source: the LetsHost zone file Diana forwarded on 26 Nov 11:02 (ticket 8022211, Gmail message 1a21785ece227c5e), saved verbatim at `build/dns/registrar_exports/letshost_greenjobs.co.uk_2026-11-26.zone`; it is the authority for this domain. Checked 26 Nov ~17:00 UTC: all 10 of its records (localhost excluded on purpose) are in the Cloudflare zone. Note that `LIVE_BASELINE_2026-11-26.json` for greenjobs.co.uk was captured after the move (its resolver_ns is clark and maria.ns.cloudflare.com), so for this one domain it is a copy of Cloudflare, not of LetsHost. The Resend records under send.greenjobs.co.uk were never at LetsHost and are not restored there.
 4. Check after: guard run; resolver NS shows the three names above; MX is 0 mail.greenjobs.co.uk; SPF is v=spf1 +a +mx +include:spf.strategiesuk.net -all; https://www.greenjobs.co.uk/ ends on 200; a test mail to info@greenjobs.co.uk arrives.
 
 ## Group 3: the 8 sector domains at 123 Reg
