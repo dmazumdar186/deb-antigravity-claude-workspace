@@ -1,0 +1,703 @@
+{
+ "taken_at": "2026-11-26T16:05:58.494306Z",
+ "method": "Google DoH (dns.google) answers via the delegation current at taken_at; HTTP via curl-equivalent urllib, no proxy cert check",
+ "domains": {
+  "conservationjobsuk.com": {
+   "resolver_ns": [
+    "ns31.domaincontrol.com.",
+    "ns32.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.conservationjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "conservationjobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "conservationjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "conservationjobsuk.com TXT": [
+     "D6911740",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "conservationjobsuk.com NS": [
+     "ns31.domaincontrol.com.",
+     "ns32.domaincontrol.com."
+    ],
+    "email.conservationjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.conservationjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "www.conservationjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.conservationjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "ecologyjobsuk.com": {
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com.",
+    "lex.ns.cloudflare.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.ecologyjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "ecologyjobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "ecologyjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "ecologyjobsuk.com TXT": [
+     "D4604583",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "ecologyjobsuk.com NS": [
+     "ns15.domaincontrol.com.",
+     "ns16.domaincontrol.com."
+    ],
+    "email.ecologyjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.ecologyjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "www.ecologyjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.ecologyjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "environmentaljobsuk.com": {
+   "resolver_ns": [
+    "ns09.domaincontrol.com.",
+    "ns10.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.environmentaljobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "email.environmentaljobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.environmentaljobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "environmentaljobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "environmentaljobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "environmentaljobsuk.com TXT": [
+     "D6760365",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "environmentaljobsuk.com NS": [
+     "ns09.domaincontrol.com.",
+     "ns10.domaincontrol.com."
+    ],
+    "www.environmentaljobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.environmentaljobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "greenjobs.co.uk": {
+   "resolver_ns": [
+    "clark.ns.cloudflare.com.",
+    "maria.ns.cloudflare.com."
+   ],
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "clark.ns.cloudflare.com",
+    "maria.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_dmarc.greenjobs.co.uk TXT": [
+     "v=DMARC1; p=none;"
+    ],
+    "blog.greenjobs.co.uk A": [
+     "64.253.47.23"
+    ],
+    "blog.greenjobs.co.uk CNAME": [
+     "blog-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "ctct1._domainkey.greenjobs.co.uk CNAME": [
+     "100._domainkey.dkim1.ccsend.com."
+    ],
+    "ctct1._domainkey.greenjobs.co.uk TXT": [
+     "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAioFGS8vkBF265WZieG2yToNk56r2BIlBW8z90zYiV5jyYQIzbz0heKB1pCgZ3qU6WWyRPI6/A1Y/lFc7754y3WpIK9d9Pa57mg79CxqOURkTQ23pPK/M+6iquuP6gT+LvxqwhF4upMXkc/4lx3k+OhUe5qCCX4LG3uhelCtZMXnndxea/ulrDuRiu6oMim1JydkGyHD5ng9IQ2F3CvE2TELr4NYRChyBIigMugmHqb3SJJCiC8qBHGN7d5kHbT9lFGHSAkanzc8sLOV5A6nw4n/FozSUletuseBHJpjdLBNZ48aShebPurBo5ieMNF7Z81D56BGuSfgtG4EfZriSDQIDAQAB"
+    ],
+    "ctct2._domainkey.greenjobs.co.uk CNAME": [
+     "200._domainkey.dkim2.ccsend.com."
+    ],
+    "ctct2._domainkey.greenjobs.co.uk TXT": [
+     "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAlvc0nzZcVm4pNUinzDBgfXS0OjYxqlD7a02yKxKELssVlOzkMsta9WiCYxTEBEhavbFIZTkQ90DTV8xOe7A2UaoYF5c+Awf/py+RZougcpnDCo3qjABrn3Dr6ywNlE5KbiJe5zkPPcjKcUZELhR8mmuiXgNpuYfIiF4FqBZAlfMiIPckjfAtnnZi8o4BLFKP4H1UlgEmNYBpKIrzjNfR8k3+W0iQw3fURYYV+tzgQCgw9INUfWuu/Cf1uhWWVaGFVLUbqZHkRZ1QUww+7LGcVM/vBNbqFpA7INO0SJhzQ0qibyG9svAotkbgUTrYbuyallK9P3bIYbT5STx+yMaIcQIDAQAB"
+    ],
+    "ftp.greenjobs.co.uk A": [
+     "212.250.3.80"
+    ],
+    "ftp.greenjobs.co.uk CNAME": [
+     "greenjobs.co.uk."
+    ],
+    "ftp.greenjobs.co.uk MX": [
+     "0 mail.greenjobs.co.uk."
+    ],
+    "ftp.greenjobs.co.uk TXT": [
+     "v=spf1 +a +mx +include:spf.strategiesuk.net -all"
+    ],
+    "greenjobs.co.uk A": [
+     "212.250.3.80"
+    ],
+    "greenjobs.co.uk MX": [
+     "0 mail.greenjobs.co.uk."
+    ],
+    "greenjobs.co.uk TXT": [
+     "v=spf1 +a +mx +include:spf.strategiesuk.net -all"
+    ],
+    "greenjobs.co.uk NS": [
+     "clark.ns.cloudflare.com.",
+     "maria.ns.cloudflare.com."
+    ],
+    "mail.greenjobs.co.uk A": [
+     "185.43.232.13"
+    ],
+    "resend._domainkey.send.greenjobs.co.uk TXT": [
+     "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCyRz/SGcP5gLGRcePl9tSA2pxpkZIcbwu5W7LZdqvbjFTSqRG8wjku0s4uBRU35SfOx9pV4gKL4pffTyAkCtugyJp8E1dOScGWG5dPlrNOpiGY5p6Esb68B3ZztFEKF5MQx/butxUOHb893DYr0SymG9NrQ/R5RYTm65QlKsRrlwIDAQAB"
+    ],
+    "rsend.send.greenjobs.co.uk CNAME": [
+     "send.forge.rmta.net."
+    ],
+    "rsend.send.greenjobs.co.uk MX": [
+     "10 feedback.forge.rmta.net."
+    ],
+    "rsend.send.greenjobs.co.uk TXT": [
+     "v=spf1 ip4:52.3.252.119 ip4:44.222.39.36 ip4:199.249.231.0/24 ~all"
+    ],
+    "send.send.greenjobs.co.uk MX": [
+     "10 feedback-smtp.eu-west-1.amazonses.com."
+    ],
+    "send.send.greenjobs.co.uk TXT": [
+     "v=spf1 include:amazonses.com ~all"
+    ],
+    "www.greenjobs.co.uk A": [
+     "64.253.47.65"
+    ],
+    "www.greenjobs.co.uk CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "greenjobs.ie": {
+   "resolver_ns": [
+    "ns1.webhostingireland.ie.",
+    "ns2.webhostingireland.ie.",
+    "ns3.webhostingireland.ie.",
+    "ns4.webhostingireland.eu."
+   ],
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_acme-challenge.greenjobs.ie TXT": [
+     "0leDDaigLPA2miYPa59JmzD7q7zHYP9gJdFjObdmTRU",
+     "_9rq0Z2-nm823nkc6Y-wN7DvKRr8DDJHhAU4TUz_uk8",
+     "e_cDw_uht_3EatNVuDPk85M3VzSR9Mex5VjX7Pm3zpE"
+    ],
+    "_autodiscover._tcp.greenjobs.ie SRV": [
+     "0 0 443 cpanelemaildiscovery.cpanel.net."
+    ],
+    "_autodiscover._tcp.old.greenjobs.ie SRV": [
+     "0 0 443 cpanelemaildiscovery.cpanel.net."
+    ],
+    "_caldav._tcp.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_caldav._tcp.greenjobs.ie SRV": [
+     "0 0 2079 greenjobs.ie."
+    ],
+    "_caldav._tcp.old.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_caldav._tcp.old.greenjobs.ie SRV": [
+     "0 0 2079 old.greenjobs.ie."
+    ],
+    "_caldavs._tcp.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_caldavs._tcp.greenjobs.ie SRV": [
+     "0 0 2080 greenjobs.ie."
+    ],
+    "_caldavs._tcp.old.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_caldavs._tcp.old.greenjobs.ie SRV": [
+     "0 0 2080 old.greenjobs.ie."
+    ],
+    "_carddav._tcp.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_carddav._tcp.greenjobs.ie SRV": [
+     "0 0 2079 greenjobs.ie."
+    ],
+    "_carddav._tcp.old.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_carddav._tcp.old.greenjobs.ie SRV": [
+     "0 0 2079 old.greenjobs.ie."
+    ],
+    "_carddavs._tcp.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_carddavs._tcp.greenjobs.ie SRV": [
+     "0 0 2080 greenjobs.ie."
+    ],
+    "_carddavs._tcp.old.greenjobs.ie TXT": [
+     "path=/"
+    ],
+    "_carddavs._tcp.old.greenjobs.ie SRV": [
+     "0 0 2080 old.greenjobs.ie."
+    ],
+    "autoconfig.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "autoconfig.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "autodiscover.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "autodiscover.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "blog.greenjobs.ie A": [
+     "174.120.117.60"
+    ],
+    "blog.greenjobs.ie TXT": [
+     "v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all"
+    ],
+    "cpanel.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "cpanel.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "cpanel.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "cpcalendars.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "cpcalendars.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "cpcalendars.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "cpcontacts.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "cpcontacts.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "cpcontacts.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "default._domainkey.greenjobs.ie TXT": [
+     "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyq2snLXxuLmH8FjrUKkITYD1XQG5XUOBGU+OqA3ZGPB66uvCZ6a5+jxPrKT8G4IRGDZL60klrxszNoiYxqohJLiIDceTXyZloZWGa6NHjwcUTYua90MKEIxV8JdyZ8WvT7/CRzEc34VIph40STQN48lWlRhhzOzWt24uTFDn8gvR9jDBCucpxAzfm3mzjQM5x7oVdQluhLYoxPRZYZtjkxBiEts9qoT2hI692Ln1N4kwvKEIZ5o33trF7jc7q3Tl/OMYB1jmAO+e/OIw7jOeqXqXvehAq9fQQ0VH9WWtmrB+/RHYoEpTb7Py/ZYkEDDeOMz3svk1uosWEWRsRqb6owIDAQAB;"
+    ],
+    "ftp.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "greenjobs.ie MX": [
+     "10 filter1.webhostingireland.ie.",
+     "20 filter2.webhostingireland.ie."
+    ],
+    "greenjobs.ie TXT": [
+     "v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +mx +a +include:spf.strategiesuk.net -all"
+    ],
+    "greenjobs.ie NS": [
+     "brenda.ns.cloudflare.com.",
+     "lex.ns.cloudflare.com."
+    ],
+    "localhost.greenjobs.ie A": [
+     "127.0.0.1"
+    ],
+    "mail.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "old.greenjobs.ie TXT": [
+     "v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all"
+    ],
+    "webdisk.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "webdisk.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "webdisk.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "webmail.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "webmail.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "webmail.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ],
+    "whm.blog.greenjobs.ie A": [
+     "212.250.3.80"
+    ],
+    "www.greenjobs.ie A": [
+     "64.253.47.65"
+    ],
+    "www.greenjobs.ie CNAME": [
+     "www-greenjobs-ie.cname.strategiesuk.net."
+    ],
+    "www.old.greenjobs.ie A": [
+     "185.43.232.13"
+    ]
+   }
+  },
+  "renewableenergyjobsuk.com": {
+   "resolver_ns": [
+    "ns67.domaincontrol.com.",
+    "ns68.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.renewableenergyjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "email.renewableenergyjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.renewableenergyjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "renewableenergyjobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "renewableenergyjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "renewableenergyjobsuk.com TXT": [
+     "D1195155",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "renewableenergyjobsuk.com NS": [
+     "ns67.domaincontrol.com.",
+     "ns68.domaincontrol.com."
+    ],
+    "www.renewableenergyjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.renewableenergyjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "solarjobsuk.com": {
+   "resolver_ns": [
+    "ns67.domaincontrol.com.",
+    "ns68.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.solarjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "email.solarjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.solarjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "solarjobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "solarjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "solarjobsuk.com TXT": [
+     "D7908197",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "solarjobsuk.com NS": [
+     "ns67.domaincontrol.com.",
+     "ns68.domaincontrol.com."
+    ],
+    "www.solarjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.solarjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "wastejobsuk.com": {
+   "resolver_ns": [
+    "ns31.domaincontrol.com.",
+    "ns32.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_acme-challenge.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "_acme-challenge.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "_autodiscover._tcp.wastejobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "_dmarc.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "_dmarc.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "autodiscover.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "autodiscover.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "email.wastejobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.wastejobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "ftp.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "ftp.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "mail.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "mail.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "wastejobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "wastejobsuk.com TXT": [
+     "D6110269",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "wastejobsuk.com NS": [
+     "ns31.domaincontrol.com.",
+     "ns32.domaincontrol.com."
+    ],
+    "webmail.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "webmail.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "www.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "zz-wildcard-probe.wastejobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "zz-wildcard-probe.wastejobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "waterjobsuk.com": {
+   "resolver_ns": [
+    "ns45.domaincontrol.com.",
+    "ns46.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_acme-challenge.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "_acme-challenge.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "_autodiscover._tcp.waterjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "_dmarc.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "_dmarc.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "autodiscover.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "autodiscover.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "email.waterjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.waterjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "ftp.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "ftp.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "mail.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "mail.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "waterjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "waterjobsuk.com TXT": [
+     "D8054547",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "waterjobsuk.com NS": [
+     "ns45.domaincontrol.com.",
+     "ns46.domaincontrol.com."
+    ],
+    "webmail.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "webmail.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "www.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "zz-wildcard-probe.waterjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "zz-wildcard-probe.waterjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  },
+  "windjobsuk.com": {
+   "resolver_ns": [
+    "ns07.domaincontrol.com.",
+    "ns08.domaincontrol.com."
+   ],
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "answers": {
+    "_autodiscover._tcp.windjobsuk.com SRV": [
+     "0 0 443 autodiscover.secureserver.net."
+    ],
+    "email.windjobsuk.com A": [
+     "15.197.155.180",
+     "76.223.17.250"
+    ],
+    "email.windjobsuk.com CNAME": [
+     "email.secureserver.net."
+    ],
+    "windjobsuk.com A": [
+     "212.250.3.80"
+    ],
+    "windjobsuk.com MX": [
+     "0 smtp.secureserver.net.",
+     "10 mailstore1.secureserver.net."
+    ],
+    "windjobsuk.com TXT": [
+     "D5463991",
+     "v=spf1 mx a include:secureserver.net -all"
+    ],
+    "windjobsuk.com NS": [
+     "ns07.domaincontrol.com.",
+     "ns08.domaincontrol.com."
+    ],
+    "www.windjobsuk.com A": [
+     "64.253.47.65"
+    ],
+    "www.windjobsuk.com CNAME": [
+     "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ]
+   }
+  }
+ }
+}
