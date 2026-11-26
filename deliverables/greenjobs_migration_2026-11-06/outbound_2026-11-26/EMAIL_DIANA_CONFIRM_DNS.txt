@@ -6,7 +6,7 @@ Hi Diana,
 
 Thank you. I have checked all ten domains:
 
-1. Nine are on the new nameservers. waterjobsuk.com is set correctly at 123 Reg and is finishing on Cloudflare's side. I'll confirm it in my next email.
+1. All ten now use the new nameservers.
 2. The websites load as before. conservationjobsuk.com still shows the security warning it showed before the change; that goes with the switch planned for Thu 3 Dec.
 3. The email records are unchanged.
 
