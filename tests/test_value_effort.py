@@ -53,3 +53,9 @@ def test_folded_description_stops_at_next_key(tmp_path, monkeypatch):
                                  "  - Read\n---\nbody\n", encoding="utf-8")
     monkeypatch.setattr(ve, "ROOT", tmp_path)
     assert ve.skill_desc_chars(None) == len("hello world again")
+
+
+def test_reworded_lesson_withholds_deploy():
+    assert ve.withhold_if_reworded("DEPLOY", ["lesson-a"]) == "HOLD"
+    assert ve.withhold_if_reworded("DEPLOY", []) == "DEPLOY"
+    assert ve.withhold_if_reworded("REVERT", ["lesson-a"]) == "REVERT"

@@ -32,7 +32,7 @@ import random
 import re
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -102,6 +102,7 @@ class State:
     core_max_items: int
     router_on: bool
     skill_desc_chars: int
+    rules: dict[str, str] = field(default_factory=dict)  # lesson id -> rule text at the ref
 
 
 def skill_desc_chars(ref: str | None) -> int:
@@ -140,6 +141,7 @@ def static_chars(ref: str | None) -> int:
 def load_state(ref: str | None) -> State:
     src = git_show(ref, "execution/infrastructure/brain.py") or ""
     strengths: dict[str, int] = {}
+    rules: dict[str, str] = {}
     for f in git_ls(ref, ".claude/brain/lessons"):
         if f.endswith(".md"):
             txt = git_show(ref, f) or ""
@@ -147,6 +149,10 @@ def load_state(ref: str | None) -> State:
             st = re.search(r"^status:\s*(\w+)", txt, re.MULTILINE)
             if m and (not st or st.group(1) == "active"):
                 strengths[Path(f).stem] = int(m.group(1))
+                try:  # rule text at the ref: label keys hash it, so a reworded lesson scores with its own labels
+                    rules[Path(f).stem] = brain.parse(txt, Path(f)).rule
+                except ValueError as exc:
+                    print(f"value_effort: {f} at {ref}: {exc}", file=sys.stderr)
     try:
         router_on = bool(
             json.loads(git_show(ref, ".claude/jev/state.json") or "{}").get("enabled")
@@ -162,6 +168,7 @@ def load_state(ref: str | None) -> State:
         const(src, "CORE_MAX_ITEMS", brain.CORE_MAX_ITEMS),
         router_on,
         skill_desc_chars(ref) + static_chars(ref),
+        rules,
     )
 
 
@@ -176,6 +183,7 @@ def per_prompt(
     les = [x for x in lessons if x.id in state.strengths]
     for x in les:
         x.strength = state.strengths[x.id]
+        x.rule = state.rules.get(x.id, x.rule)
     saved = (brain.CORE_MAX_CHARS, brain.CORE_MAX_ITEMS)
     brain.CORE_MAX_CHARS, brain.CORE_MAX_ITEMS = (
         state.core_max_chars,
@@ -272,6 +280,12 @@ def load_picks(prompts: list[str], lessons: list[brain.Lesson]) -> tuple[dict[st
     return raws, sum(1 for x in brain.active(lessons) if x.id not in seen)
 
 
+def withhold_if_reworded(v: str, changed: list[str]) -> str:
+    """Both states score with the one saved Jev replay (made on head's wording), so a reworded lesson's base side
+    pairs old-wording labels with new-wording picks: biased toward head. A DEPLOY is not proof; replay both wordings."""
+    return "HOLD" if changed and v == "DEPLOY" else v
+
+
 def compare(base: State, head: State, a: argparse.Namespace) -> dict[str, Any]:
     lessons, _ = brain.load()
     bench = brain_eval.read_jsonl(brain_eval.eval_dir() / "benchmark.jsonl")
@@ -343,6 +357,9 @@ def compare(base: State, head: State, a: argparse.Namespace) -> dict[str, Any]:
         VE=((h0["ER"] - b0["ER"]) * 100) / (d_t / 1000) if d_t else None,
     )
     out["verdict"] = verdict(p_gain, out["dER_ci"][0], d_t, out["dER"])
+    changed = sorted(k for k in base.rules.keys() & head.rules.keys() if base.rules[k] != head.rules[k])
+    out["rule_text_changed"] = changed
+    out["verdict"] = withhold_if_reworded(out["verdict"], changed)
     return out
 
 
@@ -374,6 +391,16 @@ def render(r: dict[str, Any], a: argparse.Namespace) -> str:
         f"- d tokens/session {r['dT']:+,.0f}; d cache-aware cost {r['dCost']:+,.0f} input-token equivalents",
         f"- efficiency gain G {r['G']:+.1%}  95% CI [{r['G_ci'][0]:+.1%}, {r['G_ci'][1]:+.1%}]; P(G>0) {r['P_gain']:.3f}",
         f"- value/effort {ve}",
+        *(
+            [
+                (
+                    f"- rule text changed for {len(r['rule_text_changed'])} lesson(s): picks unpaired, DEPLOY "
+                    f"withheld (replay both wordings): {', '.join(r['rule_text_changed'])}"
+                )
+            ]
+            if r.get("rule_text_changed")
+            else []
+        ),
         f"- verdict: {r['verdict']}",
     ]
     return "\n".join(lines)

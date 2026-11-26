@@ -70,6 +70,10 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
 - The judge's own reliability bounds every number: if `judge_sanity` in the brain eval is below floor
   (0.062 on 2026-11-26), treat small G as noise and prefer HOLD.
 - The hook measures the working tree, so unstaged context edits count too; stage or stash them first.
+- Reworded lessons: each ref scores with its own rule text (so its own judge labels), but both use the one saved
+  Jev replay. The base side then pairs old-wording labels with new-wording picks, which is biased toward head, so
+  DEPLOY is withheld (HOLD) and the lesson ids are listed. A fair verdict needs a replay of each wording; each
+  replay is $0.076 of the $0.50 daily eval cap.
 - New lessons have no saved Jev picks and are scored keyword-only until the next `brain_eval.py sweep`
   (the report states the count).
 - N and c are a session model, not measured per session; override with `--prompts/--calls` from
@@ -86,3 +90,9 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
   Operator ordered a full revert (34d3e90a, gate NOOP vs 742cbd0e); the cap change was then re-deployed alone
   through the gate (DEPLOY). grill-me and the system_eval cadence checks stay reverted: zero per-call tokens,
   value unmeasured.
+- 2026-11-26: the judge_sanity fix is pending. The fewest-steps lesson was judged relevant to 30 of 32 negative
+  prompts (sanity 0.062). A rewording to its real scope ("On a build, fix or change request, ...") got labels on
+  all 144 prompts (143 judge calls, kept in labels.json) and took sanity to 0.861. Jev picked it on 2/36
+  negatives and 99/108 others. The gate read HOLD because the picks were unpaired. The operator chose to wait for
+  a paired replay on 2026-11-27 (budget reset), so the wording stays on the old text until then. This also taught
+  the gate rule-text awareness.
