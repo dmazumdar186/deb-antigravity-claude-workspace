@@ -1,0 +1,8 @@
+{
+ "PRE-MON": {
+  "forced_failure_alert": {
+   "at": "2026-11-26T17:28:00Z",
+   "note": "Telegram alert 'GreenJobs ALERT TEST: forced failure, monitor path works' sent by the hourly monitor (trig_018DZQWcu9rX7B65ibMGK4u8, FORCED TEST run 17:27Z); operator confirmed receipt in chat"
+  }
+ }
+}
