@@ -1,0 +1,41 @@
+{
+ "client": {
+  "name": "Gaia Talent Ltd T/A GreenJobs",
+  "contact": "Keith Molony",
+  "email": "keith@gaiatalent.com",
+  "address": [
+   "Quin Road Business Park",
+   "Ennis, County Clare",
+   "V95 VW74, Ireland",
+   "VAT IE 3553763UH",
+   "Company number 615983"
+  ]
+ },
+ "number": "PC-2026-11-GJ",
+ "issue_date": "2026-11-26",
+ "due_date": "2026-11-30",
+ "currency": "EUR",
+ "items": [
+  {
+   "description": "Maintenance, second phase, changes and support",
+   "detail": "November 2026, paid upfront",
+   "qty": "1",
+   "unit_price": "600.00"
+  }
+ ],
+ "payment": [
+  "Name: Debanjan Mazumdar",
+  "IBAN: BE77 9055 6474 7242",
+  "Swift/BIC: TRWIBEB1XXX"
+ ],
+ "issuer": {
+  "name": "ProdCraft",
+  "contact": "Debanjan Mazumdar",
+  "email": "debanjan@prodcraft.fyi",
+  "address": [
+   "6 rue des Malassis",
+   "94400 Vitry-sur-Seine, France"
+  ]
+ },
+ "notes": "No VAT charged on this invoice."
+}

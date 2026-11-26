@@ -21,6 +21,7 @@ Reference moved out of CLAUDE.md (token-economy sweep 2026-09-01). Read this bef
 | `rag/` | Retrieval-augmented generation, conversation memory |
 | `subagent/` | Internal agent workflows (note_taker, documenter, reviewer) |
 | `mobile_apps/` | Mobile app development — Expo + RN scaffolding, EAS Build, TestFlight/Play deploy |
+| `finance/` | Invoicing and billing documents (invoice render) |
 
 **Shared modules** (`execution/modules/` only — no directive equivalent):
 
