@@ -122,7 +122,7 @@ def fmt_date(s: str, field: str) -> str:
         d = dt.date.fromisoformat(str(s))
     except ValueError:
         raise InvoiceError(f"{field}: use YYYY-MM-DD, got {s!r}") from None
-    return f"{d.day} {d.strftime('%B')} {d.year}"
+    return f"{d.strftime('%b')} {d.day}, {d.year}"
 
 
 def pct_label(rate: Decimal) -> str:
