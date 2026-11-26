@@ -44,3 +44,12 @@ def test_folded_description_counted(tmp_path, monkeypatch):
     (sk / "SKILL.md").write_text("---\nname: x\ndescription: >\n  hello world\n  again\n---\nbody\n", encoding="utf-8")
     monkeypatch.setattr(ve, "ROOT", tmp_path)
     assert ve.skill_desc_chars(None) == len("hello world again")
+
+
+def test_folded_description_stops_at_next_key(tmp_path, monkeypatch):
+    sk = tmp_path / ".claude" / "skills" / "y"
+    sk.mkdir(parents=True)
+    (sk / "SKILL.md").write_text("---\nname: y\ndescription: >\n  hello world\n  again\nallowed-tools:\n  - Bash\n"
+                                 "  - Read\n---\nbody\n", encoding="utf-8")
+    monkeypatch.setattr(ve, "ROOT", tmp_path)
+    assert ve.skill_desc_chars(None) == len("hello world again")

@@ -26,6 +26,7 @@ Math (directives/infrastructure/value_effort.md):
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import random
 import re
@@ -119,7 +120,8 @@ def skill_desc_chars(ref: str | None) -> int:
         val = m.group(1).strip()
         if val in {">", "|", ">-", "|-", ">+", "|+", ""}:  # YAML block scalar: the indented lines that follow
             rest = head[m.end():].split("\n")[1:]
-            val = " ".join(ln.strip() for ln in rest if ln.startswith((" ", "\t")) and ln.strip())
+            block = itertools.takewhile(lambda ln: not ln.strip() or ln.startswith((" ", "\t")), rest)
+            val = " ".join(ln.strip() for ln in block if ln.strip())  # stop at the next top-level key
         total += len(val.strip("'\""))
     return total
 
