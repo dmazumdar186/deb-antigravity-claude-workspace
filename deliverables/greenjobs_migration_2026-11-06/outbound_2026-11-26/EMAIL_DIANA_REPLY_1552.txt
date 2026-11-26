@@ -4,8 +4,8 @@ Subject: Re: GreenJobs migration – data exports and timing
 
 Hi Diana,
 
-Yes, please tick the box and click Continue, then carry on with the guide from there. I have already copied the DNS records for these domains to Cloudflare, so the sites keep working.
+Yes, please tick the box and click Continue, then carry on from point 6 of Step 2 in the 123 Reg guide. My guide missed this box. I have already copied the DNS records for these domains to Cloudflare, so the sites keep working.
 
-The two names for each of the eight domains are brenda.ns.cloudflare.com and lex.ns.cloudflare.com.
+The two names are the same for each of the eight domains in my email earlier today: brenda.ns.cloudflare.com and lex.ns.cloudflare.com.
 
 Thanks,
