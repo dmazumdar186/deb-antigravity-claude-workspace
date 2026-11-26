@@ -48,7 +48,7 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 | Every 10 min, by hand | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
 | Automatic | D1 point-in-time restore (Time Travel, 30 days) | none | Cloudflare D1 |
 | Before every promote, and on demand, by hand | D1 export to R2 | `python3 GJ/ops/d1_backup.py --live` | `GJ/ops/d1_backup.py` |
-| Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR [--send]` | `GJ/ops/metrics.py` |
+| Daily, by hand | Status page and measures | `python3 GJ/ops/metrics.py --inputs DIR` (`--send` refused: operator rule 2026-11-26) | `GJ/ops/metrics.py` |
 | Daily, 3-16 Dec 2026 | Acceptance check | `python3 GJ/ops/acceptance_check.py --date YYYY-MM-DD` | `GJ/ops/acceptance_check.py` |
 | Weekly (Mon) | Dependency audit (automatic), Keith's weekly email draft (6 lines, with the requests done that week) | `python3 GJ/ops/keith_weekly.py --next-step "TEXT"` | `GJ/ops/keith_weekly.py` |
 | As each request is done | Log it for the weekly update: one line. Describe the request, never the member: no names (a First Last pair gets a warning) and no email (refused) | `python3 GJ/ops/keith_weekly.py log "What was done" [--status open]` | `GJ/ops/keith_weekly.py` (log at `~/greenjobs_archive/requests_log.jsonl`) |

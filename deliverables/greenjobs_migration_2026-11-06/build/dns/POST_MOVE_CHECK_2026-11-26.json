@@ -1,0 +1,268 @@
+{
+ "checked_at": "2026-11-26T16:28:48.364604+00:00",
+ "method": "registry RDAP (rdap.verisign.com for .com); Cloudflare API zone status and records; Google DoH answers for every baseline name/type compared with baseline answers; HTTPS GET of www",
+ "domains": {
+  "conservationjobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "ns31.domaincontrol.com",
+    "ns32.domaincontrol.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    0,
+    "URLError: <urlopen error [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: Hostname mismat"
+   ]
+  },
+  "ecologyjobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.ecologyjobsuk.com/"
+   ]
+  },
+  "environmentaljobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.environmentaljobsuk.com/"
+   ]
+  },
+  "greenjobs.co.uk": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "clark.ns.cloudflare.com",
+    "maria.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "clark.ns.cloudflare.com",
+    "maria.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 23,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 mail.greenjobs.co.uk."
+   ],
+   "www_https": [
+    200,
+    "https://www.greenjobs.co.uk/"
+   ]
+  },
+  "greenjobs.ie": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "ns1.webhostingireland.ie",
+    "ns2.webhostingireland.ie",
+    "ns3.webhostingireland.ie",
+    "ns4.webhostingireland.eu"
+   ],
+   "baseline_records_checked": 53,
+   "differences_vs_baseline": [
+    {
+     "record": "_acme-challenge.greenjobs.ie TXT",
+     "baseline": [
+      "0leddaiglpa2miypa59jmzd7q7zhyp9gjdfjobdmtru",
+      "_9rq0z2-nm823nkc6y-wn7dvkrr8ddjhhau4tuz_uk8",
+      "e_cdw_uht_3eatnvudpk85m3vzsr9mex5vjx7pm3zpe"
+     ],
+     "now": [
+      "_9rq0z2-nm823nkc6y-wn7dvkrr8ddjhhau4tuz_uk8"
+     ]
+    },
+    {
+     "record": "localhost.greenjobs.ie A",
+     "baseline": [
+      "127.0.0.1"
+     ],
+     "now": []
+    }
+   ],
+   "mx_now": [
+    "10 filter1.webhostingireland.ie.",
+    "20 filter2.webhostingireland.ie."
+   ],
+   "www_https": [
+    200,
+    "https://www.greenjobs.ie/"
+   ]
+  },
+  "renewableenergyjobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.renewableenergyjobsuk.com/"
+   ]
+  },
+  "solarjobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "ns67.domaincontrol.com",
+    "ns68.domaincontrol.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.solarjobsuk.com/"
+   ]
+  },
+  "wastejobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 21,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.wastejobsuk.com/"
+   ]
+  },
+  "waterjobsuk.com": {
+   "cloudflare_status": "pending",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "ns45.domaincontrol.com",
+    "ns46.domaincontrol.com"
+   ],
+   "baseline_records_checked": 21,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.waterjobsuk.com/"
+   ]
+  },
+  "windjobsuk.com": {
+   "cloudflare_status": "active",
+   "cloudflare_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "registry_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "resolver_ns": [
+    "brenda.ns.cloudflare.com",
+    "lex.ns.cloudflare.com"
+   ],
+   "baseline_records_checked": 8,
+   "differences_vs_baseline": [],
+   "mx_now": [
+    "0 smtp.secureserver.net.",
+    "10 mailstore1.secureserver.net."
+   ],
+   "www_https": [
+    200,
+    "https://www.windjobsuk.com/"
+   ]
+  }
+ }
+}

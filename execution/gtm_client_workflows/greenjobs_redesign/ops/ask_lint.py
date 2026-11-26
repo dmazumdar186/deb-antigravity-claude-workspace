@@ -47,7 +47,7 @@ IMPERATIVE = re.compile(
     r"try|finish|complete|check)\b"
 )
 ACK = re.compile(
-    r"\b(thanks|thank you|already|nothing to (re)?do|no need|don't need|do not need|ignore|"
+    r"\b(thanks|thank you|nothing to (re)?do|no need|don't need|do not need|ignore|"
     r"you've done|you have done|you did|was done|is done|are done|well done)\b"
 )
 LIST_ITEM = re.compile(r"^\s*(\d+[.)]|[a-z][.)]|[-*•])\s+")
@@ -90,9 +90,22 @@ def sentences(text: str) -> list[tuple[str, bool]]:
     return out
 
 
+CLAUSE = re.compile(r";|:\s+(?=\w)|,\s*(?=(?:and\s+)?(?:could|can|would|will|please|kindly)\b)|\bbut\b")
+
+
+def ask_clauses(s: str) -> list[str]:
+    """The clauses of a sentence that ask for something. An acknowledgement only cancels its own
+    clause: "Thanks for the screenshots; could you also do Step 1 for 123 Reg?" still asks."""
+    out = []
+    for c in CLAUSE.split(norm(s)):
+        c = c.strip(" ,")
+        if c and (ASK.search(c) or IMPERATIVE.match(c)) and not ACK.search(c):
+            out.append(c)
+    return out
+
+
 def is_ask(s: str) -> bool:
-    n = norm(s)
-    return bool(ASK.search(n) or IMPERATIVE.match(n)) and not ACK.search(n)
+    return bool(ask_clauses(s))
 
 
 def term_in(term: str, text: str) -> bool:
@@ -118,18 +131,17 @@ def lint(
         if not s:
             continue  # a blank line between an ask ending in ":" and its list keeps the ask
         if item and lead:
-            probe, quote = norm(lead + " " + s), f"{lead} ... {s}"
-            ask = True
+            probes, quote = [norm(lead + " " + s)], f"{lead} ... {s}"
         else:
-            probe, quote, ask = norm(s), s, is_ask(s)
-            lead = s if (ask and s.rstrip().endswith(":")) else (lead if item else None)
-        if not ask:
+            probes, quote = ask_clauses(s), s
+            lead = s if (probes and s.rstrip().endswith(":")) else (lead if item else None)
+        if not probes:
             continue
         for st in steps:
             if not done_by(st, as_of):
                 continue
             for group in st.get("triggers") or []:
-                if group and all(term_in(t, probe) for t in group):
+                if group and any(all(term_in(t, p) for t in group) for p in probes):
                     hits.append(
                         {
                             "step": st["id"],
@@ -223,6 +235,12 @@ def self_test() -> int:
         "123-Reg spelling variants match",
         bool(lint("Can you redo step one at 123-Reg?", steps)),
     )
+    h = lint("Please do Step 1 for Hosting Ireland if you haven't already.", steps)
+    check("'if you haven't already' still flags", [x["step"] for x in h] == ["step1_hosting_ireland"], str(h))
+    h = lint("Thanks for doing Step 1 for Hosting Ireland; could you also do Step 1 for 123 Reg?", steps)
+    check("thanks-clause does not hide the ask in the next clause", [x["step"] for x in h] == ["step1_123reg"], str(h))
+    h = lint("Thanks for the screenshots, could you also add a card for R2?", steps)
+    check("comma before 'could you' splits the clause", [x["step"] for x in h] == ["workers_r2_paid"], str(h))
     print(f"ask-lint self-test: {'all passed' if not fails else f'{fails} FAILED'}")
     return 1 if fails else 0
 

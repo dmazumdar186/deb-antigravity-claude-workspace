@@ -45,6 +45,7 @@ RDAP_COM = "https://rdap.verisign.com/com/v1/domain/{}"
 SKIP_TYPES = {"NS", "SOA"}  # apex NS/SOA belong to the delegation check
 WWW_FAIL_DRIFT_AFTER = 2
 UNKNOWN_DRIFT_AFTER = 3
+NEW_RECORD_CEILING_H = 48  # a new Cloudflare record still empty at a resolver: note, DRIFT after this (NS/SOA TTL 86400)
 WORKERS = 5  # dns.google throttles bursts
 # Old nameservers from the client guides' undo sections (hosting_ireland.md:101-105,
 # letshost.md:100-103, 123reg.md:104-112); also Cloudflare's original_name_servers.
@@ -270,7 +271,11 @@ def check_domain(
     get: Get,
     ex: list[dict[str, Any]],
     prev: dict[str, Any],
+    now: str | None = None,
 ) -> dict[str, Any]:
+    now = now or C.now_iso()
+    unseen_prev = prev.get("unseen_since") or {}
+    unseen: dict[str, str] = {}
     zone = Zone(dom, cfz.get("records") or [])
     bsets = baseline_sets(base.get("answers") or {})
     bcname = {n for n, t in bsets if t == "CNAME"}
@@ -359,7 +364,13 @@ def check_domain(
             unknown.append(f"{res} {name} {rtype}: {r['error']}")
             continue
         if not r["values"] and want and excluded(ex, dom, name, rtype, "extra_in_cf"):
-            notes.append(f"new record {name} {rtype} not yet visible at {res} (negative cache)")
+            k = f"{name} {rtype} @{res}"
+            since = unseen[k] = unseen_prev.get(k, now)
+            age_h = (C.parse_iso(now) - C.parse_iso(since)).total_seconds() / 3600
+            if age_h >= NEW_RECORD_CEILING_H:
+                drift.append(f"new record {name} {rtype} still not visible at {res} after {age_h:.0f} h (since {since})")
+            else:
+                notes.append(f"new record {name} {rtype} not yet visible at {res} (negative cache, since {since})")
             continue
         if set(r["values"]) != want:
             drift.append(
@@ -405,10 +416,13 @@ def check_domain(
             drift.append(
                 f"NS@{res} {r['values']} is neither the old set nor Cloudflare"
             )
+    if prev.get("registry_seen_cf") and deleg.get("registry") == "old":
+        drift.append("registry nameservers went back to the old set after Cloudflare (rollback or registrar change)")
     states = set(deleg.values())
     on_cf = "cloudflare" in states and states <= {"cloudflare"}
     if (
         prev.get("seen_on_cf")
+        and "registry" not in deleg  # .com: the registry check above is authoritative; caches vary per node
         and states
         and "cloudflare" not in states
         and "old" in states
@@ -460,6 +474,8 @@ def check_domain(
         "delegation": deleg,
         "on_cloudflare": on_cf,
         "seen_on_cf": bool(prev.get("seen_on_cf") or on_cf),
+        "registry_seen_cf": bool(prev.get("registry_seen_cf") or deleg.get("registry") == "cloudflare"),
+        "unseen_since": unseen,
         "cf_status": status,
         "keys_checked": len(plan),
         "live_answers_ok": live_ok,
@@ -503,6 +519,7 @@ def run_parity(
     exclusions: list[dict[str, Any]],
     state_path: Path,
     domains: list[str] | None = None,
+    now: str | None = None,
 ) -> dict[str, Any]:
     state = C.read_json(state_path, {}) or {}
     prev_all = state.get("domains", {})
@@ -520,6 +537,7 @@ def run_parity(
                 get,
                 exclusions,
                 prev_all.get(dom, {}),
+                now,
             )
         out[dom] = r
         lines.append(
@@ -530,7 +548,7 @@ def run_parity(
     new_state = {
         "last_run": C.now_iso(),
         "drift": any(not r["ok"] for r in out.values()),
-        "domains": out,
+        "domains": {**prev_all, **out},  # a partial (--domains) run keeps the others' streaks
         "lines": lines,
     }
     C.write_json(state_path, new_state)
@@ -651,7 +669,7 @@ FIX_EXCLUSIONS = [
 ]
 
 
-def run_fixture(fx: dict[str, Any], state: Path) -> dict[str, Any]:
+def run_fixture(fx: dict[str, Any], state: Path, now: str | None = None) -> dict[str, Any]:
     fetch, get = fixture_io(fx)
     ex = [dict(e, _re=re.compile(e["name_regex"])) for e in FIX_EXCLUSIONS]
     old = OLD_NS.get(FIX_DOM)
@@ -659,7 +677,7 @@ def run_fixture(fx: dict[str, Any], state: Path) -> dict[str, Any]:
     try:
         base = {"domains": {FIX_DOM: {"answers": fx["base"], "cloudflare_ns": FIX_CF_NS}}}
         cfz = {FIX_DOM: {"status": fx["status"], "name_servers": FIX_CF_NS, "records": fx["cf"]}}
-        return run_parity(base, cfz, fetch, get, ex, state, [FIX_DOM])
+        return run_parity(base, cfz, fetch, get, ex, state, [FIX_DOM], now)
     finally:
         if old is None:
             OLD_NS.pop(FIX_DOM, None)

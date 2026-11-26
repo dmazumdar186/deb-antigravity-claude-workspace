@@ -225,8 +225,8 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   shadows is reported missing). Deliberate differences: `ops/dns_parity_exclusions.json` (scope missing_in_cf /
   extra_in_cf / values; each needs a reason): localhost.greenjobs.ie, the truncated `_<hex>` DCV CNAMEs, the rotating
   `_acme-challenge.greenjobs.ie` values, the Resend `send.*` records (a new record still empty at a resolver is a note,
-  negative cache, not drift). Per domain also: delegation (.com: Verisign RDAP; all: resolver NS) must equal exactly
-  the old set or the Cloudflare pair (a mix or typo is DRIFT; going back to old after Cloudflare is DRIFT); zone status
+  negative cache, not drift, until 48 h, then DRIFT). Per domain also: delegation (.com: Verisign RDAP; all: resolver NS) must equal exactly
+  the old set or the Cloudflare pair (a mix or typo is DRIFT; the registry going back to old after Cloudflare is DRIFT at once, even while resolvers still cache Cloudflare; a partial `--domains` run keeps the other domains' streaks); zone status
   active/pending; www 200 (DRIFT on the 2nd consecutive failure; www.conservationjobsuk.com cert mismatch is
   pre-existing); apex HTTPS info only (bare greenjobs.ie/.co.uk and sector apexes reset before the move;
   wastejobsuk/waterjobsuk no apex A); apex MX + SPF = baseline. Lookup errors are UNKNOWN, DRIFT after 3 runs. One line

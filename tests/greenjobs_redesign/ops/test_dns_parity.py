@@ -71,7 +71,28 @@ def test_new_cf_record_not_yet_visible_is_a_note_but_a_wrong_value_alerts(tmp_pa
         {"domain": P.FIX_DOM, "name_regex": r"(^|\.)send\.", "type": "*", "scope": "extra_in_cf", "reason": "fixture: new"}])
     fx = P.fixture()
     fx["cf"] = fx["cf"] + [{"type": "TXT", "name": "send.send." + P.FIX_DOM, "content": '"v=spf1 include:amazonses.com ~all"'}]
-    out = P.run_fixture(fx, tmp_path / "a.json")
+    st = tmp_path / "a.json"
+    out = P.run_fixture(fx, st, "2026-11-26T16:00:00Z")
     assert not out["drift"] and "not yet visible" in out["lines"][0]
+    assert not P.run_fixture(fx, st, "2026-11-27T16:00:00Z")["drift"]  # 24 h: still a note
+    late = P.run_fixture(fx, st, "2026-11-28T16:00:00Z")  # 48 h: the ceiling
+    assert late["drift"] and "still not visible" in late["lines"][0]
     fx["live"][("send.send." + P.FIX_DOM, "TXT")] = ["v=spf1 -all"]
     assert P.run_fixture(fx, tmp_path / "b.json")["drift"]
+
+
+def test_registry_reverting_alerts_even_while_resolvers_cache_cloudflare(tmp_path):
+    st = tmp_path / "s.json"
+    assert not P.run_fixture(P.fixture(), st)["drift"]
+    fx = P.fixture(rdap=P.FIX_OLD_NS)  # registry flipped back, resolvers still answer Cloudflare
+    assert "registry nameservers went back" in P.run_fixture(fx, st)["lines"][0]
+
+
+def test_partial_run_keeps_other_domains_state(tmp_path):
+    st = tmp_path / "s.json"
+    P.run_fixture(P.fixture(www=503), st)  # www streak 1 for the fixture domain
+    C = P.C
+    C.write_json(st, {**C.read_json(st), "domains": {**C.read_json(st)["domains"], "other.example": {"www_fail_streak": 1}}})
+    P.run_fixture(P.fixture(www=503), st)
+    d = C.read_json(st)["domains"]
+    assert d["other.example"]["www_fail_streak"] == 1 and d[P.FIX_DOM]["www_fail_streak"] == 2

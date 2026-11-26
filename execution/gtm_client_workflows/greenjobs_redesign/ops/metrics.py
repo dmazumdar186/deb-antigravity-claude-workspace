@@ -8,9 +8,9 @@ description: Computes every metric in SYNTHESIS §4 (M1-M11) and the CPO/CDO
   Writes status.json + status.html (operator-only technical health page) and
   measures_ie.json / measures_uk.json (client-facing; shape in
   measures.schema.json; served by GET /api/stats?site=, null renders "coming").
-  Any FAIL drafts one operator alert per metric per day (outbox; live with --send)
+  Any FAIL drafts one operator alert per metric per day (local outbox only; --send is refused, exit 3: operator rule 2026-11-26)
   and exits 1.
-inputs: [--inputs DIR] [--state-dir DIR] [--out DIR] [--now ISO] [--send]
+inputs: [--inputs DIR] [--state-dir DIR] [--out DIR] [--now ISO]
   files in --inputs (all optional): d1_export.json, reconciliation.json, mail_test.json,
   visibility_probe.jsonl, staff_checkin.json, link_check.json, alert_sends.jsonl,
   jsonld_check.json, search_console.json, gdpr.json (shapes in the directive section "Ops")
