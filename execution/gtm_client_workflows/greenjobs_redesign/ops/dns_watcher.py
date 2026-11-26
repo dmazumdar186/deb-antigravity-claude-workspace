@@ -9,11 +9,19 @@ description: Each run reads NS, MX and TXT for the 10 domains over public
   (fail loud); a lookup that fails 6 runs in a row also alerts. Idempotent:
   a domain is announced to Diana once, a given drift once (a new drift alerts
   again), and an unchanged run rewrites nothing but the timestamps.
-inputs: [--state-dir DIR] [--send] [--baseline JSON] [--domains d1,d2]
-  env (only with --send): RESEND_API_KEY, OPS_MAIL_FROM, DIANA_EMAIL, OPS_ALERT_EMAIL
-outputs: <state>/dns_state.json, <state>/outbox.jsonl, <state>/cost_ledger.jsonl (live only);
-  stdout one line per domain; exit 0 ok, 2 mail drift or persistent lookup failure
-Schedule: every 10 minutes (SYNTHESIS §3), e.g. a GitHub Actions cron or the operator's machine.
+  --parity (the migration guard, dns_parity.py): every baseline name/type and every
+  Cloudflare record, live on dns.google AND cloudflare-dns.com, vs the Cloudflare zone and
+  LIVE_BASELINE_2026-11-26.json; delegation, zone status, www 200, MX + SPF. Read-only
+  (Cloudflare GET only). --self-test runs the offline fixtures (wrong MX, missing record,
+  TXT split, wildcard, exclusion, extra record, mixed NS, www streak) and exits 1 on any miss.
+  --send is REFUSED (exit 3): operator rule 2026-11-26, nothing is ever sent by code;
+  drafts stay in the local outbox and the operator reports in chat.
+inputs: [--state-dir DIR] [--baseline JSON] [--domains d1,d2] [--parity [--guard-dir DIR]
+  [--exclusions JSON]] [--self-test]; env GREENJOBS_CF_TOKEN (--parity only, never printed)
+outputs: <state>/dns_state.json, <state>/outbox.jsonl (local drafts only);
+  --parity: .tmp/greenjobs_guard/parity_state.json; stdout one line per domain (OK / DRIFT);
+  exit 0 ok, 2 drift (mail drift, parity drift or persistent lookup failure), 3 --send refused
+Schedule: every 10 minutes with --parity (SYNTHESIS §3), e.g. a cron on the operator's machine.
 """
 
 from __future__ import annotations
@@ -54,7 +62,7 @@ SPF observed: {spf_got}
 Nameservers: {ns}
 Checked: {checked} UTC
 
-Runbook: deliverables/greenjobs_migration_2026-11-06/build/CUTOVER_RUNBOOK.md (rollback section).
+Runbook: deliverables/greenjobs_migration_2026-11-06/ROLLBACK_RUNBOOK.md (and build/CUTOVER_RUNBOOK.md).
 """
 LOOKUP_SUBJECT = "GreenJobs ALERT: DNS lookups failing for {domain}"
 LOOKUP_BODY = "Public DNS lookups for {domain} have failed {n} runs in a row (last error: {err}). Checked: {checked} UTC.\n"
@@ -194,14 +202,47 @@ def run(
     return {"events": events, "loud": loud, "state": state}
 
 
+def parity_main(
+    domains: list[str] | None,
+    guard_dir: Path | None,
+    exclusions: Path | None,
+    baseline: Path | None,
+) -> int:
+    import os
+
+    import dns_parity as P
+    from uptime_probe import _live_get
+
+    token = os.environ.get("GREENJOBS_CF_TOKEN", "")
+    if not token:
+        print("parity: DRIFT GREENJOBS_CF_TOKEN is not set; cannot read the Cloudflare zones", file=sys.stderr)
+        return 2
+    try:
+        cfz = P.load_cf_zones(token, domains)
+    except Exception as e:  # API down / bad token: the guard cannot vouch for anything -> fail loud
+        print(f"parity: DRIFT Cloudflare API read failed: {type(e).__name__}: {e}", file=sys.stderr)
+        return 2
+    base = C.read_json(baseline or P.BASELINE)
+    ex = P.load_exclusions(exclusions or P.EXCLUSIONS)
+    gd = guard_dir or P.GUARD_DIR
+    out = P.run_parity(base, cfz, C.http_get, _live_get, ex, gd / "parity_state.json", domains)
+    print("\n".join(out["lines"]))
+    print(f"parity: {'DRIFT' if out['drift'] else 'OK'}; state {gd / 'parity_state.json'}")
+    return 2 if out["drift"] else 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--state-dir", type=Path, default=C.STATE_DIR)
     ap.add_argument(
         "--send",
         action="store_true",
-        help="live email via Resend (needs keys + red-team-approved template)",
+        help="DISABLED (operator rule 2026-11-26): exits 3, nothing is sent",
     )
+    ap.add_argument("--parity", action="store_true", help="run the read-only migration parity guard")
+    ap.add_argument("--guard-dir", type=Path, help="parity state dir (default .tmp/greenjobs_guard)")
+    ap.add_argument("--exclusions", type=Path, help="parity exclusions JSON (default ops/dns_parity_exclusions.json)")
+    ap.add_argument("--self-test", action="store_true", help="offline parity fixtures; exit 1 on any miss")
     ap.add_argument(
         "--baseline",
         type=Path,
@@ -209,13 +250,22 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--domains", help="comma list (default: all 10)")
     a = ap.parse_args(argv)
+    if a.send:
+        from notify import refuse_send
+
+        return refuse_send("dns_watcher.py")
+    doms = a.domains.split(",") if a.domains else None
+    if a.self_test:
+        import tempfile
+
+        import dns_parity as P
+
+        with tempfile.TemporaryDirectory() as td:
+            return P.self_test(Path(td))
+    if a.parity:
+        return parity_main(doms, a.guard_dir, a.exclusions, a.baseline)
     base = C.read_json(a.baseline) if a.baseline else None
-    out = run(
-        a.state_dir,
-        send=a.send,
-        baseline=base,
-        domains=a.domains.split(",") if a.domains else None,
-    )
+    out = run(a.state_dir, baseline=base, domains=doms)
     print("\n".join(out["events"]))
     return 2 if out["loud"] else 0
 

@@ -211,23 +211,49 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   wildcard, copied as one `*.<zone>` CNAME (`--no-wildcard` copies the 13 names singly). Sector MX/SPF stay at
   secureserver.net as found. `--self-test` asserts the rules on a synthetic inventory plus a fake API (pagination,
   429, name mismatch, idempotent re-run, conflict left alone).
-- **DNS watcher** `dns_watcher.py [--send]`, every 10 min: DoH NS/MX/TXT for the 10 domains vs
+- **DNS watcher** `dns_watcher.py`, every 10 min: DoH NS/MX/TXT for the 10 domains vs
   `zone_inventory_2026-11-20.json`. Target = NS on `*.ns.cloudflare.com` and MX + SPF identical. First arrival drafts
-  one "done, checked" email to Diana (`dns-done:<domain>`, never twice: state file + outbox key). MX/SPF drift → an
-  operator alert per distinct drift and exit 2; 6 failed lookups in a row → alert. A failed lookup is never "moved".
-  An approved mail change goes in `--baseline`, not by editing the inventory.
-- **Notifier** `notify.py`: outbox first. Live only with `--send` + `RESEND_API_KEY` + `OPS_MAIL_FROM` + the
-  recipient var (`DIANA_EMAIL`, `OPS_ALERT_EMAIL`); client-facing templates also need their sha256 in
-  `approved_templates.json`, added only after `/redteam` passes (empty today, so no client email can go live). Cap 12
-  sends a run; each send writes a cost-ledger row. A dry-run draft does not consume the live send.
-- **Probe + service levels** `uptime_probe.py --live [--send]`, every 5 min: 20 hostnames must end on 200 at the
+  one "done, checked" email to Diana into the LOCAL outbox only (`dns-done:<domain>`, never twice). MX/SPF drift → a
+  local operator-alert draft per distinct drift and exit 2; 6 failed lookups in a row → alert draft. A failed lookup is
+  never "moved". An approved mail change goes in `--baseline`, not by editing the inventory.
+- **Migration parity guard** `dns_watcher.py --parity` (`dns_parity.py`; run it on the 10-minute schedule during the
+  move; needs `GREENJOBS_CF_TOKEN`, Cloudflare GET only, a non-GET raises): every name/type in
+  `build/dns/LIVE_BASELINE_2026-11-26.json` plus every Cloudflare record, live on dns.google AND cloudflare-dns.com, vs
+  the Cloudflare record set, and the Cloudflare set vs the baseline (both directions). Normalised: TXT strings joined
+  (case-sensitive: DKIM/ACME), hosts lowercased without dots, MX `prio host`, SRV from Cloudflare's `data`; a CNAME
+  name skips its other types; `*.zone` answers only names with no explicit record (a baseline name the wildcard now
+  shadows is reported missing). Deliberate differences: `ops/dns_parity_exclusions.json` (scope missing_in_cf /
+  extra_in_cf / values; each needs a reason): localhost.greenjobs.ie, the truncated `_<hex>` DCV CNAMEs, the rotating
+  `_acme-challenge.greenjobs.ie` values, the Resend `send.*` records (a new record still empty at a resolver is a note,
+  negative cache, not drift). Per domain also: delegation (.com: Verisign RDAP; all: resolver NS) must equal exactly
+  the old set or the Cloudflare pair (a mix or typo is DRIFT; going back to old after Cloudflare is DRIFT); zone status
+  active/pending; www 200 (DRIFT on the 2nd consecutive failure; www.conservationjobsuk.com cert mismatch is
+  pre-existing); apex HTTPS info only (bare greenjobs.ie/.co.uk and sector apexes reset before the move;
+  wastejobsuk/waterjobsuk no apex A); apex MX + SPF = baseline. Lookup errors are UNKNOWN, DRIFT after 3 runs. One line
+  per domain, state `.tmp/greenjobs_guard/parity_state.json`, exit 2 on drift; missing token or API failure is DRIFT.
+  `--self-test` (offline, also `tests/greenjobs_redesign/ops/test_dns_parity.py`): wrong MX, missing record, TXT split
+  (no alert) vs different TXT, wildcard name (no alert) vs wrong target, exclusion, extra record, mixed NS, www streak.
+  Rollback triggers and old nameservers: `deliverables/greenjobs_migration_2026-11-06/ROLLBACK_RUNBOOK.md`.
+- **Sending is hard-disabled (operator rule 2026-11-26)**: nothing is ever sent, drafted to Gmail or posted by code;
+  reports go to the operator in chat. `notify.Notifier(send=True)` raises `SendingDisabled`; `--send` on
+  `dns_watcher.py`, `uptime_probe.py` and `metrics.py` exits 3 before any network call. `notify.py` keeps the outbox
+  (local JSONL drafts) only; its Resend path, template approvals and cap are dormant and must not be re-enabled without
+  the operator's word.
+- **Ask linter** `ask_lint.py DRAFT [--as-of ISO]` (run before `/redteam` on every client email): reads
+  `deliverables/greenjobs_migration_2026-11-06/CLIENT_STEPS.json` (rows id, step, scope, owner, status todo/done/n-a,
+  evidence, date, trigger AND-groups) and flags, with the quoted sentence, any ask matching a step already done
+  (exit 1). Quoted thread text dropped; acknowledgements ("thanks for", "already", "ignore") are not asks; numbered
+  items under an ask ending in ":" inherit it; "123 Reg/123-reg" and "step one/two" normalised. `--as-of` judges a
+  sent email by the register at its send time. Born 26 Nov: the client was asked to redo Step 1 and add a card for R2.
+  Update the register the moment a step is done. `--self-test` replays that bad draft and the 15:40 reply.
+- **Probe + service levels** `uptime_probe.py --live` (`--send` refused), every 5 min: 20 hostnames must end on 200 at the
   canonical host (sector domains on their sector page), MX/SPF vs inventory, and per board the sev-1 posting checks
   (`/admin/` not 5xx/404, `GET /api/jobs` 200, `OPTIONS /api/apply` 2xx). `incidents.py` opens one incident per
   failing core check and alerts at once: sev-1 (posting outage) respond within 4 h, sev-2 within 1 business day
   (Proposal :92/:137); `incidents.py ack <id>` records the response. SLA1 = 99.9% monthly uptime, SLA2 = responses
   on time; both on the status page and in the overall grade. The monthly client report states uptime as a measured
   figure only, with no "agreed" target (2026-11-24: the contract makes no uptime commitment).
-- **Metrics** `metrics.py [--inputs DIR] [--send]`, daily: SLA1-2, M1-M11 (SYNTHESIS §4 thresholds), B1 backup age
+- **Metrics** `metrics.py [--inputs DIR]` (`--send` refused), daily: SLA1-2, M1-M11 (SYNTHESIS §4 thresholds), B1 backup age
   (≤26 h PASS, ≤48 h WARN), B2 restore drill (passed within 92 days), NET1 (optional domains, INFO), CPO1-4 and
   CDO1-4 (INFO: no §4 threshold). A missing input is UNMEASURED with value null; `metric()` forces that, so nothing
   unmeasured can show PASS or a number. M3/M4/SLA1 are graded only after 24 h of probes; M4 needs the test mail too.

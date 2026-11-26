@@ -1,0 +1,40 @@
+{
+  "_doc": "Deliberate differences between LIVE_BASELINE_2026-11-26.json and the Cloudflare zones, read by dns_parity.py. scope: missing_in_cf = a baseline name/type deliberately not copied (no check at all); extra_in_cf = a Cloudflare record deliberately added (not in the baseline); values = name/type exists in both but the values may differ (the name vanishing from Cloudflare still alerts, and live answers are still compared with Cloudflare). name_regex is matched against the lowercase name without the trailing dot. Every entry needs a reason; an entry without one is refused.",
+  "exclusions": [
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^localhost\\.greenjobs\\.ie$",
+      "type": "A",
+      "scope": "missing_in_cf",
+      "reason": "localhost.greenjobs.ie A 127.0.0.1 has no function and is a same-origin risk (a page on the board's domain resolving to the visitor's own machine); deliberately not copied."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^_[0-9a-f]{16,64}\\.greenjobs\\.ie$",
+      "type": "CNAME",
+      "scope": "missing_in_cf",
+      "reason": "cPanel/Sectigo domain-control-validation CNAMEs (_<hex>) were truncated in the client's Hosting Ireland screenshots; they only validate certificates on the old host. Full values need the Hosting Ireland zone file (ticket 081720); see ROLLBACK_RUNBOOK risk (ii)."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^_acme-challenge\\.greenjobs\\.ie$",
+      "type": "TXT",
+      "scope": "values",
+      "reason": "DNS-01 ACME tokens are one-time values that rotate with each certificate order (baseline 26 Nov held 3, Cloudflare holds the 1 copied on 20 Nov); a stale token has no function. The name itself must stay. Renewal of the *.greenjobs.ie certificate is ROLLBACK_RUNBOOK risk (i)."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "(^|\\.)send\\.greenjobs\\.ie$",
+      "type": "*",
+      "scope": "extra_in_cf",
+      "reason": "Resend sending-domain records (DKIM, SPF, MX, return-path CNAME) under send.greenjobs.ie are new additions made in Cloudflare on 26 Nov (resend_domains.py); they were never on the old host."
+    },
+    {
+      "domain": "greenjobs.co.uk",
+      "name_regex": "(^|\\.)send\\.greenjobs\\.co\\.uk$",
+      "type": "*",
+      "scope": "extra_in_cf",
+      "reason": "Resend sending-domain records under send.greenjobs.co.uk are new additions made in Cloudflare on 26 Nov (resend_domains.py); they were never on the old host."
+    }
+  ]
+}

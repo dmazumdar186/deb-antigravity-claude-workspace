@@ -186,11 +186,16 @@ def http_get(url: str, headers: dict[str, str], timeout: float) -> tuple[int, by
         return e.code, b""
 
 
+DOH_TYPES = {"A": 1, "NS": 2, "CNAME": 5, "SOA": 6, "MX": 15, "TXT": 16, "AAAA": 28, "SRV": 33, "CAA": 257}
+
+
 def doh(
-    name: str, rtype: str, fetch: Fetch = http_get, timeout: float = 8.0
+    name: str, rtype: str, fetch: Fetch = http_get, timeout: float = 8.0, endpoint: str = DOH_URL
 ) -> dict[str, Any]:
-    """{'ok': bool, 'status': rcode|None, 'data': [answer strings of rtype]}; never raises."""
-    url = f"{DOH_URL}?name={urllib.parse.quote(name)}&type={rtype}"
+    """{'ok': bool, 'status': rcode|None, 'data': [answer strings of rtype]}; never raises.
+
+    endpoint: any JSON DoH API with the same shape (cloudflare-dns.com/dns-query, dns.google/resolve)."""
+    url = f"{endpoint}?name={urllib.parse.quote(name)}&type={rtype}"
     try:
         code, body = fetch(url, {"Accept": "application/dns-json"}, timeout)
         if code != 200:
@@ -203,7 +208,7 @@ def doh(
     status = js.get("Status")
     if status not in (0, 3):  # SERVFAIL / REFUSED: unknown, not empty
         return {"ok": False, "status": status, "data": [], "error": f"rcode {status}"}
-    want = {"NS": 2, "MX": 15, "TXT": 16, "A": 1, "AAAA": 28, "CNAME": 5}.get(rtype)
+    want = DOH_TYPES.get(rtype)
     data = [
         a.get("data", "")
         for a in js.get("Answer") or []

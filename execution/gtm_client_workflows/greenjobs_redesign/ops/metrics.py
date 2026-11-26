@@ -844,8 +844,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state-dir", type=Path, default=C.STATE_DIR)
     ap.add_argument("--out", type=Path, default=C.STATE_DIR / "status")
     ap.add_argument("--now", help="ISO time to grade at (tests, replays); default now")
-    ap.add_argument("--send", action="store_true")
+    ap.add_argument("--send", action="store_true", help="DISABLED (operator rule 2026-11-26): exits 3")
     a = ap.parse_args(argv)
+    if a.send:
+        from notify import refuse_send
+
+        return refuse_send("metrics.py")
     now = C.parse_iso(a.now) if a.now else C.parse_iso(C.now_iso())
     st = run(a.inputs, a.state_dir, a.out, now, a.send)
     counts = {

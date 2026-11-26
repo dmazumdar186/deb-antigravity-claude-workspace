@@ -107,88 +107,36 @@ def test_lookup_failure_is_unknown_not_moved_and_alerts_after_a_streak(tmp_path)
     assert not any(k.startswith("dns-done") for k in keys)
 
 
-def test_live_send_needs_keys_and_redteam_approval(tmp_path, monkeypatch):
-    posts = []
-    nt = N.Notifier(tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, ""))
-    dns = FakeDNS(zones_from_inventory(on_cloudflare={"greenjobs.ie"}))
-    out = W.run(tmp_path, dns, notifier=nt)
-    assert posts == [] and "blocked" in " ".join(out["events"])
-    monkeypatch.setenv("RESEND_API_KEY", "re_test")
-    monkeypatch.setenv("OPS_MAIL_FROM", "ops@example.test")
-    monkeypatch.setenv("DIANA_EMAIL", "diana@example.test")
-    W.run(
-        tmp_path,
-        dns,
-        notifier=N.Notifier(
-            tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, "")
-        ),
-    )
-    assert posts == []  # template not yet approved by /redteam
-    appr = tmp_path / "approved.json"
-    appr.write_text(json.dumps({"diana_dns_done": [N.template_sha(W.DIANA_BODY)]}))
-    monkeypatch.setattr(N, "APPROVED", appr)
-    for _ in range(3):
-        W.run(
-            tmp_path,
-            dns,
-            notifier=N.Notifier(
-                tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, "")
-            ),
-        )
-    assert len(posts) == 1 and posts[0]["to"] == ["diana@example.test"]
-    ledger = C.read_jsonl(tmp_path / "cost_ledger.jsonl")
-    assert len(ledger) == 1 and ledger[0]["cost_usd"] == 0.0
-
-
-def test_dry_run_draft_does_not_consume_the_live_send(tmp_path, monkeypatch):
-    dns = FakeDNS(zones_from_inventory(on_cloudflare={"greenjobs.ie"}))
-    W.run(tmp_path, dns)  # dry run drafts
-    for v, x in (
-        ("RESEND_API_KEY", "re_test"),
-        ("OPS_MAIL_FROM", "a@example.test"),
-        ("DIANA_EMAIL", "d@example.test"),
-    ):
+def test_sending_is_hard_disabled_in_the_notifier(tmp_path, monkeypatch):
+    """Operator rule 2026-11-26: nothing is ever sent by code, even with every key and an approval."""
+    for v, x in (("RESEND_API_KEY", "re_test"), ("OPS_MAIL_FROM", "a@example.test"), ("DIANA_EMAIL", "d@example.test")):
         monkeypatch.setenv(v, x)
-    appr = tmp_path / "approved.json"
-    appr.write_text(json.dumps({"diana_dns_done": [N.template_sha(W.DIANA_BODY)]}))
-    monkeypatch.setattr(N, "APPROVED", appr)
     posts = []
-    W.run(
-        tmp_path,
-        dns,
-        notifier=N.Notifier(
-            tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, "")
-        ),
-    )
-    W.run(
-        tmp_path,
-        dns,
-        notifier=N.Notifier(
-            tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, "")
-        ),
-    )
-    assert len(posts) == 1
+    with pytest.raises(N.SendingDisabled, match="operator rule 2026-11-26"):
+        N.Notifier(tmp_path, send=True, post=lambda p, k: posts.append(p) or (200, ""))
+    assert posts == [] and not (tmp_path / "cost_ledger.jsonl").exists()
 
 
-def test_failed_live_send_is_retried_not_marked_done(tmp_path, monkeypatch):
-    for v, x in (
-        ("RESEND_API_KEY", "re_test"),
-        ("OPS_MAIL_FROM", "a@example.test"),
-        ("OPS_ALERT_EMAIL", "o@example.test"),
-    ):
-        monkeypatch.setenv(v, x)
-    zones = zones_from_inventory()
-    zones["greenjobs.ie"]["mx"] = []
-    codes = iter([500, 200])
-    posts = []
-    for _ in range(3):
-        W.run(
-            tmp_path,
-            FakeDNS(zones),
-            notifier=N.Notifier(
-                tmp_path,
-                send=True,
-                post=lambda p, k: posts.append(p) or (next(codes, 200), ""),
-            ),
-        )
-    assert len(posts) == 2  # one failure, one success, then deduped
+@pytest.mark.parametrize(
+    "mod,args",
+    [("dns_watcher", ["--send"]), ("dns_watcher", ["--parity", "--send"]), ("uptime_probe", ["--live", "--send"]), ("metrics", ["--send"])],
+)
+def test_send_flag_exits_3_before_any_network(mod, args, tmp_path, monkeypatch, capsys):
+    import importlib
+
+    m = importlib.import_module(mod)
+
+    def boom(*a, **k):
+        raise AssertionError("network touched after --send")
+
+    monkeypatch.setattr(C, "http_get", boom)
+    if hasattr(m, "_live_get"):
+        monkeypatch.setattr(m, "_live_get", boom)
+    assert m.main(args) == N.SEND_REFUSED_EXIT
+    assert "disabled by operator rule 2026-11-26" in capsys.readouterr().err
+
+
+def test_dry_run_still_drafts_locally(tmp_path):
+    W.run(tmp_path, FakeDNS(zones_from_inventory(on_cloudflare={"greenjobs.ie"})))
+    rows = outbox(tmp_path)
+    assert rows and all(r["mode"] == "dry_run" for r in rows)

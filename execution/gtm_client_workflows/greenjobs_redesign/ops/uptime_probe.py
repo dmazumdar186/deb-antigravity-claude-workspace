@@ -11,7 +11,7 @@ description: For each of the 10 domains and its www name, GET https://<host>/
   Also probes each board's staff console, jobs API and apply endpoint (sev-1
   posting checks) and opens/closes incidents (incidents.py) so the operator is
   alerted at once and response times are measured against the service levels.
-inputs: --live [--send] [--log PATH] [--timeout S]
+inputs: --live [--log PATH] [--timeout S]  (--send is refused, exit 3: operator rule 2026-11-26)
 outputs: <state>/probe_log.jsonl rows {at, kind: http|posting|mail, target, scope, ok, detail}, <state>/incidents.json, <state>/outbox.jsonl; stdout summary; exit 1 if any check failed
 Schedule: every 5 minutes (SYNTHESIS §4 M3).
 """
@@ -223,8 +223,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--log", type=Path, default=C.STATE_DIR / "probe_log.jsonl")
     ap.add_argument("--timeout", type=float, default=10.0)
-    ap.add_argument("--send", action="store_true", help="live operator alerts for new incidents (Resend)")
+    ap.add_argument("--send", action="store_true", help="DISABLED (operator rule 2026-11-26): exits 3, nothing is sent")
     a = ap.parse_args(argv)
+    if a.send:
+        from notify import refuse_send
+
+        return refuse_send("uptime_probe.py")
     if not a.live:
         for host, want, path in targets():
             print(f"plan: GET https://{host}/ -> 200 at https://{want}{path or '/'}")

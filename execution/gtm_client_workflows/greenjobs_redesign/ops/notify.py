@@ -7,6 +7,9 @@ description: Every message is first written to an outbox JSONL keyed by a
   set AND the template's sha256 is listed in approved_templates.json (written
   only after the template passed /redteam) AND the per-run cap is not reached.
   Each live send appends a cost-ledger row (Resend free tier: 0.00).
+  SENDING IS HARD-DISABLED (operator rule 2026-11-26: nothing is ever sent by code; reports
+  go to the operator in chat): Notifier(send=True) raises SendingDisabled and every
+  script's --send exits 3 via refuse_send(). Outbox drafts stay local files only.
 inputs: env RESEND_API_KEY, OPS_MAIL_FROM, recipient env vars (OPS_ALERT_EMAIL, DIANA_EMAIL)
 outputs: <state>/outbox.jsonl, <state>/cost_ledger.jsonl; HTTPS POST api.resend.com only when live
 """
@@ -35,6 +38,21 @@ except ImportError:  # cloud sessions have env vars only; dotenv is optional
 APPROVED = Path(__file__).resolve().parent / "approved_templates.json"
 CLIENT_FACING = {"diana_dns_done"}  # outward text: live only once its hash is in approved_templates.json (/redteam)
 MAX_LIVE_SENDS_PER_RUN = 12  # budget guard: 10 domains + 2 alerts
+SENDING_DISABLED = (
+    "sending is disabled by operator rule 2026-11-26: nothing is ever sent by code "
+    "(no email, draft or message); outbox drafts stay local and reports go to the operator in chat"
+)
+SEND_REFUSED_EXIT = 3
+
+
+class SendingDisabled(RuntimeError):
+    pass
+
+
+def refuse_send(prog: str) -> int:
+    """CLI guard: call before any network work when --send was given."""
+    print(f"{prog}: error: --send refused: {SENDING_DISABLED}", file=sys.stderr)
+    return SEND_REFUSED_EXIT
 
 
 def template_sha(text: str) -> str:
@@ -77,6 +95,8 @@ class Notifier:
         send: bool = False,
         post: Callable[[dict[str, Any], str], tuple[int, str]] = _resend_post,
     ):
+        if send:
+            raise SendingDisabled(SENDING_DISABLED)
         self.state = Path(state_dir)
         self.outbox = self.state / "outbox.jsonl"
         self.ledger = self.state / "cost_ledger.jsonl"
