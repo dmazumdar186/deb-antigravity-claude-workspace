@@ -35,6 +35,27 @@
       "type": "*",
       "scope": "extra_in_cf",
       "reason": "Resend sending-domain records under send.greenjobs.co.uk are new additions made in Cloudflare on 26 Nov (resend_domains.py); they were never on the old host."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^_[0-9a-f]{32}\\.blog\\.greenjobs\\.ie$",
+      "type": "CNAME",
+      "scope": "extra_in_cf",
+      "reason": "Added 27 Nov 2026 from the Hosting Ireland zone file (ticket 081720, build/dns/registrar_exports/hostingireland_greenjobs.ie_2026-11-27.zone): certificate domain-control-validation records the old host needs to renew its certificates; not in the 26 Nov public baseline, which could not see them."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^_acme-challenge\\.www\\.blog\\.greenjobs\\.ie$",
+      "type": "TXT",
+      "scope": "extra_in_cf",
+      "reason": "Added 27 Nov 2026 from the Hosting Ireland zone file (ticket 081720, build/dns/registrar_exports/hostingireland_greenjobs.ie_2026-11-27.zone): certificate domain-control-validation records the old host needs to renew its certificates; not in the 26 Nov public baseline, which could not see them."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^_cpanel-dcv-test-record\\.greenjobs\\.ie$",
+      "type": "TXT",
+      "scope": "extra_in_cf",
+      "reason": "Added 27 Nov 2026 from the Hosting Ireland zone file (ticket 081720, build/dns/registrar_exports/hostingireland_greenjobs.ie_2026-11-27.zone): certificate domain-control-validation records the old host needs to renew its certificates; not in the 26 Nov public baseline, which could not see them."
     }
   ]
 }
