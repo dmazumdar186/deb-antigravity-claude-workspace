@@ -70,3 +70,11 @@ Every check asserts a concrete property of the output (rendered HTML, validator 
 `test_build.py` defines `test_panel_b_copy_and_consent` and `test_panel_b_dashboard_rules_from_stored_fields` *after* the `__main__` guard, so the script runner never executes them; they only run under pytest or when the module is imported. Three of their checks fail against the current templates/data (tile label `(30d)` is rendered inside a `<span>`, "jQuery" legitimately appears in the evidence table above the appendix, and the synthetic dataset yields `closing7 == 3`, not 1). Left unchanged per the "no weakening" rule; a follow-up task is queued.
 
 Last full run (run_all.py, 2026-11-26): 3118 checks — python (build + validate + scrape + gaps) pass (1328), node --test lib.js + dashboard.js pass (43), playwright dashboard DOM pass (15), playwright layout regression pass (1732).
+
+## Strategies export bot BDD test bed (2026-11-27)
+
+`python3 -m pytest -q tests/greenjobs_redesign/test_strategies_export_bot.py tests/greenjobs_redesign/test_strategies_export_bdd.py`
+(CI: `run_tests.sh` step 2). 24 scenarios in `features/strategies_export.feature`: 13 point at existing tests,
+11 are new gap tests (21 test cases incl. the tolerance-band parametrisation and the scenario-mapping guard).
+Gaps closed: blank/unknown header end to end, every transport failure path to exit 5, empty CSV, hostile cells
+archived byte for byte, cp1252 fallback, reconcile tolerance bands, R2 sha readback re-download converging.
