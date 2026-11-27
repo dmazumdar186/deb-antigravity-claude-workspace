@@ -1,0 +1,8 @@
+Hi Keith,
+
+Here are the links to the test site:
+
+1. Ireland: https://greenjobs-stg-ie.pages.dev/ie/
+2. UK: https://greenjobs-stg-uk.pages.dev/uk/
+
+Thanks,
