@@ -16,7 +16,8 @@ Proven 2026-11-26: a staged 600-char rule probe was blocked (HOLD, G −1.1%).
 ## Inputs
 
 `--base <ref before>` (default `HEAD~1`), `--head <ref after>` (default: working tree), `--prompts N` (30),
-`--calls c` (10), `--router-chars` (130, measured from the router's hook lines), `--boot` (10000), `--seed`, `--json`.
+`--calls c` (10), `--router-chars` (130, measured from the router's hook lines), `--boot` (10000), `--seed`, `--json`, `--base-raw PATH`
+(Jev picks replayed on the base wording; pairs a reword comparison, so DEPLOY is not withheld).
 Reads the benchmark, `labels.json`, `.tmp/brain_eval_jev_raw.json`, and at each ref the lesson strengths,
 `brain.py` caps, `.claude/jev/state.json` and model-invocable skill descriptions.
 
@@ -74,7 +75,9 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
 - Reworded lessons: each ref scores with its own rule text (so its own judge labels), but both use the one saved
   Jev replay. The base side then pairs old-wording labels with new-wording picks, which is biased toward head, so
   DEPLOY is withheld (HOLD) and the lesson ids are listed. A fair verdict needs a replay of each wording; each
-  replay is $0.076 of the $0.50 daily eval cap.
+  replay is $0.076 of the $0.50 daily eval cap. `brain_eval.save_raw` archives every replay to
+  `.tmp/jev_raws/<raw_key>.json`; when replays of both wordings are there (key = Jev question + active lessons'
+  rule and triggers), the gate and the pre-commit hook pair them automatically and do not withhold.
 - Stale saved picks (key != `brain_eval.raw_key` of the current lessons) make every verdict provisional, even with
   no rule-text change between the refs. On 2026-11-26 the k10 cap read REVERT on stale picks. The likely causes,
   unconfirmed: the replay ran while one lesson carried an uncommitted wording, and 10 lessons had no picks.
@@ -103,3 +106,6 @@ Cheaper-but-worse never auto-deploys (the ΔER floor). Unmeasured is not a pass.
   negatives and 99/108 others. The gate read HOLD because the picks were unpaired. The operator chose to wait for
   a paired replay on 2026-11-27 (budget reset), so the wording stays on the old text until then. This also taught
   the gate rule-text awareness.
+- 2026-11-27: paired replay (one Jev replay per wording, $0.076 each; `--base-raw` added). Reword of the fewest-steps
+  lesson: judge_sanity 0.062 → 0.861; ΔER +0.013 (−0.002, +0.029); Δtokens/session +6,624; G +1.8% (−0.1, +4.0);
+  P(G>0) 0.969; DEPLOY. Shipped.

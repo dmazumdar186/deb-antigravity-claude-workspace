@@ -7,7 +7,8 @@ description: Compares two git refs (base = before a change, head = after) on val
              DEPLOY / REVERT / HOLD. $0: scores from the saved raw Jev picks, no model calls.
 inputs: --base REF (default: HEAD~1), --head REF (default: working tree), --prompts N (prompts per session, 30),
         --calls C (model calls per prompt, 10), --router-chars (chars the Jev router injects per prompt, 130),
-        --boot B (bootstrap resamples, 10000), --seed, --json. Reads .claude/brain/eval/{benchmark.jsonl,labels.json},
+        --boot B (bootstrap resamples, 10000), --seed, --json, --base-raw PATH (Jev picks made on the base
+        wording; pairs a reword comparison). Reads .claude/brain/eval/{benchmark.jsonl,labels.json},
         .tmp/brain_eval_jev_raw.json, and at each ref: .claude/brain/lessons/*.md strengths, brain.py caps,
         .claude/jev/state.json, model-invocable .claude/skills/*/SKILL.md descriptions.
 outputs: a markdown table (or JSON with --json) on stdout; exit 0 DEPLOY/NOOP, 1 REVERT, 2 HOLD, 3 unmeasured.
@@ -264,12 +265,14 @@ def verdict(p_gain: float, der_lo: float, d_t: float, d_er: float) -> str:
     return "HOLD"
 
 
-def load_picks(prompts: list[str], lessons: list[brain.Lesson]) -> tuple[dict[str, dict[str, float]] | None, int]:
+def load_picks(
+    prompts: list[str], lessons: list[brain.Lesson], path: Path | None = None
+) -> tuple[dict[str, dict[str, float]] | None, int]:
     """Saved raw Jev probabilities per (prompt, lesson). Unlike brain_eval.load_raw this tolerates a stale key:
     each probability is an independent per-lesson question, so lessons that existed at the replay keep valid
     scores and newer lessons fall back to keyword retrieval (conservative). Returns (raws, lessons without picks)."""
     try:
-        d = json.loads(brain_eval.raw_path().read_text(encoding="utf-8"))
+        d = json.loads((path or brain_eval.raw_path()).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None, 0
     probs = d.get("probs") or {}
@@ -278,6 +281,22 @@ def load_picks(prompts: list[str], lessons: list[brain.Lesson]) -> tuple[dict[st
     raws = {x: probs[brain_eval.sha(x)] for x in prompts}
     seen = set().union(*(r.keys() for r in raws.values())) if raws else set()
     return raws, sum(1 for x in brain.active(lessons) if x.id not in seen)
+
+
+def paired_raw_path(lessons: list[brain.Lesson], rules: dict[str, str]) -> Path | None:
+    """The saved replay made on exactly these rule texts (same Jev question, same active lessons), if any:
+    the live raw file when its key matches, else the per-key archive brain_eval.save_raw keeps."""
+    les = [*lessons]
+    for x in les:
+        x.rule = rules.get(x.id, x.rule)
+    key = brain_eval.raw_key(les)
+    for p in (brain_eval.raw_path(), brain_eval.raw_archive(key)):
+        try:
+            if json.loads(p.read_text(encoding="utf-8")).get("key") == key:
+                return p
+        except (OSError, ValueError):
+            continue
+    return None
 
 
 def withhold_if_reworded(v: str, changed: list[str]) -> str:
@@ -298,10 +317,26 @@ def compare(base: State, head: State, a: argparse.Namespace) -> dict[str, Any]:
             "why": "no benchmark or no saved raw Jev picks (run brain_eval.py sweep once)",
         }
     picks = {p: brain.jev_cut(raws.get(p, {})) for p in prompts}
-    out: dict[str, Any] = {"measured": True, "states": {}, "lessons_without_picks": no_picks}
+    base_picks = picks
+    base_raw = getattr(a, "base_raw", None)
+    changed = sorted(k for k in base.rules.keys() & head.rules.keys() if base.rules[k] != head.rules[k])
+    if changed and not base_raw:  # auto-pair: replays of both wordings already on disk
+        bp, hp = paired_raw_path(brain.load()[0], base.rules), paired_raw_path(brain.load()[0], head.rules)
+        if bp and hp:
+            hraws, no_picks = load_picks(prompts, lessons, hp)
+            if hraws is not None:
+                raws, base_raw = hraws, str(bp)
+                picks = {p: brain.jev_cut(raws.get(p, {})) for p in prompts}
+    if base_raw:
+        braws, _ = load_picks(prompts, lessons, Path(base_raw))
+        if braws is None:
+            return {"measured": False, "why": f"--base-raw {base_raw} unreadable or missing benchmark prompts"}
+        base_picks = {p: brain.jev_cut(braws.get(p, {})) for p in prompts}
+    out: dict[str, Any] = {"measured": True, "states": {}, "lessons_without_picks": no_picks,
+                           "paired_picks": bool(base_raw)}
     data = {}
     for name, st in (("base", base), ("head", head)):
-        rows, core_chars = per_prompt(st, [*brain.load()[0]], bench, labels, picks)
+        rows, core_chars = per_prompt(st, [*brain.load()[0]], bench, labels, base_picks if name == "base" else picks)
         rch = a.router_chars if st.router_on else 0.0
         data[name] = (rows, core_chars, st.skill_desc_chars, rch)
     keep = [
@@ -357,9 +392,9 @@ def compare(base: State, head: State, a: argparse.Namespace) -> dict[str, Any]:
         VE=((h0["ER"] - b0["ER"]) * 100) / (d_t / 1000) if d_t else None,
     )
     out["verdict"] = verdict(p_gain, out["dER_ci"][0], d_t, out["dER"])
-    changed = sorted(k for k in base.rules.keys() & head.rules.keys() if base.rules[k] != head.rules[k])
     out["rule_text_changed"] = changed
-    out["verdict"] = withhold_if_reworded(out["verdict"], changed)
+    if not base_raw:  # each side scored with its own wording's replay: paired, nothing to withhold
+        out["verdict"] = withhold_if_reworded(out["verdict"], changed)
     return out
 
 
@@ -398,7 +433,7 @@ def render(r: dict[str, Any], a: argparse.Namespace) -> str:
                     f"withheld (replay both wordings): {', '.join(r['rule_text_changed'])}"
                 )
             ]
-            if r.get("rule_text_changed")
+            if r.get("rule_text_changed") and not r.get("paired_picks")
             else []
         ),
         f"- verdict: {r['verdict']}",
@@ -416,6 +451,8 @@ def main() -> int:
     ap.add_argument("--boot", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--base-raw", default=None,
+                    help="saved Jev raw picks made on the base wording; pairs the comparison (no reword withhold)")
     a = ap.parse_args()
     try:
         r = compare(load_state(a.base), load_state(a.head), a)

@@ -198,6 +198,11 @@ def raw_path() -> Path:
     return brain.tmp_dir() / "brain_eval_jev_raw.json"
 
 
+def raw_archive(key: str) -> Path:
+    """Each completed replay is also kept under its key, so value_effort can pair two wordings' replays."""
+    return brain.tmp_dir() / "jev_raws" / f"{key}.json"
+
+
 def raw_key(lessons: list[brain.Lesson]) -> str:
     """Raw probabilities are valid only for the same Jev question and the same active lessons (rule + triggers)."""
     src = inspect.getsource(brain.pick_question)
@@ -209,8 +214,15 @@ def save_raw(prompts: list[str], lessons: list[brain.Lesson], raws: list[dict[st
     """Every (prompt, lesson) Jev probability before the cut, from a completed replay: `sweep --from-raw` re-scores
     any cut / merge rule from it at $0. Scratch file under .tmp/ (uncommitted); telemetry, never fatal."""
     try:
-        raw_path().write_text(json.dumps({"key": raw_key(lessons), "date": brain.today().isoformat(),
-                                          "probs": {sha(p): r for p, r in zip(prompts, raws)}}), encoding="utf-8")
+        key = raw_key(lessons)
+        body = json.dumps({"key": key, "date": brain.today().isoformat(),
+                           "probs": {sha(p): r for p, r in zip(prompts, raws)}})
+        raw_path().write_text(body, encoding="utf-8")
+        try:
+            raw_archive(key).parent.mkdir(parents=True, exist_ok=True)
+            raw_archive(key).write_text(body, encoding="utf-8")
+        except OSError as exc:  # the archive only enables paired gate runs; the main raw file is already saved
+            print(f"brain_eval save_raw archive: {exc}", file=sys.stderr)
     except OSError as exc:
         print(f"brain_eval save_raw: {exc}", file=sys.stderr)
         # a stale same-key file must not be scored as this replay: drop it so load_raw -> None -> unmeasured

@@ -59,3 +59,38 @@ def test_reworded_lesson_withholds_deploy():
     assert ve.withhold_if_reworded("DEPLOY", ["lesson-a"]) == "HOLD"
     assert ve.withhold_if_reworded("DEPLOY", []) == "DEPLOY"
     assert ve.withhold_if_reworded("REVERT", ["lesson-a"]) == "REVERT"
+
+
+def test_base_raw_loads_its_own_picks(tmp_path):
+    import json
+
+    import brain_eval
+
+    prompts = ["p one", "p two"]
+    raw = tmp_path / "base_raw.json"
+    raw.write_text(json.dumps({"probs": {brain_eval.sha(p): {"lesson-a": 0.9} for p in prompts}}), encoding="utf-8")
+    raws, _ = ve.load_picks(prompts, [], raw)
+    assert raws == {p: {"lesson-a": 0.9} for p in prompts}
+    assert ve.load_picks(["missing"], [], raw)[0] is None  # a replay missing a benchmark prompt is not paired
+    assert ve.load_picks(prompts, [], tmp_path / "absent.json")[0] is None
+
+
+def test_paired_raw_path_finds_archived_wording(tmp_path, monkeypatch):
+    import json
+
+    import brain
+    import brain_eval
+
+    monkeypatch.setattr(brain_eval, "raw_path", lambda: tmp_path / "live_raw.json")
+    monkeypatch.setattr(brain_eval, "raw_archive", lambda k: tmp_path / "jev_raws" / f"{k}.json")
+    lid = brain.active(brain.load()[0])[0].id
+    rules = {lid: "an alternative wording"}
+    assert ve.paired_raw_path(brain.load()[0], rules) is None  # nothing on disk: unpaired
+    alt = brain.load()[0]
+    for x in alt:
+        x.rule = rules.get(x.id, x.rule)
+    key = brain_eval.raw_key(alt)
+    brain_eval.raw_archive(key).parent.mkdir(parents=True)
+    brain_eval.raw_archive(key).write_text(json.dumps({"key": key, "probs": {}}), encoding="utf-8")
+    assert ve.paired_raw_path(brain.load()[0], rules) == brain_eval.raw_archive(key)
+    assert ve.paired_raw_path(brain.load()[0], {lid: "a third wording"}) is None  # a wrong-key replay never pairs
