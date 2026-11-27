@@ -2,11 +2,11 @@ Subject: GreenJobs: two questions for Paul before the sites switch off
 
 Hi Keith,
 
-All six Strategies reports for greenjobs.ie and greenjobs.co.uk are now downloaded and stored on GreenJobs' side. Member numbers match the admin screens exactly. One small gap: the job applications download is slightly below the admin total (224 fewer on greenjobs.ie, 1,212 fewer on greenjobs.co.uk, under 1% on each site).
+All six Strategies reports for greenjobs.ie and greenjobs.co.uk are now downloaded and stored on GreenJobs' side. Member numbers match the admin screens. One gap remains, on job applications, covered in question 1.
 
 Could you forward these two questions to Paul?
 
-1. Does the "Site Applications" total in the admin area also count applications to jobs or from members that have since been deleted? The Job Applications download comes out under 1% below that total, and we want to know whether the missing applications can still be downloaded before Sun 6 Dec.
-2. For the CV export on Thu 3 Dec: if a CV turns out to be missing from the files, can it be added before the sites switch off on Sun 6 Dec?
+1. What does the "Site Applications" total in the admin area count that the Job Applications report leaves out? The report comes out 224 short on greenjobs.ie and 1,212 short on greenjobs.co.uk. Is there a search or date setting in Download Reports that includes those applications, so we can download them before Sun 6 Dec?
+2. If a few CV files turn out to be missing from the Thu 3 Dec export, can those files be supplied as part of the included export before the sites switch off on Sun 6 Dec?
 
-A reply by Tue 1 Dec leaves time to act on it before the switch-off.
+A reply by Mon 30 Nov leaves time to act on it before the switch-off.
