@@ -232,14 +232,17 @@ def save_raw(prompts: list[str], lessons: list[brain.Lesson], raws: list[dict[st
             print(f"brain_eval save_raw cleanup: {exc2}", file=sys.stderr)
 
 
-def load_raw(prompts: list[str], lessons: list[brain.Lesson]) -> dict[str, dict[str, float]] | None:
+def load_raw(prompts: list[str], lessons: list[brain.Lesson],
+             same_day: bool = False) -> dict[str, dict[str, float]] | None:
     """{prompt: raw probs} from the saved replay, or None when it is missing, stale (question or lessons changed)
-    or does not cover every prompt."""
+    or does not cover every prompt. same_day=True also requires the replay to be from today (jev_picks reuse)."""
     try:
         d = json.loads(raw_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
     if d.get("key") != raw_key(lessons):
+        return None
+    if same_day and d.get("date") != brain.today().isoformat():
         return None
     probs = d.get("probs") or {}
     if any(sha(p) not in probs for p in prompts):
@@ -252,8 +255,19 @@ def jev_picks(prompts: list[str], lessons: list[brain.Lesson],
     """Run the deployed semantic retriever (Jev) once per benchmark prompt (~$0.00045/prompt) on the eval's
     own budget: per run `max_usd`, per day `max_jev_usd_per_day` (default EVAL_JEV_DAILY_USD_CAP), tracked in
     eval_spend_file(). Every prompt whose replay did not complete is counted by reason in `jev_skipped` /
-    `jev_skip_reasons`; the caller must then treat the hybrid as unmeasured."""
+    `jev_skip_reasons` (first cause per reason in `jev_skip_details`); the caller must then treat the hybrid as
+    unmeasured.
+    Zero-new input is a no-op (2026-11-27): when today's completed replay was for the same Jev question and the
+    same active lessons (raw_key), its raw probabilities are re-cut at $0 instead of re-buying the replay. Before
+    this, every same-day `run --label` relabel pass re-bought all 144 prompts (~$0.076 each); five passes on
+    2026-11-26 drained the $0.50/day eval cap and the pre-check then skipped every prompt ("cap 144")."""
     budget = budget or {}
+    reuse = load_raw(prompts, lessons, same_day=True) if prompts else None
+    if reuse is not None:
+        got_r = [brain.jev_cut(reuse[p]) for p in prompts]
+        return dict(zip(prompts, got_r)), {
+            "jev_calls": 0, "jev_reused": len(prompts), "jev_empty": sum(1 for g in got_r if not g),
+            "jev_skipped": 0, "jev_skip_reasons": {}, "jev_skip_details": {}, "jev_usd": 0.0}
     run_cap = float(budget.get("max_usd", 0.10))
     day_cap = float(budget.get("max_jev_usd_per_day", EVAL_JEV_DAILY_USD_CAP))
     sf = eval_spend_file()
@@ -277,15 +291,19 @@ def jev_picks(prompts: list[str], lessons: list[brain.Lesson],
         if all(st.get("reason") in REPLAY_OK for st in statuses):
             save_raw(prompts, lessons, raws)
     reasons: dict[str, int] = {}
+    details: dict[str, str] = {}
     for st in statuses:
         r = st.get("reason", "error")
         if r not in REPLAY_OK:
             reasons[r] = reasons.get(r, 0) + 1
+            details.setdefault(r, str(st.get("detail", ""))[:160])
     return dict(zip(prompts, got)), {
         "jev_calls": len(prompts),
+        "jev_reused": 0,
         "jev_empty": sum(1 for g in got if not g),
         "jev_skipped": sum(reasons.values()),
         "jev_skip_reasons": reasons,
+        "jev_skip_details": details,
         "jev_usd": round(max(0.0, brain._spent_today(sf) - before), 6),
     }
 
@@ -770,7 +788,8 @@ def judge(
     if ctx.get("jev_skipped"):
         why = ", ".join(f"{r} {n}" for r, n in sorted(ctx.get("jev_skip_reasons", {}).items()))
         add("jev_replay_incomplete", f"Jev replay skipped/failed for {ctx['jev_skipped']} of {ctx.get('jev_prompts', '?')} "
-                                     f"benchmark prompts ({why}): hybrid unmeasured (precision/recall/f1/effective_recall not scored)")
+                                     f"benchmark prompts ({why}): hybrid unmeasured (precision/recall/f1/effective_recall not scored)"
+                                     + "".join(f"; {r}: {d}" for r, d in sorted(ctx.get("jev_skip_details", {}).items()) if d))
     for name in ("precision", "recall", "f1", "effective_recall"):
         if k.get(name) is None:
             add("unmeasured", f"{name} unmeasured this run (benchmark not labelled or Jev replay failed); not a pass")
@@ -1079,7 +1098,11 @@ def run(label: bool, dry_run: bool, acks: list[str] | None = None,
     ctx = {
         "chain_problems": verify_chain(history),
         "anchor": git_anchor(history, len(obs_rows), len(grade_rows)),
-        "orphan_reports": len(list((eval_dir() / "reports").glob("*.md"))) if (eval_dir() / "reports").is_dir() else 0,
+        "orphan_reports": (
+            len(list((eval_dir() / "reports").glob("*.md")))
+            if (eval_dir() / "reports").is_dir()
+            else 0
+        ),
         "obs_total": len(obs_rows),
         "prev_obs_total": int((prev or {}).get("obs_total", 0)),
         "grades_total": len(grade_rows),
@@ -1092,6 +1115,7 @@ def run(label: bool, dry_run: bool, acks: list[str] | None = None,
         "skipped_budget": spend.get("skipped_budget", 0),
         "jev_skipped": spend.get("jev_skipped", 0),
         "jev_skip_reasons": spend.get("jev_skip_reasons", {}),
+        "jev_skip_details": spend.get("jev_skip_details", {}),
         "jev_prompts": len(prompts),
     }
     verdict, faults, codes = judge(kpis, history, th, ctx)
@@ -1197,45 +1221,65 @@ def render(
     f1_tol = tolerance("f1", float(thresholds()["regression"].get("f1", 0.05)), k, {"kpis": k})
     checks = "present" if k.get("live_precision_kw") is not None and k.get("corrections") else "absent this run"
     lines += [
-        "", "## Evidence", "",
+        "",
+        "## Evidence",
+        "",
         f"- Benchmark misses ({min(8, k.get('n_missed_noncore', 0))} of {k.get('n_missed_noncore', 0)} misses outside "
         f"the core; {k.get('n_missed', 0)} of {k.get('n_rel', 0)} relevant pairs not retrieved, "
         f"{k.get('n_missed_on_negatives', 0)} of them on author-negative prompts where the judge disagreed with the author): "
         f"{', '.join(k.get('top_misses', [])) or 'none'}",
         f"- Benchmark noise (first {min(8, k.get('n_noise', 0))} of {k.get('n_noise', 0)} shown-but-irrelevant pairs): "
         f"{', '.join(k.get('top_noise', [])) or 'none'}",
-        (f"- Repeat mistakes: unmeasured ({k.get('corrections', 0)} corrections in {k.get('turns_logged', 0)} logged turn(s))"
-         if not k.get("corrections") else
-         f"- Repeat mistakes, never shown: {', '.join(k.get('repeat_never_shown', [])) or 'none'}; "
-         f"shown and ignored: {', '.join(k.get('repeat_shown_ignored', [])) or 'none'}"),
+        (
+            f"- Repeat mistakes: unmeasured ({k.get('corrections', 0)} corrections in {k.get('turns_logged', 0)} logged turn(s))"
+            if not k.get("corrections")
+            else f"- Repeat mistakes, never shown: {', '.join(k.get('repeat_never_shown', [])) or 'none'}; "
+            f"shown and ignored: {', '.join(k.get('repeat_shown_ignored', [])) or 'none'}"
+        ),
         holdout_line(k),
-        (f"- Independent grader ({brain.GRADE_MODEL}, not Jev): live_precision_jev {_fmt(k.get('live_precision_jev'))} "
-         f"on {k.get('graded_injections_jev', 0)} graded Jev/both picks; withheld (holdout) ids "
-         f"{_fmt(k.get('live_precision_withheld'))} on {k.get('graded_withheld', 0)} graded."),
+        (
+            f"- Independent grader ({brain.GRADE_MODEL}, not Jev): live_precision_jev {_fmt(k.get('live_precision_jev'))} "
+            f"on {k.get('graded_injections_jev', 0)} graded Jev/both picks; withheld (holdout) ids "
+            f"{_fmt(k.get('live_precision_withheld'))} on {k.get('graded_withheld', 0)} graded."
+        ),
         f"- Added: {', '.join(k.get('added', [])) or 'none'}; strengthened: "
         f"{', '.join(k.get('strengthened', [])) or 'none'}; retired: {', '.join(k.get('retired', [])) or 'none'}",
         f"- Sources unverifiable in this clone: {len(k.get('source_unverifiable', []))}",
         f"- Judge: {spend.get('calls', 0)} {JUDGE_MODEL} calls this run; {spend.get('pairs_cached', 0)} of "
         f"{spend.get('pairs_total', 0)} benchmark pairs were already labelled before this run (by {JUDGE_MODEL} with the "
         f"current judge instructions), the rest labelled now. "
-        f"Retriever replay: {spend.get('jev_calls', 0)} Jev calls; total run spend_usd {row.get('spend_usd')} (Jev only; "
+        f"Retriever replay: {spend.get('jev_calls', 0)} Jev calls"
+        + (
+            f" (all {spend['jev_reused']} prompts re-cut at $0 from today's same-key replay)"
+            if spend.get("jev_reused")
+            else ""
+        )
+        + f"; total run spend_usd {row.get('spend_usd')} (Jev only; "
         f"judge calls run on the subscription and are not metered).",
-        "", "## Standing caveats", "",
+        "",
+        "## Standing caveats",
+        "",
         f"- The judge is {JUDGE_MODEL}, never the Jev retriever it grades. judge_sanity (above) is its agreement with "
         "the author on negative prompts; a low value makes every benchmark number suspect.",
         f"- The benchmark is visible in the repo, so triggers could be overfitted to it (trigger_overlap "
         f"{k.get('trigger_overlap')} this run). Live precision and repeat mistakes are the check on that; they are "
         f"{checks}.",
         "- Live numbers only cover turns whose sessions committed their observation rows.",
-        ("- live_precision_kw grades keyword picks only (Jev-judged): Jev never grades its own picks. Jev/both picks "
-         f"are graded live by {brain.GRADE_MODEL} instead (live_precision_jev). Repeat-mistake detection is a Jev "
-         "judgement and can under-count."),
-        ("- The holdout withholds per-prompt lessons only; core lessons loaded at session start reach both arms, so "
-         "it measures the per-prompt injection, not the brain as a whole."),
+        (
+            "- live_precision_kw grades keyword picks only (Jev-judged): Jev never grades its own picks. Jev/both picks "
+            f"are graded live by {brain.GRADE_MODEL} instead (live_precision_jev). Repeat-mistake detection is a Jev "
+            "judgement and can under-count."
+        ),
+        (
+            "- The holdout withholds per-prompt lessons only; core lessons loaded at session start reach both arms, so "
+            "it measures the per-prompt injection, not the brain as a whole."
+        ),
         f"- A drop smaller than max(configured tolerance, 2 standard errors of the smaller sample) is not called a "
         f"regression, and drift since the first baseline tolerates double: on this sample about {f1_tol:.2f} for f1 "
         f"week-on-week and {2 * f1_tol:.2f} since baseline. Floors still apply.",
-        "", "## Full miss and noise lists", "",
+        "",
+        "## Full miss and noise lists",
+        "",
         f"- Misses ({len(bm.get('_all_misses', []))}): {', '.join(bm.get('_all_misses', [])) or 'none'}",
         f"- Noise ({len(bm.get('_all_noise', []))}): {', '.join(bm.get('_all_noise', [])) or 'none'}",
         "",

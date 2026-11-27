@@ -404,7 +404,11 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
 
 - Command: `python3 execution/gtm_client_workflows/greenjobs_redesign/strategies_export_bot.py --out DIR [--r2]
   [--live] [--sites ie,uk] [--reports recruiters,candidates,profiles,jobs,applications,alerts] [--months 3]
-  [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--pace 3] [--admin-totals FILE] [--code-file PATH]`. Without `--live`
+  [--since YYYY-MM-DD] [--until YYYY-MM-DD] [--pace 3] [--admin-totals FILE] [--code-file PATH] [--evidence FILE]`.
+  `--evidence` (2026-11-27) writes a counts-only copy of the M1 reconciliation (whitelisted keys; a value that is not
+  a number or short label, e.g. one with `@`, exits 3 and writes nothing); acceptance P16 scores
+  `deliverables/greenjobs_migration_2026-11-06/qa/evidence/export_reconciliation.json` (PASS only when all 12 site x
+  report lines MATCH with every window done). Without `--live`
   it is an offline plan (window count, env names set or missing, manifest state); nothing is contacted. No paid API.
 - Credentials: env `STRATEGIES_USER_IE` / `STRATEGIES_PASS_IE`, `STRATEGIES_USER_UK` / `STRATEGIES_PASS_UK`, held in
   memory only and redacted from every line printed. Emailed login code: env `STRATEGIES_CODE_IE` / `_UK`, else

@@ -1225,3 +1225,27 @@ def test_radio_labels_parsed_and_value_drift_fails_loud(tmp_path, mock, capsys):
     mock.cfgp.write_text(json.dumps(mock.cfg), encoding="utf-8")
     assert run(mock, tmp_path / "gj", "--sites", "ie", "--reports", "alerts") == 3
     assert "config says 'X'" in capsys.readouterr().out and mock.downloads == 0
+
+
+def test_evidence_is_counts_only_and_refuses_non_labels(tmp_path, mock):
+    """--evidence writes the counts-only reconciliation the acceptance checklist scores for P16: whitelisted keys,
+    no cell value, email or file path; a non-label string is refused loud and nothing is written.
+    """
+    out = tmp_path / "gj"
+    ev = tmp_path / "evidence" / "export_reconciliation.json"
+    assert run(mock, out, "--evidence", str(ev)) == 0
+    d = json.loads(ev.read_text(encoding="utf-8"))
+    assert d["verdict"] == "PASS" and len(d["lines"]) == 12
+    assert {line["site"] for line in d["lines"]} == {"ie", "uk"}
+    assert all(set(line) == set(bot.EVIDENCE_LINE_KEYS) for line in d["lines"])
+    assert {line["status"] for line in d["lines"]} == {"MATCH"}
+    blob = ev.read_text(encoding="utf-8")
+    assert "@" not in blob and ".csv" not in blob
+    rec = json.loads((out / "reconciliation.json").read_text(encoding="utf-8"))
+    bad = dict(rec, lines=[dict(rec["lines"][0], status="someone@example.com")])
+    try:
+        bot.write_evidence(bad, tmp_path / "bad.json")
+        raise AssertionError("a non-label value was written to evidence")
+    except bot.DataContractError:
+        pass
+    assert not (tmp_path / "bad.json").exists()

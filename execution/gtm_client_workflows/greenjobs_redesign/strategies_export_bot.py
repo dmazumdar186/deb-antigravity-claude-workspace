@@ -1379,6 +1379,37 @@ def reconcile(
     return rep_obj, bad
 
 
+EVIDENCE_LINE_KEYS = ("site", "report", "windows_planned", "windows_done", "rows", "rows_downloaded", "bytes",
+                      "admin_total", "admin_total_source", "delta", "status")
+EVIDENCE_CROSS_KEYS = ("site", "check", "expected", "rows", "status")
+EVIDENCE_TOP_KEYS = ("generated_at", "metric", "accept_no_total", "pull_id", "verdict")
+
+
+def write_evidence(rep_obj: dict, path: Path) -> Path:
+    """Counts-only copy of the M1 reconciliation for the acceptance checklist (P16). Whitelisted keys only, and
+    every value must be a number, bool, None or a short label, so no member data can reach the repo."""
+
+    def clean(src: dict, keys: tuple[str, ...]) -> dict:
+        outd = {}
+        for k in keys:
+            v = src.get(k)
+            if isinstance(v, str) and (len(v) > 120 or "@" in v):
+                raise DataContractError(f"evidence field {k} is not a label; refusing to write it")
+            if v is not None and not isinstance(v, (int, float, bool, str)):
+                raise DataContractError(f"evidence field {k} is not a scalar; refusing to write it")
+            outd[k] = v
+        return outd
+
+    ev = {k: rep_obj.get(k) for k in EVIDENCE_TOP_KEYS}
+    ev["lines"] = [clean(r, EVIDENCE_LINE_KEYS) for r in rep_obj.get("lines", [])]
+    ev["cross_checks"] = [clean(c, EVIDENCE_CROSS_KEYS) for c in rep_obj.get("cross_checks", [])]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(ev, indent=1) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
 def discover(ctx: Ctx, admin: Admin) -> Path:
     landing = admin.login()
     url, html = admin.reports_page(landing)
@@ -1421,6 +1452,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     ap.add_argument(
         "--out", help="local destination directory, outside any git checkout"
+    )
+    ap.add_argument(
+        "--evidence",
+        help="also write a counts-only copy of the reconciliation here (acceptance P16 reads "
+        "qa/evidence/export_reconciliation.json)",
     )
     ap.add_argument(
         "--r2",
@@ -1563,7 +1599,9 @@ def main(
             ):
                 out.say("note: profiles would be deferred now (09:00-17:00 UTC)")
             if a.reconcile and out_dir:
-                _, bad = reconcile(octx, items, sites, reports, manual, a.accept_no_total, live=False)
+                rep_obj, bad = reconcile(octx, items, sites, reports, manual, a.accept_no_total, live=False)
+                if a.evidence:
+                    out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence))}")
                 return EXIT_INCOMPLETE if bad else EXIT_OK
             out.say("dry run: nothing contacted (add --live to download)")
             return EXIT_OK
@@ -1608,7 +1646,9 @@ def main(
                     discover(ctx, factory(s))
                 return EXIT_OK
             deferred = run_live(ctx, factory, items, sites)
-            _, bad = reconcile(ctx, items, sites, reports, manual, a.accept_no_total)
+            rep_obj, bad = reconcile(ctx, items, sites, reports, manual, a.accept_no_total)
+        if a.evidence:
+            out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence))}")
         if deferred or bad:
             out.say("INCOMPLETE: see reconciliation (exit 4)")
             return EXIT_INCOMPLETE

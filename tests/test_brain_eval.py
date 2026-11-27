@@ -650,7 +650,65 @@ def test_full_replay_reports_numbers(monkeypatch):
     report, row = ev.run(label=True, dry_run=False)
     k = row["kpis"]
     assert all(isinstance(k[m], float) for m in ("precision", "recall", "f1", "effective_recall"))
-    assert "jev_replay_incomplete" not in row["codes"] and "Jev replay skipped" not in report
+    assert (
+        "jev_replay_incomplete" not in row["codes"]
+        and "Jev replay skipped" not in report
+    )
+
+
+def test_same_day_rerun_reuses_replay_at_zero_spend(monkeypatch):
+    # 2026-11-26: five same-day relabel passes each re-bought the full replay, drained the eval day cap, and the
+    # next runs skipped every prompt ("cap 144"). Same question + same lessons + same day must re-cut at $0.
+    setup_world()
+    calls = _fake_jev(monkeypatch)
+    _, first = ev.run(label=True, dry_run=False)
+    n = len(calls)
+    spent = brain._spent_today(ev.eval_spend_file())
+    report, row = ev.run(label=True, dry_run=False)
+    assert len(calls) == n and brain._spent_today(
+        ev.eval_spend_file()
+    ) == pytest.approx(spent)
+    assert (
+        row["kpis"]["recall"] == first["kpis"]["recall"]
+        and row["kpis"]["f1"] is not None
+    )
+    assert "jev_replay_incomplete" not in row["codes"] and "re-cut at $0" in report
+
+
+def test_rerun_after_lesson_change_buys_a_fresh_replay(monkeypatch):
+    setup_world()
+    calls = _fake_jev(monkeypatch)
+    ev.run(label=True, dry_run=False)
+    n = len(calls)
+    lesson("fresh1", "A brand new rule about invoices.", "invoice")
+    ev.run(label=True, dry_run=False)
+    assert (
+        len(calls) == 2 * n
+    )  # raw key changed: the saved replay is stale, never reused
+
+
+def test_replay_failing_for_every_prompt_is_loud_with_its_cause(monkeypatch):
+    from execution.modules import jev_client as jc
+
+    setup_world()
+    _fake_jev(monkeypatch)
+    monkeypatch.setattr(
+        jc,
+        "decide",
+        lambda *a, **k: jc.JevResult(answers={}, cost_usd=0, error="HTTP 401 no key"),
+    )
+    report, row = ev.run(label=True, dry_run=False)
+    n = len(ev.read_jsonl(ev.eval_dir() / "benchmark.jsonl"))
+    assert row["verdict"] not in ("PASS", "PASS-PARTIAL")
+    assert all(
+        row["kpis"][m] is None
+        for m in ("precision", "recall", "f1", "effective_recall")
+    )
+    assert (
+        f"Jev replay skipped/failed for {n} of {n} benchmark prompts (error {n})"
+        in report
+    )
+    assert "error: HTTP 401 no key" in report  # the cause is printed, not just a count
 
 
 # ---- sweep: several per-prompt caps from one Jev replay ----
