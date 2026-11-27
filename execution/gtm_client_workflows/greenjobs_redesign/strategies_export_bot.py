@@ -1385,9 +1385,10 @@ EVIDENCE_CROSS_KEYS = ("site", "check", "expected", "rows", "status")
 EVIDENCE_TOP_KEYS = ("generated_at", "metric", "accept_no_total", "pull_id", "verdict")
 
 
-def write_evidence(rep_obj: dict, path: Path) -> Path:
+def write_evidence(rep_obj: dict, path: Path, source: str) -> Path:
     """Counts-only copy of the M1 reconciliation for the acceptance checklist (P16). Whitelisted keys only, and
-    every value must be a number, bool, None or a short label, so no member data can reach the repo."""
+    every value must be a number, bool, None or a short label, so no member data can reach the repo. `source` is
+    "live" (a pull just ran) or "offline" (--reconcile of an existing run folder); P16 accepts live only."""
 
     def clean(src: dict, keys: tuple[str, ...]) -> dict:
         outd = {}
@@ -1400,7 +1401,10 @@ def write_evidence(rep_obj: dict, path: Path) -> Path:
             outd[k] = v
         return outd
 
-    ev = {k: rep_obj.get(k) for k in EVIDENCE_TOP_KEYS}
+    if source not in ("live", "offline"):
+        raise DataContractError(f"evidence source must be live or offline, not {source!r}")
+    ev = clean(rep_obj, EVIDENCE_TOP_KEYS)
+    ev["source"] = source
     ev["lines"] = [clean(r, EVIDENCE_LINE_KEYS) for r in rep_obj.get("lines", [])]
     ev["cross_checks"] = [clean(c, EVIDENCE_CROSS_KEYS) for c in rep_obj.get("cross_checks", [])]
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -1601,7 +1605,7 @@ def main(
             if a.reconcile and out_dir:
                 rep_obj, bad = reconcile(octx, items, sites, reports, manual, a.accept_no_total, live=False)
                 if a.evidence:
-                    out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence))}")
+                    out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence), 'offline')}")
                 return EXIT_INCOMPLETE if bad else EXIT_OK
             out.say("dry run: nothing contacted (add --live to download)")
             return EXIT_OK
@@ -1648,7 +1652,7 @@ def main(
             deferred = run_live(ctx, factory, items, sites)
             rep_obj, bad = reconcile(ctx, items, sites, reports, manual, a.accept_no_total)
         if a.evidence:
-            out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence))}")
+            out.say(f"evidence: {write_evidence(rep_obj, Path(a.evidence), 'live')}")
         if deferred or bad:
             out.say("INCOMPLETE: see reconciliation (exit 4)")
             return EXIT_INCOMPLETE

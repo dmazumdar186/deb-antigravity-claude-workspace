@@ -1235,7 +1235,7 @@ def test_evidence_is_counts_only_and_refuses_non_labels(tmp_path, mock):
     ev = tmp_path / "evidence" / "export_reconciliation.json"
     assert run(mock, out, "--evidence", str(ev)) == 0
     d = json.loads(ev.read_text(encoding="utf-8"))
-    assert d["verdict"] == "PASS" and len(d["lines"]) == 12
+    assert d["verdict"] == "PASS" and len(d["lines"]) == 12 and d["source"] == "live"
     assert {line["site"] for line in d["lines"]} == {"ie", "uk"}
     assert all(set(line) == set(bot.EVIDENCE_LINE_KEYS) for line in d["lines"])
     assert {line["status"] for line in d["lines"]} == {"MATCH"}
@@ -1244,7 +1244,7 @@ def test_evidence_is_counts_only_and_refuses_non_labels(tmp_path, mock):
     rec = json.loads((out / "reconciliation.json").read_text(encoding="utf-8"))
     bad = dict(rec, lines=[dict(rec["lines"][0], status="someone@example.com")])
     try:
-        bot.write_evidence(bad, tmp_path / "bad.json")
+        bot.write_evidence(bad, tmp_path / "bad.json", "live")
         raise AssertionError("a non-label value was written to evidence")
     except bot.DataContractError:
         pass
