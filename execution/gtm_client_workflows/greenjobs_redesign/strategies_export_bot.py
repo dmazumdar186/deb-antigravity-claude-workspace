@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from collections import Counter
 import getpass
 import hashlib
 import importlib.util
@@ -346,7 +347,8 @@ def looks_html(head: bytes) -> bool:
 
 
 def check_csv(path: Path, expected: list[str]) -> int:
-    """Named headers must equal `expected` (names, order). Returns data row count. Raises DataContractError.
+    """Named headers must equal `expected` as a multiset (names and counts; order free). Returns data row count.
+    Raises DataContractError.
     Columns with a blank header are ignored in the comparison (2026-11-27: the live IE "Members registration
     details" export carries one unnamed column between HTML and HasCV that the client's header-only sheet of 19 Nov
     dropped); the file is archived unchanged and the importer maps by name, so nothing is lost.
@@ -364,7 +366,9 @@ def check_csv(path: Path, expected: list[str]) -> int:
     )
     reader = csv.reader(io.StringIO(text, newline=""), delimiter=delim)
     got = [h.strip() for h in next(reader) if h.strip()]
-    if got != expected:
+    # Same names with the same multiplicity; order is free (2026-11-27: live "Members profile" orders a few columns
+    # differently from the client's sheet on both sites; the importer maps by name, so order carries no meaning).
+    if Counter(got) != Counter(expected):
         missing = [h for h in expected if h not in got]
         extra = sum(1 for h in got if h not in expected)
         order = not missing and not extra

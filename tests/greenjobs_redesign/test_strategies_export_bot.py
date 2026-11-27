@@ -579,6 +579,27 @@ def test_header_check_ignores_blank_named_columns_only(tmp_path):
         bot.check_csv(p, exp)
 
 
+def test_header_check_order_free_but_names_and_counts_strict(tmp_path):
+    # 2026-11-27 live "Members profile" (IE and UK): same names as the client's sheet, a few in another order
+    exp = ["CandidatePK", "FullName", "email", "ReferralAmount", "ReferralAmount"]
+    p = tmp_path / "x.csv"
+    p.write_text(
+        "email,CandidatePK,ReferralAmount,FullName,ReferralAmount\n1,2,3,4,5\n",
+        encoding="utf-8",
+    )
+    assert bot.check_csv(p, exp) == 1
+    for head in (
+        "email,CandidatePK,ReferralAmount,FullName",  # a duplicate dropped
+        "email,CandidatePK,ReferralAmount,FullName,ReferralAmount,ReferralAmount",  # one extra copy
+        "email,CandidatePK,ReferralAmount,FullName,email",
+    ):  # one renamed
+        p.write_text(
+            head + "\n" + ",".join("1" * (head.count(",") + 1)) + "\n", encoding="utf-8"
+        )
+        with pytest.raises(bot.DataContractError):
+            bot.check_csv(p, exp)
+
+
 @pytest.mark.parametrize("where", ["repo", "repo_tmp", "other_git", "dot_tmp"])
 def test_refuses_out_inside_a_checkout_or_tmp(tmp_path, where, mock, capsys):
     if where == "repo":
