@@ -849,9 +849,7 @@ class Store:
             p = self.out_dir / e["file"]
             if not p.is_file() or sha256_file(p) != e["sha256"]:
                 return False
-        if self.r2 and self.r2.head_sha(e["file"]) != e["sha256"]:
-            return False
-        return True
+        return not (self.r2 and self.r2.head_sha(e["file"]) != e["sha256"])
 
     def record(self, key: str, entry: dict) -> None:
         ents = self.manifest["entries"]
