@@ -1000,6 +1000,12 @@ def test_cross_checks_from_the_reports_own_counts(tmp_path, mock, monkeypatch):
             i = header(site, rep).index(col)
             per = 1 if rep == "recruiters" else 0
             rows = [(d, [*v[:i], str(per), *v[i + 1 :]]) for d, v in rows]
+        if (
+            rep == "jobs"
+        ):  # job d/i belongs to recruiter d/i (same id pattern), so each recruiter has exactly 1 job
+            h = header(site, rep)
+            fk, pk = h.index("ClientFK"), h.index("JobPK")
+            rows = [(d, [*v[:fk], v[pk], *v[fk + 1 :]]) for d, v in rows]
         return rows
 
     # 24 recruiter rows x NoJobs 1 = 24 = the jobs rows (8 dates x 3); jobs state 0 applications but 8 rows exist
@@ -1020,6 +1026,32 @@ def test_cross_checks_from_the_reports_own_counts(tmp_path, mock, monkeypatch):
         cc["jobs.NoApplications_vs_applications_rows"]["status"] == "MISMATCH"
     )  # 0 stated vs 8 rows
     assert rc == 4 and rec["verdict"] == "FAIL"
+
+
+def test_nojobs_is_a_floor_per_recruiter():
+    """Live 2026-11-27: NoJobs undercounts (expired/deleted jobs); only a recruiter with fewer jobs than it fails."""
+    recs = {
+        "1": {"ClientPK": "1", "NoJobs": "1"},
+        "2": {"ClientPK": "2", "NoJobs": "0"},
+    }
+    jobs = {str(i): {"ClientFK": "1"} for i in range(5)} | {"x": {"ClientFK": "9"}}
+    assert bot._floor_grade(recs, jobs, "NoJobs", "ClientPK", "ClientFK") == (
+        "MATCH",
+        0,
+    )
+    recs["2"]["NoJobs"] = "2"
+    assert bot._floor_grade(recs, jobs, "NoJobs", "ClientPK", "ClientFK") == (
+        "MISMATCH",
+        1,
+    )
+    recs["2"]["NoJobs"] = "n/a"
+    assert (
+        bot._floor_grade(recs, jobs, "NoJobs", "ClientPK", "ClientFK")[0]
+        == "UNMEASURED"
+    )
+    assert (
+        bot._floor_grade(recs, {}, "NoJobs", "ClientPK", "ClientFK")[0] == "UNMEASURED"
+    )
 
 
 def test_refresh_repulls_and_undated_alerts_refetched_each_pull(tmp_path, mock):

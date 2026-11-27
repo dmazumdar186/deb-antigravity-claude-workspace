@@ -742,7 +742,9 @@ review" block, `platform/panel_2026_11_24.test.mjs`).
   per report (registrations, profiles, recruiters, jobs, applications, alerts) for the Wed/Thu/Fri/Sat deltas; the
   importers upsert. A window fully covered by a newer one is superseded; reconcile counts distinct rows by
   `id_column` (else the whole row). Totals: `--admin-totals` (typed from the admin UI) > page `total_regex` > cross-checks
-  (Σ Recruiters.NoJobs vs Jobs, Σ Jobs.NoApplications vs Applications; ≤0.5% match, ≤2% warn, else fail; Σ HasCV
+  (Recruiters.NoJobs is a floor per recruiter: fail only if a recruiter has fewer jobs (by ClientFK) than its NoJobs,
+  since live NoJobs omits expired/deleted jobs, 2026-11-27: Σ 1331 vs 19,260 ie JobPKs, none short;
+  Σ Jobs.NoApplications vs Applications; ≤0.5% match, ≤2% warn, else fail; Σ HasCV
   reported as CV files expected). No total = UNMEASURED = exit 4 unless `--accept-no-total` (recorded).
   `--row-counts` is gone. A re-login that needs a new emailed code alerts on stderr at once; if none arrives within
   `--code-wait` the run writes `checkpoint.json` + `ALERT_needs_login_code.txt` and exits 6; re-running the same

@@ -1241,6 +1241,33 @@ def _sum_col(rows: dict[str, dict], col: str) -> int | None:
     return tot
 
 
+# Recruiters.NoJobs is not a lifetime count: on the live pull of 2026-11-27 no recruiter had fewer jobs downloaded
+# than its NoJobs and 147 (ie) / 660 (uk) had more (expired and deleted jobs); the sum (1331 ie) is ~7% of the
+# 19,260 distinct JobPKs. So it is graded as a floor per recruiter: MISMATCH only if some recruiter is short.
+FLOOR_CHECKS = {
+    "recruiters.NoJobs_vs_jobs_rows": ("ClientPK", "ClientFK")
+}  # name: (parent id, child foreign key)
+
+
+def _floor_grade(
+    parents: dict[str, dict], children: dict[str, dict], col: str, pk: str, fk: str
+) -> tuple[str, int | None]:
+    if not children:
+        return "UNMEASURED", None
+    have: dict[str, int] = {}
+    for c in children.values():
+        k = (c.get(fk) or "").strip()
+        have[k] = have.get(k, 0) + 1
+    short = 0
+    for p in parents.values():
+        v = (p.get(col) or "").strip().replace(",", "")
+        if not re.fullmatch(r"\d+", v or "0"):
+            return "UNMEASURED", None
+        if have.get((p.get(pk) or "").strip(), 0) < int(v or 0):
+            short += 1
+    return ("MATCH" if short == 0 else "MISMATCH"), short
+
+
 def _grade(got: int, want: int) -> str:
     if want == got:
         return "MATCH"
@@ -1300,10 +1327,41 @@ def reconcile(
         for name, src_rep, col, target in CROSS_CHECKS:
             if (site, src_rep) not in seen_rows or (site, target) not in measured:
                 continue
-            want = _sum_col(seen_rows[(site, src_rep)], col) if seen_rows[(site, src_rep)] else None
+            want = (
+                _sum_col(seen_rows[(site, src_rep)], col)
+                if seen_rows[(site, src_rep)]
+                else None
+            )
             got = measured[(site, target)]
+            if name in FLOOR_CHECKS and want is not None:
+                st, short = _floor_grade(
+                    seen_rows[(site, src_rep)],
+                    seen_rows.get((site, target)) or {},
+                    col,
+                    *FLOOR_CHECKS[name],
+                )
+                cross.append(
+                    {
+                        "site": site,
+                        "check": name,
+                        "expected": want,
+                        "rows": got,
+                        "status": st,
+                        "rule": "floor per parent",
+                        "parents_short": short,
+                    }
+                )
+                continue
             st = "UNMEASURED" if want is None else _grade(got, want)
-            cross.append({"site": site, "check": name, "expected": want, "rows": got, "status": st})
+            cross.append(
+                {
+                    "site": site,
+                    "check": name,
+                    "expected": want,
+                    "rows": got,
+                    "status": st,
+                }
+            )
         reg = seen_rows.get((site, "candidates")) or {}
         if reg:
             n_cv = sum(1 for r in reg.values() if (r.get("HasCV") or "").strip().lower() in ("1", "true", "yes", "y"))
