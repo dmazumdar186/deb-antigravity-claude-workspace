@@ -442,6 +442,13 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   end + 1 day (`end_date_exclusive: true`); the mock server filters `lo <= d < hi` so a regression fails the suite.
   Repair the archive with `--months 12 --refresh recruiters,candidates,jobs,applications` (12-month windows
   supersede the quarterly ones), then check every superseded id is in the new pull.
+  Repair result (2026-11-27): every superseded row (applications, members) and id (jobs, recruiters) is in the new
+  pull; IE members 30,175 = admin; UK members 147,808 (admin 147,805 read earlier); applications IE 24,097 vs admin
+  24,321, UK 254,206 vs 255,417 (open: what the admin counter counts that the JA report omits; ask Strategies);
+  applications whose JobPk is not in jobs: IE 1 (was 431), UK 0 (was 2,084). Offline `--reconcile` reads only a
+  local `--out`; to reconcile from R2, stage into a scratch dir, never the checkout (it downloads every CSV).
+- Header check is order-free (2026-11-27): live "Members profile" (IE, UK) has the client sheet's 64 names in a
+  different order; the check compares names as a multiset, so a missing, extra, renamed or duplicated name still fails.
 - Header check compares named columns only (2026-11-27): the live IE "Members registration details" export has one
   blank-named column between `HTML` and `HasCV` that the 19 Nov header-only sheet dropped. Blank names are skipped;
   any unexpected named column still exits 3. The CSV is archived unchanged; the importer maps by name.
