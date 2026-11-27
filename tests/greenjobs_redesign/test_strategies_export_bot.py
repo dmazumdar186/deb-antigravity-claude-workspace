@@ -567,6 +567,17 @@ def test_header_check_names_only_expected_columns(tmp_path):
     assert bot.check_csv(p, exp) == 2
 
 
+def test_header_check_ignores_blank_named_columns_only(tmp_path):
+    # 2026-11-27 live IE candidates export: one unnamed column inside the named ones
+    exp = ["CandidatePK", "FullName", "email"]
+    p = tmp_path / "x.csv"
+    p.write_text("CandidatePK,FullName, ,email\n1,a,,c\n", encoding="utf-8")
+    assert bot.check_csv(p, exp) == 1
+    p.write_text("CandidatePK,FullName,Surprise,email\n1,a,z,c\n", encoding="utf-8")
+    with pytest.raises(bot.DataContractError):
+        bot.check_csv(p, exp)
+
+
 @pytest.mark.parametrize("where", ["repo", "repo_tmp", "other_git", "dot_tmp"])
 def test_refuses_out_inside_a_checkout_or_tmp(tmp_path, where, mock, capsys):
     if where == "repo":
