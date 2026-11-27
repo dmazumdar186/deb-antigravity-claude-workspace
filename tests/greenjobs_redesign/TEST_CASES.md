@@ -136,3 +136,13 @@ Headless Chromium loads 17 page types per edition (home, jobs list, jobs map vie
 Known defects on the 2026-09-28 build (printed as `KNOWN`): R2 map-view side list sector chips wrap to three lines at 1024/390 (visual_issues #5); R6 employers "Post a job" title placeholder "Senior Hydrogeologist" is wider than the input at 1024 (visual_issues #20 class); R11 home "Salary insight" numerals (`.insight__n`, lime on cream, light theme) measure 1.78:1.
 
 Flags: `--quick` (1440 light only), `--only=<key substring>`, `--update-baseline`, positional site dir, `PORT`, `PW_CHROMIUM`.
+
+## Strategies export bot: BDD scenarios (2026-11-27) — `features/strategies_export.feature`
+
+24 plain-language scenarios (S01-S24) for `strategies_export_bot.py`: login + emailed code, verified=false and DPA
+refusals, profiles time window (exit 4), idempotent re-run, header contract (blank column ignored, unknown or
+missing column exit 3), transport (refused, timeouts, admin 5xx with Retry-After, R2 5xx: exit 5), empty and
+header-only CSV, hostile cells (formula prefixes, embedded CR LF, BOM, cp1252), overlapping windows, reconcile
+MATCH/WARN/MISMATCH/UNMEASURED, NoJobs floor, R2 hash readback, no member data in the repo. Each scenario names
+its existing test (`# covered by:`) or is a gap test in `test_strategies_export_bdd.py` (docstring `BDD Sxx:`);
+`test_every_scenario_has_a_mapped_test` fails CI if a scenario is unmapped. Runs in `run_tests.sh` step 2.
