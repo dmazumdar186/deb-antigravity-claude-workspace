@@ -423,7 +423,7 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   no date filter), `manifest.json`, `reconciliation.{json,md}`, `discover_<site>.json`.
 - Per window: submit the report form with the parsed hidden fields, stream to `.part`, refuse HTML (re-login once,
   then exit 3), retry transport errors and short bodies 3x with backoff, check the header row equals
-  `build/import/REAL_HEADERS_2026-11-19.json` exactly (names and order; exit 3 naming only expected columns), count
+  `build/import/REAL_HEADERS_2026-11-19.json` (same names and counts, order free since 2026-11-27; exit 3 naming only expected columns), count
   rows (multi-line cells handled), then record `site, report, window_start, window_end, rows, sha256, bytes,
   downloaded_at, file`. The manifest is rewritten atomically after every window.
 - Idempotent: a window whose stored file (local hash, or R2 `x-amz-meta-sha256`) matches the manifest is skipped; a
