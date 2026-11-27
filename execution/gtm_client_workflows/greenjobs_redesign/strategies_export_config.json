@@ -4,7 +4,7 @@
   "date_format": "%d/%m/%Y",
   "end_date_exclusive": true,
   "earliest": "2005-01-01",
-  "timeout_s": 180,
+  "timeout_s": 600,
   "sites": {
     "ie": {
       "base_url": "https://www.greenjobs.ie",
