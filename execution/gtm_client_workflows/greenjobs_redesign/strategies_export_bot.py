@@ -1092,7 +1092,14 @@ def download_one(ctx: Ctx, admin: Admin, site: str, rep: str, w: tuple[date, dat
             )
         ov = {fields["type"]: val}
         if w is not None:
-            ov[fields["from"]], ov[fields["to"]] = w[0].strftime(fmt), w[1].strftime(fmt)
+            # dtEndDate is exclusive on the live server (pull of 2026-11-27: 0 rows dated on any window's last day
+            # across 88 windows x 3 dated reports, ~250 on first days), so the inclusive window w[1] is sent as w[1]+1
+            end = (
+                w[1] + timedelta(days=1)
+                if cfg.get("end_date_exclusive", True)
+                else w[1]
+            )
+            ov[fields["from"]], ov[fields["to"]] = w[0].strftime(fmt), end.strftime(fmt)
         try:
             sha, n = fetch_to(admin, part, form, ov, key)
             break

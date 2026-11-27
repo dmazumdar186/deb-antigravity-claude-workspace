@@ -437,6 +437,11 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   or MISMATCH → exit 4. `--reconcile` rebuilds it offline from the manifest. A MISMATCH with a negative delta usually
   means records dated before `--since` (config `earliest`, 2005-01-01) or an export row cap: halve `--months`.
 - Exit: 0 ok / no-op, 2 usage or refusal, 3 data contract (header mismatch, HTML instead of CSV), 4 incomplete, 5 transport.
+- dtEndDate is exclusive on the live server (2026-11-27): the first full pull had 0 rows dated on any window's last
+  day (IE: ~250 on first days), losing ~1 day per window (IE members 30,175 admin vs 29,909). The bot now sends
+  end + 1 day (`end_date_exclusive: true`); the mock server filters `lo <= d < hi` so a regression fails the suite.
+  Repair the archive with `--months 12 --refresh recruiters,candidates,jobs,applications` (12-month windows
+  supersede the quarterly ones), then check every superseded id is in the new pull.
 - Header check compares named columns only (2026-11-27): the live IE "Members registration details" export has one
   blank-named column between `HTML` and `HasCV` that the 19 Nov header-only sheet dropped. Blank names are skipped;
   any unexpected named column still exits 3. The CSV is archived unchanged; the importer maps by name.

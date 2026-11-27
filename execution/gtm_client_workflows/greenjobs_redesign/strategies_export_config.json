@@ -2,6 +2,7 @@
   "_comment": "Page flow for strategies_export_bot.py. Paths, field names and report values below come from live --discover runs on 2026-11-26 (both sites identical): /jobboard/admin/ -> 'Download Reports' -> downloadPage.asp, form frmDownloadPage posts to download.asp, report chosen by radio radDownloadType (matched by option_label prefix; option_value is the value discovery saw and must agree), dates dtStartDate/dtEndDate. date_format %d/%m/%Y and the CSV headers were confirmed by a supervised test download on 2026-11-27 (ie, Jobs, 1-31 Oct 2026: 111 rows, 41 columns equal to REAL_HEADERS, dates dd/mm/yyyy hh:mm:ss, all inside the window); discover on ie and uk the same day showed the same form and option values. Live downloads refuse while verified=false. Report keys match strategies_import.py; header_sheet is the prefix of the sheet name in build/import/REAL_HEADERS_2026-11-19.json.",
   "verified": true,
   "date_format": "%d/%m/%Y",
+  "end_date_exclusive": true,
   "earliest": "2005-01-01",
   "timeout_s": 180,
   "sites": {

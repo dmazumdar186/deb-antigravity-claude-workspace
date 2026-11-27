@@ -173,3 +173,9 @@ Feature: Export the Strategies admin reports to the Controller's R2, once, intac
     Given credentials, an emailed code and member cells
     When a full export runs
     Then none of them appears in any output
+
+  # covered by: test_strategies_export_bot.py::test_full_run_manifest_reconcile_then_noop (fails if the end date is sent inclusive)
+  Scenario: S25 A row dated on a window's last day is downloaded
+    Given the server treats dtEndDate as exclusive, like the live Strategies admin
+    When a window ending 31 March is requested
+    Then the bot sends 1 April as dtEndDate and the 31 March row is in the file

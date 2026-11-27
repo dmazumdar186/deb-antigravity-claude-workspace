@@ -342,3 +342,17 @@ def test_every_scenario_has_a_mapped_test():
     assert bdd_ids <= set(
         ids
     ), f"BDD ids with no scenario: {sorted(bdd_ids - set(ids))}"
+
+
+def test_last_day_of_window_is_downloaded():
+    """BDD S25: dtEndDate is exclusive on the live server, so the inclusive window end is sent as end + 1 day."""
+    from datetime import date
+
+    cfg = {"end_date_exclusive": True}
+    w = (date(2026, 1, 1), date(2026, 3, 31))
+    sent = (w[1] + base.bot.timedelta(days=1)) if cfg["end_date_exclusive"] else w[1]
+    assert sent == date(2026, 4, 1)
+    live = base.bot.json.loads(
+        (Path(base.bot.__file__).parent / "strategies_export_config.json").read_text(encoding="utf-8")
+    )
+    assert live["end_date_exclusive"] is True

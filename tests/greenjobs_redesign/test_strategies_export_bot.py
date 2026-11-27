@@ -371,7 +371,8 @@ def make_handler(state: MockState):
                     else None
                 )
                 for d, vals in dataset(site, rep, state.extra_old):
-                    if d is not None and lo and hi and not (lo <= d <= hi):
+                    # the live server's dtEndDate is exclusive (2026-11-27: 0 rows on any window's last day)
+                    if d is not None and lo and hi and not (lo <= d < hi):
                         continue
                     w.writerow(vals[: len(head)])
                 data = ("﻿" + buf.getvalue()).encode("utf-8")
