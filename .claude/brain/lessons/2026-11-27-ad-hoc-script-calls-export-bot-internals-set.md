@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-27
 confirmed: 2026-11-27
-source:
+source: execution/gtm_client_workflows/greenjobs_redesign/strategies_export_bot.py (Ctx.staging; distinct_rows downloads into it), commit c0087ca
 supersedes:
 ---
 Any ad-hoc script that calls export-bot internals must set staging to the scratchpad, never Path('.'); check git status for member data after it runs
