@@ -1,0 +1,210 @@
+{
+ "generated_at": "2026-11-27T18:47:51+00:00",
+ "metric": "M1",
+ "accept_no_total": false,
+ "pull_id": "reconcile",
+ "verdict": "FAIL",
+ "source": "offline",
+ "lines": [
+  {
+   "site": "ie",
+   "report": "recruiters",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 419,
+   "rows_downloaded": 419,
+   "bytes": 161817,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  },
+  {
+   "site": "ie",
+   "report": "candidates",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 30175,
+   "rows_downloaded": 30175,
+   "bytes": 8786396,
+   "admin_total": 30175,
+   "admin_total_source": "typed",
+   "delta": 0,
+   "status": "MATCH"
+  },
+  {
+   "site": "ie",
+   "report": "profiles",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 15558,
+   "rows_downloaded": 15558,
+   "bytes": 10496069,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  },
+  {
+   "site": "ie",
+   "report": "jobs",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 19456,
+   "rows_downloaded": 19456,
+   "bytes": 60217089,
+   "admin_total": 3292,
+   "admin_total_source": "cross_check:recruiters.NoJobs_vs_jobs_rows",
+   "delta": 16164,
+   "status": "MATCH"
+  },
+  {
+   "site": "ie",
+   "report": "applications",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 24097,
+   "rows_downloaded": 24097,
+   "bytes": 3864840,
+   "admin_total": 24321,
+   "admin_total_source": "typed",
+   "delta": -224,
+   "status": "MISMATCH"
+  },
+  {
+   "site": "ie",
+   "report": "alerts",
+   "windows_planned": 1,
+   "windows_done": 1,
+   "rows": 16,
+   "rows_downloaded": 17,
+   "bytes": 6482,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  },
+  {
+   "site": "uk",
+   "report": "recruiters",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 1621,
+   "rows_downloaded": 1621,
+   "bytes": 652843,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  },
+  {
+   "site": "uk",
+   "report": "candidates",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 147808,
+   "rows_downloaded": 147808,
+   "bytes": 44270873,
+   "admin_total": 147805,
+   "admin_total_source": "typed",
+   "delta": 3,
+   "status": "MISMATCH"
+  },
+  {
+   "site": "uk",
+   "report": "profiles",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 75196,
+   "rows_downloaded": 75196,
+   "bytes": 52457957,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  },
+  {
+   "site": "uk",
+   "report": "jobs",
+   "windows_planned": 88,
+   "windows_done": 88,
+   "rows": 53642,
+   "rows_downloaded": 53642,
+   "bytes": 195230386,
+   "admin_total": 9832,
+   "admin_total_source": "cross_check:recruiters.NoJobs_vs_jobs_rows",
+   "delta": 43810,
+   "status": "MATCH"
+  },
+  {
+   "site": "uk",
+   "report": "applications",
+   "windows_planned": 22,
+   "windows_done": 22,
+   "rows": 254205,
+   "rows_downloaded": 254206,
+   "bytes": 42799187,
+   "admin_total": 255417,
+   "admin_total_source": "typed",
+   "delta": -1212,
+   "status": "MISMATCH"
+  },
+  {
+   "site": "uk",
+   "report": "alerts",
+   "windows_planned": 1,
+   "windows_done": 1,
+   "rows": 92,
+   "rows_downloaded": 92,
+   "bytes": 30338,
+   "admin_total": null,
+   "admin_total_source": null,
+   "delta": null,
+   "status": "UNMEASURED"
+  }
+ ],
+ "cross_checks": [
+  {
+   "site": "ie",
+   "check": "recruiters.NoJobs_vs_jobs_rows",
+   "expected": 3292,
+   "rows": 19456,
+   "status": "MATCH"
+  },
+  {
+   "site": "ie",
+   "check": "jobs.NoApplications_vs_applications_rows",
+   "expected": 24096,
+   "rows": 24097,
+   "status": "MATCH"
+  },
+  {
+   "site": "ie",
+   "check": "candidates.HasCV (CV files expected in the CV drop)",
+   "expected": 13037,
+   "rows": null,
+   "status": "INFO"
+  },
+  {
+   "site": "uk",
+   "check": "recruiters.NoJobs_vs_jobs_rows",
+   "expected": 9832,
+   "rows": 53642,
+   "status": "MATCH"
+  },
+  {
+   "site": "uk",
+   "check": "jobs.NoApplications_vs_applications_rows",
+   "expected": 254206,
+   "rows": 254205,
+   "status": "MATCH"
+  },
+  {
+   "site": "uk",
+   "check": "candidates.HasCV (CV files expected in the CV drop)",
+   "expected": 74622,
+   "rows": null,
+   "status": "INFO"
+  }
+ ]
+}
