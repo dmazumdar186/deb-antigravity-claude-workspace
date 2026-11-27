@@ -27,6 +27,7 @@ Math (directives/infrastructure/value_effort.md):
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import itertools
 import json
 import random
@@ -286,9 +287,7 @@ def load_picks(
 def paired_raw_path(lessons: list[brain.Lesson], rules: dict[str, str]) -> Path | None:
     """The saved replay made on exactly these rule texts (same Jev question, same active lessons), if any:
     the live raw file when its key matches, else the per-key archive brain_eval.save_raw keeps."""
-    les = [*lessons]
-    for x in les:
-        x.rule = rules.get(x.id, x.rule)
+    les = [dataclasses.replace(x, rule=rules.get(x.id, x.rule)) for x in lessons]  # never mutate the caller's lessons
     key = brain_eval.raw_key(les)
     for p in (brain_eval.raw_path(), brain_eval.raw_archive(key)):
         try:
@@ -323,9 +322,9 @@ def compare(base: State, head: State, a: argparse.Namespace) -> dict[str, Any]:
     if changed and not base_raw:  # auto-pair: replays of both wordings already on disk
         bp, hp = paired_raw_path(brain.load()[0], base.rules), paired_raw_path(brain.load()[0], head.rules)
         if bp and hp:
-            hraws, no_picks = load_picks(prompts, lessons, hp)
+            hraws, h_no_picks = load_picks(prompts, lessons, hp)
             if hraws is not None:
-                raws, base_raw = hraws, str(bp)
+                raws, base_raw, no_picks = hraws, str(bp), h_no_picks
                 picks = {p: brain.jev_cut(raws.get(p, {})) for p in prompts}
     if base_raw:
         braws, _ = load_picks(prompts, lessons, Path(base_raw))

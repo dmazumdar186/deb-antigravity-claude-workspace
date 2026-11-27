@@ -94,3 +94,12 @@ def test_paired_raw_path_finds_archived_wording(tmp_path, monkeypatch):
     brain_eval.raw_archive(key).write_text(json.dumps({"key": key, "probs": {}}), encoding="utf-8")
     assert ve.paired_raw_path(brain.load()[0], rules) == brain_eval.raw_archive(key)
     assert ve.paired_raw_path(brain.load()[0], {lid: "a third wording"}) is None  # a wrong-key replay never pairs
+
+
+def test_paired_raw_path_does_not_mutate_caller():
+    import brain
+
+    les = brain.load()[0]
+    before = [x.rule for x in les]
+    ve.paired_raw_path(les, {les[0].id: "changed"})
+    assert [x.rule for x in les] == before
