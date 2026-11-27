@@ -274,12 +274,16 @@ PULL_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$")
 
 
 def covers(new: dict, old: dict) -> bool:
-    """True when the old entry's window lies inside the new one (or both are undated, or same start)."""
+    """True when the old entry's window lies inside the new one (or both are undated). A shorter window with the same
+    start never supersedes a longer one (audit 2026-11-27: its rows would silently leave the M1 count).
+    """
+
     if new["window_start"] is None or old["window_start"] is None:
         return new["window_start"] is None and old["window_start"] is None
-    if old["window_start"] == new["window_start"]:
-        return True
-    return new["window_start"] <= old["window_start"] and old["window_end"] <= new["window_end"]
+    return (
+        new["window_start"] <= old["window_start"]
+        and old["window_end"] <= new["window_end"]
+    )
 
 
 def plan(

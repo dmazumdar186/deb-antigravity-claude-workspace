@@ -1292,3 +1292,10 @@ def test_evidence_is_counts_only_and_refuses_non_labels(tmp_path, mock):
     except bot.DataContractError:
         pass
     assert not (tmp_path / "bad.json").exists()
+
+
+def test_shorter_window_same_start_never_supersedes():
+    """Audit 2026-11-27: a shorter re-pull with the same start must not supersede the longer window."""
+    long_ = {"window_start": "2026-10-01", "window_end": "2026-10-31"}
+    short = {"window_start": "2026-10-01", "window_end": "2026-10-15"}
+    assert bot.covers(long_, short) and not bot.covers(short, long_)
