@@ -190,3 +190,4 @@ Source: execution/gtm_client_workflows/gaia_sourcing/tests
 - [greenjobs] ask_lint 2026-11-26: client emails are linted against CLIENT_STEPS.json (done steps + trigger AND-groups) before /redteam, after the client was asked to redo Step 1 and add a card for R2 that she had already done. Update the register the moment a step is done.
 - [alerts] greenjobs: PushNotification did not reach the operator's phone (26 Nov); Telegram via ops/telegram_alert.py works (sample send observed). Operator-only exception to the 19 Nov Telegram rule.
 - [greenjobs-deploy] deploy_cloudflare.sh: run with an absolute path (bash "$PWD/execution/.../deploy_cloudflare.sh"); relative $0 gave a false 'wrangler could not authenticate' twice on 2026-11-26. Preview republished 26 Nov 18:xx, 1% removal live, 230/230 pages clean.
+- [greenjobs] 27 Nov: Keith test-site link answered by the operator himself (sent from his own mailbox); EMAIL_KEITH_TEST_LINK.txt not used.
