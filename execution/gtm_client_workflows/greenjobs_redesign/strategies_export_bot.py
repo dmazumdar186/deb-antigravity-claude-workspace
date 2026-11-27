@@ -344,7 +344,7 @@ def looks_html(head: bytes) -> bool:
 def check_csv(path: Path, expected: list[str]) -> int:
     """Named headers must equal `expected` (names, order). Returns data row count. Raises DataContractError.
     Columns with a blank header are ignored in the comparison (2026-11-27: the live IE "Members registration
-    details" export carries one unnamed column between HTML and HasCV that Diana's header-only sheet of 19 Nov
+    details" export carries one unnamed column between HTML and HasCV that the client's header-only sheet of 19 Nov
     dropped); the file is archived unchanged and the importer maps by name, so nothing is lost.
     Error text names only EXPECTED headers that are missing, plus counts: never a value from the file.
     """
