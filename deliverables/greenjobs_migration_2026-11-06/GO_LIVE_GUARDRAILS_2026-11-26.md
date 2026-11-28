@@ -242,3 +242,19 @@ test('D1 down: /api/health 503 and /api/jobs 500 internal', async () => {
 
 To switch the scheduled jobs on (operator, once): repo secrets `GREENJOBS_PROD_CF_TOKEN`, `TELEGRAM_BOT_TOKEN`,
 `TELEGRAM_CHAT_ID`, then repo variable `GREENJOBS_MONITOR_READY = true`.
+
+### Where the scheduled jobs run (28 Nov, 17:05Z)
+
+The operator cannot add GitHub repo secrets, so the GitHub workflows (`greenjobs_monitor.yml`, `greenjobs_backup.yml`)
+stay dormant (gated on `GREENJOBS_MONITOR_READY`). The jobs run instead as scheduled tasks in one dedicated cloud
+session ("GreenJobs ops runner", repo attached, same environment: Telegram env vars + the GreenJobs Cloudflare token
+as a saved network secret):
+
+| Task | Schedule (UTC) | Command | First run |
+|---|---|---|---|
+| Go-live monitor | hourly at :02 | `ops/go_live_monitor.py --state-r2 greenjobs-backups/monitor/state.json --send` | fired 17:02Z: EXIT 0, all checks ok, cert_expiry noted (known until 3 Dec 15:00Z) |
+| D1 backup | daily 02:23 | `ops/d1_backup.py --live` (Telegram alert on failure) | fired 17:06Z |
+
+Inside the cloud sandbox TLS is re-signed by the proxy, so the monitor grades certificates from the public CT log
+(crt.sh); its state lives in R2 so every run remembers the last. If the runner session is archived, both tasks stop:
+the hourly heartbeat stops arriving, which is the signal.
