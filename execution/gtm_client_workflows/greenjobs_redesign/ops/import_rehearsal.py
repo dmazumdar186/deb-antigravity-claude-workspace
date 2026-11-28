@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sqlite3
 import subprocess
 import sys
@@ -36,6 +37,7 @@ import strategies_export_bot as bot  # noqa: E402  (R2 client + manifest layout)
 import dpa_guard  # noqa: E402  (DPA 1.4 signed marker; the same gate as the export bot's live download)
 
 REPORTS = ("recruiters", "candidates", "profiles", "jobs", "applications", "alerts")
+IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 STATIC_EXCLUDE = {
     "version"
 }  # the jobs upsert bumps it on every apply by design; not a data change
@@ -47,7 +49,7 @@ def say(msg: str) -> None:
 
 def numbers_only(obj, depth: int = 0):
     """Counts and short labels only: drops lists (per-row data), emails and long strings."""
-    if isinstance(obj, bool) or isinstance(obj, (int, float)):
+    if isinstance(obj, (bool, int, float)):
         return obj
     if isinstance(obj, str):
         return obj if len(obj) <= 40 and "@" not in obj else None
@@ -134,15 +136,18 @@ def table_hashes(con: sqlite3.Connection) -> dict[str, tuple[int, str]]:
     for (t,) in con.execute(
         "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
     ):
-        cols = [
-            r[1]
-            for r in con.execute(f'PRAGMA table_info("{t}")')
-            if r[1] not in STATIC_EXCLUDE
-        ]
+        if not IDENT.fullmatch(t):
+            raise ValueError(f"unexpected table name in the scratch schema: {t[:40]!r}")
+        cols = [r[1] for r in con.execute("SELECT name FROM pragma_table_info(?)", (t,))]
+        cols = [c for c in cols if c not in STATIC_EXCLUDE]
+        if not all(IDENT.fullmatch(c) for c in cols):
+            raise ValueError(f"unexpected column name in table {t}")
         h = hashlib.sha256()
         n = 0
         sel = ", ".join(f'"{c}"' for c in cols)
-        for row in con.execute(f'SELECT {sel} FROM "{t}" ORDER BY rowid'):
+        # identifiers only (validated against IDENT above, from our own schema files); no value is interpolated
+        query = 'SELECT ' + sel + ' FROM "' + t + '" ORDER BY rowid'  # nosemgrep
+        for row in con.execute(query):  # nosemgrep
             h.update(repr(row).encode("utf-8"))
             n += 1
         out[t] = (n, h.hexdigest())
