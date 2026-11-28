@@ -1,1 +1,3 @@
-[]
+[
+  {"check": "cert_expiry", "until": "2026-12-03T15:00:00Z", "why": "Known 28 Nov: Strategies www certificates expire 3 Dec 14:47 UTC and the apex domains have no HTTPS today; documented in STATUS_2026-11-28 row 8 and GO_LIVE_GUARDRAILS gap 11. Alerts again automatically from 15:00 UTC on switch day."}
+]

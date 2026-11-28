@@ -8,7 +8,8 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   'dry_run' after --switch-at), mail_caps (audit_log 'delivery.failed' rows with
   reason daily_cap in the last 2 h, plus mail_suppression growth vs the previous
   run), cert_expiry (TLS notAfter on each --cert-hosts host; alert under
-  --cert-min-days or on a certificate that fails verification), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
+  --cert-min-days or on a certificate that fails verification; when the TLS is
+  intercepted the expiry comes from the crt.sh Certificate Transparency log), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
   check returns ok / alert / unknown / note with a counts-only message, never
   row contents. A check that cannot run twice in a row raises "monitor blind".
   Names in --known-failures downgrade that check's own alert to a note. Only
@@ -16,10 +17,11 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   telegram_alert.py only with --send; otherwise the line is printed.
 inputs: [--d1-id ID | --d1-sqlite PATH] [--state-dir DIR] [--known-failures FILE]
   [--switch-at ISO] [--heartbeat-hours N] [--window-hours N] [--suppression-jump N]
-  [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--now ISO] [--timeout S] [--send];
-  env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (D1 HTTP mode)
-outputs: one JSON summary on stdout (counts only); <state-dir>/go_live_monitor_state.json;
-  exit 0 no alert, 1 any alert (or an alert/heartbeat send failed), 2 usage error
+  [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--state-r2 BUCKET/KEY] [--now ISO] [--timeout S] [--send];
+  env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (D1 HTTP mode, R2 state)
+outputs: one JSON summary on stdout (counts only); state in <state-dir>/go_live_monitor_state.json, or with
+  --state-r2 in that R2 object (Cloudflare R2 object API GET/PUT); exit 0 no alert, 1 any alert (or an
+  alert/heartbeat send failed, or the state could not be loaded/saved), 2 usage error
 """
 
 from __future__ import annotations
@@ -34,6 +36,7 @@ import ssl
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -83,6 +86,14 @@ Query = Callable[[str, list[Any]], list[dict[str, Any]]]
 
 class CheckError(Exception):
     """The check could not run (transport, auth, timeout, SQL error)."""
+
+
+class TLSIntercepted(CheckError):
+    """The TLS answer was re-signed by a proxy: its certificate dates are not the site's."""
+
+
+class StateError(Exception):
+    """The monitor state could not be loaded or saved."""
 
 
 class MissingTable(CheckError):
@@ -287,10 +298,49 @@ def cert_not_after(host: str, port: int, timeout: float = CERT_TIMEOUT) -> datet
     if issuer_org not in PUBLIC_CA_ORGS:
         # an intercepting proxy (e.g. this cloud sandbox) re-signs every site: its dates say nothing about the real
         # certificate, so the check cannot see the host (28 Nov: every host read "Anthropic", 30 d)
-        raise CheckError(
+        raise TLSIntercepted(
             f"TLS intercepted (issuer {issuer_org[:30]!r} is not a public CA)"
         )
     return datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), tz=timezone.utc)
+
+
+CT_URL = "https://crt.sh/?q={host}&output=json&exclude=expired"
+CT_TIMEOUT = 30.0
+
+
+def ct_not_after(host: str, timeout: float = CT_TIMEOUT) -> datetime:
+    """Latest not_after in the crt.sh CT log for a certificate naming host exactly or as *.<parent>."""
+    url = CT_URL.format(host=urllib.parse.quote(host, safe=""))
+    assert url.startswith("https://crt.sh/")  # nosec B101: scheme guard
+    req = urllib.request.Request(url, headers={"User-Agent": "greenjobs-ops/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+            rows = json.loads(r.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        raise CheckError(f"crt.sh HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CheckError(f"crt.sh failed: {type(exc).__name__}") from exc
+    if not isinstance(rows, list):
+        raise CheckError("crt.sh answer was not a list")
+    names = {host}
+    if "." in host:
+        names.add("*." + host.split(".", 1)[1])
+    best: datetime | None = None
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        listed = {n.strip().lower() for n in str(row.get("name_value", "")).split("\n")}
+        if not listed & names:
+            continue
+        try:
+            na = datetime.fromisoformat(str(row.get("not_after", ""))).replace(tzinfo=timezone.utc)
+        except ValueError:
+            continue
+        if best is None or na > best:
+            best = na
+    if best is None:
+        raise CheckError("no matching certificate in the CT log")
+    return best
 
 
 def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: float) -> dict[str, Any]:
@@ -298,10 +348,19 @@ def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: flo
     invalid: list[str] = []
     unreachable: list[str] = []
     days_left: list[float] = []
+    ct_graded: list[str] = []
     for host, port in hosts:
         label = host if port == 443 else f"{host}:{port}"
         try:
-            left = (cert_not_after(host, port) - now).total_seconds() / 86400
+            try:
+                left = (cert_not_after(host, port) - now).total_seconds() / 86400
+            except TLSIntercepted as tls_exc:
+                try:
+                    left = (ct_not_after(host) - now).total_seconds() / 86400
+                except CheckError as ct_exc:
+                    raise CheckError(f"{tls_exc}; CT log: {ct_exc}") from ct_exc
+                label += " (CT log)"
+                ct_graded.append(label)
         except ssl.SSLCertVerificationError:
             invalid.append(label)  # expired or wrong certificate: verification itself failed
             continue
@@ -314,6 +373,8 @@ def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: flo
         if left < min_days:
             low.append(f"{label} {int(left)} d")
     parts = [f"{len(hosts)} hosts", f"min {int(min(days_left))} d left" if days_left else "no certificate read"]
+    if ct_graded:
+        parts.append(f"graded from CT log: {', '.join(x.removesuffix(' (CT log)') for x in ct_graded)}")
     if low:
         parts.append(f"under {min_days:g} d: {', '.join(low)}")
     if invalid:
@@ -324,16 +385,112 @@ def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: flo
     return {"status": status, "count": len(low) + len(invalid), "message": "; ".join(parts)}
 
 
-def load_known(path: Path) -> set[str]:
+def load_known(path: Path, now: datetime | None = None) -> set[str]:
+    """A JSON list of check names, or of {"check", "until" (ISO UTC), "why"} objects: a dated entry stops
+    downgrading at `until`, so a known, documented risk cannot silence its check forever.
+    """
     if not path.exists():
         return set()
     data = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(data, list) or not all(isinstance(x, str) for x in data):
-        raise ValueError("known-failures file must be a JSON list of check names")
-    unknown = set(data) - set(CHECKS)
+    if not isinstance(data, list):
+        raise ValueError("known-failures file must be a JSON list")
+    now = now or datetime.now(timezone.utc)
+    names: set[str] = set()
+    for x in data:
+        if isinstance(x, str):
+            names.add(x)
+        elif (
+            isinstance(x, dict)
+            and isinstance(x.get("check"), str)
+            and isinstance(x.get("until"), str)
+        ):
+            until = datetime.fromisoformat(x["until"].replace("Z", "+00:00"))
+            if now < until:
+                names.add(x["check"])
+        else:
+            raise ValueError(
+                "known-failures entries must be a check name or {check, until, why}"
+            )
+    unknown = names - set(CHECKS)
     if unknown:
         raise ValueError(f"unknown check names in known-failures: {sorted(unknown)}")
-    return set(data)
+    return names
+
+
+R2_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/r2/buckets/{bucket}/objects/{key}"
+BUCKET_RE = re.compile(r"[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
+
+
+class LocalStore:
+    kind = "local"
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def load(self) -> dict[str, Any]:
+        return load_state(self.path)
+
+    def save(self, state: dict[str, Any]) -> None:
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(state, indent=1), encoding="utf-8")
+            tmp.replace(self.path)
+        except OSError as exc:
+            raise StateError(f"local state save failed: {type(exc).__name__}") from exc
+
+
+def parse_r2(spec: str) -> tuple[str, str]:
+    bucket, _, key = spec.strip().partition("/")
+    if not BUCKET_RE.fullmatch(bucket) or not key or ".." in key.split("/") or key.startswith("/"):
+        raise ValueError(f"bad --state-r2 (want BUCKET/KEY): {spec!r}")
+    return bucket, key
+
+
+class R2Store:
+    """State as one R2 object via the Cloudflare R2 object API, so a fresh session keeps the dead-man memory."""
+
+    kind = "r2"
+
+    def __init__(self, account: str, bucket: str, key: str, token: str, timeout: float):
+        if not ID_RE.fullmatch(account):
+            raise ValueError("account id must be hex/uuid")
+        self.url = R2_URL.format(account=account, bucket=bucket, key=urllib.parse.quote(key, safe="/"))
+        assert self.url.startswith("https://api.cloudflare.com/")  # nosec B101: scheme guard
+        self.token, self.timeout = token, timeout
+
+    def _req(self, method: str, body: bytes | None = None) -> urllib.request.Request:
+        h = {"Authorization": f"Bearer {self.token}"}
+        if body is not None:
+            h["Content-Type"] = "application/json"
+        return urllib.request.Request(self.url, data=body, method=method, headers=h)
+
+    def load(self) -> dict[str, Any]:
+        try:
+            with urllib.request.urlopen(self._req("GET"), timeout=self.timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+                raw = r.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404:
+                return {}
+            raise StateError(f"R2 state load HTTP {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise StateError(f"R2 state load failed: {type(exc).__name__}") from exc
+        try:
+            s = json.loads(raw)
+        except ValueError:
+            print("warning: R2 state unreadable (not JSON); starting fresh", file=sys.stderr)
+            return {}
+        return s if isinstance(s, dict) else {}
+
+    def save(self, state: dict[str, Any]) -> None:
+        body = json.dumps(state, indent=1).encode("utf-8")
+        try:
+            with urllib.request.urlopen(self._req("PUT", body), timeout=self.timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+                r.read()
+        except urllib.error.HTTPError as exc:
+            raise StateError(f"R2 state save HTTP {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise StateError(f"R2 state save failed: {type(exc).__name__}") from exc
 
 
 def load_state(path: Path) -> dict[str, Any]:
@@ -394,9 +551,15 @@ def run(
     send: bool,
     cert_hosts: list[tuple[str, int]] | None = None,
     cert_min_days: float = 21.0,
+    store: LocalStore | R2Store | None = None,
 ) -> tuple[dict[str, Any], int]:
-    state_path = state_dir / STATE_NAME
-    state = load_state(state_path)
+    store = store or LocalStore(state_dir / STATE_NAME)
+    state_error: str | None = None
+    try:
+        state = store.load()
+    except StateError as exc:
+        # Unknown previous state: run the checks, but never overwrite the stored state with a blank one.
+        state, state_error = {}, str(exc)
     streak: dict[str, int] = dict(state.get("unknown_streak") or {})
     prev_supp = state.get("suppression_total")
     prev_supp = prev_supp if isinstance(prev_supp, int) else None
@@ -487,10 +650,15 @@ def run(
         "unknown_streak": streak,
         "suppression_total": mc.get("suppression_total", prev_supp),
     }
-    state_dir.mkdir(parents=True, exist_ok=True)
-    tmp = state_path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(new_state, indent=1), encoding="utf-8")
-    tmp.replace(state_path)
+    state_saved = False
+    if state_error is None:
+        try:
+            store.save(new_state)
+            state_saved = True
+        except StateError as exc:
+            state_error = str(exc)
+    if state_error:
+        print(f"state error: {state_error}", file=sys.stderr)
 
     summary = {
         "at": iso(now),
@@ -517,8 +685,12 @@ def run(
             if send and (alert_line or heartbeat in ("sent", "send_failed"))
             else None
         ),
+        "state": store.kind,
+        "state_saved": state_saved,
     }
-    return summary, 1 if alerts or not sent_ok else 0
+    if state_error:
+        summary["state_error"] = state_error
+    return summary, 1 if alerts or not sent_ok or state_error else 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -545,6 +717,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--cert-hosts", default=DEFAULT_CERT_HOSTS, help="comma list, host or host:port")
     ap.add_argument("--cert-min-days", type=float, default=21.0)
+    ap.add_argument("--state-r2", help="BUCKET/KEY: keep the state in R2 instead of --state-dir")
     ap.add_argument("--now", help="ISO time to evaluate at (tests, replays)")
     ap.add_argument("--timeout", type=float, default=20.0)
     ap.add_argument(
@@ -557,8 +730,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         switch_at = parse_iso(a.switch_at)
         now = parse_iso(a.now) if a.now else datetime.now(timezone.utc)
-        known = load_known(a.known_failures)
+        known = load_known(a.known_failures, now)
         cert_hosts = parse_hosts(a.cert_hosts)
+        r2 = parse_r2(a.state_r2) if a.state_r2 else None
     except (ValueError, OSError) as exc:
         print(f"usage error: {exc}", file=sys.stderr)
         return 2
@@ -569,17 +743,29 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
 
+    account = os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "").strip()
+    token = (
+        os.environ.get("GREENJOBS_CF_TOKEN")
+        or os.environ.get("CLOUDFLARE_API_TOKEN")
+        or ""
+    ).strip()
+    store: LocalStore | R2Store = LocalStore(a.state_dir / STATE_NAME)
+    if r2:
+        if not account or not token:
+            print("usage error: --state-r2 needs GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID and a Cloudflare token",
+                  file=sys.stderr)
+            return 2
+        try:
+            store = R2Store(account, r2[0], r2[1], token, a.timeout)
+        except ValueError as exc:
+            print(f"usage error: {exc}", file=sys.stderr)
+            return 2
+
     q: Query | None = None
     setup_error: str | None = None
     if a.d1_sqlite:
         q = sqlite_query(a.d1_sqlite)
     else:
-        account = os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "").strip()
-        token = (
-            os.environ.get("GREENJOBS_CF_TOKEN")
-            or os.environ.get("CLOUDFLARE_API_TOKEN")
-            or ""
-        ).strip()
         if not account:
             setup_error = "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID not set"
         elif not token:
@@ -603,6 +789,7 @@ def main(argv: list[str] | None = None) -> int:
         a.send,
         cert_hosts,
         a.cert_min_days,
+        store,
     )
     print(json.dumps(summary, indent=1))
     return code

@@ -78,6 +78,16 @@ def tls(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Any un-mocked HTTP (crt.sh, D1, R2) fails like an outage; tests that need answers patch urlopen themselves."""
+
+    def offline(req, timeout=None):
+        raise G.urllib.error.URLError("offline in tests")
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", offline)
+
+
+@pytest.fixture(autouse=True)
 def no_cf_env(monkeypatch):
     for v in (
         "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID",
@@ -706,3 +716,214 @@ def test_cert_from_an_intercepting_proxy_is_unknown_never_ok(tmp_path, db, capsy
     code, out = run(tmp_path, db, capsys=capsys)
     c = out["checks"]["cert_expiry"]
     assert c["status"] == "unknown" and "intercepted" in c["message"]
+
+
+# ------------------------------------------------------------------ CT-log fallback when TLS is intercepted
+
+
+INTERCEPTED = {h: (300, "Anthropic") for h in G.DEFAULT_CERT_HOSTS.split(",")}
+
+
+class Resp:
+    def __init__(self, body: bytes):
+        self.body = body
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def read(self):
+        return self.body
+
+
+def fake_crtsh(monkeypatch, table, calls=None):
+    """table: host -> list of crt.sh rows, or an Exception to raise."""
+
+    def urlopen(req, timeout=None):
+        from urllib.parse import parse_qs, urlsplit
+
+        u = urlsplit(req.full_url)
+        assert u.scheme == "https" and u.netloc == "crt.sh" and timeout == 30.0
+        q = parse_qs(u.query)
+        assert q["output"] == ["json"] and q["exclude"] == ["expired"]
+        assert req.get_header("User-agent") == "greenjobs-ops/1.0"
+        if calls is not None:
+            calls.append(q["q"][0])
+        v = table.get(q["q"][0], [])
+        if isinstance(v, BaseException):
+            raise v
+        return Resp(json.dumps(v).encode())
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", urlopen)
+
+
+def ct_row(names: str, days: float) -> dict:
+    return {"name_value": names, "not_after": (NOW + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S")}
+
+
+def test_ct_log_grades_an_intercepted_host_ok(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update(INTERCEPTED)
+    calls = []
+    fake_crtsh(monkeypatch, {h: [ct_row(h, 80), ct_row(h, 40)] for h in INTERCEPTED}, calls)
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "ok" and "min 80 d left" in c["message"]  # the LATEST not_after counts
+    assert "graded from CT log: greenjobs.ie" in c["message"] and sorted(calls) == sorted(INTERCEPTED)
+
+
+def test_ct_log_expiry_under_min_days_alerts(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update(INTERCEPTED)
+    table = {h: [ct_row(h, 90)] for h in INTERCEPTED}
+    table["mail.greenjobs.ie"] = [ct_row("mail.greenjobs.ie", 10)]
+    fake_crtsh(monkeypatch, table)
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 1 and c["status"] == "alert" and "mail.greenjobs.ie (CT log) 10 d" in c["message"]
+
+
+def test_crtsh_down_is_unknown(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update({"greenjobs.ie": (300, "Anthropic")})
+    fake_crtsh(monkeypatch, {"greenjobs.ie": G.urllib.error.URLError("down")})
+    code, out = run(tmp_path, db, "--cert-hosts", "greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "unknown" and "intercepted" in c["message"] and "crt.sh failed" in c["message"]
+
+
+def test_crtsh_http_error_is_unknown(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update({"greenjobs.ie": (300, "Anthropic")})
+    err = G.urllib.error.HTTPError("https://crt.sh/", 502, "bad gateway", {}, None)
+    fake_crtsh(monkeypatch, {"greenjobs.ie": err})
+    _, out = run(tmp_path, db, "--cert-hosts", "greenjobs.ie", capsys=capsys)
+    assert out["checks"]["cert_expiry"]["status"] == "unknown" and "crt.sh HTTP 502" in out["checks"]["cert_expiry"]["message"]
+
+
+def test_ct_wildcard_match_counts(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update({"mail.greenjobs.ie": (300, "Anthropic")})
+    fake_crtsh(monkeypatch, {"mail.greenjobs.ie": [ct_row("*.greenjobs.ie\ngreenjobs.ie", 37)]})
+    code, out = run(tmp_path, db, "--cert-hosts", "mail.greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "ok" and "min 37 d left" in c["message"] and "(CT log)" not in c["message"].split(";")[1]
+
+
+def test_ct_only_exact_or_parent_wildcard_names_match(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table.update({"www.greenjobs.ie": (300, "Anthropic")})
+    rows = [ct_row("other.greenjobs.ie", 300), ct_row("*.www.greenjobs.ie", 300), ct_row("*.ie", 300),
+            ct_row("www.greenjobs.ie.evil.com", 300)]
+    fake_crtsh(monkeypatch, {"www.greenjobs.ie": rows})
+    _, out = run(tmp_path, db, "--cert-hosts", "www.greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert c["status"] == "unknown" and "no matching certificate" in c["message"]
+    fake_crtsh(monkeypatch, {"www.greenjobs.ie": rows + [ct_row("greenjobs.ie\nwww.greenjobs.ie", 15)]})
+    code, out = run(tmp_path, db, "--cert-hosts", "www.greenjobs.ie", capsys=capsys)
+    assert code == 1 and out["checks"]["cert_expiry"]["status"] == "alert"  # the exact-name 15 d cert, not the 300 d ones
+
+
+def test_ct_not_used_when_tls_is_real(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    calls = []
+    fake_crtsh(monkeypatch, {}, calls)
+    run(tmp_path, db, capsys=capsys)
+    assert calls == []
+
+
+# ------------------------------------------------------------------ state in R2
+
+
+R2 = "greenjobs-backups/monitor/state.json"
+
+
+@pytest.fixture
+def cf_env(monkeypatch):
+    monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct123")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "placeholder")
+
+
+def fake_r2(monkeypatch, get, put_code=200):
+    """get: dict (200 body) or int (HTTP error code). Records every request."""
+    log = []
+
+    def urlopen(req, timeout=None):
+        log.append((req.get_method(), req.full_url, req.get_header("Authorization"), req.get_header("Content-type"),
+                    req.data))
+        assert req.full_url == "https://api.cloudflare.com/client/v4/accounts/acct123/r2/buckets/greenjobs-backups/objects/monitor/state.json"
+        if req.get_method() == "GET":
+            if isinstance(get, int):
+                raise G.urllib.error.HTTPError(req.full_url, get, "x", {}, None)
+            return Resp(json.dumps(get).encode())
+        if put_code != 200:
+            raise G.urllib.error.HTTPError(req.full_url, put_code, "x", {}, None)
+        return Resp(b'{"success": true}')
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", urlopen)
+    return log
+
+
+def test_r2_load_200_keeps_memory_and_save_puts_json(tmp_path, db, capsys, no_tg, cf_env, monkeypatch):
+    prev = {"last_run": iso(NOW - timedelta(hours=1)), "last_heartbeat": iso(NOW - timedelta(hours=1)),
+            "unknown_streak": {"cert_expiry": 0}, "suppression_total": 0}
+    log = fake_r2(monkeypatch, prev)
+    code, out = run(tmp_path, db, "--state-r2", R2, "--send", capsys=capsys)
+    assert code == 0 and out["state"] == "r2" and out["state_saved"] is True
+    assert out["heartbeat"] == "not_due" and no_tg == []  # heartbeat memory came from R2
+    (gm, *_), (pm, _, auth, ctype, body) = log
+    assert gm == "GET" and pm == "PUT" and auth == "Bearer placeholder" and ctype == "application/json"
+    assert json.loads(body)["last_run"] == iso(NOW)
+    assert not (tmp_path / "state" / G.STATE_NAME).exists()  # R2 replaces the local file
+
+
+def test_r2_load_404_is_empty_state(tmp_path, db, capsys, no_tg, cf_env, monkeypatch):
+    log = fake_r2(monkeypatch, 404)
+    code, out = run(tmp_path, db, "--state-r2", R2, capsys=capsys)
+    assert code == 0 and out["state_saved"] is True and out["heartbeat"] == "due_dry_run"
+    assert [m for m, *_ in log] == ["GET", "PUT"]
+
+
+def test_r2_blind_streak_survives_between_runs(tmp_path, db, capsys, no_tg, cf_env, monkeypatch):
+    log = fake_r2(monkeypatch, {"unknown_streak": {"failed_deliveries": 1, "dry_run_after_switch": 1, "mail_caps": 1}})
+    code, out = run(tmp_path, tmp_path / "nope.sqlite", "--state-r2", R2, capsys=capsys)
+    assert code == 1 and out["checks"]["mail_caps"]["message"].startswith("monitor blind: mail_caps")
+    assert json.loads(log[-1][4])["unknown_streak"]["mail_caps"] == 2
+
+
+def test_r2_save_500_fails_loud(tmp_path, db, capsys, no_tg, cf_env, monkeypatch):
+    fake_r2(monkeypatch, 404, put_code=500)
+    code, out = run(tmp_path, db, "--state-r2", R2, capsys=capsys)
+    assert code == 1 and out["state_saved"] is False and out["state_error"] == "R2 state save HTTP 500"
+    assert out["alerts"] == 0
+
+
+def test_r2_load_error_does_not_overwrite_state(tmp_path, db, capsys, no_tg, cf_env, monkeypatch):
+    log = fake_r2(monkeypatch, 503)
+    code, out = run(tmp_path, db, "--state-r2", R2, capsys=capsys)
+    assert code == 1 and out["state_saved"] is False and "load HTTP 503" in out["state_error"]
+    assert [m for m, *_ in log] == ["GET"]  # no PUT of a blank state over the real one
+
+
+@pytest.mark.parametrize("spec", ["nobucket", "Bad_Bucket/k", "b/../x", "bk/"])
+def test_bad_state_r2_is_usage_error(tmp_path, db, spec, cf_env, no_tg):
+    assert run(tmp_path, db, "--state-r2", spec)[0] == 2
+
+
+def test_state_r2_without_env_is_usage_error(tmp_path, db, no_tg):
+    assert run(tmp_path, db, "--state-r2", R2)[0] == 2
+
+
+def test_local_state_save_still_default(tmp_path, db, capsys, no_tg):
+    _, out = run(tmp_path, db, capsys=capsys)
+    assert out["state"] == "local" and out["state_saved"] is True and (tmp_path / "state" / G.STATE_NAME).exists()
+
+
+def test_dated_known_failure_downgrades_only_until_its_date(tmp_path):
+    p = tmp_path / "known.json"
+    p.write_text('[{"check": "cert_expiry", "until": "2026-12-03T15:00:00Z", "why": "x"}, "mail_caps"]', encoding="utf-8")
+    before = G.load_known(p, datetime(2026, 12, 3, 14, 59, tzinfo=timezone.utc))
+    after = G.load_known(p, datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc))
+    assert before == {"cert_expiry", "mail_caps"} and after == {"mail_caps"}
+    p.write_text('[{"check": "cert_expiry"}]', encoding="utf-8")
+    with pytest.raises(ValueError):
+        G.load_known(p, NOW)
+
+
+def test_shipped_known_failures_file_is_valid():
+    assert G.load_known(G.DEFAULT_KNOWN, datetime(2026, 11, 28, tzinfo=timezone.utc)) == {"cert_expiry"}
