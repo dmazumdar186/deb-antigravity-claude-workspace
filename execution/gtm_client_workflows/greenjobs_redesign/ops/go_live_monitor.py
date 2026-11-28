@@ -1,0 +1,612 @@
+"""GreenJobs go-live monitor: read-only D1 checks, heartbeat and dead-man for the 3 Dec switch.
+
+description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
+  (GO_LIVE_GUARDRAILS_2026-11-26.md section 2). Runs read-only checks
+  against production D1 (Cloudflare D1 HTTP query API, or a local SQLite file
+  with --d1-sqlite): failed_deliveries (applications.delivery_status='failed',
+  updated in the last 2 h), dry_run_after_switch (applications created as
+  'dry_run' after --switch-at), mail_caps (audit_log 'delivery.failed' rows with
+  reason daily_cap in the last 2 h, plus mail_suppression growth vs the previous
+  run), cert_expiry (TLS notAfter on each --cert-hosts host; alert under
+  --cert-min-days or on a certificate that fails verification), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
+  check returns ok / alert / unknown / note with a counts-only message, never
+  row contents. A check that cannot run twice in a row raises "monitor blind".
+  Names in --known-failures downgrade that check's own alert to a note. Only
+  SELECT statements are ever sent (asserted). Alerts go out through
+  telegram_alert.py only with --send; otherwise the line is printed.
+inputs: [--d1-id ID | --d1-sqlite PATH] [--state-dir DIR] [--known-failures FILE]
+  [--switch-at ISO] [--heartbeat-hours N] [--window-hours N] [--suppression-jump N]
+  [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--now ISO] [--timeout S] [--send];
+  env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (D1 HTTP mode)
+outputs: one JSON summary on stdout (counts only); <state-dir>/go_live_monitor_state.json;
+  exit 0 no alert, 1 any alert (or an alert/heartbeat send failed), 2 usage error
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import socket
+import sqlite3
+import ssl
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[3]
+TELEGRAM = HERE / "telegram_alert.py"
+
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+except ImportError:  # cloud has env vars only; .env is optional
+    pass
+
+DEFAULT_D1_ID = "80afd052-3b92-419e-8ad9-b5b3d8fc445b"
+DEFAULT_STATE = ROOT / ".tmp" / "greenjobs_guard"
+DEFAULT_KNOWN = HERE / "monitor_known_failures.json"
+DEFAULT_SWITCH = "2026-12-03T09:00:00Z"
+STATE_NAME = "go_live_monitor_state.json"
+API = "https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{db}/query"
+OK, ALERT, UNKNOWN, NOTE = "ok", "alert", "unknown", "note"
+CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps", "cert_expiry")
+DB_CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps")
+DEFAULT_CERT_HOSTS = "greenjobs.ie,www.greenjobs.ie,greenjobs.co.uk,www.greenjobs.co.uk,mail.greenjobs.ie"
+CERT_TIMEOUT = 10.0
+# Issuers a real GreenJobs certificate can come from (Cloudflare Universal SSL issues via these too). Anything else
+# means the TLS is intercepted and the certificate dates are the proxy's, not the site's.
+PUBLIC_CA_ORGS = frozenset(
+    {
+        "Let's Encrypt",
+        "Google Trust Services",
+        "Google Trust Services LLC",
+        "Cloudflare, Inc.",
+        "Sectigo Limited",
+        "DigiCert Inc",
+        "SSL Corporation",
+        "GoDaddy.com, Inc.",
+    }
+)
+ID_RE = re.compile(r"[0-9A-Za-z-]{1,64}")
+BLIND_AFTER = 2  # consecutive unknown runs of one check -> "monitor blind"
+
+Query = Callable[[str, list[Any]], list[dict[str, Any]]]
+
+
+class CheckError(Exception):
+    """The check could not run (transport, auth, timeout, SQL error)."""
+
+
+class MissingTable(CheckError):
+    """The table the check reads does not exist in this database."""
+
+
+def iso(dt: datetime) -> str:
+    return (
+        dt.astimezone(timezone.utc)
+        .replace(microsecond=0)
+        .isoformat()
+        .replace("+00:00", "Z")
+    )
+
+
+def parse_iso(s: str) -> datetime:
+    d = datetime.fromisoformat(s.strip().replace("Z", "+00:00"))
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def assert_select(sql: str) -> str:
+    """The write guard: one statement, and it must be a SELECT."""
+    s = sql.strip().rstrip(";").strip()
+    if not s.upper().startswith("SELECT") or ";" in s:
+        raise ValueError("go_live_monitor sends SELECT statements only")
+    return s
+
+
+def _missing_table(msg: str) -> bool:
+    return "no such table" in msg.lower()
+
+
+def sqlite_query(path: Path) -> Query:
+    def q(sql: str, params: list[Any]) -> list[dict[str, Any]]:
+        s = assert_select(sql)
+        if not path.is_file():
+            raise CheckError("sqlite file not found")
+        try:
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        except sqlite3.Error as exc:
+            raise CheckError(f"sqlite open failed: {type(exc).__name__}") from exc
+        try:
+            con.row_factory = sqlite3.Row
+            return [dict(r) for r in con.execute(s, params).fetchall()]
+        except sqlite3.Error as exc:
+            if _missing_table(str(exc)):
+                raise MissingTable(str(exc)) from exc
+            raise CheckError(f"sqlite error: {type(exc).__name__}") from exc
+        finally:
+            con.close()
+
+    return q
+
+
+def d1_query(account: str, db: str, token: str, timeout: float) -> Query:
+    if not ID_RE.fullmatch(account) or not ID_RE.fullmatch(db):
+        raise ValueError("account and database ids must be hex/uuid")
+    url = API.format(account=account, db=db)
+    assert url.startswith("https://api.cloudflare.com/")  # nosec B101: scheme guard
+
+    def q(sql: str, params: list[Any]) -> list[dict[str, Any]]:
+        s = assert_select(sql)
+        body = json.dumps({"sql": s, "params": params}).encode("utf-8")
+        req = urllib.request.Request(
+            url,
+            data=body,
+            method="POST",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Content-Type": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(  # nosemgrep: dynamic-urllib-use-detected
+                req, timeout=timeout
+            ) as r:  # nosec B310: fixed https host, ids validated in d1_query
+                payload = json.loads(r.read().decode("utf-8", errors="replace"))
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                errs = (
+                    json.loads(exc.read().decode("utf-8", errors="replace")).get(
+                        "errors"
+                    )
+                    or []
+                )
+                detail = " ".join(str(e.get("message", "")) for e in errs)
+            except (ValueError, AttributeError):
+                detail = ""
+            if _missing_table(detail):
+                raise MissingTable(detail) from exc
+            raise CheckError(f"HTTP {exc.code}") from exc
+        except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+            raise CheckError(f"D1 request failed: {type(exc).__name__}") from exc
+        if not payload.get("success"):
+            msg = " ".join(
+                str(e.get("message", "")) for e in payload.get("errors") or []
+            )
+            if _missing_table(msg):
+                raise MissingTable(msg)
+            raise CheckError("D1 query not successful")
+        res = payload.get("result") or []
+        if not res or not isinstance(res[0].get("results"), list):
+            raise CheckError("D1 answer had no results")
+        return res[0]["results"]
+
+    return q
+
+
+def _count(q: Query, sql: str, params: list[Any]) -> int:
+    rows = q(sql, params)
+    if not rows or "n" not in rows[0]:
+        raise CheckError("count query returned no row")
+    return int(rows[0]["n"] or 0)
+
+
+def check_failed_deliveries(q: Query, now: datetime, window_h: float) -> dict[str, Any]:
+    # updated_at, not created_at: the Worker bumps updated_at when a deferred/retried delivery ends in 'failed'.
+    n = _count(
+        q,
+        "SELECT COUNT(*) AS n FROM applications WHERE delivery_status = 'failed' "
+        "AND julianday(updated_at) >= julianday(?)",
+        [iso(now - timedelta(hours=window_h))],
+    )
+    return {
+        "status": ALERT if n > 0 else OK,
+        "count": n,
+        "message": f"{n} failed application deliveries in the last {window_h:g} h",
+    }
+
+
+def check_dry_run_after_switch(
+    q: Query, now: datetime, switch_at: datetime
+) -> dict[str, Any]:
+    if now < switch_at:
+        return {
+            "status": OK,
+            "count": 0,
+            "message": f"before the live switch ({iso(switch_at)}): not checked",
+        }
+    n = _count(
+        q,
+        "SELECT COUNT(*) AS n FROM applications WHERE delivery_status = 'dry_run' "
+        "AND julianday(created_at) >= julianday(?)",
+        [iso(switch_at)],
+    )
+    return {
+        "status": ALERT if n > 0 else OK,
+        "count": n,
+        "message": f"{n} applications stored as dry_run since the live switch",
+    }
+
+
+def check_mail_caps(
+    q: Query, now: datetime, window_h: float, prev_supp: int | None, jump: int
+) -> dict[str, Any]:
+    caps = _count(
+        q,
+        "SELECT COUNT(*) AS n FROM audit_log WHERE action = 'delivery.failed' "
+        "AND json_extract(detail_json, '$.reason') = 'daily_cap' AND julianday(at) >= julianday(?)",
+        [iso(now - timedelta(hours=window_h))],
+    )
+    supp = _count(q, "SELECT COUNT(*) AS n FROM mail_suppression", [])
+    growth = None if prev_supp is None else supp - prev_supp
+    bad = caps > 0 or (growth is not None and growth >= jump)
+    g = "first run, baseline taken" if growth is None else f"{growth:+d} since last run"
+    return {
+        "status": ALERT if bad else OK,
+        "count": caps,
+        "suppression_total": supp,
+        "suppression_growth": growth,
+        "message": f"{caps} daily_cap delivery failures in the last {window_h:g} h; "
+        f"mail_suppression {supp} rows ({g}; alert at +{jump})",
+    }
+
+
+def parse_hosts(spec: str) -> list[tuple[str, int]]:
+    out = []
+    for item in (x.strip() for x in spec.split(",")):
+        if not item:
+            continue
+        host, _, port = item.partition(":")
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}", host) or (port and not port.isdigit()):
+            raise ValueError(f"bad --cert-hosts entry: {item!r}")
+        out.append((host.lower(), int(port or 443)))
+    return out
+
+
+def cert_not_after(host: str, port: int, timeout: float = CERT_TIMEOUT) -> datetime:
+    """notAfter of the verified certificate the host serves. ssl.SSLCertVerificationError if it does not verify."""
+    ctx = ssl.create_default_context()
+    with (
+        socket.create_connection((host, port), timeout=timeout) as raw,
+        ctx.wrap_socket(raw, server_hostname=host) as tls,
+    ):
+        cert = tls.getpeercert() or {}
+    if "notAfter" not in cert:
+        raise CheckError("certificate had no notAfter")
+    issuer_org = dict(x[0] for x in cert.get("issuer", ()) if x).get(
+        "organizationName", ""
+    )
+    if issuer_org not in PUBLIC_CA_ORGS:
+        # an intercepting proxy (e.g. this cloud sandbox) re-signs every site: its dates say nothing about the real
+        # certificate, so the check cannot see the host (28 Nov: every host read "Anthropic", 30 d)
+        raise CheckError(
+            f"TLS intercepted (issuer {issuer_org[:30]!r} is not a public CA)"
+        )
+    return datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), tz=timezone.utc)
+
+
+def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: float) -> dict[str, Any]:
+    low: list[str] = []
+    invalid: list[str] = []
+    unreachable: list[str] = []
+    days_left: list[float] = []
+    for host, port in hosts:
+        label = host if port == 443 else f"{host}:{port}"
+        try:
+            left = (cert_not_after(host, port) - now).total_seconds() / 86400
+        except ssl.SSLCertVerificationError:
+            invalid.append(label)  # expired or wrong certificate: verification itself failed
+            continue
+        except (OSError, ssl.SSLError, CheckError, ValueError) as exc:
+            unreachable.append(
+                f"{label} ({exc if isinstance(exc, CheckError) else type(exc).__name__})"
+            )
+            continue
+        days_left.append(left)
+        if left < min_days:
+            low.append(f"{label} {int(left)} d")
+    parts = [f"{len(hosts)} hosts", f"min {int(min(days_left))} d left" if days_left else "no certificate read"]
+    if low:
+        parts.append(f"under {min_days:g} d: {', '.join(low)}")
+    if invalid:
+        parts.append(f"failed verification: {', '.join(invalid)}")
+    if unreachable:
+        parts.append(f"unreachable: {', '.join(unreachable)}")
+    status = ALERT if low or invalid else UNKNOWN if unreachable else OK
+    return {"status": status, "count": len(low) + len(invalid), "message": "; ".join(parts)}
+
+
+def load_known(path: Path) -> set[str]:
+    if not path.exists():
+        return set()
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, list) or not all(isinstance(x, str) for x in data):
+        raise ValueError("known-failures file must be a JSON list of check names")
+    unknown = set(data) - set(CHECKS)
+    if unknown:
+        raise ValueError(f"unknown check names in known-failures: {sorted(unknown)}")
+    return set(data)
+
+
+def load_state(path: Path) -> dict[str, Any]:
+    try:
+        s = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        print(
+            f"warning: state file unreadable ({type(exc).__name__}); starting fresh",
+            file=sys.stderr,
+        )
+        return {}
+    return s if isinstance(s, dict) else {}
+
+
+def telegram(message: str, state_dir: Path) -> bool:
+    try:
+        r = subprocess.run(
+            [
+                sys.executable,
+                str(TELEGRAM),
+                "--message",
+                message,
+                "--send",
+                "--state-dir",
+                str(state_dir),
+            ],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        print(f"telegram_alert failed to run: {type(exc).__name__}", file=sys.stderr)
+        return False
+    if r.returncode != 0:
+        print(
+            f"telegram_alert exit {r.returncode}: {(r.stderr or '').strip()[:200]}",
+            file=sys.stderr,
+        )
+        return False
+    return True
+
+
+def run(
+    q: Query | None,
+    setup_error: str | None,
+    now: datetime,
+    state_dir: Path,
+    known: set[str],
+    switch_at: datetime,
+    heartbeat_h: float,
+    window_h: float,
+    jump: int,
+    send: bool,
+    cert_hosts: list[tuple[str, int]] | None = None,
+    cert_min_days: float = 21.0,
+) -> tuple[dict[str, Any], int]:
+    state_path = state_dir / STATE_NAME
+    state = load_state(state_path)
+    streak: dict[str, int] = dict(state.get("unknown_streak") or {})
+    prev_supp = state.get("suppression_total")
+    prev_supp = prev_supp if isinstance(prev_supp, int) else None
+
+    runners: dict[str, Callable[[], dict[str, Any]]] = {
+        "failed_deliveries": lambda: check_failed_deliveries(q, now, window_h),
+        "dry_run_after_switch": lambda: check_dry_run_after_switch(q, now, switch_at),
+        "mail_caps": lambda: check_mail_caps(q, now, window_h, prev_supp, jump),
+        "cert_expiry": lambda: check_cert_expiry(cert_hosts or [], now, cert_min_days),
+    }
+    results: dict[str, dict[str, Any]] = {}
+    for name in CHECKS:
+        counts_to_blind = True
+        if q is None and name in DB_CHECKS:
+            r = {"status": UNKNOWN, "message": f"cannot run: {setup_error}"}
+        else:
+            try:
+                r = runners[name]()
+            except MissingTable:
+                # A schema gap, not a transport failure: unknown, and not counted towards "blind".
+                r = {
+                    "status": UNKNOWN,
+                    "message": "a table this check reads does not exist in this database",
+                }
+                counts_to_blind = False
+            except CheckError as exc:
+                r = {"status": UNKNOWN, "message": f"cannot run: {exc}"}
+        if r["status"] == UNKNOWN and counts_to_blind:
+            streak[name] = streak.get(name, 0) + 1
+        else:
+            streak[name] = 0
+        if r["status"] == UNKNOWN and streak[name] >= BLIND_AFTER:
+            r = {
+                **r,
+                "status": ALERT,
+                "blind": True,
+                "message": f"monitor blind: {name} ({streak[name]} runs could not check)",
+            }
+        elif r["status"] == ALERT and name in known:
+            r = {
+                **r,
+                "status": NOTE,
+                "message": r["message"] + " (known failure, downgraded)",
+            }
+        results[name] = r
+
+    alerts = [n for n, r in results.items() if r["status"] == ALERT]
+    sent_ok = True
+    alert_line = None
+    if alerts:
+        alert_line = "GreenJobs monitor ALERT: " + "; ".join(
+            (
+                f"monitor blind: {n}"
+                if results[n].get("blind")
+                else f"{n}: {results[n]['message']}"
+            )
+            for n in alerts
+        )
+
+    last_hb = state.get("last_heartbeat")
+    hb_due = not last_hb or now - parse_iso(last_hb) >= timedelta(hours=heartbeat_h)
+    ok_n = sum(r["status"] in (OK, NOTE) for r in results.values())
+    hb_line = f"GreenJobs monitor alive: {ok_n}/{len(CHECKS)} checks ok at {iso(now)}"
+    heartbeat = "not_due"
+    new_hb = last_hb
+
+    if alert_line:
+        if send:
+            sent_ok = telegram(alert_line, state_dir)
+            if sent_ok:
+                new_hb, heartbeat = iso(now), "covered_by_alert"
+        else:
+            print(f"would send: {alert_line}", file=sys.stderr)
+    elif hb_due:
+        if send:
+            sent_ok = telegram(hb_line, state_dir)
+            heartbeat = "sent" if sent_ok else "send_failed"
+            if sent_ok:
+                new_hb = iso(now)
+        else:
+            heartbeat = "due_dry_run"
+            print(f"would send: {hb_line}", file=sys.stderr)
+
+    mc = results.get("mail_caps", {})
+    new_state = {
+        "last_run": iso(now),
+        "last_heartbeat": new_hb,
+        "unknown_streak": streak,
+        "suppression_total": mc.get("suppression_total", prev_supp),
+    }
+    state_dir.mkdir(parents=True, exist_ok=True)
+    tmp = state_path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(new_state, indent=1), encoding="utf-8")
+    tmp.replace(state_path)
+
+    summary = {
+        "at": iso(now),
+        "checks": {
+            n: {
+                k: v
+                for k, v in r.items()
+                if k
+                in (
+                    "status",
+                    "message",
+                    "count",
+                    "suppression_total",
+                    "suppression_growth",
+                )
+            }
+            for n, r in results.items()
+        },
+        "alerts": len(alerts),
+        "heartbeat": heartbeat,
+        "send": send,
+        "delivered": (
+            sent_ok
+            if send and (alert_line or heartbeat in ("sent", "send_failed"))
+            else None
+        ),
+    }
+    return summary, 1 if alerts or not sent_ok else 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    src = ap.add_mutually_exclusive_group()
+    src.add_argument("--d1-id", default=DEFAULT_D1_ID, help="production D1 database id")
+    src.add_argument(
+        "--d1-sqlite",
+        type=Path,
+        help="run the same SQL against a local SQLite file (tests)",
+    )
+    ap.add_argument("--state-dir", type=Path, default=DEFAULT_STATE)
+    ap.add_argument("--known-failures", type=Path, default=DEFAULT_KNOWN)
+    ap.add_argument(
+        "--switch-at", default=DEFAULT_SWITCH, help="live-vars flip time (ISO)"
+    )
+    ap.add_argument("--heartbeat-hours", type=float, default=24.0)
+    ap.add_argument("--window-hours", type=float, default=2.0)
+    ap.add_argument(
+        "--suppression-jump",
+        type=int,
+        default=5,
+        help="alert when mail_suppression grows by >= N",
+    )
+    ap.add_argument("--cert-hosts", default=DEFAULT_CERT_HOSTS, help="comma list, host or host:port")
+    ap.add_argument("--cert-min-days", type=float, default=21.0)
+    ap.add_argument("--now", help="ISO time to evaluate at (tests, replays)")
+    ap.add_argument("--timeout", type=float, default=20.0)
+    ap.add_argument(
+        "--send",
+        action="store_true",
+        help="send alert / heartbeat via telegram_alert.py",
+    )
+    a = ap.parse_args(argv)
+
+    try:
+        switch_at = parse_iso(a.switch_at)
+        now = parse_iso(a.now) if a.now else datetime.now(timezone.utc)
+        known = load_known(a.known_failures)
+        cert_hosts = parse_hosts(a.cert_hosts)
+    except (ValueError, OSError) as exc:
+        print(f"usage error: {exc}", file=sys.stderr)
+        return 2
+    if a.heartbeat_hours <= 0 or a.window_hours <= 0 or a.suppression_jump < 1 or a.cert_min_days < 0:
+        print(
+            "usage error: --heartbeat-hours, --window-hours must be > 0 and --suppression-jump >= 1",
+            file=sys.stderr,
+        )
+        return 2
+
+    q: Query | None = None
+    setup_error: str | None = None
+    if a.d1_sqlite:
+        q = sqlite_query(a.d1_sqlite)
+    else:
+        account = os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "").strip()
+        token = (
+            os.environ.get("GREENJOBS_CF_TOKEN")
+            or os.environ.get("CLOUDFLARE_API_TOKEN")
+            or ""
+        ).strip()
+        if not account:
+            setup_error = "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID not set"
+        elif not token:
+            setup_error = "GREENJOBS_CF_TOKEN / CLOUDFLARE_API_TOKEN not set"
+        else:
+            try:
+                q = d1_query(account, a.d1_id, token, a.timeout)
+            except ValueError as exc:
+                setup_error = str(exc)
+
+    summary, code = run(
+        q,
+        setup_error,
+        now,
+        a.state_dir,
+        known,
+        switch_at,
+        a.heartbeat_hours,
+        a.window_hours,
+        a.suppression_jump,
+        a.send,
+        cert_hosts,
+        a.cert_min_days,
+    )
+    print(json.dumps(summary, indent=1))
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

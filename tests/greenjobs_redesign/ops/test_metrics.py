@@ -203,7 +203,9 @@ def test_nothing_keith_sees_carries_an_agreed_service_level(world, tmp_path):
     assert "open past 1 working day" in text
     for banned in ("agreed", "service level", "SLA", "99.9", "business day"):
         assert banned.lower() not in text.lower(), banned
-    src = (M.__file__ and open(M.__file__, encoding="utf-8").read())
+    from pathlib import Path
+
+    src = Path(M.__file__).read_text(encoding="utf-8")
     assert "Service level:" not in src and "target 99.9%" not in src and "internal aim" in src
 
 
@@ -264,3 +266,41 @@ def test_weekly_log_warns_on_a_first_last_name_pair(tmp_path, capsys):
     assert K.main(["log", "Reset sign-in for Mary Smith", "--date", "2026-12-08", "--requests-log", str(log)]) == 0
     err = capsys.readouterr().err
     assert "looks like a person's name" in err and "Mary" not in err and "Smith" not in err
+
+
+# ---------------------------------------------------------------- gap 15: M3 dead-man in the acceptance window
+
+
+def _main_args(tmp_path, *extra):
+    return ["--inputs", str(tmp_path / "in"), "--state-dir", str(tmp_path / "s"), "--out", str(tmp_path / "o"), *extra]
+
+
+@pytest.mark.parametrize("today", ["2026-12-03", "2026-12-10", "2026-12-16"])
+def test_m3_unmeasured_inside_acceptance_window_exits_non_zero(tmp_path, capsys, today):
+    assert M.main(_main_args(tmp_path, "--now", iso(NOW), "--today", today)) == 1
+    err = capsys.readouterr().err
+    assert "dead-man" in err and "M3" in err and today in err
+
+
+@pytest.mark.parametrize("today", ["2026-12-02", "2026-12-17", "2026-11-28"])
+def test_m3_unmeasured_outside_window_keeps_exit_zero(tmp_path, capsys, today):
+    assert M.main(_main_args(tmp_path, "--now", iso(NOW), "--today", today)) == 0
+    assert "dead-man" not in capsys.readouterr().err
+
+
+def test_today_defaults_to_the_now_date(tmp_path):
+    assert M.main(_main_args(tmp_path, "--now", iso(NOW))) == 1  # NOW is 10 Dec
+    assert M.main(_main_args(tmp_path, "--now", "2026-12-20T12:00:00Z")) == 0
+
+
+def test_m3_measured_inside_window_is_not_a_dead_man(world):
+    ms = M.run(*world, NOW)["metrics"]
+    m3 = next(m for m in ms if m["id"] == "M3")
+    assert m3["grade"] != M.UNMEASURED
+    assert M.m3_dead_man(ms, NOW.date()) is None
+
+
+def test_bad_today_is_a_usage_error(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        M.main(_main_args(tmp_path, "--today", "10/12/2026"))
+    assert e.value.code == 2

@@ -10,13 +10,14 @@ description: Computes every metric in SYNTHESIS §4 (M1-M11) and the CPO/CDO
   measures.schema.json; served by GET /api/stats?site=, null renders "coming").
   Any FAIL drafts one operator alert per metric per day (local outbox only; --send is refused, exit 3: operator rule 2026-11-26)
   and exits 1.
-inputs: [--inputs DIR] [--state-dir DIR] [--out DIR] [--now ISO]
+inputs: [--inputs DIR] [--state-dir DIR] [--out DIR] [--now ISO] [--today YYYY-MM-DD]
   files in --inputs (all optional): d1_export.json, reconciliation.json, mail_test.json,
   visibility_probe.jsonl, staff_checkin.json, link_check.json, alert_sends.jsonl,
   jsonld_check.json, search_console.json, gdpr.json (shapes in the directive section "Ops")
   files in --state-dir: probe_log.jsonl, dns_state.json, redirect_crawl.json
 outputs: <out>/status.json, <out>/status.html, <out>/measures_ie.json, <out>/measures_uk.json;
-  <state>/outbox.jsonl (alerts); exit 0, or 1 when any metric FAILs
+  <state>/outbox.jsonl (alerts); exit 0, or 1 when any metric FAILs, or 1 when M3 (availability)
+  is UNMEASURED during the acceptance window 2026-12-03..2026-12-16 (dead-man: a stopped probe is a failure)
 """
 
 from __future__ import annotations
@@ -26,7 +27,7 @@ import html
 import math
 import re
 import sys
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,20 @@ MEASURE_KEYS = (
     "expired_still_showing",
     "staff_minutes_month",
 )
+# Gap 15 dead-man window (GO_LIVE_GUARDRAILS_2026-11-26 section 2): no availability data here is a failure.
+ACCEPTANCE_WINDOW = (date(2026, 12, 3), date(2026, 12, 16))
+
+
+def m3_dead_man(ms: list[dict[str, Any]], today: date) -> str | None:
+    """The reason to fail when M3 is UNMEASURED inside the acceptance window, else None."""
+    lo_d, hi_d = ACCEPTANCE_WINDOW
+    if not lo_d <= today <= hi_d:
+        return None
+    m = next((x for x in ms if x["id"] == "M3"), None)
+    if m is None or m["grade"] == UNMEASURED:
+        detail = m["detail"] if m else "M3 missing"
+        return f"M3 availability UNMEASURED on {today.isoformat()} (acceptance window {lo_d}..{hi_d}): {detail}"
+    return None
 
 
 def metric(
@@ -844,6 +859,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state-dir", type=Path, default=C.STATE_DIR)
     ap.add_argument("--out", type=Path, default=C.STATE_DIR / "status")
     ap.add_argument("--now", help="ISO time to grade at (tests, replays); default now")
+    ap.add_argument("--today", help="YYYY-MM-DD for the M3 dead-man window (tests); default the --now date")
     ap.add_argument("--send", action="store_true", help="DISABLED (operator rule 2026-11-26): exits 3")
     a = ap.parse_args(argv)
     if a.send:
@@ -851,12 +867,20 @@ def main(argv: list[str] | None = None) -> int:
 
         return refuse_send("metrics.py")
     now = C.parse_iso(a.now) if a.now else C.parse_iso(C.now_iso())
+    try:
+        today = date.fromisoformat(a.today) if a.today else now.date()
+    except ValueError:
+        ap.error("--today must be YYYY-MM-DD")
     st = run(a.inputs, a.state_dir, a.out, now, a.send)
     counts = {
         g: sum(m["grade"] == g for m in st["metrics"])
         for g in (PASS, WARN, FAIL, UNMEASURED, INFO)
     }
     print(f"overall {st['overall']}: {counts} -> {a.out}/status.html")
+    dead = m3_dead_man(st["metrics"], today)
+    if dead:
+        print(f"FAIL dead-man: {dead}", file=sys.stderr)
+        return 1
     return 1 if counts[FAIL] else 0
 
 

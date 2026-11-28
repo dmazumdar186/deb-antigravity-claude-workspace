@@ -1,0 +1,708 @@
+"""go_live_monitor: each check fires on what it must catch and stays quiet otherwise; dead-man, heartbeat,
+known-failure downgrade, SELECT-only guard, telegram only with --send. Offline: SQLite D1 built from the real schema.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import pytest
+
+import go_live_monitor as G
+
+REPO = Path(__file__).resolve().parents[3]
+D1 = REPO / "deliverables" / "greenjobs_migration_2026-11-06" / "build" / "d1"
+NOW = datetime(2026, 12, 3, 12, 0, tzinfo=timezone.utc)  # 3 h after the 09:00 switch
+SWITCH = "2026-12-03T09:00:00Z"
+
+
+def iso(dt: datetime) -> str:
+    return G.iso(dt)
+
+
+class FakeTLS:
+    """Stands in for socket + ssl: {host: days_left | Exception} -> getpeercert notAfter. No network."""
+
+    def __init__(self, table, default_days=90):
+        self.table, self.default, self.opened = table, default_days, []
+
+    def connect(self, addr, timeout):
+        self.opened.append((addr, timeout))
+        v = self.table.get(addr[0], self.default)
+        if isinstance(v, BaseException) and not isinstance(v, G.ssl.SSLCertVerificationError):
+            raise v
+        return _Ctx(addr[0])
+
+    def context(self):
+        fake = self
+
+        class Ctx:
+            def wrap_socket(self, raw, server_hostname):
+                v = fake.table.get(server_hostname, fake.default)
+                if isinstance(v, BaseException):
+                    raise v
+                org = "Let's Encrypt"
+                if isinstance(v, tuple):  # (days_left, issuer org): an intercepting proxy re-signs with its own CA
+                    v, org = v
+                exp = NOW + timedelta(days=v)
+                return _Ctx({"notAfter": exp.strftime("%b %d %H:%M:%S %Y GMT"),
+                             "issuer": ((("organizationName", org),),)})
+
+        return Ctx()
+
+
+class _Ctx:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def getpeercert(self):
+        return self.payload
+
+
+@pytest.fixture(autouse=True)
+def tls(monkeypatch):
+    fake = FakeTLS({})
+    monkeypatch.setattr(G.socket, "create_connection", fake.connect)
+    monkeypatch.setattr(G.ssl, "create_default_context", fake.context)
+    return fake
+
+
+@pytest.fixture(autouse=True)
+def no_cf_env(monkeypatch):
+    for v in (
+        "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID",
+        "GREENJOBS_CF_TOKEN",
+        "CLOUDFLARE_API_TOKEN",
+    ):
+        monkeypatch.delenv(v, raising=False)
+
+
+@pytest.fixture
+def db(tmp_path) -> Path:
+    p = tmp_path / "d1.sqlite"
+    con = sqlite3.connect(p)
+    con.executescript((D1 / "schema.sql").read_text(encoding="utf-8"))
+    for m in sorted((D1 / "migrations").glob("*.sql")):
+        con.executescript(m.read_text(encoding="utf-8"))
+    con.commit()
+    con.close()
+    return p
+
+
+
+
+_n = 0
+
+
+def add_app(
+    db: Path, status: str, created: datetime, updated: datetime | None = None
+) -> None:
+    """Insert one application; FKs are off by default in sqlite3, so job_id need not exist."""
+    global _n
+    _n += 1
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO applications (id, site, source, job_id, applicant_name, applicant_email, delivery_status, dedupe_key,"
+        " submitted_at, created_at, updated_at) VALUES (?, 'ie', 'apply', 'j1', 'A', 'a@example.com', ?, ?, ?, ?, ?)",
+        (
+            f"a{_n}",
+            status,
+            f"k{_n}",
+            iso(created),
+            iso(created),
+            iso(updated or created),
+        ),
+    )
+    con.commit()
+    con.close()
+
+
+def add_audit(db: Path, action: str, reason: str, at: datetime) -> None:
+    global _n
+    _n += 1
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?, 'system', ?, 'application', ?, ?, ?)",
+        (iso(at), action, f"x{_n}", f"r{_n}", json.dumps({"reason": reason})),
+    )
+    con.commit()
+    con.close()
+
+
+def add_suppression(db: Path, n: int) -> None:
+    global _n
+    con = sqlite3.connect(db)
+    for _ in range(n):
+        _n += 1
+        con.execute(
+            "INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, created_at) VALUES ('all', ?, 'all', 'hard_bounce', 'webhook', ?)",
+            (f"h{_n}", iso(NOW)),
+        )
+    con.commit()
+    con.close()
+
+
+def run(tmp_path, db, *extra, now=NOW, capsys=None):
+    args = [
+        "--d1-sqlite",
+        str(db),
+        "--state-dir",
+        str(tmp_path / "state"),
+        "--known-failures",
+        str(tmp_path / "known.json"),
+        "--switch-at",
+        SWITCH,
+        "--now",
+        iso(now),
+        *extra,
+    ]
+    code = G.main(args)
+    out = json.loads(capsys.readouterr().out) if capsys else None
+    return code, out
+
+
+@pytest.fixture
+def no_tg(monkeypatch):
+    calls = []
+
+    def fake(cmd, **kw):
+        calls.append((cmd, kw))
+        return subprocess.CompletedProcess(cmd, 0, "sent", "")
+
+    monkeypatch.setattr(G.subprocess, "run", fake)
+    return calls
+
+
+def baseline(tmp_path, db, capsys):
+    """First run takes the suppression baseline and the heartbeat state."""
+    return run(tmp_path, db, capsys=capsys)
+
+
+# ------------------------------------------------------------------ a. failed deliveries (gap 3)
+
+
+def test_clean_db_is_all_ok_exit_0(tmp_path, db, capsys, no_tg):
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["alerts"] == 0
+    assert {c["status"] for c in out["checks"].values()} == {"ok"}
+    assert no_tg == []
+
+
+def test_failed_delivery_in_window_alerts(tmp_path, db, capsys, no_tg):
+    add_app(db, "failed", NOW - timedelta(minutes=30))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["failed_deliveries"]["status"] == "alert"
+    assert out["checks"]["failed_deliveries"]["count"] == 1
+
+
+def test_deferred_failure_on_an_old_application_alerts_via_updated_at(
+    tmp_path, db, capsys, no_tg
+):
+    add_app(
+        db, "failed", NOW - timedelta(hours=20), updated=NOW - timedelta(minutes=10)
+    )
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert out["checks"]["failed_deliveries"]["count"] == 1 and code == 1
+
+
+def test_old_failures_and_sent_rows_stay_quiet(tmp_path, db, capsys, no_tg):
+    add_app(db, "failed", NOW - timedelta(hours=5))
+    add_app(db, "sent", NOW - timedelta(minutes=5))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert out["checks"]["failed_deliveries"] == {
+        "status": "ok",
+        "count": 0,
+        "message": "0 failed application deliveries in the last 2 h",
+    }
+    assert code == 0
+
+
+# ------------------------------------------------------------------ b. dry run after switch (gap 9)
+
+
+def test_dry_run_after_switch_alerts(tmp_path, db, capsys, no_tg):
+    add_app(db, "dry_run", NOW - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["dry_run_after_switch"]["count"] == 1
+
+
+def test_dry_run_before_switch_is_quiet(tmp_path, db, capsys, no_tg):
+    add_app(db, "dry_run", NOW - timedelta(hours=4))  # 08:00, before the flip
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert out["checks"]["dry_run_after_switch"]["status"] == "ok" and code == 0
+
+
+def test_before_switch_time_the_check_is_ok_even_with_dry_runs(
+    tmp_path, db, capsys, no_tg
+):
+    early = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    add_app(db, "dry_run", early - timedelta(minutes=5))
+    code, out = run(tmp_path, db, capsys=capsys, now=early)
+    assert out["checks"]["dry_run_after_switch"]["status"] == "ok" and code == 0
+    assert "before the live switch" in out["checks"]["dry_run_after_switch"]["message"]
+
+
+# ------------------------------------------------------------------ c. mail caps (gap 12)
+
+
+def test_daily_cap_audit_row_alerts(tmp_path, db, capsys, no_tg):
+    add_audit(db, "delivery.failed", "daily_cap", NOW - timedelta(minutes=20))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["mail_caps"]["count"] == 1
+
+
+def test_other_failure_reasons_and_old_cap_rows_are_quiet(tmp_path, db, capsys, no_tg):
+    add_audit(db, "delivery.failed", "provider_error", NOW - timedelta(minutes=20))
+    add_audit(db, "delivery.failed", "daily_cap", NOW - timedelta(hours=3))
+    add_audit(db, "list.mail_failed", "daily_cap", NOW - timedelta(minutes=5))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert (
+        out["checks"]["mail_caps"]["status"] == "ok"
+        and out["checks"]["mail_caps"]["count"] == 0
+        and code == 0
+    )
+
+
+def test_suppression_jump_vs_previous_run_alerts_small_growth_does_not(
+    tmp_path, db, capsys, no_tg
+):
+    add_suppression(db, 100)  # imported history: the first run only takes a baseline
+    code, out = baseline(tmp_path, db, capsys)
+    assert code == 0 and out["checks"]["mail_caps"]["suppression_growth"] is None
+    add_suppression(db, 2)
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["mail_caps"]["suppression_growth"] == 2
+    add_suppression(db, 5)
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["mail_caps"]["status"] == "alert"
+    assert out["checks"]["mail_caps"]["suppression_total"] == 107
+
+
+def test_missing_table_is_unknown_not_alert(tmp_path, db, capsys, no_tg):
+    con = sqlite3.connect(db)
+    con.execute("DROP TABLE mail_suppression")
+    con.commit()
+    con.close()
+    for _ in range(3):  # a schema gap never turns into "blind"
+        code, out = run(tmp_path, db, capsys=capsys)
+        assert out["checks"]["mail_caps"]["status"] == "unknown"
+        assert "does not exist" in out["checks"]["mail_caps"]["message"] and code == 0
+
+
+# ------------------------------------------------------------------ dead-man
+
+
+def test_two_consecutive_unknowns_alert_monitor_blind(tmp_path, capsys, no_tg):
+    missing = tmp_path / "nope.sqlite"
+    code, out = run(tmp_path, missing, capsys=capsys)
+    assert code == 0 and {out["checks"][c]["status"] for c in G.DB_CHECKS} == {"unknown"}
+    code, out = run(tmp_path, missing, capsys=capsys)
+    assert code == 1 and all(
+        out["checks"][c]["message"].startswith("monitor blind: ") for c in G.DB_CHECKS
+    )
+    assert out["checks"]["cert_expiry"]["status"] == "ok"  # independent of D1
+
+
+def test_a_good_run_resets_the_blind_streak(tmp_path, db, capsys, no_tg):
+    missing = tmp_path / "nope.sqlite"
+    run(tmp_path, missing, capsys=capsys)
+    code, _ = run(tmp_path, db, capsys=capsys)
+    assert code == 0
+    code, out = run(tmp_path, missing, capsys=capsys)
+    assert code == 0 and out["checks"]["failed_deliveries"]["status"] == "unknown"
+
+
+def test_missing_env_in_http_mode_is_unknown_then_blind(tmp_path, capsys, no_tg):
+    args = [
+        "--state-dir",
+        str(tmp_path / "state"),
+        "--known-failures",
+        str(tmp_path / "k.json"),
+        "--now",
+        iso(NOW),
+    ]
+    assert G.main(args) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert (
+        "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID not set"
+        in out["checks"]["mail_caps"]["message"]
+    )
+    assert G.main(args) == 1
+
+
+def test_http_error_is_unknown_and_token_never_printed(
+    tmp_path, capsys, monkeypatch, no_tg
+):
+    monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekret-token-value")
+    seen = []
+
+    def boom(req, timeout):
+        seen.append(
+            (req.full_url, req.get_header("Authorization"), json.loads(req.data))
+        )
+        raise G.urllib.error.URLError("offline")
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", boom)
+    code = G.main(
+        [
+            "--state-dir",
+            str(tmp_path / "s"),
+            "--known-failures",
+            str(tmp_path / "k.json"),
+            "--now",
+            iso(NOW),
+        ]
+    )
+    cap = capsys.readouterr()
+    assert code == 0 and "sekret" not in cap.out + cap.err
+    out = json.loads(cap.out)
+    assert {out["checks"][c]["status"] for c in G.DB_CHECKS} == {"unknown"}
+    url, auth, body = seen[0]
+    assert (
+        url.endswith(f"/accounts/acct/d1/database/{G.DEFAULT_D1_ID}/query")
+        and auth == "Bearer sekret-token-value"
+    )
+    assert body["sql"].startswith("SELECT") and isinstance(body["params"], list)
+
+
+def test_d1_http_success_payload_is_parsed(tmp_path, capsys, monkeypatch, no_tg):
+    monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "x")
+
+    class R:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "success": True,
+                    "errors": [],
+                    "result": [{"success": True, "results": [{"n": 2}]}],
+                }
+            ).encode()
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", lambda req, timeout: R())
+    code = G.main(
+        [
+            "--state-dir",
+            str(tmp_path / "s"),
+            "--known-failures",
+            str(tmp_path / "k.json"),
+            "--now",
+            iso(NOW),
+        ]
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1 and out["checks"]["failed_deliveries"]["count"] == 2
+
+
+# ------------------------------------------------------------------ heartbeat (gap 2)
+
+
+def test_heartbeat_sent_once_then_not_until_n_hours(tmp_path, db, capsys, no_tg):
+    code, out = run(tmp_path, db, "--send", capsys=capsys)
+    assert code == 0 and out["heartbeat"] == "sent" and len(no_tg) == 1
+    assert "GreenJobs monitor alive" in no_tg[0][0][no_tg[0][0].index("--message") + 1]
+    code, out = run(
+        tmp_path, db, "--send", now=NOW + timedelta(hours=23), capsys=capsys
+    )
+    assert out["heartbeat"] == "not_due" and len(no_tg) == 1
+    code, out = run(
+        tmp_path, db, "--send", now=NOW + timedelta(hours=24), capsys=capsys
+    )
+    assert out["heartbeat"] == "sent" and len(no_tg) == 2
+
+
+def test_heartbeat_hours_flag_and_state_file_written(tmp_path, db, capsys, no_tg):
+    run(tmp_path, db, "--send", "--heartbeat-hours", "1", capsys=capsys)
+    _, out = run(
+        tmp_path,
+        db,
+        "--send",
+        "--heartbeat-hours",
+        "1",
+        now=NOW + timedelta(minutes=61),
+        capsys=capsys,
+    )
+    assert out["heartbeat"] == "sent" and len(no_tg) == 2
+    st = json.loads((tmp_path / "state" / G.STATE_NAME).read_text())
+    assert (
+        st["last_run"] == iso(NOW + timedelta(minutes=61))
+        and st["last_heartbeat"] == st["last_run"]
+    )
+
+
+def test_heartbeat_dry_run_prints_and_does_not_mark_sent(tmp_path, db, capsys, no_tg):
+    G.main(
+        [
+            "--d1-sqlite",
+            str(db),
+            "--state-dir",
+            str(tmp_path / "state"),
+            "--known-failures",
+            str(tmp_path / "k.json"),
+            "--now",
+            iso(NOW),
+        ]
+    )
+    cap = capsys.readouterr()
+    assert (
+        json.loads(cap.out)["heartbeat"] == "due_dry_run"
+        and "would send: GreenJobs monitor alive" in cap.err
+    )
+    assert no_tg == []
+    assert (
+        json.loads((tmp_path / "state" / G.STATE_NAME).read_text())["last_heartbeat"]
+        is None
+    )
+
+
+def test_failed_heartbeat_send_exits_1(tmp_path, db, capsys, monkeypatch):
+    monkeypatch.setattr(
+        G.subprocess,
+        "run",
+        lambda cmd, **kw: subprocess.CompletedProcess(cmd, 2, "", "refused"),
+    )
+    code, out = run(tmp_path, db, "--send", capsys=capsys)
+    assert code == 1 and out["heartbeat"] == "send_failed" and out["delivered"] is False
+
+
+# ------------------------------------------------------------------ known failures (gap 5)
+
+
+def test_known_failure_downgrades_alert_to_note(tmp_path, db, capsys, no_tg):
+    (tmp_path / "known.json").write_text(json.dumps(["failed_deliveries"]))
+    add_app(db, "failed", NOW - timedelta(minutes=30))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["failed_deliveries"]["status"] == "note"
+    add_app(
+        db, "dry_run", NOW - timedelta(minutes=30)
+    )  # a check not on the list still alerts
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["dry_run_after_switch"]["status"] == "alert"
+
+
+def test_known_failure_does_not_hide_a_blind_monitor(tmp_path, capsys, no_tg):
+    (tmp_path / "known.json").write_text(json.dumps(list(G.CHECKS)))
+    missing = tmp_path / "nope.sqlite"
+    run(tmp_path, missing, capsys=capsys)
+    code, _ = run(tmp_path, missing, capsys=capsys)
+    assert code == 1
+
+
+@pytest.mark.parametrize("content", ['{"a": 1}', '["not_a_check"]', "not json"])
+def test_bad_known_failures_file_is_usage_error(tmp_path, db, content, no_tg):
+    (tmp_path / "known.json").write_text(content)
+    assert run(tmp_path, db)[0] == 2
+
+
+def test_committed_known_failures_file_is_valid():
+    assert G.load_known(G.DEFAULT_KNOWN) <= set(G.CHECKS)
+
+
+# ------------------------------------------------------------------ guard, telegram, usage
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "DELETE FROM applications",
+        "UPDATE applications SET x=1",
+        "SELECT 1; DROP TABLE applications",
+        "  insert into audit_log values (1)",
+        "WITH x AS (SELECT 1) DELETE FROM jobs",
+    ],
+)
+def test_select_only_guard_refuses_writes(sql, db):
+    with pytest.raises(ValueError):
+        G.assert_select(sql)
+    with pytest.raises(ValueError):
+        G.sqlite_query(db)(sql, [])
+
+
+def test_select_guard_allows_selects():
+    assert (
+        G.assert_select("  SELECT COUNT(*) AS n FROM applications;")
+        == "SELECT COUNT(*) AS n FROM applications"
+    )
+
+
+def test_sqlite_connection_is_read_only(db):
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    with pytest.raises(sqlite3.OperationalError):
+        con.execute("DELETE FROM applications")
+    con.close()
+
+
+def test_alert_calls_telegram_only_with_send(tmp_path, db, capsys, no_tg):
+    add_app(db, "failed", NOW - timedelta(minutes=30))
+    code, out = run(tmp_path, db, capsys=None)
+    err = capsys.readouterr().err
+    assert (
+        code == 1
+        and no_tg == []
+        and "would send: GreenJobs monitor ALERT: failed_deliveries" in err
+    )
+    code, _ = run(tmp_path, db, "--send", capsys=capsys)
+    assert code == 1 and len(no_tg) == 1
+    cmd, kw = no_tg[0]
+    assert cmd[1].endswith("telegram_alert.py") and "--send" in cmd
+    msg = cmd[cmd.index("--message") + 1]
+    assert (
+        msg.startswith("GreenJobs ") and "\n" not in msg and "a@example.com" not in msg
+    )
+    assert kw["encoding"] == "utf-8" and kw["errors"] == "replace" and kw["timeout"]
+
+
+def test_alert_send_counts_as_heartbeat(tmp_path, db, capsys, no_tg):
+    add_app(db, "failed", NOW - timedelta(minutes=30))
+    _, out = run(tmp_path, db, "--send", capsys=capsys)
+    assert out["heartbeat"] == "covered_by_alert" and len(no_tg) == 1
+
+
+def test_summary_has_counts_only_never_row_contents(tmp_path, db, capsys, no_tg):
+    add_app(db, "failed", NOW - timedelta(minutes=30))
+    _, out = run(tmp_path, db, capsys=capsys)
+    blob = json.dumps(out)
+    assert "a@example.com" not in blob and '"A"' not in blob and "k1" not in blob
+
+
+def test_rerun_is_idempotent_on_the_database(tmp_path, db, capsys, no_tg):
+    add_app(db, "sent", NOW)
+    before = db.read_bytes()
+    run(tmp_path, db, capsys=capsys)
+    run(tmp_path, db, capsys=capsys)
+    assert db.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        ["--switch-at", "not-a-date"],
+        ["--heartbeat-hours", "0"],
+        ["--suppression-jump", "0"],
+    ],
+)
+def test_usage_errors_exit_2(tmp_path, db, extra, no_tg):
+    assert run(tmp_path, db, *extra)[0] == 2
+
+
+def test_cli_subprocess_smoke(tmp_path, db):
+    r = subprocess.run(
+        [
+            "python3",
+            str(
+                REPO
+                / "execution/gtm_client_workflows/greenjobs_redesign/ops/go_live_monitor.py"
+            ),
+            "--d1-sqlite",
+            str(db),
+            "--state-dir",
+            str(tmp_path / "st"),
+            "--known-failures",
+            str(tmp_path / "k.json"),
+            "--now",
+            iso(NOW),
+            "--cert-hosts",
+            "",
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=False,
+    )
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["alerts"] == 0
+
+
+# ------------------------------------------------------------------ cert expiry (gap 11)
+
+
+def test_cert_expiry_all_hosts_fine_is_ok_and_uses_10s_timeout(tmp_path, db, capsys, no_tg, tls):
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "ok" and c["message"].startswith("5 hosts; min 90 d left")
+    assert {a[0][0] for a in tls.opened} == set(G.DEFAULT_CERT_HOSTS.split(","))
+    assert all(a[0][1] == 443 and a[1] == 10.0 for a in tls.opened)
+
+
+def test_cert_under_min_days_alerts(tmp_path, db, capsys, no_tg, tls):
+    tls.table["mail.greenjobs.ie"] = 20
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 1 and c["status"] == "alert" and "mail.greenjobs.ie 20 d" in c["message"] and c["count"] == 1
+
+
+def test_cert_just_above_min_days_is_ok_and_flag_changes_threshold(tmp_path, db, capsys, no_tg, tls):
+    tls.table["greenjobs.ie"] = 22
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["cert_expiry"]["status"] == "ok"
+    code, out = run(tmp_path, db, "--cert-min-days", "30", capsys=capsys)
+    assert code == 1 and out["checks"]["cert_expiry"]["status"] == "alert"
+
+
+def test_cert_failing_verification_alerts_not_unknown(tmp_path, db, capsys, no_tg, tls):
+    tls.table["www.greenjobs.co.uk"] = G.ssl.SSLCertVerificationError("certificate has expired")
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 1 and c["status"] == "alert" and "failed verification: www.greenjobs.co.uk" in c["message"]
+
+
+def test_unreachable_cert_host_is_unknown_then_blind(tmp_path, db, capsys, no_tg, tls):
+    tls.table["greenjobs.co.uk"] = TimeoutError("timed out")
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "unknown" and "unreachable: greenjobs.co.uk (TimeoutError)" in c["message"]
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 1 and out["checks"]["cert_expiry"]["message"].startswith("monitor blind: cert_expiry")
+    del tls.table["greenjobs.co.uk"]
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["cert_expiry"]["status"] == "ok"
+
+
+def test_low_cert_beats_unreachable_host(tmp_path, db, capsys, no_tg, tls):
+    tls.table.update({"greenjobs.ie": OSError("refused"), "www.greenjobs.ie": 3})
+    _, out = run(tmp_path, db, capsys=capsys)
+    assert out["checks"]["cert_expiry"]["status"] == "alert"
+
+
+def test_cert_hosts_flag_ports_and_bad_entries(tmp_path, db, capsys, no_tg, tls):
+    code, out = run(tmp_path, db, "--cert-hosts", "mail.greenjobs.ie:993", capsys=capsys)
+    assert code == 0 and tls.opened[-1][0] == ("mail.greenjobs.ie", 993)
+    assert out["checks"]["cert_expiry"]["message"].startswith("1 hosts")
+    assert run(tmp_path, db, "--cert-hosts", "bad host/x")[0] == 2
+    assert run(tmp_path, db, "--cert-hosts", "h.ie:abc")[0] == 2
+
+
+def test_known_failure_downgrades_cert_alert(tmp_path, db, capsys, no_tg, tls):
+    (tmp_path / "known.json").write_text(json.dumps(["cert_expiry"]))
+    tls.table["mail.greenjobs.ie"] = 5
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["cert_expiry"]["status"] == "note"
+
+
+def test_cert_from_an_intercepting_proxy_is_unknown_never_ok(tmp_path, db, capsys, no_tg, tls):
+    """28 Nov: inside the cloud sandbox every host served a proxy certificate ("Anthropic", 30 d); the dates are the
+    proxy's, so the check must say it cannot see the host, never report the site's certificate as fine."""
+    tls.table.update({h: (300, "Anthropic") for h in ("greenjobs.ie", "www.greenjobs.ie", "greenjobs.co.uk",
+                                                       "www.greenjobs.co.uk", "mail.greenjobs.ie")})
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert c["status"] == "unknown" and "intercepted" in c["message"]
