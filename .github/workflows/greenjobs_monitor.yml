@@ -1,0 +1,83 @@
+name: greenjobs-monitor
+
+# Go-live monitor (guardrail gaps 2-5, 9, 11, 12): every 10 minutes, read-only, on a GitHub runner (real internet,
+# no TLS interception, so the certificate check sees the sites' real certificates). Runs
+# ops/go_live_monitor.py --send: failed application deliveries, dry-run applications after the switch, mail cap
+# hits and suppression jumps (production D1, SELECT only), certificate expiry, a daily heartbeat, and a dead-man
+# alert after two blind runs. Alerts go to the operator's Telegram chat (ops/telegram_alert.py, 30-min dedupe).
+# Monitor state (heartbeat, streaks, suppression baseline) persists between runs through the Actions cache.
+# Missing secrets FAIL the job (red in Actions), never a silent pass. Spends nothing.
+#
+# Repo secrets this needs (Settings > Secrets and variables > Actions):
+#   GREENJOBS_PROD_CF_TOKEN   the GreenJobs Cloudflare API token (D1 read is enough for this job)
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   the operator alert chat (same values as the cloud environment)
+# Then set repo variable GREENJOBS_MONITOR_READY = true (Settings > Secrets and variables > Actions > Variables).
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greenjobs-monitor
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    # off until the three secrets are added and repo variable GREENJOBS_MONITOR_READY = true (as greenjobs-cd-staging)
+    if: vars.GREENJOBS_MONITOR_READY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"   # GreenJobs' account (not a secret)
+      GREENJOBS_CF_TOKEN: ${{ secrets.GREENJOBS_PROD_CF_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      STATE: .tmp/greenjobs_guard
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the alert sender's one dependency (pinned)
+        run: python -m pip install --quiet requests==2.32.3
+
+      - name: Secrets present (fail loud)
+        run: |
+          missing=""
+          for v in GREENJOBS_CF_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::monitor cannot run, missing repo secrets:$missing"; exit 1; fi
+
+      - name: Restore monitor state
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.STATE }}
+          key: greenjobs-monitor-state-${{ github.run_id }}
+          restore-keys: greenjobs-monitor-state-
+
+      - name: Run monitor
+        id: run
+        run: |
+          set +e
+          python execution/gtm_client_workflows/greenjobs_redesign/ops/go_live_monitor.py --state-dir "$STATE" --send
+          code=$?
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          # 1 = an alert was found and pushed (the push is the alarm; the job stays green); 2 = usage error
+          [ "$code" -eq 2 ] && exit 2
+          exit 0
+
+      - name: Save monitor state
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.STATE }}
+          key: greenjobs-monitor-state-${{ github.run_id }}
