@@ -244,6 +244,21 @@ def _wr(
     )
 
 
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def error_tail(text: str, n: int = 4) -> list[str]:
+    """wrangler's last error lines for the evidence: colour codes and local log paths stripped, wrangler's own
+    banner warnings dropped (the evidence carries the error, nothing local)."""
+    keep = []
+    for ln in ANSI.sub("", text).splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith("\u25b2") or "Logs were written" in ln or "/" in ln.split(" ")[0]:
+            continue
+        keep.append(ln[:160])
+    return keep[-n:]
+
+
 def remote_phase(
     run: Path, sql_files: list[Path], local_counts: dict[str, int], account: str
 ) -> dict:
@@ -305,9 +320,7 @@ def remote_phase(
             )
             say(f"remote load {f.name}: exit {p.returncode} in {loads[-1]['seconds']}s")
             if p.returncode:
-                out["load_error_tail"] = [
-                    ln[:160] for ln in (p.stdout + p.stderr).splitlines() if ln.strip()
-                ][-4:]
+                out["load_error_tail"] = error_tail(p.stdout + p.stderr)
                 break
         out["loads"] = loads
 
@@ -354,6 +367,8 @@ def remote_phase(
                 account,
             )
             out["restore"] = {"exit": p.returncode, "seconds": round(time.time() - t0)}
+            if p.returncode:
+                out["restore"]["error_tail"] = error_tail(p.stdout + p.stderr)
             say(f"remote restore: exit {p.returncode} in {out['restore']['seconds']}s")
             if p.returncode == 0:
                 rc = counts(b)
