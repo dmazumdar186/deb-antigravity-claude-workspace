@@ -138,7 +138,7 @@ def table_hashes(con: sqlite3.Connection) -> dict[str, tuple[int, str]]:
     ):
         if not IDENT.fullmatch(t):
             raise ValueError(f"unexpected table name in the scratch schema: {t[:40]!r}")
-        cols = [r[1] for r in con.execute("SELECT name FROM pragma_table_info(?)", (t,))]
+        cols = [r[0] for r in con.execute("SELECT name FROM pragma_table_info(?)", (t,))]
         cols = [c for c in cols if c not in STATIC_EXCLUDE]
         if not all(IDENT.fullmatch(c) for c in cols):
             raise ValueError(f"unexpected column name in table {t}")
