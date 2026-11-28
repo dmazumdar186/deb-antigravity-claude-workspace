@@ -1,0 +1,69 @@
+name: greenjobs-backup
+
+# Daily production D1 backup to GreenJobs' own R2 bucket (guardrail gap 10), outside 09:00-17:00 UTC as
+# ops/d1_backup.py's schedule asks. Exports the database, records every table's row count, uploads
+# d1/<date>.sql to greenjobs-backups. Fail loud: a failed backup fails the job AND pushes one Telegram alert.
+# Backup age is graded by metrics.py B1; the quarterly restore drill is ops/d1_restore_drill.py --live.
+# First live backup + live restore drill: 28 Nov 2026, both passed.
+#
+# Needs the same repo secrets as greenjobs-monitor (GREENJOBS_PROD_CF_TOKEN with D1 export + R2 write,
+# TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID) and repo variable GREENJOBS_MONITOR_READY = true.
+
+on:
+  schedule:
+    - cron: "23 2 * * *"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: greenjobs-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.GREENJOBS_MONITOR_READY == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"   # GreenJobs' account (not a secret)
+      CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CF_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+      W: execution/gtm_client_workflows/greenjobs_redesign
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install wrangler (pinned by the Worker's lockfile) and the alert sender's dependency
+        run: |
+          npm ci --prefix "$W/platform_worker" --no-audit --no-fund
+          python -m pip install --quiet requests==2.32.3
+
+      - name: Secrets present (fail loud)
+        run: |
+          missing=""
+          for v in CLOUDFLARE_API_TOKEN TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::backup cannot run, missing repo secrets:$missing"; exit 1; fi
+
+      - name: Backup (live)
+        run: python "$W/ops/d1_backup.py" --live
+
+      - name: Alert on failure
+        if: failure()
+        run: |
+          python "$W/ops/telegram_alert.py" --send \
+            --message "GreenJobs backup FAILED $(date -u +%F): see Actions run ${{ github.run_id }}"
