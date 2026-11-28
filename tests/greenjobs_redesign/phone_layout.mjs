@@ -6,7 +6,7 @@
 //   marks name, email and consent with visible errors (N2); breadcrumbs, footer links and the edition switch >= 44 px
 //   (m2); at the end of the page the sticky apply bar covers nothing in the footer (N5); the "Where this role sits"
 //   labels render at >= 11 px (N7); no "Demo redesign" wording (m1).
-// inputs: argv[2] = the built site dir (a board build: build_site.py --board-site ...)
+// inputs: argv[2] = the built site dir (a board build: build_site.py --board-site ...); argv[3] optional build 'today' (ISO)
 // outputs: PASS/FAIL lines; exit 1 on any FAIL, 2 when Playwright/Chromium cannot start (never a silent pass)
 // Run: node tests/greenjobs_redesign/phone_layout.mjs .tmp/some_board_build
 import { createServer } from 'node:http';
@@ -20,6 +20,9 @@ for (const m of ['playwright', '/opt/node22/lib/node_modules/playwright']) {
   try { pw = require(m); break; } catch { /* next location */ }
 }
 const SITE = resolve(process.argv[2] || '');
+// argv[3] (optional) = the build's 'today' (ISO): the browser clock is pinned to it, so a seeded job's closing date
+// is judged against the build date, not the wall clock (main.js hides the apply form of a closed role; 2026-11-28).
+const NOW = process.argv[3] ? new Date(process.argv[3]) : null;
 if (!process.argv[2] || !existsSync(join(SITE, 'ie', 'index.html'))) { console.log(`FAIL  no built site at ${SITE}`); process.exit(1); }
 if (!pw) { console.log('FAIL  playwright is not installed'); process.exit(2); }
 
@@ -72,6 +75,7 @@ try {
       const ctx = await browser.newContext({ viewport: { width: w, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
       await ctx.addInitScript(() => { try { localStorage.setItem('gj-consent', '{"essential":true,"analytics":false,"marketing":false}'); } catch { /* storage off */ } });
       const page = await ctx.newPage();
+      if (NOW) await page.clock.setFixedTime(NOW);
       for (const path of pages) {
         await page.goto(BASE + path, { waitUntil: 'load' });
         const m = await page.evaluate(() => {

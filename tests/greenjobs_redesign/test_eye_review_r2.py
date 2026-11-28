@@ -189,6 +189,7 @@ def test_phone_layout_in_chromium(board):
             "node",
             str(REPO / "tests" / "greenjobs_redesign" / "phone_layout.mjs"),
             str(board),
+            f"{SEED.isoformat()}T12:00:00Z",  # browser clock = the build's today, not the wall clock
         ],
         capture_output=True,
         text=True,
