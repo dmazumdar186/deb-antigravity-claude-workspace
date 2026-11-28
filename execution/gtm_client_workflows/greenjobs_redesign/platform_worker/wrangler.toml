@@ -370,9 +370,20 @@ ACCESS_SERVICE_TOKEN_IDS = ""
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = ""
 APPLY_INBOX_UK = ""
+# Switch-day flip (CUTOVER_RUNBOOK §2, one committed change + `release.py promote`, never a dashboard edit):
+#   MAIL_PROVIDER = "resend", DRY_RUN = "0", LIVE_CONFIRM = "send-applications"; `release.py check-config --golive` must exit 0 first.
 MAIL_PROVIDER = "none"
-MAIL_FROM = ""
-MAIL_DAILY_CAP = "106350"   # every live send per UTC day: list peak 76,191 + 8,889 transactional, x1.25 (deploy/ENVIRONMENTS.md "Mail capacity")
+MAIL_FROM = "GreenJobs <no-reply@send.greenjobs.ie>"     # fallback sender; = MAIL_FROM_IE (send.* only: UID E3)
+MAIL_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"  # per-board transactional sender (Resend-verified 28 Nov)
+MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
+# MAIL_DAILY_CAP counts the TRANSACTIONAL stream only (sign-in links, applications, ops alerts; list mail has its own
+# LIST_MAIL_DAILY_CAP since 24 Nov). Ceiling = Resend Pro 50,000/month / 31 days = 1,612/day -> 1,600 (31 x 1,600 =
+# 49,600 <= 50,000, so no month at the cap overruns Pro). Need: the 109 real alert subscriptions (export, 28 Nov; their
+# confirmations / sign-ins) + the switch-week sign-in estimate 8,889/day (ENVIRONMENTS.md "Mail capacity": 5% of 177,778
+# members a day, an upper bound) x 1.25 = 11,248/day, which no Pro day can carry. So: 1,600, and a day that hits it is
+# seen within 2 h (go_live_monitor mail_caps: delivery.failed daily_cap) and raised by a committed change + promote
+# together with the Resend plan (operator's word: spend).
+MAIL_DAILY_CAP = "1600"
 OPS_ALERT_EMAIL = "debanjan@prodcraft.fyi"   # operator alert inbox (28 Nov); Telegram stays primary (ops/go_live_monitor.py)
 UPTIME_ENABLED = "1"        # guardrail gaps 4/5 (28 Nov): the Worker cron checks the boards every minute from GreenJobs' own account
 UPTIME_TARGETS = "https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/,https://www.greenjobs.co.uk/uk/,https://www.greenjobs.co.uk/uk/jobs/"
@@ -385,9 +396,11 @@ NEWSLETTER_ENABLED = "1"   # ON at the switch: the live boards advertise a weekl
 ROBOTS_INDEX = "1"         # production is indexed (go-live)
 CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live today; the apex twin 301s here (GAP 2)
 CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"
-LIST_FROM_IE = ""
-LIST_FROM_UK = ""
-LIST_MAIL_RUN_CAP = "95"   # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
+# Per-board list senders on send.* (the only Resend-verified hosts, 28 Nov). Inert while LIST_MAIL_PROVIDER = "none";
+# check-config refuses the shared send.* domain the moment the list stream can send (fix 11: own stream, alerts.*).
+LIST_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"
+LIST_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
+LIST_MAIL_RUN_CAP = "95"  # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
 LIST_MAIL_DAILY_CAP = "95239" # peak 76,191 digests/day x 1.25 headroom (deploy/ENVIRONMENTS.md "Mail capacity")
 # Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
 # share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.

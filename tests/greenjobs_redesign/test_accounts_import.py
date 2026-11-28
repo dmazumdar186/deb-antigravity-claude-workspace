@@ -485,7 +485,10 @@ def test_mail_capacity_from_the_real_header_fixtures():
     ]
     v = prod["vars"]
     assert int(v["LIST_MAIL_DAILY_CAP"]) == cap["daily_cap_with_headroom"]
-    assert int(v["MAIL_DAILY_CAP"]) == -(-((76_191 + 8_889) * 125) // 100) == 106_350
+    # MAIL_DAILY_CAP is the TRANSACTIONAL stream only since 24 Nov (list mail has LIST_MAIL_DAILY_CAP), and the real
+    # export (28 Nov) has 109 alert subscriptions, not the fixture-scaled 76,191: the cap is the Resend Pro month spread
+    # over the longest month (50,000 / 31 = 1,612 -> 1,600), so a month at the cap never overruns Pro (wrangler.toml).
+    assert int(v["MAIL_DAILY_CAP"]) == 1_600 and 31 * int(v["MAIL_DAILY_CAP"]) <= 50_000
     ticks = (
         24 - int(v["LIST_DIGEST_HOUR_UTC"])
     ) * 60  # one tick a minute from the digest hour

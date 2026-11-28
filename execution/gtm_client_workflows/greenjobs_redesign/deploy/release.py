@@ -7,8 +7,11 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     rollback to the recorded previous Worker version + Pages deployments. Every run writes a deploy
     record (deploy_record.json) and appends to an append-only ledger (ledger.jsonl). Without
     --execute it prints the exact wrangler / API commands and touches nothing.
-inputs: subcommand (stage | promote | rollback | record-smoke | verify-promotable | seed-sql |
-    check-config | scan-secrets); --sha; --ledger-dir; --execute; env GREENJOBS_RELEASE_TARGET must
+    A first production deploy has no previous Worker version (wrangler answers "does not exist", recorded
+    as previous.first_deploy); its fallback is `unroute` (takes the Worker routes off both zones, so every path
+    falls through to the Pages sites), not `rollback`.
+inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
+    check-config [--golive] | scan-secrets); --sha; --ledger-dir; --execute; env GREENJOBS_RELEASE_TARGET must
     equal the environment name for --execute; Cloudflare token/account read from the env var names
     in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
@@ -159,7 +162,9 @@ def rate_counter_problems(sec: dict[str, Any], name: str) -> list[str]:
 RESEND_SENDER_DOMAINS = frozenset({"send.greenjobs.ie", "send.greenjobs.co.uk"})
 # Panel 24 Nov (fix 11): the list stream (alerts, newsletter) may also send from its own alerts.* subdomain.
 LIST_SENDER_DOMAINS = RESEND_SENDER_DOMAINS | frozenset({"alerts.greenjobs.ie", "alerts.greenjobs.co.uk"})
-SENDER_VARS = ("MAIL_FROM", "LIST_FROM_IE", "LIST_FROM_UK")
+# MAIL_FROM_IE / MAIL_FROM_UK: per-board transactional senders (the Worker falls back to MAIL_FROM when one is empty).
+SENDER_VARS = ("MAIL_FROM", "MAIL_FROM_IE", "MAIL_FROM_UK", "LIST_FROM_IE", "LIST_FROM_UK")
+TX_SENDER_VARS = frozenset({"MAIL_FROM", "MAIL_FROM_IE", "MAIL_FROM_UK"})
 
 
 def _sender_domain(v: str) -> str:
@@ -176,16 +181,23 @@ def sender_problems(vars_: dict[str, Any], name: str) -> list[str]:
         if not v:
             continue
         dom = _sender_domain(v)
-        allowed = RESEND_SENDER_DOMAINS if k == "MAIL_FROM" else LIST_SENDER_DOMAINS
+        allowed = RESEND_SENDER_DOMAINS if k in TX_SENDER_VARS else LIST_SENDER_DOMAINS
         if dom not in allowed:
             out.append(
                 f"env.{name}.vars.{k} must send from {' or '.join(sorted(allowed))} (got {dom or v!r}; never mail.*: UID E3)"
             )
-    tx = _sender_domain(str(vars_.get("MAIL_FROM") or "").strip())
-    for k in ("LIST_FROM_IE", "LIST_FROM_UK"):
+    # The shared-domain rule guards the list stream's reputation split; it binds once the list stream can send
+    # (src/mail.js streamConfig: LIST_MAIL_PROVIDER, else MAIL_PROVIDER). While it is "none" no list mail leaves, so a
+    # LIST_FROM_* on send.* (the only Resend-verified hosts, 28 Nov) is inert; flipping the list provider then fails here.
+    list_provider = str(vars_.get("LIST_MAIL_PROVIDER") or vars_.get("MAIL_PROVIDER") or "none").strip()
+    for site in ("IE", "UK"):
+        k = f"LIST_FROM_{site}"
         d = _sender_domain(str(vars_.get(k) or "").strip())
-        if tx and d and d == tx:
-            out.append(f"env.{name}.vars.{k} shares the transactional sending domain {tx}: list mail needs its own stream (fix 11)")
+        tx = {
+            _sender_domain(str(vars_.get(t) or "").strip()) for t in ("MAIL_FROM", f"MAIL_FROM_{site}")
+        } - {""}
+        if list_provider != "none" and d and d in tx:
+            out.append(f"env.{name}.vars.{k} shares the transactional sending domain {d}: list mail needs its own stream (fix 11)")
     for a, b, what in (
         ("MAIL_KEY_NAME", "LIST_MAIL_KEY_NAME", "provider key"),
         ("MAIL_WEBHOOK_SECRET_NAME", "LIST_MAIL_WEBHOOK_SECRET_NAME", "webhook secret"),
@@ -193,6 +205,39 @@ def sender_problems(vars_: dict[str, Any], name: str) -> list[str]:
         va, vb = str(vars_.get(a) or "").strip(), str(vars_.get(b) or "").strip()
         if va and va == vb:
             out.append(f"env.{name}.vars.{a} and {b} name the same {what}: the two mail streams must be separate (fix 11)")
+    return out
+
+
+# check-config --golive (production only): the values a live switch cannot run without. Plain check-config accepts
+# them empty (dry-run safe); the go-live check refuses an empty one, and MAIL_PROVIDER "none".
+GOLIVE_REQUIRED_VARS = (
+    "MAIL_FROM",
+    "APPLY_INBOX_IE",
+    "APPLY_INBOX_UK",
+    "STAFF_EMAILS",
+    "ACCESS_AUD",
+    "LIST_FROM_IE",
+    "LIST_FROM_UK",
+)
+
+
+def golive_problems(cfg: dict[str, Any], toml_path: Path | None = None) -> list[str]:
+    """Problems that block the production go-live (empty = ready): check_wrangler_toml's plus empty live values."""
+    ec = env_cfg(cfg, "production")
+    p = toml_path or (ROOT / cfg["worker_dir"] / "wrangler.toml")
+    sec = tomllib.loads(p.read_text(encoding="utf-8")).get("env", {}).get(ec["wrangler_env"])
+    if sec is None:
+        return [f"wrangler.toml has no [env.{ec['wrangler_env']}] section"]
+    vars_ = sec.get("vars") or {}
+    name = ec["wrangler_env"]
+    out = check_wrangler_toml(cfg, "production", p)
+    if str(vars_.get("MAIL_PROVIDER") or "none").strip() == "none":
+        out.append(f'go-live: env.{name}.vars.MAIL_PROVIDER is "none" (no mail leaves; the switch sets "resend")')
+    out += [
+        f"go-live: env.{name}.vars.{k} is empty"
+        for k in GOLIVE_REQUIRED_VARS
+        if not str(vars_.get(k) or "").strip()
+    ]
     return out
 
 
@@ -235,6 +280,8 @@ def check_wrangler_toml(
     problems += switch_flag_problems(vars_, ec["wrangler_env"])
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
+    # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
+    problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
     # keeps CVs in R2 and never has the hook (src/accounts/admin.js debugHookOn also needs the dry-run pins)
     if not ec.get("require_dry_run"):
@@ -395,12 +442,31 @@ def parse_worker_version(output: str) -> str | None:
 
 
 def parse_deployment_status(output: str) -> str | None:
-    """Version serving 100% from `wrangler deployments status`."""
+    """Version serving 100% from the wrangler "deployments status" output."""
+
     m = re.search(r"\(100%\)\s*(" + UUID + ")", output)
     if m:
         return m.group(1)
     ids = re.findall(UUID, output)
     return ids[0] if len(set(ids)) == 1 else None
+
+
+# The CLI's `deployments status` on a Worker that does not exist yet (first production release) exits non-zero with the
+# Cloudflare API error 10007 (workers.api.error.script_not_found), printed by wrangler 3/4 as
+#   "This Worker does not exist on your account. [code: 10007]"
+# Matched (case-insensitive): "[code: 10007]", "This Worker does not exist on your account",
+# "workers.api.error.script_not_found". Any OTHER "[code: N]" in the same output (10000 auth, 9109 token, 971 rate
+# limit, ...) means it is not a clean not-found, so the step still fails.
+WORKER_NOT_FOUND = re.compile(
+    r"\[code:\s*10007\]|this worker does not exist on your account|workers\.api\.error\.script_not_found",
+    re.IGNORECASE,
+)
+
+
+def worker_not_found(output: str) -> bool:
+    if not WORKER_NOT_FOUND.search(output or ""):
+        return False
+    return set(re.findall(r"\[code:\s*(\d+)\]", output)) <= {"10007"}
 
 
 def parse_time_travel_bookmark(output: str) -> str | None:
@@ -558,7 +624,8 @@ def _seed_job_apply(stmt: str) -> tuple[Any, Any, Any]:
         raise GateError("seed job row lacks its apply columns")
     c = sqlite3.connect(":memory:")
     try:
-        c.execute(f"CREATE TABLE jobs ({', '.join(cols)}, UNIQUE (id))")
+        # in-memory scratch table; cols come from our own seed file's INSERT header, checked above (no user input)
+        c.execute(f"CREATE TABLE jobs ({', '.join(cols)}, UNIQUE (id))")  # nosemgrep
         c.execute(stmt)
         return c.execute("SELECT apply_mode, apply_email, apply_url FROM jobs").fetchone()
     except sqlite3.Error as e:
@@ -666,6 +733,7 @@ def last_good(rows: list[dict[str, Any]], env: str) -> dict[str, Any] | None:
             and r.get("executed")
             and r.get("smoke", {}).get("status") == "pass"
             and not r.get("rollback")
+            and not r.get("unroute")
         ):
             return r
     return None
@@ -758,12 +826,18 @@ def urllib_get(url: str) -> tuple[int, bytes]:
     """Public GET (the deployed Worker's /api/stats): status and body; a network error is a step failure."""
     req = urllib.request.Request(url, headers={"User-Agent": "greenjobs-release/1"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        # url = environments.json worker_urls (https, our config), never request input
+        with urllib.request.urlopen(req, timeout=30) as resp:  # nosemgrep
             return resp.status, resp.read(2_000_000)
     except urllib.error.HTTPError as e:
         return e.code, b""
     except (OSError, ValueError) as e:
         raise StepError(f"GET {url} failed: {type(e).__name__}") from e
+
+
+def api_url(path: str, account: str) -> str:
+    """Zone endpoints (/zones...) are not account-scoped; everything else lives under /accounts/{account}."""
+    return f"{CF_API}{path}" if path.startswith("/zones") else f"{CF_API}/accounts/{account}{path}"
 
 
 def urllib_api(
@@ -773,15 +847,14 @@ def urllib_api(
     if body is not None:
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(
-        f"{CF_API}/accounts/{account}{path}",
+        api_url(path, account),
         method=method,
         headers=headers,
         data=None if body is None else json.dumps(body).encode("utf-8"),
     )
     try:
-        with urllib.request.urlopen(
-            req, timeout=30
-        ) as resp:
+        # host is the fixed CF_API (https://api.cloudflare.com); only the path varies
+        with urllib.request.urlopen(req, timeout=30) as resp:  # nosemgrep
             return json.loads(resp.read().decode("utf-8"))
     except Exception as e:  # surfaced as a step failure, never swallowed
         raise StepError(
@@ -870,16 +943,33 @@ class Release:
             if not self.environ.get(var):
                 raise GateError(f"{var} is not set")
 
-    def run(self, desc: str, argv: list[str]) -> str:
+    def run_status(self, desc: str, argv: list[str]) -> tuple[int, str]:
+        """Print and (with --execute) run argv; the caller judges the exit code."""
         line = " ".join(shlex.quote(a) for a in argv)
         self.log.append(line)
         print(f"[{self.env}] {desc}\n  $ {line}")
         if not self.execute:
-            return DRY
-        code, out = self.runner(argv, self._child_env())
+            return 0, DRY
+        return self.runner(argv, self._child_env())
+
+    def run(self, desc: str, argv: list[str]) -> str:
+        code, out = self.run_status(desc, argv)
         if code != 0:
             raise StepError(f"{desc} failed (exit {code})")
         return out
+
+    def previous_version(self, desc: str, wrangler_env: str | None = None) -> tuple[str | None, bool]:
+        """(version serving 100%, first_deploy). A Worker that does not exist yet is (None, True); any other
+        failure of the deployments-status call stops the run."""
+        code, out = self.run_status(desc, self.wr("deployments", "status", wrangler_env=wrangler_env))
+        if not self.execute:
+            return DRY, False
+        if code == 0:
+            return parse_deployment_status(out), False
+        if worker_not_found(out):
+            print(f"[{self.env}] {desc}: the Worker does not exist yet -> first deploy, no previous version")
+            return None, True
+        raise StepError(f"{desc} failed (exit {code})")
 
     def call_api(
         self, desc: str, method: str, path: str, body: dict[str, Any] | None = None
@@ -890,7 +980,7 @@ class Release:
             if body is None
             else f" -H 'Content-Type: application/json' -d {shlex.quote(json.dumps(body))}"
         )
-        line = f'curl -fsS -X {method} -H "Authorization: Bearer {tok}"{data} {CF_API}/accounts/{acct}{path}'
+        line = f'curl -fsS -X {method} -H "Authorization: Bearer {tok}"{data} {api_url(path, acct)}'
         self.log.append(line)
         print(f"[{self.env}] {desc}\n  $ {line}")
         if not self.execute:
@@ -1192,20 +1282,16 @@ class Release:
             )
 
     def record_previous(self) -> None:
-        out = self.run(
-            "record previous Worker version", self.wr("deployments", "status")
-        )
-        prev = DRY if not self.execute else parse_deployment_status(out)
+        prev, first = self.previous_version("record previous Worker version")
         self.record["previous"]["worker_version_id"] = prev
+        # first deploy: nothing to roll back to; the fallback is `release.py unroute` (rollback refuses and says so)
+        self.record["previous"]["first_deploy"] = first
         # QA 2026-11-22 RB-1: every extra Worker (staging-uk) gets its own previous version, so rollback restores it too
         for xw in self.ec.get("extra_workers") or []:
-            out = self.run(
-                f"record previous {xw['worker']} version",
-                self.wr("deployments", "status", wrangler_env=xw["wrangler_env"]),
+            xv, _ = self.previous_version(
+                f"record previous {xw['worker']} version", wrangler_env=xw["wrangler_env"]
             )
-            self.record["previous"].setdefault("extra_worker_versions", {})[
-                xw["worker"]
-            ] = (DRY if not self.execute else parse_deployment_status(out))
+            self.record["previous"].setdefault("extra_worker_versions", {})[xw["worker"]] = xv
         for site, project in sorted(self.ec["pages"].items()):
             self.record["previous"]["pages_deployments"][site] = (
                 self.latest_pages_deployment(project)
@@ -1318,6 +1404,16 @@ class Release:
         wv, pages = prev.get("worker_version_id"), prev.get("pages_deployments") or {}
         extra = prev.get("extra_worker_versions") or {}
         wants_extra = [xw["worker"] for xw in self.ec.get("extra_workers") or []]
+        if prev.get("first_deploy"):
+            record["rollback"] = {
+                "status": "impossible",
+                "reason": "first_deploy: no previous Worker version exists; use release.py unroute",
+            }
+            self.finish("rollback", "rollback_impossible")
+            raise GateError(
+                "first deploy: no previous Worker version to roll back to. Take the routes off instead: "
+                f"release.py unroute --env {self.env} --record <this record> --execute"
+            )
         if (
             not wv
             or wv == DRY
@@ -1390,6 +1486,71 @@ class Release:
         return self.finish(
             "rollback", "rolled_back" if self.execute else "rollback_planned"
         )
+
+    def unroute(self, record: dict[str, Any] | None) -> dict[str, Any]:
+        """Fallback for a bad FIRST production deploy (no previous version): delete every Worker route of this
+        env's Worker on each zone of [env.production].routes, so www/apex requests fall through to the Pages custom
+        domains. Cloudflare API (the token promote already needs: Zone read + Workers Routes edit):
+          GET /zones?name=<zone>, GET /zones/<id>/workers/routes, DELETE /zones/<id>/workers/routes/<route id>.
+        Only routes whose script is this Worker are touched. Idempotent: a re-run with no routes left is a no-op.
+        The Worker, its secrets, crons and D1 stay as they are; re-routing = `release.py promote` of a fixed commit."""
+        if self.env != "production":
+            raise GateError("unroute targets production only (staging has no zone routes)")
+        if record is not None:
+            self.record = record
+        self.preflight()
+        toml = tomllib.loads((ROOT / self.cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8"))
+        routes = (toml.get("env", {}).get(self.ec["wrangler_env"]) or {}).get("routes") or []
+        zones = sorted({r["zone_name"] for r in routes if r.get("zone_name")})
+        if not zones:
+            raise GateError(f"wrangler.toml [env.{self.ec['wrangler_env']}] lists no routes with a zone_name")
+        worker, removed = self.ec["worker"], []
+        try:
+            for zone in zones:
+                res = self.call_api(f"zone id of {zone}", "GET", f"/zones?name={zone}")
+                if not self.execute:
+                    zid = f"<{zone}-zone-id>"
+                else:
+                    items = res.get("result") or []
+                    if len(items) != 1 or not items[0].get("id"):
+                        raise StepError(f"zone {zone}: expected exactly one zone for this token, got {len(items)}")
+                    acct = (items[0].get("account") or {}).get("id")
+                    if acct != self.environ.get(self.ec["account_id_env"]):
+                        raise GateError(f"zone {zone} is not in the configured production account")
+                    zid = items[0]["id"]
+                res = self.call_api(f"Worker routes on {zone}", "GET", f"/zones/{zid}/workers/routes")
+                if not self.execute:
+                    print(f"  then DELETE /zones/{zid}/workers/routes/<id> for each route whose script is {worker}")
+                    continue
+                info = res.get("result_info") or {}
+                if int(info.get("total_pages") or 1) > 1:
+                    raise StepError(f"Worker routes on {zone} came back paginated; nothing removed past page 1")
+                ours = [r for r in res.get("result") or [] if r.get("script") == worker]
+                if not ours:
+                    print(f"[{self.env}] {zone}: no route points at {worker} (already unrouted)")
+                for r in ours:
+                    self.call_api(
+                        f"remove route {r.get('pattern')} ({zone})",
+                        "DELETE",
+                        f"/zones/{zid}/workers/routes/{r['id']}",
+                    )
+                    removed.append(str(r.get("pattern")))
+        except (StepError, GateError):
+            self.record["unroute"] = {"status": "partial", "removed": removed, "zones": zones}
+            self.finish("unroute", "unroute_failed")
+            raise
+        self.record["unroute"] = {
+            "status": "done" if self.execute else "planned",
+            "removed": removed,
+            "zones": zones,
+            "at": utc_now(),
+        }
+        print(
+            f"[{self.env}] {len(removed)} route(s) removed"
+            if self.execute
+            else f"[{self.env}] planned: remove every {worker} route on {', '.join(zones)}"
+        )
+        return self.finish("unroute", "unrouted" if self.execute else "unroute_planned")
 
 
 # ── secret scan (CI, changed files) ────────────────────────────────────────
@@ -1488,6 +1649,17 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="deploy_record.json of the deploy to undo",
     )
+    up = sub.add_parser(
+        "unroute",
+        help="bad FIRST deploy: remove the Worker routes on both zones (traffic falls to Pages)",
+    )
+    common(up, "production")
+    up.add_argument(
+        "--record",
+        type=Path,
+        default=None,
+        help="deploy_record.json to annotate (default: <ledger-dir>/deploy_record.json if present)",
+    )
     sp = sub.add_parser("record-smoke")
     sp.add_argument("--ledger-dir", type=Path, required=True)
     sp.add_argument("--smoke", type=Path, required=True)
@@ -1499,12 +1671,24 @@ def main(argv: list[str] | None = None) -> int:
     sq.add_argument("--as-of", default="2026-11-20T00:00:00Z")
     cc = sub.add_parser("check-config")
     cc.add_argument("--env", choices=["staging", "production"], default=None)
+    cc.add_argument(
+        "--golive",
+        action="store_true",
+        help="production go-live: also refuse MAIL_PROVIDER none and empty live values",
+    )
     ss = sub.add_parser("scan-secrets")
     ss.add_argument("files", nargs="*", type=Path)
     args = ap.parse_args(argv)
     cfg = load_config()
 
     try:
+        if args.cmd == "check-config" and args.golive:
+            if args.env not in (None, "production"):
+                print("check-config --golive checks production only", file=sys.stderr)
+                return 2
+            probs = golive_problems(cfg)
+            print(f"production (go-live): {'ok' if not probs else '; '.join(probs)}")
+            return 2 if probs else 0
         if args.cmd == "check-config":
             bad = {
                 e: check_wrangler_toml(cfg, e)
@@ -1578,6 +1762,9 @@ def main(argv: list[str] | None = None) -> int:
             rel.promote(srec, args.allow_destructive)
         elif args.cmd == "rollback":
             rel.rollback(json.loads(args.record.read_text(encoding="utf-8")))
+        elif args.cmd == "unroute":
+            rp_ = args.record or (ledger_dir / "deploy_record.json")
+            rel.unroute(json.loads(rp_.read_text(encoding="utf-8")) if rp_.is_file() else None)
         print(f"\nrecord: {ledger_dir / 'deploy_record.json'}")
         return 0
     except GateError as e:

@@ -9,14 +9,19 @@ point visitors back at Strategies' servers, so it is **not** a fallback for the 
 mail-record problem during the nameserver move. Strategies' `www` certificates expire Thu 3 Dec 14:47 UTC (CT log),
 so the switch must be complete before 14:00 UTC. The self-contained fallback, all inside GreenJobs' own accounts:
 
-1. **Code:** `deploy/rollback.sh` restores the previous Worker version and both Pages deployments (staging drills
-   7.6 s and 10.4 s). The first production deploy has no previous version: its fallback is to promote the last
-   known-good commit again (`release.py promote` with that commit's staging record), not a rollback.
+1. **Code:** `deploy/rollback.sh --record <deploy_record.json> [--execute]` restores the previous Worker version and
+   both Pages deployments (staging drills 7.6 s and 10.4 s). The first production deploy has no previous version
+   (the record says `previous.first_deploy: true`): for that record `rollback.sh` runs
+   `release.py unroute --env production --record <deploy_record.json> [--execute]` instead, which deletes the
+   `greenjobs-platform` Worker routes on both zones so every request falls through to the Pages sites (dry run by
+   default; idempotent). Re-routing = promoting a fixed commit. Detail: `build/CUTOVER_RUNBOOK.md` §4.
 2. **Data, minutes old:** D1 Time Travel (30 days, point in time; bookmark readable on 28 Nov:
    `wrangler d1 time-travel info greenjobs --env production`); `release.py promote` records a bookmark before every
    migration.
 3. **Data, daily:** `ops/d1_backup.py --live` dump in R2 `greenjobs-backups` (first live backup and live restore
-   drill passed 28 Nov; `greenjobs_backup.yml` runs it daily at 02:23 UTC).
+   drill passed 28 Nov; it runs daily at 02:23 UTC as a scheduled task in the "GreenJobs ops runner" cloud session;
+   the `greenjobs_backup.yml` workflow stays dormant). Restore minutes-old data with
+   `wrangler d1 time-travel restore greenjobs --bookmark <bookmark> --env production`.
 4. **Data, from scratch:** the full Strategies archive in R2 `greenjobs-archive` (288 files, sha256-checked);
    `ops/import_rehearsal.py` rebuilt every job, application and account from it with 0 missing on 28 Nov (~45 min).
 5. **DNS:** both zones and every record live in GreenJobs' Cloudflare account; a record fix is made there.

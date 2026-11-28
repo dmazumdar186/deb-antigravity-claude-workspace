@@ -3,8 +3,10 @@
 Written 2026-11-07. Internal. Applies to greenjobs.ie and greenjobs.co.uk (apex and www, plus any subdomain found
 in the inventory). Times are Irish / UK time (GMT in December, same as UTC).
 
-Hard facts: Strategies' contract ends Sun 6 Dec 2026. Changing DNS cuts access to the old sites, so the final
-export runs **before** DNS moves. DNS is not managed by Strategies; who holds it is the answer to Q2. Mailbox host
+Hard facts: Strategies' contract ends Sun 6 Dec 2026, but it gives **no access after Thu 3 Dec**, and its `www`
+certificates expire **Thu 3 Dec 14:47 UTC**: the switch is complete by 14:00 UTC and there is no rollback to
+Strategies (§4 is fix-forward). Changing DNS cuts access to the old sites, so the final export runs **before** DNS
+moves. Status 28 Nov: both zones and every record are in GreenJobs' Cloudflare account (path A, nameservers moved). DNS is not managed by Strategies; who holds it is the answer to Q2. Mailbox host
 is the answer to Q3.
 
 Command convention: lines marked **[READ-ONLY]** only query. Lines marked **[OPERATOR CHANGE]** change live
@@ -19,7 +21,7 @@ state; only the operator runs them, and only after the step above passes. `D` is
 | Web records | Pages custom domains on apex and www; Worker routes on the same hosts | `www` CNAME to the Pages project `*.pages.dev`; apex by ALIAS/ANAME/flattening if the host supports it, otherwise apex forwards to www at the host |
 | Worker | Routes on the board hosts (`/api/*`, `/admin/*`) | Reached through the Pages project (service binding) or its `workers.dev` host with `ALLOWED_ORIGINS`; decide at build |
 | Access | Self-hosted app on `D/admin*` | Confirm Access covers the hostname actually used for `/admin/` |
-| Rollback | Restore the saved web records in Cloudflare (NS stay; fastest) | Restore the saved web records at the current host |
+| Rollback | None to Strategies after 3 Dec: fix forward (§4) | None to Strategies after 3 Dec: fix forward (§4) |
 | Extra risk | NS change itself (registrar step, propagation) | Depends on the host's UI and TTL limits |
 
 In path A the nameserver change happens at T-3 (Mon 30 Nov) with **every record still pointing at Strategies
@@ -38,7 +40,8 @@ and the current mail host**. Only the web records change on switch day. This spl
       dig +short TXT _dmarc.D
       dig +short TXT google._domainkey.D        # selector names come from the zone export, try each one found
       ```
-- [ ] Record Strategies' current web values (apex A, www A/CNAME) as the **rollback values**. Two people check them.
+- [x] Record Strategies' current web values (apex A, www A/CNAME). Kept for reference only: from 3 Dec they are not a
+      rollback target (§4).
 - [ ] Note the current TTLs. Note who can change records and how fast (phone number for switch day).
 
 ### Fri 27 Nov
@@ -76,10 +79,11 @@ and the current mail host**. Only the web records change on switch day. This spl
       the `mail.` / `webmail.` records are not edited. Verify in Resend; send a test to our own inbox.
 - [ ] 301 map loaded on staging; spot check 20 old ASP URLs per site (list from the 22 Sep scrape).
 
-- [ ] Monitoring alerts to the operator's Telegram (decided 26 Nov; no code sends email): forced-failure run of the hourly task
-      `trig_018DZQWcu9rX7B65ibMGK4u8` produced a Telegram alert, and a daily 'GreenJobs monitor alive' line arrived within 26 h; both recorded under
-      `PRE-MON` in `acceptance_evidence.json` (RUNBOOK 2.1). Production `OPS_ALERT_EMAIL` stays empty, Worker uptime cron off.
-      Until then the acceptance precondition `PRE-MON` fails.
+- [x] Monitoring (28 Nov): the hourly `ops/go_live_monitor.py --send` and the daily `ops/d1_backup.py --live` (02:23 UTC)
+      run as scheduled tasks in the "GreenJobs ops runner" cloud session (Telegram primary; GitHub workflows
+      `greenjobs_monitor.yml` / `greenjobs_backup.yml` stay dormant). Production `OPS_ALERT_EMAIL` is set and the Worker
+      uptime cron is ON (`UPTIME_ENABLED = "1"`, four board targets); both take effect at the switch-day promote, and the
+      alert mail once mail is live (§2 row 11). `PRE-MON` evidence stays in `acceptance_evidence.json` (RUNBOOK 2.1).
 
 ### T-1, Wed 2 Dec
 
@@ -105,8 +109,8 @@ and the current mail host**. Only the web records change on switch day. This spl
       production D1 and upload each CV in the manifest to R2 (`npx wrangler@4 r2 object put greenjobs-cvs/<key>
       --file <path> --content-type <type> --remote`). EVERY account holder is imported (no retention or consent
       filter on their own account); alerts stay consent-gated and pending.
-- [ ] **[OPERATOR CHANGE]** Production secret `ACCOUNT_SIGNING_KEY` (>= 32 random chars) on the Worker:
-      `npx wrangler@4 secret put ACCOUNT_SIGNING_KEY --env production`. Without it sign-in answers 503 (fails closed).
+- [ ] Production Worker secrets are set on switch day, right after the first promote (§2 row 3): the Worker does not
+      exist before it. Without `ACCOUNT_SIGNING_KEY` sign-in answers 503 (fails closed).
 - [ ] **HARD GATE: accounts reconciliation, per site.** Export the CV manifest (staff: `GET /api/admin/accounts/cv-manifest`,
       every page merged into `{"cvs": [...]}`) and production D1 (`npx wrangler@4 d1 export greenjobs --remote
       --output $GJ_RUN_DIR/d1_S.sql`), then **[READ-ONLY]**
@@ -142,39 +146,74 @@ and the current mail host**. Only the web records change on switch day. This spl
       edits and staff closes since the import are listed as explained, not failures.
 - [ ] Switch flags ON in production and staging alike (operator rulings 21/22 Nov; `release.py check-config` refuses
       anything else): `ALERTS_ENABLED`, `NEWSLETTER_ENABLED`, `EMPLOYER_POSTING_ENABLED`, `ACCOUNTS_ENABLED` = `"1"`.
-      Employers keep self-posting, with their imported allowances (below). Secrets: `LIST_MAIL_SIGNING_KEY`,
-      `ACCOUNT_SIGNING_KEY`.
-- [ ] **Mail caps vs daily alerts.** Job alerts go out daily (as live). `LIST_MAIL_DAILY_CAP` (100) and `MAIL_DAILY_CAP`
-      (200) must be at least the number of active alert subscribers + expected sign-in and application mails, or some
-      subscribers miss a day. Count: `SELECT COUNT(DISTINCT site || email_norm) FROM alert_subscriptions WHERE status =
-      'active'` (after re-confirmations) and raise both caps with the operator's word (they are spend guards).
+      Employers keep self-posting, with their imported allowances (below). Secrets: §2 row 3.
+- [ ] **Mail caps.** Production `MAIL_DAILY_CAP = "1600"` (transactional stream only: Resend Pro 50,000 a month / 31
+      days; arithmetic in the wrangler.toml comment) and `LIST_MAIL_DAILY_CAP` (list stream, its own cap). The real
+      export has 109 alert subscriptions. The list stream stays off (`LIST_MAIL_PROVIDER = "none"`) at the switch. A day
+      that hits a cap alerts within 2 h (monitor `mail_caps`); raise it by a committed change + promote, with the
+      operator's word (spend). Count: `SELECT COUNT(DISTINCT site || email_norm) FROM alert_subscriptions WHERE status =
+      'active'`.
 - [ ] Reconciliation also checks, per holder, every profile field (`profile_fields_missing` and
       `profile_fields_mismatched` must be 0, `profile_hash_mismatch` 0) and, per employer, the entitlements and every
       raw Recruiters column (migration 0007).
 - [ ] Freeze: from 17:00, staff post on the new console only (on staging hostnames). Old board content is frozen.
-- [ ] Production Pages deploy built from production D1; `robots.txt` allows crawling; sitemap absolute.
+- [ ] Production Pages deploys run inside `release.py promote` (§2 row 2); `robots.txt` allows crawling; sitemap absolute.
+- [ ] Commits A and B prepared and staged (§2 "Prepared on Wed 2 Dec").
 - [ ] Go/no-go call at 17:00 against §3.
 
-## 2. Switch day, Thu 3 Dec
+## 2. Switch day, Thu 3 Dec (rewritten 28 Nov: one ordered table, all done by 14:00 UTC)
 
-| Time | Step | Owner | Verify |
-|---|---|---|---|
-| 08:30 | Re-check rollback values and mail baseline | Us | **[READ-ONLY]** `dig +short MX D`, `dig +short A D`, `dig +short CNAME www.D` match the T-7 inventory |
-| 08:45 | Last delta check: any applications on Strategies since T-1? Export them if so | Keith's exporter + us | Count noted |
-| 08:50 | Accounts delta: re-import accounts from the 08:45 export, re-run `reconcile_accounts.py` per site | Us | Exit 0 on both sites (no go otherwise) |
-| 08:55 | Jobs + applications delta: re-import from the 08:45 export, re-run `reconcile_jobs.py` per site | Us | Exit 0 on both sites (no go otherwise) |
-| 09:00 | **[OPERATOR CHANGE]** Worker vars to live: `DRY_RUN="0"`, `LIVE_CONFIRM="send-applications"`; confirm `APPLY_INBOX_IE/UK`, `MAIL_FROM` | Operator | `wrangler deployments list` shows the new version |
-| 09:10 | **[OPERATOR CHANGE]** Switch web records for greenjobs.ie (apex + www) to Pages | DNS holder / operator | **[READ-ONLY]** `dig +short A D @1.1.1.1`, `dig +short CNAME www.D @8.8.8.8` |
-| 09:20 | Web check IE | Us | **[READ-ONLY]** `curl -sI https://D/`, `curl -sI https://www.D/` give 200 or one 301 to the canonical host; valid TLS |
-| 09:30 | 301 spot check IE | Us | **[READ-ONLY]** `curl -sI https://www.D/for-employers.asp` and 20 more from the map return `301` with the right `location:` |
-| 09:40 | End-to-end application IE: apply to a test job with a small PDF from an outside address | Us | Mail arrives in the IE inbox; row in D1 with `delivery_status='sent'`; CV in R2 |
-| 09:50 | Console check IE: staff post, edit, close a test job | Keith's poster | Job appears after the next rebuild (≤ 5 min cron + build); closed job refuses apply |
-| 10:00 | Mail check IE: real test mail in and out of info@D | Us + Keith | Arrives; **[READ-ONLY]** `dig +short MX D` unchanged |
-| 10:15 | Repeat 09:10 to 10:00 for greenjobs.co.uk | Same | Same |
-| 11:30 | GA4 real-time shows hits on both IDs (G-ZQPJGM484J IE, G-ZFW03XQE2N UK) | Us | Real-time view |
-| 11:45 | Search Console: resubmit `sitemap.xml` for both properties; inspect 3 job URLs | Us (access per Q11) | Sitemap status "Success" |
-| 12:00 | Go/no-go confirmation | Debanjan + Keith | §3 criteria, written in the thread |
-| 16:00 | Afternoon re-check of every row above | Us | Same results |
+**Hard stop.** Strategies' `www` certificates expire **14:47 UTC**, Strategies gives no access after 3 Dec and there
+is **no rollback to Strategies**. Every row below is finished by **14:00 UTC**. A failure is fixed forward (§4). Times
+are UTC (= Irish / UK time in December).
+
+**Prepared on Wed 2 Dec (T-1), before 20:00:**
+
+1. Commit **A** = the release candidate on `main`. `bash $GJ/deploy/stage.sh` with `GREENJOBS_RELEASE_TARGET=staging
+   ... --execute` gives a full staging smoke pass for A; copy `.tmp/greenjobs_release/staging/deploy_record.json` to
+   `.tmp/greenjobs_release/staging_A.json` (the ledger keeps only the last staged record).
+2. Commit **B** = A + the live-vars flip, ONE committed change to `[env.production.vars]` only:
+   `MAIL_PROVIDER = "resend"`, `DRY_RUN = "0"`, `LIVE_CONFIRM = "send-applications"`, plus the client inputs
+   `APPLY_INBOX_IE`, `APPLY_INBOX_UK`, `STAFF_EMAILS`, `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` (the production Access
+   application on `www.<zone>/admin*`, created by the operator in GreenJobs' account). Never a dashboard edit: the next
+   promote would silently overwrite it. `python3 $GJ/deploy/release.py check-config --golive` must print
+   `production (go-live): ok` (exit 0) on B. Stage B the same way; copy its record to `staging_B.json`. B stays on its
+   own branch until row 11.
+3. The cut-off pull (Wed 17:00) re-runs `ops/import_rehearsal.py` inside `dpa_guard.py run --` with verdict PASS.
+
+**Shell used by every row** (cloud session or the operator's terminal; values never printed):
+
+```
+GJ=execution/gtm_client_workflows/greenjobs_redesign
+export CLOUDFLARE_API_TOKEN="$GREENJOBS_PROD_CLOUDFLARE_API_TOKEN" CLOUDFLARE_ACCOUNT_ID="$GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID"
+WR="npx --no-install --prefix=$GJ/platform_worker wrangler"     # pinned copy: run `npm ci` in $GJ/platform_worker once
+WCFG="--config $GJ/platform_worker/wrangler.toml --env production"
+LEDGER=.tmp/greenjobs_release/production
+CF=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+```
+
+| # | UTC | Step | Owner | Command | Expected | Abort rule |
+|---|---|---|---|---|---|---|
+| 1 | 07:30 | Preflight | Us | `git checkout <A>`; `python3 $GJ/deploy/release.py check-config`; `python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json` (dry run) | `staging: ok`, `production: ok`; the dry run prints every command, `pending` lists no migration (all 12 applied 28 Nov) | Any problem line: fix in a commit, re-stage, re-run. Not green by 08:30: operator decides; nothing is live yet |
+| 2 | 07:45 | **Promote A: Worker + both Pages sites** | Us | `GREENJOBS_RELEASE_TARGET=production python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json --execute` | `record previous Worker version: the Worker does not exist yet -> first deploy, no previous version`; a `Version ID`; Pages deploys `greenjobs-ie` + `greenjobs-uk`; `$LEDGER/deploy_record.json` has `status: deployed` and `previous.first_deploy: true`. The routes attach, but every web record is still DNS-only to Strategies, so no visitor reaches the Worker yet | Non-zero exit: read the step, fix, re-run (idempotent; nothing is visible). A refused destructive migration means the D1 state is not what 28 Nov recorded: stop, operator |
+| 3 | 08:00 | **Worker secrets** (each: `python3 -c 'import secrets; print(secrets.token_urlsafe(48))' \| $WR secret put <NAME> $WCFG` for the generated ones; the Resend ones pasted at the prompt of `$WR secret put <NAME> $WCFG`) | Us; Diana for the Resend values | 1. `ACCOUNT_SIGNING_KEY`: generated (src/accounts/core.js, >= 32 chars; without it sign-in answers 503). 2. `LIST_MAIL_SIGNING_KEY`: generated (src/listmail/core.js, >= 32; alert / newsletter confirm and unsubscribe links). 3. `BUILD_TOKEN`: generated (src/routes/public.js, src/routes/import.js: `/api/export`, `/api/admin/import`; the same value goes to the smoke as `GREENJOBS_SMOKE_BUILD_TOKEN`). 4. `RESEND_API_KEY` (the name in `MAIL_KEY_NAME`; src/mail.js): Diana's Resend team, sending access to `send.greenjobs.ie` + `send.greenjobs.co.uk`. 5. `RESEND_WEBHOOK_SECRET` (the name in `MAIL_WEBHOOK_SECRET_NAME`; src/mail_events.js, >= 16 chars): the signing secret of the Resend webhook to `https://www.greenjobs.ie/api/mail/events/transactional`. Not today: `RESEND_ALERTS_API_KEY`, `RESEND_ALERTS_WEBHOOK_SECRET` (list stream; `LIST_MAIL_PROVIDER` stays `"none"`) | Each: `Success! Uploaded secret <NAME>`; then `$WR secret list $WCFG` lists exactly the 5 names | A missing Resend value: rows 4-10 continue (mail stays dry); row 11 waits for it. Never paste a value in chat or a file |
+| 4 | 08:15 | **Pages custom domains** | Us | `for d in www.greenjobs.ie greenjobs.ie; do curl -fsS -X POST -H "$H" -H 'Content-Type: application/json' -d "{\"name\":\"$d\"}" $CF/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-ie/domains; done`, the same for `www.greenjobs.co.uk greenjobs.co.uk` on `greenjobs-uk` | `"success": true` for 4 domains, status `pending` (the records still point at Strategies) | A 4xx other than "already exists": stop, read the error, fix before row 7 |
+| 5 | 08:30 | **Cut-off import, all accounts first** (inside ONE `python3 $GJ/dpa_guard.py run -- bash`; the 08:15 Strategies export of all five reports per site, fetched into `$GJ_RUN_DIR`) | Us; Keith's exporter for the 08:15 export | Per site S in `ie uk`: `python3 $GJ/accounts_import.py --site S --registration-csv ... --profiles-csv ... --alerts-csv ... --recruiters-csv ... --as-of <today> --emit-sql $GJ_RUN_DIR/S_accounts.sql`; `python3 $GJ/strategies_import.py --site S --report jobs --csv ... [--uk-jobs-csv ... for ie] --as-of <today> --emit-sql $GJ_RUN_DIR/S_jobs.sql --max-reject-rate 0.05`; `... --report applications --csv ... --jobs-csv ... --emit-sql $GJ_RUN_DIR/S_applications.sql --max-reject-rate 0.05`. Apply in this order only: `ie_accounts uk_accounts ie_jobs uk_jobs ie_applications uk_applications`, each `$WR d1 execute greenjobs --remote --file $GJ_RUN_DIR/<f>.sql --yes $WCFG` | Every importer exit 0; every `d1 execute` exit 0; counts in line with 28 Nov (jobs 73,098, applications 278,302, holders 180,023) plus the days since | Any non-zero: stop, fix, re-run the same files (upserts, idempotent). Done before the DNS flip on purpose: D1 refuses queries while an import runs (STATUS 28 Nov A5), so importing after row 7 would put errors on the live boards |
+| 6 | 09:00 | **Reconcile, per site** | Us | `$WR d1 export greenjobs --remote --output $GJ_RUN_DIR/d1.sql $WCFG`; `python3 $GJ/reconcile_accounts.py --site S <the same CSVs> --d1-dump $GJ_RUN_DIR/d1.sql --out $GJ_RUN_DIR/recon_S.json`; `python3 $GJ/reconcile_jobs.py --site S --jobs-csv ... --applications-csv ... --d1-dump $GJ_RUN_DIR/d1.sql --as-of <today> --out $GJ_RUN_DIR/recon_jobs_S.json` | Exit 0 on all 4 (`cv_not_in_export` holders need a ticket, §1 T-1 hard gate) | Exit 1: fix the import, repeat row 5 for the affected files, re-run. No DNS flip (row 7) until all 4 exit 0 or the operator writes the exception |
+| 7 | 09:30 | **DNS flip to proxied, greenjobs.ie then greenjobs.co.uk** | Operator (Cloudflare account) | Zone id: `curl -fsS -H "$H" "$CF/zones?name=greenjobs.ie"`; records **[READ-ONLY]**: `curl -fsS -H "$H" "$CF/zones/$ZID/dns_records?name=www.greenjobs.ie"` (and `name=greenjobs.ie`, type A/AAAA/CNAME only). Per web record: `curl -fsS -X PUT -H "$H" -H 'Content-Type: application/json' -d '{"type":"CNAME","name":"www.greenjobs.ie","content":"greenjobs-ie.pages.dev","proxied":true,"ttl":1}' $CF/zones/$ZID/dns_records/$RID` (apex: name `greenjobs.ie`, same content; delete any second apex A/AAAA). Then `greenjobs.co.uk` -> `greenjobs-uk.pages.dev`. MX, TXT, `mail.`, `send.`, `_domainkey`, `_dmarc` are never touched | Pages domains turn `active`; **[READ-ONLY]** `curl -sI https://www.greenjobs.ie/ie/` 200 with `server: cloudflare`; `curl -s https://www.greenjobs.ie/api/health` names sha A; `curl -sI https://greenjobs.ie/` 301 to `https://www.greenjobs.ie/`; `dig +short MX greenjobs.ie @1.1.1.1` unchanged | Boards 5xx or Worker paths broken: `GREENJOBS_RELEASE_TARGET=production bash $GJ/deploy/rollback.sh --record $LEDGER/deploy_record.json --execute` (first deploy: it runs `release.py unroute`, §4). Pages itself broken: fix forward. Never point DNS back at Strategies |
+| 8 | 09:45 | **Read-only production smoke** | Us | `python3 $GJ/deploy/smoke.py --env production --sha <A> --out $LEDGER/smoke.json`; `python3 $GJ/deploy/release.py record-smoke --ledger-dir $LEDGER --smoke $LEDGER/smoke.json` | `smoke pass recorded for <A>` | A failed check: fix forward, promote the fix (row 2 with its staging record). Not `promote.sh` on this first deploy: its automatic rollback has no previous version to restore |
+| 9 | 10:00 | 301 spot check, both sites | Us | **[READ-ONLY]** `curl -sI https://www.greenjobs.ie/for-employers.asp` and 20 more from the map | `301` with the right `location:` | Wrong target: fix the map, promote |
+| 10 | 10:15 | Go-live values present | Us | `git checkout <B>`; `python3 $GJ/deploy/release.py check-config --golive` | `production (go-live): ok`, exit 0 | Exit 2 lists each empty value: get it from the client, amend B, re-stage B. Not done by 12:30: operator decides (the site stays up with mail held dry) |
+| 11 | 10:30 | **Live-vars flip: promote B** | Us, with the operator's word | `GREENJOBS_RELEASE_TARGET=production python3 $GJ/deploy/release.py promote --sha <B> --staging-record .tmp/greenjobs_release/staging_B.json --execute`, then rows 8's smoke and record-smoke with `<B>` | `previous.worker_version_id` = the version serving A (no longer a first deploy); `/api/health` names B; smoke pass | Smoke fails or mail misbehaves: `GREENJOBS_RELEASE_TARGET=production bash $GJ/deploy/rollback.sh --record $LEDGER/deploy_record.json --execute` returns to the A version (dry mail) |
+| 12 | 10:45 | **End-to-end tests (the former 09:40 block), per site** | Us; Keith's poster | Apply to a test job with a small PDF from an outside address; staff post, edit and close a test job in `/admin/`; a real test mail in and out of info@<zone>; one imported test account signs in with the emailed link | Mail arrives in the board's inbox; the D1 row has `delivery_status='sent'`; the closed job answers 410 and refuses apply; **[READ-ONLY]** `dig +short MX <zone>` unchanged | A failed delivery: `failed_deliveries` alerts on Telegram within the hour; fix forward; misrouted mail: rollback to A (row 11's rule) |
+| 13 | 11:30 | GA4 + Search Console | Us | GA4 real-time on G-ZQPJGM484J (IE) and G-ZFW03XQE2N (UK); resubmit `sitemap.xml` on both properties, inspect 3 job URLs | Hits on both IDs; sitemap "Success" | Note and fix after the go/no-go; not a blocker |
+| 14 | 12:00 | Go / no-go confirmation | Debanjan + Keith | §3 criteria, written in the thread | All §3 items true | A failed item: fix forward by 13:30; rows 2 to 11 must be complete by **14:00 UTC** |
+| 15 | 16:00 | Afternoon re-check | Us | Rows 7, 8, 9 and 12's read-only checks again; the ops runner's hourly monitor line | Same results; heartbeat arrived | Same as the row it repeats |
+
+The scheduled checks keep running in the "GreenJobs ops runner" cloud session (hourly `ops/go_live_monitor.py`,
+daily `ops/d1_backup.py --live` at 02:23 UTC); the GitHub workflows `greenjobs_monitor.yml` / `greenjobs_backup.yml`
+stay dormant. The Worker's own uptime cron (production `UPTIME_ENABLED = "1"`, `OPS_ALERT_EMAIL` set) starts with row 2
+and mails once row 11 has made mail live.
 
 ## 3. Go / no-go criteria
 
@@ -194,26 +233,26 @@ Go only if all are true:
    site sees a closed job's past applicants at `/employer/applications/` (CV download works) while that job's public
    page answers 410.
 
-## 4. Rollback
+## 4. Fix forward (no rollback to Strategies; rewritten 28 Nov)
 
-**Trigger (any one):** a floor item fails and cannot be fixed within 2 hours; applications are lost or misrouted;
-a board is down for more than 30 minutes; mail is affected in any way.
+Strategies' contract ends on 3 Dec, it gives no access afterwards and its `www` certificates expire Thu 3 Dec 14:47
+UTC, so web records are **never** pointed back at Strategies. Every fallback stays inside GreenJobs' own Cloudflare
+account. All commands use the §2 shell.
 
-**Window:** Strategies switches off on Sun 6 Dec, so the last rollback decision is **Fri 4 Dec 17:00**. After that
-we fix forward.
+**Trigger (any one):** a floor item fails and cannot be fixed within 1 hour; applications are lost or misrouted; a
+board is down for more than 15 minutes; mail is affected in any way.
 
-**Steps:**
+| Situation | Command | What it does | Then |
+|---|---|---|---|
+| Bad **first** deploy (record says `previous.first_deploy: true`: A is the only Worker version) | `bash $GJ/deploy/rollback.sh --record $LEDGER/deploy_record.json` (dry run: prints the API calls), then the same with `GREENJOBS_RELEASE_TARGET=production ... --execute`. Direct form: `python3 $GJ/deploy/release.py unroute --env production --record $LEDGER/deploy_record.json [--execute]` | Lists the Worker routes on `greenjobs.ie` and `greenjobs.co.uk` (Cloudflare API `GET /zones?name=`, `GET /zones/<id>/workers/routes`) and deletes only the routes whose script is `greenjobs-platform`. Every request then falls through to the Pages sites on the same hosts: home, guides and the static pages answer; the Worker-only paths (`/api/*`, apply, sign-in, `/admin`, the job pages) answer from Pages (404) until re-routed. The Worker, its secrets, its crons and D1 are untouched; a re-run with no routes left is a no-op; the record gets an `unroute` entry | Fix the code, stage it, promote it (§2 row 2 with its staging record): the deploy re-attaches the routes |
+| Bad later deploy (a previous version is recorded, e.g. B after A) | `bash $GJ/deploy/rollback.sh --record $LEDGER/deploy_record.json` then `... --execute` | `wrangler rollback` to the recorded previous Worker version + Pages rollback of both projects (staging drills 7.6 s and 10.4 s) | Fix forward, promote the fix |
+| Mail misbehaves (wrong inbox, flood) | Commit `DRY_RUN = "1"` (or `MAIL_PROVIDER = "none"`) in `[env.production.vars]`, stage, promote; fastest: the rollback above back to the A version (dry mail) | Mail stops at the next request; deliveries record `dry_run` | Export the affected applications from D1 and forward them to the inbox |
+| Data damaged by an import or a migration | `$WR d1 time-travel info greenjobs $WCFG` (current bookmark), then `$WR d1 time-travel restore greenjobs --bookmark <previous.d1_bookmark from the record> $WCFG` (or `--timestamp <RFC3339>`) | Restores the WHOLE database to that point (30-day window); every write since is lost, so a human decides | Re-run §2 rows 5-6 for anything imported after the bookmark |
+| Data lost beyond Time Travel | Daily dump in R2 `greenjobs-backups` (`ops/d1_backup.py --live`, restore drill passed 28 Nov) or the Strategies archive in R2 `greenjobs-archive` (`ops/import_rehearsal.py` rebuilt everything with 0 missing on 28 Nov, ~45 min) | Full rebuild inside GreenJobs' account | Reconcile (§2 row 6) before reopening |
 
-1. **[OPERATOR CHANGE]** Restore the saved web records (apex and www) to Strategies' values from the T-7 inventory.
-   Path A: in the Cloudflare zone. Path B: at the current host. TTL stays 300 s.
-2. **[OPERATOR CHANGE]** Worker `DRY_RUN="1"` so nothing sends from the new stack.
-3. Verify: **[READ-ONLY]** `dig +short A D @1.1.1.1`, `curl -sI https://www.D/` shows the old server.
-4. Mail: nothing to do. MX was never changed during the web switch.
-5. Export any applications that reached the new stack during the switch and forward them to the inbox.
-6. Tell Keith the cause and the new switch time, still before Fri 4 Dec 17:00 if possible.
-
-**Rehearsal:** rollback is rehearsed once on staging (switch `staging.` record to a placeholder and back) before T-2,
-with times recorded.
+**Rehearsal:** `release.py unroute` and `rollback.sh` are covered offline by
+`tests/greenjobs_redesign/smoke/test_release_first_deploy.py`; the dry run (no `--execute`) prints the exact API calls
+and is safe to run at any time with the production token.
 
 ## 5. Post-switch daily checks (10 working days)
 
