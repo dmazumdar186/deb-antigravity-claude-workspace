@@ -332,16 +332,17 @@ def test_reconcile_fails_on_missing_changed_and_refused(capsys, tmp_path):
     assert code == 0 and rep["jobs"]["explained"] == {"edited_on_platform": 1}
 
 
-def test_refused_rows_are_kept_verbatim_and_fail_the_gate(capsys, tmp_path):
+def test_dirty_rows_are_rescued_and_the_gate_passes(capsys, tmp_path):
+    # 2026-11-28 rescue rules (zero data loss): a too-short job description is rebuilt from the job's own fields and
+    # an application to a job missing from the export lands on a closed placeholder job. Nothing is refused.
     jobs_csv, apps_csv = report_set(tmp_path, dirty=True)
     db = import_reports(capsys, tmp_path, jobs_csv, apps_csv)
-    held = dict(
-        q(
-            db,
-            "SELECT entity, disposition FROM strategies_source_rows WHERE disposition <> 'imported'",
-        )
-    )
-    assert held == {"job": "rejected:too_short", "application": "rejected:orphan_job"}
+    held = q(db, "SELECT entity, disposition FROM strategies_source_rows WHERE disposition <> 'imported'")
+    assert held == []
+    (desc,) = q(db, "SELECT description FROM jobs WHERE id='ie:strat:9003'")[0]
+    assert len(desc) >= 20 and desc.endswith("too short")  # the original text is kept, after a built lead
+    assert q(db, "SELECT status, created_by FROM jobs WHERE id='ie:strat:9999'") == [("closed", "import:stub")]
+    assert q(db, "SELECT COUNT(*) FROM applications WHERE job_id='ie:strat:9999'") == [(1,)]
     code, rep = recon(
         capsys,
         "--site",
@@ -357,11 +358,7 @@ def test_refused_rows_are_kept_verbatim_and_fail_the_gate(capsys, tmp_path):
         "--out",
         tmp_path / "r.json",
     )
-    assert code == 1 and rep["gate"]["missing"] == 2
-    assert {p["reason"] for p in rep["problems"]} == {
-        "rejected:too_short",
-        "rejected:orphan_job",
-    }
+    assert code == 0 and rep["gate"]["missing"] == 0, rep.get("problems")
 
 
 def test_dump_view_and_usage_errors(capsys, tmp_path):

@@ -357,9 +357,11 @@ def check_jobs(db, site: str, res: dict, today: str) -> tuple[dict, list[dict]]:
         tally.t["imported"] += 1
     check_source_rows(db, site, res, "jobs", tally)
     extra = db.execute(
-        "SELECT id FROM jobs WHERE site = ? AND source = 'strategies'", (site,)
+        "SELECT id, created_by FROM jobs WHERE site = ? AND source = 'strategies'", (site,)
     ).fetchall()
-    tally.t["extra_in_d1"] = sum(1 for x in extra if x["id"] not in want_ids)
+    tally.t["extra_in_d1"] = sum(1 for x in extra if x["id"] not in want_ids and x["created_by"] != "import:stub")
+    # closed placeholders for applications whose job was missing from the jobs export (strategies_import rescue)
+    tally.t["stub_jobs"] = sum(1 for x in extra if x["id"] not in want_ids and x["created_by"] == "import:stub")
     tally.t["by_status"] = by_status
     return tally.t, tally.problems
 

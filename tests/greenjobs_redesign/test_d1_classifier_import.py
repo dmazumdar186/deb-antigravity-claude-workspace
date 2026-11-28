@@ -717,14 +717,14 @@ def test_jobs_all_history_and_classified(capsys, tmp_path):
     # operator ruling 2026-11-22 (zero data loss): live AND closed jobs are imported; a closed one is 410 publicly
     out = tmp_path / "j.sql"
     code, d = imp(capsys, *base("jobs", ST / "jobs.csv"), "--emit-sql", out)
-    assert code == 0 and d["closed_jobs_emitted"] == 2 and d["source_rows_held"] == 1
+    assert code == 0 and d["closed_jobs_emitted"] == 2 and d["source_rows_held"] == 0
     sql = out.read_text(encoding="utf-8")
     con = fresh_db()
     con.executescript(sql)
     con.executescript(sql)
     jobs = dict(table(con, "SELECT source_id, sectors_json FROM jobs"))
-    assert set(jobs) == {"7001", "7002", "7003", "7004", "7005", "7007"}  # 7006 refused (short): kept verbatim
-    assert table(con, "SELECT disposition FROM strategies_source_rows WHERE source_id = '7006'") == [("rejected:too_short",)]
+    assert set(jobs) == {"7001", "7002", "7003", "7004", "7005", "7006", "7007"}  # 7006 rescued (short description)
+    assert table(con, "SELECT disposition FROM strategies_source_rows WHERE source_id = '7006'") == [("imported",)]
     assert dict(table(con, "SELECT source_id, status FROM jobs WHERE status = 'closed'")) == {"7002": "closed", "7003": "closed"}
     assert (
         json.loads(jobs["7001"])[0] == "Solar energy"

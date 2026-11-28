@@ -51,6 +51,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -782,6 +783,58 @@ class R2:
 # --------------------------------------------------------------------------- manifest
 
 
+class RunLock:
+    """One live pull at a time per output (2026-11-28): two runs at once overwrote each other's manifest and
+    checkpoint. An O_EXCL lock file beside the manifest (or, R2-only, in the temp dir keyed on the R2 prefix);
+    a lock left by a dead process is taken over, a live one refuses the run."""
+
+    def __init__(self, path: Path):
+        self.path, self.held = path, False
+
+    def acquire(self) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError:
+                try:
+                    pid = int(self.path.read_text(encoding="utf-8").split()[0])
+                except (OSError, ValueError, IndexError):
+                    pid = 0
+                if pid and _pid_alive(pid, self.path):
+                    raise Refusal(f"refused: another export run (pid {pid}) holds {self.path.name}; one pull at a time")
+                self.path.unlink(missing_ok=True)  # stale: its process is gone
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(f"{os.getpid()} {datetime.now(timezone.utc).isoformat()}\n")
+            self.held = True
+            return
+        raise Refusal(f"refused: could not take the run lock {self.path.name}")
+
+    def release(self) -> None:
+        if self.held:
+            self.path.unlink(missing_ok=True)
+            self.held = False
+
+
+LOCK_STALE_S = 12 * 3600  # Windows: no safe liveness probe, so a lock older than this counts as abandoned
+
+
+def _pid_alive(pid: int, path: Path) -> bool:
+    if os.name == "nt":  # os.kill(pid, 0) on Windows sends CTRL_C_EVENT to that process: never call it there
+        try:
+            return time.time() - path.stat().st_mtime < LOCK_STALE_S
+        except OSError:
+            return False
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # exists but not ours (PermissionError), or unknown: be safe, treat as alive
+    return True
+
+
 @dataclass
 class Store:
     """Where exports land: a local dir (--out) and/or R2. The manifest lives beside the CSVs."""
@@ -1278,7 +1331,8 @@ def _floor_grade(
             return "UNMEASURED", None
         if have.get((p.get(pk) or "").strip(), 0) < int(v or 0):
             short += 1
-    return ("MATCH" if short == 0 else "MISMATCH"), short
+    # FLOOR_PASS, not MATCH (2026-11-28): it proves each recruiter has at least its stated jobs, not a total match
+    return ("FLOOR_PASS" if short == 0 else "MISMATCH"), short
 
 
 def _grade(got: int, want: int) -> str:
@@ -1591,6 +1645,7 @@ def main(
     out = Out()
     clock = clock or (lambda: datetime.now(timezone.utc))
     sleeper = sleeper or time.sleep
+    lock: RunLock | None = None
     try:
         a = parse_args(argv)
         cfg = load_config(Path(a.config))
@@ -1703,6 +1758,9 @@ def main(
                 f"{a.profile_margin_min} min before 09:00)"
             )
         r2 = R2.from_env(a.r2_prefix, out) if a.r2 else None
+        lock = RunLock(out_dir / ".pull.lock" if out_dir else Path(tempfile.gettempdir())
+                       / f"gj_export_{hashlib.sha256(str(a.r2_prefix).encode()).hexdigest()[:12]}.lock")
+        lock.acquire()
         store = Store(out_dir, r2)
         store.load()
         cp = store.read_checkpoint() or {}
@@ -1748,6 +1806,9 @@ def main(
             "code in the --code-file and re-run the same command to resume (exit 6)"
         )
         return EXIT_NEEDS_CODE
+    finally:
+        if lock is not None:
+            lock.release()
 
 
 if __name__ == "__main__":

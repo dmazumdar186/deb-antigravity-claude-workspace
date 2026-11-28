@@ -1037,12 +1037,12 @@ def test_cross_checks_from_the_reports_own_counts(tmp_path, mock, monkeypatch):
     rec = json.loads((out / "reconciliation.json").read_text())
     cc = {c["check"]: c for c in rec["cross_checks"]}
     assert (
-        cc["recruiters.NoJobs_vs_jobs_rows"]["status"] == "MATCH"
+        cc["recruiters.NoJobs_vs_jobs_rows"]["status"] == "FLOOR_PASS"
         and cc["recruiters.NoJobs_vs_jobs_rows"]["expected"] == 24
     )
     assert (
         _lines(out)["jobs"]["admin_total_source"].startswith("cross_check:")
-        and _lines(out)["jobs"]["status"] == "MATCH"
+        and _lines(out)["jobs"]["status"] == "FLOOR_PASS"
     )
     assert (
         cc["jobs.NoApplications_vs_applications_rows"]["status"] == "MISMATCH"
@@ -1058,7 +1058,7 @@ def test_nojobs_is_a_floor_per_recruiter():
     }
     jobs = {str(i): {"ClientFK": "1"} for i in range(5)} | {"x": {"ClientFK": "9"}}
     assert bot._floor_grade(recs, jobs, "NoJobs", "ClientPK", "ClientFK") == (
-        "MATCH",
+        "FLOOR_PASS",
         0,
     )
     recs["2"]["NoJobs"] = "2"
@@ -1321,3 +1321,19 @@ def test_shorter_window_same_start_never_supersedes():
     long_ = {"window_start": "2026-10-01", "window_end": "2026-10-31"}
     short = {"window_start": "2026-10-01", "window_end": "2026-10-15"}
     assert bot.covers(long_, short) and not bot.covers(short, long_)
+
+
+def test_run_lock_one_pull_at_a_time(tmp_path):
+    """2026-11-28: two runs at once overwrote each other's manifest/checkpoint; the second now refuses."""
+    path = tmp_path / ".pull.lock"
+    first = bot.RunLock(path)
+    first.acquire()
+    with pytest.raises(bot.Refusal, match="one pull at a time"):
+        bot.RunLock(path).acquire()
+    first.release()
+    assert not path.exists()
+    path.write_text("999999999 2026-01-01T00:00:00+00:00\n", encoding="utf-8")  # a dead process's lock
+    taker = bot.RunLock(path)
+    taker.acquire()  # stale: taken over
+    assert taker.held and path.read_text(encoding="utf-8").split()[0] != "999999999"
+    taker.release()

@@ -175,8 +175,9 @@ def test_jobs_status_and_retention(capsys):
     f = d["files"][0]
     # 2026-11-22 (zero data loss): no retention cut for jobs; the old advert is imported, closed
     assert f["excluded"] == {} and d["retention_applied"] is False
-    assert d["reject_reasons"] == {"too_short": 1}
-    assert d["totals"]["live_jobs"] == 4  # 7002 closed on 01/09/2026
+    # 2026-11-28 rescue: 7006's too-short description is rebuilt from its fields (flagged), never refused
+    assert d["reject_reasons"] == {} and d["flags"]["rescued_description_short"] == 1
+    assert d["totals"]["live_jobs"] == 5  # 7002 closed on 01/09/2026; 7006 now imported
 
 
 def test_profiles_merge_and_unknown(capsys):
@@ -192,9 +193,10 @@ def test_profiles_without_email_source_is_usage_error(capsys):
 
 def test_applications_orphan_and_dedupe(capsys):
     code, d, _ = run(capsys, *base("applications", FIX / "applications.csv"), "--jobs-csv", FIX / "jobs.csv")
-    assert code == 0 and d["reject_reasons"] == {"orphan_job": 1}
+    # 2026-11-28 rescue: the orphan (7999, job not in the export) is kept under a closed placeholder job
+    assert code == 0 and d["reject_reasons"] == {} and d["flags"]["rescued_stub_job"] == 1
     # 2026-11-22 zero data loss: the two 7001 applications of one person on different days are both kept
-    assert d["totals"]["duplicates_collapsed"] == 0 and d["totals"]["records_out"] == 7
+    assert d["totals"]["duplicates_collapsed"] == 0 and d["totals"]["records_out"] == 8
     assert "source_rows_held" not in d  # dry run: nothing emitted
 
 
@@ -210,7 +212,7 @@ def test_known_job_ids_file(capsys, tmp_path):
     ids.write_text("# job ids\n7001\n7002\n", encoding="utf-8")
     code, d, _ = run(capsys, *base("applications", FIX / "applications.csv"), "--known-job-ids", ids,
                      "--max-reject-rate", "0.9")
-    assert code == 0 and d["reject_reasons"]["orphan_job"] == 4
+    assert code == 0 and d["reject_reasons"] == {} and d["flags"]["rescued_stub_job"] == 4
 
 
 # --------------------------------------------------------------------------- gates
@@ -220,13 +222,13 @@ def test_missing_required_header_exit_2(capsys):
     assert code == 2 and "email" in d["error"] and "alias" in d["error"]
 
 
-@pytest.mark.parametrize("months", ["5", "85", "0"])
+@pytest.mark.parametrize("months", ["5", "85", "-1"])
 def test_retention_bounds(capsys, months):
     code, d, _ = run(capsys, *base("candidates", FIX / "candidates_batch1.csv"), "--retention-months", months)
     assert code == 2
 
 
-@pytest.mark.parametrize("months", ["6", "84"])
+@pytest.mark.parametrize("months", ["6", "84", "0"])  # 0 = no cut (Keith's "full history" option)
 def test_retention_bounds_ok(capsys, months):
     code, _, _ = run(capsys, *base("candidates", FIX / "candidates_batch1.csv"), "--retention-months", months)
     assert code == 0
@@ -335,11 +337,12 @@ def test_emitted_sql_idempotent(capsys, tmp_path):
         con.executescript(f.read_text(encoding="utf-8"))
     first = counts(con)
     # Only consented candidates (Marketing/Consent 1, no explicit 0) reach D1: 1001, 1010, 1021 of 23. Jobs and
-    # applications are ALL imported (operator ruling 2026-11-22, zero data loss): 6 jobs (7006 refused: too short,
-    # kept verbatim in strategies_source_rows), 7 applications (7999 is an orphan: refused, kept verbatim).
-    assert first == {"employers": 4, "jobs": 6, "candidates": 3, "applications": 7, "import_batches": 6}
+    # applications are ALL imported (operator ruling 2026-11-22, zero data loss; rescue rules 2026-11-28): 7 jobs
+    # (7006's short description rebuilt) + 1 closed placeholder job (7999, not in the jobs export) and 8 applications.
+    assert first == {"employers": 4, "jobs": 8, "candidates": 3, "applications": 8, "import_batches": 6}
     held = dict(con.execute("SELECT source_id, disposition FROM strategies_source_rows WHERE disposition <> 'imported'").fetchall())
-    assert held == {"7006": "rejected:too_short", next(k for k in held if k.startswith("row-")): "rejected:orphan_job"}
+    assert held == {}
+    assert con.execute("SELECT status, created_by FROM jobs WHERE source_id='7999'").fetchone() == ("closed", "import:stub")
     for f in files:
         con.executescript(f.read_text(encoding="utf-8"))
     assert counts(con) == first

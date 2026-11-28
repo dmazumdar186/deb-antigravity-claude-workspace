@@ -740,6 +740,69 @@ def stable_id(site: str, sid: str) -> str:
     return f"{site}:strat:{sid}"
 
 
+# ----------------------------------------------------------------- rescue rules (zero data loss, 2026-11-28)
+# The first real test import (27 Nov) refused 286 jobs on the D1 CHECK limits (title 3..160, description 20..20000,
+# location 1..120) and so orphaned 1,000 applications. A refused job never reaches the board or its employer's
+# console. Rescue instead: fit the value into the limit, flag it (flags["rescued_<rule>"] + a warning with the
+# evidence), and keep the verbatim source row (strategies_source_rows) as the full original. Nothing is dropped.
+
+TITLE_MIN, TITLE_MAX, DESC_MIN, DESC_MAX, LOC_MAX, NAME_MAX = 3, 160, 20, 20000, 120, 120
+NOT_STATED = "Not stated"
+UNKNOWN_JOB_SID = "no-job-id"
+
+
+def rescued(ctx: Ctx, column: str, rule: str, evidence: str = "") -> None:
+    key = f"rescued_{rule}"
+    ctx.flags[key] = ctx.flags.get(key, 0) + 1
+    ctx.warn(column, key, evidence)
+
+
+def fit(text: str, limit: int, marker: str = "\u2026") -> str:
+    return text if len(text) <= limit else text[: limit - len(marker)].rstrip() + marker
+
+
+def rescue_title(v: dict, ctx: Ctx, fallback: str) -> str:
+    t = re.sub(r"\s+", " ", str(v.get("title") or "")).strip()
+    company = str(v.get("company_name") or v.get("job_company") or "").strip()
+    if not t:
+        t = str(v.get("job_ref") or "").strip() or fallback
+        rescued(ctx, "title", "title_missing", t[:40])
+    if len(t) < TITLE_MIN:
+        short = t
+        t = f"{t} ({company})" if company else f"{t} (job)"
+        if len(t) < TITLE_MIN:
+            t = f"{t} role"
+        rescued(ctx, "title", "title_short", f"len={len(short)}")
+    if len(t) > TITLE_MAX:
+        rescued(ctx, "title", "title_long", f"len={len(t)} max={TITLE_MAX}")
+        t = fit(t, TITLE_MAX)
+    return t
+
+
+def rescue_description(v: dict, ctx: Ctx, title: str, location: str) -> str:
+    d = str(v.get("description") or "")
+    if len(d) > DESC_MAX:
+        n0 = len(d)
+        d = re.sub(r"\n{3,}", "\n\n", re.sub(r"[ \t\r\f\v]+", " ", d)).strip()  # whitespace bloat first
+        if len(d) > DESC_MAX:
+            d = fit(d, DESC_MAX, " [\u2026]")
+            rescued(ctx, "description", "description_long_truncated", f"len={n0} max={DESC_MAX}")
+        else:
+            rescued(ctx, "description", "description_long_whitespace", f"len={n0}->{len(d)}")
+    if len(d.strip()) < DESC_MIN:
+        company = str(v.get("company_name") or v.get("job_company") or "").strip()
+        bits = [title + (f" at {company}" if company else ""), f"Location: {location}"]
+        if v.get("closing"):
+            bits.append(f"Closing date: {str(v['closing'])[:10]}")
+        lead = ". ".join(bits) + "."
+        rescued(ctx, "description", "description_missing" if not d.strip() else "description_short", f"len={len(d.strip())}")
+        d = f"{lead}\n\n{d.strip()}" if d.strip() else f"{lead} Archived advert imported from Strategies."
+        if len(d) < DESC_MIN:
+            d = f"{d} Archived advert imported from Strategies."
+        d = fit(d, DESC_MAX, " [\u2026]")
+    return d
+
+
 def name_norm(name: str) -> str:
     s = unicodedata.normalize("NFKC", name).lower().lstrip("'")
     s = re.sub(r"[^\w\s]", " ", s)
@@ -790,7 +853,7 @@ def job_location(v: dict) -> str:
     """sVicinityDesc, else sRegionDesc (both optional headers; one must exist, a row needs one value)."""
     loc = v.get("location") or v.get("region")
     if not loc:
-        raise RowReject("missing_required", "location", "")
+        return None  # build() rescues it (NOT_STATED) and flags it
     return loc
 
 
@@ -887,11 +950,18 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         closing = v.get("closing")
         status = "live" if closing and closing[:10] >= ctx.as_of.isoformat() else "closed"
         emp = v.get("employer_id")
+        loc = job_location(v)
+        if not loc:
+            rescued(ctx, "location", "location_missing")
+            loc = NOT_STATED
+        title = rescue_title(v, ctx, f"Job {sid}")
+        description = rescue_description(v, ctx, title, loc)
+        v = {**v, "title": title, "description": description}  # classify_job reads the rescued values
         rec.update(id=stable_id(site, sid), source_id=sid,
                    employer_id=Raw(f"(SELECT id FROM employers WHERE id = {sql_lit(stable_id(site, emp))})") if emp else None,
-                   title=v["title"], location=job_location(v), region=v.get("region"), job_type=v.get("job_type"),
+                   title=title, location=loc, region=v.get("region"), job_type=v.get("job_type"),
                    sal_min=sal_min, sal_max=sal_max, currency=cur, period=period, sal_text=v.get("sal_text"),
-                   sectors_json=v.get("sectors") or "[]", summary=v.get("summary"), description=v["description"],
+                   sectors_json=v.get("sectors") or "[]", summary=v.get("summary"), description=description,
                    **apply_fields(v, ctx), status=status, posted_at=v.get("posted"), closing_at=closing)
         c = classify_job(ctx, v, rec)
         rec["sectors_json"] = cjson(c["sectors"] or c["suggested_sectors"])
@@ -935,17 +1005,31 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
                    query_json=qjson, query_hash=qhash)
         rec["_key"], rec["_key2"] = f"{email}|{qhash}", None
     elif report == "applications":
-        job_sid = v["job_id"]
+        job_sid = v.get("job_id")
+        if not job_sid:
+            rescued(ctx, "job_id", "job_id_missing")
+            job_sid = UNKNOWN_JOB_SID
         known = aux.get("job_ids")
-        if known is not None and job_sid not in known:
-            raise RowReject("orphan_job", "job_id", f"job_id={job_sid}"[:40])
+        stub = None
+        if (known is not None and job_sid not in known) or job_sid == UNKNOWN_JOB_SID:
+            # the job is not in this import: a closed placeholder job built from the application's own job
+            # columns, so the application (and its FK) survives. ON CONFLICT DO NOTHING: a real job always wins.
+            rescued(ctx, "job_id", "stub_job", f"job_id={job_sid}"[:40])
+            stub = stub_job(site, job_sid, v, ctx)
         name = v.get("applicant_name") or join_name(v.get("first_name"), v.get("last_name"))
         if not name:
-            raise RowReject("missing_required", "applicant_name", "")
-        if len(name) > 120:
-            raise RowReject("too_long", "applicant_name", f"len={len(name)} max=120")
+            rescued(ctx, "applicant_name", "applicant_name_missing")
+            name = "(name not given)"
+        if len(name) > NAME_MAX:
+            rescued(ctx, "applicant_name", "applicant_name_long", f"len={len(name)} max={NAME_MAX}")
+            name = fit(name, NAME_MAX)
         job_id = stable_id(site, job_sid)
-        email = v["applicant_email"]
+        email = v.get("applicant_email")
+        if not email:
+            # RFC 2606 .invalid: can never be delivered; unique per source row so dedupe never merges two people
+            h = hashlib.sha256(f"{site}|{job_sid}|{name}|{act}|{v.get('strategies_id') or ''}".encode("utf-8")).hexdigest()[:16]
+            email = f"no-email-{h}@missing.invalid"
+            rescued(ctx, "applicant_email", "applicant_email_missing")
         # 2026-11-22: no consent filter and no field policy here: every application, every field the employer saw
         dk = hashlib.sha256(f"{site}|{job_id}|{email}".encode("utf-8")).hexdigest()
         app_sid = v.get("strategies_id")
@@ -966,10 +1050,22 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
             dedupe_key=dk,
             submitted_at=act,
         )
-        rec["_pair"], rec["_candidate"] = dk, v.get("candidate_id")
+        rec["_pair"], rec["_candidate"], rec["_stub_job"] = dk, v.get("candidate_id"), stub
         # identical (job, email, date, id) = the same application in two overlapping batches; anything else is kept
         rec["_key"], rec["_key2"] = f"{dk}|{act}|{app_sid or ''}", app_sid
     return rec
+
+
+def stub_job(site: str, job_sid: str, v: dict, ctx: Ctx) -> dict:
+    """A closed placeholder job for an application whose job is not in the import (created_by 'import:stub')."""
+    sub = {"title": v.get("job_title"), "company_name": v.get("job_company"), "job_ref": v.get("job_ref"),
+           "closing": v.get("job_closing"), "description": ""}
+    title = rescue_title(sub, Ctx(site=site, report="jobs", as_of=ctx.as_of, cutoff_iso=ctx.cutoff_iso,
+                                  date_formats=ctx.date_formats), f"Job {job_sid}")
+    desc = (f"{title}" + (f" at {sub['company_name']}" if sub["company_name"] else "") + ". This advert is not in "
+            "the Strategies jobs report; this placeholder keeps the applications made to it.")
+    return {"id": stable_id(site, job_sid), "source_id": job_sid, "title": title, "description": fit(desc, DESC_MAX),
+            "closing_at": sub["closing"]}
 
 
 def collapse(records: list[dict], ctx: Ctx) -> tuple[list[dict], int]:
@@ -1170,7 +1266,7 @@ def process(
                 values = {}
                 for fname, idx in colmap.items():
                     values[fname] = convert(fname, fields[fname], cells[idx], ctx)
-                    if fields[fname].get("required") and values[fname] is None:
+                    if fields[fname].get("required") and values[fname] is None and not fields[fname].get("rescue"):
                         raise RowReject("missing_required", fname, "")
                 tag = values.get("site_tag")
                 if "site_tag" in colmap:
@@ -1521,6 +1617,19 @@ def emit_sql(
                     ],
                 )
             )
+    if report == "applications":
+        stubs = {r["_stub_job"]["id"]: r["_stub_job"] for r in result["records"] if r.get("_stub_job")}
+        if stubs:
+            t = templates["jobs"]
+            cut = t.find(" ON CONFLICT")
+            if cut < 0:
+                raise UsageError("upserts.sql jobs statement has no ON CONFLICT clause (stub jobs need one)")
+            t_stub = t[:cut] + " ON CONFLICT (id) DO NOTHING;"
+            lines.append(f"-- {len(stubs)} placeholder job(s) for applications whose job is not in the import (closed).")
+            for sj in stubs.values():
+                lines.append(render(t_stub, [sj["id"], site, "strategies", sj["source_id"], None, sj["title"], NOT_STATED,
+                                             None, None, None, None, None, None, None, "[]", None, sj["description"],
+                                             "email", None, None, "closed", None, sj["closing_at"], "import:stub", now]))
     for r in result["records"]:
         table, params = params_for(report, site, r, now)
         lines.append(render(templates[table], params))
@@ -1634,7 +1743,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--sniff", metavar="FILE", help="read only the header row + first data row of FILE and print "
                     "which fields map, which required fields are missing and which headers are unknown (no cell values)")
     ap.add_argument("--as-of", help="YYYY-MM-DD (default: today UTC)")
-    ap.add_argument("--retention-months", type=int, default=24, help=f"{RETENTION_MIN}..{RETENTION_MAX}")
+    ap.add_argument("--retention-months", type=int, default=24, help=f"0 = no cut (full history), else {RETENTION_MIN}..{RETENTION_MAX}")
     ap.add_argument("--min-yield", type=ratio(0.0, 1.0, "--min-yield"), default=0.05)
     ap.add_argument("--max-reject-rate", type=ratio(0.0, 1.0, "--max-reject-rate"), default=0.20)
     ap.add_argument("--allow-low-yield", action="store_true")
@@ -1697,8 +1806,9 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
         return sniff(check_input(args.sniff), args.report, load_mapping(Path(args.mapping)))
     if not args.site or not args.csv:
         raise UsageError("--site and --csv are required (or use --sniff FILE)")
-    if not RETENTION_MIN <= args.retention_months <= RETENTION_MAX:
-        raise UsageError(f"--retention-months must be {RETENTION_MIN}..{RETENTION_MAX}, got {args.retention_months}")
+    if args.retention_months != 0 and not RETENTION_MIN <= args.retention_months <= RETENTION_MAX:
+        raise UsageError(f"--retention-months must be 0 (no cut: full history) or {RETENTION_MIN}..{RETENTION_MAX}, "
+                         f"got {args.retention_months}")
     today = datetime.now(timezone.utc).date()
     if args.as_of:
         try:
@@ -1747,7 +1857,7 @@ def run(args: argparse.Namespace) -> tuple[int, dict]:
                          "column, so retention and the Consent gate come from the candidate row")
 
     refuse_uk_site_tag(args.site, args.expect_site_tag)
-    cutoff = months_before(as_of, args.retention_months)
+    cutoff = months_before(as_of, args.retention_months) if args.retention_months else date(1900, 1, 1)
     ctx = Ctx(site=args.site, report=args.report, as_of=as_of, cutoff_iso=f"{cutoff.isoformat()}T00:00:00Z",
               date_formats=mapping["date_formats"], taxonomy_path=args.taxonomy)
     aux: dict = {"expect_site_tag": args.expect_site_tag, "policy": policy}

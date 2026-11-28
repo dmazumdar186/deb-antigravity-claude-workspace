@@ -63,6 +63,7 @@ def test_layout_in_chromium(board):
             "node",
             str(REPO / "tests" / "greenjobs_redesign" / "r4_layout.mjs"),
             str(board),
+            f"{SEED.isoformat()}T12:00:00Z",  # browser clock = the build's today, not the wall clock
         ],
         capture_output=True,
         text=True,

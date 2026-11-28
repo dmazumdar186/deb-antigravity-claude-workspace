@@ -81,7 +81,7 @@
   "known_importer_issues_found": [
     "jobs import slow (>30 min per site): keyword matcher, fixed 2026-11-28",
     "LastChange held action text, not a date, so the value was dropped: fixed 2026-11-28",
-    "applications orphan check uses only the jobs the import KEPT (strategies_import.py --jobs-csv): the 1,000 orphan_job applications belong to the 286 jobs rejected on our side (export recheck: only IE 1 / UK 0 applications point at a job missing from the jobs file). Open: needs the job rejects fixed or the orphan check widened before the live import."
+    "applications orphan check uses only the jobs the import KEPT (strategies_import.py --jobs-csv): the 1,000 orphan_job applications belong to the 286 jobs rejected on our side (export recheck: only IE 1 / UK 0 applications point at a job missing from the jobs file). Fixed 2026-11-28: rescue rules (no job or application is refused) + closed placeholder jobs; to prove on the real archive in the next run."
   ],
   "totals_both_sites": {
     "jobs": {
@@ -98,5 +98,14 @@
       "kept_pct": 99.6
     },
     "left_out_total": 1314
+  },
+  "fixes_2026-11-28": {
+    "expected_on_rerun": {
+      "jobs_rejected": 0,
+      "applications_rejected_orphan_job": 0,
+      "applications_rejected_missing_required": 0,
+      "still_collapsed": "exact duplicate rows only (UK applications: 1 on 27 Nov)"
+    },
+    "proof_status": "synthetic tests only; real archive not re-run (R2 token GREENJOBS_CF_TOKEN rejected 401; run folder gone)"
   }
 }

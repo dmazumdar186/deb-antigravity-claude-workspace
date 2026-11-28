@@ -23,9 +23,14 @@ ON CONFLICT (id) DO UPDATE SET
   sal_text = excluded.sal_text, sectors_json = excluded.sectors_json, summary = excluded.summary,
   description = excluded.description, closing_at = excluded.closing_at,
   apply_mode = excluded.apply_mode, apply_email = excluded.apply_email, apply_url = excluded.apply_url,
-  status = CASE WHEN jobs.status = 'closed' THEN 'closed' ELSE excluded.status END,
+  status = CASE WHEN jobs.status = 'closed' AND jobs.created_by <> 'import:stub' THEN 'closed' ELSE excluded.status END,
+  employer_id = CASE WHEN jobs.created_by = 'import:stub' THEN excluded.employer_id ELSE jobs.employer_id END,
+  posted_at = CASE WHEN jobs.created_by = 'import:stub' THEN excluded.posted_at ELSE jobs.posted_at END,
+  created_by = CASE WHEN jobs.created_by = 'import:stub' THEN excluded.created_by ELSE jobs.created_by END,
   version = jobs.version + 1, updated_at = excluded.updated_at
 WHERE jobs.source = 'strategies';  -- console-owned rows are never overwritten by an import
+-- 'import:stub' (2026-11-28): a closed placeholder made for applications whose job was missing from the import;
+-- the real job, when it arrives, replaces it whole (status, employer, posted date, created_by).
 
 -- jobs (console edit): optimistic lock; 0 rows changed = stale version -> HTTP 409.
 -- Sets source = 'console' so a later Strategies re-import (guard above) never overwrites the edit.
