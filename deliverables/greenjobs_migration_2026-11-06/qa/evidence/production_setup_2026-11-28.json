@@ -1,0 +1,41 @@
+{
+ "generated_at": "2026-11-28T16:00:00+00:00",
+ "account": "GreenJobs Cloudflare account (Accounts@greenjobs.ie's Account)",
+ "d1": {
+  "name": "greenjobs",
+  "id": "80afd052-3b92-419e-8ad9-b5b3d8fc445b",
+  "location_hint": "weur",
+  "schema_applied": true,
+  "migrations_applied": 12,
+  "tables_remote": 51,
+  "tables_local_schema": 51,
+  "tables_diff": 0,
+  "member_data_loaded": false
+ },
+ "r2": {
+  "greenjobs-archive": "WEUR",
+  "greenjobs-cvs": "WEUR",
+  "greenjobs-backups": "WEUR"
+ },
+ "pages": {
+  "greenjobs-ie": "greenjobs-ie.pages.dev (no custom domain, no deployment)",
+  "greenjobs-uk": "greenjobs-uk.pages.dev (no custom domain, no deployment)"
+ },
+ "worker": {
+  "deployed": false,
+  "reason": "wrangler deploy --env production attaches the greenjobs.ie / greenjobs.co.uk routes; that is the switch-day promote step"
+ },
+ "release_check_config": "production: ok",
+ "workers_paid_plan": "not API-verifiable with this token (no billing scope); CLIENT_ASKS_MINIMISED_2026-11-26.md records Diana's Workers Paid step",
+ "d1_import_capacity_synthetic": {
+  "bytes": 250002450,
+  "statements": 71701,
+  "seconds": 27,
+  "exit": 0,
+  "rows": 71701,
+  "rows_expected": 71701,
+  "crlf_rows_preserved": "71701/71701",
+  "scratch_db": "greenjobs-loadtest-tmp, deleted after the test",
+  "note": "D1 is unavailable to queries while a file import runs"
+ }
+}
