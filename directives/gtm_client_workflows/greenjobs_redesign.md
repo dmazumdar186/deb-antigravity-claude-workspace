@@ -351,8 +351,8 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 - Inputs: a commit on main; GitHub environments `staging` and `production` holding the secrets named in
   ENVIRONMENTS.md (never valued in the repo).
 - Tools/Scripts: workflows `.github/workflows/greenjobs_ci.yml`, `greenjobs_cd_staging.yml`,
-  `greenjobs_promote.yml`; `release.py` (stage / promote / rollback / record-smoke / verify-promotable /
-  seed-sql / check-config / scan-secrets); `smoke.py`.
+  `greenjobs_promote.yml`; `release.py` (stage / promote / rollback / unroute / record-smoke / verify-promotable /
+  seed-sql / check-config [--golive] / scan-secrets); `smoke.py`.
 - Outputs: per run `deploy_record.json` + append-only `ledger.jsonl` + `summary.md` (sha, Worker version id,
   Pages deployment ids, D1 migration level, previous versions, D1 bookmark, backup object, smoke, rollback,
   times), uploaded as the `greenjobs-<env>-ledger-<sha>` artifact and written to the job summary.
@@ -365,13 +365,21 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      staging artifact; `release.py promote --execute` (previous versions, D1 export to the client's R2,
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
-  4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs.
+  4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs. If the
+     record says `previous.first_deploy = true`, rollback.sh runs `release.py unroute` instead (production
+     only; dry-run by default): it deletes only this Worker's routes on the two production zones (zone must be
+     in the configured account; paginated route lists refuse), so every path falls through to the Pages sites.
+     Worker, secrets, crons and D1 stay; re-route with `promote` of a fixed commit.
+  5. Before the switch: `release.py check-config --golive` (production only, exit 2 lists each empty go-live var:
+     MAIL_FROM, APPLY_INBOX_IE/UK, STAFF_EMAILS, ACCESS_AUD, LIST_FROM_IE/UK; also refuses MAIL_PROVIDER "none").
 - Edge cases: `--execute` needs `GREENJOBS_RELEASE_TARGET=<env>`, no `REPLACE_` placeholders, HEAD = sha;
   destructive migrations (DROP / DELETE / RENAME / TRUNCATE; 0001 is one) need `--allow-destructive` and a
   D1 Time Travel bookmark first (2026-11-24: promote no longer runs `d1 export` on the GitHub runner, because
   GitHub is not a DPA sub-processor and no member data may leave Cloudflare; the bookmark is the restore point,
   and daily R2 backups are `ops/d1_backup.py`'s job); D1 is never auto-restored (Time Travel restore is
-  printed for a human); a first production deploy has no previous version, so rollback fails loud;
+  printed for a human); a first production deploy (wrangler `deployments status` answers "does not exist",
+  code 10007 only) is recorded as `previous.first_deploy = true` instead of failing; `rollback` refuses such a
+  record (exit 3, status `rollback_impossible`) and names `unroute`;
   staging seeds public jobs only (`assert_seed_safe`); smoke write checks use per-run idempotency keys and
   always close the jobs they opened. The workspace redteam-gate hook blocks running `release.py` /
   `stage.sh` from a dirty tree in a Claude session: test through `pytest tests/greenjobs_redesign/smoke`.
@@ -382,6 +390,8 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 
 - 2026-11-20 (release pipeline): staging + production wrangler envs, CI / CD-to-staging / gated promote
   workflows, `deploy/release.py` (ledger, backup-before-migrate, rollback), `deploy/smoke.py`, 47 offline tests.
+- 2026-11-28 (release pipeline, b77bc3d): first production deploy recorded as `previous.first_deploy`; new
+  `unroute` command (rollback.sh uses it for a first-deploy record; `rollback` refuses one); `check-config --golive`.
 
 ## Strategies export bot (migration, 2026-11-20)
 

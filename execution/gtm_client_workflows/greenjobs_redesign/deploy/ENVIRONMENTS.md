@@ -76,6 +76,9 @@ Repository variable `GREENJOBS_STAGING_READY=true` switches CD to staging on (sk
    migrations need `allow_destructive`; migrate, deploy Worker, deploy boards; read-only smoke (canary off by
    default); on failure, automatic rollback of the Worker and both Pages projects, then smoke again.
    D1 is never restored automatically; the rollback prints the Time Travel restore command for a human.
+   A first production deploy (no earlier Worker: wrangler code 10007) is recorded as `previous.first_deploy`;
+   there is no version to roll back to, so `rollback` refuses it (exit 3) and `rollback.sh` runs
+   `release.py unroute` instead (dry run unless `--live`; deletes only this Worker's routes on the two zones).
 
 ## Smoke checks (`smoke.py`)
 
