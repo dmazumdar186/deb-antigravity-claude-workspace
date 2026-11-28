@@ -2,6 +2,25 @@
 
 Internal, operator only. Written 26 Nov 2026 while the 123 Reg domains were moving. The guard that tells you when to use this page is `execution/gtm_client_workflows/greenjobs_redesign/ops/dns_watcher.py --parity` (one line per domain, OK or DRIFT, exit 2 on drift; state in `.tmp/greenjobs_guard/parity_state.json`). Nothing in this runbook is sent by code. Every message to Diana is written by the operator and goes through `/redteam` and `ask_lint.py` first.
 
+## From the switch on (Thu 3 Dec): the fallback holds on its own (added 28 Nov)
+
+Strategies' contract ends on 3 Dec: no access, no requests, no rollback to Strategies. The DNS rollback below would
+point visitors back at Strategies' servers, so it is **not** a fallback for the new platform; use it only for a
+mail-record problem during the nameserver move. Strategies' `www` certificates expire Thu 3 Dec 14:47 UTC (CT log),
+so the switch must be complete before 14:00 UTC. The self-contained fallback, all inside GreenJobs' own accounts:
+
+1. **Code:** `deploy/rollback.sh` restores the previous Worker version and both Pages deployments (staging drills
+   7.6 s and 10.4 s). The first production deploy has no previous version: its fallback is to promote the last
+   known-good commit again (`release.py promote` with that commit's staging record), not a rollback.
+2. **Data, minutes old:** D1 Time Travel (30 days, point in time; bookmark readable on 28 Nov:
+   `wrangler d1 time-travel info greenjobs --env production`); `release.py promote` records a bookmark before every
+   migration.
+3. **Data, daily:** `ops/d1_backup.py --live` dump in R2 `greenjobs-backups` (first live backup and live restore
+   drill passed 28 Nov; `greenjobs_backup.yml` runs it daily at 02:23 UTC).
+4. **Data, from scratch:** the full Strategies archive in R2 `greenjobs-archive` (288 files, sha256-checked);
+   `ops/import_rehearsal.py` rebuilt every job, application and account from it with 0 missing on 28 Nov (~45 min).
+5. **DNS:** both zones and every record live in GreenJobs' Cloudflare account; a record fix is made there.
+
 ## Guardrail
 
 1. No old hosting or DNS account at Hosting Ireland, LetsHost, 123 Reg or Strategies is cancelled, downgraded or allowed to lapse until at least 14 days after the 3 Dec switch, so not before Thu 17 Dec 2026. The old zones and the old web and mail hosts are the rollback target until then.

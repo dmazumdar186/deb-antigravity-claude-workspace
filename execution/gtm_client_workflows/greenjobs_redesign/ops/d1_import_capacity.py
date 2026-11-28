@@ -5,7 +5,7 @@ description: The real-data rehearsal runs against local SQLite; the live import 
   upserts on a scratch table; no member data), runs `wrangler d1 execute <db> --remote --file` against a SCRATCH
   database named in --database (refuses the production name 'greenjobs'), then counts the rows. Reports seconds,
   exit code and row count as JSON. Never sends mail; spend 0.00 (D1 writes are within the plan).
-inputs: --database NAME --database-id UUID (scratch D1), --mb N (default 250), --account-id (GreenJobs account),
+inputs: --live (default: dry run, writes nothing), --database NAME --database-id UUID (scratch D1), --mb N (default 250), --account-id (GreenJobs account),
   --out JSON; env CLOUDFLARE_API_TOKEN (any value when the session proxy injects the token)
 outputs: --out JSON {bytes, statements, seconds, exit, rows}; stdout summary
 """
@@ -72,7 +72,12 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mb", type=int, default=250)
     ap.add_argument("--out", required=True)
     ap.add_argument("--timeout", type=int, default=3000)
+    ap.add_argument("--live", action="store_true", help="run the import against the scratch D1 (default: dry run)")
     a = ap.parse_args(argv)
+    if not a.live:
+        print(json.dumps({"dry_run": True, "database": a.database, "mb": a.mb,
+                          "would_run": f"wrangler d1 execute {a.database} --remote --file <{a.mb} MB synthetic SQL>"}))
+        return 0
     if a.database == PRODUCTION_DB:
         print("refused: never load-test the production database", file=sys.stderr)
         return 2
