@@ -31,10 +31,17 @@ async function setup(envOver = {}) {
   return { runUptime, mailer, env, sent };
 }
 
-test('every wrangler environment ships uptime OFF with no targets (enabled only once the Controller account is set)', () => {
-  const on = [...TOML.matchAll(/^UPTIME_ENABLED\s*=\s*"([^"]*)"/gm)].map((m) => m[1]);
-  const tg = [...TOML.matchAll(/^UPTIME_TARGETS\s*=\s*"([^"]*)"/gm)].map((m) => m[1]);
-  assert.ok(on.length >= 4 && on.every((v) => v === '0'), on.join());
+test('uptime is ON with the four board targets in production only (Controller account set 28 Nov); OFF elsewhere', () => {
+  const sections = TOML.split(/^\[/m);
+  const prod = sections.filter((s) => s.startsWith('env.production.vars]')).join('');
+  const rest = sections.filter((s) => !s.startsWith('env.production.vars]')).join('');
+  const val = (src, k) => [...src.matchAll(new RegExp(`^${k}\\s*=\\s*"([^"]*)"`, 'gm'))].map((m) => m[1]);
+  assert.deepEqual(val(prod, 'UPTIME_ENABLED'), ['1']);
+  const targets = val(prod, 'UPTIME_TARGETS')[0].split(',');
+  assert.equal(targets.length, 4);
+  assert.ok(targets.every((u) => /^https:\/\/www\.greenjobs\.(ie|co\.uk)\/(ie|uk)\/(jobs\/)?$/.test(u)), targets.join());
+  const on = val(rest, 'UPTIME_ENABLED'), tg = val(rest, 'UPTIME_TARGETS');
+  assert.ok(on.length >= 3 && on.every((v) => v === '0'), on.join());
   assert.ok(tg.length === on.length && tg.every((v) => v === ''));
 });
 
