@@ -51,9 +51,15 @@ def tables(schema: Path = SCHEMA) -> list[str]:
     )
 
 
+COUNT_TERMS_PER_SELECT = 4  # D1 refuses a long compound SELECT ("too many terms", SQLITE_ERROR 7500; first live run 28 Nov)
+
+
 def count_sql(names: list[str]) -> str:
-    return " UNION ALL ".join(
-        f"SELECT '{t}' AS t, count(*) AS n FROM {t}" for t in names
+    """Row counts of every table as several short statements (one result block each; parse_counts merges them)."""
+    parts = [f"SELECT '{t}' AS t, count(*) AS n FROM {t}" for t in names]
+    return "; ".join(
+        " UNION ALL ".join(parts[i : i + COUNT_TERMS_PER_SELECT])
+        for i in range(0, len(parts), COUNT_TERMS_PER_SELECT)
     )
 
 

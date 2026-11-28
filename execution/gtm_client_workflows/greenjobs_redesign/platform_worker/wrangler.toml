@@ -418,6 +418,12 @@ RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 fa
 LIST_MAIL_SEND_INTERVAL_MS = "600"  # min gap between live list sends in a run (Resend default: 2 requests/s)
 ALLOWED_ORIGINS = "https://greenjobs.ie,https://www.greenjobs.ie,https://greenjobs.co.uk,https://www.greenjobs.co.uk"
 
+# Guardrail gap 7 (28 Nov): Worker logs + exceptions visible in the dashboard (Workers Logs; no mail, no cost on
+# Workers Paid within its included volume). head_sampling_rate 1 = every request while traffic is small.
+[env.production.observability]
+enabled = true
+head_sampling_rate = 1
+
 [env.production.version_metadata]
 binding = "CF_VERSION_METADATA"
 

@@ -310,3 +310,22 @@ def test_acceptance_day_fails_without_alert_evidence(tmp_path):
     ev.write_text(json.dumps(_alert_ev()), encoding="utf-8")
     entry = A.run(spec["start"], A.LIST, tmp_path, tmp_path, ev, force=True, now=NOW)
     assert entry["preconditions"]["PRE-MON"]["grade"] == "PASS"
+
+
+def test_count_sql_stays_under_the_d1_compound_limit_and_counts_every_table():
+    """28 Nov: the first live backup failed: D1 refused one 35-term UNION ALL ("too many terms in compound SELECT")."""
+    root = Path(__file__).resolve().parents[3] / "deliverables" / "greenjobs_migration_2026-11-06" / "build" / "d1"
+    con = sqlite3.connect(":memory:")
+    con.executescript((root / "schema.sql").read_text(encoding="utf-8"))
+    for m in sorted((root / "migrations").glob("*.sql")):
+        con.executescript(m.read_text(encoding="utf-8"))
+    names = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+    sql = BK.count_sql(names)
+    stmts = [s for s in sql.split("; ") if s]
+    assert all(s.count("UNION ALL") < BK.COUNT_TERMS_PER_SELECT for s in stmts)
+    got = {}
+    for s in stmts:
+        got.update({t: n for t, n in con.execute(s)})
+    assert set(got) == set(names) and all(v == 0 for v in got.values())
+    blocks = json.dumps([{"results": [{"t": t, "n": n} for t, n in con.execute(s)]} for s in stmts])
+    assert BK.parse_counts(blocks) == got
