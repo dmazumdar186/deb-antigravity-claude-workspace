@@ -1,0 +1,27 @@
+{
+ "generated_at": "2026-11-28T15:40:00+00:00",
+ "source": "R2 archive, Members registration details, live run (DPA run folder, deleted)",
+ "counts_only": true,
+ "rule": "strategies_import.consent_verdict: Consent/Marketing with no explicit 0 and at least one 1; retention by last activity",
+ "ie": {
+  "last_24_months": {
+   "member_records": 2164,
+   "with_marketing_consent": 766
+  },
+  "full_history": {
+   "member_records": 30005,
+   "with_marketing_consent": 2187
+  }
+ },
+ "uk": {
+  "last_24_months": {
+   "member_records": 8917,
+   "with_marketing_consent": 3247
+  },
+  "full_history": {
+   "member_records": 147799,
+   "with_marketing_consent": 12082
+  }
+ },
+ "note": "Marketing details only. Every member ACCOUNT is imported regardless (accounts_import.py; rehearsal 28 Nov: 180,023 account holders, 0 missing)."
+}
