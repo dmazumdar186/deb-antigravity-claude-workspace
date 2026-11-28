@@ -1,0 +1,19 @@
+Subject: GreenJobs: data move update and one decision by Wed 2 Dec
+
+Hi Keith,
+
+A short update on moving the data off Strategies, and one decision I need from you.
+
+1. Archive. All six Strategies reports for greenjobs.ie and greenjobs.co.uk are stored on GreenJobs' side. CV files are not part of these reports; they come in Strategies' own CV export, asked for Thu 3 Dec. The gap on job applications is covered in my separate email with two questions for Paul.
+
+2. Full test import. I loaded the whole archive into a test copy of the new database and checked it record by record. Every job (73,098), every application (278,302; one row was an exact duplicate) and every member and employer account holder (180,023) arrived. No job, application or account in the archive was left out. Where a value broke a database rule (202 over-long descriptions, 30 missing locations, 27 missing applicant names and a few short titles or descriptions), it was fitted for the page and the original row is kept.
+
+3. Member accounts. Every member keeps their account on the new site. They sign in with a link sent to their email address; there is no password. 198 accounts have no usable email address; I will send GreenJobs staff the list on Mon 30 Nov so they can add one before Sun 6 Dec.
+
+4. One decision: the members' marketing details. Separately from the accounts, the archive holds members' marketing details. Only members who gave marketing consent are moved. How much history should come across?
+   4.1 The last 24 months: 766 members on greenjobs.ie and 3,247 on greenjobs.co.uk.
+   4.2 The full history: 2,187 members on greenjobs.ie and 12,082 on greenjobs.co.uk.
+   My recommendation is 4.1: the people active in the last two years. Older records stay in the archive.
+   I need your answer before the import cut-off, Wed 2 Dec at 17:00. A one-line reply such as "4.1" is enough. If I have no reply by then, the marketing details are not moved on 3 Dec and stay in the archive.
+
+5. Next dates. The sites switch to the new platform on Thu 3 Dec, and Strategies has said it switches the old sites off on Sun 6 Dec.
