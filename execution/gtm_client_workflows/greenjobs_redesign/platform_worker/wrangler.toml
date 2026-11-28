@@ -424,7 +424,7 @@ binding = "CF_VERSION_METADATA"
 [[env.production.d1_databases]]
 binding = "DB"
 database_name = "greenjobs"
-database_id = "REPLACE_WITH_PRODUCTION_D1_ID"
+database_id = "80afd052-3b92-419e-8ad9-b5b3d8fc445b"
 migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
 
 [[env.production.r2_buckets]]
