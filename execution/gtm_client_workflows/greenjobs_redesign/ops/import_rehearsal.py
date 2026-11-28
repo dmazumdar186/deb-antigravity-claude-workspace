@@ -122,6 +122,13 @@ def run_tool(
     return p.returncode, data, took
 
 
+def read_sql(path: Path) -> str:
+    """The SQL exactly as wrangler d1 execute --file sends it: no newline translation (read_text() turns the \\r of
+    a CRLF job description into \\n, a false description mismatch on ~75% of jobs; 2026-11-28 rehearsal)."""
+    with open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
+
+
 def fresh_db(path: Path) -> sqlite3.Connection:
     con = sqlite3.connect(path)
     con.executescript((D1 / "schema.sql").read_text(encoding="utf-8"))
@@ -337,11 +344,11 @@ def main(argv: list[str] | None = None) -> int:
     ev["sql_files_applied"] = len(present)
     t0 = time.time()
     for f in present:
-        con.executescript(f.read_text(encoding="utf-8"))
+        con.executescript(read_sql(f))
     con.commit()
     first = table_hashes(con)
     for f in present:
-        con.executescript(f.read_text(encoding="utf-8"))
+        con.executescript(read_sql(f))
     con.commit()
     second = table_hashes(con)
     ev["apply_seconds"] = round(time.time() - t0)

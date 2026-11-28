@@ -80,3 +80,4 @@ Tags: [preference] [technical] [learned] [pattern] [constraint]
 - [data_migration] 2026-11-28 never let a target CHECK turn into a dropped source row: fit + flag the value, keep the verbatim source row, and give children of a missing parent a placeholder parent (ON CONFLICT DO NOTHING, real parent replaces it whole). A parent reject silently cascades: 286 GreenJobs jobs refused -> 1,000 applications orphaned.
 - [windows] os.kill(pid, 0) on Windows sends CTRL_C_EVENT, it is not a liveness probe; use a lock-file age there.
 - [tests] a build pinned to a seed date + a browser on the wall clock = a date bomb; pin page.clock to the build date.
+- [python_io] 2026-11-28 Path.read_text() translates \r\n and lone \r to \n (universal newlines): never use it to re-read emitted SQL or data whose literals may hold CR; open(..., newline="") reads bytes-faithful text. Cost a false 75% "description mismatch" in the GreenJobs rehearsal.
