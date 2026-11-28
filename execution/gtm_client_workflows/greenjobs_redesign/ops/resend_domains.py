@@ -9,7 +9,9 @@ description: Reads the domains in the GreenJobs Resend team and compares them wi
   copied into GreenJobs' Cloudflare zones. Idempotent: an existing domain is never
   re-created; a run with nothing missing is a no-op apart from refreshing --out.
   Sends no email and costs nothing (domains are free on every Resend plan).
-inputs: [--live] [--with-alerts] [--out PATH]
+inputs: [--live] [--verify] [--with-alerts] [--out PATH]
+  --verify (with --live): ask Resend to check the DNS records of every target domain not yet 'verified'
+  (POST /domains/{id}/verify; sends no email; idempotent: a verified domain is skipped)
   env: GREENJOBS_RESEND_TOKEN, else RESEND_API_KEY (in the cloud the proxy injects the key; a placeholder works)
 outputs: --out JSON (default .tmp/greenjobs_resend_dns.json); stdout one line per domain;
   exit 0 ok, 1 API error (fail loud)
@@ -77,6 +79,11 @@ def main() -> int:
     ap.add_argument(
         "--with-alerts", action="store_true", help="also the alerts.* list-mail domains"
     )
+    ap.add_argument(
+        "--verify",
+        action="store_true",
+        help="with --live: trigger Resend's DNS check on unverified domains",
+    )
     ap.add_argument("--out", default=str(ROOT / ".tmp" / "greenjobs_resend_dns.json"))
     args = ap.parse_args()
 
@@ -94,6 +101,19 @@ def main() -> int:
             print(f"{name}: created in {REGION}")
         else:
             print(f"{name}: missing (dry run, --live creates it in {REGION})")
+
+    if args.verify:
+        for name in target:
+            dom = existing.get(name)
+            if not dom or dom.get("status") == "verified":
+                continue
+            if args.live:
+                call("POST", f"/domains/{dom['id']}/verify")
+                print(f"{name}: DNS check requested")
+            else:
+                print(
+                    f"{name}: {dom.get('status')} (dry run, --live --verify asks Resend to check)"
+                )
 
     records: dict[str, list[dict]] = {}
     for name, dom in sorted(existing.items()):
