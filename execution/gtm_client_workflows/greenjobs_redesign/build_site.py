@@ -521,9 +521,25 @@ def _word_hits(text: str, words: list[str], phrase_weight: int = 1) -> int:
     callers may weight phrase hits higher."""
     hits = 0
     for w in words:
-        if re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text):
+        if _whole_word(text, w):
             hits += phrase_weight if " " in w else 1
     return hits
+
+
+_ALNUM = frozenset("abcdefghijklmnopqrstuvwxyz0123456789")
+
+
+def _whole_word(text: str, w: str) -> bool:
+    """Same answer as re.search(r"(?<![a-z0-9])" + re.escape(w) + r"(?![a-z0-9])", text), without a regex.
+    The per-call regex (one per keyword, ~220 taxonomy words plus geo/remote words) overflowed re's cache and,
+    even compiled, the lookbehind scanned every position: a real jobs import took >30 min per site (2026-11-28)."""
+    n, i = len(w), text.find(w)
+    while i != -1:
+        j = i + n
+        if (i == 0 or text[i - 1] not in _ALNUM) and (j == len(text) or text[j] not in _ALNUM):
+            return True
+        i = text.find(w, i + 1)
+    return False
 
 
 def assign_sectors(job: dict[str, Any]) -> list[str]:

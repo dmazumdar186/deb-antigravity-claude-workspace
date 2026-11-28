@@ -11,17 +11,54 @@
   },
   "reports": {
     "jobs": {
-      "ie": {"rows_in": 19456, "rows_kept": 19379, "rejected": 77, "reasons": {"too_long": 62, "missing_required": 13, "too_short": 2}},
-      "uk": {"rows_in": 53642, "rows_kept": 53433, "rejected": 209, "reasons": {"too_long": 140, "too_short": 53, "missing_required": 16}}
+      "ie": {
+        "rows_in": 19456,
+        "rows_kept": 19379,
+        "rejected": 77,
+        "reasons": {
+          "too_long": 62,
+          "missing_required": 13,
+          "too_short": 2
+        }
+      },
+      "uk": {
+        "rows_in": 53642,
+        "rows_kept": 53433,
+        "rejected": 209,
+        "reasons": {
+          "too_long": 140,
+          "too_short": 53,
+          "missing_required": 16
+        }
+      }
     },
     "applications": {
-      "ie": {"rows_in": 24097, "rows_kept": 23897, "rejected": 200, "reasons": {"orphan_job": 173, "missing_required": 27}},
-      "uk": {"rows_in": 254206, "rows_kept": 253378, "rejected": 828, "reasons": {"orphan_job": 827, "duplicate": 1}}
+      "ie": {
+        "rows_in": 24097,
+        "rows_kept": 23897,
+        "rejected": 200,
+        "reasons": {
+          "orphan_job": 173,
+          "missing_required": 27
+        }
+      },
+      "uk": {
+        "rows_in": 254206,
+        "rows_kept": 253378,
+        "rejected": 828,
+        "reasons": {
+          "orphan_job": 827,
+          "duplicate": 1
+        }
+      }
     },
     "employers": {
       "via": "accounts_import.py --report accounts",
       "imported": 2040,
-      "by_site": {"ie": 419, "uk": 1621},
+      "by_site": {
+        "ie": 419,
+        "uk": 1621
+      },
       "accounts": 1697
     },
     "candidates_and_profiles": {
@@ -29,7 +66,10 @@
       "exit_code": 3,
       "reason": "retention gate: the 24-month cut keeps about 5-12% of rows"
     },
-    "alerts": {"mode": "dry_run_only", "exit_code": 0}
+    "alerts": {
+      "mode": "dry_run_only",
+      "exit_code": 0
+    }
   },
   "database_checks": {
     "source_rows_kept": 351400,
@@ -40,6 +80,23 @@
   },
   "known_importer_issues_found": [
     "jobs import slow (>30 min per site): keyword matcher, fixed 2026-11-28",
-    "LastChange held action text, not a date, so the value was dropped: fixed 2026-11-28"
-  ]
+    "LastChange held action text, not a date, so the value was dropped: fixed 2026-11-28",
+    "applications orphan check uses only the jobs the import KEPT (strategies_import.py --jobs-csv): the 1,000 orphan_job applications belong to the 286 jobs rejected on our side (export recheck: only IE 1 / UK 0 applications point at a job missing from the jobs file). Open: needs the job rejects fixed or the orphan check widened before the live import."
+  ],
+  "totals_both_sites": {
+    "jobs": {
+      "rows_in": 73098,
+      "rows_kept": 72812,
+      "rejected": 286,
+      "kept_pct": 99.6
+    },
+    "applications": {
+      "rows_in": 278303,
+      "rows_kept": 277275,
+      "rejected": 1028,
+      "orphan_job": 1000,
+      "kept_pct": 99.6
+    },
+    "left_out_total": 1314
+  }
 }

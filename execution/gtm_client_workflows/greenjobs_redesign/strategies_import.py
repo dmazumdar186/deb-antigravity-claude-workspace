@@ -915,7 +915,7 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
             "no_applications": v.get("no_applications"),
             "no_views": v.get("no_views"),
             "no_searches": v.get("no_searches"),
-            "last_change_at": v.get("updated"),
+            **last_change(v.get("updated"), ctx.date_formats),
             "edited_by": v.get("edited_by"),
         }
         rec["_key"], rec["_key2"] = sid, None
@@ -1382,6 +1382,17 @@ def class_sql(site: str, r: dict, t3: dict, now: str) -> list[str]:
     return out
 
 
+def last_change(text: str | None, formats: list[str]) -> dict:
+    """E03: the jobs report's LastChange is action text ("Job edited", ...), not a date. A value that parses as a
+    date stays the event time (action "edited"); any other value is the action itself, with no time."""
+    if not text:
+        return {"last_change_at": None, "last_change_action": None}
+    at = parse_date(text, formats)
+    if at:
+        return {"last_change_at": at, "last_change_action": None}
+    return {"last_change_at": None, "last_change_action": text[:40].rstrip()}
+
+
 def job_event_id(
     site: str, job_id: str, action: str, at: str | None, actor: str | None
 ) -> str:
@@ -1432,7 +1443,8 @@ def history_sql(
                 ],
             )
         )
-        if m.get("last_change_at") or m.get("edited_by"):
+        if m.get("last_change_at") or m.get("last_change_action") or m.get("edited_by"):
+            action = m.get("last_change_action") or "edited"
             out.append(
                 render(
                     t8["job_history_insert"],
@@ -1440,13 +1452,13 @@ def history_sql(
                         job_event_id(
                             site,
                             r["id"],
-                            "edited",
+                            action,
                             m.get("last_change_at"),
                             m.get("edited_by"),
                         ),
                         site,
                         r["id"],
-                        "edited",
+                        action,
                         m.get("edited_by"),
                         m.get("last_change_at"),
                         cjson({"from": "LastChange/EditedBy"}),

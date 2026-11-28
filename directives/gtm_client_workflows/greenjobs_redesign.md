@@ -733,6 +733,10 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - Two applications of one person to one job on different days are both kept; the earliest keeps the Worker's canonical `dedupe_key`.
 - Files: only a file whose download matches the manifest sha256 + size gets an R2 key; the gate also needs the stored object's sha256 (staff manifest), so an unchecked store never passes.
 - Employer edits / staff closes after the import are "explained", not mismatches.
+- `LastChange` (Jobs report) is action text, not a date (first real test import, 27 Nov): read as text. A value that parses as a date is the event time (`job_history.at`, `job_strategies_meta.last_change_at`, action `edited`); any other value is `job_history.action` (first 40 chars, no time). Before 28 Nov it was date-typed and dropped on almost every job.
+- Speed: `build_site._word_hits` (sector / geo / remote keywords, used by the importer's classifier) matches with `str.find` + the same `[a-z0-9]` boundary checks, no regex; the per-call regex overflowed Python's regex cache and a jobs import took >30 min per site (fixed 28 Nov; 3,000 synthetic rows 20 s -> ~1 s; `tests/greenjobs_redesign/test_import_speed_lastchange.py`).
+- Re-applying: `import_batches` rows skip nothing on their own. A file is skipped only when its sha256 is passed with `--done-sha256` (export `SELECT sha256 FROM import_batches`). Without it, a second apply re-runs every upsert, so "0 rows changed" is a real re-check.
+- Test-import evidence (counts only): `deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_test_2026-11-27.json`. Delete each run folder after reading its counts (DPA).
 
 ## Panel review 24 Nov 2026: CSV-only cutover fixes (rethink_2026-11-24)
 

@@ -661,8 +661,10 @@
         },
         "updated": {
           "column": null,
-          "type": "date",
-          "on_invalid": "drop_value",
+          "type": "text",
+          "max_len": 200,
+          "on_too_long": "truncate",
+          "note": "E03 (2026-11-28): LastChange holds action text, not a date. A date value -> job_history.at + job_strategies_meta.last_change_at; any other text -> job_history.action (<= 40 chars)",
           "aliases": [
             "LastChange"
           ]
