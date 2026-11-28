@@ -1624,7 +1624,7 @@ def emit_sql(
             cut = t.find(" ON CONFLICT")
             if cut < 0:
                 raise UsageError("upserts.sql jobs statement has no ON CONFLICT clause (stub jobs need one)")
-            t_stub = t[:cut] + " ON CONFLICT (id) DO NOTHING;"
+            t_stub = t[:cut] + " ON CONFLICT (id) DO NOTHING"  # render() adds the one ";" (";;" is an empty statement D1 import refuses)
             lines.append(f"-- {len(stubs)} placeholder job(s) for applications whose job is not in the import (closed).")
             for sj in stubs.values():
                 lines.append(render(t_stub, [sj["id"], site, "strategies", sj["source_id"], None, sj["title"], NOT_STATED,

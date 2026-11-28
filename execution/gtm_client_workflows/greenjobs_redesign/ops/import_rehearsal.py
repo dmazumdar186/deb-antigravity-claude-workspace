@@ -259,6 +259,34 @@ def error_tail(text: str, n: int = 4) -> list[str]:
     return keep[-n:]
 
 
+D1_STATEMENT_MAX = 100_000  # bytes: D1's documented maximum SQL statement length
+
+
+def sql_shape(path: Path) -> dict:
+    """Counts only (no SQL text) for a file D1 refused: statements, the longest, how many exceed D1's statement
+    limit, empty or comment-only statements, characters D1 import may mishandle, and the first keyword mix."""
+    import d1_dump_order as DO  # noqa: PLC0415
+
+    out = {"statements": 0, "max_bytes": 0, "over_limit": 0, "empty": 0, "with_cr": 0, "with_u2028": 0,
+           "with_nonbmp": 0, "with_backslash_quote": 0, "first_keyword": {}, "first_bad_index": None}
+    with path.open(encoding="utf-8", newline="") as f:
+        for i, st in enumerate(DO.split_statements(f)):
+            body = DO._strip_comments(st).strip().rstrip(";").strip()
+            n = len(st.encode("utf-8"))
+            out["statements"] += 1
+            out["max_bytes"] = max(out["max_bytes"], n)
+            kw = (body.split(None, 1) or ["(none)"])[0].upper()[:12]
+            out["first_keyword"][kw] = out["first_keyword"].get(kw, 0) + 1
+            flags = {"over_limit": n > D1_STATEMENT_MAX, "empty": not body, "with_cr": "\r" in st,
+                     "with_u2028": "\u2028" in st or "\u2029" in st, "with_nonbmp": any(ord(c) > 0xFFFF for c in st),
+                     "with_backslash_quote": "\\'" in st}
+            for k, v in flags.items():
+                out[k] += int(v)
+            if out["first_bad_index"] is None and (flags["over_limit"] or flags["empty"]):
+                out["first_bad_index"] = i
+    return out
+
+
 def remote_phase(
     run: Path, sql_files: list[Path], local_counts: dict[str, int], account: str
 ) -> dict:
@@ -322,6 +350,10 @@ def remote_phase(
             say(f"remote load {f.name}: exit {p.returncode} in {loads[-1]['seconds']}s")
             if p.returncode:
                 out["load_error_tail"] = error_tail(p.stdout + p.stderr)
+                try:
+                    out["load_error_shape"] = {"file": f.name, **sql_shape(f)}
+                except (OSError, ValueError) as exc:  # a diagnostic only: the load already failed loudly
+                    out["load_error_shape"] = {"file": f.name, "error": type(exc).__name__}
                 break
         out["loads"] = loads
 
