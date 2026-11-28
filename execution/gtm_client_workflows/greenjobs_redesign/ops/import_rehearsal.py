@@ -161,12 +161,242 @@ def table_hashes(con: sqlite3.Connection) -> dict[str, tuple[int, str]]:
     return out
 
 
+def employers_without_login(con: sqlite3.Connection) -> dict:
+    """Employers with no employer_accounts row, by reason (counts only): panel finding 28 Nov (2,040 vs 2,018)."""
+    rows = con.execute(
+        "SELECT e.contact_email FROM employers e WHERE NOT EXISTS "
+        "(SELECT 1 FROM employer_accounts ea WHERE ea.employer_id = e.id)"
+    ).fetchall()
+    shared = {
+        r[0]
+        for r in con.execute(
+            "SELECT lower(trim(contact_email)) FROM employers WHERE contact_email IS NOT NULL "
+            "GROUP BY lower(trim(contact_email)) HAVING COUNT(*) > 1"
+        )
+    }
+    out = {
+        "total": len(rows),
+        "no_email": 0,
+        "invalid_email": 0,
+        "email_shared_with_another_employer": 0,
+        "other": 0,
+    }
+    for (em,) in rows:
+        e = (em or "").strip().lower()
+        if not e:
+            out["no_email"] += 1
+        elif "@" not in e or "." not in e.split("@")[-1]:
+            out["invalid_email"] += 1
+        elif e in shared:
+            out["email_shared_with_another_employer"] += 1
+        else:
+            out["other"] += 1
+    return out
+
+
+CF_API = "https://api.cloudflare.com/client/v4/accounts/{account}/d1/database"
+SCRATCH_PREFIX = "greenjobs-rehearsal-"
+
+
+def _cf(method: str, url: str, body: dict | None = None) -> dict:
+    import urllib.request  # local: the offline rehearsal never needs it
+
+    tok = (
+        os.environ.get("GREENJOBS_CF_TOKEN")
+        or os.environ.get("CLOUDFLARE_API_TOKEN")
+        or "proxy-injected"
+    )
+    req = urllib.request.Request(
+        url,
+        method=method,
+        data=json.dumps(body).encode() if body else None,
+        headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.loads(r.read() or b"{}")
+
+
+def _wr(
+    args: list[str], cfg: Path, account: str, timeout: int = 3600
+) -> subprocess.CompletedProcess:
+    env = dict(os.environ, CLOUDFLARE_ACCOUNT_ID=account)
+    env.setdefault("CLOUDFLARE_API_TOKEN", "proxy-injected")
+    return subprocess.run(
+        [
+            "npx",
+            "--no-install",
+            "--prefix",
+            str(GJ / "platform_worker"),
+            "wrangler",
+            *args,
+            "--config",
+            str(cfg),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        timeout=timeout,
+        cwd=REPO,
+    )
+
+
+def remote_phase(
+    run: Path, sql_files: list[Path], local_counts: dict[str, int], account: str
+) -> dict:
+    """Real SQL into a scratch remote D1 (schema + migrations first), timed; remote counts vs local; full-size
+    export (= the backup) timed; restore of that export into a second scratch D1; counts compared; both deleted.
+    """
+    import d1_backup as BK  # noqa: PLC0415  (same chunked count query the live backup uses)
+
+    if not account:
+        return {"error": "no account id"}
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d%H%M")
+    names = [f"{SCRATCH_PREFIX}{stamp}", f"{SCRATCH_PREFIX}restore-{stamp}"]
+    made: dict[str, str] = {}
+    out: dict = {"scratch": names}
+    try:
+        for n in names:
+            r = _cf(
+                "POST",
+                CF_API.format(account=account),
+                {"name": n, "primary_location_hint": "weur"},
+            )
+            made[n] = r["result"]["uuid"]
+        cfgs = {}
+        for n, uid in made.items():
+            c = run / f"wr_{n}.toml"
+            c.write_text(
+                f'name = "rehearsal"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "{n}"\n'
+                f'database_id = "{uid}"\n',
+                encoding="utf-8",
+            )
+            cfgs[n] = c
+        a, b = names
+        setup = [D1 / "schema.sql", *sorted((D1 / "migrations").glob("*.sql"))]
+        t0 = time.time()
+        for f in setup:
+            p = _wr(
+                ["d1", "execute", a, "--remote", "--file", str(f), "--yes"],
+                cfgs[a],
+                account,
+            )
+            if p.returncode:
+                return out | {"error": f"schema step {f.name} exit {p.returncode}"}
+        out["schema_seconds"] = round(time.time() - t0)
+        loads = []
+        for f in sql_files:
+            t0 = time.time()
+            p = _wr(
+                ["d1", "execute", a, "--remote", "--file", str(f), "--yes"],
+                cfgs[a],
+                account,
+            )
+            loads.append(
+                {
+                    "file": f.name,
+                    "mb": round(f.stat().st_size / 1e6, 1),
+                    "seconds": round(time.time() - t0),
+                    "exit": p.returncode,
+                }
+            )
+            say(f"remote load {f.name}: exit {p.returncode} in {loads[-1]['seconds']}s")
+            if p.returncode:
+                out["load_error_tail"] = [
+                    ln[:160] for ln in (p.stdout + p.stderr).splitlines() if ln.strip()
+                ][-4:]
+                break
+        out["loads"] = loads
+
+        def counts(db: str) -> dict[str, int]:
+            q = _wr(
+                [
+                    "d1",
+                    "execute",
+                    db,
+                    "--remote",
+                    "--json",
+                    "--command",
+                    BK.count_sql(sorted(local_counts)),
+                ],
+                cfgs[db],
+                account,
+                timeout=600,
+            )
+            return BK.parse_counts(q.stdout)
+
+        remote = counts(a)
+        diff = {
+            t: (local_counts[t], remote.get(t))
+            for t in local_counts
+            if remote.get(t) != local_counts[t]
+        }
+        out["counts_match"], out["count_diffs"] = not diff, diff
+        dump = run / "remote_export.sql"
+        t0 = time.time()
+        p = _wr(
+            ["d1", "export", a, "--remote", "--output", str(dump)], cfgs[a], account
+        )
+        out["export"] = {
+            "exit": p.returncode,
+            "seconds": round(time.time() - t0),
+            "mb": round(dump.stat().st_size / 1e6, 1) if dump.exists() else None,
+        }
+        say(f"remote export: exit {p.returncode} in {out['export']['seconds']}s")
+        if p.returncode == 0:
+            t0 = time.time()
+            p = _wr(
+                ["d1", "execute", b, "--remote", "--file", str(dump), "--yes"],
+                cfgs[b],
+                account,
+            )
+            out["restore"] = {"exit": p.returncode, "seconds": round(time.time() - t0)}
+            say(f"remote restore: exit {p.returncode} in {out['restore']['seconds']}s")
+            if p.returncode == 0:
+                rc = counts(b)
+                rdiff = {
+                    t: (remote.get(t), rc.get(t))
+                    for t in remote
+                    if rc.get(t) != remote.get(t)
+                }
+                out["restore_counts_match"], out["restore_count_diffs"] = (
+                    not rdiff,
+                    rdiff,
+                )
+        return out
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+        return out | {"error": f"{type(exc).__name__}: {str(exc)[:160]}"}
+    finally:
+        for n, uid in made.items():
+            if n.startswith(SCRATCH_PREFIX):  # never anything else
+                try:
+                    _cf("DELETE", f"{CF_API.format(account=account)}/{uid}")
+                    out.setdefault("deleted", []).append(n)
+                except (
+                    OSError
+                ) as exc:  # report, never hide: a scratch DB left behind holds member data
+                    out.setdefault("delete_errors", []).append(
+                        f"{n}: {type(exc).__name__}"
+                    )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--evidence", required=True)
     ap.add_argument("--sites", default="ie,uk")
     ap.add_argument("--as-of", default=datetime.now(timezone.utc).date().isoformat())
     ap.add_argument("--r2-prefix", default="strategies_export")
+    ap.add_argument(
+        "--remote-d1",
+        action="store_true",
+        help="also load the real SQL into a SCRATCH remote D1, time it, compare counts, then export and "
+        "restore it into a second scratch D1 (both created and deleted by this run; never 'greenjobs')",
+    )
+    ap.add_argument(
+        "--remote-account",
+        default=os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", ""),
+    )
     a = ap.parse_args(argv)
     run_env = os.environ.get("GJ_RUN_DIR")
     if not run_env or not Path(run_env).is_dir():
@@ -362,6 +592,7 @@ def main(argv: list[str] | None = None) -> int:
     ev["stub_jobs"] = con.execute(
         "SELECT COUNT(*) FROM jobs WHERE created_by = 'import:stub'"
     ).fetchone()[0]
+    ev["employers_without_login"] = employers_without_login(con)
     con.close()
     say(
         f"applied {len(present)} SQL files twice; fk violations {ev['gates']['fk_violations']}"
@@ -422,6 +653,16 @@ def main(argv: list[str] | None = None) -> int:
         acc = [r for r in rep.get("accounts") or []]
         S["reconcile_accounts"]["missing"] = sum(1 for r in acc if r.get("status") == "missing")
         ev["gates"][f"{s}_accounts_present"] = bool(acc) and S["reconcile_accounts"]["missing"] == 0
+    if a.remote_d1:
+        ev["remote_d1"] = remote_phase(
+            run, present, {t: n for t, (n, _) in second.items()}, a.remote_account
+        )
+        ev["gates"]["remote_d1_counts_match"] = (
+            ev["remote_d1"].get("counts_match") is True
+        )
+        ev["gates"]["remote_restore_counts_match"] = (
+            ev["remote_d1"].get("restore_counts_match") is True
+        )
     ev["gates"]["converged"] = not ev["gates"]["second_apply_tables_changed"]
     ev["gates"]["fk_clean"] = ev["gates"]["fk_violations"] == 0
     ev["seconds_total"] = round(time.time() - started)
