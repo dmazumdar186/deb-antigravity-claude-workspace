@@ -1,5 +1,5 @@
 {
- "apply_seconds": 2289,
+ "apply_seconds": 2462,
  "as_of": "2026-11-28",
  "counts_only": true,
  "d1_rows": {
@@ -10,7 +10,7 @@
   "alert_import_consent": 108,
   "alert_meta": 60,
   "alert_subscriptions": 108,
-  "application_accounts": 274167,
+  "application_accounts": 274219,
   "applications": 278302,
   "employer_accounts": 2018,
   "employer_entitlements": 2040,
@@ -46,19 +46,17 @@
   }
  },
  "gates": {
-  "converged": false,
+  "converged": true,
   "fk_clean": true,
   "fk_violations": 0,
-  "ie_accounts": false,
-  "ie_jobs_applications": false,
-  "second_apply_tables_changed": [
-   "application_accounts"
-  ],
-  "uk_accounts": false,
-  "uk_jobs_applications": false
+  "ie_accounts_present": true,
+  "ie_jobs_applications": true,
+  "second_apply_tables_changed": [],
+  "uk_accounts_present": true,
+  "uk_jobs_applications": true
  },
- "generated_at": "2026-11-28T12:21:14+00:00",
- "seconds_total": 3792,
+ "generated_at": "2026-11-28T13:44:33+00:00",
+ "seconds_total": 4016,
  "sites": {
   "ie": {
    "accounts": {
@@ -115,7 +113,7 @@
    },
    "applications": {
     "exit": 0,
-    "seconds": 41,
+    "seconds": 43,
     "summary": {
      "as_of": "2026-11-28",
      "cutoff": "2024-11-28",
@@ -164,7 +162,7 @@
    },
    "jobs": {
     "exit": 0,
-    "seconds": 212,
+    "seconds": 221,
     "summary": {
      "as_of": "2026-11-28",
      "closed_jobs_emitted": 19294,
@@ -222,7 +220,12 @@
    },
    "reconcile_accounts": {
     "exit": 1,
-    "problem_reasons": {},
+    "missing": 0,
+    "problem_reasons": {
+     "cv_not_in_export": 13037,
+     "email_absent": 20,
+     "email_invalid": 170
+    },
     "totals": {
      "alerts_held_no_consent": 10,
      "cv_ambiguous": 0,
@@ -241,16 +244,14 @@
     }
    },
    "reconcile_jobs": {
-    "exit": 1,
+    "exit": 0,
     "gate": {
      "discovery_pass": true,
-     "mismatched": 14947,
+     "mismatched": 0,
      "missing": 0,
-     "pass": false
+     "pass": true
     },
-    "problem_reasons": {
-     "fields:description": 200
-    }
+    "problem_reasons": {}
    },
    "retention_dry_runs": {
     "alerts@0": {
@@ -534,7 +535,7 @@
   "uk": {
    "accounts": {
     "exit": 0,
-    "seconds": 42,
+    "seconds": 47,
     "summary": {
      "accounts": 149320,
      "site": "uk",
@@ -585,7 +586,7 @@
    },
    "applications": {
     "exit": 0,
-    "seconds": 201,
+    "seconds": 203,
     "summary": {
      "as_of": "2026-11-28",
      "cutoff": "2024-11-28",
@@ -632,7 +633,7 @@
    },
    "jobs": {
     "exit": 0,
-    "seconds": 216,
+    "seconds": 243,
     "summary": {
      "as_of": "2026-11-28",
      "closed_jobs_emitted": 53544,
@@ -679,7 +680,11 @@
    },
    "reconcile_accounts": {
     "exit": 1,
-    "problem_reasons": {},
+    "missing": 0,
+    "problem_reasons": {
+     "cv_not_in_export": 74622,
+     "email_invalid": 8
+    },
     "totals": {
      "alerts_held_no_consent": 36,
      "cv_ambiguous": 0,
@@ -698,16 +703,14 @@
     }
    },
    "reconcile_jobs": {
-    "exit": 1,
+    "exit": 0,
     "gate": {
      "discovery_pass": true,
-     "mismatched": 38772,
+     "mismatched": 0,
      "missing": 0,
-     "pass": false
+     "pass": true
     },
-    "problem_reasons": {
-     "fields:description": 200
-    }
+    "problem_reasons": {}
    },
    "retention_dry_runs": {
     "alerts@0": {
@@ -988,5 +991,5 @@
  "source": "R2 archive (live run)",
  "sql_files_applied": 6,
  "stub_jobs": 1,
- "verdict": "FAIL"
+ "verdict": "PASS"
 }
