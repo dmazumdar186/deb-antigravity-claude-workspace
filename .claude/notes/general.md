@@ -81,3 +81,6 @@ Tags: [preference] [technical] [learned] [pattern] [constraint]
 - [windows] os.kill(pid, 0) on Windows sends CTRL_C_EVENT, it is not a liveness probe; use a lock-file age there.
 - [tests] a build pinned to a seed date + a browser on the wall clock = a date bomb; pin page.clock to the build date.
 - [python_io] 2026-11-28 Path.read_text() translates \r\n and lone \r to \n (universal newlines): never use it to re-read emitted SQL or data whose literals may hold CR; open(..., newline="") reads bytes-faithful text. Cost a false 75% "description mismatch" in the GreenJobs rehearsal.
+
+- [d1] export order: `wrangler d1 export` writes tables in sqlite_master order; a table rebuilt by a migration (GreenJobs jobs) lands after its child tables, so replaying into an empty D1 fails "no such table: main.jobs". Reorder with ops/d1_dump_order.py first (28 Nov).
+- [d1] empty statement: D1 import refuses a file containing ";;" ("SQL code did not contain a statement"); render() adds the ";" so templates must not (strategies_import stub jobs, 28 Nov).
