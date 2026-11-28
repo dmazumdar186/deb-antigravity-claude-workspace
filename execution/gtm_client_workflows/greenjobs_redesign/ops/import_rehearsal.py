@@ -212,7 +212,9 @@ def _cf(method: str, url: str, body: dict | None = None) -> dict:
         data=json.dumps(body).encode() if body else None,
         headers={"Authorization": f"Bearer {tok}", "Content-Type": "application/json"},
     )
-    with urllib.request.urlopen(req, timeout=60) as r:
+    if not url.startswith("https://api.cloudflare.com/client/v4/"):
+        raise ValueError("only the Cloudflare API is called here")
+    with urllib.request.urlopen(req, timeout=60) as r:  # nosemgrep: dynamic-urllib-use-detected (fixed https host, checked above)
         return json.loads(r.read() or b"{}")
 
 
