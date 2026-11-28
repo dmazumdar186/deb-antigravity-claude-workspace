@@ -315,12 +315,16 @@ def test_missing_table_is_unknown_not_alert(tmp_path, db, capsys, no_tg):
 def test_two_consecutive_unknowns_alert_monitor_blind(tmp_path, capsys, no_tg):
     missing = tmp_path / "nope.sqlite"
     code, out = run(tmp_path, missing, capsys=capsys)
-    assert code == 0 and {out["checks"][c]["status"] for c in G.DB_CHECKS} == {"unknown"}
+    assert code == 0 and {out["checks"][c]["status"] for c in QUERYING} == {"unknown"}
     code, out = run(tmp_path, missing, capsys=capsys)
     assert code == 1 and all(
-        out["checks"][c]["message"].startswith("monitor blind: ") for c in G.DB_CHECKS
+        out["checks"][c]["message"].startswith("monitor blind: ") for c in QUERYING
     )
     assert out["checks"]["cert_expiry"]["status"] == "ok"  # independent of D1
+
+
+# DB checks that send a query at NOW (no_applications waits for 6 daytime hours after the switch, so it does not)
+QUERYING = ("failed_deliveries", "dry_run_after_switch", "mail_caps", "signin_links")
 
 
 def test_a_good_run_resets_the_blind_streak(tmp_path, db, capsys, no_tg):
@@ -358,9 +362,10 @@ def test_http_error_is_unknown_and_token_never_printed(
     seen = []
 
     def boom(req, timeout):
-        seen.append(
-            (req.full_url, req.get_header("Authorization"), json.loads(req.data))
-        )
+        if req.data is not None:  # the D1 queries; the token verify is a GET
+            seen.append(
+                (req.full_url, req.get_header("Authorization"), json.loads(req.data))
+            )
         raise G.urllib.error.URLError("offline")
 
     monkeypatch.setattr(G.urllib.request, "urlopen", boom)
@@ -377,7 +382,7 @@ def test_http_error_is_unknown_and_token_never_printed(
     cap = capsys.readouterr()
     assert code == 0 and "sekret" not in cap.out + cap.err
     out = json.loads(cap.out)
-    assert {out["checks"][c]["status"] for c in G.DB_CHECKS} == {"unknown"}
+    assert {out["checks"][c]["status"] for c in QUERYING + ("cf_token_expiry",)} == {"unknown"}
     url, auth, body = seen[0]
     assert (
         url.endswith(f"/accounts/acct/d1/database/{G.DEFAULT_D1_ID}/query")
@@ -425,6 +430,8 @@ def test_d1_http_success_payload_is_parsed(tmp_path, capsys, monkeypatch, no_tg)
 
 
 def test_heartbeat_sent_once_then_not_until_n_hours(tmp_path, db, capsys, no_tg):
+    for h in (20, 23, 24):  # applications keep arriving, so no_applications stays quiet on the later days
+        add_app(db, "sent", NOW + timedelta(hours=h) - timedelta(minutes=30))
     code, out = run(tmp_path, db, "--send", capsys=capsys)
     assert code == 0 and out["heartbeat"] == "sent" and len(no_tg) == 1
     assert "GreenJobs monitor alive" in no_tg[0][0][no_tg[0][0].index("--message") + 1]
@@ -927,3 +934,275 @@ def test_dated_known_failure_downgrades_only_until_its_date(tmp_path):
 
 def test_shipped_known_failures_file_is_valid():
     assert G.load_known(G.DEFAULT_KNOWN, datetime(2026, 11, 28, tzinfo=timezone.utc)) == {"cert_expiry"}
+
+
+# ------------------------------------------------------------------ no_applications (broken apply form)
+
+
+DAY2 = datetime(2026, 12, 4, 14, 0, tzinfo=timezone.utc)  # 14:00 Dublin (GMT in December), a day after the switch
+
+
+def add_app_src(db: Path, source: str, created: datetime) -> None:
+    global _n
+    _n += 1
+    con = sqlite3.connect(db)
+    con.execute(
+        "INSERT INTO applications (id, site, source, source_id, job_id, applicant_name, applicant_email, delivery_status,"
+        " dedupe_key, submitted_at, created_at, updated_at) VALUES (?, 'ie', ?, ?, 'j1', 'A', 'a@example.com', 'sent', ?, ?, ?, ?)",
+        (f"s{_n}", source, f"src{_n}", f"ks{_n}", iso(created), iso(created), iso(created)),
+    )
+    con.commit()
+    con.close()
+
+
+def test_no_applications_in_daytime_window_alerts(tmp_path, db, capsys, no_tg):
+    add_app_src(db, "apply", DAY2 - timedelta(hours=7))  # outside the 6 h window
+    add_app_src(db, "strategies", DAY2 - timedelta(hours=1))  # imported history does not count
+    code, out = run(tmp_path, db, capsys=capsys, now=DAY2)
+    c = out["checks"]["no_applications"]
+    assert code == 1 and c["status"] == "alert" and c["count"] == 0
+    assert c["message"] == "0 applications made on the new site in the last 6 daytime h"
+
+
+def test_one_new_application_keeps_it_quiet(tmp_path, db, capsys, no_tg):
+    add_app_src(db, "apply", DAY2 - timedelta(hours=5, minutes=50))
+    code, out = run(tmp_path, db, capsys=capsys, now=DAY2)
+    assert code == 0 and out["checks"]["no_applications"] == {
+        "status": "ok", "count": 1, "message": "1 applications made on the new site in the last 6 daytime h"}
+
+
+def test_quiet_hours_flag_changes_the_window(tmp_path, db, capsys, no_tg):
+    add_app_src(db, "apply", DAY2 - timedelta(hours=3))
+    code, _ = run(tmp_path, db, capsys=capsys, now=DAY2)
+    assert code == 0
+    code, out = run(tmp_path, db, "--quiet-hours", "2", capsys=capsys, now=DAY2)
+    assert code == 1 and out["checks"]["no_applications"]["status"] == "alert"
+
+
+def test_no_applications_before_switch_is_not_checked(tmp_path, db, capsys, no_tg):
+    early = datetime(2026, 12, 2, 14, 0, tzinfo=timezone.utc)
+    code, out = run(tmp_path, db, capsys=capsys, now=early)
+    c = out["checks"]["no_applications"]
+    assert code == 0 and c["status"] == "ok" and "before the live switch" in c["message"]
+
+
+def test_no_applications_waits_for_a_full_window_after_the_switch(tmp_path, db, capsys, no_tg):
+    code, out = run(tmp_path, db, capsys=capsys, now=NOW)  # 3 h after the switch
+    assert code == 0 and "since the live switch: not checked" in out["checks"]["no_applications"]["message"]
+    code, out = run(tmp_path, db, capsys=capsys, now=datetime(2026, 12, 3, 15, 0, tzinfo=timezone.utc))
+    assert code == 1 and out["checks"]["no_applications"]["status"] == "alert"
+
+
+@pytest.mark.parametrize(
+    "now, active",
+    [
+        (datetime(2026, 12, 10, 6, 59, tzinfo=timezone.utc), False),  # 06:59 GMT
+        (datetime(2026, 12, 10, 7, 0, tzinfo=timezone.utc), True),  # 07:00 GMT
+        (datetime(2026, 12, 10, 21, 59, tzinfo=timezone.utc), True),  # 21:59 GMT
+        (datetime(2026, 12, 10, 22, 0, tzinfo=timezone.utc), False),  # 22:00 GMT
+        (datetime(2027, 6, 15, 5, 59, tzinfo=timezone.utc), False),  # 06:59 IST (UTC+1)
+        (datetime(2027, 6, 15, 6, 0, tzinfo=timezone.utc), True),  # 07:00 IST
+        (datetime(2027, 6, 15, 20, 59, tzinfo=timezone.utc), True),  # 21:59 IST
+        (datetime(2027, 6, 15, 21, 0, tzinfo=timezone.utc), False),  # 22:00 IST: 21:00 UTC is already quiet
+    ],
+)
+def test_quiet_hours_follow_dublin_local_time(tmp_path, db, capsys, no_tg, now, active):
+    code, out = run(tmp_path, db, capsys=capsys, now=now)
+    c = out["checks"]["no_applications"]
+    if active:
+        assert c["status"] == "alert" and code == 1
+    else:
+        assert c["status"] == "ok" and "quiet hours" in c["message"]
+
+
+def test_window_skips_the_night_so_mornings_do_not_false_alarm(tmp_path, db, capsys, no_tg):
+    """At 07:30 the 6 daytime hours reach back to 16:30 the day before: an evening application counts."""
+    morning = datetime(2026, 12, 10, 7, 30, tzinfo=timezone.utc)
+    add_app_src(db, "apply", datetime(2026, 12, 9, 17, 0, tzinfo=timezone.utc))
+    code, out = run(tmp_path, db, capsys=capsys, now=morning)
+    assert code == 0 and out["checks"]["no_applications"]["count"] == 1
+    tz = G.ZoneInfo("Europe/Dublin")
+    assert G.active_window_start(morning, 6, tz) == datetime(2026, 12, 9, 16, 30, tzinfo=timezone.utc)
+
+
+# ------------------------------------------------------------------ signin_links (sign-in mail not arriving)
+
+
+def add_tokens(db: Path, issued: int, used: int, at: datetime, purpose: str = "sign_in") -> None:
+    global _n
+    con = sqlite3.connect(db)
+    for i in range(issued):
+        _n += 1
+        con.execute(
+            "INSERT INTO account_login_tokens (token_hash, email_hash, purpose, site, expires_at, used_at, created_at)"
+            " VALUES (?, ?, ?, 'ie', ?, ?, ?)",
+            (f"t{_n}", f"e{_n}", purpose, iso(at + timedelta(minutes=15)),
+             iso(at + timedelta(minutes=2)) if i < used else None, iso(at)),
+        )
+    con.commit()
+    con.close()
+
+
+def test_many_links_few_used_alerts(tmp_path, db, capsys, no_tg):
+    add_tokens(db, 10, 1, NOW - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys)
+    c = out["checks"]["signin_links"]
+    assert code == 1 and c["status"] == "alert" and c["issued"] == 10 and c["used"] == 1
+    assert c["message"].startswith("10 sign-in links issued, 1 used in the last 6 h")
+
+
+def test_links_used_at_20_percent_or_more_are_ok(tmp_path, db, capsys, no_tg):
+    add_tokens(db, 10, 2, NOW - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["signin_links"]["status"] == "ok"
+
+
+def test_fewer_than_10_links_never_alert(tmp_path, db, capsys, no_tg):
+    add_tokens(db, 9, 0, NOW - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["signin_links"]["issued"] == 9
+
+
+def test_old_pre_switch_and_recover_tokens_do_not_count(tmp_path, db, capsys, no_tg):
+    later = datetime(2026, 12, 4, 12, 0, tzinfo=timezone.utc)
+    add_tokens(db, 20, 0, later - timedelta(hours=7))  # outside the 6 h window
+    add_tokens(db, 20, 0, later - timedelta(hours=1), purpose="recover")
+    add_app_src(db, "apply", later - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys, now=later)
+    assert code == 0 and out["checks"]["signin_links"]["issued"] == 0
+    add_tokens(db, 20, 0, datetime(2026, 12, 3, 8, 0, tzinfo=timezone.utc))  # dry-run tests before the switch
+    code, out = run(tmp_path, db, capsys=capsys)
+    assert code == 0 and out["checks"]["signin_links"]["issued"] == 0
+
+
+def test_signin_links_before_switch_is_not_checked(tmp_path, db, capsys, no_tg):
+    early = datetime(2026, 12, 1, 12, 0, tzinfo=timezone.utc)
+    add_tokens(db, 30, 0, early - timedelta(hours=1))
+    code, out = run(tmp_path, db, capsys=capsys, now=early)
+    c = out["checks"]["signin_links"]
+    assert code == 0 and c["status"] == "ok" and "before the live switch" in c["message"]
+
+
+def test_signin_summary_has_counts_not_hashes(tmp_path, db, capsys, no_tg):
+    add_tokens(db, 12, 0, NOW - timedelta(hours=1))
+    _, out = run(tmp_path, db, capsys=capsys)
+    blob = json.dumps(out)
+    assert '"t' + str(_n) + '"' not in blob and "e" + str(_n) not in blob
+
+
+# ------------------------------------------------------------------ cf_token_expiry
+
+
+D1_OK = {"success": True, "errors": [], "result": [{"success": True, "results": [{"n": 1, "issued": 0, "used": 0}]}]}
+
+
+def fake_cf(monkeypatch, verify, calls=None):
+    """D1 queries answer D1_OK; the token verify answers `verify` (dict body, or an Exception to raise)."""
+
+    def urlopen(req, timeout=None):
+        if req.full_url == G.TOKEN_VERIFY_URL:
+            if calls is not None:
+                calls.append((req.get_method(), req.get_header("Authorization"), timeout))
+            if isinstance(verify, BaseException):
+                raise verify
+            return Resp(json.dumps(verify).encode())
+        assert "/d1/database/" in req.full_url
+        return Resp(json.dumps(D1_OK).encode())
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", urlopen)
+
+
+def http_run(tmp_path, *extra, now=NOW):
+    return G.main(["--state-dir", str(tmp_path / "s"), "--known-failures", str(tmp_path / "k.json"),
+                   "--switch-at", SWITCH, "--now", iso(now), "--cert-hosts", "", *extra])
+
+
+def verify_body(expires="2026-12-31T22:59:59Z", status="active"):
+    r = {"id": "abc", "status": status}
+    if expires is not None:
+        r["expires_on"] = expires
+    return {"success": True, "errors": [], "messages": [], "result": r}
+
+
+@pytest.fixture
+def cf_http_env(monkeypatch):
+    monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct123")
+    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekret-cf-token")
+
+
+def test_token_far_from_expiry_is_ok_and_uses_the_d1_bearer(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
+    calls = []
+    fake_cf(monkeypatch, verify_body(), calls)
+    http_run(tmp_path)
+    cap = capsys.readouterr()
+    c = json.loads(cap.out)["checks"]["cf_token_expiry"]
+    assert c["status"] == "ok" and c["days_left"] == 28 and "2026-12-31T22:59:59Z" in c["message"]
+    assert calls == [("GET", "Bearer sekret-cf-token", 20.0)] and "sekret" not in cap.out + cap.err
+
+
+def test_token_under_min_days_alerts(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
+    fake_cf(monkeypatch, verify_body())
+    code = http_run(tmp_path, now=datetime(2026, 12, 18, 12, 0, tzinfo=timezone.utc))  # 13.5 d left
+    c = json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]
+    assert code == 1 and c["status"] == "alert" and c["days_left"] == 13
+
+
+def test_token_just_above_min_days_is_ok_and_flag_moves_it(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
+    fake_cf(monkeypatch, verify_body())
+    at = datetime(2026, 12, 17, 22, 0, tzinfo=timezone.utc)  # 14.04 d left
+    http_run(tmp_path, now=at)
+    assert json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]["status"] == "ok"
+    http_run(tmp_path, "--token-min-days", "30", now=at)
+    assert json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]["status"] == "alert"
+
+
+def test_token_without_expiry_is_ok(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
+    fake_cf(monkeypatch, verify_body(expires=None))
+    http_run(tmp_path)
+    c = json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]
+    assert c["status"] == "ok" and "no expiry" in c["message"]
+
+
+@pytest.mark.parametrize(
+    "verify, needle",
+    [
+        (G.urllib.error.HTTPError(G.TOKEN_VERIFY_URL, 401, "no", {}, None), "token verify HTTP 401"),
+        (G.urllib.error.URLError("down"), "token verify failed"),
+        ({"success": False, "errors": [{"message": "Invalid API Token"}], "result": None}, "not successful"),
+        (verify_body(status="disabled"), "token status"),
+        (verify_body(expires="soon"), "not an ISO date"),
+    ],
+)
+def test_token_verify_failures_are_unknown_then_blind(tmp_path, capsys, monkeypatch, no_tg, cf_http_env, verify, needle):
+    fake_cf(monkeypatch, verify)
+    http_run(tmp_path)
+    c = json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]
+    assert c["status"] == "unknown" and needle in c["message"]
+    assert http_run(tmp_path) == 1
+    assert json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]["message"].startswith("monitor blind")
+
+
+def test_token_check_without_token_is_unknown(tmp_path, capsys, monkeypatch, no_tg):
+    monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct123")
+    http_run(tmp_path)
+    c = json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]
+    assert c["status"] == "unknown" and "not set" in c["message"]
+
+
+def test_token_check_skipped_in_sqlite_mode(tmp_path, db, capsys, no_tg, monkeypatch):
+    calls = []
+    fake_cf(monkeypatch, verify_body(), calls)
+    _, out = run(tmp_path, db, capsys=capsys)
+    assert out["checks"]["cf_token_expiry"]["status"] == "ok" and calls == []
+
+
+def test_known_failure_downgrades_token_alert(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
+    (tmp_path / "k.json").write_text(json.dumps(["cf_token_expiry"]))
+    fake_cf(monkeypatch, verify_body(expires=iso(NOW + timedelta(days=2))))
+    http_run(tmp_path)
+    assert json.loads(capsys.readouterr().out)["checks"]["cf_token_expiry"]["status"] == "note"
+
+
+@pytest.mark.parametrize("extra", [["--quiet-hours", "0"], ["--token-min-days", "-1"]])
+def test_new_flag_usage_errors_exit_2(tmp_path, db, extra, no_tg):
+    assert run(tmp_path, db, *extra)[0] == 2

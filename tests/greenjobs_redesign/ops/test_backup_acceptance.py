@@ -277,7 +277,7 @@ def _alert_ev(alive_h_ago=2.0, forced=True, alive_note="daily alive line seen in
 def test_pre_mon_tests_the_alert_channel_not_alert_email(tmp_path):
     (pre,) = json.loads(A.LIST.read_text())["preconditions"]
     assert pre["check"]["type"] == "alert_channel" and "OPS_ALERT_EMAIL" in pre["check"]["forbid_nonempty"]
-    # the shipped wrangler.toml (Worker cron off, no alert address) passes with alert evidence
+    # the shipped wrangler.toml (approved alert address only) passes with alert evidence
     assert A.grade_precondition(pre, evidence=_alert_ev(), now=NOW)["grade"] == "PASS"
     assert A.grade_precondition(pre, evidence=_alert_ev(25.9), now=NOW)["grade"] == "PASS"
     g = A.grade_precondition(pre, evidence={}, now=NOW)

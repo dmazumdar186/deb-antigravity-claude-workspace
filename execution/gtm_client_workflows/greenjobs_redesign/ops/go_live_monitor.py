@@ -9,7 +9,11 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   reason daily_cap in the last 2 h, plus mail_suppression growth vs the previous
   run), cert_expiry (TLS notAfter on each --cert-hosts host; alert under
   --cert-min-days or on a certificate that fails verification; when the TLS is
-  intercepted the expiry comes from the crt.sh Certificate Transparency log), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
+  intercepted the expiry comes from the crt.sh Certificate Transparency log), no_applications (after the switch, zero
+  applications with source 'apply' over the last --quiet-hours of Dublin daytime, checked 07:00-22:00 Europe/Dublin
+  only), signin_links (after the switch, sign_in tokens in account_login_tokens issued vs used in the last 6 h: alert at
+  >= 10 issued and < 20% used), cf_token_expiry (Cloudflare /user/tokens/verify expires_on under --token-min-days;
+  D1 HTTP mode only), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
   check returns ok / alert / unknown / note with a counts-only message, never
   row contents. A check that cannot run twice in a row raises "monitor blind".
   Names in --known-failures downgrade that check's own alert to a note. Only
@@ -17,7 +21,8 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   telegram_alert.py only with --send; otherwise the line is printed.
 inputs: [--d1-id ID | --d1-sqlite PATH] [--state-dir DIR] [--known-failures FILE]
   [--switch-at ISO] [--heartbeat-hours N] [--window-hours N] [--suppression-jump N]
-  [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--state-r2 BUCKET/KEY] [--now ISO] [--timeout S] [--send];
+  [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--quiet-hours N] [--token-min-days N] [--state-r2 BUCKET/KEY]
+  [--now ISO] [--timeout S] [--send];
   env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (D1 HTTP mode, R2 state)
 outputs: one JSON summary on stdout (counts only); state in <state-dir>/go_live_monitor_state.json, or with
   --state-r2 in that R2 object (Cloudflare R2 object API GET/PUT); exit 0 no alert, 1 any alert (or an
@@ -41,6 +46,7 @@ import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[3]
@@ -60,8 +66,22 @@ DEFAULT_SWITCH = "2026-12-03T09:00:00Z"
 STATE_NAME = "go_live_monitor_state.json"
 API = "https://api.cloudflare.com/client/v4/accounts/{account}/d1/database/{db}/query"
 OK, ALERT, UNKNOWN, NOTE = "ok", "alert", "unknown", "note"
-CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps", "cert_expiry")
-DB_CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps")
+CHECKS = (
+    "failed_deliveries",
+    "dry_run_after_switch",
+    "mail_caps",
+    "cert_expiry",
+    "no_applications",
+    "signin_links",
+    "cf_token_expiry",
+)
+DB_CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps", "no_applications", "signin_links")
+TOKEN_VERIFY_URL = "https://api.cloudflare.com/client/v4/user/tokens/verify"
+DUBLIN = "Europe/Dublin"
+ACTIVE_FROM, ACTIVE_TO = 7, 22  # local hours [07:00, 22:00) in which "no applications" is checked
+SIGNIN_WINDOW_H = 6.0
+SIGNIN_MIN_ISSUED = 10
+SIGNIN_MIN_USED_SHARE = 0.20
 DEFAULT_CERT_HOSTS = "greenjobs.ie,www.greenjobs.ie,greenjobs.co.uk,www.greenjobs.co.uk,mail.greenjobs.ie"
 CERT_TIMEOUT = 10.0
 # Issuers a real GreenJobs certificate can come from (Cloudflare Universal SSL issues via these too). Anything else
@@ -267,6 +287,119 @@ def check_mail_caps(
         "suppression_growth": growth,
         "message": f"{caps} daily_cap delivery failures in the last {window_h:g} h; "
         f"mail_suppression {supp} rows ({g}; alert at +{jump})",
+    }
+
+
+def _dublin() -> ZoneInfo:
+    try:
+        return ZoneInfo(DUBLIN)
+    except ZoneInfoNotFoundError as exc:  # Windows without the tzdata package
+        raise CheckError("time zone Europe/Dublin not available (install tzdata)") from exc
+
+
+def _active(dt: datetime, tz: ZoneInfo) -> bool:
+    return ACTIVE_FROM <= dt.astimezone(tz).hour < ACTIVE_TO
+
+
+def active_window_start(now: datetime, active_h: float, tz: ZoneInfo, step_min: int = 5) -> datetime:
+    """The start of the span ending at `now` that holds `active_h` hours of Dublin daytime (07:00-22:00): night
+    hours do not count, so at 07:30 the window reaches back into the previous evening instead of grading the night."""
+    need = timedelta(hours=active_h)
+    step = timedelta(minutes=step_min)
+    t, got = now, timedelta(0)
+    limit = now - timedelta(hours=active_h * 3 + 48)
+    while got < need and t > limit:
+        t -= step
+        if _active(t, tz):
+            got += step
+    return t
+
+
+def check_no_applications(
+    q: Query, now: datetime, switch_at: datetime, quiet_h: float
+) -> dict[str, Any]:
+    if now < switch_at:
+        return {"status": OK, "count": 0, "message": f"before the live switch ({iso(switch_at)}): not checked"}
+    tz = _dublin()
+    if not _active(now, tz):
+        return {"status": OK, "count": 0, "message": "quiet hours (22:00-07:00 Europe/Dublin): not checked"}
+    start = active_window_start(now, quiet_h, tz)
+    if start < switch_at:
+        return {
+            "status": OK,
+            "count": 0,
+            "message": f"fewer than {quiet_h:g} daytime h since the live switch: not checked",
+        }
+    n = _count(
+        q,
+        "SELECT COUNT(*) AS n FROM applications WHERE source = 'apply' "
+        "AND julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)",
+        [iso(start), iso(now)],
+    )
+    return {
+        "status": ALERT if n == 0 else OK,
+        "count": n,
+        "message": f"{n} applications made on the new site in the last {quiet_h:g} daytime h",
+    }
+
+
+def check_signin_links(q: Query, now: datetime, switch_at: datetime) -> dict[str, Any]:
+    if now < switch_at:
+        return {"status": OK, "count": 0, "message": f"before the live switch ({iso(switch_at)}): not checked"}
+    start = max(switch_at, now - timedelta(hours=SIGNIN_WINDOW_H))
+    rows = q(
+        "SELECT COUNT(*) AS issued, COALESCE(SUM(used_at IS NOT NULL), 0) AS used FROM account_login_tokens "
+        "WHERE purpose = 'sign_in' AND julianday(created_at) >= julianday(?) AND julianday(created_at) <= julianday(?)",
+        [iso(start), iso(now)],
+    )
+    if not rows or "issued" not in rows[0] or "used" not in rows[0]:
+        raise CheckError("count query returned no row")
+    issued, used = int(rows[0]["issued"] or 0), int(rows[0]["used"] or 0)
+    bad = issued >= SIGNIN_MIN_ISSUED and used < SIGNIN_MIN_USED_SHARE * issued
+    return {
+        "status": ALERT if bad else OK,
+        "count": issued,
+        "issued": issued,
+        "used": used,
+        "message": f"{issued} sign-in links issued, {used} used in the last {SIGNIN_WINDOW_H:g} h"
+        f" (alert at >= {SIGNIN_MIN_ISSUED} issued and < {SIGNIN_MIN_USED_SHARE:.0%} used)",
+    }
+
+
+def cf_token_expires_on(token: str, timeout: float) -> datetime | None:
+    """expires_on of the API token itself (None: the token has no expiry). CheckError on any failure."""
+    assert TOKEN_VERIFY_URL.startswith("https://api.cloudflare.com/")  # nosec B101: scheme guard
+    req = urllib.request.Request(TOKEN_VERIFY_URL, method="GET", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+            payload = json.loads(r.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        raise CheckError(f"token verify HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CheckError(f"token verify failed: {type(exc).__name__}") from exc
+    res = payload.get("result") if isinstance(payload, dict) else None
+    if not payload.get("success") or not isinstance(res, dict):
+        raise CheckError("token verify not successful")
+    if res.get("status") not in (None, "active"):
+        raise CheckError(f"token status {str(res.get('status'))[:20]!r}")
+    exp = res.get("expires_on")
+    if exp in (None, ""):
+        return None
+    try:
+        return parse_iso(str(exp))
+    except ValueError as exc:
+        raise CheckError("token expires_on is not an ISO date") from exc
+
+
+def check_cf_token_expiry(expires_on: datetime | None, now: datetime, min_days: float) -> dict[str, Any]:
+    if expires_on is None:
+        return {"status": OK, "count": 0, "message": "Cloudflare API token has no expiry date"}
+    left = (expires_on - now).total_seconds() / 86400
+    return {
+        "status": ALERT if left < min_days else OK,
+        "count": 1 if left < min_days else 0,
+        "days_left": int(left),
+        "message": f"Cloudflare API token expires {iso(expires_on)}, {int(left)} d left (alert under {min_days:g} d)",
     }
 
 
@@ -552,6 +685,9 @@ def run(
     cert_hosts: list[tuple[str, int]] | None = None,
     cert_min_days: float = 21.0,
     store: LocalStore | R2Store | None = None,
+    quiet_h: float = 6.0,
+    token_min_days: float = 14.0,
+    token_expiry: Callable[[], datetime | None] | None = None,
 ) -> tuple[dict[str, Any], int]:
     store = store or LocalStore(state_dir / STATE_NAME)
     state_error: str | None = None
@@ -569,6 +705,13 @@ def run(
         "dry_run_after_switch": lambda: check_dry_run_after_switch(q, now, switch_at),
         "mail_caps": lambda: check_mail_caps(q, now, window_h, prev_supp, jump),
         "cert_expiry": lambda: check_cert_expiry(cert_hosts or [], now, cert_min_days),
+        "no_applications": lambda: check_no_applications(q, now, switch_at, quiet_h),
+        "signin_links": lambda: check_signin_links(q, now, switch_at),
+        "cf_token_expiry": lambda: (
+            check_cf_token_expiry(token_expiry(), now, token_min_days)
+            if token_expiry
+            else {"status": OK, "count": 0, "message": "not checked: --d1-sqlite mode has no D1 token"}
+        ),
     }
     results: dict[str, dict[str, Any]] = {}
     for name in CHECKS:
@@ -673,6 +816,9 @@ def run(
                     "count",
                     "suppression_total",
                     "suppression_growth",
+                    "issued",
+                    "used",
+                    "days_left",
                 )
             }
             for n, r in results.items()
@@ -717,6 +863,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--cert-hosts", default=DEFAULT_CERT_HOSTS, help="comma list, host or host:port")
     ap.add_argument("--cert-min-days", type=float, default=21.0)
+    ap.add_argument("--quiet-hours", type=float, default=6.0,
+                    help="alert when no applications in this many Dublin daytime hours")
+    ap.add_argument("--token-min-days", type=float, default=14.0,
+                    help="alert when the Cloudflare API token expires within N days")
     ap.add_argument("--state-r2", help="BUCKET/KEY: keep the state in R2 instead of --state-dir")
     ap.add_argument("--now", help="ISO time to evaluate at (tests, replays)")
     ap.add_argument("--timeout", type=float, default=20.0)
@@ -736,9 +886,17 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, OSError) as exc:
         print(f"usage error: {exc}", file=sys.stderr)
         return 2
-    if a.heartbeat_hours <= 0 or a.window_hours <= 0 or a.suppression_jump < 1 or a.cert_min_days < 0:
+    if (
+        a.heartbeat_hours <= 0
+        or a.window_hours <= 0
+        or a.suppression_jump < 1
+        or a.cert_min_days < 0
+        or a.quiet_hours <= 0
+        or a.token_min_days < 0
+    ):
         print(
-            "usage error: --heartbeat-hours, --window-hours must be > 0 and --suppression-jump >= 1",
+            "usage error: --heartbeat-hours, --window-hours, --quiet-hours must be > 0, --suppression-jump >= 1,"
+            " --cert-min-days and --token-min-days >= 0",
             file=sys.stderr,
         )
         return 2
@@ -763,6 +921,13 @@ def main(argv: list[str] | None = None) -> int:
 
     q: Query | None = None
     setup_error: str | None = None
+    token_expiry: Callable[[], datetime | None] | None = None
+    if not a.d1_sqlite:
+        def token_expiry() -> datetime | None:
+            if not token:
+                raise CheckError("GREENJOBS_CF_TOKEN / CLOUDFLARE_API_TOKEN not set")
+            return cf_token_expires_on(token, a.timeout)
+
     if a.d1_sqlite:
         q = sqlite_query(a.d1_sqlite)
     else:
@@ -790,6 +955,9 @@ def main(argv: list[str] | None = None) -> int:
         cert_hosts,
         a.cert_min_days,
         store,
+        a.quiet_hours,
+        a.token_min_days,
+        token_expiry,
     )
     print(json.dumps(summary, indent=1))
     return code

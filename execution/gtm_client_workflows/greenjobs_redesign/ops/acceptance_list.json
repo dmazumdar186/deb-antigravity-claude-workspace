@@ -174,7 +174,7 @@
   "preconditions": [
     {
       "id": "PRE-MON",
-      "text": "Operational alerts reach the operator (hourly Claude scheduled task trig_018DZQWcu9rX7B65ibMGK4u8: dns_watcher --parity, uptime_probe --live from 3 Dec; alerts only on failure plus a daily alive line; channel Telegram via ops/telegram_alert.py since 26 Nov, phone push before): a forced-failure run produced a Telegram alert, and a daily 'GreenJobs monitor alive' Telegram line was received within the last 26 h, both recorded under PRE-MON in acceptance_evidence.json; no code sends alert email (production wrangler vars leave OPS_ALERT_EMAIL empty, Worker uptime cron off). Not a section 02 deliverable, but no acceptance day passes while it fails",
+      "text": "Operational alerts reach the operator (hourly Claude scheduled task trig_018DZQWcu9rX7B65ibMGK4u8: dns_watcher --parity, uptime_probe --live from 3 Dec; alerts only on failure plus a daily alive line; channel Telegram via ops/telegram_alert.py since 26 Nov, phone push before): a forced-failure run produced a Telegram alert, and a daily 'GreenJobs monitor alive' Telegram line was received within the last 26 h, both recorded under PRE-MON in acceptance_evidence.json; alert email goes only to the operator-approved address (28 Nov: Telegram plus debanjan@prodcraft.fyi; production OPS_ALERT_EMAIL empty or exactly that address). Not a section 02 deliverable, but no acceptance day passes while it fails",
       "check": {
         "type": "alert_channel",
         "env": "production",
@@ -183,7 +183,12 @@
         "alive_max_age_h": 26,
         "forbid_nonempty": [
           "OPS_ALERT_EMAIL"
-        ]
+        ],
+        "allowed_values": {
+          "OPS_ALERT_EMAIL": [
+            "debanjan@prodcraft.fyi"
+          ]
+        }
       }
     }
   ]

@@ -66,10 +66,12 @@ def _alert_channel(item: dict[str, Any], wrangler: Path, evidence: dict[str, Any
     v, err = _wrangler_vars(wrangler, c.get("env", "production"))
     if v is None:
         return {"grade": "FAIL", "why": err}
-    code_mail = [k for k in c.get("forbid_nonempty", []) if str(v.get(k, "")).strip()]
+    allowed = c.get("allowed_values", {})
+    code_mail = [k for k in c.get("forbid_nonempty", [])
+                 if str(v.get(k, "")).strip() and str(v.get(k, "")).strip() not in allowed.get(k, [])]
     if code_mail:
-        return {"grade": "FAIL", "why": f"[env.{c.get('env', 'production')}.vars] sets {', '.join(code_mail)}: "
-                "alerts go to the operator channel (Telegram), no code sends alert email"}
+        return {"grade": "FAIL", "why": f"[env.{c.get('env', 'production')}.vars] sets {', '.join(code_mail)} to an "
+                "address the operator did not approve: alerts go to Telegram and the approved alert address only"}
     ev = evidence.get(item["id"]) or {}
     if not isinstance(ev, dict):
         return {"grade": "FAIL", "why": "alert-channel evidence is not an object"}
