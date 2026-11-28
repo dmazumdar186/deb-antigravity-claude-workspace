@@ -216,14 +216,22 @@ export function accountOrigin(env, site, url) {
   return boardOrigin(env, site) || url.origin;
 }
 
-export function signInEmail(env, { to, link, recover }) {
+/** The sign-in sender for a board: MAIL_FROM_IE / MAIL_FROM_UK by site, else MAIL_FROM (one sender per board). */
+export function mailFromFor(env, site) {
+  const own = site === 'ie' || site === 'uk' ? String(env[`MAIL_FROM_${site.toUpperCase()}`] || '').trim() : '';
+  return own || env.MAIL_FROM;
+}
+
+export function signInEmail(env, { to, link, recover, site }) {
+  // site: the board the link signs in to; when a caller leaves it out, read it from the link (/{ie|uk}/account/...)
+  const board = site || (/\/(ie|uk)\/account\//.exec(String(link || '')) || [])[1];
   const lines = recover
     ? ['GreenJobs staff asked to move your account to this email address.', '', 'Open this link within 15 minutes to confirm it is yours and sign in:', link,
       '', 'If you did not ask GreenJobs for this, ignore this email: nothing changes.']
     : ['Use this link to sign in to your GreenJobs account. It works once, for 15 minutes:', link,
       '', 'If you did not ask to sign in, ignore this email: nobody can sign in without it.'];
   return {
-    from: headerSafe(env.MAIL_FROM),
+    from: headerSafe(mailFromFor(env, board)),
     to: [headerSafe(to, 254)],
     subject: recover ? 'Confirm your new GreenJobs sign-in address' : 'Your GreenJobs sign-in link',
     text: lines.join('\n'),

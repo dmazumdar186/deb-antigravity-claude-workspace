@@ -176,6 +176,15 @@ LEVEL_ORDER: list[str] = list(FROZEN_TAXONOMY["levels"])  # level_of() labels, f
 # `type` stays as an alias in lib.js normaliseState().
 CONTRACT_LABEL: dict[str, str] = dict(FROZEN_TAXONOMY["contract"])
 
+# 3 Dec cutover: every member signs in by an emailed link at /{ed}/account/ (the Worker's /ie/account*, /uk/account*
+# routes; the static build ships account/index.html, the sign-in form, at the same path). _shell.html carries the header
+# "Sign in" link literally ({{home}}account/index.html) so the Worker's job pages get it too.
+SIGNIN_PATH = "account/index.html"
+# The optional site-wide "we have moved" notice: OFF unless --moved-notice or src/config.json "moved_notice": true
+# (nothing ships until the client approves the wording). Neutral, factual placeholder text.
+MOVED_NOTICE_TEXT = "GreenJobs has a new website. Your account has moved with you: sign in with your email address."
+MOVED_NOTICE = False  # set by build()
+
 NAV = [("jobs/index.html", "Jobs"), ("sectors/index.html", "Sectors"), ("insights/index.html", "Salary explorer"),
        ("compass/index.html", "Career compass"), ("employers/index.html", "Employers")]
 PAGES_FOR_SITEMAP = ["index.html", "jobs/index.html", "sectors/index.html", "insights/index.html", "compass/index.html", "employers/index.html", "guides/index.html", "guides/salary-guide/index.html"] + [f"{s}/index.html" for s in cms_pages.PAGES]  # + about/testimonials/privacy/terms/cookies (D-49)
@@ -2958,6 +2967,7 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
     cur = ' aria-current="page"'
     nav = "".join(f'<a href="{home}{href}"{cur if page == href.split("/")[0] else ""}>{label}</a>' for href, label in NAV)
     menu_links = nav
+    notice = moved_notice_html(home)
     # Eye r3 R3-6: with --edition-origin (release.py: the environment's board_urls) the switch to the OTHER edition
     # goes to that edition's own board host (staging -> staging, production -> production), never this host's copy.
     def ed_root(e: str) -> str:
@@ -3017,8 +3027,22 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
         "legal_links": cms_pages.footer_links(home),
         "scripts": "", "page": page, "country": esc(ed["name"]),
         "bcorp_footer": bcorp_line(brief, root, "footer"),
-        **banner_slots(data.get("brand") or {}, data["ed"], root, {name_norm(j["employer"]) for j in data["jobs"]}),
+        **with_notice(banner_slots(data.get("brand") or {}, data["ed"], root, {name_norm(j["employer"]) for j in data["jobs"]}), notice),
     }
+
+
+def moved_notice_html(home: str) -> str:
+    """The "we have moved" notice strip (MOVED_NOTICE), or "" while it is off (the default)."""
+    if not MOVED_NOTICE:
+        return ""
+    return (f'<div class="movednote" role="note"><div class="wrap"><p>{esc(MOVED_NOTICE_TEXT)} '
+            f'<a href="{home}{SIGNIN_PATH}">Sign in</a></p></div></div>')
+
+
+def with_notice(slots: dict[str, str], notice: str) -> dict[str, str]:
+    """The notice sits in the {{banner_top}} slot, above the header leaderboard (no new shell key: the Worker's
+    renderer fails on an unknown one)."""
+    return {**slots, "banner_top": notice + slots.get("banner_top", "")} if notice else slots
 
 
 def site_verification(data: dict[str, Any]) -> str:
@@ -3722,8 +3746,8 @@ def demo_note() -> str:
 
 def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = None, site_base: str = "", today: date | None = None,
           board_site: str | None = None, robots_index: bool = False, analytics: str = "off", data_dir: Path | None = None,
-          stats: dict[str, dict[str, Any]] | None = None) -> int:
-    global BOARD_BUILD
+          stats: dict[str, dict[str, Any]] | None = None, moved_notice: bool = False) -> int:
+    global BOARD_BUILD, MOVED_NOTICE
     BOARD_BUILD = bool(board_site)  # eye review r2 m1/N6: a client board build is not the demo
     if not src.is_dir():
         print(f"FAIL  source directory not found: {src}", file=sys.stderr)
@@ -3735,6 +3759,7 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     (out / OK_MARKER).unlink(missing_ok=True)  # a failed build must never leave a deployable marker behind
     config = json.loads((src / "config.json").read_text(encoding="utf-8")) if (src / "config.json").exists() else {}
     site_base = (site_base or str(config.get("site_base") or "")).rstrip("/") + "/" if (site_base or config.get("site_base")) else ""
+    MOVED_NOTICE = bool(moved_notice) or config.get("moved_notice") is True  # default OFF (client approves the wording first)
     tpl = load_templates(src)
     ga = load_analytics(src, analytics)
     brief = read_brief(src)
@@ -4134,6 +4159,8 @@ def main() -> int:
                              "output, so the static fallback equals the seeded D1 live set; pass --today with it)")
     parser.add_argument("--site-base", default="", help="absolute base URL for sitemap/canonical (overrides config.json)")
     parser.add_argument("--today", type=date.fromisoformat, default=None, help="build date YYYY-MM-DD (default: the dataset's fetched date); closed roles are dropped relative to it")
+    parser.add_argument("--moved-notice", action="store_true",
+                        help="show the site-wide 'GreenJobs has a new website' sign-in notice (default off; or config.json moved_notice: true)")
     parser.add_argument("--live-api", action="store_true",
                         help="the platform Worker serves /api/* on the board host: pages refresh figures from /api/stats")
     parser.add_argument("--api-base", default="",
@@ -4174,7 +4201,8 @@ def main() -> int:
     editions = ["ie", "uk"] if args.edition == "both" else [args.edition]
     return build(args.src.resolve(), args.out.resolve(), editions=editions, fixture=args.data_fixture.resolve() if args.data_fixture else None, site_base=args.site_base, today=args.today,
                  board_site=args.board_site, robots_index=args.robots_index, analytics=args.analytics,
-                 data_dir=args.data_dir.resolve() if args.data_dir else None, stats=stats or None)
+                 data_dir=args.data_dir.resolve() if args.data_dir else None, stats=stats or None,
+                 moved_notice=args.moved_notice)
 
 
 if __name__ == "__main__":

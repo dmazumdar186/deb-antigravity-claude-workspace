@@ -73,8 +73,16 @@ def payload(src: Path) -> dict:
         "brief": {
             "b_corp": bool(brief.get("b_corp")),
             "bcorp_size": brief.get("bcorp_size"),
+            # the "we have moved" notice: the same switch as the static build (src/config.json moved_notice, default
+            # OFF), so the Worker's job pages show it exactly when the static pages do
+            "moved_notice": build_site.MOVED_NOTICE_TEXT if moved_on(src) else "",
         },
     }
+
+
+def moved_on(src: Path) -> bool:
+    cfg = src / "config.json"
+    return cfg.is_file() and json.loads(cfg.read_text(encoding="utf-8")).get("moved_notice") is True
 
 
 def brand(src: Path) -> dict:

@@ -98,8 +98,16 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
     scripts: '', page, country: esc(ed.name), bcorp_footer: bcorpFooter, _indexable: indexable,
     // GAP 5: the live boards' banner slots (build_site.banner_slot_parts, root "/"); hrefs decided per request from
     // the live jobs (eye r5 R5-3): employer search only while it has live roles, else the advertiser's own site
-    ...bannerSlots(site, liveJobs),
+    ...withMovedNotice(bannerSlots(site, liveJobs), home),
   };
+}
+
+/** The "we have moved" notice (build_site.moved_notice_html) ahead of the top banner, or the slots unchanged while
+ *  it is off (BRIEF.moved_notice empty: the default). */
+export function withMovedNotice(slots, home) {
+  if (!BRIEF.moved_notice) return slots;
+  const note = `<div class="movednote" role="note"><div class="wrap"><p>${esc(BRIEF.moved_notice)} <a href="${home}account/index.html">Sign in</a></p></div></div>`;
+  return { ...slots, banner_top: note + (slots.banner_top || '') };
 }
 
 /** The shell around `content`; the demo shell's robots noindex is lifted when the board is indexable. */

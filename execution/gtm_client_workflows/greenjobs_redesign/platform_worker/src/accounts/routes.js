@@ -39,6 +39,19 @@ const PROFILE_FORM_MAX = 128 * 1024; // every profile field (a 20,000-character 
 const CV_OVERHEAD = 64 * 1024;
 const NAME_RE = /^[^\u0000-\u001f\u007f<>]{0,60}$/;
 
+// 3 Dec cutover: many imported members' CVs are still at the old vendor (they may arrive later or not at all).
+// A member whose imported record names a CV (account_sources.cv_filename) and who has never had one stored here
+// is told it has not arrived yet, with the upload; everyone else keeps the plain no-CV wording.
+const CV_AWAITING_TEXT = 'Your CV from the old GreenJobs site has not arrived yet. You can upload it again here.';
+const CV_NONE_TEXT = 'No CV stored.';
+const SQL_CV_AWAITING = `SELECT 1 AS awaiting FROM account_sources s WHERE s.account_id = ?1 AND s.kind = 'candidate' AND s.cv_filename IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM account_cvs c WHERE c.account_id = ?1) LIMIT 1`;
+
+/** True when the member's imported account named a CV at the old vendor and none has ever been stored here. */
+async function cvAwaiting(db, accountId) {
+  return !!(await db.prepare(SQL_CV_AWAITING).bind(accountId).first());
+}
+
 const MESSAGES = {
   sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
   signed_out: 'You are signed out.',
@@ -156,7 +169,7 @@ async function signIn(c) {
   let delivery = 'none';
   if (acct && !t.throttled) {
     const link = `${accountOrigin(env, site, c.url)}/${site}/account/verify?t=${encodeURIComponent(t.token)}`;
-    const r = await c.mailer.deliver(env, env.DB, signInEmail(env, { to: email, link }), { idempotencyKey: `acct-signin:${await sha256Hex(t.token)}`, now });
+    const r = await c.mailer.deliver(env, env.DB, signInEmail(env, { to: email, link, site }), { idempotencyKey: `acct-signin:${await sha256Hex(t.token)}`, now });
     delivery = r.status;
     if (r.status === 'failed') console.error('accounts: sign-in mail failed');
   }
@@ -309,6 +322,7 @@ async function summary(env, account, site, now) {
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
     cv_versions: versions,
+    cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
     employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })) },
   };
 }
@@ -320,7 +334,7 @@ function dashboardHtml(c, s, csrf, msg) {
   const f = (name, label, val, max, type = 'text') => `<div class="field"><label for="ac-${name}">${label}</label><input class="in" id="ac-${name}" name="${name}" type="${type}" maxlength="${max}" value="${esc(val || '')}"></div>`;
   const savedRows = s.saved_jobs.length ? s.saved_jobs.map((j) => `<li>${j.live && j.site ? `<a href="/${esc(j.site)}/jobs/${esc(slugOf(j.job_id))}/">${esc(j.title || j.job_id)}</a>` : `${esc(j.title || 'A job')} <span class="note">(closed)</span>`}
 <form method="post" action="/${site}/account/saved-jobs" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="action" value="remove"><button class="btn btn--small" type="submit">Remove</button></form>
-${j.live && j.site === site ? `<form method="post" action="/${site}/account/apply" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="consent" value="yes"><button class="btn btn--small btn--lime" type="submit"${s.cv ? '' : ' disabled'}>Apply with my CV</button></form>` : ''}</li>`).join('') : '<li>No saved jobs yet.</li>';
+${j.live && j.site === site ? `<form method="post" action="/${site}/account/apply" class="inline">${hid}<input type="hidden" name="job_id" value="${esc(j.job_id)}"><input type="hidden" name="consent" value="yes">${s.cv ? '<button class="btn btn--small btn--lime" type="submit">Apply with my CV</button>' : ''}</form>${s.cv ? '' : ` <a class="btn btn--small" href="/${site}/account/#cv">Upload your CV to apply</a>`}` : ''}</li>`).join('') : '<li>No saved jobs yet.</li>';
   const alertRows = s.alerts.length ? s.alerts.map((al) => `<li>${esc(al.label)} (${al.site.toUpperCase()}, ${esc(al.frequency)}, ${al.status === 'pending' ? 'waiting for your confirmation' : 'on'})
 <form method="post" action="/${site}/account/alerts" class="inline">${hid}<input type="hidden" name="alert_id" value="${esc(al.id)}">${al.status === 'pending'
     ? '<label class="check"><input type="checkbox" name="consent" value="yes" required> Email me these jobs</label><button class="btn btn--small" type="submit" name="action" value="confirm">Confirm</button>' : ''}
@@ -334,7 +348,8 @@ ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'l
 <h2>Applications</h2><p><a href="/${site}/account/applications">See every job you have applied for</a></p>
 <h2>Saved jobs</h2><ul class="account__list">${savedRows}</ul>
 <h2>Job alerts</h2><ul class="account__list">${alertRows}</ul>
-<h2>CV</h2><p>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>` : 'No CV stored.'}</p>
+<h2 id="cv">CV</h2><p${s.cv_awaiting ? ' class="note" role="status"' : ''}>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>`
+    : s.cv_awaiting ? `${esc(CV_AWAITING_TEXT.replace(/ here\.$/, ''))} <a href="#ac-cv">here</a>.` : CV_NONE_TEXT}</p>
 <form method="post" action="/${site}/account/cv" enctype="multipart/form-data">${hid}<div class="field"><label for="ac-cv">${s.cv ? 'Replace' : 'Upload'} CV (PDF or Word, up to 5 MB)</label><input class="in in--file" id="ac-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required></div><button class="btn" type="submit">Save CV</button></form>
 ${s.cv ? `<form method="post" action="/${site}/account/cv/delete">${hid}<button class="btn btn--small" type="submit">Delete my CV</button></form>` : ''}
 <h2>Delete my account</h2><p>This deletes your profile, saved jobs, job alerts and CV. Applications already sent stay with the employers you sent them to.</p>
@@ -540,6 +555,15 @@ async function currentCv(env, aid) {
   return bytes ? { ...row, bytes } : null;
 }
 
+/** One-click apply with no stored CV: the upload, never a dead end (JSON: cv_missing + where to upload). */
+function cvMissing(c, awaiting) {
+  const upload = `/${c.site}/account/#cv`;
+  if (wantsJson(c.request)) return json({ error: 'cv_missing', cv_awaiting: awaiting, upload_url: upload }, 409);
+  const text = awaiting ? CV_AWAITING_TEXT : 'To apply in one click, upload your CV first. You can then apply with it.';
+  return htmlPage(c.env, c.site, c.url, c.now, 'Upload your CV', `<h1>Upload your CV</h1><p class="lede" role="alert">${esc(text)}</p>`
+    + `<p><a class="btn btn--lime" href="${esc(upload)}">Upload your CV</a></p>`, 409);
+}
+
 async function cvDownload(c) {
   const sess = await currentSession(c.request, c.env, c.now);
   if (!sess) return fail(c, 'unauthenticated', 401);
@@ -572,7 +596,7 @@ async function applyStored(c) {
   const dkey = await dedupeKey(site, job.id, v.value.email);
   if (await env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first()) return done(c, 'already_applied', { status: 'already_received' });
   const cvRow = await currentCv(env, a.id);
-  if (!cvRow) return fail(c, 'cv_missing', 409, 'Store a CV first.');
+  if (!cvRow) return cvMissing(c, await cvAwaiting(env.DB, a.id));
   const route = routeApplication(env, site, job);
   if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);
   const appId = `${site}:apply:${crypto.randomUUID()}`;
