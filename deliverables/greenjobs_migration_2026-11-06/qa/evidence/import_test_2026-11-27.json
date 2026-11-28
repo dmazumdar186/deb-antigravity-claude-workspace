@@ -1,0 +1,45 @@
+{
+  "generated_at": "2026-11-28T09:30:00+00:00",
+  "metric": "P16 test import of the Strategies archive into a scratch D1 (SQLite)",
+  "counts_only": true,
+  "source": "operator_stated",
+  "source_note": "The run folder (gj_run_om5kqegj, session 6daf30ad scratchpad) was already gone on 2026-11-28 (container reset), so index.json and out/*.json could not be re-read. These figures are the operator's, from the 27 Nov run. Arithmetic checked: every in = kept + rejected and every reason sum = rejected. Not independently re-counted.",
+  "run_folder_deleted": {
+    "path": "/tmp/claude-0/-home-user-deb-antigravity-claude-workspace/6daf30ad-4b60-505a-9a24-8fa829609030/scratchpad/gj_run_om5kqegj",
+    "status": "absent_on_2026-11-28_container_reset",
+    "member_data_left_in_repo": false
+  },
+  "reports": {
+    "jobs": {
+      "ie": {"rows_in": 19456, "rows_kept": 19379, "rejected": 77, "reasons": {"too_long": 62, "missing_required": 13, "too_short": 2}},
+      "uk": {"rows_in": 53642, "rows_kept": 53433, "rejected": 209, "reasons": {"too_long": 140, "too_short": 53, "missing_required": 16}}
+    },
+    "applications": {
+      "ie": {"rows_in": 24097, "rows_kept": 23897, "rejected": 200, "reasons": {"orphan_job": 173, "missing_required": 27}},
+      "uk": {"rows_in": 254206, "rows_kept": 253378, "rejected": 828, "reasons": {"orphan_job": 827, "duplicate": 1}}
+    },
+    "employers": {
+      "via": "accounts_import.py --report accounts",
+      "imported": 2040,
+      "by_site": {"ie": 419, "uk": 1621},
+      "accounts": 1697
+    },
+    "candidates_and_profiles": {
+      "mode": "dry_run_only",
+      "exit_code": 3,
+      "reason": "retention gate: the 24-month cut keeps about 5-12% of rows"
+    },
+    "alerts": {"mode": "dry_run_only", "exit_code": 0}
+  },
+  "database_checks": {
+    "source_rows_kept": 351400,
+    "source_rows_kept_note": "operator figure; it does not equal jobs + applications kept (350,087) or that plus employers (352,127); not used in client text until re-counted",
+    "fk_violations": 0,
+    "second_apply_rows_changed": 0,
+    "second_apply_note": "import_batches rows do not skip anything by themselves: a file is skipped only when its sha256 is passed via --done-sha256. Re-applying the emitted SQL re-runs every upsert (ON CONFLICT DO UPDATE), so 0 changed rows is a real re-check unless that run passed --done-sha256 (not recorded)."
+  },
+  "known_importer_issues_found": [
+    "jobs import slow (>30 min per site): keyword matcher, fixed 2026-11-28",
+    "LastChange held action text, not a date, so the value was dropped: fixed 2026-11-28"
+  ]
+}
