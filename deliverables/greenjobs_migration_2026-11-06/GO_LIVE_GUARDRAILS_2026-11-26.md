@@ -224,7 +224,7 @@ test('D1 down: /api/health 503 and /api/jobs 500 internal', async () => {
 
 | Gap | Status | Evidence (28 Nov) |
 |---|---|---|
-| 1 Alert email for go/no-go 14 | **Possible now; address open** | Resend team live, `send.greenjobs.ie` and `send.greenjobs.co.uk` **verified** (eu-west-1) after `ops/resend_domains.py --live --verify`. `OPS_ALERT_EMAIL` stays empty until the operator names the address; Telegram stays the primary channel (3A). |
+| 1 Alert email for go/no-go 14 | **Done (28 Nov 17:20Z)** | `OPS_ALERT_EMAIL = "debanjan@prodcraft.fyi"` in production (operator's choice; effective once mail is live at the Thu flip); Telegram stays primary. |
 | 2 Push channel never seen firing | **Done (receipt to confirm)** | `ops/telegram_alert.py --send` 16:05Z exit 0 ("sent"). `ops/go_live_monitor.py` sends a daily heartbeat and a dead-man alert after 2 blind runs. |
 | 3 Failed application deliveries | **Done** | Monitor check `failed_deliveries` (applications.delivery_status='failed', updated_at, 2 h); live run against production D1: ok, 0. |
 | 4 Hourly cadence | **Done (config)** | Worker uptime cron ON in production (every minute, 4 board URLs; `uptime_cron.test.mjs` 6/6) + monitor workflow every 10 min. Effective at the promote deploy / once the workflow is enabled. |
