@@ -1,0 +1,34 @@
+{
+ "generated_at": "2026-11-28T16:40:00+00:00",
+ "account": "GreenJobs Cloudflare account",
+ "counts_only": true,
+ "r2_buckets": [
+  "greenjobs-archive",
+  "greenjobs-backups",
+  "greenjobs-cvs"
+ ],
+ "r2_location": "WEUR",
+ "backup": {
+  "at": "2026-11-28T16:12:22Z",
+  "ok": true,
+  "bucket": "greenjobs-backups",
+  "key": "d1/2026-11-28.sql",
+  "bytes": 36627,
+  "sha256": "d3b969a2861c4fa5ecc5bd8634e5654d6c015bca49530d85e4a0f6a4619d682a",
+  "tables": 35,
+  "rows_total": 0
+ },
+ "restore_drill": {
+  "at": "2026-11-28T16:12:42Z",
+  "ok": true,
+  "key": "d1/2026-11-28.sql",
+  "scratch_deleted": true
+ },
+ "time_travel_bookmark_readable": true,
+ "schedules": {
+  "backup": ".github/workflows/greenjobs_backup.yml 02:23 UTC daily (enabled by GREENJOBS_MONITOR_READY)",
+  "monitor": ".github/workflows/greenjobs_monitor.yml every 10 min",
+  "uptime": "production Worker cron, UPTIME_ENABLED=1 (effective at the promote deploy)"
+ },
+ "first_failure_fixed": "first live backup 16:10Z failed: D1 refused a 35-term compound SELECT; fixed in f85ecad"
+}
