@@ -219,3 +219,26 @@ test('D1 down: /api/health 503 and /api/jobs 500 internal', async () => {
    smoke 140 passed, dashboard DOM 15/15; tier 6 clean. **Final `FULL_SUITE_EXIT=1`** (16:51Z), caused only by the
    2 ask_lint failures, which reproduce when run alone. Note: other workers were running `run_tests.sh` and
    `test_build.py` in the same working tree at the same time and committing to this branch.
+
+## Status update, Sat 28 Nov 2026 (every line checked live or by a committed test the same day)
+
+| Gap | Status | Evidence (28 Nov) |
+|---|---|---|
+| 1 Alert email for go/no-go 14 | **Possible now; address open** | Resend team live, `send.greenjobs.ie` and `send.greenjobs.co.uk` **verified** (eu-west-1) after `ops/resend_domains.py --live --verify`. `OPS_ALERT_EMAIL` stays empty until the operator names the address; Telegram stays the primary channel (3A). |
+| 2 Push channel never seen firing | **Done (receipt to confirm)** | `ops/telegram_alert.py --send` 16:05Z exit 0 ("sent"). `ops/go_live_monitor.py` sends a daily heartbeat and a dead-man alert after 2 blind runs. |
+| 3 Failed application deliveries | **Done** | Monitor check `failed_deliveries` (applications.delivery_status='failed', updated_at, 2 h); live run against production D1: ok, 0. |
+| 4 Hourly cadence | **Done (config)** | Worker uptime cron ON in production (every minute, 4 board URLs; `uptime_cron.test.mjs` 6/6) + monitor workflow every 10 min. Effective at the promote deploy / once the workflow is enabled. |
+| 5 Exit-code gating | **Done** | `ops/monitor_known_failures.json` downgrades named checks; a "monitor blind" alert is never downgraded. |
+| 6 Token fragility | **Done** | GreenJobs token saved as a network secret on the cloud environment (survives restarts; proxy-injected); GitHub workflows read `GREENJOBS_PROD_CF_TOKEN`. |
+| 7 No Worker error visibility | **Done (config)** | `[env.production.observability] enabled = true`; production dry-run build ok; effective at the promote deploy. |
+| 8 CV config disagreement | **Closed: no conflict** | Migrated CVs go to R2 (`ACCOUNT_CV_STORE = "r2"`, the DPA's "CV files in R2"); `CV_STORAGE = "attach"` is new application CVs only (eye r3 R3-1). A failed CV mail now alerts (gap 3). |
+| 9 Live-vars flip | **Done** | Monitor check `dry_run_after_switch` (dry_run applications after 3 Dec 09:00Z). |
+| 10 Backups and restore | **Done** | First live backup 16:12Z ok (fixed: D1 refused the 35-term count query); live restore drill 16:12Z ok, scratch DB deleted; daily `greenjobs_backup.yml` 02:23 UTC with a Telegram alert on failure. |
+| 11 404s and cert expiry | **Done (cert); crawl by hand Thu + Fri** | Monitor `cert_expiry` (alert < 21 d; refuses intercepted TLS: inside the cloud sandbox every certificate is the proxy's). **New risk:** `www.greenjobs.ie` and `www.greenjobs.co.uk` certificates (Strategies, Let's Encrypt) expire **Thu 3 Dec 14:47 UTC**; no renewal in the CT log. The switch must be complete before then, and a rollback to Strategies after 14:47 lands on an expired certificate unless Strategies renews. Cloudflare's own edge certificate could not be checked (token has no SSL read). |
+| 12 Resend cap / bounce | **Done** | Monitor `mail_caps` (audit_log delivery.failed daily_cap 2 h; mail_suppression growth, alert at +5). |
+| 13 ask_lint self-test | **Closed** | `ask_lint.py --self-test` exit 0; `test_ask_lint.py` 8 passed. |
+| 14 Missing negative tests | **Done** | Committed: redirect loop, TLS failure, R2 put failure (`test_probe_incidents.py`, `negative_faults.test.mjs`). Found and fixed a defect: live, the probe reported a bad certificate as "URLError". |
+| 15 No dead-man on metrics | **Done** | `metrics.py` exits non-zero when M3 is UNMEASURED during 3-16 Dec (`test_metrics.py`). |
+
+To switch the scheduled jobs on (operator, once): repo secrets `GREENJOBS_PROD_CF_TOKEN`, `TELEGRAM_BOT_TOKEN`,
+`TELEGRAM_CHAT_ID`, then repo variable `GREENJOBS_MONITOR_READY = true`.
