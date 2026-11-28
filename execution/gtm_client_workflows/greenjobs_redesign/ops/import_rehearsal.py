@@ -266,6 +266,7 @@ def remote_phase(
     export (= the backup) timed; restore of that export into a second scratch D1; counts compared; both deleted.
     """
     import d1_backup as BK  # noqa: PLC0415  (same chunked count query the live backup uses)
+    import d1_dump_order as DO  # noqa: PLC0415  (parents before children for the restore)
 
     if not account:
         return {"error": "no account id"}
@@ -361,8 +362,13 @@ def remote_phase(
         say(f"remote export: exit {p.returncode} in {out['export']['seconds']}s")
         if p.returncode == 0:
             t0 = time.time()
+            # a raw export replays jobs after its child tables ("no such table: main.jobs", 28 Nov): reorder first
+            ordered = run / "remote_export.ordered.sql"
+            out["reorder"] = DO.reorder(dump, ordered)
+            out["reorder_seconds"] = round(time.time() - t0)
+            t0 = time.time()
             p = _wr(
-                ["d1", "execute", b, "--remote", "--file", str(dump), "--yes"],
+                ["d1", "execute", b, "--remote", "--file", str(ordered), "--yes"],
                 cfgs[b],
                 account,
             )

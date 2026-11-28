@@ -22,6 +22,11 @@ so the switch must be complete before 14:00 UTC. The self-contained fallback, al
    drill passed 28 Nov; it runs daily at 02:23 UTC as a scheduled task in the "GreenJobs ops runner" cloud session;
    the `greenjobs_backup.yml` workflow stays dormant). Restore minutes-old data with
    `wrangler d1 time-travel restore greenjobs --bookmark <bookmark> --env production`.
+   To replay a daily dump into a new, empty D1, reorder it first (the raw export puts child tables before the
+   rebuilt `jobs` table and fails with `no such table: main.jobs`):
+   `python3 ops/d1_dump_order.py --in dump.sql --out dump.ordered.sql`, then
+   `wrangler d1 execute <new db> --remote --file dump.ordered.sql`. Time Travel restore of the same database is
+   unaffected and needs no reorder.
 4. **Data, from scratch:** the full Strategies archive in R2 `greenjobs-archive` (288 files, sha256-checked);
    `ops/import_rehearsal.py` rebuilt every job, application and account from it with 0 missing on 28 Nov (~45 min).
 5. **DNS:** both zones and every record live in GreenJobs' Cloudflare account; a record fix is made there.

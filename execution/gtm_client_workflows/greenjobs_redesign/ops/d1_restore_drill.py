@@ -2,7 +2,7 @@
 
 description: Takes the newest good backup in backup_log.jsonl, downloads it
   from R2, creates a scratch D1 database named greenjobs-drill-<date>,
-  executes the dump into it, counts every schema table and compares with the
+  reorders the dump (d1_dump_order: parents before children) and executes it, counts every schema table and compares with the
   counts recorded at backup time (restored >= recorded, because the export
   runs just after the counts), then deletes the scratch database. Only a
   database whose name starts with greenjobs-drill- is ever deleted.
@@ -17,6 +17,7 @@ Schedule: quarterly (first Monday of Jan/Apr/Jul/Oct), graded by metrics.py B2.
 from __future__ import annotations
 
 import argparse
+import re
 import os
 import sqlite3
 import sys
@@ -27,8 +28,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parent.parent))  # dpa_guard
 
 import common as C  # noqa: E402
+import d1_dump_order as DO  # noqa: E402
 import dpa_guard  # noqa: E402
 import d1_backup as BK  # noqa: E402
+
+IDENT = re.compile(r"[a-z_][a-z0-9_]{0,63}")
 
 SCRATCH_PREFIX = "greenjobs-drill-"
 
@@ -45,11 +49,24 @@ def compare(recorded: dict[str, int], restored: dict[str, int]) -> list[str]:
 
 
 def restore_sqlite(dump: Path, names: list[str]) -> dict[str, int]:
+    """Replay the dump the way the live drill does: dependency-ordered (d1_dump_order) with foreign keys ON, as D1
+    enforces them. Without both, a D1 export (jobs after its child tables) passed offline and failed on D1 (28 Nov)."""
+    ordered = dump.with_name(dump.name + ".ordered.sql")
+    DO.reorder(dump, ordered)
     con = sqlite3.connect(":memory:")
-    con.executescript(dump.read_text(encoding="utf-8"))
+    con.execute("PRAGMA foreign_keys=ON")
+    try:
+        con.executescript(ordered.read_text(encoding="utf-8"))
+    finally:
+        ordered.unlink(missing_ok=True)
+    bad = [t for t in names if not IDENT.fullmatch(t)]
+    if bad:
+        raise ValueError(f"unexpected table name(s) {bad[:3]}")
+    # identifiers only, from our own schema.sql (validated above); no value is interpolated
     return {
-        t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in names
-    }  # names come from schema.sql, not input
+        t: con.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]  # nosemgrep: python.sqlalchemy.security.sqlalchemy-execute-raw-query.sqlalchemy-execute-raw-query, python.lang.security.audit.formatted-sql-query.formatted-sql-query
+        for t in names
+    }
 
 
 def latest_backup(state: Path) -> dict[str, Any] | None:
@@ -98,6 +115,7 @@ def drill(
     assert scratch.startswith(SCRATCH_PREFIX)
     with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / "restore.sql"
+        ordered = Path(td) / "restore.ordered.sql"
         steps = [
             BK.WRANGLER
             + [
@@ -110,8 +128,11 @@ def drill(
                 "--remote",
             ],
             BK.WRANGLER + ["d1", "create", scratch],
+            # a raw export replays jobs after its child tables ("no such table: main.jobs"): reorder first
+            [sys.executable, str(Path(__file__).resolve().parent / "d1_dump_order.py"), "--in", str(dump),
+             "--out", str(ordered)],
             BK.WRANGLER
-            + ["d1", "execute", scratch, "--remote", "--yes", "--file", str(dump)],
+            + ["d1", "execute", scratch, "--remote", "--yes", "--file", str(ordered)],
             BK.WRANGLER
             + [
                 "d1",
@@ -148,7 +169,7 @@ def drill(
             if code != 0:
                 break
             created = created or n == 1
-            if n == 3:
+            if n == len(steps) - 1:  # the count query is the last step
                 restored = BK.parse_counts(out)
         if created:
             runner(cleanup)  # scratch database only (name prefix asserted above)
