@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-28
 confirmed: 2026-11-28
-source:
+source: 6c9cd44 (deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-28.md rows 5 and 7, the corrections)
 supersedes:
 ---
 Before calling any account, credential or service blocked, missing or broken, check it live that turn (env names, saved secrets, one read-only API call); a checklist or note saying blocked is a lead, not a fact

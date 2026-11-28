@@ -6,7 +6,7 @@ strength: 3
 status: active
 created: 2026-11-24
 confirmed: 2026-11-28
-source:
+source: 21ee25a (deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-28/README.txt: v1 Keith email superseded after unmeasured figures)
 supersedes:
 ---
 Before handing client text to the operator, run the operator-constraints skeptic (cost, counterparty realism, no reversals, every claim final) in round 1 with the lenses, never after; hand over only text that survives both
