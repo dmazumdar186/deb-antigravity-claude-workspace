@@ -152,9 +152,17 @@ def _live_get(url: str, timeout: float) -> tuple[int, str | None]:
             return r.status, r.headers.get("Location")
     except urllib.error.HTTPError as e:
         return e.code, e.headers.get("Location")
+    except urllib.error.URLError as e:
+        # urllib wraps TLS / DNS / refused errors in URLError: re-raise the real cause so follow() records its
+        # type (SSLCertVerificationError, gaierror, ConnectionRefusedError), not a generic "URLError" (gap 14)
+        if isinstance(e.reason, BaseException):
+            raise e.reason from e
+        raise
 
 
-Status = Callable[[str, str, dict[str, str], float], int]  # (method, url, headers, timeout) -> status
+Status = Callable[
+    [str, str, dict[str, str], float], int
+]  # (method, url, headers, timeout) -> status
 # Sev-1 "posting outage" checks per board (P20): staff console, public jobs API, apply endpoint.
 POSTING_CHECKS = (
     ("console", "GET", "/admin/", lambda s: s is not None and s < 500 and s != 404),  # Access login redirect / 401 / 403 = up

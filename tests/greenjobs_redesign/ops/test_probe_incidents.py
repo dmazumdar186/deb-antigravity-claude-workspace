@@ -183,3 +183,68 @@ def test_ack_is_idempotent(tmp_path):
 def test_probe_without_live_makes_no_request(capsys):
     assert P.main([]) == 0
     assert "Pass --live" in capsys.readouterr().out
+
+
+# --- Guardrail gap 14 (GO_LIVE_GUARDRAILS_2026-11-26 rows 2 and 8): committed negative tests for faults that were
+# only injected ad hoc on 26 Nov (Appendix A). No network: every request goes through a fake getter.
+
+
+def test_redirect_loop_fails_with_too_many_redirects_and_stops_after_max_hops():
+    calls = []
+
+    def loop_get(url, timeout):
+        if "greenjobs.ie" in url:
+            calls.append(url)
+            return 301, "https://www.greenjobs.ie/x"  # www.greenjobs.ie -> itself, forever
+        return healthy_get(url, timeout)
+
+    rows = {r["target"]: r for r in P.http_checks(loop_get)}
+    for host in ("greenjobs.ie", "www.greenjobs.ie"):
+        d = rows[host]["detail"]
+        assert rows[host]["ok"] is False, rows[host]
+        assert d["error"] == "too many redirects" and d["hops"] == P.MAX_REDIRECTS, d
+    # Bounded: each of the two .ie checks makes at most MAX_REDIRECTS + 1 requests, never spins.
+    assert len(calls) <= 2 * (P.MAX_REDIRECTS + 1)
+    assert rows["www.greenjobs.co.uk"]["ok"] is True  # the fault is isolated to the looping hosts
+
+
+def test_tls_cert_verification_error_fails_the_check_with_the_error_type():
+    import ssl
+
+    def certbad(url, timeout):
+        if "greenjobs.ie" in url:
+            raise ssl.SSLCertVerificationError(1, "certificate verify failed: hostname mismatch")
+        return healthy_get(url, timeout)
+
+    rows = {r["target"]: r for r in P.http_checks(certbad)}
+    r = rows["www.greenjobs.ie"]
+    assert r["ok"] is False and r["detail"]["status"] is None
+    assert r["detail"]["error"] == "SSLCertVerificationError", r["detail"]
+    assert rows["www.greenjobs.co.uk"]["ok"] is True
+    # The same fault on a sev-1 posting check is also a failure carrying the error type.
+    def status_certbad(method, url, headers, timeout):
+        if ".ie" in url:
+            raise ssl.SSLCertVerificationError(1, "certificate verify failed")
+        return healthy_status(method, url, headers, timeout)
+
+    bad = [x for x in P.posting_checks(status_certbad) if x["target"].startswith("ie:")]
+    assert bad and all(x["ok"] is False and x["detail"]["error"] == "SSLCertVerificationError" for x in bad)
+
+
+import pytest  # noqa: E402
+
+
+def test_live_getter_reports_tls_error_type_not_urlerror(monkeypatch):
+    import ssl
+    import urllib.error
+    import urllib.request
+
+    class Opener:
+        def open(self, req, timeout=None):
+            # What urllib.request really raises on a bad certificate (AbstractHTTPHandler.do_open wraps OSError).
+            raise urllib.error.URLError(ssl.SSLCertVerificationError(1, "certificate verify failed"))
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Opener())
+    r = P.follow("https://www.greenjobs.ie/", P._live_get, 1.0)
+    assert r["status"] is None
+    assert r["error"] == "SSLCertVerificationError", r
