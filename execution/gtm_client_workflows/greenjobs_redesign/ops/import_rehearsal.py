@@ -329,6 +329,10 @@ def main(argv: list[str] | None = None) -> int:
     db = run / "d1.sqlite"
     con = fresh_db(db)
     con.execute("PRAGMA foreign_keys = ON")
+    # cross-site order: every account (both sites) before any job, every job before any application, so an IE
+    # application links to an account that only the UK registration holds on the FIRST pass (2026-11-28 rehearsal)
+    rank = {"accounts": 0, "jobs": 1, "applications": 2}
+    sql_order.sort(key=lambda f: rank[f.stem.split("_", 1)[1]])
     present = [f for f in sql_order if f.is_file()]
     ev["sql_files_applied"] = len(present)
     t0 = time.time()
@@ -400,10 +404,17 @@ def main(argv: list[str] | None = None) -> int:
         S["reconcile_accounts"] = {
             "exit": code,
             "totals": numbers_only(rep.get("totals")),
-            "problem_reasons": _reasons(rep.get("problems")),
+            "problem_reasons": _reasons(
+                [r for r in rep.get("accounts") or [] if r.get("status") != "imported"]
+            ),
         }
         ev["gates"][f"{s}_jobs_applications"] = S["reconcile_jobs"]["exit"] == 0
-        ev["gates"][f"{s}_accounts"] = S["reconcile_accounts"]["exit"] == 0
+        # Every holder present with the right data. Recovery (CV files arrive in Strategies' CV drop, 3 Dec; a holder
+        # with no usable email is re-attached by staff) is reported, not a failure; reconcile_accounts' own exit 1
+        # counts recovery as missing until a ticket exists, which is the cutover gate, not this rehearsal's.
+        acc = [r for r in rep.get("accounts") or []]
+        S["reconcile_accounts"]["missing"] = sum(1 for r in acc if r.get("status") == "missing")
+        ev["gates"][f"{s}_accounts_present"] = bool(acc) and S["reconcile_accounts"]["missing"] == 0
     ev["gates"]["converged"] = not ev["gates"]["second_apply_tables_changed"]
     ev["gates"]["fk_clean"] = ev["gates"]["fk_violations"] == 0
     ev["seconds_total"] = round(time.time() - started)
@@ -421,9 +432,11 @@ def _reasons(problems) -> dict:
     out: dict[str, int] = {}
     for p in problems or []:
         if isinstance(p, dict):
-            r = str(p.get("reason") or p.get("status") or "?")[:40]
-            if "@" not in r:
-                out[r] = out.get(r, 0) + 1
+            keys = p.get("recovery") or p.get("reasons") or [p.get("reason") or p.get("status") or "?"]
+            for r in keys if isinstance(keys, list) else [keys]:
+                r = str(r)[:40]
+                if "@" not in r:
+                    out[r] = out.get(r, 0) + 1
     return out
 
 

@@ -1,0 +1,992 @@
+{
+ "apply_seconds": 2289,
+ "as_of": "2026-11-28",
+ "counts_only": true,
+ "d1_rows": {
+  "account_import_batches": 114,
+  "account_profile_fields": 3213317,
+  "account_sources": 180023,
+  "accounts": 171468,
+  "alert_import_consent": 108,
+  "alert_meta": 60,
+  "alert_subscriptions": 108,
+  "application_accounts": 274167,
+  "applications": 278302,
+  "employer_accounts": 2018,
+  "employer_entitlements": 2040,
+  "employer_mail_prefs": 2040,
+  "employer_source_fields": 54478,
+  "employers": 2040,
+  "import_batches": 129,
+  "job_facets": 73098,
+  "job_flags": 73098,
+  "job_history": 73098,
+  "job_promotions": 73098,
+  "job_review": 21302,
+  "job_strategies_meta": 73098,
+  "jobs": 73099,
+  "strategies_source_rows": 351400
+ },
+ "download": {
+  "bytes": 418974277,
+  "files": 288,
+  "rows_manifest": {
+   "ie.alerts": 17,
+   "ie.applications": 24097,
+   "ie.candidates": 30175,
+   "ie.jobs": 19456,
+   "ie.profiles": 15558,
+   "ie.recruiters": 419,
+   "uk.alerts": 92,
+   "uk.applications": 254206,
+   "uk.candidates": 147808,
+   "uk.jobs": 53642,
+   "uk.profiles": 75196,
+   "uk.recruiters": 1621
+  }
+ },
+ "gates": {
+  "converged": false,
+  "fk_clean": true,
+  "fk_violations": 0,
+  "ie_accounts": false,
+  "ie_jobs_applications": false,
+  "second_apply_tables_changed": [
+   "application_accounts"
+  ],
+  "uk_accounts": false,
+  "uk_jobs_applications": false
+ },
+ "generated_at": "2026-11-28T12:21:14+00:00",
+ "seconds_total": 3792,
+ "sites": {
+  "ie": {
+   "accounts": {
+    "exit": 0,
+    "seconds": 9,
+    "summary": {
+     "accounts": 30567,
+     "site": "ie",
+     "sql_written": true,
+     "stats": {
+      "alert_policy": "hold",
+      "alerts_active": 7,
+      "alerts_carried_no_consent": 0,
+      "alerts_emitted": 17,
+      "alerts_held_no_consent": 10,
+      "alerts_over_cap": 0,
+      "alerts_pending_confirm_mail": 0,
+      "alerts_pending_no_mail": 10,
+      "alerts_withheld_no_email": 0,
+      "candidates": 30175,
+      "credit_history_rows": 0,
+      "credit_history_unreadable": 0,
+      "cv_ambiguous": 0,
+      "cv_bad_file": 0,
+      "cv_folder_items": 0,
+      "cv_folders": 0,
+      "cv_found": 0,
+      "cv_not_supplied": 13037,
+      "cv_referenced": 13037,
+      "cv_unmatched": 0,
+      "employer_entitlements": 419,
+      "employer_source_fields": 10745,
+      "employers": 419,
+      "employers_legacy_pending_granted": 0,
+      "employers_pending": 0,
+      "expiry_reminders_on": 354,
+      "needs_recovery": {
+       "email_absent": 20,
+       "email_invalid": 170
+      },
+      "newsletter_email_unreadable": 0,
+      "profile_fields": 543160,
+      "profile_fields_kept_twice": 0,
+      "saved_jobs": 0,
+      "shared_email_accounts": 27,
+      "suppression_email_unreadable": 0,
+      "suppression_not_suppressed_soft_bounce": 0,
+      "suppression_type_unknown_as_unsubscribe": 0
+     },
+     "status": "ok",
+     "tool": "accounts_import",
+     "warnings_total": 1538
+    }
+   },
+   "applications": {
+    "exit": 0,
+    "seconds": 41,
+    "summary": {
+     "as_of": "2026-11-28",
+     "cutoff": "2024-11-28",
+     "exit_code": 0,
+     "flags": {
+      "control_chars": 0,
+      "formula_injection": 1,
+      "nul_removed": 0,
+      "prompt_injection": 0,
+      "rescued_applicant_name_missing": 27,
+      "rescued_stub_job": 1,
+      "truncated": 0
+     },
+     "gates": {
+      "allow_low_yield": false,
+      "max_reject_rate": 0.05,
+      "min_yield": 0.05
+     },
+     "mode": "emit_sql",
+     "reference_inputs": {
+      "jobs": {
+       "kept": 19456,
+       "rejected": 0
+      }
+     },
+     "report": "applications",
+     "retention_applied": false,
+     "retention_months": 24,
+     "site": "ie",
+     "source_rows_held": 0,
+     "sql_statements": 72311,
+     "sql_written": true,
+     "status": "ok",
+     "target_table": "applications",
+     "tool": "strategies_import",
+     "totals": {
+      "duplicates_collapsed": 0,
+      "live_jobs": 0,
+      "records_out": 24097,
+      "rejected": 0,
+      "rows_in": 24097,
+      "rows_kept": 24097,
+      "sector_review": 0
+     }
+    }
+   },
+   "jobs": {
+    "exit": 0,
+    "seconds": 212,
+    "summary": {
+     "as_of": "2026-11-28",
+     "closed_jobs_emitted": 19294,
+     "cutoff": "2024-11-28",
+     "exit_code": 0,
+     "flags": {
+      "control_chars": 2,
+      "formula_injection": 725,
+      "nul_removed": 0,
+      "prompt_injection": 308,
+      "rescued_description_long_truncated": 62,
+      "rescued_description_short": 2,
+      "rescued_location_missing": 14,
+      "truncated": 27
+     },
+     "gates": {
+      "allow_low_yield": false,
+      "max_reject_rate": 0.05,
+      "min_yield": 0.05
+     },
+     "mode": "emit_sql",
+     "reference_inputs": {
+      "uk_jobs": {
+       "kept": 53642,
+       "rejected": 0
+      }
+     },
+     "report": "jobs",
+     "retention_applied": false,
+     "retention_months": 24,
+     "site": "ie",
+     "source_rows_held": 0,
+     "sql_statements": 430563,
+     "sql_written": true,
+     "status": "ok",
+     "sterling": {
+      "eur_unverified": 835,
+      "kept_gbp": 134,
+      "restored_gbp": 12048,
+      "uk_roles": 13047
+     },
+     "target_table": "jobs",
+     "tool": "strategies_import",
+     "totals": {
+      "duplicates_collapsed": 0,
+      "live_jobs": 162,
+      "records_out": 19456,
+      "rejected": 0,
+      "rows_in": 19456,
+      "rows_kept": 19456,
+      "sector_review": 5598
+     },
+     "warnings_truncated": 2393
+    }
+   },
+   "reconcile_accounts": {
+    "exit": 1,
+    "problem_reasons": {},
+    "totals": {
+     "alerts_held_no_consent": 10,
+     "cv_ambiguous": 0,
+     "imported": 17387,
+     "legacy_pending_recruiters_granted": 0,
+     "missing_for_gate": 13207,
+     "needs-staff-recovery": 13207,
+     "needs-staff-recovery_without_ticket": 13207,
+     "profile_fields_edited_by_holder": 0,
+     "profile_fields_expected": 543160,
+     "profile_fields_found": 543160,
+     "profile_fields_mismatched": 0,
+     "profile_fields_missing": 0,
+     "profile_hash_mismatch": 0,
+     "source_accounts": 30594
+    }
+   },
+   "reconcile_jobs": {
+    "exit": 1,
+    "gate": {
+     "discovery_pass": true,
+     "mismatched": 14947,
+     "missing": 0,
+     "pass": false
+    },
+    "problem_reasons": {
+     "fields:description": 200
+    }
+   },
+   "retention_dry_runs": {
+    "alerts@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 0,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 8
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 30005,
+        "rejected": 170
+       }
+      },
+      "report": "alerts",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "alert_subscriptions",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 1,
+       "live_jobs": 0,
+       "records_out": 6,
+       "rejected": 0,
+       "rows_in": 17,
+       "rows_kept": 7,
+       "sector_review": 0
+      }
+     }
+    },
+    "alerts@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 0,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 8
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 2164,
+        "rejected": 170
+       }
+      },
+      "report": "alerts",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "alert_subscriptions",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 1,
+       "live_jobs": 0,
+       "records_out": 6,
+       "rejected": 0,
+       "rows_in": 17,
+       "rows_kept": 7,
+       "sector_review": 0
+      }
+     }
+    },
+    "candidates@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 11,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reject_reasons": {
+       "formula_injection": 1,
+       "invalid_email": 169
+      },
+      "rejects_truncated": 120,
+      "report": "candidates",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 30005,
+       "rejected": 170,
+       "rows_in": 30175,
+       "rows_kept": 30005,
+       "sector_review": 0
+      }
+     }
+    },
+    "candidates@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 11,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reject_reasons": {
+       "formula_injection": 1,
+       "invalid_email": 169
+      },
+      "rejects_truncated": 120,
+      "report": "candidates",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 2164,
+       "rejected": 170,
+       "rows_in": 30175,
+       "rows_kept": 2164,
+       "sector_review": 0
+      }
+     }
+    },
+    "profiles@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 3,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 30005,
+        "rejected": 170
+       }
+      },
+      "reject_reasons": {
+       "formula_injection": 1,
+       "invalid_email": 168
+      },
+      "rejects_truncated": 119,
+      "report": "profiles",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 15389,
+       "rejected": 169,
+       "rows_in": 15558,
+       "rows_kept": 15389,
+       "sector_review": 0
+      }
+     }
+    },
+    "profiles@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 3,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 2164,
+        "rejected": 170
+       }
+      },
+      "reject_reasons": {
+       "formula_injection": 1,
+       "invalid_email": 168
+      },
+      "rejects_truncated": 119,
+      "report": "profiles",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "ie",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 944,
+       "rejected": 169,
+       "rows_in": 15558,
+       "rows_kept": 944,
+       "sector_review": 0
+      }
+     }
+    }
+   }
+  },
+  "uk": {
+   "accounts": {
+    "exit": 0,
+    "seconds": 42,
+    "summary": {
+     "accounts": 149320,
+     "site": "uk",
+     "sql_written": true,
+     "stats": {
+      "alert_policy": "hold",
+      "alerts_active": 54,
+      "alerts_carried_no_consent": 0,
+      "alerts_emitted": 92,
+      "alerts_held_no_consent": 36,
+      "alerts_over_cap": 0,
+      "alerts_pending_confirm_mail": 0,
+      "alerts_pending_no_mail": 38,
+      "alerts_withheld_no_email": 0,
+      "candidates": 147808,
+      "credit_history_rows": 0,
+      "credit_history_unreadable": 0,
+      "cv_ambiguous": 0,
+      "cv_bad_file": 0,
+      "cv_folder_items": 0,
+      "cv_folders": 0,
+      "cv_found": 0,
+      "cv_not_supplied": 74622,
+      "cv_referenced": 74622,
+      "cv_unmatched": 0,
+      "employer_entitlements": 1621,
+      "employer_source_fields": 43733,
+      "employers": 1621,
+      "employers_legacy_pending_granted": 3,
+      "employers_pending": 0,
+      "expiry_reminders_on": 1589,
+      "needs_recovery": {
+       "email_invalid": 8
+      },
+      "newsletter_email_unreadable": 0,
+      "profile_fields": 2670157,
+      "profile_fields_kept_twice": 0,
+      "saved_jobs": 0,
+      "shared_email_accounts": 109,
+      "suppression_email_unreadable": 0,
+      "suppression_not_suppressed_soft_bounce": 0,
+      "suppression_type_unknown_as_unsubscribe": 0
+     },
+     "status": "ok",
+     "tool": "accounts_import",
+     "warnings_total": 4887
+    }
+   },
+   "applications": {
+    "exit": 0,
+    "seconds": 201,
+    "summary": {
+     "as_of": "2026-11-28",
+     "cutoff": "2024-11-28",
+     "exit_code": 0,
+     "flags": {
+      "control_chars": 0,
+      "formula_injection": 18,
+      "nul_removed": 0,
+      "prompt_injection": 0,
+      "truncated": 0
+     },
+     "gates": {
+      "allow_low_yield": false,
+      "max_reject_rate": 0.05,
+      "min_yield": 0.05
+     },
+     "mode": "emit_sql",
+     "reference_inputs": {
+      "jobs": {
+       "kept": 53642,
+       "rejected": 0
+      }
+     },
+     "report": "applications",
+     "retention_applied": false,
+     "retention_months": 24,
+     "site": "uk",
+     "source_rows_held": 0,
+     "sql_statements": 762634,
+     "sql_written": true,
+     "status": "ok",
+     "target_table": "applications",
+     "tool": "strategies_import",
+     "totals": {
+      "duplicates_collapsed": 1,
+      "live_jobs": 0,
+      "records_out": 254205,
+      "rejected": 0,
+      "rows_in": 254206,
+      "rows_kept": 254206,
+      "sector_review": 0
+     }
+    }
+   },
+   "jobs": {
+    "exit": 0,
+    "seconds": 216,
+    "summary": {
+     "as_of": "2026-11-28",
+     "closed_jobs_emitted": 53544,
+     "cutoff": "2024-11-28",
+     "exit_code": 0,
+     "flags": {
+      "control_chars": 3,
+      "formula_injection": 2596,
+      "nul_removed": 0,
+      "prompt_injection": 1808,
+      "rescued_description_long_truncated": 140,
+      "rescued_description_short": 50,
+      "rescued_location_missing": 16,
+      "rescued_title_short": 3,
+      "truncated": 710
+     },
+     "gates": {
+      "allow_low_yield": false,
+      "max_reject_rate": 0.05,
+      "min_yield": 0.05
+     },
+     "mode": "emit_sql",
+     "report": "jobs",
+     "retention_applied": false,
+     "retention_months": 24,
+     "site": "uk",
+     "source_rows_held": 0,
+     "sql_statements": 1229183,
+     "sql_written": true,
+     "status": "ok",
+     "target_table": "jobs",
+     "tool": "strategies_import",
+     "totals": {
+      "duplicates_collapsed": 0,
+      "live_jobs": 98,
+      "records_out": 53642,
+      "rejected": 0,
+      "rows_in": 53642,
+      "rows_kept": 53642,
+      "sector_review": 15462
+     },
+     "warnings_truncated": 17784
+    }
+   },
+   "reconcile_accounts": {
+    "exit": 1,
+    "problem_reasons": {},
+    "totals": {
+     "alerts_held_no_consent": 36,
+     "cv_ambiguous": 0,
+     "imported": 74800,
+     "legacy_pending_recruiters_granted": 3,
+     "missing_for_gate": 74629,
+     "needs-staff-recovery": 74629,
+     "needs-staff-recovery_without_ticket": 74629,
+     "profile_fields_edited_by_holder": 0,
+     "profile_fields_expected": 2670157,
+     "profile_fields_found": 2670157,
+     "profile_fields_mismatched": 0,
+     "profile_fields_missing": 0,
+     "profile_hash_mismatch": 0,
+     "source_accounts": 149429
+    }
+   },
+   "reconcile_jobs": {
+    "exit": 1,
+    "gate": {
+     "discovery_pass": true,
+     "mismatched": 38772,
+     "missing": 0,
+     "pass": false
+    },
+    "problem_reasons": {
+     "fields:description": 200
+    }
+   },
+   "retention_dry_runs": {
+    "alerts@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 2,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 34
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 147799,
+        "rejected": 9
+       }
+      },
+      "report": "alerts",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "alert_subscriptions",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 54,
+       "rejected": 0,
+       "rows_in": 92,
+       "rows_kept": 54,
+       "sector_review": 0
+      }
+     }
+    },
+    "alerts@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 2,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 34
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 8917,
+        "rejected": 9
+       }
+      },
+      "report": "alerts",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "alert_subscriptions",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 54,
+       "rejected": 0,
+       "rows_in": 92,
+       "rows_kept": 54,
+       "sector_review": 0
+      }
+     }
+    },
+    "candidates@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 51,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reject_reasons": {
+       "invalid_email": 6,
+       "too_long": 3
+      },
+      "report": "candidates",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 147799,
+       "rejected": 9,
+       "rows_in": 147808,
+       "rows_kept": 147799,
+       "sector_review": 0
+      },
+      "warnings_truncated": 1
+     }
+    },
+    "candidates@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 51,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 0
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reject_reasons": {
+       "invalid_email": 6,
+       "too_long": 3
+      },
+      "report": "candidates",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 8917,
+       "rejected": 9,
+       "rows_in": 147808,
+       "rows_kept": 8917,
+       "sector_review": 0
+      },
+      "warnings_truncated": 1
+     }
+    },
+    "profiles@0": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "1900-01-01",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 3,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 33
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 147799,
+        "rejected": 9
+       }
+      },
+      "reject_reasons": {
+       "invalid_email": 2
+      },
+      "report": "profiles",
+      "retention_applied": true,
+      "retention_months": 0,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 75194,
+       "rejected": 2,
+       "rows_in": 75196,
+       "rows_kept": 75194,
+       "sector_review": 0
+      }
+     }
+    },
+    "profiles@24": {
+     "exit": 0,
+     "summary": {
+      "as_of": "2026-11-28",
+      "candidate_import": "off: raw archive only",
+      "cutoff": "2024-11-28",
+      "exit_code": 0,
+      "flags": {
+       "control_chars": 0,
+       "formula_injection": 3,
+       "nul_removed": 0,
+       "prompt_injection": 0,
+       "truncated": 33
+      },
+      "gates": {
+       "allow_low_yield": true,
+       "max_reject_rate": 0.2,
+       "min_yield": 0.05
+      },
+      "mode": "dry_run",
+      "reference_inputs": {
+       "candidates": {
+        "kept": 8917,
+        "rejected": 9
+       }
+      },
+      "reject_reasons": {
+       "invalid_email": 2
+      },
+      "report": "profiles",
+      "retention_applied": true,
+      "retention_months": 24,
+      "site": "uk",
+      "sql_written": false,
+      "status": "ok",
+      "target_table": "candidates",
+      "tool": "strategies_import",
+      "totals": {
+       "duplicates_collapsed": 0,
+       "live_jobs": 0,
+       "records_out": 2759,
+       "rejected": 2,
+       "rows_in": 75196,
+       "rows_kept": 2759,
+       "sector_review": 0
+      }
+     }
+    }
+   }
+  }
+ },
+ "source": "R2 archive (live run)",
+ "sql_files_applied": 6,
+ "stub_jobs": 1,
+ "verdict": "FAIL"
+}
