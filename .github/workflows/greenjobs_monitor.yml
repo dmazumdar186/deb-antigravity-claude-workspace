@@ -1,15 +1,21 @@
 name: greenjobs-monitor
 
-# SUPERSEDED 2026-11-29 by the Worker go-live monitor (platform_worker/src/monitor.js, MONITOR_ENABLED = "1" in
-# [env.production.vars]): it runs every 10 minutes inside the production Worker's own cron in GreenJobs' Cloudflare
-# account, free, with no GitHub dependency (this account is out of free Actions minutes, and repo secrets cannot be
-# set). Kept for MANUAL DISPATCH ONLY: the schedule is removed. A dispatch runs ops/go_live_monitor.py --send once
-# (read-only production D1, certificate, heartbeat, dead-man) and needs these repo secrets, or it fails loud:
+# Go-live monitor (guardrail gaps 2-5, 9, 11, 12): every 10 minutes, read-only, on a GitHub runner (real internet,
+# no TLS interception, so the certificate check sees the sites' real certificates). Runs
+# ops/go_live_monitor.py --send: failed application deliveries, dry-run applications after the switch, mail cap
+# hits and suppression jumps (production D1, SELECT only), certificate expiry, a daily heartbeat, and a dead-man
+# alert after two blind runs. Alerts go to the operator's Telegram chat (ops/telegram_alert.py, 30-min dedupe).
+# Monitor state (heartbeat, streaks, suppression baseline) persists between runs through the Actions cache.
+# Missing secrets FAIL the job (red in Actions), never a silent pass. Spends nothing.
+#
+# Repo secrets this needs (Settings > Secrets and variables > Actions):
 #   GREENJOBS_PROD_CF_TOKEN   the GreenJobs Cloudflare API token (D1 read is enough for this job)
-#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   the operator alert chat
-# Monitor state persists between dispatches through the Actions cache. Spends nothing.
+#   TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID   the operator alert chat (same values as the cloud environment)
+# Then set repo variable GREENJOBS_MONITOR_READY = true (Settings > Secrets and variables > Actions > Variables).
 
 on:
+  schedule:
+    - cron: "*/10 * * * *"
   workflow_dispatch: {}
 
 permissions:
@@ -21,7 +27,8 @@ concurrency:
 
 jobs:
   monitor:
-    # manual dispatch only (no schedule since 29 Nov: the Worker cron runs the monitor)
+    # off until the three secrets are added and repo variable GREENJOBS_MONITOR_READY = true (as greenjobs-cd-staging)
+    if: vars.GREENJOBS_MONITOR_READY == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     env:
