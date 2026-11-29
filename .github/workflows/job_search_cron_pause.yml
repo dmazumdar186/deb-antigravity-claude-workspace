@@ -37,10 +37,10 @@ jobs:
           cf() { curl -sS -H "Authorization: Bearer ${CF_TOKEN}" "$@"; }
           code() { jq -r 'if .success then "ok" else ([.errors[]?.code|tostring]|join("-")) end'; }
           lst=$(cf "$api/accounts/${CF_ACCOUNT}/workers/scripts")
-          names=$(echo "$lst" | jq -r '[.result[]?.id]|join("-")')
+          names=$(echo "$lst" | jq -r '[.result[]?.id]|join(",")')
           lc=$(echo "$lst" | code)
           [ "$lc" = "ok" ] || { st "list_err_${lc}"; exit 1; }
-          echo "$names" | tr '-' '\n' | grep -qx job-search-cron || st "no_worker_scripts_${names:-none}"
+          echo "$names" | tr ',' '\n' | grep -qx job-search-cron || st "no_worker_scripts_${names:-none}"
           url="$api/accounts/${CF_ACCOUNT}/workers/scripts/job-search-cron/schedules"
           if [ "$ACTION" = "pause" ]; then body='[]'; want=0
           else body='[{"cron":"15 7 * * *"},{"cron":"15 8 * * *"}]'; want=2; fi
