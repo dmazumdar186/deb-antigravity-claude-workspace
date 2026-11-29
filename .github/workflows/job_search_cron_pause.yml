@@ -27,24 +27,35 @@ jobs:
       ACTION: ${{ inputs.action }}
     steps:
       - name: Set and verify Worker cron triggers
+        id: cf
         run: |
           set -uo pipefail
-          [ -n "${CF_TOKEN}" ] || { echo "::error::secret CLOUDFLARE_API_TOKEN is empty"; exit 1; }
-          [ -n "${CF_ACCOUNT}" ] || { echo "::error::secret CLOUDFLARE_ACCOUNT_ID is empty"; exit 1; }
+          st() { echo "status=$(echo "$1" | tr -c 'A-Za-z0-9_-' '_' | cut -c1-120)" >> "$GITHUB_OUTPUT"; echo "$1"; }
+          [ -n "${CF_TOKEN}" ] || { st "token_secret_empty"; exit 1; }
+          [ -n "${CF_ACCOUNT}" ] || { st "account_secret_empty"; exit 1; }
           api="https://api.cloudflare.com/client/v4"
-          auth=(-H "Authorization: Bearer ${CF_TOKEN}")
-          cf() { curl -sS "${auth[@]}" "$@"; }
-          scripts=$(cf "$api/accounts/${CF_ACCOUNT}/workers/scripts" | jq -c '{ok: .success, errors: [.errors[]?.message], names: [.result[]?.id]}')
-          echo "::notice::account scripts: $scripts"
+          cf() { curl -sS -H "Authorization: Bearer ${CF_TOKEN}" "$@"; }
+          code() { jq -r 'if .success then "ok" else ([.errors[]?.code|tostring]|join("-")) end'; }
+          lst=$(cf "$api/accounts/${CF_ACCOUNT}/workers/scripts")
+          names=$(echo "$lst" | jq -r '[.result[]?.id]|join("-")')
+          lc=$(echo "$lst" | code)
+          [ "$lc" = "ok" ] || { st "list_err_${lc}"; exit 1; }
+          echo "$names" | tr '-' '\n' | grep -qx job-search-cron || st "no_worker_scripts_${names:-none}"
           url="$api/accounts/${CF_ACCOUNT}/workers/scripts/job-search-cron/schedules"
           if [ "$ACTION" = "pause" ]; then body='[]'; want=0
           else body='[{"cron":"15 7 * * *"},{"cron":"15 8 * * *"}]'; want=2; fi
-          before=$(cf "$url" | jq -c '{ok: .success, errors: [.errors[]?.message], schedules: [.result.schedules[]?.cron]}')
-          echo "::notice::before: $before"
-          put=$(cf -X PUT -H "Content-Type: application/json" --data "$body" "$url" | jq -c '{ok: .success, errors: [.errors[]?.message]}')
-          echo "::notice::put: $put"
-          after=$(cf "$url" | jq -c '{ok: .success, errors: [.errors[]?.message], schedules: [.result.schedules[]?.cron]}')
-          n=$(echo "$after" | jq '.schedules | length')
-          ok=$(echo "$after" | jq '.ok')
-          if [ "$ok" = "true" ] && [ "$n" = "$want" ]; then echo "::notice::after: $after ($ACTION OK)"
-          else echo "::error::after: $after (expected $want schedules)"; exit 1; fi
+          b=$(cf "$url" | jq -r '[.result.schedules[]?.cron]|length')
+          pc=$(cf -X PUT -H "Content-Type: application/json" --data "$body" "$url" | code)
+          [ "$pc" = "ok" ] || { st "put_err_${pc}_before_${b}"; exit 1; }
+          a=$(cf "$url" | jq -r '[.result.schedules[]?.cron]|length')
+          if [ "$a" = "$want" ]; then st "${ACTION}_ok_before_${b}_after_${a}"
+          else st "verify_fail_before_${b}_after_${a}"; exit 1; fi
+      - name: Record status
+        if: always()
+        run: echo "${{ steps.cf.outputs.status }}" > status.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: status-${{ steps.cf.outputs.status || 'step_crashed' }}
+          path: status.txt
+          retention-days: 3
