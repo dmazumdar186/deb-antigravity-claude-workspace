@@ -9,6 +9,7 @@ import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, tools
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
+import { runMonitor } from './monitor.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
@@ -337,6 +338,16 @@ export function createHandler(deps = {}) {
       }
       // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
       if (env.UPTIME_ENABLED === '1') out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch, mailer, now });
+      // Go-live monitor (monitor.js): off (and absent from the result) unless MONITOR_ENABLED = "1". Last, and fenced:
+      // an error in it never stops the deliveries, list mail or uptime above.
+      if (env.MONITOR_ENABLED === '1') {
+        try {
+          out.monitor = await (deps.runMonitor || runMonitor)(env, { fetchImpl: deps.monitorFetch, mailer, now });
+        } catch (e) {
+          console.error('cron: monitor failed', e && e.name ? e.name : 'Error');
+          out.monitor = { error: true };
+        }
+      }
       return out;
     },
   };

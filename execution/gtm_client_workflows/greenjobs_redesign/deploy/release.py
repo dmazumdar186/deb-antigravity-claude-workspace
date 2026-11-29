@@ -10,6 +10,9 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     A first production deploy has no previous Worker version (wrangler answers "does not exist", recorded
     as previous.first_deploy); its fallback is `unroute` (takes the Worker routes off both zones, so every path
     falls through to the Pages sites), not `rollback`.
+    Promote then uploads the Worker secrets TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (the Worker go-live monitor's
+    alert chat, src/monitor.js) from the same-named environment variables via `wrangler secret put` on stdin;
+    an absent variable skips that secret with a WARNING line; the value is never printed.
 inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
     check-config [--golive] | scan-secrets); --sha; --ledger-dir; --execute; env GREENJOBS_RELEASE_TARGET must
     equal the environment name for --execute; Cloudflare token/account read from the env var names
@@ -797,6 +800,30 @@ def verify_promotable(staging_record: dict[str, Any], sha: str) -> None:
 # ── runner ──────────────────────────────────────────────────────────────────
 
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
+SecretRunner = Callable[[list[str], dict[str, str], str], tuple[int, str]]
+# Worker secrets promote uploads from the same-named environment variables (Worker go-live monitor, src/monitor.js).
+WORKER_SECRETS_FROM_ENV = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+
+
+def subprocess_secret_runner(argv: list[str], env: dict[str, str], value: str) -> tuple[int, str]:
+    """Run `wrangler secret put NAME` with the value on stdin (never on the command line); output is redacted."""
+    p = subprocess.run(
+        argv,
+        cwd=ROOT,
+        env=env,
+        input=value,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    out = (p.stdout or "") + (p.stderr or "")
+    for secret in (env.get("CLOUDFLARE_API_TOKEN"), value):
+        if secret:
+            out = out.replace(secret, "***")
+    sys.stdout.write(out[-2000:])
+    return p.returncode, out
 
 
 def subprocess_runner(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
@@ -895,11 +922,13 @@ class Release:
         workdir: Path | None = None,
         http_get: HttpGet = urllib_get,
         environ: dict[str, str] | None = None,
+        secret_runner: SecretRunner = subprocess_secret_runner,
     ) -> None:
         self.cfg, self.env, self.sha, self.execute = cfg, env, sha, execute
         self.ec = env_cfg(cfg, env)
         self.ledger_dir = ledger_dir
         self.runner, self.api, self.http_get = runner, api, http_get
+        self.secret_runner = secret_runner
         self.workdir = workdir or (ROOT / ".tmp" / "greenjobs_release" / env)
         self.environ = dict(os.environ) if environ is None else dict(environ)
         self.record = new_record(env, sha, execute)
@@ -1150,6 +1179,35 @@ class Release:
                 raise StepError(f"could not read the {xw['worker']} version id from wrangler output")
             self.record.setdefault("extra_worker_versions", {})[xw["worker"]] = xid
 
+    def upload_worker_secrets(self) -> None:
+        """Idempotent (a put overwrites with the same value). Dry run prints the command only. A missing env var or
+        a failed put is a loud WARNING, not a failed release: the Worker monitor then still writes its audit rows and
+        mails OPS_ALERT_EMAIL, it only cannot reach Telegram. The value goes on stdin and is never printed."""
+        status: dict[str, str] = {}
+        for name in WORKER_SECRETS_FROM_ENV:
+            value = self.environ.get(name, "")
+            if not value:
+                print(
+                    f"[{self.env}] WARNING: {name} is not set in this environment: Worker secret NOT uploaded; "
+                    "the Worker go-live monitor cannot alert to Telegram until it is"
+                )
+                status[name] = "skipped_missing_env"
+                continue
+            argv = self.wr("secret", "put", name)
+            line = " ".join(shlex.quote(a) for a in argv) + f"  < ${name} (stdin)"
+            self.log.append(line)
+            print(f"[{self.env}] Worker secret {name} from ${name}\n  $ {line}")
+            if not self.execute:
+                status[name] = "planned"
+                continue
+            code, _ = self.secret_runner(argv, self._child_env(), value)
+            if code != 0:
+                print(f"[{self.env}] WARNING: Worker secret {name} upload failed (exit {code}); Telegram alerts stay off")
+                status[name] = "failed"
+            else:
+                status[name] = "uploaded"
+        self.record["worker_secrets"] = status
+
     def fetch_board_stats(self) -> dict[str, Path]:
         """Staging (board_stats_from_api): GET each edition's /api/stats from the just-deployed Worker, so the
         board build writes its data-stat figure slots with the values the live scripts would show (the static
@@ -1391,6 +1449,7 @@ class Release:
             self.gate_migrations(allow_destructive)
             self.apply_schema_and_migrations()
             self.deploy_worker()
+            self.upload_worker_secrets()
             self.deploy_boards()
         except (StepError, GateError):
             self.finish("deploy", "failed")
