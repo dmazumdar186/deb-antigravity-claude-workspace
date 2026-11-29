@@ -1,0 +1,2 @@
+{"date": "2026-11-29", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-25-operator-asked-fewest-steps-never-end": 1}, "sid": "f5d139e9", "turn": "610cdc5c4850-2", "v": 1}
+{"date": "2026-11-29", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-19-close-loop-reporting-run-check-until": 1, "2026-11-25-guardrails-evals-cut-operator-asks-route": 0}, "sid": "f5d139e9", "turn": "1f17c105a377-3", "v": 1}
