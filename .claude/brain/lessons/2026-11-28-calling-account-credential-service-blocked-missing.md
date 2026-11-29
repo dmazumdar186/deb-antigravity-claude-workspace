@@ -2,10 +2,10 @@
 id: 2026-11-28-calling-account-credential-service-blocked-missing
 triggers: blocked, missing, gap, not set up, dead, expired, token, account, resend, cloudflare, readiness
 scope: all
-strength: 3
+strength: 4
 status: active
 created: 2026-11-28
-confirmed: 2026-11-28
+confirmed: 2026-11-29
 source: 6c9cd44 (deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-28.md rows 5 and 7, the corrections)
 supersedes:
 ---
