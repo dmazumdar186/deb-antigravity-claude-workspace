@@ -19,9 +19,14 @@ gate before any email. Nothing in `candidates.csv` is prospect-facing as it stan
   Full Name, Title, Email, is_safe_to_send.
 - `--since` / `--until` (YYYY-MM-DD): the trigger window. `--until` is also the batch key.
 - `--exclude-file`: domains already used or dropped, one per line (spaces and commas also work).
-- `--out-dir` (default `.tmp/jt_candidates/<until>/`), `--max-site-checks` (ceiling, default 200),
-  `--min-emp 10 --max-emp 1000`, `--include-ledger`, `--ledger` (default `.tmp/jt_candidates/ledger.jsonl`),
-  `--only-domains` (test aid: site-check only the listed domains).
+- `--out-dir` (default `.tmp/jt_candidates/<until>/`), `--max-site-checks` (ceiling, default 200, or 600
+  with `--all-parties`), `--min-emp 10 --max-emp 1000`, `--include-ledger`, `--ledger` (default
+  `.tmp/jt_candidates/ledger.jsonl`), `--no-ledger-write` (exploratory runs: read the ledger, append nothing),
+  `--only-domains` (test aid: site-check and resolve only the listed domains). `--out-dir` and `--ledger` must
+  resolve under the repo `.tmp/` (or the main checkout's `.tmp/` when run from a git worktree), else the
+  script exits with a usage error.
+- `--all-parties` (with ceiling `--max-parties`, default 800, newest trigger first): keep every 510(k)
+  applicant and award recipient, not only lead-list matches. See "All-parties mode" below.
 
 ## Tools/Scripts
 
@@ -72,18 +77,39 @@ gate before any email. Nothing in `candidates.csv` is prospect-facing as it stan
   unknown or unsupported. `NO_GAP` means the token is on the homepage, or search found a page linking it.
   `ERROR` means the homepage failed or returned 400 or above.
 
+## All-parties mode (`--all-parties`)
+
+- Parties are grouped by normalised name per source; the newest `--max-parties` are kept
+  (`over_party_ceiling` counts the rest).
+- **Domain, in order, nothing paid:** (1) the lead-list domain when the name matches (`domain_source=lead_list`);
+  (2) up to 3 derived `.com` guesses from the name (suffixes and any "dba ..." tail dropped): all words joined,
+  first two words joined (3+ word names), first word (5+ letters). A guess is accepted only if its homepage
+  (https, then https www) answers 200, is not a parked or for-sale page, and the title or body contains the
+  distinctive token (first non-generic word of 3+ letters). Truncated guesses must show the first two name words
+  as a phrase, because a bare first-word `.com` often belongs to someone else (`domain_source=derived`);
+  (3) otherwise `domain_source=none`, kept as gap_class `NO_SITE` with no site check. Names with no
+  distinctive token of 3+ letters (GE, 3M) get no guesses. Raw facts: `<out-dir>/resolve_results.jsonl`.
+- If a derived domain is itself a lead-list domain, the row uses that lead's data and `matched_lead=true`.
+- The employee range applies only where the lead list gives a count; otherwise `emp` is blank and the row is
+  kept. Contact columns are filled for lead rows that have a qualifying contact and stay blank otherwise
+  (a later step sources contacts). Exclude-file and ledger dedupe work on the domain, as in normal mode.
+- Extra CSV columns (both modes): `domain_source`, `matched_lead`.
+- Derived domains are guesses: check the company on the page matches the applicant before using a row.
+
 ## Outputs
 
 - `<out-dir>/candidates.csv`: one row per company, using its newest trigger, with `trigger_count` giving the
-  total number of triggers. Rows are ranked GAP_STRONG, GAP_HOMEPAGE, NO_GAP, ERROR, newest trigger first within each class.
+  total number of triggers. Rows are ranked GAP_STRONG, GAP_HOMEPAGE, NO_GAP, ERROR, NO_SITE, newest trigger first within each class.
 - `<out-dir>/summary.txt` and stdout: counts per stage (leads, fetched, matched, in_range, excluded,
   ledger_skipped, over_ceiling, site_checked, each class, and GAP classes by trigger type).
 - `<out-dir>/site_results.jsonl`: the raw site facts.
 - Ledger `.tmp/jt_candidates/ledger.jsonl`: one row per GAP domain per batch. Domains from earlier batches are
   skipped unless `--include-ledger` is set. Entries from the same batch are re-output, so re-runs converge.
   NO_GAP and ERROR rows are not written to the ledger, so a company with a later trigger can come back.
-- Exit codes: 1 if a trigger source fails completely (after 4 retries with backoff) or the site helper gives no
-  results at all. 0 with an empty CSV and an explicit summary when nothing matches.
+- Every string cell that starts with `= + - @`, tab or CR is prefixed with `'` (spreadsheet formula guard).
+- Exit codes: 1 if a trigger source fails completely (after 4 retries with backoff, or a non-JSON reply) or
+  the site helper gives no results at all. A helper that exits non-zero with partial results prints a WARN
+  with its stderr and keeps the results. An openFDA 404 means zero results, so an empty window exits 0. 0 with an empty CSV and an explicit summary when nothing matches.
 
 ## Edge cases
 
@@ -101,6 +127,9 @@ gate before any email. Nothing in `candidates.csv` is prospect-facing as it stan
   GAP_HOMEPAGE or ERROR, so check them by hand.
 
 ## Learnings
+
+- 2026-11-29: the openFDA "404 = no matches" check compared a lowercase substring against "openFDA 510(k)", so
+  empty windows failed instead of exiting 0; it is now an explicit `ok_404` flag.
 
 - 2026-11-29: USAspending rejects 3-digit NAICS codes ("only supported for codes with lengths of 2, 4, and 6"),
   so the script uses `23`. Without `date_type: new_awards_only`, old awards with new actions are returned

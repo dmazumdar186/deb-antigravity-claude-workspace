@@ -1,6 +1,9 @@
 // jt_site_check.js: read-only Playwright site check for jt_trigger_candidates.py.
-// usage: node jt_site_check.js <in.json> <out.jsonl>
-// in.json: [{"domain": "...", "token": "..."}]. One JSON line per domain in out.jsonl.
+// usage: node jt_site_check.js [--mode check|resolve] <in.json> <out.jsonl>
+// check   in.json: [{"domain": "...", "token": "..."}]. One JSON line per domain in out.jsonl.
+// resolve in.json: [{"key": "...", "candidates": [{"domain": "x.com", "need": ["phrase", ...]}]}].
+//         Accepts the first candidate whose homepage answers 200, is not a parked/for-sale page, and whose
+//         title or body contains every `need` phrase (whole words, case-insensitive). One line per key.
 // Desktop 1440, Chrome UA, 30 s timeout, concurrency 6. No form posts, no clicks: GETs only.
 const fs = require("fs");
 const { chromium } = require("playwright");
@@ -19,6 +22,57 @@ function tokenRegex(token) {
   return new RegExp(`(^|[^A-Za-z0-9])${esc}(?=$|[^A-Za-z0-9])`, flags);
 }
 const count = (text, re) => (text.match(re) || []).length;
+const RESOLVE_TIMEOUT = 15000;
+const PARKED =
+  /(domain (name )?(is |may be )?for sale|buy this domain|this domain is parked|parked free|domain parking|hugedomains|sedo domain|dan\.com|afternic|godaddy\.com\/domainsearch|is available for purchase)/i;
+
+function phraseRegex(phrase) {
+  const esc = phrase
+    .split(/\s+/)
+    .map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .join("[\\s\\-&.,]+");
+  return new RegExp(`(^|[^A-Za-z0-9])${esc}(?=$|[^A-Za-z0-9])`, "i");
+}
+
+async function resolve(ctx, item) {
+  const out = { key: item.key, domain: "", tried: [] };
+  for (const cand of item.candidates) {
+    for (const url of [`https://${cand.domain}/`, `https://www.${cand.domain}/`]) {
+      let note;
+      // A fresh page per URL: a late redirect on a reused page interrupts the next goto.
+      const page = await ctx.newPage();
+      try {
+        try {
+          const resp = await page.goto(url, { waitUntil: "domcontentloaded", timeout: RESOLVE_TIMEOUT });
+          await page.waitForTimeout(1000);
+          const status = resp ? resp.status() : 0;
+          const title = await page.title().catch(() => "");
+          const body = await page.evaluate(() => (document.body ? document.body.innerText : "")).catch(() => "");
+          const text = title + "\n" + body;
+          if (status !== 200) note = `HTTP ${status}`;
+          else if (PARKED.test(text)) note = "parked";
+          else if (!cand.need.every((p) => phraseRegex(p).test(text))) note = "name not on page";
+          else {
+            out.domain = cand.domain;
+            out.status = status;
+            out.final_url = page.url();
+            out.title = title.slice(0, 120);
+            out.tried.push(`${url} ok`);
+            return out;
+          }
+        } catch (e) {
+          note = String(e.message || e).split("\n")[0].slice(0, 80);
+        }
+      } finally {
+        await page.close().catch(() => {});
+      }
+      out.tried.push(`${url} ${note}`);
+      // Unknown host (direct DNS, or the egress proxy refusing the tunnel): www. will fail too.
+      if (/ERR_NAME_NOT_RESOLVED|ERR_TUNNEL_CONNECTION_FAILED/.test(note)) break;
+    }
+  }
+  return out;
+}
 
 async function pageFacts(page) {
   return page.evaluate(() => {
@@ -104,7 +158,14 @@ async function check(ctx, item) {
 }
 
 (async () => {
-  const [inPath, outPath] = process.argv.slice(2);
+  let args = process.argv.slice(2);
+  let mode = "check";
+  if (args[0] === "--mode") {
+    mode = args[1];
+    args = args.slice(2);
+  }
+  if (!["check", "resolve"].includes(mode)) throw new Error(`unknown mode ${mode}`);
+  const [inPath, outPath] = args;
   const items = JSON.parse(fs.readFileSync(inPath, "utf8"));
   fs.writeFileSync(outPath, "");
   const browser = await chromium.launch();
@@ -114,13 +175,15 @@ async function check(ctx, item) {
     while (i < items.length) {
       const item = items[i++];
       let res;
+      const fail = (msg) =>
+        mode === "resolve" ? { key: item.key, domain: "", error: msg } : { domain: item.domain, token: item.token, error: msg };
       try {
         res = await Promise.race([
-          check(ctx, item),
-          new Promise((r) => setTimeout(() => r({ domain: item.domain, token: item.token, error: "site check timeout" }), 4 * TIMEOUT)),
+          mode === "resolve" ? resolve(ctx, item) : check(ctx, item),
+          new Promise((r) => setTimeout(() => r(fail(`${mode} timeout`)), mode === "resolve" ? 8 * RESOLVE_TIMEOUT : 4 * TIMEOUT)),
         ]);
       } catch (e) {
-        res = { domain: item.domain, token: item.token, error: String(e).slice(0, 200) };
+        res = fail(String(e).slice(0, 200));
       }
       fs.appendFileSync(outPath, JSON.stringify(res) + "\n");
     }
