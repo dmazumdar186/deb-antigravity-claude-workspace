@@ -13,15 +13,15 @@ tests/greenjobs_redesign/test_eye_review_r2.py: 1 warning
 tests/greenjobs_redesign/test_eye_review_r3.py: 1 warning
 tests/greenjobs_redesign/test_brand_live.py: 1 warning
 tests/greenjobs_redesign/test_eye_review_r5.py: 1 warning
-  /home/user/deb-antigravity-claude-workspace/execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1572: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1572: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
     clean.putdata(list(im.getdata()))
 
 tests/greenjobs_redesign/test_eye_review_r5.py::test_home_latest_newest_first_and_hero_pill
-  /home/user/deb-antigravity-claude-workspace/tests/greenjobs_redesign/test_eye_review_r5.py:149: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  tests/greenjobs_redesign/test_eye_review_r5.py:149: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
     assert a.size == b.size and list(a.convert("RGB").getdata()) == list(
 
 tests/greenjobs_redesign/test_eye_review_r5.py::test_home_latest_newest_first_and_hero_pill
-  /home/user/deb-antigravity-claude-workspace/tests/greenjobs_redesign/test_eye_review_r5.py:150: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  tests/greenjobs_redesign/test_eye_review_r5.py:150: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
     b.convert("RGB").getdata()
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
@@ -2609,7 +2609,7 @@ Unit+Integration: 1328 passed, 0 failed, 0 skipped
 tests/greenjobs_redesign/smoke/test_stat_markers.py::test_every_home_and_dashboard_figure_is_marked
 tests/greenjobs_redesign/smoke/test_stat_markers.py::test_every_home_and_dashboard_figure_is_marked
 tests/greenjobs_redesign/smoke/test_stat_markers.py::test_stats_json_with_an_unknown_marker_fails_the_build
-  /home/user/deb-antigravity-claude-workspace/execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1572: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+  execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1572: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
     clean.putdata(list(im.getdata()))
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
