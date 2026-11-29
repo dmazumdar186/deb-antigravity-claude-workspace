@@ -25,7 +25,9 @@ compatibility_date = "2026-07-01"
 # DST-accurate at the last-Sunday-of-March/October boundaries (the earlier
 # month-number check was off by up to a week on transition days).
 [triggers]
-crons = ["15 7 * * *", "15 8 * * *"]
+# PAUSED 2026-11-29 (operator). Restore to resume:
+# crons = ["15 7 * * *", "15 8 * * *"]
+crons = []
 
 [vars]
 GITHUB_OWNER = "dmazumdar186"
