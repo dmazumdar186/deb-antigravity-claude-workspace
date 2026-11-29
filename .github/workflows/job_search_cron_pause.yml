@@ -28,14 +28,23 @@ jobs:
     steps:
       - name: Set and verify Worker cron triggers
         run: |
-          set -euo pipefail
-          url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/workers/scripts/job-search-cron/schedules"
+          set -uo pipefail
+          [ -n "${CF_TOKEN}" ] || { echo "::error::secret CLOUDFLARE_API_TOKEN is empty"; exit 1; }
+          [ -n "${CF_ACCOUNT}" ] || { echo "::error::secret CLOUDFLARE_ACCOUNT_ID is empty"; exit 1; }
+          api="https://api.cloudflare.com/client/v4"
+          auth=(-H "Authorization: Bearer ${CF_TOKEN}")
+          cf() { curl -sS "${auth[@]}" "$@"; }
+          scripts=$(cf "$api/accounts/${CF_ACCOUNT}/workers/scripts" | jq -c '{ok: .success, errors: [.errors[]?.message], names: [.result[]?.id]}')
+          echo "::notice::account scripts: $scripts"
+          url="$api/accounts/${CF_ACCOUNT}/workers/scripts/job-search-cron/schedules"
           if [ "$ACTION" = "pause" ]; then body='[]'; want=0
           else body='[{"cron":"15 7 * * *"},{"cron":"15 8 * * *"}]'; want=2; fi
-          echo "== before"; curl -fsS -H "Authorization: Bearer ${CF_TOKEN}" "$url" | jq -c '.result.schedules // .result'
-          curl -fsS -X PUT -H "Authorization: Bearer ${CF_TOKEN}" -H "Content-Type: application/json" --data "$body" "$url" | jq -c '{success, errors}'
-          echo "== after"; after=$(curl -fsS -H "Authorization: Bearer ${CF_TOKEN}" "$url")
-          echo "$after" | jq -c '.result.schedules // .result'
-          n=$(echo "$after" | jq '(.result.schedules // []) | length')
-          [ "$n" = "$want" ] || { echo "::error::expected $want schedules, got $n"; exit 1; }
-          echo "job-search-cron schedules now: $n ($ACTION OK)"
+          before=$(cf "$url" | jq -c '{ok: .success, errors: [.errors[]?.message], schedules: [.result.schedules[]?.cron]}')
+          echo "::notice::before: $before"
+          put=$(cf -X PUT -H "Content-Type: application/json" --data "$body" "$url" | jq -c '{ok: .success, errors: [.errors[]?.message]}')
+          echo "::notice::put: $put"
+          after=$(cf "$url" | jq -c '{ok: .success, errors: [.errors[]?.message], schedules: [.result.schedules[]?.cron]}')
+          n=$(echo "$after" | jq '.schedules | length')
+          ok=$(echo "$after" | jq '.ok')
+          if [ "$ok" = "true" ] && [ "$n" = "$want" ]; then echo "::notice::after: $after ($ACTION OK)"
+          else echo "::error::after: $after (expected $want schedules)"; exit 1; fi
