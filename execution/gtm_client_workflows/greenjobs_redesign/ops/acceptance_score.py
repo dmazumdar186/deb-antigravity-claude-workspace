@@ -66,10 +66,13 @@ def suite_green() -> tuple[bool, str]:
     if not logs:
         return False, "no run_tests log in qa/evidence"
     t = logs[-1].read_text(encoding="utf-8", errors="replace")
-    return (
-        ("ALL GREEN" in t and "EXIT=0" in t),
-        f"{logs[-1].relative_to(ROOT)}: {'ALL GREEN, EXIT=0' if 'ALL GREEN' in t else 'not green'}",
+    green, exit0 = "ALL GREEN" in t, "EXIT=0" in t
+    why = (
+        "ALL GREEN, EXIT=0"
+        if green and exit0
+        else ("no EXIT=0 line" if green else "not green")
     )
+    return green and exit0, f"{logs[-1].relative_to(ROOT)}: {why}"
 
 
 def grep(path: str, pattern: str) -> tuple[bool, str]:
