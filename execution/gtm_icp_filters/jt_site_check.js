@@ -24,7 +24,7 @@ function tokenRegex(token) {
 const count = (text, re) => (text.match(re) || []).length;
 const RESOLVE_TIMEOUT = 15000;
 const PARKED =
-  /(domain (name )?(is |may be )?for sale|buy this domain|this domain is parked|parked free|domain parking|hugedomains|sedo domain|dan\.com|afternic|godaddy\.com\/domainsearch|is available for purchase)/i;
+  /(domain (name )?(is |may be )?for sale|\.(com|net|org|us|co) is for sale|aftermarket\.com|buy this domain|this domain is parked|parked free|domain parking|hugedomains|sedo domain|dan\.com|afternic|godaddy\.com\/domainsearch|is available for purchase)/i;
 
 function phraseRegex(phrase) {
   const esc = phrase

@@ -128,6 +128,12 @@ gate before any email. Nothing in `candidates.csv` is prospect-facing as it stan
 
 ## Learnings
 
+- 2026-11-29: through the cloud egress proxy an unknown host fails with `ERR_TUNNEL_CONNECTION_FAILED`, not
+  `ERR_NAME_NOT_RESOLVED`; the resolver treats both as "host does not exist" and skips the www retry. Reusing one
+  page across resolve URLs gave "navigation interrupted" errors, so each URL gets a fresh page. An
+  aftermarket.com "X.com is for sale" page passed the first parked regex; the pattern now covers it.
+  A full run (987 parties, 683 resolves, 336 site checks) takes about an hour.
+
 - 2026-11-29: the openFDA "404 = no matches" check compared a lowercase substring against "openFDA 510(k)", so
   empty windows failed instead of exiting 0; it is now an explicit `ok_404` flag.
 
