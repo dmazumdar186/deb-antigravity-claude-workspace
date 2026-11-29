@@ -1,18 +1,14 @@
 name: greenjobs-ci
 
-# GreenJobs (client) gate 1 of 3: on every push / PR touching GreenJobs paths. Fail fast:
+# GreenJobs (client) gate 1 of 3: on every push to main touching GreenJobs paths. Fail fast:
 # SAST + secret scan + config check on the changed files first, then every offline test tier.
 # A green run on main triggers greenjobs-cd-staging (workflow_run). Nothing here calls Cloudflare.
 
 on:
+  # main only (operator 29 Nov): every change reaches main as the same commit it had on its branch,
+  # so a branch run was a duplicate costing Actions minutes. PRs are not run either.
   push:
-    paths:
-      - "execution/gtm_client_workflows/greenjobs_redesign/**"
-      - "deliverables/greenjobs_migration_2026-11-06/**"
-      - "deliverables/greenjobs_redesign_2026-09-22/src/**"
-      - "tests/greenjobs_redesign/**"
-      - ".github/workflows/greenjobs_*.yml"
-  pull_request:
+    branches: [main]
     paths:
       - "execution/gtm_client_workflows/greenjobs_redesign/**"
       - "deliverables/greenjobs_migration_2026-11-06/**"

@@ -5,6 +5,7 @@ name: prodcraft-medspa-ci
 
 on:
   push:
+    branches: [main]   # main only (operator 29 Nov): branch runs duplicated the main run
     paths:
       - "execution/personal_workflows/prodcraft_medspa/**"
       - "tests/prodcraft_medspa/**"

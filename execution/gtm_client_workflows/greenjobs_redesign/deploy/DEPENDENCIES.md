@@ -24,7 +24,7 @@ Promise (proposal v1.0 line 127, RECORD.md P25): "security patches and dependenc
 ## Automatic updates
 
 - `.github/dependabot.yml`: npm (platform_worker), pip (`requirements-greenjobs.txt` directory), github-actions; weekly Monday, minor/patch grouped, label `greenjobs`. The github-actions ecosystem scans the repo's workflows (Dependabot cannot scope it by file), so non-GreenJobs workflows may receive PRs too.
-- Every update PR runs `greenjobs-ci`. After merge to `main`, `greenjobs-cd-staging` deploys to staging and smoke-tests; production moves only through the manual, gated `greenjobs-promote`. Nothing goes straight to production.
+- `greenjobs-ci` runs on pushes to `main` only (29 Nov, to save Actions minutes), so an update PR is tested once it is merged; run it on the branch first with the offline suite (`build/run_tests.sh`). After merge to `main`, `greenjobs-cd-staging` deploys to staging and smoke-tests; production moves only through the manual, gated `greenjobs-promote`. Nothing goes straight to production.
 
 ## Alerts
 

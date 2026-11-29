@@ -64,7 +64,7 @@ Repository variable `GREENJOBS_STAGING_READY=true` switches CD to staging on (sk
 
 ## Gates, in order
 
-1. `greenjobs-ci` (push / PR on GreenJobs paths): secret scan, workspace SAST (ruff + semgrep + native rules)
+1. `greenjobs-ci` (push to `main` on GreenJobs paths; not on branches or PRs since 29 Nov): secret scan, workspace SAST (ruff + semgrep + native rules)
    on changed Python, `node --check` on changed JS, `release.py check-config`, then `run_tests.sh` (all tiers)
    and `pytest tests/greenjobs_redesign/smoke`. SAST failure stops before tests.
 2. `greenjobs-cd-staging` (CI green on a push to main): deploys that exact sha: D1 schema, migrations,
