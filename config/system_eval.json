@@ -4,6 +4,7 @@
   "cadence_days": 10,
   "systems": {
     "job_search_v2": {
+      "paused": "2026-11-29 operator: job scraper paused until restarted; remove this key to resume",
       "code": [
         "execution/personal_workflows/job_search_v2/**/*.py"
       ],

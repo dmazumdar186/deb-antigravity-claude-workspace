@@ -597,6 +597,10 @@ def cmd_run(args: argparse.Namespace, reg: dict) -> int:
         if not facts_all:
             print(f"warning: facts file {args.facts} unreadable; continuing with unknowns", file=sys.stderr)
     names = [s.strip() for s in args.systems.split(",")] if args.systems else list(reg["systems"])
+    if not args.systems:
+        for n in [n for n in names if reg["systems"][n].get("paused")]:
+            print(f"[system_eval] {n} paused ({reg['systems'][n]['paused']}); skipped", file=sys.stderr)
+        names = [n for n in names if not reg["systems"][n].get("paused")]
     results, comparisons = [], []
     base = _report_dir(reg)
     for name in names:
