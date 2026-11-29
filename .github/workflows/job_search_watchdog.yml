@@ -17,10 +17,11 @@ name: job-search-watchdog
 # actions.createWorkflowDispatch on the primary workflow.
 
 on:
-  schedule:
+  # PAUSED 2026-11-29 with job_search_daily.yml; uncomment both lines to restart.
+  # schedule:
     # Hourly fire — 06:07 UTC through 20:07 UTC covers Paris waking hours.
     # Off-peak minute (:07) to reduce GH Actions cron load-drop risk.
-    - cron: "7 6-20 * * *"
+    # - cron: "7 6-20 * * *"
   workflow_dispatch:
 
 concurrency:
