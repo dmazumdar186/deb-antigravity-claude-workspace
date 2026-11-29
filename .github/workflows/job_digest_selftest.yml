@@ -8,15 +8,22 @@ name: job-digest-selftest
 # after changing digest.hour_local or digest.timezone — edits made directly
 # to this file are overwritten on the next render.
 
+# PAUSED 2026-11-29 (operator). To restart: uncomment the push trigger and
+# remove the `if:` on jobs.run (or re-render this file).
 "on":
-  push:
-    branches: ["claude/job-cron-sharing-strategy-qjlqzj"]
-    paths:
-      - ".github/workflows/job_digest_selftest.yml"
-      - "config/job_digest_selftest.yaml"
-      - "execution/personal_workflows/job_digest/**"
+  # push:
+  #   branches: ["claude/job-cron-sharing-strategy-qjlqzj"]
+  #   paths:
+  #     - ".github/workflows/job_digest_selftest.yml"
+  #     - "config/job_digest_selftest.yaml"
+  #     - "execution/personal_workflows/job_digest/**"
   workflow_dispatch:
     inputs:
+      run_while_paused:
+        description: "Self-test is PAUSED; tick to run once anyway."
+        required: false
+        default: false
+        type: boolean
       dry_run:
         description: "Don't send email / write the sheet — just produce the run summary."
         required: false
@@ -42,6 +49,7 @@ permissions:
 
 jobs:
   run:
+    if: ${{ inputs.run_while_paused == true }}  # PAUSED 2026-11-29
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

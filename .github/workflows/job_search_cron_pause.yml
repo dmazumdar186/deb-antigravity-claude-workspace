@@ -1,0 +1,41 @@
+# Pause / resume the Cloudflare Worker `job-search-cron` (the external 09:15
+# Paris dispatcher of job_search_daily.yml) without a laptop: sets the
+# Worker's cron triggers via the Cloudflare API using the repo's
+# CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets. Dispatch-only.
+name: job-search-cron-pause
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "pause = remove cron triggers; resume = restore 15 7 / 15 8 UTC"
+        required: true
+        default: pause
+        type: choice
+        options: [pause, resume]
+
+permissions:
+  contents: read
+
+jobs:
+  set-schedules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ACTION: ${{ inputs.action }}
+    steps:
+      - name: Set and verify Worker cron triggers
+        run: |
+          set -euo pipefail
+          url="https://api.cloudflare.com/client/v4/accounts/${CF_ACCOUNT}/workers/scripts/job-search-cron/schedules"
+          if [ "$ACTION" = "pause" ]; then body='[]'; want=0
+          else body='[{"cron":"15 7 * * *"},{"cron":"15 8 * * *"}]'; want=2; fi
+          echo "== before"; curl -fsS -H "Authorization: Bearer ${CF_TOKEN}" "$url" | jq -c '.result.schedules // .result'
+          curl -fsS -X PUT -H "Authorization: Bearer ${CF_TOKEN}" -H "Content-Type: application/json" --data "$body" "$url" | jq -c '{success, errors}'
+          echo "== after"; after=$(curl -fsS -H "Authorization: Bearer ${CF_TOKEN}" "$url")
+          echo "$after" | jq -c '.result.schedules // .result'
+          n=$(echo "$after" | jq '(.result.schedules // []) | length')
+          [ "$n" = "$want" ] || { echo "::error::expected $want schedules, got $n"; exit 1; }
+          echo "job-search-cron schedules now: $n ($ACTION OK)"
