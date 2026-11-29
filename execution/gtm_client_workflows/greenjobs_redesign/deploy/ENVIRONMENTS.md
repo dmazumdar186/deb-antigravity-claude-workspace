@@ -58,7 +58,23 @@ keeps its single Worker with zone routes (no production config changes).
 | `GREENJOBS_PROD_ACCESS_CLIENT_ID` / `_SECRET` | `production` | optional: only when the hidden canary is switched on |
 
 Worker runtime secrets (`RESEND_API_KEY`, `BUILD_TOKEN`, `LIST_MAIL_SIGNING_KEY`, `ACCOUNT_SIGNING_KEY` (accounts sign-in links; set on both staging Workers 2026-11-21, production before go-live)) are set per env with
-`wrangler secret put NAME --env staging|production`; the pipeline never reads or writes them.
+`wrangler secret put NAME --env staging|production`; the pipeline never reads or writes them, with one exception:
+`release.py promote` (production) uploads `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` from the same-named environment
+variables right after the Worker deploy (`wrangler secret put` with the value on stdin, never printed; dry run prints
+the command only; an absent variable is skipped with a `WARNING` line and the release continues). They are the alert
+chat of the Worker go-live monitor (below).
+
+### Go-live monitor in the Worker cron (2026-11-29)
+
+`platform_worker/src/monitor.js` runs the read-only go-live checks of `ops/go_live_monitor.py` on every 10th minute of
+the production per-minute cron, inside GreenJobs' own account (free; no GitHub runner: the Actions minutes ran out and
+repo secrets cannot be set, so `greenjobs_monitor.yml` is manual-dispatch only). Vars: `MONITOR_ENABLED` ("1" in
+production only), `SWITCH_AT` (`2026-12-03T09:00:00Z`), `MONITOR_HEARTBEAT_HOURS` (24). Checks: failed_deliveries,
+dry_run_after_switch, mail_caps, no_applications (07:00-22:00 Dublin), signin_links, cert_expiry (crt.sh, hourly,
+under 21 d), heartbeat, monitor blind (two unknown runs). Not ported: cf_token_expiry (needs an API token inside the
+Worker). State and dedupe are `audit_log` rows (`monitor.run` / `monitor.alert` / `monitor.heartbeat`; one alert per
+check per UTC hour). Alerts: Telegram when both secrets are set, plus `OPS_ALERT_EMAIL` through the ops alert path
+when ops mail is live; counts only. An error in the monitor never stops the deliveries, list mail or uptime.
 GitHub setup: environment `production` with a required reviewer and deployment branch `main` only.
 Repository variable `GREENJOBS_STAGING_READY=true` switches CD to staging on (skipped until then).
 
