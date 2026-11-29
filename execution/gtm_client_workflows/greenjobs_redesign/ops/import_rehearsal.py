@@ -453,6 +453,13 @@ def main(argv: list[str] | None = None) -> int:
         default=os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", ""),
     )
     a = ap.parse_args(argv)
+    if a.remote_d1 and not a.remote_account:
+        # fail before the ~70 min download/apply, not after it (2026-11-29: a run was lost this way)
+        print(
+            "refused: --remote-d1 needs --remote-account or $GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID",
+            file=sys.stderr,
+        )
+        return 2
     run_env = os.environ.get("GJ_RUN_DIR")
     if not run_env or not Path(run_env).is_dir():
         print(
