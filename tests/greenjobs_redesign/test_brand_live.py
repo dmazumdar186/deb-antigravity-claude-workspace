@@ -250,3 +250,48 @@ def test_import_carries_featured_into_job_flags():
     f = mapping["reports"]["jobs"]["fields"]["featured"]
     assert f["aliases"] == ["FeaturedAdvert"] and f["type"] == "bool"
     assert "FeaturedAdvert" not in mapping["reports"]["jobs"]["ignored_headers"]
+
+
+# E23 / E24 end dates (Diana 26 Nov 10:45, CLIENT_ASKS_MINIMISED D13: "until the end of December 2027").
+SCHEDULE = json.loads((SRC / "data" / "ad_schedule.json").read_text(encoding="utf-8"))
+HOUSE = {
+    "social_profile"
+}  # the boards' own social-network banners/tiles: not paid, no end date
+
+
+def test_every_paid_captured_banner_ends_2027_12_31_dublin():
+    assert SCHEDULE["timezone"] == "Europe/Dublin"
+    for ed in ("ie", "uk"):
+        captured = {
+            str(b["id"]): b
+            for slot in ("top", "responsive", "featured")
+            for b in BRAND["sites"][ed]["banners"][slot]
+        }
+        paid = {i for i, b in captured.items() if b["href_rule"] not in HOUSE}
+        listed = SCHEDULE["ends"][ed]
+        assert set(listed) == paid, (
+            ed,
+            set(listed) ^ paid,
+        )  # every paid slot, nothing invented
+        assert set(listed.values()) == {"2027-12-31"}
+    assert bs.ad_end_instant("2027-12-31", "Europe/Dublin") == "2028-01-01T00:00:00Z"
+
+
+def test_banner_shows_before_its_end_date_and_hides_after():
+    brand = bs.load_brand(SRC)
+    img = "BANNER_ban_10565.png"  # Mattinson Partnership, IE leaderboard (paid, ends 2027-12-31)
+    house = "BANNER_ban_10473.gif"  # GreenJobs social banner (house ad, no end date)
+    before = bs.banner_slots(brand, "ie", "", now="2027-12-31T23:59:59Z")
+    after = bs.banner_slots(brand, "ie", "", now="2028-01-01T00:00:00Z")
+    assert img in before["banner_top"] and img in before["banner_fea"]
+    assert img not in after["banner_top"] + after["banner_fea"]
+    assert (
+        "Featured employers" not in after["banner_fea"]
+    )  # every IE tile was paid: the heading goes with them
+    # the house ad left in the pool is the visible one (not hidden) once the paid ad ahead of it ends
+    a = after["banner_top"]
+    tag = a[a.rfind("<a ", 0, a.index(house)) : a.index(house)]
+    assert " hidden" not in tag
+    phases = bs.banner_phases(brand, "ie", "/")
+    assert [p["until"] for p in phases] == ["2028-01-01T00:00:00Z", ""]
+    assert img in phases[0]["banner_top"] and img not in phases[1]["banner_top"]

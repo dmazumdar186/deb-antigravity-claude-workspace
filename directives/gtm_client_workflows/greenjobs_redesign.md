@@ -702,6 +702,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - The live pages expose no Strategies ClientPK and the Recruiters export has no logo column: logos map by JobPK, then employer name.
 - Same filename with different bytes on the two sites is stored as `{site}_{file}`.
 - Banners rotate per view on live; `main.js` rotates/shuffles; without JS the first of each pool shows.
+- End dates (E23/E24): every paid banner and Featured Employer tile captured from the live boards ends 2027-12-31, end of day Europe/Dublin (= 2028-01-01T00:00Z), per Diana's email 26 Nov 2026 10:45 (CLIENT_ASKS_MINIMISED_2026-11-26 D13, "until the end of December 2027 - and we can review this after"); data `src/data/ad_schedule.json` (house social ads have no end), enforced by `build_site.banner_slots` (build clock) and `render/brand.js bannerSlots` (per request, `BRAND[ed].phases`); re-run `export_site_assets.py` after editing it.
 
 ## Accounts: candidate + employer sign-in, import and reconciliation gate (2026-11-21)
 

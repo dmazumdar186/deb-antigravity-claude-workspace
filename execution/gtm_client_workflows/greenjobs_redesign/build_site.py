@@ -1063,6 +1063,7 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
             "sites": {ed_key: (brand.get("sites") or {}).get(ed_key) or {}},
             "files": brand.get("files") or {},
             "advertisers": brand.get("advertisers") or {},
+            "ad_ends": {ed_key: (brand.get("ad_ends") or {}).get(ed_key) or {}},
         },
     }
 
@@ -1308,7 +1309,62 @@ def load_brand(src: Path) -> dict[str, Any]:
     except (OSError, ValueError) as e:
         print(f"WARN  {path}: {e}", file=sys.stderr)
         return {}
-    return raw if isinstance(raw, dict) else {}
+    if not isinstance(raw, dict):
+        return {}
+    return {**raw, "ad_ends": load_ad_ends(src)}
+
+
+AD_SCHEDULE_FILE = (
+    Path("data") / "ad_schedule.json"
+)  # E23/E24 end dates (Diana 26 Nov 10:45: until end Dec 2027)
+
+
+def ad_end_instant(day: str, tz: str) -> str:
+    """The UTC instant ('YYYY-MM-DDTHH:MM:SSZ') an ad stops showing: the midnight after `day` (its last day, inclusive)
+    in `tz`. Without a tz database (Windows lacks tzdata) it falls back to UTC with a warning; Europe/Dublin is UTC+0
+    from late October to late March, so a December end date is the same instant either way.
+    """
+    from datetime import datetime, timedelta, timezone  # noqa: PLC0415
+
+    nxt = date.fromisoformat(day) + timedelta(days=1)
+    try:
+        from zoneinfo import ZoneInfo  # noqa: PLC0415
+
+        zone: Any = ZoneInfo(tz)
+    except (
+        Exception
+    ) as e:  # noqa: BLE001  (ZoneInfoNotFoundError / no tzdata: logged, UTC is the documented fallback)
+        print(
+            f"WARN  ad end dates: timezone {tz!r} unavailable ({e}); using UTC",
+            file=sys.stderr,
+        )
+        zone = timezone.utc
+    return (
+        datetime(nxt.year, nxt.month, nxt.day, tzinfo=zone)
+        .astimezone(timezone.utc)
+        .strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
+
+
+def load_ad_ends(src: Path) -> dict[str, dict[str, str]]:
+    """{board: {banner id: UTC instant it stops}} from src/data/ad_schedule.json ({} when absent: no end dates).
+    A malformed date fails the build loudly (a paid slot must never silently run forever or vanish).
+    """
+    path = src / AD_SCHEDULE_FILE
+    if not path.is_file():
+        return {}
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    tz = str(raw.get("timezone") or "Europe/Dublin")
+    return {
+        str(ed): {str(i): ad_end_instant(str(d), tz) for i, d in (ids or {}).items()}
+        for ed, ids in (raw.get("ends") or {}).items()
+    }
+
+
+def utc_now_iso() -> str:
+    from datetime import datetime, timezone  # noqa: PLC0415
+
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def brand_logo(brand: dict[str, Any], ed_key: str, job_id: str, employer: str) -> tuple[str, int, int]:
@@ -1456,7 +1512,9 @@ def is_employer_ad(b: dict[str, Any]) -> bool:
     return b.get("href_rule") == "employer_search" or bool(b.get("website"))
 
 
-def banner_slot_parts(brand: dict[str, Any], ed_key: str, root: str) -> dict[str, Any]:
+def banner_slot_parts(
+    brand: dict[str, Any], ed_key: str, root: str, now: str | None = None
+) -> dict[str, Any]:
     """The live boards' paid banner slots, run of site (operator ruling 2026-11-21: same images): slot markup with an
     href placeholder per ad, plus each ad's targets. banner_top = the 468x60 header leaderboard (rotates per page view,
     as live), banner_fea = the 120x60 Featured Employers tiles (shuffled per view, employers only) plus the second
@@ -1464,9 +1522,24 @@ def banner_slot_parts(brand: dict[str, Any], ed_key: str, root: str) -> dict[str
     rel="sponsored noopener"; each leaderboard carries a visible "Advertisement" label (R5-4).
     The Worker gets this from export_site_assets.py and resolves the hrefs per request (render/brand.js bannerSlots);
     the static build resolves them at build time (banner_slots). One markup, one rule.
+    End dates (E23/E24, src/data/ad_schedule.json via load_brand "ad_ends"): with `now` (a UTC ISO instant) an ad
+    whose end instant is <= now is left out of its pool before the first-visible choice; now=None shows every ad.
     """
+
     site = (brand.get("sites") or {}).get(ed_key) or {}
-    slots = site.get("banners") or {}
+    ends = (brand.get("ad_ends") or {}).get(ed_key) or {}
+    slots = {
+        k: [
+            b
+            for b in (v or [])
+            if not (
+                now
+                and ends.get(str(b.get("id") or ""))
+                and ends[str(b.get("id"))] <= now
+            )
+        ]
+        for k, v in (site.get("banners") or {}).items()
+    }
     files = brand.get("files") or {}
     ads: list[dict[str, str]] = []
     sites_by_name = (brand.get("advertisers") or {}).get(ed_key) or {}
@@ -1523,6 +1596,23 @@ def banner_slot_parts(brand: dict[str, Any], ed_key: str, root: str) -> dict[str
     return {"banner_top": out_top, "banner_fea": out_fea, "ads": ads}
 
 
+def banner_phases(
+    brand: dict[str, Any], ed_key: str, root: str
+) -> list[dict[str, Any]]:
+    """The slot markup per period between end dates, for the Worker to pick per request (render/brand.js
+    bannerSlots): [{"until": UTC instant or "" (open-ended), banner_top, banner_fea, ads}], in time order; a phase
+    applies while now < until. Phase i is banner_slot_parts evaluated at the previous phase's end.
+    """
+    cuts = sorted(
+        {e for e in ((brand.get("ad_ends") or {}).get(ed_key) or {}).values() if e}
+    )
+    out, prev = [], None
+    for until in [*cuts, ""]:
+        out.append({"until": until, **banner_slot_parts(brand, ed_key, root, prev)})
+        prev = until
+    return out
+
+
 def resolve_ad_hrefs(
     parts: dict[str, Any], live_norms: set[str] | frozenset[str]
 ) -> dict[str, str]:
@@ -1543,9 +1633,14 @@ def banner_slots(
     ed_key: str,
     root: str,
     live_norms: set[str] | frozenset[str] = frozenset(),
+    now: str | None = None,
 ) -> dict[str, str]:
-    """Slot markup with hrefs resolved against `live_norms` (the name_norm of every employer with a live role)."""
-    return resolve_ad_hrefs(banner_slot_parts(brand, ed_key, root), live_norms)
+    """Slot markup with hrefs resolved against `live_norms` (the name_norm of every employer with a live role);
+    ads past their end date (as of `now`, default the build's wall clock) are left out.
+    """
+    return resolve_ad_hrefs(
+        banner_slot_parts(brand, ed_key, root, now or utc_now_iso()), live_norms
+    )
 
 
 BANNER_MAX_BYTES = 64 * 1024

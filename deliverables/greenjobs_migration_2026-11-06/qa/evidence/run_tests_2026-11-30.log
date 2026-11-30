@@ -1,0 +1,2658 @@
+== 1/6 D1 schema: applies twice (idempotent), all upserts compile, migrations 0001..000N apply twice on a fresh DB and on the old schema
+ok: schema x2, 9 upserts, 12 migration(s) x2 + schema again, 22 0002/0003 statements; old schema + 0001_apply_mode_consent_alerts.sql..0012_mail_events.sql x2 keeps data
+== 2/6 import validator + accounts import + reconciliation gate + apply mode + Gaia feed sync + classifier / D1 import + frozen taxonomy + export bot (pytest)
+........................................................................ [ 23%]
+........................................................................ [ 46%]
+........................................................................ [ 69%]
+........................................................................ [ 92%]
+.........................                                                [100%]
+=============================== warnings summary ===============================
+tests/greenjobs_redesign/test_analytics.py: 6 warnings
+tests/greenjobs_redesign/test_eye_review_fixes.py: 1 warning
+tests/greenjobs_redesign/test_eye_review_r2.py: 1 warning
+tests/greenjobs_redesign/test_eye_review_r3.py: 1 warning
+tests/greenjobs_redesign/test_brand_live.py: 1 warning
+tests/greenjobs_redesign/test_eye_review_r5.py: 1 warning
+  /home/user/deb-antigravity-claude-workspace/.claude/worktrees/agent-a5bab94a779175e40/execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1667: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    clean.putdata(list(im.getdata()))
+
+tests/greenjobs_redesign/test_eye_review_r5.py::test_home_latest_newest_first_and_hero_pill
+  /home/user/deb-antigravity-claude-workspace/.claude/worktrees/agent-a5bab94a779175e40/tests/greenjobs_redesign/test_eye_review_r5.py:149: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    assert a.size == b.size and list(a.convert("RGB").getdata()) == list(
+
+tests/greenjobs_redesign/test_eye_review_r5.py::test_home_latest_newest_first_and_hero_pill
+  /home/user/deb-antigravity-claude-workspace/.claude/worktrees/agent-a5bab94a779175e40/tests/greenjobs_redesign/test_eye_review_r5.py:150: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    b.convert("RGB").getdata()
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+313 passed, 13 warnings in 152.92s (0:02:32)
+== 2b/6 DPA guards: run folder + stale sweep + deletion log, member-data paths, masking, signed marker, CV link -> R2, no member data in the repo (pytest)
+.................................                                        [100%]
+33 passed in 10.95s
+== 3/6 Worker unit tests + BDD features + D1-rendered board: parity with build_site.py and the E2E deploy gate (node --test)
+TAP version 13
+# Subtest: accounts: flag off -> every account path is 404
+ok 1 - accounts: flag off -> every account path is 404
+  ---
+  duration_ms: 475.559364
+  type: 'test'
+  ...
+# Subtest: sign-in link flow: mail, button page, session; token single-use, hashed at rest
+ok 2 - sign-in link flow: mail, button page, session; token single-use, hashed at rest
+  ---
+  duration_ms: 50.595648
+  type: 'test'
+  ...
+# Subtest: token expiry, tampering and a token for another key are refused
+ok 3 - token expiry, tampering and a token for another key are refused
+  ---
+  duration_ms: 44.010049
+  type: 'test'
+  ...
+# Subtest: no account enumeration: unknown, known and needs-recovery addresses get the same answer; only a real account is mailed
+ok 4 - no account enumeration: unknown, known and needs-recovery addresses get the same answer; only a real account is mailed
+  ---
+  duration_ms: 22.435876
+  type: 'test'
+  ...
+# Subtest: rate limits: 5 sign-in requests per IP per 10 min, 3 links per address per hour
+ok 5 - rate limits: 5 sign-in requests per IP per 10 min, 3 links per address per hour
+  ---
+  duration_ms: 21.202099
+  type: 'test'
+  ...
+# Subtest: dry run: DRY_RUN="1" sends no sign-in mail (staging) but answers the same
+ok 6 - dry run: DRY_RUN="1" sends no sign-in mail (staging) but answers the same
+  ---
+  duration_ms: 21.530749
+  type: 'test'
+  ...
+# Subtest: no signing key: sign-in fails closed (503)
+ok 7 - no signing key: sign-in fails closed (503)
+  ---
+  duration_ms: 14.864891
+  type: 'test'
+  ...
+# Subtest: cross-site: the same email on IE and UK is one account, reachable from both boards
+ok 8 - cross-site: the same email on IE and UK is one account, reachable from both boards
+  ---
+  duration_ms: 38.278931
+  type: 'test'
+  ...
+# Subtest: CSRF: account forms need the session csrf field and a same-origin Origin
+ok 9 - CSRF: account forms need the session csrf field and a same-origin Origin
+  ---
+  duration_ms: 30.58616
+  type: 'test'
+  ...
+# Subtest: saved jobs: save, list, remove; an unknown job is refused
+ok 10 - saved jobs: save, list, remove; an unknown job is refused
+  ---
+  duration_ms: 28.794159
+  type: 'test'
+  ...
+# Subtest: alerts: consented imports stay active; an unconsented one confirms with the tick; unsubscribe stops one
+ok 11 - alerts: consented imports stay active; an unconsented one confirms with the tick; unsubscribe stops one
+  ---
+  duration_ms: 28.875496
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# accounts: cv stored {"type":"docx","bytes":47,"store":"r2"}
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: CV: upload, replace (versioned, previous kept), keep 2, download, delete; type and size checked
+ok 12 - CV: upload, replace (versioned, previous kept), keep 2, download, delete; type and size checked
+  ---
+  duration_ms: 63.537
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":1200000,"store":"d1"}
+# Subtest: CV: the D1 store (staging, no R2) round-trips bytes in parts
+ok 13 - CV: the D1 store (staging, no R2) round-trips bytes in parts
+  ---
+  duration_ms: 165.534317
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: one-click apply with the stored CV: attached, routed, deduped; link-mode and no-CV refused
+ok 14 - one-click apply with the stored CV: attached, routed, deduped; link-mode and no-CV refused
+  ---
+  duration_ms: 30.643455
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: one-click apply in dry run (staging): recorded, nothing sent
+ok 15 - one-click apply in dry run (staging): recorded, nothing sent
+  ---
+  duration_ms: 26.725994
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: delete my account: data gone, tombstone kept, session ended, the address no longer signs in
+ok 16 - delete my account: data gone, tombstone kept, session ended, the address no longer signs in
+  ---
+  duration_ms: 27.421171
+  type: 'test'
+  ...
+# Subtest: employer users: imported mapping + email-link session reach /employer (flag on); flag off -> 404
+ok 17 - employer users: imported mapping + email-link session reach /employer (flag on); flag off -> 404
+  ---
+  duration_ms: 47.916423
+  type: 'test'
+  ...
+# Subtest: staff recovery: re-attach a no-email account to a verified new address (audit-logged); service tokens refused
+ok 18 - staff recovery: re-attach a no-email account to a verified new address (audit-logged); service tokens refused
+  ---
+  duration_ms: 27.490895
+  type: 'test'
+  ...
+# Subtest: smoke hook: staging only (flag + dry-run pins), service token, synthetic @example.com only
+ok 19 - smoke hook: staging only (flag + dry-run pins), service token, synthetic @example.com only
+  ---
+  duration_ms: 37.713884
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: cv-manifest: current CVs with presence + stored sha256 (the reconciliation gate reads it)
+ok 20 - cv-manifest: current CVs with presence + stored sha256 (the reconciliation gate reads it)
+  ---
+  duration_ms: 33.67552
+  type: 'test'
+  ...
+# Subtest: PII never logged during the account flows
+ok 21 - PII never logged during the account flows
+  ---
+  duration_ms: 23.847266
+  type: 'test'
+  ...
+# Subtest: legacy URL: /ie/account (no slash) 301s to the sign-in page
+ok 22 - legacy URL: /ie/account (no slash) 301s to the sign-in page
+  ---
+  duration_ms: 15.113531
+  type: 'test'
+  ...
+# Subtest: E23/E24: a paid slot shows before its end date and hides after; house ads stay
+ok 23 - E23/E24: a paid slot shows before its end date and hides after; house ads stay
+  ---
+  duration_ms: 14.858583
+  type: 'test'
+  ...
+# Subtest: add colleague: dry run by default writes nothing and sends nothing
+ok 24 - add colleague: dry run by default writes nothing and sends nothing
+  ---
+  duration_ms: 360.532067
+  type: 'test'
+  ...
+# Subtest: add colleague: apply is idempotent with one audit row (no address in it)
+ok 25 - add colleague: apply is idempotent with one audit row (no address in it)
+  ---
+  duration_ms: 31.027076
+  type: 'test'
+  ...
+# Subtest: add colleague: refusals (email of another account, disabled login, other site, unknown, service token, bad input)
+ok 26 - add colleague: refusals (email of another account, disabled login, other site, unknown, service token, bad input)
+  ---
+  duration_ms: 43.628866
+  type: 'test'
+  ...
+# Subtest: add colleague: send_link mails the normal sign-in link once; the colleague then reaches the employer console
+ok 27 - add colleague: send_link mails the normal sign-in link once; the colleague then reaches the employer console
+  ---
+  duration_ms: 33.304241
+  type: 'test'
+  ...
+# Subtest: validateJob apply mode: default email; good inputs pass, normalised
+ok 28 - validateJob apply mode: default email; good inputs pass, normalised
+  ---
+  duration_ms: 2.704747
+  type: 'test'
+  ...
+# Subtest: validateJob apply mode: every guard fires
+ok 29 - validateJob apply mode: every guard fires
+  ---
+  duration_ms: 1.275074
+  type: 'test'
+  ...
+# Subtest: publicApply never carries apply_email; apply_url only for link mode
+ok 30 - publicApply never carries apply_email; apply_url only for link mode
+  ---
+  duration_ms: 0.439042
+  type: 'test'
+  ...
+# Subtest: schema applies twice; the jobs CHECKs refuse what the validator refuses
+ok 31 - schema applies twice; the jobs CHECKs refuse what the validator refuses
+  ---
+  duration_ms: 4.564023
+  type: 'test'
+  ...
+# Subtest: migration 0001: legacy DB -> email|link, run twice converges, FKs and data intact
+ok 32 - migration 0001: legacy DB -> email|link, run twice converges, FKs and data intact
+  ---
+  duration_ms: 18.991833
+  type: 'test'
+  ...
+# Subtest: migration 0001 on a DB created from the new schema changes no rows
+ok 33 - migration 0001 on a DB created from the new schema changes no rows
+  ---
+  duration_ms: 10.885905
+  type: 'test'
+  ...
+# Subtest: console create: link job 201, email job 201 with normalised address, guards 400 with field names
+ok 34 - console create: link job 201, email job 201 with normalised address, guards 400 with field names
+  ---
+  duration_ms: 169.739501
+  type: 'test'
+  ...
+# Subtest: console edit: switching email -> link needs the email cleared; the console sends both fields
+ok 35 - console edit: switching email -> link needs the email cleared; the console sends both fields
+  ---
+  duration_ms: 36.214292
+  type: 'test'
+  ...
+# Subtest: public JSON never carries apply_email; apply_url only for link mode
+ok 36 - public JSON never carries apply_email; apply_url only for link mode
+  ---
+  duration_ms: 18.453571
+  type: 'test'
+  ...
+# Subtest: apply: link-mode job is refused 409 even fully live; nothing stored, nothing sent
+ok 37 - apply: link-mode job is refused 409 even fully live; nothing stored, nothing sent
+  ---
+  duration_ms: 17.049987
+  type: 'test'
+  ...
+# Subtest: apply: email-mode job routes to its apply_email; dry run by default, live only with LIVE_CONFIRM
+ok 38 - apply: email-mode job routes to its apply_email; dry run by default, live only with LIVE_CONFIRM
+  ---
+  duration_ms: 42.750241
+  type: 'test'
+  ...
+# Subtest: import re-apply updates apply fields on Strategies rows only
+ok 39 - import re-apply updates apply fields on Strategies rows only
+  ---
+  duration_ms: 11.821549
+  type: 'test'
+  ...
+# Subtest: \#15 console edit of an imported job survives a re-import; untouched imports still update
+ok 40 - \#15 console edit of an imported job survives a re-import; untouched imports still update
+  ---
+  duration_ms: 145.48483
+  type: 'test'
+  ...
+# Subtest: \#22 /api/jobs and /api/export/jobs walk every live row exactly once; next is null at the end
+ok 41 - \#22 /api/jobs and /api/export/jobs walk every live row exactly once; next is null at the end
+  ---
+  duration_ms: 34.786501
+  type: 'test'
+  ...
+# Subtest: \#22 limit is clamped (floor 1, ceiling 1000, default 500); bad or unknown cursors are 400
+ok 42 - \#22 limit is clamped (floor 1, ceiling 1000, default 500); bad or unknown cursors are 400
+  ---
+  duration_ms: 15.267316
+  type: 'test'
+  ...
+# apply: delivery_failed ie:apply:cf95ea58-bca5-46d8-9d3f-ed9d69e48714 timeout
+# apply: delivery_failed ie:apply:cf95ea58-bca5-46d8-9d3f-ed9d69e48714 timeout
+# Subtest: \#21 a hung provider times out: delivery_status failed, one delivery.failed row (ids only), one alert
+ok 43 - \#21 a hung provider times out: delivery_status failed, one delivery.failed row (ids only), one alert
+  ---
+  duration_ms: 64.363566
+  type: 'test'
+  ...
+# apply: delivery_failed ie:apply:8ea2d39e-9483-43b3-ae2f-06390f2d1fc7 provider
+# Subtest: \#21 the alert counts against MAIL_DAILY_CAP; no OPS_ALERT_EMAIL = audit row only
+ok 44 - \#21 the alert counts against MAIL_DAILY_CAP; no OPS_ALERT_EMAIL = audit row only
+  ---
+  duration_ms: 53.373647
+  type: 'test'
+  ...
+# Subtest: \#21 dry run: no send, no alert, no delivery.failed row, even with OPS_ALERT_EMAIL set
+ok 45 - \#21 dry run: no send, no alert, no delivery.failed row, even with OPS_ALERT_EMAIL set
+  ---
+  duration_ms: 11.62135
+  type: 'test'
+  ...
+# Subtest: \#21 resendTransport passes an AbortSignal with the default 10 s timeout
+ok 46 - \#21 resendTransport passes an AbortSignal with the default 10 s timeout
+  ---
+  duration_ms: 0.461091
+  type: 'test'
+  ...
+# Subtest: \#6 a named zero-byte CV is 400 cv_empty; an unnamed empty part (no file chosen) is no CV
+ok 47 - \#6 a named zero-byte CV is 400 cv_empty; an unnamed empty part (no file chosen) is no CV
+  ---
+  duration_ms: 23.163773
+  type: 'test'
+  ...
+# Subtest: valid RS256 token verifies and returns the lower-cased email
+ok 48 - valid RS256 token verifies and returns the lower-cased email
+  ---
+  duration_ms: 8.322966
+  type: 'test'
+  ...
+# Subtest: aud may be a string
+ok 49 - aud may be a string
+  ---
+  duration_ms: 1.878296
+  type: 'test'
+  ...
+# Subtest: rejects: expired
+ok 50 - rejects: expired
+  ---
+  duration_ms: 2.74805
+  type: 'test'
+  ...
+# Subtest: rejects: missing exp
+ok 51 - rejects: missing exp
+  ---
+  duration_ms: 1.834153
+  type: 'test'
+  ...
+# Subtest: rejects: not yet valid (nbf)
+ok 52 - rejects: not yet valid (nbf)
+  ---
+  duration_ms: 1.772055
+  type: 'test'
+  ...
+# Subtest: rejects: wrong aud
+ok 53 - rejects: wrong aud
+  ---
+  duration_ms: 1.372184
+  type: 'test'
+  ...
+# Subtest: rejects: wrong iss
+ok 54 - rejects: wrong iss
+  ---
+  duration_ms: 2.104958
+  type: 'test'
+  ...
+# Subtest: rejects: tampered payload
+ok 55 - rejects: tampered payload
+  ---
+  duration_ms: 1.74626
+  type: 'test'
+  ...
+# Subtest: rejects: signed by another key
+ok 56 - rejects: signed by another key
+  ---
+  duration_ms: 6.619826
+  type: 'test'
+  ...
+# Subtest: rejects: alg none
+ok 57 - rejects: alg none
+  ---
+  duration_ms: 0.564608
+  type: 'test'
+  ...
+# Subtest: rejects: alg HS256
+ok 58 - rejects: alg HS256
+  ---
+  duration_ms: 1.511271
+  type: 'test'
+  ...
+# Subtest: rejects: unknown kid
+ok 59 - rejects: unknown kid
+  ---
+  duration_ms: 1.614995
+  type: 'test'
+  ...
+# Subtest: rejects: missing token
+ok 60 - rejects: missing token
+  ---
+  duration_ms: 0.212667
+  type: 'test'
+  ...
+# Subtest: rejects: garbage
+ok 61 - rejects: garbage
+  ---
+  duration_ms: 0.081019
+  type: 'test'
+  ...
+# Subtest: rejects: bad base64
+ok 62 - rejects: bad base64
+  ---
+  duration_ms: 0.080095
+  type: 'test'
+  ...
+# Subtest: rejects: no email claim
+ok 63 - rejects: no email claim
+  ---
+  duration_ms: 5.957779
+  type: 'test'
+  ...
+# Subtest: fails closed when ACCESS_AUD or ACCESS_TEAM_DOMAIN is not configured
+ok 64 - fails closed when ACCESS_AUD or ACCESS_TEAM_DOMAIN is not configured
+  ---
+  duration_ms: 2.138845
+  type: 'test'
+  ...
+# Subtest: team domain may be given with https:// and a trailing slash
+ok 65 - team domain may be given with https:// and a trailing slash
+  ---
+  duration_ms: 3.845499
+  type: 'test'
+  ...
+# Subtest: JWKS is fetched from the team certs host and cached
+ok 66 - JWKS is fetched from the team certs host and cached
+  ---
+  duration_ms: 2.346099
+  type: 'test'
+  ...
+# Subtest: JWKS outage is a 503, not a pass
+ok 67 - JWKS outage is a 503, not a pass
+  ---
+  duration_ms: 20.020352
+  type: 'test'
+  ...
+# Subtest: end to end: missing header 401, valid but not on allow-list 403, staff 200
+ok 68 - end to end: missing header 401, valid but not on allow-list 403, staff 200
+  ---
+  duration_ms: 64.547325
+  type: 'test'
+  ...
+# Subtest: empty STAFF_EMAILS lets nobody in
+ok 69 - empty STAFF_EMAILS lets nobody in
+  ---
+  duration_ms: 13.368558
+  type: 'test'
+  ...
+# Subtest: all three floor-scope feature files are present
+ok 70 - all three floor-scope feature files are present
+  ---
+  duration_ms: 0.855936
+  type: 'test'
+  ...
+# Subtest: every step in every feature has exactly one definition (no silent skips)
+ok 71 - every step in every feature has exactly one definition (no silent skips)
+  ---
+  duration_ms: 8.797757
+  type: 'test'
+  ...
+# Subtest: Feature: Applications are routed to an inbox
+    # Subtest: Scenario: Dry run is the default - the application is stored and nothing is sent
+    ok 1 - Scenario: Dry run is the default - the application is stored and nothing is sent
+      ---
+      duration_ms: 162.036136
+      type: 'test'
+      ...
+    # Subtest: Scenario: Live sending needs both DRY_RUN=0 and LIVE_CONFIRM
+    ok 2 - Scenario: Live sending needs both DRY_RUN=0 and LIVE_CONFIRM
+      ---
+      duration_ms: 15.953718
+      type: 'test'
+      ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+    # Subtest: Scenario: A CV is attached to the application email and nothing is stored (default CV_STORAGE attach)
+    ok 3 - Scenario: A CV is attached to the application email and nothing is stored (default CV_STORAGE attach)
+      ---
+      duration_ms: 19.901601
+      type: 'test'
+      ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+    # Subtest: Scenario: With both live switches set, exactly one email goes to the site inbox
+    ok 4 - Scenario: With both live switches set, exactly one email goes to the site inbox
+      ---
+      duration_ms: 19.602828
+      type: 'test'
+      ...
+    # Subtest: Scenario: A duplicate application sends no second email
+    ok 5 - Scenario: A duplicate application sends no second email
+      ---
+      duration_ms: 15.462327
+      type: 'test'
+      ...
+    # Subtest: Scenario: Consultant routing uses the job's apply email
+    ok 6 - Scenario: Consultant routing uses the job's apply email
+      ---
+      duration_ms: 14.458338
+      type: 'test'
+      ...
+    # Subtest: Scenario: Consultant routing falls back to the site inbox and audits it
+    ok 7 - Scenario: Consultant routing falls back to the site inbox and audits it
+      ---
+      duration_ms: 15.064847
+      type: 'test'
+      ...
+    # Subtest: Scenario: An email-mode job sends the application to its own apply email (per client, Q8)
+    ok 8 - Scenario: An email-mode job sends the application to its own apply email (per client, Q8)
+      ---
+      duration_ms: 14.89055
+      type: 'test'
+      ...
+    # Subtest: Scenario: An email-mode job with no apply email uses the site default inbox
+    ok 9 - Scenario: An email-mode job with no apply email uses the site default inbox
+      ---
+      duration_ms: 16.407588
+      type: 'test'
+      ...
+    # Subtest: Scenario: A link-mode job (external ATS) refuses on-site applications
+    ok 10 - Scenario: A link-mode job (external ATS) refuses on-site applications
+      ---
+      duration_ms: 20.83626
+      type: 'test'
+      ...
+    # Subtest: Scenario: A link-mode job refuses even with both live switches set, and nothing is sent
+    ok 11 - Scenario: A link-mode job refuses even with both live switches set, and nothing is sent
+      ---
+      duration_ms: 30.349529
+      type: 'test'
+      ...
+    # Subtest: Scenario: A closed job takes no applications
+    ok 12 - Scenario: A closed job takes no applications
+      ---
+      duration_ms: 17.798692
+      type: 'test'
+      ...
+    # Subtest: Scenario: The honeypot field catches a bot
+    ok 13 - Scenario: The honeypot field catches a bot
+      ---
+      duration_ms: 20.121674
+      type: 'test'
+      ...
+    # Subtest: Scenario: A form submitted under 3 seconds after render is refused
+    ok 14 - Scenario: A form submitted under 3 seconds after render is refused
+      ---
+      duration_ms: 28.951404
+      type: 'test'
+      ...
+    # Subtest: Scenario: Consent is required
+    ok 15 - Scenario: Consent is required
+      ---
+      duration_ms: 13.318491
+      type: 'test'
+      ...
+    # Subtest: Scenario: An email header injection in the name is refused
+    ok 16 - Scenario: An email header injection in the name is refused
+      ---
+      duration_ms: 13.459317
+      type: 'test'
+      ...
+    # Subtest: Scenario: An oversize CV is refused
+    ok 17 - Scenario: An oversize CV is refused
+      ---
+      duration_ms: 15.212791
+      type: 'test'
+      ...
+    # Subtest: Scenario: A zero-byte CV file is refused, not treated as no CV
+    ok 18 - Scenario: A zero-byte CV file is refused, not treated as no CV
+      ---
+      duration_ms: 15.870627
+      type: 'test'
+      ...
+    # Subtest: Scenario: An executable renamed to .pdf is refused by its magic bytes
+    ok 19 - Scenario: An executable renamed to .pdf is refused by its magic bytes
+      ---
+      duration_ms: 13.351323
+      type: 'test'
+      ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":true}
+    # Subtest: Scenario: Accepted CV types are stored under a generated key, never the client file name [type=pdf]
+    ok 20 - Scenario: Accepted CV types are stored under a generated key, never the client file name [type=pdf]
+      ---
+      duration_ms: 14.225342
+      type: 'test'
+      ...
+# apply: cv {"site":"ie","type":"doc","bytes":12,"storage":"r2","dry_run":true}
+    # Subtest: Scenario: Accepted CV types are stored under a generated key, never the client file name [type=doc]
+    ok 21 - Scenario: Accepted CV types are stored under a generated key, never the client file name [type=doc]
+      ---
+      duration_ms: 14.203181
+      type: 'test'
+      ...
+# apply: cv {"site":"ie","type":"docx","bytes":47,"storage":"r2","dry_run":true}
+    # Subtest: Scenario: Accepted CV types are stored under a generated key, never the client file name [type=docx]
+    ok 22 - Scenario: Accepted CV types are stored under a generated key, never the client file name [type=docx]
+      ---
+      duration_ms: 22.863576
+      type: 'test'
+      ...
+    # Subtest: Scenario: A traversal job id in the form is refused
+    ok 23 - Scenario: A traversal job id in the form is refused
+      ---
+      duration_ms: 14.988239
+      type: 'test'
+      ...
+    # Subtest: Scenario: Six applications from one IP in ten minutes hit the rate limit
+    ok 24 - Scenario: Six applications from one IP in ten minutes hit the rate limit
+      ---
+      duration_ms: 27.236556
+      type: 'test'
+      ...
+    # Subtest: Scenario: An unknown host takes no applications
+    ok 25 - Scenario: An unknown host takes no applications
+      ---
+      duration_ms: 18.29205
+      type: 'test'
+      ...
+    1..25
+ok 72 - Feature: Applications are routed to an inbox
+  ---
+  duration_ms: 596.835121
+  type: 'suite'
+  ...
+# Subtest: Feature: Boards on Keith's domains show current jobs
+    # Subtest: Scenario: The Irish board lists only live, unexpired Irish jobs
+    ok 1 - Scenario: The Irish board lists only live, unexpired Irish jobs
+      ---
+      duration_ms: 16.586127
+      type: 'test'
+      ...
+    # Subtest: Scenario: The UK board lists only UK jobs
+    ok 2 - Scenario: The UK board lists only UK jobs
+      ---
+      duration_ms: 13.922543
+      type: 'test'
+      ...
+    # Subtest: Scenario: Listed jobs have the static site's jobs.json shape
+    ok 3 - Scenario: Listed jobs have the static site's jobs.json shape
+      ---
+      duration_ms: 13.362396
+      type: 'test'
+      ...
+    # Subtest: Scenario: A job closing today is still listed
+    ok 4 - Scenario: A job closing today is still listed
+      ---
+      duration_ms: 18.742267
+      type: 'test'
+      ...
+    # Subtest: Scenario: A closed job's detail is gone (410, the same answer as its board page and the release smoke contract)
+    ok 5 - Scenario: A closed job's detail is gone (410, the same answer as its board page and the release smoke contract)
+      ---
+      duration_ms: 16.419399
+      type: 'test'
+      ...
+    # Subtest: Scenario: A live job's detail is served with an escaped description
+    ok 6 - Scenario: A live job's detail is served with an escaped description
+      ---
+      duration_ms: 16.169181
+      type: 'test'
+      ...
+    # Subtest: Scenario: An email-mode job's detail never reveals its apply email
+    ok 7 - Scenario: An email-mode job's detail never reveals its apply email
+      ---
+      duration_ms: 12.61154
+      type: 'test'
+      ...
+    # Subtest: Scenario: A link-mode job's detail carries its ATS link
+    ok 8 - Scenario: A link-mode job's detail carries its ATS link
+      ---
+      duration_ms: 12.778391
+      type: 'test'
+      ...
+    # Subtest: Scenario: An Irish job is not served on the UK domain
+    ok 9 - Scenario: An Irish job is not served on the UK domain
+      ---
+      duration_ms: 12.916536
+      type: 'test'
+      ...
+    # Subtest: Scenario: An unknown host is refused
+    ok 10 - Scenario: An unknown host is refused
+      ---
+      duration_ms: 13.503317
+      type: 'test'
+      ...
+    # Subtest: Scenario: Path traversal in a job id is rejected [id=ie:strat:..%2f..%2fetc]
+    ok 11 - Scenario: Path traversal in a job id is rejected [id=ie:strat:..%2f..%2fetc]
+      ---
+      duration_ms: 23.213557
+      type: 'test'
+      ...
+    # Subtest: Scenario: Path traversal in a job id is rejected [id=ie:strat:%252e%252e]
+    ok 12 - Scenario: Path traversal in a job id is rejected [id=ie:strat:%252e%252e]
+      ---
+      duration_ms: 27.042279
+      type: 'test'
+      ...
+    # Subtest: Scenario: Path traversal in a job id is rejected [id=ie%3Astrat%3A1%5C..]
+    ok 13 - Scenario: Path traversal in a job id is rejected [id=ie%3Astrat%3A1%5C..]
+      ---
+      duration_ms: 14.006701
+      type: 'test'
+      ...
+    # Subtest: Scenario: Path traversal in a job id is rejected [id=..%5Cwindows]
+    ok 14 - Scenario: Path traversal in a job id is rejected [id=..%5Cwindows]
+      ---
+      duration_ms: 13.504718
+      type: 'test'
+      ...
+    # Subtest: Scenario: A foreign website cannot read the board cross-origin
+    ok 15 - Scenario: A foreign website cannot read the board cross-origin
+      ---
+      duration_ms: 13.015901
+      type: 'test'
+      ...
+    # Subtest: Scenario: The static rebuild export needs the build token
+    ok 16 - Scenario: The static rebuild export needs the build token
+      ---
+      duration_ms: 37.176276
+      type: 'test'
+      ...
+    # Subtest: Scenario: Job alerts are switched off for go-live
+    ok 17 - Scenario: Job alerts are switched off for go-live
+      ---
+      duration_ms: 20.06006
+      type: 'test'
+      ...
+    1..17
+ok 73 - Feature: Boards on Keith's domains show current jobs
+  ---
+  duration_ms: 295.880969
+  type: 'suite'
+  ...
+# Subtest: Feature: Staff posting console - post, edit, close
+    # Subtest: Scenario: Staff post a live job and it appears on the board
+    ok 1 - Scenario: Staff post a live job and it appears on the board
+      ---
+      duration_ms: 39.970264
+      type: 'test'
+      ...
+    # Subtest: Scenario: Retrying a create with the same Idempotency-Key does not post twice
+    ok 2 - Scenario: Retrying a create with the same Idempotency-Key does not post twice
+      ---
+      duration_ms: 34.097965
+      type: 'test'
+      ...
+    # Subtest: Scenario: Staff edit a job with the current version
+    ok 3 - Scenario: Staff edit a job with the current version
+      ---
+      duration_ms: 34.156547
+      type: 'test'
+      ...
+    # Subtest: Scenario: A stale edit is refused with 409
+    ok 4 - Scenario: A stale edit is refused with 409
+      ---
+      duration_ms: 41.38526
+      type: 'test'
+      ...
+    # Subtest: Scenario: Closing a job twice is idempotent
+    ok 5 - Scenario: Closing a job twice is idempotent
+      ---
+      duration_ms: 23.110097
+      type: 'test'
+      ...
+    # Subtest: Scenario: A console edit of an imported job survives a later Strategies re-import
+    ok 6 - Scenario: A console edit of an imported job survives a later Strategies re-import
+      ---
+      duration_ms: 22.382065
+      type: 'test'
+      ...
+    # Subtest: Scenario: A signed-in user who is not on the staff allow-list is refused
+    ok 7 - Scenario: A signed-in user who is not on the staff allow-list is refused
+      ---
+      duration_ms: 17.142773
+      type: 'test'
+      ...
+    # Subtest: Scenario: No Access token at all is refused
+    ok 8 - Scenario: No Access token at all is refused
+      ---
+      duration_ms: 15.06066
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=expired]
+    ok 9 - Scenario: A bad Access token is refused even if the header is present [defect=expired]
+      ---
+      duration_ms: 26.163397
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=wrong-audience]
+    ok 10 - Scenario: A bad Access token is refused even if the header is present [defect=wrong-audience]
+      ---
+      duration_ms: 11.925181
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=wrong-issuer]
+    ok 11 - Scenario: A bad Access token is refused even if the header is present [defect=wrong-issuer]
+      ---
+      duration_ms: 12.169773
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=tampered]
+    ok 12 - Scenario: A bad Access token is refused even if the header is present [defect=tampered]
+      ---
+      duration_ms: 11.763882
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=unsigned]
+    ok 13 - Scenario: A bad Access token is refused even if the header is present [defect=unsigned]
+      ---
+      duration_ms: 11.845158
+      type: 'test'
+      ...
+    # Subtest: Scenario: A bad Access token is refused even if the header is present [defect=foreign-key]
+    ok 14 - Scenario: A bad Access token is refused even if the header is present [defect=foreign-key]
+      ---
+      duration_ms: 14.583735
+      type: 'test'
+      ...
+    # Subtest: Scenario: A cross-site form cannot post a job (CSRF)
+    ok 15 - Scenario: A cross-site form cannot post a job (CSRF)
+      ---
+      duration_ms: 19.962976
+      type: 'test'
+      ...
+    # Subtest: Scenario: A write without an Idempotency-Key is refused
+    ok 16 - Scenario: A write without an Idempotency-Key is refused
+      ---
+      duration_ms: 27.283556
+      type: 'test'
+      ...
+    # Subtest: Scenario: Invalid job input is refused with the field names
+    ok 17 - Scenario: Invalid job input is refused with the field names
+      ---
+      duration_ms: 27.01486
+      type: 'test'
+      ...
+    # Subtest: Scenario: A job with a javascript: apply URL is refused
+    ok 18 - Scenario: A job with a javascript: apply URL is refused
+      ---
+      duration_ms: 16.992928
+      type: 'test'
+      ...
+    # Subtest: Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "http://ats.example.com/7", field=apply_url]
+    ok 19 - Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "http://ats.example.com/7", field=apply_url]
+      ---
+      duration_ms: 15.095053
+      type: 'test'
+      ...
+    # Subtest: Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "data:text/html,x", field=apply_url]
+    ok 20 - Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "data:text/html,x", field=apply_url]
+      ---
+      duration_ms: 12.54292
+      type: 'test'
+      ...
+    # Subtest: Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "https://ats.example.com/7" and apply email "hr@client.ie", field=apply_email]
+    ok 21 - Scenario: Apply mode guards: exactly one valid target per mode [action=I create an external-apply job with apply URL "https://ats.example.com/7" and apply email "hr@client.ie", field=apply_email]
+      ---
+      duration_ms: 19.159682
+      type: 'test'
+      ...
+    # Subtest: Scenario: Apply mode guards: exactly one valid target per mode [action=I create an email-apply job with apply email "not-an-email", field=apply_email]
+    ok 22 - Scenario: Apply mode guards: exactly one valid target per mode [action=I create an email-apply job with apply email "not-an-email", field=apply_email]
+      ---
+      duration_ms: 25.170304
+      type: 'test'
+      ...
+    # Subtest: Scenario: Apply mode guards: exactly one valid target per mode [action=I create an email-apply job with apply URL "https://ats.example.com/7", field=apply_url]
+    ok 23 - Scenario: Apply mode guards: exactly one valid target per mode [action=I create an email-apply job with apply URL "https://ats.example.com/7", field=apply_url]
+      ---
+      duration_ms: 28.491472
+      type: 'test'
+      ...
+    # Subtest: Scenario: A link-mode job is stored with its https ATS link only
+    ok 24 - Scenario: A link-mode job is stored with its https ATS link only
+      ---
+      duration_ms: 18.263059
+      type: 'test'
+      ...
+    # Subtest: Scenario: An email-mode job is stored with its lower-cased apply email only
+    ok 25 - Scenario: An email-mode job is stored with its lower-cased apply email only
+      ---
+      duration_ms: 13.763154
+      type: 'test'
+      ...
+    # Subtest: Scenario: Editing a job id with path traversal is refused
+    ok 26 - Scenario: Editing a job id with path traversal is refused
+      ---
+      duration_ms: 11.580321
+      type: 'test'
+      ...
+    # Subtest: Scenario: The console page is served with a strict CSP and no inline script
+    ok 27 - Scenario: The console page is served with a strict CSP and no inline script
+      ---
+      duration_ms: 12.442096
+      type: 'test'
+      ...
+    # Subtest: Scenario: The admin API is rate limited
+    ok 28 - Scenario: The admin API is rate limited
+      ---
+      duration_ms: 49.307385
+      type: 'test'
+      ...
+    1..28
+ok 74 - Feature: Staff posting console - post, edit, close
+  ---
+  duration_ms: 614.737001
+  type: 'suite'
+  ...
+# Subtest: gherkin runner self-test
+    # Subtest: parses Background, Outline + Examples, * and But, tags and comments
+    ok 1 - parses Background, Outline + Examples, * and But, tags and comments
+      ---
+      duration_ms: 0.54943
+      type: 'test'
+      ...
+    # Subtest: an undefined step fails the scenario
+    ok 2 - an undefined step fails the scenario
+      ---
+      duration_ms: 0.771456
+      type: 'test'
+      ...
+    # Subtest: an ambiguous step fails the scenario
+    ok 3 - an ambiguous step fails the scenario
+      ---
+      duration_ms: 0.242308
+      type: 'test'
+      ...
+    # Subtest: a failing assertion reports the feature line
+    ok 4 - a failing assertion reports the feature line
+      ---
+      duration_ms: 0.927413
+      type: 'test'
+      ...
+    # Subtest: malformed features are rejected
+    ok 5 - malformed features are rejected
+      ---
+      duration_ms: 0.200079
+      type: 'test'
+      ...
+    1..5
+ok 75 - gherkin runner self-test
+  ---
+  duration_ms: 2.944899
+  type: 'suite'
+  ...
+# Subtest: GET /api/config: the flags the boards read before posting; off by default; ?site= names the edition; CORS allow-list
+ok 76 - GET /api/config: the flags the boards read before posting; off by default; ?site= names the edition; CORS allow-list
+  ---
+  duration_ms: 313.160429
+  type: 'test'
+  ...
+# Subtest: GET /api/jobs?view=board: \#gj-data rows, newest first, keyset pages, facets on page 1, total on every page, bad cursor 400
+ok 77 - GET /api/jobs?view=board: \#gj-data rows, newest first, keyset pages, facets on page 1, total on every page, bad cursor 400
+  ---
+  duration_ms: 39.027672
+  type: 'test'
+  ...
+# Subtest: sign-ups: flags off = 404 and nothing stored; cross-origin board may name its edition, same-origin cannot; CSRF + rate limit hold
+ok 78 - sign-ups: flags off = 404 and nothing stored; cross-origin board may name its edition, same-origin cannot; CSRF + rate limit hold
+  ---
+  duration_ms: 134.619196
+  type: 'test'
+  ...
+# Subtest: GA4 hook on Worker-rendered pages: tag + consent banner only on a production host; job_view / apply events wired
+ok 79 - GA4 hook on Worker-rendered pages: tag + consent banner only on a production host; job_view / apply events wired
+  ---
+  duration_ms: 33.176059
+  type: 'test'
+  ...
+# Subtest: brand capture: every manifest file exists with its recorded sha256; both sites have logos, banners and featured flags
+ok 80 - brand capture: every manifest file exists with its recorded sha256; both sites have logos, banners and featured flags
+  ---
+  duration_ms: 7.932036
+  type: 'test'
+  ...
+# Subtest: GAP 4: a job with a live logo renders the logo (never a monogram) on the list and the job page, alt = employer
+ok 81 - GAP 4: a job with a live logo renders the logo (never a monogram) on the list and the job page, alt = employer
+  ---
+  duration_ms: 200.135558
+  type: 'test'
+  ...
+# Subtest: GAP 5: every captured banner slot renders with its image, link and rel="sponsored noopener" on Worker pages
+ok 82 - GAP 5: every captured banner slot renders with its image, link and rel="sponsored noopener" on Worker pages
+  ---
+  duration_ms: 30.167796
+  type: 'test'
+  ...
+# Subtest: GAP 7: featured adverts list first with a Featured tag; the console sets and clears the flag; import never overrides staff
+ok 83 - GAP 7: featured adverts list first with a Featured tag; the console sets and clears the flag; import never overrides staff
+  ---
+  duration_ms: 56.124773
+  type: 'test'
+  ...
+# Subtest: pyNameNorm matches strategies_import.name_norm on the captured employer keys
+ok 84 - pyNameNorm matches strategies_import.name_norm on the captured employer keys
+  ---
+  duration_ms: 0.749541
+  type: 'test'
+  ...
+# Subtest: E2E: console post -> live job page, list, sector view, sitemap, stats -> edit -> close 410 -> reopen
+ok 85 - E2E: console post -> live job page, list, sector view, sitemap, stats -> edit -> close 410 -> reopen
+  ---
+  duration_ms: 323.173551
+  type: 'test'
+  ...
+# Subtest: board: expired, draft, unknown and cross-site jobs; link mode; escaping and sanitising
+ok 86 - board: expired, draft, unknown and cross-site jobs; link mode; escaping and sanitising
+  ---
+  duration_ms: 42.502272
+  type: 'test'
+  ...
+# Subtest: board list: pagination at 25 rows, ?page bounds, filters by type and q
+ok 87 - board list: pagination at 25 rows, ?page bounds, filters by type and q
+  ---
+  duration_ms: 34.153905
+  type: 'test'
+  ...
+# Subtest: console: taxonomy dropdowns, site checkboxes, confirm on close, reopen; API guards
+ok 88 - console: taxonomy dropdowns, site checkboxes, confirm on close, reopen; API guards
+  ---
+  duration_ms: 86.011824
+  type: 'test'
+  ...
+# Subtest: migration 0002: applies twice, survives a re-run of 0001, keeps facets
+ok 89 - migration 0002: applies twice, survives a re-run of 0001, keeps facets
+  ---
+  duration_ms: 38.591289
+  type: 'test'
+  ...
+# Subtest: U-S2: employers and staff see per-job views, searches and applications (baseline + since the switch)
+ok 90 - U-S2: employers and staff see per-job views, searches and applications (baseline + since the switch)
+  ---
+  duration_ms: 303.284539
+  type: 'test'
+  ...
+# Subtest: E17: a Pending recruiter cannot use the console until staff approve it
+ok 91 - E17: a Pending recruiter cannot use the console until staff approve it
+  ---
+  duration_ms: 17.94629
+  type: 'test'
+  ...
+# Subtest: E17: the job expiry reminder goes once per closing date, dry by default, to expiryEmail or the login
+ok 92 - E17: the job expiry reminder goes once per closing date, dry by default, to expiryEmail or the login
+  ---
+  duration_ms: 16.521121
+  type: 'test'
+  ...
+# Subtest: E19: credit usage history = imported months + usage since the switch, own employer only (staff: any)
+ok 93 - E19: credit usage history = imported months + usage since the switch, own employer only (staff: any)
+  ---
+  duration_ms: 24.225096
+  type: 'test'
+  ...
+# Subtest: E21: Manage Folders: imported folders listed; create, rename, add, remove, delete; scope enforced
+ok 94 - E21: Manage Folders: imported folders listed; create, rename, add, remove, delete; scope enforced
+  ---
+  duration_ms: 50.694021
+  type: 'test'
+  ...
+# Subtest: employer: every own job, live AND closed, with its application count (paged)
+ok 95 - employer: every own job, live AND closed, with its application count (paged)
+  ---
+  duration_ms: 171.841562
+  type: 'test'
+  ...
+# Subtest: employer: applicants per job as today (name, email, date, CV download, answers), closed job included
+ok 96 - employer: applicants per job as today (name, email, date, CV download, answers), closed job included
+  ---
+  duration_ms: 44.247394
+  type: 'test'
+  ...
+# Subtest: employer: another employer's applicants, files and the staff manifest are not reachable
+ok 97 - employer: another employer's applicants, files and the staff manifest are not reachable
+  ---
+  duration_ms: 41.409555
+  type: 'test'
+  ...
+# Subtest: staff: application-files manifest hashes the STORED object (reconcile_jobs --store-manifest)
+ok 98 - staff: application-files manifest hashes the STORED object (reconcile_jobs --store-manifest)
+  ---
+  duration_ms: 26.615424
+  type: 'test'
+  ...
+# Subtest: candidate: own application history (imported by email link or account link), read only
+ok 99 - candidate: own application history (imported by email link or account link), read only
+  ---
+  duration_ms: 17.440208
+  type: 'test'
+  ...
+# Subtest: N1: a staging Pages board posts the multipart form cross-origin; ?site= picks the edition; CORS on the answer
+ok 100 - N1: a staging Pages board posts the multipart form cross-origin; ?site= picks the edition; CORS on the answer
+  ---
+  duration_ms: 278.952279
+  type: 'test'
+  ...
+# Subtest: N1: the static board form sends its page id (11501460 / gaia-9360); the Worker maps it to the D1 id
+ok 101 - N1: the static board form sends its page id (11501460 / gaia-9360); the Worker maps it to the D1 id
+  ---
+  duration_ms: 36.539211
+  type: 'test'
+  ...
+# Subtest: N1: same-origin ignores ?site=; Origin "null" (no-referrer form POST) and foreign origins are refused
+ok 102 - N1: same-origin ignores ?site=; Origin "null" (no-referrer form POST) and foreign origins are refused
+  ---
+  duration_ms: 18.243255
+  type: 'test'
+  ...
+# Subtest: N1: preflight from a board origin allows POST + Content-Type only; a foreign origin gets 403
+ok 103 - N1: preflight from a board origin allows POST + Content-Type only; a foreign origin gets 403
+  ---
+  duration_ms: 11.534433
+  type: 'test'
+  ...
+# Subtest: N1/N2/N4/m1: the Worker job page sends its Origin, renders the labelled form and "Apply now", no demo wording
+ok 104 - N1/N2/N4/m1: the Worker job page sends its Origin, renders the labelled form and "Apply now", no demo wording
+  ---
+  duration_ms: 24.870151
+  type: 'test'
+  ...
+# Subtest: N9: a link-apply page credits its own site; a job with no similar roles shows no headline zero
+ok 105 - N9: a link-apply page credits its own site; a job with no similar roles shows no headline zero
+  ---
+  duration_ms: 13.828873
+  type: 'test'
+  ...
+# Subtest: m3: display locations, Worker displayLocation === build_site.display_location, idempotent
+ok 106 - m3: display locations, Worker displayLocation === build_site.display_location, idempotent
+  ---
+  duration_ms: 111.464695
+  type: 'test'
+  ...
+# Subtest: m3: a D1 row with a multi-select location renders the display form on the job page
+ok 107 - m3: a D1 row with a multi-select location renders the display form on the job page
+  ---
+  duration_ms: 14.429758
+  type: 'test'
+  ...
+# Subtest: m4: a sentence an editor split across two <div>s is one paragraph (Worker === build_site)
+ok 108 - m4: a sentence an editor split across two <div>s is one paragraph (Worker === build_site)
+  ---
+  duration_ms: 91.247066
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":true}
+# Subtest: R3-1: a CV is accepted without R2 (no CVS binding): 201, nothing stored, cv_key NULL
+ok 109 - R3-1: a CV is accepted without R2 (no CVS binding): 201, nothing stored, cv_key NULL
+  ---
+  duration_ms: 206.10271
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":true}
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":true}
+# Subtest: R3-1: with an R2 binding the default is still attachment-only; CV_STORAGE=r2 keeps the storage path
+ok 110 - R3-1: with an R2 binding the default is still attachment-only; CV_STORAGE=r2 keeps the storage path
+  ---
+  duration_ms: 18.426849
+  type: 'test'
+  ...
+# Subtest: R3-1: oversize and bad-type CVs are refused without R2 too; nothing stored
+ok 111 - R3-1: oversize and bad-type CVs are refused without R2 too; nothing stored
+  ---
+  duration_ms: 26.055286
+  type: 'test'
+  ...
+# Subtest: R3-1: DRY_RUN logs CV metadata only, never its content; no mail transport call
+ok 112 - R3-1: DRY_RUN logs CV metadata only, never its content; no mail transport call
+  ---
+  duration_ms: 20.115237
+  type: 'test'
+  ...
+# Subtest: R3-1: a mocked live send carries the CV as an attachment (base64 of the exact bytes); nothing stored
+ok 113 - R3-1: a mocked live send carries the CV as an attachment (base64 of the exact bytes); nothing stored
+  ---
+  duration_ms: 15.609121
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+# apply: delivery_failed ie:apply:cc5d6331-a0aa-4de3-9ed9-1c5fb9416c57 provider
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+# Subtest: R3-1: a failed live send of a CV application answers 502 delivery_failed and frees the dedupe key (no silent CV loss)
+ok 114 - R3-1: a failed live send of a CV application answers 502 delivery_failed and frees the dedupe key (no silent CV loss)
+  ---
+  duration_ms: 20.392304
+  type: 'test'
+  ...
+# Subtest: R3-2: job, list and sector pages on workers.dev answer 301 to the board URL, same path and query
+ok 115 - R3-2: job, list and sector pages on workers.dev answer 301 to the board URL, same path and query
+  ---
+  duration_ms: 16.764852
+  type: 'test'
+  ...
+# Subtest: R3-2: the API keeps working on workers.dev (jobs, stats, config, apply JSON)
+ok 116 - R3-2: the API keeps working on workers.dev (jobs, stats, config, apply JSON)
+  ---
+  duration_ms: 25.920271
+  type: 'test'
+  ...
+# Subtest: R3-2: the canonical board host is never redirected; its apex twin 301s to it (GAP 2)
+ok 117 - R3-2: the canonical board host is never redirected; its apex twin 301s to it (GAP 2)
+  ---
+  duration_ms: 37.708615
+  type: 'test'
+  ...
+# Subtest: R3-2: a non-JS form post (Accept: text/html) gets the site HTML page, success and error, never raw JSON
+ok 118 - R3-2: a non-JS form post (Accept: text/html) gets the site HTML page, success and error, never raw JSON
+  ---
+  duration_ms: 24.335356
+  type: 'test'
+  ...
+# Subtest: R3-2: fetch() from the page (Accept */*) still gets JSON
+ok 119 - R3-2: fetch() from the page (Accept */*) still gets JSON
+  ---
+  duration_ms: 15.31746
+  type: 'test'
+  ...
+# Subtest: R5-1: every employer logo on the static board also renders on the Worker job page and list card (staging seed)
+ok 120 - R5-1: every employer logo on the static board also renders on the Worker job page and list card (staging seed)
+  ---
+  duration_ms: 5082.090818
+  type: 'test'
+  ...
+# Subtest: R5-1: the Worker logo maps are build_site.logo_maps exactly (one data set)
+ok 121 - R5-1: the Worker logo maps are build_site.logo_maps exactly (one data set)
+  ---
+  duration_ms: 116.61446
+  type: 'test'
+  ...
+# Subtest: R5-2: featured roles from the seed are pinned first and tagged on the Worker list and its search results
+ok 122 - R5-2: featured roles from the seed are pinned first and tagged on the Worker list and its search results
+  ---
+  duration_ms: 147.580408
+  type: 'test'
+  ...
+# Subtest: R5-3: every banner and tile lands on roles or on the advertiser's own site, never an empty result (staging seed)
+ok 123 - R5-3: every banner and tile lands on roles or on the advertiser's own site, never an empty result (staging seed)
+  ---
+  duration_ms: 363.807345
+  type: 'test'
+  ...
+# Subtest: R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)
+ok 124 - R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)
+  ---
+  duration_ms: 21.001946
+  type: 'test'
+  ...
+# Subtest: sql_0003.js holds exactly the statements of upserts_0003.sql
+ok 125 - sql_0003.js holds exactly the statements of upserts_0003.sql
+  ---
+  duration_ms: 4.00555
+  type: 'test'
+  ...
+# Subtest: migration 0003 is idempotent and additive; job_facets is 0002's one table, no taxonomy_terms copy
+ok 126 - migration 0003 is idempotent and additive; job_facets is 0002's one table, no taxonomy_terms copy
+  ---
+  duration_ms: 137.473977
+  type: 'test'
+  ...
+# Subtest: import: a batch classified with any vocabulary but taxonomy.json is refused (one source of truth)
+ok 127 - import: a batch classified with any vocabulary but taxonomy.json is refused (one source of truth)
+  ---
+  duration_ms: 44.82432
+  type: 'test'
+  ...
+# Subtest: import: bearer token required (no token, wrong token, no Access JWT path)
+ok 128 - import: bearer token required (no token, wrong token, no Access JWT path)
+  ---
+  duration_ms: 33.389039
+  type: 'test'
+  ...
+# Subtest: import: dry run by default, live writes need FEED_IMPORT_ENABLED=1
+ok 129 - import: dry run by default, live writes need FEED_IMPORT_ENABLED=1
+  ---
+  duration_ms: 23.532179
+  type: 'test'
+  ...
+# Subtest: import: live write is idempotent, holds review jobs as draft, links instead of listing
+ok 130 - import: live write is idempotent, holds review jobs as draft, links instead of listing
+  ---
+  duration_ms: 37.651538
+  type: 'test'
+  ...
+# Subtest: import: validation guards fire
+ok 131 - import: validation guards fire
+  ---
+  duration_ms: 27.277451
+  type: 'test'
+  ...
+# Subtest: import: closes jobs that left the feed, refuses an empty batch and a mass close
+ok 132 - import: closes jobs that left the feed, refuses an empty batch and a mass close
+  ---
+  duration_ms: 33.993719
+  type: 'test'
+  ...
+# Subtest: import: the Python emitter (SQL) and the API converge on the same rows
+ok 133 - import: the Python emitter (SQL) and the API converge on the same rows
+  ---
+  duration_ms: 253.855351
+  type: 'test'
+  ...
+# Subtest: review: staff list the queue with suggestions and the vocabulary
+ok 134 - review: staff list the queue with suggestions and the vocabulary
+  ---
+  duration_ms: 25.10291
+  type: 'test'
+  ...
+# Subtest: review: one click approves the suggestion and takes the held job live; replay is a no-op
+ok 135 - review: one click approves the suggestion and takes the held job live; replay is a no-op
+  ---
+  duration_ms: 21.583513
+  type: 'test'
+  ...
+# Subtest: review: change & approve takes only active vocabulary, 1..3 sectors
+ok 136 - review: change & approve takes only active vocabulary, 1..3 sectors
+  ---
+  duration_ms: 36.216525
+  type: 'test'
+  ...
+# Subtest: review: closed job is never taken live; CSRF, idempotency key, unknown job and other site are refused
+ok 137 - review: closed job is never taken live; CSRF, idempotency key, unknown job and other site are refused
+  ---
+  duration_ms: 20.889446
+  type: 'test'
+  ...
+# Subtest: employer: feature flag off by default -> every employer path is 404
+ok 138 - employer: feature flag off by default -> every employer path is 404
+  ---
+  duration_ms: 15.062839
+  type: 'test'
+  ...
+# Subtest: employer: posts, lists, edits and closes only its own jobs
+ok 139 - employer: posts, lists, edits and closes only its own jobs
+  ---
+  duration_ms: 28.960593
+  type: 'test'
+  ...
+# Subtest: employer: scope escape -> 403 (edit, close or post for another employer)
+ok 140 - employer: scope escape -> 403 (edit, close or post for another employer)
+  ---
+  duration_ms: 23.18757
+  type: 'test'
+  ...
+# Subtest: employer: board allow-list, expiry, disabled, unknown email, bad JWT
+ok 141 - employer: board allow-list, expiry, disabled, unknown email, bad JWT
+  ---
+  duration_ms: 26.524006
+  type: 'test'
+  ...
+# Subtest: employer: CSRF, idempotency (replay = one job), validation
+ok 142 - employer: CSRF, idempotency (replay = one job), validation
+  ---
+  duration_ms: 20.245619
+  type: 'test'
+  ...
+# Subtest: employer: staff see everything and post for a named employer
+ok 143 - employer: staff see everything and post for a named employer
+  ---
+  duration_ms: 19.493625
+  type: 'test'
+  ...
+# Subtest: redactContacts: emails, mailto/tel links and phone numbers go; dates, salaries and years stay
+ok 144 - redactContacts: emails, mailto/tel links and phone numbers go; dates, salaries and years stay
+  ---
+  duration_ms: 7.542248
+  type: 'test'
+  ...
+# Subtest: E06: a job with hide_contact = 1 renders no contact details on its page or the list; hide_contact = 0 / no row keeps them
+ok 145 - E06: a job with hide_contact = 1 renders no contact details on its page or the list; hide_contact = 0 / no row keeps them
+  ---
+  duration_ms: 339.635595
+  type: 'test'
+  ...
+# Subtest: E06: the public JSON readers (/api/jobs, /api/jobs/<id>) withhold a hidden job's contacts too; a shown job keeps them (QA 2026-11-23)
+ok 146 - E06: the public JSON readers (/api/jobs, /api/jobs/<id>) withhold a hidden job's contacts too; a shown job keeps them (QA 2026-11-23)
+  ---
+  duration_ms: 18.39743
+  type: 'test'
+  ...
+# Subtest: E15: /{site}/employers/<slug>/ shows the employer, its profile text (escaped) and its live roles; unknown -> 404
+ok 147 - E15: /{site}/employers/<slug>/ shows the employer, its profile text (escaped) and its live roles; unknown -> 404
+  ---
+  duration_ms: 29.327136
+  type: 'test'
+  ...
+# Subtest: E49: every Worker page footer links About, Testimonials, Privacy, Terms and Cookies (the static pages)
+ok 148 - E49: every Worker page footer links About, Testimonials, Privacy, Terms and Cookies (the static pages)
+  ---
+  duration_ms: 17.264241
+  type: 'test'
+  ...
+# Subtest: U-S2: a human GET of a live job page counts one view (job_counters); HEAD, bots, no UA, prefetch and misses do not
+ok 149 - U-S2: a human GET of a live job page counts one view (job_counters); HEAD, bots, no UA, prefetch and misses do not
+  ---
+  duration_ms: 43.151569
+  type: 'test'
+  ...
+# Subtest: b: alert digest + newsletter job links use /{site}/jobs/<slug>/ (never the dead /jobs/?id=)
+ok 150 - b: alert digest + newsletter job links use /{site}/jobs/<slug>/ (never the dead /jobs/?id=)
+  ---
+  duration_ms: 44.055037
+  type: 'test'
+  ...
+# Subtest: b: the linked page exists: the Worker serves the slug the mail links to
+ok 151 - b: the linked page exists: the Worker serves the slug the mail links to
+  ---
+  duration_ms: 144.674085
+  type: 'test'
+  ...
+# Subtest: c: GET /api/health: 200 without auth, version + D1 reachability, no secrets, never cached
+ok 152 - c: GET /api/health: 200 without auth, version + D1 reachability, no secrets, never cached
+  ---
+  duration_ms: 39.229866
+  type: 'test'
+  ...
+# Subtest: c: GET /api/health answers 503 {ok:false} when D1 is unreachable
+ok 153 - c: GET /api/health answers 503 {ok:false} when D1 is unreachable
+  ---
+  duration_ms: 19.680174
+  type: 'test'
+  ...
+# Subtest: d: an allow-listed service token runs the smoke flow: create, read back, close
+ok 154 - d: an allow-listed service token runs the smoke flow: create, read back, close
+  ---
+  duration_ms: 49.527032
+  type: 'test'
+  ...
+# Subtest: d: service tokens are scoped: console, list, edit, review, newsletter and employer paths are 403
+ok 155 - d: service tokens are scoped: console, list, edit, review, newsletter and employer paths are 403
+  ---
+  duration_ms: 49.326115
+  type: 'test'
+  ...
+# Subtest: d: an unlisted service token, an empty allow-list, a forged token and a token without identity are refused
+ok 156 - d: an unlisted service token, an empty allow-list, a forged token and a token without identity are refused
+  ---
+  duration_ms: 45.1416
+  type: 'test'
+  ...
+# Subtest: d: staff JWTs still work everywhere; a staff email cannot be smuggled as common_name
+ok 157 - d: staff JWTs still work everywhere; a staff email cannot be smuggled as common_name
+  ---
+  duration_ms: 30.218835
+  type: 'test'
+  ...
+# Subtest: d: /api/admin/import accepts a service token or a staff JWT as well as BUILD_TOKEN; a bad JWT is not retried as bearer
+ok 158 - d: /api/admin/import accepts a service token or a staff JWT as well as BUILD_TOKEN; a bad JWT is not retried as bearer
+  ---
+  duration_ms: 18.210959
+  type: 'test'
+  ...
+# Subtest: d: the service scope is exactly the smoke paths (unit)
+ok 159 - d: the service scope is exactly the smoke paths (unit)
+  ---
+  duration_ms: 1.12292
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":true}
+# Subtest: staging without R2 (eye r3 R3-1): an apply carrying a CV is accepted, attached to the mail, nothing stored
+ok 160 - staging without R2 (eye r3 R3-1): an apply carrying a CV is accepted, attached to the mail, nothing stored
+  ---
+  duration_ms: 38.719821
+  type: 'test'
+  ...
+# Subtest: smoke contract: /api/stats live_jobs equals the paginated /api/jobs count; closed job API answers 410
+ok 161 - smoke contract: /api/stats live_jobs equals the paginated /api/jobs count; closed job API answers 410
+  ---
+  duration_ms: 21.399653
+  type: 'test'
+  ...
+# Subtest: legacy verifier: every scheme, hex or base64, salts both sides, encodings; a wrong password and a tampered hash fail
+ok 162 - legacy verifier: every scheme, hex or base64, salts both sides, encodings; a wrong password and a tampered hash fail
+  ---
+  duration_ms: 152.156991
+  type: 'test'
+  ...
+# Subtest: legacy sign-in: the old password works; first success re-hashes to PBKDF2 and clears every legacy hash; then it works again
+ok 163 - legacy sign-in: the old password works; first success re-hashes to PBKDF2 and clears every legacy hash; then it works again
+  ---
+  duration_ms: 554.325354
+  type: 'test'
+  ...
+# Subtest: recruiters sign in with their old username (case-insensitive) or their email; bcrypt holders too
+ok 164 - recruiters sign in with their old username (case-insensitive) or their email; bcrypt holders too
+  ---
+  duration_ms: 172.887002
+  type: 'test'
+  ...
+# Subtest: no enumeration: unknown login, no hash, unreadable hash, wrong password and a disallowed scheme get the same answer
+ok 165 - no enumeration: unknown login, no hash, unreadable hash, wrong password and a disallowed scheme get the same answer
+  ---
+  duration_ms: 228.497923
+  type: 'test'
+  ...
+# Subtest: rate limits: 5 failures per login per 15 min (known or not, same answer), 10 attempts per IP per 10 min
+ok 166 - rate limits: 5 failures per login per 15 min (known or not, same answer), 10 attempts per IP per 10 min
+  ---
+  duration_ms: 3536.528177
+  type: 'test'
+  ...
+# Subtest: flag off: no password form, the route is 404, the email link still signs everyone in
+ok 167 - flag off: no password form, the route is 404, the email link still signs everyone in
+  ---
+  duration_ms: 40.172037
+  type: 'test'
+  ...
+# Subtest: no hash, password, salt or login is ever logged; deleting the account deletes its hashes and username
+ok 168 - no hash, password, salt or login is ever logged; deleting the account deletes its hashes and username
+  ---
+  duration_ms: 188.235789
+  type: 'test'
+  ...
+# Subtest: suppression import: unsubscribes, hard bounces, complaints land hashed; soft bounces and unreadable rows do not
+ok 169 - suppression import: unsubscribes, hard bounces, complaints land hashed; soft bounces and unreadable rows do not
+  ---
+  duration_ms: 16.009737
+  type: 'test'
+  ...
+# accounts: sign-in mail failed
+# Subtest: no suppressed address ever receives mail: alerts cron, confirm, newsletter, sign-in link and application mail
+ok 170 - no suppressed address ever receives mail: alerts cron, confirm, newsletter, sign-in link and application mail
+  ---
+  duration_ms: 47.907755
+  type: 'test'
+  ...
+# Subtest: suppression gate fails closed for list mail and open for transactional mail when the lookup breaks
+ok 171 - suppression gate fails closed for list mail and open for transactional mail when the lookup breaks
+  ---
+  duration_ms: 18.974456
+  type: 'test'
+  ...
+# Subtest: alert continuity: consented imports active (daily, watermark = import), unconsented pending with one confirm mail, 10 per address
+ok 172 - alert continuity: consented imports active (daily, watermark = import), unconsented pending with one confirm mail, 10 per address
+  ---
+  duration_ms: 27.340753
+  type: 'test'
+  ...
+# Subtest: legacy RSS feed: both boards, bare + www, any ?type=, only live jobs of the host site
+ok 173 - legacy RSS feed: both boards, bare + www, any ?type=, only live jobs of the host site
+  ---
+  duration_ms: 271.983409
+  type: 'test'
+  ...
+# Subtest: legacy RSS feed: title, link, employer, summary are XML-escaped; no raw markup survives
+ok 174 - legacy RSS feed: title, link, employer, summary are XML-escaped; no raw markup survives
+  ---
+  duration_ms: 15.349491
+  type: 'test'
+  ...
+# Subtest: rssFeed / xmlEsc / rfc822 units
+ok 175 - rssFeed / xmlEsc / rfc822 units
+  ---
+  duration_ms: 0.516851
+  type: 'test'
+  ...
+# Subtest: alerts: double opt-in: pending until the signed link is POSTed; GET only shows a button; link is one-time
+ok 176 - alerts: double opt-in: pending until the signed link is POSTed; GET only shows a button; link is one-time
+  ---
+  duration_ms: 168.96984
+  type: 'test'
+  ...
+# Subtest: alerts: sign-up input guards: consent, email, JSON, honeypot, per-IP rate limit, 3 confirmations per address per day
+ok 177 - alerts: sign-up input guards: consent, email, JSON, honeypot, per-IP rate limit, 3 confirmations per address per day
+  ---
+  duration_ms: 51.78564
+  type: 'test'
+  ...
+# Subtest: alerts: signed-link tampering is rejected (payload, signature, foreign key, kind swap)
+ok 178 - alerts: signed-link tampering is rejected (payload, signature, foreign key, kind swap)
+  ---
+  duration_ms: 19.12013
+  type: 'test'
+  ...
+# Subtest: alerts: expiry: link expires and unconfirmed sign-ups are deleted after 30 days
+ok 179 - alerts: expiry: link expires and unconfirmed sign-ups are deleted after 30 days
+  ---
+  duration_ms: 39.525446
+  type: 'test'
+  ...
+# Subtest: import: ONE re-confirmation per person, consent-gated (Marketing=0, Consent=0, no candidate row = no mail)
+ok 180 - import: ONE re-confirmation per person, consent-gated (Marketing=0, Consent=0, no candidate row = no mail)
+  ---
+  duration_ms: 20.642455
+  type: 'test'
+  ...
+# Subtest: import: no reply in 30 days -> deleted, suppressed, and a later re-import is never mailed
+ok 181 - import: no reply in 30 days -> deleted, suppressed, and a later re-import is never mailed
+  ---
+  duration_ms: 25.88424
+  type: 'test'
+  ...
+# Subtest: import: a dry run records the re-confirmation but never starts the 30-day deletion clock
+ok 182 - import: a dry run records the re-confirmation but never starts the 30-day deletion clock
+  ---
+  duration_ms: 18.5332
+  type: 'test'
+  ...
+# Subtest: digest (weekly rows, created before the daily default): matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send
+ok 183 - digest (weekly rows, created before the daily default): matching new jobs only, one per (subscriber, week), empty digests skipped, re-runs never double-send
+  ---
+  duration_ms: 25.160715
+  type: 'test'
+  ...
+# Subtest: digest: no mail to pending, unsubscribed or suppressed subscribers
+ok 184 - digest: no mail to pending, unsubscribed or suppressed subscribers
+  ---
+  duration_ms: 21.151423
+  type: 'test'
+  ...
+# Subtest: digest: dry run sends nothing and records dry_run; the job matcher handles imported query shapes
+ok 185 - digest: dry run sends nothing and records dry_run; the job matcher handles imported query shapes
+  ---
+  duration_ms: 30.437463
+  type: 'test'
+  ...
+# Subtest: every list mail: board sender, text + HTML, List-Unsubscribe + One-Click headers, visible link, no pixel
+ok 186 - every list mail: board sender, text + HTML, List-Unsubscribe + One-Click headers, visible link, no pixel
+  ---
+  duration_ms: 32.295986
+  type: 'test'
+  ...
+# Subtest: unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-up and re-import cannot undo it
+ok 187 - unsubscribe: RFC 8058 one-click POST is immediate and permanent; re-sign-up and re-import cannot undo it
+  ---
+  duration_ms: 30.855394
+  type: 'test'
+  ...
+# Subtest: guards: per-run cap and the list stream's own daily cap stop sending; MAIL_DAILY_CAP is the transactional stream's
+ok 188 - guards: per-run cap and the list stream's own daily cap stop sending; MAIL_DAILY_CAP is the transactional stream's
+  ---
+  duration_ms: 89.500436
+  type: 'test'
+  ...
+# listmail: send_failed reconfirm provider
+# listmail: send_failed reconfirm provider
+# listmail: send_failed reconfirm timeout
+# Subtest: guards: a failed provider call is retried once, then logged; later runs retry until 4 attempts, then stop
+ok 189 - guards: a failed provider call is retried once, then logged; later runs retry until 4 attempts, then stop
+  ---
+  duration_ms: 50.26205
+  type: 'test'
+  ...
+# Subtest: guards: flags off or no signing key = nothing runs and nothing is sent
+ok 190 - guards: flags off or no signing key = nothing runs and nothing is sent
+  ---
+  duration_ms: 58.349944
+  type: 'test'
+  ...
+# Subtest: measures: documented keys, null when unmeasured, counts after live activity, snapshot table written
+ok 191 - measures: documented keys, null when unmeasured, counts after live activity, snapshot table written
+  ---
+  duration_ms: 102.146234
+  type: 'test'
+  ...
+# Subtest: newsletter: double opt-in with its own consent; compose, preview, test-to-self required, send once, unsubscribe
+ok 192 - newsletter: double opt-in with its own consent; compose, preview, test-to-self required, send once, unsubscribe
+  ---
+  duration_ms: 69.804781
+  type: 'test'
+  ...
+# Subtest: newsletter: dry run stays queued and sends nothing; going live sends each subscriber exactly once; cap applies
+ok 193 - newsletter: dry run stays queued and sends nothing; going live sends each subscriber exactly once; cap applies
+  ---
+  duration_ms: 64.267038
+  type: 'test'
+  ...
+# Subtest: newsletter: flag off hides public and staff routes
+ok 194 - newsletter: flag off hides public and staff routes
+  ---
+  duration_ms: 34.168264
+  type: 'test'
+  ...
+# Subtest: B1: one live definition across every reader (UTC calendar days, closing day itself live)
+ok 195 - B1: one live definition across every reader (UTC calendar days, closing day itself live)
+  ---
+  duration_ms: 256.045828
+  type: 'test'
+  ...
+# Subtest: M1: posted date is the source date; created_at (import time) is never shown as posted
+ok 196 - M1: posted date is the source date; created_at (import time) is never shown as posted
+  ---
+  duration_ms: 24.90796
+  type: 'test'
+  ...
+# Subtest: M3: old-platform apply URLs (September shapes) are never rendered; import classifies them as email mode
+ok 197 - M3: old-platform apply URLs (September shapes) are never rendered; import classifies them as email mode
+  ---
+  duration_ms: 85.974328
+  type: 'test'
+  ...
+# Subtest: M5: similar roles from the same sector or region; the block is hidden when none
+ok 198 - M5: similar roles from the same sector or region; the block is hidden when none
+  ---
+  duration_ms: 28.809942
+  type: 'test'
+  ...
+# Subtest: B2/B3/M4/M6: the staging seed in D1 equals the static board built from the same set
+ok 199 - B2/B3/M4/M6: the staging seed in D1 equals the static board built from the same set
+  ---
+  duration_ms: 2991.23714
+  type: 'test'
+  ...
+# Subtest: imported member with a CV at the old vendor: "not arrived yet" with the upload, on the dashboard and on apply
+ok 200 - imported member with a CV at the old vendor: "not arrived yet" with the upload, on the dashboard and on apply
+  ---
+  duration_ms: 483.667064
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: once a CV is stored (or was ever stored here), the awaiting copy is gone, even after a delete
+ok 201 - once a CV is stored (or was ever stored here), the awaiting copy is gone, even after a delete
+  ---
+  duration_ms: 66.143234
+  type: 'test'
+  ...
+# Subtest: member who never had a CV: plain wording; apply offers the upload too
+ok 202 - member who never had a CV: plain wording; apply offers the upload too
+  ---
+  duration_ms: 30.829551
+  type: 'test'
+  ...
+# Subtest: saved live job with no CV: an upload link instead of a disabled Apply button
+ok 203 - saved live job with no CV: an upload link instead of a disabled Apply button
+  ---
+  duration_ms: 30.495199
+  type: 'test'
+  ...
+# Subtest: sign-in mail: the board's own sender, falling back to MAIL_FROM
+ok 204 - sign-in mail: the board's own sender, falling back to MAIL_FROM
+  ---
+  duration_ms: 66.896755
+  type: 'test'
+  ...
+# Subtest: signInEmail: site from the caller, else from the link (staff recovery / add-colleague callers)
+ok 205 - signInEmail: site from the caller, else from the link (staff recovery / add-colleague callers)
+  ---
+  duration_ms: 0.623599
+  type: 'test'
+  ...
+# Subtest: shipped default is off: slots unchanged
+ok 206 - shipped default is off: slots unchanged
+  ---
+  duration_ms: 0.950682
+  type: 'test'
+  ...
+# Subtest: switched on: notice first, escaped, links to the edition sign-in page
+ok 207 - switched on: notice first, escaped, links to the edition sign-in page
+  ---
+  duration_ms: 0.314219
+  type: 'test'
+  ...
+# worker: unhandled Error
+# Subtest: R2 CV put throws (dry run): apply answers 5xx JSON, zero application rows, no mail
+ok 208 - R2 CV put throws (dry run): apply answers 5xx JSON, zero application rows, no mail
+  ---
+  duration_ms: 215.510388
+  type: 'test'
+  ...
+# worker: unhandled Error
+# Subtest: R2 CV put throws (live): apply answers 5xx JSON, zero application rows, no mail
+ok 209 - R2 CV put throws (live): apply answers 5xx JSON, zero application rows, no mail
+  ---
+  duration_ms: 19.325854
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":true}
+# Subtest: control: the same apply with a working R2 binding is a 201 with one row (the fault, not the fixture, drives the 5xx)
+ok 210 - control: the same apply with a working R2 binding is a 201 with one row (the fault, not the fixture, drives the 5xx)
+  ---
+  duration_ms: 15.822415
+  type: 'test'
+  ...
+# Subtest: 1% for the Planet: the Worker bundle carries no mention, logo or size key
+ok 211 - 1% for the Planet: the Worker bundle carries no mention, logo or size key
+  ---
+  duration_ms: 1.608033
+  type: 'test'
+  ...
+# Subtest: 1% for the Planet: no Worker-rendered page mentions it (IE + UK, job page, list, search)
+ok 212 - 1% for the Planet: no Worker-rendered page mentions it (IE + UK, job page, list, search)
+  ---
+  duration_ms: 179.119579
+  type: 'test'
+  ...
+# Subtest: fix 1: production has password sign-in OFF; the sign-in page then offers the email link only
+ok 213 - fix 1: production has password sign-in OFF; the sign-in page then offers the email link only
+  ---
+  duration_ms: 249.533462
+  type: 'test'
+  ...
+# Subtest: fix 4: sign-in copy covers usernames, spam and a help address per board (UK address from the site contact)
+ok 214 - fix 4: sign-in copy covers usernames, spam and a help address per board (UK address from the site contact)
+  ---
+  duration_ms: 35.213235
+  type: 'test'
+  ...
+# Subtest: fix 2: imported pending alerts get no re-confirm mail by default; only ALERT_RECONFIRM_ENABLED = "1" sends it
+ok 215 - fix 2: imported pending alerts get no re-confirm mail by default; only ALERT_RECONFIRM_ENABLED = "1" sends it
+  ---
+  duration_ms: 34.911782
+  type: 'test'
+  ...
+# Subtest: fix 11: separate stream config; list mail needs its own key and never counts against the transactional cap
+ok 216 - fix 11: separate stream config; list mail needs its own key and never counts against the transactional cap
+  ---
+  duration_ms: 14.264395
+  type: 'test'
+  ...
+# Subtest: fix 11: signed webhooks record bounces + complaints into suppression that every send checks; unsigned/replayed refused
+ok 217 - fix 11: signed webhooks record bounces + complaints into suppression that every send checks; unsigned/replayed refused
+  ---
+  duration_ms: 58.900882
+  type: 'test'
+  ...
+# listmail: ramp_paused 2026-11-07
+# listmail: ramp_paused 2026-11-07
+# listmail: ramp_paused 2026-11-07
+# Subtest: fix 11: list ramp: day-1 start, doubles after a clean day, pauses after a bounce or complaint spike
+ok 218 - fix 11: list ramp: day-1 start, doubles after a clean day, pauses after a bounce or complaint spike
+  ---
+  duration_ms: 20.32113
+  type: 'test'
+  ...
+# Subtest: parity ie: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)
+ok 219 - parity ie: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)
+  ---
+  duration_ms: 240.283427
+  type: 'test'
+  ...
+# Subtest: parity ie: the Worker list page carries every class of the static list page
+ok 220 - parity ie: the Worker list page carries every class of the static list page
+  ---
+  duration_ms: 31.739149
+  type: 'test'
+  ...
+# Subtest: parity ie: /api/stats equals build_site.py's figures exactly
+ok 221 - parity ie: /api/stats equals build_site.py's figures exactly
+  ---
+  duration_ms: 19.809181
+  type: 'test'
+  ...
+# Subtest: parity uk: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)
+ok 222 - parity uk: job pages rendered by the Worker match build_site.py (headings, classes, facts, JSON-LD keys)
+  ---
+  duration_ms: 30.902397
+  type: 'test'
+  ...
+# Subtest: parity uk: the Worker list page carries every class of the static list page
+ok 223 - parity uk: the Worker list page carries every class of the static list page
+  ---
+  duration_ms: 20.024681
+  type: 'test'
+  ...
+# Subtest: parity uk: /api/stats equals build_site.py's figures exactly
+ok 224 - parity uk: /api/stats equals build_site.py's figures exactly
+  ---
+  duration_ms: 15.118039
+  type: 'test'
+  ...
+# Subtest: parity: dashboard.js rewrites the static KPI tiles with exactly the values render_dashboard printed
+ok 225 - parity: dashboard.js rewrites the static KPI tiles with exactly the values render_dashboard printed
+  ---
+  duration_ms: 10.50133
+  type: 'test'
+  ...
+# Subtest: parity: salary_label, level_of and is_agency match build_site.py
+ok 226 - parity: salary_label, level_of and is_agency match build_site.py
+  ---
+  duration_ms: 2.451946
+  type: 'test'
+  ...
+# Subtest: parity: the sanitiser port matches sanitise_html on employer HTML (benign samples exactly)
+ok 227 - parity: the sanitiser port matches sanitise_html on employer HTML (benign samples exactly)
+  ---
+  duration_ms: 9.37916
+  type: 'test'
+  ...
+# Subtest: parity ie: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures
+ok 228 - parity ie: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures
+  ---
+  duration_ms: 33.825589
+  type: 'test'
+  ...
+# Subtest: parity uk: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures
+ok 229 - parity uk: the live board set (paginated /api/jobs?view=board via api.js) equals build_site.py's dataset and chart figures
+  ---
+  duration_ms: 22.003711
+  type: 'test'
+  ...
+# Subtest: profile: every export field of the holder is on /ie/account/ (address, salary, education, certifications, career, settings)
+ok 230 - profile: every export field of the holder is on /ie/account/ (address, salary, education, certifications, career, settings)
+  ---
+  duration_ms: 373.053939
+  type: 'test'
+  ...
+# Subtest: profile: the holder edits, clears and keeps fields; a re-import never overwrites an edit; delete removes them all
+ok 231 - profile: the holder edits, clears and keeps fields; a re-import never overwrites an edit; delete removes them all
+  ---
+  duration_ms: 92.372482
+  type: 'test'
+  ...
+# Subtest: entitlements: imported per employer from the Recruiters columns; shown to the employer
+ok 232 - entitlements: imported per employer from the Recruiters columns; shown to the employer
+  ---
+  duration_ms: 39.316633
+  type: 'test'
+  ...
+# Subtest: job credits: one per employer-posted job, never twice for a replay; 0 left -> 409; staff never pay
+ok 233 - job credits: one per employer-posted job, never twice for a replay; 0 left -> 409; staff never pay
+  ---
+  duration_ms: 39.360882
+  type: 'test'
+  ...
+# Subtest: featured / premium: within allowance, once per job, no refund on removal; another employer's job 403; staff set premium allowance
+ok 234 - featured / premium: within allowance, once per job, no refund on removal; another employer's job 403; staff set premium allowance
+  ---
+  duration_ms: 90.126444
+  type: 'test'
+  ...
+# Subtest: promote is all or nothing: featured + premium with no premium allowance charges nothing
+ok 235 - promote is all or nothing: featured + premium with no premium allowance charges nothing
+  ---
+  duration_ms: 53.443789
+  type: 'test'
+  ...
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# accounts: cv stored {"type":"pdf","bytes":44,"store":"r2"}
+# Subtest: CV search: CV access on and not expired; anonymous / inactive candidates never listed; one CV credit per candidate
+ok 236 - CV search: CV access on and not expired; anonymous / inactive candidates never listed; one CV credit per candidate
+  ---
+  duration_ms: 59.186689
+  type: 'test'
+  ...
+# Subtest: CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent)
+ok 237 - CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent)
+  ---
+  duration_ms: 0.231665
+  type: 'test'
+  ...
+# Subtest: alerts: a sign-up is daily (as live) and the digest goes once per day; at most 10 alerts per address
+ok 238 - alerts: a sign-up is daily (as live) and the digest goes once per day; at most 10 alerts per address
+  ---
+  duration_ms: 75.017646
+  type: 'test'
+  ...
+# Subtest: imported Jobs By Email rows are daily
+ok 239 - imported Jobs By Email rows are daily
+  ---
+  duration_ms: 0.517455
+  type: 'test'
+  ...
+# Subtest: Q-RL: index.js exports the RateCounter class wrangler.toml binds
+ok 240 - Q-RL: index.js exports the RateCounter class wrangler.toml binds
+  ---
+  duration_ms: 1.166677
+  type: 'test'
+  ...
+# Subtest: Q-RL: RateCounter counts per bucket, resets on a new bucket, persists, and rejects bad input
+ok 241 - Q-RL: RateCounter counts per bucket, resets on a new bucket, persists, and rejects bad input
+  ---
+  duration_ms: 24.864332
+  type: 'test'
+  ...
+# Subtest: Q-RL: the limit holds across isolates (two limiter instances, one shared counter)
+ok 242 - Q-RL: the limit holds across isolates (two limiter instances, one shared counter)
+  ---
+  duration_ms: 5.562768
+  type: 'test'
+  ...
+# Subtest: Q-RL: a shared-counter outage degrades to the per-isolate window (never blocks, never throws)
+ok 243 - Q-RL: a shared-counter outage degrades to the per-isolate window (never blocks, never throws)
+  ---
+  duration_ms: 0.387832
+  type: 'test'
+  ...
+# Subtest: Q-RL: apply, sign-in and alert limits use the shared counter through the Worker (two isolates)
+ok 244 - Q-RL: apply, sign-in and alert limits use the shared counter through the Worker (two isolates)
+  ---
+  duration_ms: 164.456919
+  type: 'test'
+  ...
+# Subtest: Q-PERF-APPLY: with waitUntil the answer does not wait on audit + delivery; the deferred work completes
+ok 245 - Q-PERF-APPLY: with waitUntil the answer does not wait on audit + delivery; the deferred work completes
+  ---
+  duration_ms: 13.536742
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+# apply: delivery_failed ie:apply:1069935b-4c2f-46d8-8cfa-982be9427f33 provider
+# Subtest: Q-PERF-APPLY: live mail without a CV is deferred (queued -> sent); a live in-request CV stays synchronous
+ok 246 - Q-PERF-APPLY: live mail without a CV is deferred (queued -> sent); a live in-request CV stays synchronous
+  ---
+  duration_ms: 20.714009
+  type: 'test'
+  ...
+# Subtest: Q-HDR: every Worker response carries HSTS, framing, referrer, permissions and a CSP
+ok 247 - Q-HDR: every Worker response carries HSTS, framing, referrer, permissions and a CSP
+  ---
+  duration_ms: 30.797367
+  type: 'test'
+  ...
+# Subtest: Q-HDR: the HTML CSP allows the page shell, GA4 and the self-hosted banners, and nothing inline that is not hashed
+ok 248 - Q-HDR: the HTML CSP allows the page shell, GA4 and the self-hosted banners, and nothing inline that is not hashed
+  ---
+  duration_ms: 22.174635
+  type: 'test'
+  ...
+# Subtest: Q-HDR: a header a route already set is kept (console CSP, no-referrer)
+ok 249 - Q-HDR: a header a route already set is kept (console CSP, no-referrer)
+  ---
+  duration_ms: 1.872695
+  type: 'test'
+  ...
+# Subtest: P25: the staging Pages proxy 502 carries the security headers too
+ok 250 - P25: the staging Pages proxy 502 carries the security headers too
+  ---
+  duration_ms: 2.841088
+  type: 'test'
+  ...
+# Subtest: GAP 2: every production route has its www. twin; apex catch-all present, no www catch-all
+ok 251 - GAP 2: every production route has its www. twin; apex catch-all present, no www catch-all
+  ---
+  duration_ms: 1.914244
+  type: 'test'
+  ...
+# Subtest: GAP 2: the twin check fails a route without its www twin
+ok 252 - GAP 2: the twin check fails a route without its www twin
+  ---
+  duration_ms: 0.573665
+  type: 'test'
+  ...
+# Subtest: GAP 2: production canonical is www; HOST_SITE_MAP knows both hosts
+ok 253 - GAP 2: production canonical is www; HOST_SITE_MAP knows both hosts
+  ---
+  duration_ms: 1.517428
+  type: 'test'
+  ...
+# Subtest: GAP 2: the apex 301s to the www twin, same path and query; writes get 308; www renders
+ok 254 - GAP 2: the apex 301s to the www twin, same path and query; writes get 308; www renders
+  ---
+  duration_ms: 258.000842
+  type: 'test'
+  ...
+# Subtest: GAP 2: without a canonical origin nothing redirects (a host is its own board)
+ok 255 - GAP 2: without a canonical origin nothing redirects (a host is its own board)
+  ---
+  duration_ms: 15.946356
+  type: 'test'
+  ...
+# Subtest: GAP 1: staging board host (via the Pages binding) is Worker-rendered: 200 live, 410 closed, x-gj-render
+ok 256 - GAP 1: staging board host (via the Pages binding) is Worker-rendered: 200 live, 410 closed, x-gj-render
+  ---
+  duration_ms: 35.736994
+  type: 'test'
+  ...
+# Subtest: GAP 1: the Pages proxy forwards the request unchanged through GJ_WORKER and fails loud unbound
+ok 257 - GAP 1: the Pages proxy forwards the request unchanged through GJ_WORKER and fails loud unbound
+  ---
+  duration_ms: 1.84458
+  type: 'test'
+  ...
+# Subtest: GAP 1: staging Workers map their own pages.dev board host
+ok 258 - GAP 1: staging Workers map their own pages.dev board host
+  ---
+  duration_ms: 0.450867
+  type: 'test'
+  ...
+# Subtest: GAP 1: the staging Pages _routes.json is exactly the production route paths of the edition
+ok 259 - GAP 1: the staging Pages _routes.json is exactly the production route paths of the edition
+  ---
+  duration_ms: 86.789606
+  type: 'test'
+  ...
+# Subtest: GAP 1 finding: old /jobs/<n>/<title>.asp URLs (routed to the Worker) 301 like the Pages rules
+ok 260 - GAP 1 finding: old /jobs/<n>/<title>.asp URLs (routed to the Worker) 301 like the Pages rules
+  ---
+  duration_ms: 15.998603
+  type: 'test'
+  ...
+# Subtest: sanitiser: script, event handlers, styles and javascript:/data:/vbscript: URLs never survive
+ok 261 - sanitiser: script, event handlers, styles and javascript:/data:/vbscript: URLs never survive
+  ---
+  duration_ms: 4.08197
+  type: 'test'
+  ...
+# Subtest: sanitiser: safe links are absolutised with rel="noopener nofollow"; structure is kept
+ok 262 - sanitiser: safe links are absolutised with rel="noopener nofollow"; structure is kept
+  ---
+  duration_ms: 0.383736
+  type: 'test'
+  ...
+# Subtest: plain-text descriptions (console) render as escaped paragraphs; HTML ones are sanitised
+ok 263 - plain-text descriptions (console) render as escaped paragraphs; HTML ones are sanitised
+  ---
+  duration_ms: 1.694554
+  type: 'test'
+  ...
+# Subtest: M2: staging vars + ALERTS_ENABLED="1" -> sign-up works end to end, DRY_RUN keeps every mail unsent
+ok 264 - M2: staging vars + ALERTS_ENABLED="1" -> sign-up works end to end, DRY_RUN keeps every mail unsent
+  ---
+  duration_ms: 238.358915
+  type: 'test'
+  ...
+# uptime: down https://www.greenjobs.ie/ 503
+# uptime: down https://www.greenjobs.ie/ 503
+# uptime: down https://www.greenjobs.ie/ network
+# Subtest: uptime is ON with the four board targets in production only (Controller account set 28 Nov); OFF elsewhere
+ok 265 - uptime is ON with the four board targets in production only (Controller account set 28 Nov); OFF elsewhere
+  ---
+  duration_ms: 1.741948
+  type: 'test'
+  ...
+# Subtest: disabled: no fetch, no row, no mail
+ok 266 - disabled: no fetch, no row, no mail
+  ---
+  duration_ms: 15.345486
+  type: 'test'
+  ...
+# Subtest: down URL: one audit row + one ops alert per URL per hour; up URL: nothing
+ok 267 - down URL: one audit row + one ops alert per URL per hour; up URL: nothing
+  ---
+  duration_ms: 32.849955
+  type: 'test'
+  ...
+# Subtest: no provider key: the row is written, no mail leaves; a network error counts as down; off-tick minutes skip
+ok 268 - no provider key: the row is written, no mail leaves; a network error counts as down; off-tick minutes skip
+  ---
+  duration_ms: 11.580782
+  type: 'test'
+  ...
+# uptime: down https://wrong-target.greenjobs.ie/ network
+# Subtest: scheduled() runs the uptime check only when UPTIME_ENABLED = "1"
+ok 269 - scheduled() runs the uptime check only when UPTIME_ENABLED = "1"
+  ---
+  duration_ms: 197.93448
+  type: 'test'
+  ...
+# Subtest: DRY_RUN=1 with monitoring on: the ops alert reaches OPS_ALERT_EMAIL, member mail stays blocked (go/no-go 14 on Wed 2)
+ok 270 - DRY_RUN=1 with monitoring on: the ops alert reaches OPS_ALERT_EMAIL, member mail stays blocked (go/no-go 14 on Wed 2)
+  ---
+  duration_ms: 12.054758
+  type: 'test'
+  ...
+# Subtest: stripControl removes NUL and C0/C1 controls but keeps tab and newline
+ok 271 - stripControl removes NUL and C0/C1 controls but keeps tab and newline
+  ---
+  duration_ms: 1.501493
+  type: 'test'
+  ...
+# Subtest: cleanText enforces floors, ceilings, required and single-line collapsing
+ok 272 - cleanText enforces floors, ceilings, required and single-line collapsing
+  ---
+  duration_ms: 0.966474
+  type: 'test'
+  ...
+# Subtest: header fields reject CR/LF injection outright
+ok 273 - header fields reject CR/LF injection outright
+  ---
+  duration_ms: 0.179824
+  type: 'test'
+  ...
+# Subtest: email validation: regex, length <= 254, no CR/LF, normalised lower-case
+ok 274 - email validation: regex, length <= 254, no CR/LF, normalised lower-case
+  ---
+  duration_ms: 0.31833
+  type: 'test'
+  ...
+# Subtest: toCsvCell neutralises formula injection and quotes
+ok 275 - toCsvCell neutralises formula injection and quotes
+  ---
+  duration_ms: 0.386399
+  type: 'test'
+  ...
+# Subtest: prompt-injection phrases are flagged by field name, not blocked
+ok 276 - prompt-injection phrases are flagged by field name, not blocked
+  ---
+  duration_ms: 0.826519
+  type: 'test'
+  ...
+# Subtest: safeParam: strict job id regex and traversal rejection after decoding
+ok 277 - safeParam: strict job id regex and traversal rejection after decoding
+  ---
+  duration_ms: 0.611417
+  type: 'test'
+  ...
+# Subtest: validHttpsUrl: https only, no javascript:/data:, no credentials
+ok 278 - validHttpsUrl: https only, no javascript:/data:, no credentials
+  ---
+  duration_ms: 1.476576
+  type: 'test'
+  ...
+# Subtest: escapeHtml / renderDescription never emit raw HTML
+ok 279 - escapeHtml / renderDescription never emit raw HTML
+  ---
+  duration_ms: 0.745454
+  type: 'test'
+  ...
+# Subtest: validateJob: valid create, bounded closing date, salary order, apply_url rules
+ok 280 - validateJob: valid create, bounded closing date, salary order, apply_url rules
+  ---
+  duration_ms: 2.124149
+  type: 'test'
+  ...
+# Subtest: validateApplication: consent required, phone charset, cover note ceiling, header-safe name
+ok 281 - validateApplication: consent required, phone charset, cover note ceiling, header-safe name
+  ---
+  duration_ms: 0.424027
+  type: 'test'
+  ...
+# Subtest: sniffCv uses magic bytes, not the extension
+ok 282 - sniffCv uses magic bytes, not the extension
+  ---
+  duration_ms: 0.311439
+  type: 'test'
+  ...
+# Subtest: cvKey is built from site/date/uuid only
+ok 283 - cvKey is built from site/date/uuid only
+  ---
+  duration_ms: 0.238673
+  type: 'test'
+  ...
+# Subtest: checkRenderTs: >= 3 s old, <= 24 h old, numeric only
+ok 284 - checkRenderTs: >= 3 s old, <= 24 h old, numeric only
+  ---
+  duration_ms: 0.160837
+  type: 'test'
+  ...
+# Subtest: unknown Host is 404; known hosts map to their own site
+ok 285 - unknown Host is 404; known hosts map to their own site
+  ---
+  duration_ms: 145.27557
+  type: 'test'
+  ...
+# Subtest: GET /api/jobs lists only live, unexpired jobs in the data/jobs.json shape
+ok 286 - GET /api/jobs lists only live, unexpired jobs in the data/jobs.json shape
+  ---
+  duration_ms: 13.589505
+  type: 'test'
+  ...
+# Subtest: GET /api/jobs/:id: live 200 with escaped description, closed 410, draft 404, traversal 400, cross-site 404
+ok 287 - GET /api/jobs/:id: live 200 with escaped description, closed 410, draft 404, traversal 400, cross-site 404
+  ---
+  duration_ms: 15.774953
+  type: 'test'
+  ...
+# Subtest: CORS: allowed origin echoed, foreign origin 403, preflight
+ok 288 - CORS: allowed origin echoed, foreign origin 403, preflight
+  ---
+  duration_ms: 17.341755
+  type: 'test'
+  ...
+# Subtest: export needs the bearer BUILD_TOKEN (constant-time compare) and a valid site
+ok 289 - export needs the bearer BUILD_TOKEN (constant-time compare) and a valid site
+  ---
+  duration_ms: 26.789207
+  type: 'test'
+  ...
+# Subtest: trim switches: alerts and newsletter 404 when off; on without a signing key they fail closed (503)
+ok 290 - trim switches: alerts and newsletter 404 when off; on without a signing key they fail closed (503)
+  ---
+  duration_ms: 23.871828
+  type: 'test'
+  ...
+# Subtest: console HTML: strict CSP, no inline script, static JS served same-origin
+ok 291 - console HTML: strict CSP, no inline script, static JS served same-origin
+  ---
+  duration_ms: 19.190061
+  type: 'test'
+  ...
+# Subtest: admin writes: CSRF origin, JSON content type and Idempotency-Key are required
+ok 292 - admin writes: CSRF origin, JSON content type and Idempotency-Key are required
+  ---
+  duration_ms: 32.12406
+  type: 'test'
+  ...
+# Subtest: create -> idempotent replay -> list -> audit holds field names only
+ok 293 - create -> idempotent replay -> list -> audit holds field names only
+  ---
+  duration_ms: 21.09678
+  type: 'test'
+  ...
+# Subtest: create rejects bad input with field names and unknown fields
+ok 294 - create rejects bad input with field names and unknown fields
+  ---
+  duration_ms: 18.771771
+  type: 'test'
+  ...
+# Subtest: edit with optimistic lock: stale version 409, replayed key no second write
+ok 295 - edit with optimistic lock: stale version 409, replayed key no second write
+  ---
+  duration_ms: 31.688713
+  type: 'test'
+  ...
+# Subtest: close is idempotent and removes the job from the public list
+ok 296 - close is idempotent and removes the job from the public list
+  ---
+  duration_ms: 23.249434
+  type: 'test'
+  ...
+# Subtest: rate limiter: in-isolate window, KV window, and binding veto
+ok 297 - rate limiter: in-isolate window, KV window, and binding veto
+  ---
+  duration_ms: 0.519586
+  type: 'test'
+  ...
+# Subtest: apply: 6th attempt from one IP in 10 minutes is 429; admin limit applies too
+ok 298 - apply: 6th attempt from one IP in 10 minutes is 429; admin limit applies too
+  ---
+  duration_ms: 44.575268
+  type: 'test'
+  ...
+# Subtest: apply: per-email limit across IPs
+ok 299 - apply: per-email limit across IPs
+  ---
+  duration_ms: 18.514731
+  type: 'test'
+  ...
+# Subtest: dry run is the default: zero transport calls and zero ledger spend
+ok 300 - dry run is the default: zero transport calls and zero ledger spend
+  ---
+  duration_ms: 77.549708
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"attach","dry_run":false}
+# apply: delivery_failed ie:apply:48930bca-3713-49a8-9a0a-413518010a90 daily_cap
+# Subtest: live only with DRY_RUN=0 AND LIVE_CONFIRM=send-applications: one send, one ledger row, daily cap
+ok 301 - live only with DRY_RUN=0 AND LIVE_CONFIRM=send-applications: one send, one ledger row, daily cap
+  ---
+  duration_ms: 23.154817
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":false}
+# Subtest: duplicate application: 200 already_received, nothing stored or sent twice
+ok 302 - duplicate application: 200 already_received, nothing stored or sent twice
+  ---
+  duration_ms: 15.402794
+  type: 'test'
+  ...
+# Subtest: application gates: honeypot, too fast, consent, closed job, url-mode 409, bad job id, wrong site
+ok 303 - application gates: honeypot, too fast, consent, closed job, url-mode 409, bad job id, wrong site
+  ---
+  duration_ms: 22.544721
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":true}
+# apply: cv {"site":"ie","type":"doc","bytes":12,"storage":"r2","dry_run":true}
+# apply: cv {"site":"ie","type":"docx","bytes":47,"storage":"r2","dry_run":true}
+# Subtest: CV: magic bytes decide, R2 key never uses the client file name, oversize 413
+ok 304 - CV: magic bytes decide, R2 key never uses the client file name, oversize 413
+  ---
+  duration_ms: 32.483258
+  type: 'test'
+  ...
+# apply: routing_not_configured ie
+# Subtest: routing: inbox per site; consultant uses apply_email, falls back to the inbox with an audit row
+ok 305 - routing: inbox per site; consultant uses apply_email, falls back to the inbox with an audit row
+  ---
+  duration_ms: 25.296316
+  type: 'test'
+  ...
+# apply: cv {"site":"ie","type":"pdf","bytes":44,"storage":"r2","dry_run":false}
+# apply: delivery_failed ie:apply:69c07853-1b81-4b9c-bf55-20c12f682579 provider
+# worker: unhandled Error
+# Subtest: scheduled retry: failed deliveries are retried once live; dry run never sends
+ok 306 - scheduled retry: failed deliveries are retried once live; dry run never sends
+  ---
+  duration_ms: 13.92925
+  type: 'test'
+  ...
+# Subtest: errors are JSON codes with no stack or PII
+ok 307 - errors are JSON codes with no stack or PII
+  ---
+  duration_ms: 10.614251
+  type: 'test'
+  ...
+1..307
+# tests 378
+# suites 4
+# pass 378
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 11172.474343
+TAP version 13
+# Subtest: apiBase: no API without data-live-api="1"; same origin by default; only an https origin is used as a base
+ok 1 - apiBase: no API without data-live-api="1"; same origin by default; only an https origin is used as a base
+  ---
+  duration_ms: 1.22823
+  type: 'test'
+  ...
+# Subtest: loadJobs follows next until null and returns the whole set; rejects a changed set, a loop, a short set, a bad page
+ok 2 - loadJobs follows next until null and returns the whole set; rejects a changed set, a loop, a short set, a bad page
+  ---
+  duration_ms: 3.986821
+  type: 'test'
+  ...
+# Subtest: merge keeps the static href/logo for jobs the build has, links newer jobs to the API origin, keeps edition fields
+ok 3 - merge keeps the static href/logo for jobs the build has, links newer jobs to the API origin, keeps edition fields
+  ---
+  duration_ms: 0.35297
+  type: 'test'
+  ...
+# Subtest: cache: at most five minutes, corrupt entries ignored
+ok 4 - cache: at most five minutes, corrupt entries ignored
+  ---
+  duration_ms: 0.261193
+  type: 'test'
+  ...
+# Subtest: outcome: every Worker answer maps to a plain message; invalid email marks the field
+ok 5 - outcome: every Worker answer maps to a plain message; invalid email marks the field
+  ---
+  duration_ms: 0.326559
+  type: 'test'
+  ...
+# Subtest: flag off (or config unreachable, or no API on the page): "coming soon" and NOTHING is posted
+ok 6 - flag off (or config unreachable, or no API on the page): "coming soon" and NOTHING is posted
+  ---
+  duration_ms: 0.921245
+  type: 'test'
+  ...
+# Subtest: flag on: one JSON POST to the API origin with ?site=, consent and the honeypot; 202 says check your inbox
+ok 7 - flag on: one JSON POST to the API origin with ?site=, consent and the honeypot; 202 says check your inbox
+  ---
+  duration_ms: 1.601118
+  type: 'test'
+  ...
+# Subtest: flag on: the "newsletter too" box posts a second, separate double opt-in only when the newsletter flag is on
+ok 8 - flag on: the "newsletter too" box posts a second, separate double opt-in only when the newsletter flag is on
+  ---
+  duration_ms: 0.596541
+  type: 'test'
+  ...
+# Subtest: accessible errors: an invalid address is caught before posting (aria-invalid, message, focus); the Worker's invalid_email too
+ok 9 - accessible errors: an invalid address is caught before posting (aria-invalid, message, focus); the Worker's invalid_email too
+  ---
+  duration_ms: 0.686634
+  type: 'test'
+  ...
+# Subtest: applyUrl: staging posts to the Worker origin with ?site=, production to the board host, the demo to its action
+ok 10 - applyUrl: staging posts to the Worker origin with ?site=, production to the board host, the demo to its action
+  ---
+  duration_ms: 0.398066
+  type: 'test'
+  ...
+# Subtest: applyOutcome: received / duplicate are success; invalid_input marks fields; CV and limits are plain messages
+ok 11 - applyOutcome: received / duplicate are success; invalid_input marks fields; CV and limits are plain messages
+  ---
+  duration_ms: 0.305666
+  type: 'test'
+  ...
+# Subtest: initApply: a valid form POSTs once to the Worker origin (not the Pages origin), cross-origin without credentials
+ok 12 - initApply: a valid form POSTs once to the Worker origin (not the Pages origin), cross-origin without credentials
+  ---
+  duration_ms: 0.931424
+  type: 'test'
+  ...
+# Subtest: initApply: missing name / bad email / no consent are marked on their fields and nothing is posted
+ok 13 - initApply: missing name / bad email / no consent are marked on their fields and nothing is posted
+  ---
+  duration_ms: 0.238442
+  type: 'test'
+  ...
+# Subtest: initApply: a Worker invalid_input answer marks the named field; a 405 is shown as an error, never as success
+ok 14 - initApply: a Worker invalid_input answer marks the named field; a 405 is shown as an error, never as success
+  ---
+  duration_ms: 0.427671
+  type: 'test'
+  ...
+# Subtest: eye r3 R3-3: after "Application received" the form is reset (render stamp kept), the button is done, the sticky bar updates
+ok 15 - eye r3 R3-3: after "Application received" the form is reset (render stamp kept), the button is done, the sticky bar updates
+  ---
+  duration_ms: 1.049105
+  type: 'test'
+  ...
+# Subtest: csvCell quotes commas, quotes and newlines only when needed
+ok 16 - csvCell quotes commas, quotes and newlines only when needed
+  ---
+  duration_ms: 0.770196
+  type: 'test'
+  ...
+# Subtest: toCsv joins rows with CRLF and a trailing newline
+ok 17 - toCsv joins rows with CRLF and a trailing newline
+  ---
+  duration_ms: 0.18617
+  type: 'test'
+  ...
+# Subtest: kpiRows flattens the payload with a header and every sector, region and score
+ok 18 - kpiRows flattens the payload with a header and every sector, region and score
+  ---
+  duration_ms: 0.817871
+  type: 'test'
+  ...
+# Subtest: csvCell neutralises spreadsheet formula prefixes
+ok 19 - csvCell neutralises spreadsheet formula prefixes
+  ---
+  duration_ms: 0.114214
+  type: 'test'
+  ...
+# Subtest: kpiRows labels the advertised window and describes the agency rule
+ok 20 - kpiRows labels the advertised window and describes the agency rule
+  ---
+  duration_ms: 0.189206
+  type: 'test'
+  ...
+# Subtest: tileText formats one live tile by its /api/stats key (data-stat="kpis.<key>")
+ok 21 - tileText formats one live tile by its /api/stats key (data-stat="kpis.<key>")
+  ---
+  duration_ms: 1.217436
+  type: 'test'
+  ...
+# Subtest: liveValues maps /api/stats onto the [data-live] keys; a bad payload maps to null
+ok 22 - liveValues maps /api/stats onto the [data-live] keys; a bad payload maps to null
+  ---
+  duration_ms: 1.278162
+  type: 'test'
+  ...
+# Subtest: sectorCaption matches build_site.sector_tiles wording
+ok 23 - sectorCaption matches build_site.sector_tiles wording
+  ---
+  duration_ms: 0.141883
+  type: 'test'
+  ...
+# Subtest: apply replaces values in place (text, data-count, sector tiles) and leaves unknown keys alone
+ok 24 - apply replaces values in place (text, data-count, sector tiles) and leaves unknown keys alone
+  ---
+  duration_ms: 0.330967
+  type: 'test'
+  ...
+# Subtest: dashboard tileTexts follows render_dashboard order and format; measures null show the dash
+ok 25 - dashboard tileTexts follows render_dashboard order and format; measures null show the dash
+  ---
+  duration_ms: 0.226945
+  type: 'test'
+  ...
+# Subtest: dashboard fetchStats falls back to null without fetch, for a wrong site, or on timeout
+ok 26 - dashboard fetchStats falls back to null without fetch, for a wrong site, or on timeout
+  ---
+  duration_ms: 11.568173
+  type: 'test'
+  ...
+1..26
+# tests 26
+# suites 0
+# pass 26
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 1078.894597
+== 4/6 ops: redirects, DNS watcher, probe + incidents, metrics + status page, backups, acceptance, reports
+........................................................................ [ 25%]
+........................................................................ [ 51%]
+........................................................................ [ 77%]
+...............................................................          [100%]
+279 passed in 15.28s
+TAP version 13
+# Subtest: old results page with a region goes to the board filtered by region name (?loc=)
+ok 1 - old results page with a region goes to the board filtered by region name (?loc=)
+  ---
+  duration_ms: 2.16683
+  type: 'test'
+  ...
+# Subtest: unknown region and plain paging go to the board
+ok 2 - unknown region and plain paging go to the board
+  ---
+  duration_ms: 0.214875
+  type: 'test'
+  ...
+# Subtest: job ids: live ones keep their page, others go to the board
+ok 3 - job ids: live ones keep their page, others go to the board
+  ---
+  duration_ms: 0.475306
+  type: 'test'
+  ...
+# Subtest: facet case and slash variants take one normalising hop, canonical misses go to the board
+ok 4 - facet case and slash variants take one normalising hop, canonical misses go to the board
+  ---
+  duration_ms: 0.271248
+  type: 'test'
+  ...
+# Subtest: account / contact URLs: the new page once built, else the edition home
+ok 5 - account / contact URLs: the new page once built, else the edition home
+  ---
+  duration_ms: 0.272397
+  type: 'test'
+  ...
+# Subtest: other legacy .asp goes home; new-site paths and unknown hosts pass through
+ok 6 - other legacy .asp goes home; new-site paths and unknown hosts pass through
+  ---
+  duration_ms: 0.227743
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 70.151693
+== 5/6 static boards + release pipeline: build + validator, sanitiser XSS port, Pages _redirects/_headers/robots, dashboard DOM, release + smoke client
+Unit+Integration: 1328 passed, 0 failed, 0 skipped
+........................................................................ [ 41%]
+........................................................................ [ 82%]
+..............................                                           [100%]
+=============================== warnings summary ===============================
+tests/greenjobs_redesign/smoke/test_stat_markers.py::test_every_home_and_dashboard_figure_is_marked
+tests/greenjobs_redesign/smoke/test_stat_markers.py::test_every_home_and_dashboard_figure_is_marked
+tests/greenjobs_redesign/smoke/test_stat_markers.py::test_stats_json_with_an_unknown_marker_fails_the_build
+  /home/user/deb-antigravity-claude-workspace/.claude/worktrees/agent-a5bab94a779175e40/execution/gtm_client_workflows/greenjobs_redesign/build_site.py:1667: DeprecationWarning: Image.Image.getdata is deprecated and will be removed in Pillow 14 (2027-10-15). Use get_flattened_data instead.
+    clean.putdata(list(im.getdata()))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+174 passed, 3 warnings in 61.39s (0:01:01)
+TAP version 13
+# PASS  ie: three figures each with a chart (bars or columns) and a table ([{"key":"sectors","chart":8,"tables":1},{"key":"regions","chart":12,"tables":1},{"key":"quality","chart":1,"tables":1}])
+# PASS  ie: sector table rows equal the embedded KPI payload (8 rows)
+# PASS  ie: "Show as table" toggles every table open (visible) and closed again
+# PASS  ie: Download CSV names the file after the snapshot date (greenjobs-kpis-2026-09-22.csv)
+# PASS  ie: CSV has the header, the live-roles row and one row per sector (35 lines; first: ["metric,value,how we measure it","Live roles,8,listings with a page in this edition today"])
+# PASS  ie: exporting makes no network request beyond the site itself
+# PASS  ie: no console errors, page errors or failed requests ()
+# PASS  uk: three figures each with a chart (bars or columns) and a table ([{"key":"sectors","chart":3,"tables":1},{"key":"regions","chart":12,"tables":1},{"key":"quality","chart":1,"tables":1}])
+# PASS  uk: sector table rows equal the embedded KPI payload (3 rows)
+# PASS  uk: "Show as table" toggles every table open (visible) and closed again
+# PASS  uk: Download CSV names the file after the snapshot date (greenjobs-kpis-2026-09-22.csv)
+# PASS  uk: CSV has the header, the live-roles row and one row per sector (30 lines; first: ["metric,value,how we measure it","Live roles,3,listings with a page in this edition today"])
+# PASS  uk: exporting makes no network request beyond the site itself
+# PASS  uk: no console errors, page errors or failed requests ()
+# PASS  dashboard.js on a page without [data-dash]: exports the helpers and does nothing else
+# Dashboard DOM: 15 passed, 0 failed
+# Subtest: tests/greenjobs_redesign/dashboard_dom.test.mjs
+ok 1 - tests/greenjobs_redesign/dashboard_dom.test.mjs
+  ---
+  duration_ms: 5701.639962
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 5709.517239
+== 6/6 no candidate data staged
+ok: no CSV in the migration deliverable
+ALL GREEN
+EXIT=0

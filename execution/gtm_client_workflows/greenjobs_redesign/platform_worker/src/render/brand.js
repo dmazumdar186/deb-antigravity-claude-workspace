@@ -37,10 +37,13 @@ export function logoFor(site, slug, employerNorm, employerName) {
   return file ? { logo: file, lw, lh } : { logo: '', lw: 0, lh: 0 };
 }
 
-/** { banner_top, banner_fea } for a page, hrefs decided from the site's live jobs (build_site.resolve_ad_hrefs). */
-export function bannerSlots(site, jobs) {
-  const b = BRAND[site];
-  if (!b) return { banner_top: '', banner_fea: '' };
+/** { banner_top, banner_fea } for a page, hrefs decided from the site's live jobs (build_site.resolve_ad_hrefs).
+ * End dates (E23/E24, src/data/ad_schedule.json): BRAND[site].phases (build_site.banner_phases) holds the markup per
+ * period between end dates; the first phase whose `until` is still ahead of `now` (ms) applies ("" = open-ended). */
+export function bannerSlots(site, jobs, now = Date.now()) {
+  const brand = BRAND[site];
+  if (!brand) return { banner_top: '', banner_fea: '' };
+  const b = (brand.phases || []).find((p) => !p.until || now < Date.parse(p.until)) || brand;
   const live = new Set((jobs || []).map((j) => pyNameNorm(j.employer)));
   let top = b.banner_top || '';
   let fea = b.banner_fea || '';
