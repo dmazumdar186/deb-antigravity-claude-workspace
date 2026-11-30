@@ -1,0 +1,34 @@
+{
+ "layer": "public_boards.backups[0]",
+ "target": "staging-gj",
+ "date": "2026-11-30",
+ "verdict": "BLOCKED",
+ "reason": "release.py unroute refuses every non-production env; staging-gj has no zone routes (workers.dev + pages.dev only; Pages boards reach the Worker through the GJ_WORKER service binding, not a route)",
+ "command": "python3 execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py unroute --env staging-gj",
+ "exit_code": 3,
+ "output": "GATE: unroute targets production only (staging has no zone routes)",
+ "staging_changed": false,
+ "staging_restored": "n/a (nothing changed)",
+ "baseline_probe_worker_bound": {
+  "ie": {
+   "root": 301,
+   "root_to": "/ie/",
+   "sitemap_jobs_locs": 133,
+   "job_page": "/ie/jobs/11501646/",
+   "job_page_status": 200,
+   "h1": 1,
+   "jobposting_jsonld": 1
+  },
+  "uk": {
+   "root": 301,
+   "root_to": "/uk/",
+   "sitemap_jobs_locs": 78,
+   "job_page": "/uk/jobs/11501639/",
+   "job_page_status": 200,
+   "h1": 1,
+   "jobposting_jsonld": 1
+  }
+ },
+ "smoke_rerun": "not run (no change made to staging)",
+ "to_unblock": "a staging analogue of unroute: redeploy staging-gj Pages without deploy/pages_proxy/_worker.js + _routes.json (boards alone), probe, redeploy with the proxy, smoke full_no_access; or drill unroute on production in a window (operator)"
+}

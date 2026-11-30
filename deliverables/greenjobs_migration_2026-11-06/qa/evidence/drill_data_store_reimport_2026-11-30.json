@@ -1,0 +1,37 @@
+{
+ "layer": "data_store.workarounds[1]",
+ "date": "2026-11-30",
+ "verdict": "BLOCKED",
+ "reason": "dpa_guard refused: .tmp/greenjobs_dpa_signed.json absent in this cloud clone (operator-held DPA 1.4 marker; not fabricated)",
+ "command": "python3 execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py run -- python3 execution/gtm_client_workflows/greenjobs_redesign/ops/import_rehearsal.py --evidence deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_drill_2026-11-30.json",
+ "exit_code": 2,
+ "seconds": 0,
+ "mode": "local SQLite scratch D1 (no --remote-d1); no D1/Cloudflare write; spend 0.00",
+ "archive_check_counts_only": {
+  "source": "R2 greenjobs-archive strategies_export/manifest.json (metadata GET only, no member file read)",
+  "manifest_entries": 992,
+  "current_files": 288,
+  "current_bytes": 418974277,
+  "expected_directive": {
+   "files": 288,
+   "mb": 419
+  },
+  "matches_2026_11_28": true,
+  "rows_manifest": {
+   "ie.alerts": 17,
+   "ie.applications": 24097,
+   "ie.candidates": 30175,
+   "ie.jobs": 19456,
+   "ie.profiles": 15558,
+   "ie.recruiters": 419,
+   "uk.alerts": 92,
+   "uk.applications": 254206,
+   "uk.candidates": 147808,
+   "uk.jobs": 53642,
+   "uk.profiles": 75196,
+   "uk.recruiters": 1621
+  }
+ },
+ "last_full_pass": "import_rehearsal_2026-11-28.json (verdict PASS, 4016 s)",
+ "to_unblock": "operator places .tmp/greenjobs_dpa_signed.json on the run machine, then re-run the command (~45 min)"
+}

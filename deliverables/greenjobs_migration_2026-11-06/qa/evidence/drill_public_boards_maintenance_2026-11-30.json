@@ -1,0 +1,12 @@
+{
+ "layer": "public_boards.fallbacks[0]",
+ "date": "2026-11-30",
+ "verdict": "BLOCKED",
+ "built": false,
+ "finding": "no maintenance-page deploy in ops/ or deploy/ (grep 'maintenance' hits only the maintenance-service docs)",
+ "needed": [
+  "one static page (contact mailto, noindex, no forms) + a deploy script, dry run by default, evidence counts only",
+  "a host outside cloudflare-pages and outside vercel (greenjobs-mirror already holds failure_domain vercel in this function) so second-host stays distinct",
+  "a switch path (DNS repoint or Worker route fallback) and a drill on a non-production URL"
+ ]
+}
