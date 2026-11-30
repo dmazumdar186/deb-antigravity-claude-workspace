@@ -1,0 +1,10 @@
+Subject: GreenJobs: one Cloudflare step on Wed 2 Dec
+
+Hi Diana,
+
+One short Cloudflare step on Wed 2 Dec, please. It turns on the staff sign-in for the admin pages of the new site. Cloudflare lets only the Super Administrator do it, which is the accounts@greenjobs.ie login.
+
+1. Sign in to Cloudflare as accounts@greenjobs.ie and select Zero Trust.
+2. When it asks for a team name, enter greenjobs (if that is taken, greenjobs-ie).
+3. Choose the Free plan. Cloudflare asks for payment details even on the Free plan, but does not charge.
+4. Reply to this email when it is done, and I will do the rest.
