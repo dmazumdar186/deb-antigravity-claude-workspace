@@ -1,0 +1,22 @@
+Subject: GreenJobs: status before the switch on Thu 3 Dec
+
+Hi Keith,
+
+A short status before the switch on Thu 3 Dec.
+
+1. Staff sign-in. Thanks, Diana. Zero Trust is on, and the staff sign-in for the admin pages of the new site is set up for diana@greenjobs.ie, rashieda@greenjobs.ie and me. Diana and Rashieda sign in with those addresses. Cloudflare chose the team name itself, so nothing more is needed there.
+
+2. Paul's answers. Thanks for forwarding them.
+2.1 The application gap. Paul says the 224 (greenjobs.ie) and 1,212 (greenjobs.co.uk) applications missing from the report are mainly ones whose job was permanently deleted on the old system, for which Strategies may no longer hold the full data, and that there is nothing more to download for them. This is separate from the 286 jobs and their applications that Saturday's test import left out, which I am still bringing across for the live import. I will confirm the final counts on 3 Dec.
+2.2 CV files. Paul says Strategies has scheduled its one CV export for Thu 3 Dec. I will check it against the member records and tell you how many CVs, if any, it misses. Paul says a missing CV can be downloaded per member from the Member Manager until Sun 6 Dec; I will use that route for the ones found missing. A candidate whose CV has not arrived can also upload one when applying.
+
+3. Test import. I ran the full test import from the archive again today. The import completed without errors, and the counts match Saturday's run apart from the two days that have passed since.
+
+4. Marketing list. As in my email today, I will go ahead with 3.1, which applies only to the marketing list, unless you or Rashieda tell me otherwise before Wed 2 Dec at 17:00.
+
+5. Next dates.
+5.1 Wed 2 Dec, 17:00: last point for any change to point 4.
+5.2 Thu 3 Dec: the sites switch to the new platform. I will email you once both sites are live, with the final import counts.
+5.3 Sun 6 Dec: Strategies has said it switches the old sites off.
+
+Nothing else is needed from you before the switch.

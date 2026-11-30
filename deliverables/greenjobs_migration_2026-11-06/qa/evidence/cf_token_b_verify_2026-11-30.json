@@ -1,0 +1,11 @@
+{
+ "date": "2026-11-30",
+ "token_env": "GREENJOBS_CF_TOKEN_B",
+ "verify": "active",
+ "expires_on": null,
+ "account_prefix": "6b0991",
+ "pages_upload_token_check_missing": 200,
+ "workers_scripts_list": 200,
+ "d1_list": 200,
+ "writes": 0
+}

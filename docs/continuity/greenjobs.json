@@ -38,9 +38,9 @@
     {
      "how": "Re-import from the Strategies archive in R2 greenjobs-archive (ops/import_rehearsal.py)",
      "failure_domain": "strategies-archive-r2",
-     "status": "not_drilled",
-     "last_drill": "2026-11-28",
-     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_2026-11-28.json"
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_2026-11-30.json"
     }
    ],
    "fallbacks": [
@@ -412,11 +412,11 @@
    },
    "backups": [
     {
-     "how": "Second Cloudflare token greenjobs-cf (no expiry) stored as a separate secret",
+     "how": "Second Cloudflare token greenjobs-cf-b (no expiry) in env GREENJOBS_CF_TOKEN_B (Default Cloud Environment variable, not a network secret)",
      "failure_domain": "cloudflare-token-b",
-     "status": "missing",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/cf_token_b_verify_2026-11-30.json"
     },
     {
      "how": "Super Administrator login accounts@greenjobs.ie (Diana)",
