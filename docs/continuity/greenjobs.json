@@ -95,9 +95,9 @@
     {
      "how": "Rebuild from git on any machine (build_site.py + deploy_cloudflare.sh)",
      "failure_domain": "git-rebuild",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "commit 0936b57 + deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-30.md D6: cloud-session stage.sh/release.py stage staging-gj sha d1c89cb, both Workers + both Pages boards deployed, smoke full_no_access 53 pass, 1 skip, 0 fail (deploy_record.json was container-local .tmp, not committed); release.py deploy_boards rebuilds both boards from git with build_site.py + deploy_cloudflare.sh"
     }
    ],
    "fallbacks": [
@@ -131,14 +131,14 @@
      "failure_domain": "cloudflare-d1",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "platform_worker/src/index.js scheduled() retry + wrangler.toml production crons; tests/greenjobs_redesign/platform/worker.test.mjs 'scheduled retry'"
     },
     {
      "how": "Daily D1 export holds the application rows (R2)",
      "failure_domain": "cloudflare-r2",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-28",
+     "evidence": "whole-D1 export (35 tables) to R2 + restore drill: deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json (0 prod rows); export/restore round-trip with 278,302 applications, counts match: qa/evidence/import_rehearsal_remote_2026-11-28.json"
     }
    ],
    "workarounds": [
@@ -152,9 +152,9 @@
     {
      "how": "Staff console lists applications for manual forwarding",
      "failure_domain": "staff-console",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "platform_worker/src/routes/applications.js (staff see every job's applicants); behind Access, not live"
     }
    ],
    "fallbacks": [
@@ -170,7 +170,7 @@
      "failure_domain": "greenjobs-mailbox",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "wrangler.toml [env.production.vars] APPLY_INBOX_IE/UK = rashieda@greenjobs.ie (commit 17347fe)"
     }
    ]
   },
@@ -186,9 +186,9 @@
     {
      "how": "Accounts table in D1 + daily R2 export",
      "failure_domain": "cloudflare-r2",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-28",
+     "evidence": "whole-D1 export (35 tables) to R2 + restore drill: deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json (0 prod rows); export/restore round-trip with 171,468 accounts, counts match: qa/evidence/import_rehearsal_remote_2026-11-28.json"
     },
     {
      "how": "Off-Cloudflare export copy",
@@ -202,9 +202,9 @@
     {
      "how": "Staff recovery console re-attaches a verified email",
      "failure_domain": "staff-console",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "platform_worker/src/accounts/admin.js POST /api/admin/accounts/recover + tests/greenjobs_redesign/platform/accounts.test.mjs; behind Access, not live"
     },
     {
      "how": "Second mail provider for sign-in links",
@@ -235,24 +235,24 @@
    "primary": {
     "how": "Cloudflare Access (Zero Trust, staff OTP) + STAFF_EMAILS",
     "failure_domain": "cloudflare-access",
-    "status": "missing",
+    "status": "built_not_live",
     "last_drill": null,
-    "evidence": null
+    "evidence": "Worker JWT check + STAFF_EMAILS allow-list (platform_worker/src/auth.js); Zero Trust not enabled on GreenJobs' account (.claude/notes/log.md), ACCESS_AUD empty"
    },
    "backups": [
     {
      "how": "Access app + policy re-created by ops/access_setup.py (idempotent)",
      "failure_domain": "script-recreate",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/access_setup.py + tests/greenjobs_redesign/ops/test_access_setup.py (commit 17347fe); needs Zero Trust enabled"
     },
     {
      "how": "Policy list mirrored in wrangler.toml STAFF_EMAILS",
      "failure_domain": "git-config",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "platform_worker/wrangler.toml [env.production.vars] STAFF_EMAILS (3 staff, commit 17347fe)"
     }
    ],
    "workarounds": [
@@ -302,46 +302,46 @@
      "failure_domain": "cloudflare-workers-cron",
      "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "platform_worker/src/uptime.js + wrangler.toml [env.production.vars] UPTIME_ENABLED=1, OPS_ALERT_EMAIL set; tests/greenjobs_redesign/platform/uptime_cron.test.mjs (effective at the switch-day promote)"
     },
     {
      "how": "2-hourly dead-man watchdog on monitor state",
      "failure_domain": "claude-cloud-watchdog",
-     "status": "not_drilled",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/monitor_watchdog.py + tests/greenjobs_redesign/ops/test_monitor_watchdog.py; no committed record of a scheduled task"
     }
    ],
    "workarounds": [
     {
-     "how": "External free uptime pinger (third party)",
+     "how": "UptimeRobot free: 4 monitors, alerts to the operator's email (all Down until the switch)",
      "failure_domain": "third-party-uptime",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-30.md D3; commit 3d69656"
     },
     {
      "how": "continuity_check.py daily report",
      "failure_domain": "claude-cloud",
-     "status": "missing",
+     "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/continuity_check.py (commit 1898eae, one real run 30 Nov); no committed record of a daily schedule"
     }
    ],
    "fallbacks": [
     {
      "how": "Telegram alert from any of the above",
      "failure_domain": "telegram",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-26",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/evidence/acceptance_evidence_PRE-MON_2026-11-26.json (forced failure alert 17:28Z, operator confirmed receipt)"
     },
     {
      "how": "Email alert to the operator",
      "failure_domain": "resend",
      "status": "built_not_live",
      "last_drill": null,
-     "evidence": null
+     "evidence": "wrangler.toml [env.production.vars] OPS_ALERT_EMAIL (Worker sends once MAIL_PROVIDER is live)"
     }
    ]
   },
@@ -380,9 +380,9 @@
     {
      "how": "Promote from a cloud session or terminal (release.py, no Actions)",
      "failure_domain": "release-py",
-     "status": "not_drilled",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "commit 0936b57 + deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-30.md D6: cloud-session stage.sh/release.py stage staging-gj sha d1c89cb, both Workers + both Pages boards deployed, smoke full_no_access 53 pass, 1 skip, 0 fail (deploy_record.json was container-local .tmp, not committed)"
     }
    ],
    "fallbacks": [
@@ -448,14 +448,14 @@
      "failure_domain": "claude-cloud-monitor",
      "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "ops/go_live_monitor.py check cf_token_expiry (hourly monitor); no forced-expiry alert drill recorded"
     },
     {
      "how": "Token rotation runbook",
      "failure_domain": "runbook",
-     "status": "missing",
+     "status": "not_drilled",
      "last_drill": null,
-     "evidence": null
+     "evidence": "docs/continuity/greenjobs_token_rotation_runbook.md"
     }
    ]
   }
