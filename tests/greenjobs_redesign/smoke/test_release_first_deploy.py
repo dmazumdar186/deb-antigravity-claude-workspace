@@ -362,11 +362,16 @@ def test_golive_refuses_mail_provider_none_and_the_repo_today(cfg, tmp_path):
     assert any('MAIL_PROVIDER is "none"' in x for x in probs)
     today = release.golive_problems(
         cfg
-    )  # client inputs (APPLY_INBOX_*, STAFF_EMAILS, ACCESS_AUD) still empty
-    assert {
-        f"vars.{k} is empty"
-        for k in ("APPLY_INBOX_IE", "APPLY_INBOX_UK", "STAFF_EMAILS", "ACCESS_AUD")
-    } <= {x.split("production.", 1)[1] for x in today if "is empty" in x}
+    )  # 30 Nov: APPLY_INBOX_* and STAFF_EMAILS set; ACCESS_AUD waits on Zero Trust (ops/access_setup.py)
+    empty = {x.split("production.", 1)[1] for x in today if "is empty" in x}
+    assert "vars.ACCESS_AUD is empty" in empty
+    assert (
+        not {
+            f"vars.{k} is empty"
+            for k in ("APPLY_INBOX_IE", "APPLY_INBOX_UK", "STAFF_EMAILS")
+        }
+        & empty
+    )
 
 
 def test_golive_cli_exit_codes_and_plain_check_unchanged():

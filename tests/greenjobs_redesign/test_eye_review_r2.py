@@ -175,9 +175,14 @@ def test_n1_staging_routes_applications_to_a_reserved_inbox_and_never_sends():
                 w,
                 k,
             )  # RFC 2606: never a real mailbox
-    assert (
-        data["env"]["production"]["vars"]["APPLY_INBOX_IE"] == ""
-    )  # production untouched
+    for k in (
+        "APPLY_INBOX_IE",
+        "APPLY_INBOX_UK",
+    ):  # production: a real inbox (30 Nov), never staging's reserved one
+        p = data["env"]["production"]["vars"][k]
+        assert re.fullmatch(r"[^@\s]+@[^@\s]+\.[a-z]{2,}", p) and not p.endswith(
+            "@example.com"
+        ), (k, p)
 
 
 # ── N2-N7, m1, m2 in a real browser ───────────────────────────────────────────
