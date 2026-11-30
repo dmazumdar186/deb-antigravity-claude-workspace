@@ -4,7 +4,7 @@ description: Builds the static boards with build_site.py (noindex), injects a "T
   mailto contact text only, drops _headers/_redirects (Cloudflare-only), and deploys the tree to the Vercel project
   greenjobs-mirror through the Vercel REST API (vercel.app URL only, no domain). Idempotent: files upload by sha1
   (Vercel dedupes) and the project is created only when absent. Dry run builds and lists; --live uploads + deploys.
-inputs: [--live] [--project greenjobs-mirror] [--out .tmp/mirror_site] [--evidence PATH]; env (live): VERCEL_TOKEN
+inputs: [--live] [--project greenjobs-mirror] [--out .tmp/mirror_site] [--evidence PATH]; env (live): VERCEL_GREENJOBS_MIRROR_TOKEN, else VERCEL_TOKEN (a proxy-injected api.vercel.com secret overrides either)
 outputs: <out>/ static tree; Vercel deployment (live); evidence JSON (live, with --evidence): statuses and counts only
 """
 
@@ -204,9 +204,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     if not a.live:
         return 0
-    tok = os.environ.get("VERCEL_TOKEN")
+    tok = os.environ.get("VERCEL_GREENJOBS_MIRROR_TOKEN") or os.environ.get("VERCEL_TOKEN")
     if not tok:
-        print("VERCEL_TOKEN not set", file=sys.stderr)
+        print("VERCEL_GREENJOBS_MIRROR_TOKEN or VERCEL_TOKEN not set", file=sys.stderr)
         return 1
     d = deploy(tok, a.project, a.out)
     import time  # noqa: PLC0415
