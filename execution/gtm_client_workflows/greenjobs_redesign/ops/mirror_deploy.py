@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -86,16 +87,28 @@ def call(
     if body is not None and "Content-Type" not in h:
         h["Content-Type"] = "application/json"
     req = urllib.request.Request(API + path, data=body, method=method, headers=h)
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            raw = r.read()
-            return r.status, (json.loads(raw) if raw else {})
-    except urllib.error.HTTPError as e:
-        raw = e.read()
+    # bounded retry: timeouts, connection drops and 5xx (uploads are sha-deduped, so a resend is safe)
+    for attempt in range(3):
         try:
-            return e.code, json.loads(raw)
-        except ValueError:
-            return e.code, {"error": raw[:200].decode("utf-8", "replace")}
+            with urllib.request.urlopen(req, timeout=120) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw else {})
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            if e.code >= 500 and attempt < 2:
+                time.sleep(5 * (attempt + 1))
+                continue
+            try:
+                return e.code, json.loads(raw)
+            except ValueError:
+                return e.code, {"error": raw[:200].decode("utf-8", "replace")}
+        except (TimeoutError, urllib.error.URLError, ConnectionError) as e:
+            if attempt == 2:
+                raise SystemExit(
+                    f"{method} {path.split('?')[0]} failed after 3 tries: {type(e).__name__}"
+                )
+            time.sleep(5 * (attempt + 1))
+    raise SystemExit("unreachable")
 
 
 def deploy(tok: str, project: str, out: Path) -> dict:
