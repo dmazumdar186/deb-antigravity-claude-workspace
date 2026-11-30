@@ -1,0 +1,26 @@
+{
+ "client": {
+  "name": "AFV Property Services Ltd",
+  "contact": "Axel",
+  "email": "vilocya@gmail.com",
+  "address": []
+ },
+ "number": "PC-2026-11-AFV",
+ "issue_date": "2026-11-30",
+ "currency": "EUR",
+ "items": [
+  {
+   "description": "Website build, upfront payment",
+   "detail": "Upfront fee of the €1,599 website build",
+   "qty": "1",
+   "unit_price": "750.00"
+  }
+ ],
+ "notes": "Payment reference: PC-2026-11-AFV",
+ "issuer": {
+  "address": [
+   "6 rue des Malassis",
+   "94400 Vitry-sur-Seine, France"
+  ]
+ }
+}
