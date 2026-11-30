@@ -75,8 +75,9 @@ answers 301 to the same path on the board; `/api/*` keeps working. A browser for
 
 Apply mode is per job (client answer Q8): `jobs.apply_mode` is `email` (on-site form) or `link`
 (external ATS at the https `apply_url`; `POST /api/apply` answers 409 `apply_externally` with the
-URL). Email-mode routing: the job's own `apply_email` when set and valid; otherwise the
-`APPLY_ROUTING` default (`inbox` -> the site inbox; `consultant`/`advertiser` -> the site inbox
+URL). Email-mode routing: the job's own `apply_email` when set and valid; otherwise the employer's
+company-profile email (`employers.contact_email`, Diana 26 Nov; route_fallback reason
+`company_profile_email`); otherwise the `APPLY_ROUTING` default (`inbox` -> the site inbox; `consultant`/`advertiser` -> the site inbox
 plus an `application.route_fallback` audit row). A missing site inbox is a loud 503
 (`routing_not_configured`), never a silent drop. `apply_email` is never in any public JSON.
 A D1 created before 2026-11-20 runs `d1/migrations/0001_apply_mode_consent_alerts.sql` once.

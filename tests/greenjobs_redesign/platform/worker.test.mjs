@@ -353,13 +353,13 @@ test('CV: magic bytes decide, R2 key never uses the client file name, oversize 4
 
 test('routing: inbox per site; consultant uses apply_email, falls back to the inbox with an audit row', async () => {
   const env = { APPLY_ROUTING: 'consultant', APPLY_INBOX_IE: 'jobs@greenjobs.ie', APPLY_INBOX_UK: 'jobs@greenjobs.co.uk' };
-  assert.deepEqual(routeApplication(env, 'uk', { apply_email: 'Sam@Agency.co.uk' }), { to: 'sam@agency.co.uk', fallback: null });
-  assert.deepEqual(routeApplication(env, 'ie', { apply_email: null }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_missing' });
-  assert.deepEqual(routeApplication(env, 'ie', { apply_email: 'bad\r\n@x' }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_invalid' });
+  assert.deepEqual(routeApplication(env, 'uk', { apply_email: 'Sam@Agency.co.uk' }), { to: 'sam@agency.co.uk', fallback: null, via: 'apply_email' });
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: null }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_missing', via: 'site_inbox' });
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: 'bad\r\n@x' }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_invalid', via: 'site_inbox' });
   // Per-job apply_email (Q8: per client) wins over APPLY_ROUTING; blank apply_email uses the APPLY_ROUTING default.
-  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'inbox' }, 'uk', { apply_mode: 'email', apply_email: 'sam@agency.co.uk' }), { to: 'sam@agency.co.uk', fallback: null });
-  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'inbox' }, 'uk', { apply_mode: 'email', apply_email: null }), { to: 'jobs@greenjobs.co.uk', fallback: null });
-  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'bogus' }, 'ie', { apply_email: null }), { to: 'jobs@greenjobs.ie', fallback: 'unknown_routing' });
+  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'inbox' }, 'uk', { apply_mode: 'email', apply_email: 'sam@agency.co.uk' }), { to: 'sam@agency.co.uk', fallback: null, via: 'apply_email' });
+  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'inbox' }, 'uk', { apply_mode: 'email', apply_email: null }), { to: 'jobs@greenjobs.co.uk', fallback: null, via: 'site_inbox' });
+  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'bogus' }, 'ie', { apply_email: null }), { to: 'jobs@greenjobs.ie', fallback: 'unknown_routing', via: 'site_inbox' });
 
   const w = await makeWorld({ APPLY_ROUTING: 'advertiser' });
   seedJob(w, { id: 'ie:strat:1', apply_email: null });
@@ -378,6 +378,66 @@ test('routing: inbox per site; consultant uses apply_email, falls back to the in
   seedJob(none, { id: 'ie:strat:1' });
   assert.equal((await none.fetch(applyRequest({ job_id: 'ie:strat:1' }))).status, 503, 'missing inbox fails loud');
   assert.equal(none.db.q('SELECT COUNT(*) AS n FROM applications')[0].n, 0);
+});
+
+test('routing (Diana 26 Nov): apply_email -> company-profile email -> site inbox; link mode unchanged', async () => {
+  const env = { APPLY_ROUTING: 'inbox', APPLY_INBOX_IE: 'jobs@greenjobs.ie', APPLY_INBOX_UK: 'jobs@greenjobs.co.uk' };
+  // apply_email wins over a valid profile email
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: 'HR@Acme.ie', employer_email: 'office@acme.ie' }), { to: 'hr@acme.ie', fallback: null, via: 'apply_email' });
+  // blank apply_email (null or '') -> profile email, with its own fallback reason
+  for (const blank of [null, '', undefined]) {
+    assert.deepEqual(routeApplication(env, 'ie', { apply_email: blank, employer_email: ' Office@Acme.ie ' }), { to: 'office@acme.ie', fallback: 'company_profile_email', via: 'company_profile_email' });
+  }
+  // invalid apply_email -> profile email; the reason records the invalid apply_email
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: 'not-an-email', employer_email: 'office@acme.ie' }), { to: 'office@acme.ie', fallback: 'apply_email_invalid', via: 'company_profile_email' });
+  // no profile email -> site inbox (existing APPLY_ROUTING semantics)
+  assert.deepEqual(routeApplication(env, 'uk', { apply_email: null, employer_email: null }), { to: 'jobs@greenjobs.co.uk', fallback: null, via: 'site_inbox' });
+  assert.deepEqual(routeApplication({ ...env, APPLY_ROUTING: 'advertiser' }, 'ie', { apply_email: null, employer_email: null }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_missing', via: 'site_inbox' });
+  // profile email invalid -> site inbox, flagged
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: null, employer_email: 'bad\r\n@x' }), { to: 'jobs@greenjobs.ie', fallback: 'company_profile_email_invalid', via: 'site_inbox' });
+  assert.deepEqual(routeApplication(env, 'ie', { apply_email: 'nope', employer_email: 'also nope' }), { to: 'jobs@greenjobs.ie', fallback: 'apply_email_invalid', via: 'site_inbox' });
+  // no inbox at all and no usable address -> blank `to` (callers fail closed)
+  assert.equal(routeApplication({ ...env, APPLY_INBOX_IE: '' }, 'ie', { apply_email: null, employer_email: null }).to, '');
+  // ...but a profile email still routes when the inbox is unset
+  assert.equal(routeApplication({ ...env, APPLY_INBOX_IE: '' }, 'ie', { apply_email: null, employer_email: 'office@acme.ie' }).to, 'office@acme.ie');
+
+  // Real request path: POST /api/apply loads employers.contact_email in the job query and routes on it.
+  const w = await makeWorld();
+  seedJob(w, { id: 'ie:strat:1', apply_email: 'hr@acme.ie', contact_email: 'office@acme.ie' });
+  seedJob(w, { id: 'ie:strat:2', apply_email: null, contact_email: 'Office@Beta.ie' });
+  seedJob(w, { id: 'ie:strat:3', apply_email: 'hr..desk@gamma.ie', contact_email: 'office@gamma.ie' }); // passes the D1 CHECK, fails isValidEmail
+  seedJob(w, { id: 'ie:strat:4', apply_email: null, contact_email: null });
+  seedJob(w, { id: 'ie:strat:5', apply_email: null, contact_email: 'junk' });
+  seedJob(w, { id: 'ie:strat:6', apply_mode: 'link', apply_url: 'https://ats.example.com/6', contact_email: 'office@delta.ie' });
+  for (let i = 1; i <= 5; i++) {
+    const r = await w.fetch(applyRequest({ job_id: `ie:strat:${i}`, email: `cand${i}@example.ie` }, { ip: `198.51.100.${60 + i}` }));
+    assert.equal(r.status, 201, `job ${i}`);
+  }
+  const link = await w.fetch(applyRequest({ job_id: 'ie:strat:6', email: 'cand6@example.ie' }, { ip: '198.51.100.66' }));
+  assert.equal(link.status, 409);
+  assert.deepEqual(await body(link), { error: 'apply_externally', apply_url: 'https://ats.example.com/6' });
+  assert.deepEqual(w.db.q('SELECT job_id, routed_to FROM applications ORDER BY job_id'), [
+    { job_id: 'ie:strat:1', routed_to: 'hr@acme.ie' },
+    { job_id: 'ie:strat:2', routed_to: 'office@beta.ie' },
+    { job_id: 'ie:strat:3', routed_to: 'office@gamma.ie' },
+    { job_id: 'ie:strat:4', routed_to: 'jobs@greenjobs.ie' },
+    { job_id: 'ie:strat:5', routed_to: 'jobs@greenjobs.ie' },
+  ]);
+  const fb = w.db.q(`SELECT a.job_id, l.detail_json FROM audit_log l JOIN applications a ON a.id = l.entity_id
+    WHERE l.action = 'application.route_fallback' ORDER BY a.job_id`).map((r) => [r.job_id, JSON.parse(r.detail_json)]);
+  assert.deepEqual(fb, [
+    ['ie:strat:2', { reason: 'company_profile_email', via: 'company_profile_email', routing: 'inbox' }],
+    ['ie:strat:3', { reason: 'apply_email_invalid', via: 'company_profile_email', routing: 'inbox' }],
+    ['ie:strat:5', { reason: 'company_profile_email_invalid', via: 'site_inbox', routing: 'inbox' }],
+  ]);
+
+  // No inbox configured: a profile email still delivers; with no profile email it fails closed, nothing stored.
+  const none = await makeWorld({ APPLY_INBOX_IE: '' });
+  seedJob(none, { id: 'ie:strat:1', contact_email: 'office@acme.ie' });
+  seedJob(none, { id: 'ie:strat:2', contact_email: null });
+  assert.equal((await none.fetch(applyRequest({ job_id: 'ie:strat:1' }))).status, 201);
+  assert.equal((await none.fetch(applyRequest({ job_id: 'ie:strat:2' }, { ip: '198.51.100.99' }))).status, 503);
+  assert.deepEqual(none.db.q('SELECT job_id, routed_to FROM applications'), [{ job_id: 'ie:strat:1', routed_to: 'office@acme.ie' }]);
 });
 
 test('scheduled retry: failed deliveries are retried once live; dry run never sends', async () => {

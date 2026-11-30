@@ -228,8 +228,8 @@ export function seedJob(world, o = {}) {
   const emp = `${site}:strat:emp${seedN}`;
   const ts = '2026-11-01T09:00:00Z';
   world.db.sqlite
-    .prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, created_at, updated_at) VALUES (?1, ?2, 'strategies', ?3, ?4, ?5, ?6, ?6)`)
-    .run(emp, site, `emp${seedN}`, o.employer || 'Acme Renewables Ltd', 'acme renewables', ts);
+    .prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_email, created_at, updated_at) VALUES (?1, ?2, 'strategies', ?3, ?4, ?5, ?7, ?6, ?6)`)
+    .run(emp, site, `emp${seedN}`, o.employer || 'Acme Renewables Ltd', 'acme renewables', ts, o.contact_email ?? null);
   world.db.sqlite
     .prepare(`INSERT INTO jobs (id, site, source, source_id, employer_id, title, location, job_type, sal_text, sectors_json, summary, description,
       apply_mode, apply_email, apply_url, status, posted_at, closing_at, created_by, created_at, updated_at)

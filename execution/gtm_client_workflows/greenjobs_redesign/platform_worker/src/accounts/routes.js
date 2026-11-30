@@ -22,8 +22,7 @@ import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from
 import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
-import { dedupeKey, deliverApplication, isLinkMode, routeApplication, SQL_APP_INSERT } from '../routes/apply.js';
-import { liveWhere } from '../live.js';
+import { dedupeKey, deliverApplication, isLinkMode, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -586,7 +585,7 @@ async function applyStored(c) {
   const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
   // per signed-in account (the holder is known; an IP limit would also count the anonymous form's applies)
   if (!(await rate(env, { scope: 'apply-account', key: await sha256Hex(a.id), limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) return fail(c, 'rate_limited', 429);
-  const job = await env.DB.prepare(`SELECT id, site, title, apply_mode, apply_email, apply_url FROM jobs WHERE id = ?1 AND site = ?2 AND ${liveWhere('', '?3')}`)
+  const job = await env.DB.prepare(SQL_APPLY_JOB)
     .bind(id, site, todayUtc(now)).first();
   if (!job) return fail(c, 'job_not_found', 404, 'That job is closed or was not found.');
   if (isLinkMode(job)) return wantsJson(request) ? json({ error: 'apply_externally', apply_url: job.apply_url }, 409) : fail(c, 'apply_externally', 409, 'This employer takes applications on their own site.');
@@ -604,7 +603,10 @@ async function applyStored(c) {
   const res = await env.DB.prepare(SQL_APP_INSERT).bind(appId, site, 'apply', null, job.id, null, v.value.name, v.value.email, v.value.phone, v.value.cover_note,
     null, route.to, 'pending', dkey, t, t).run();
   if (!res.meta || res.meta.changes === 0) return done(c, 'already_applied', { status: 'already_received' });
-  await env.DB.batch([env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))]);
+  const audits = [env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))];
+  // Same route_fallback row as POST /api/apply, in the same batch (no extra round trip).
+  if (route.fallback) audits.push(env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.route_fallback', 'application', appId, appId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
+  await env.DB.batch(audits);
   const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: null };
   const status = await deliverApplication(env, c.mailer, appId, job, cv, now);
   if (status === 'failed') {
