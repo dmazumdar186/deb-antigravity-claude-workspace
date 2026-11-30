@@ -35,6 +35,13 @@
       "type": "*",
       "scope": "extra_in_cf",
       "reason": "Resend sending-domain records under send.greenjobs.co.uk are new additions made in Cloudflare on 26 Nov (resend_domains.py); they were never on the old host."
+    },
+    {
+      "domain": "greenjobs.ie",
+      "name_regex": "^((_2f817c6bf2a306d29e483439c46ff0d5|_3fa7df66daacbb0438960912b6335070|_4dfb0a16ccceda30ef0eb0d1521ea44d|_7e0155e7d729f97e9c7054d5cf430927|_884b22bd8f93d6d75a9e8eba8186961c|_91409607f5e437af56fd5f98d93d3b8f|_b28db204b6648368613a20b4090a87e4|_bd3839eb81658e0cfc2789ff36daf529|_bd6a450006ec6bb8bbfd7266d84a4021|_c5cb685e14a9252d7603ebd56dcbbfbc|_e61ad71c65135a77d357d3e2aedbe8cb|_e7bf5f15a47b584a51866fc84b924275)\\.blog|_acme-challenge\\.www\\.blog|_cpanel-dcv-test-record)\\.greenjobs\\.ie$",
+      "type": "*",
+      "scope": "extra_in_cf",
+      "reason": "14 old-host certificate-validation records (12 Sectigo/Comodo DCV CNAMEs under blog, _acme-challenge.www.blog TXT, _cpanel-dcv-test-record TXT). Not in the 26 Nov live baseline (screenshots truncated them), but present with identical values in Hosting Ireland's own zone file for greenjobs.ie (ticket 081720, forwarded by Diana 27 Nov; build/dns/HOSTING_IRELAND_ZONE_greenjobs_ie_2026-11-27.txt). Checked 30 Nov: Cloudflare zone == that zone file except localhost (missing_in_cf above) and send.greenjobs.ie (Resend, above). Exact names only, so any other new record still alerts."
     }
   ]
 }

@@ -1,0 +1,5 @@
+{
+  "enabled": true,
+  "reports": ["candidates", "profiles"],
+  "note": "Keith Molony, email 30 Nov 2026 09:08 UTC, reply to 'data move update and one decision by Wed 2 Dec': 'I am happy with 3.1 unless Rashieda says otherwise.' Option 3.1 = the current 24-month rule (pass --retention-months 24, the default; cut from --as-of). Consent gate unchanged; default minimised fields (no phone, no home location). Alert subscriptions follow the kept candidates (--candidates-csv). Every sign-in account and every application still imports in full (accounts_import.py; applications have no retention cut). Superseded only if Rashieda replies otherwise before Wed 2 Dec 17:00."
+}
