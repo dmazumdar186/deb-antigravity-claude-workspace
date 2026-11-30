@@ -104,6 +104,52 @@ def sha256_file(p: Path) -> str:
     return h.hexdigest()
 
 
+OFFSITE_REGION = "eu-west-1"
+OFFSITE_DEFAULT_BUCKET = "greenjobs-d1-offsite-eu"
+
+
+def _s3_client():  # boto3 if present, else None (caller falls back to the aws CLI)
+    try:
+        import boto3  # noqa: PLC0415
+
+        return boto3.client("s3", region_name=OFFSITE_REGION)
+    except ImportError:
+        return None
+
+
+def offsite_copy(dump: Path, key: str, digest: str, size: int, client: Any = None, runner: Runner = run_cmd) -> dict[str, Any]:
+    """Second copy of the export on AWS S3 (outside Cloudflare). Skips with a printed line when keys are absent;
+    verifies by HEAD (size + sha256 metadata). Returns {"offsite": "skipped"|"ok"|"failed", ...}; never raises."""
+    bucket = os.environ.get("GREENJOBS_OFFSITE_BUCKET", OFFSITE_DEFAULT_BUCKET)
+    if client is None and not (os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY")):
+        print("offsite: skipped (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY not set)")
+        return {"offsite": "skipped", "offsite_reason": "no aws env"}
+    try:
+        client = client or _s3_client()
+        if client is not None:
+            client.put_object(Bucket=bucket, Key=key, Body=dump.read_bytes(), Metadata={"sha256": digest}, ServerSideEncryption="AES256")
+            h = client.head_object(Bucket=bucket, Key=key)
+            got, meta = int(h["ContentLength"]), (h.get("Metadata") or {}).get("sha256")
+        else:
+            code, out = runner(["aws", "s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(dump),
+                                "--metadata", f"sha256={digest}", "--region", OFFSITE_REGION])
+            if code:
+                raise RuntimeError(out[-200:])
+            code, out = runner(["aws", "s3api", "head-object", "--bucket", bucket, "--key", key, "--region", OFFSITE_REGION])
+            if code:
+                raise RuntimeError(out[-200:])
+            h = json.loads(out[out.find("{"):])
+            got, meta = int(h["ContentLength"]), (h.get("Metadata") or {}).get("sha256")
+        if got != size or meta != digest:
+            raise RuntimeError(f"verify mismatch (size {got} vs {size}, sha256 match {meta == digest})")
+    except Exception as e:  # noqa: BLE001  (fail loud in the log row; the R2 backup stands)
+        msg = dpa_guard.scrub(f"{type(e).__name__}: {e}"[:300])
+        print(f"offsite: FAILED {msg}")
+        return {"offsite": "failed", "offsite_error": msg}
+    print(f"offsite: ok s3://{bucket}/{key} ({size} bytes)")
+    return {"offsite": "ok", "offsite_bucket": bucket}
+
+
 def already_done(log: Path, key: str) -> bool:
     return any(
         r.get("key") == key and r.get("ok") is True and r.get("mode") == "live"
@@ -187,6 +233,7 @@ def backup(
             size, digest = dump.stat().st_size, sha256_file(dump)
             code, out = runner(cmds["upload"])
         ok = code == 0
+        off = offsite_copy(dump, key, digest, size, runner=runner) if ok else {}
         row = {
             "at": C.now_iso(),
             "mode": "live",
@@ -196,7 +243,7 @@ def backup(
             "db": db,
         }
         if ok:
-            row.update({"bytes": size, "sha256": digest, "counts": counts})
+            row.update({"bytes": size, "sha256": digest, "counts": counts, **off})
             C.append_jsonl(
                 Path(state) / "cost_ledger.jsonl",
                 {
