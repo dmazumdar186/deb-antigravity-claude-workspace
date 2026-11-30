@@ -1,0 +1,25 @@
+Gmail thread "Re: GreenJobs: data move update and one decision by Wed 2 Dec"
+From: Keith Molony <keith@gaiatalent.com>  To: Debanjan Mazumdar <debanjan@prodcraft.fyi>  Cc: accounts@gaiatalent.com (Diana Lupu), rashieda@greenjobs.ie
+Date: 2026-11-30T09:08:12Z
+
+Deb,
+
+I am happy with 3.1 unless Rashieda says otherwise.
+
+Best,
+Keith
+
+On Sat, Nov 28, 2026 at 10:46 AM Debanjan Mazumdar <debanjan@prodcraft.fyi> wrote:
+> Hi Keith,
+> A short update on moving the data off Strategies, and one decision I need from you.
+> 1. Archive. All six Strategies reports for greenjobs.ie and greenjobs.co.uk (recruiters, members, profiles, jobs, applications and job alerts) are stored on GreenJobs' side. CV files are not part of these reports; they come in Strategies' own CV export, asked for Thu 3 Dec, and candidates can upload a CV meanwhile. The gap on job applications is covered in my separate email with two questions for Paul.
+> 2. Test import. I loaded the archive into a test database for the new platform. Jobs, applications and employers imported: 72,812 of 73,098 jobs, 277,275 of 278,303 applications and all 2,040 employers. Every row left out has a stated reason. Of the 1,314 left out, 286 are job adverts with a required field missing or text outside the new site's length limits, 1,000 are applications to jobs that did not import, and 28 are applications with a required field missing or an exact duplicate. I am working on bringing those jobs and their applications across for the live import, and will confirm the final counts on 3 Dec.
+> 3. One decision: how much member history to carry over. This covers member accounts, their profiles and their job alert subscriptions. The current rule moves only records with activity in the last 24 months, which keeps about 5 to 12% of member and profile records. Whichever you choose, the full records stay in the archive. Alert emails stay paused until your separate decision on sending.
+> 3.1 The current 24-month rule: the new site starts with recent members only.
+> 3.2 The full history: all member, profile and alert records move, including accounts not used in years.
+> 3.3 A different cut-off, in years, of your choice.
+> My recommendation is 3.1. It moves the people who use the site today and keeps personal data that has not been used in years out of the live system.
+> I need your answer before the import cut-off, Wed 2 Dec at 17:00. A one-line reply such as "3.1" is enough. If I have no reply by then, members, profiles and alerts are not moved on 3 Dec and stay in the archive.
+> 4. Next dates. The sites switch to the new platform on Thu 3 Dec, and Strategies has said it switches the old sites off on Sun 6 Dec.
+
+Operator's position (30 Nov): the corrected 28 Nov status email (sha a1c86f68230c) was NOT sent. Keith answered 3.1 on the version above. Keith is cost-cutting; answer only what he asked; numbered points, no signature, no '-' bullets.
