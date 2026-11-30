@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-30
 confirmed: 2026-11-30
-source:
+source: dff5b00 (directives/gtm_client_workflows/greenjobs_redesign.md step 5a: operator asked to enable Zero Trust by hand)
 supersedes:
 ---
 Every step asked of the operator (dashboard clicks, settings, approvals) ships with a ready-to-paste Claude in Chrome prompt that does it and reports back; no exception unless the operator says otherwise
