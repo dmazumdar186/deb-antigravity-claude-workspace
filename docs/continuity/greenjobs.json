@@ -355,11 +355,11 @@
    },
    "backups": [
     {
-     "how": "ops/ci_runner.py in a Claude cloud scheduled task (commit status)",
+     "how": "ops/ci_runner.py in a Claude cloud scheduled task every 6 h (ledger; GitHub status writes refused from the cloud proxy)",
      "failure_domain": "claude-cloud",
-     "status": "missing",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "commit b479732 (main 3d69656: exit 0, ALL GREEN, 428 s)"
     },
     {
      "how": "Local full suite run_tests.sh before every push (hooks)",
