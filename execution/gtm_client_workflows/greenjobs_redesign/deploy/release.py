@@ -80,6 +80,37 @@ def env_cfg(cfg: dict[str, Any], env: str) -> dict[str, Any]:
     return cfg["envs"][env]
 
 
+def env_kind(ec: dict[str, Any], env: str) -> str:
+    """"staging" or "production": what an environment IS, whatever it is called. staging-gj (staging in GreenJobs'
+    own account, 2026-11-30) is a second staging target; every staging-only gate keys on the kind, not the name."""
+    return str(ec.get("kind") or env)
+
+
+def staging_envs(cfg: dict[str, Any]) -> list[str]:
+    return [e for e, ec in cfg["envs"].items() if env_kind(ec, e) == "staging"]
+
+
+# Smoke modes a staging record may carry. full_no_access = every full check except the admin write flow, which needs
+# Cloudflare Access (not yet enabled on GreenJobs' account); it also requires the admin fail-closed probes to pass.
+NO_ACCESS_MODE = "full_no_access"
+
+
+def access_problems(vars_: dict[str, Any], ec: dict[str, Any], name: str) -> list[str]:
+    """An environment without Access (environments.json access = "none") must leave every ACCESS_* var and the staff
+    list empty and the smoke sign-in hook off, so /admin and /api/admin fail closed (401 / 503), and must smoke in
+    full_no_access mode; an environment WITH Access never smokes in that mode."""
+    out = []
+    if ec.get("access") == "none":
+        for k in ("ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ACCESS_SERVICE_TOKEN_IDS", "STAFF_EMAILS"):
+            if str(vars_.get(k) or "").strip():
+                out.append(f"env.{name}.vars.{k} must be empty (access = none: admin fails closed)")
+        if vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
+            out.append(f'env.{name}.vars.ACCOUNT_DEBUG_HOOK must be "0" (access = none: no service token)')
+    if (ec.get("smoke_mode") == NO_ACCESS_MODE) != (ec.get("access") == "none"):
+        out.append(f"smoke_mode {NO_ACCESS_MODE} goes with access = none and only with it ({name})")
+    return out
+
+
 def placeholders(ec: dict[str, Any]) -> list[str]:
     """Every URL in the env that still holds a REPLACE_ placeholder."""
     out = []
@@ -280,6 +311,7 @@ def check_wrangler_toml(
     problems += switch_flag_problems(vars_, ec["wrangler_env"])
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
+    problems += access_problems(vars_, ec, ec["wrangler_env"])
     # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
     problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
@@ -343,6 +375,7 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
     out += switch_flag_problems(vars_, name)
     out += rate_counter_problems(sec, name)
     out += sender_problems(vars_, name)
+    out += [x for x in access_problems(vars_, ec, name) if "smoke_mode" not in x]
     site, url = xw.get("site"), (ec.get("worker_urls") or {}).get(xw.get("site"), "")
     host = re.sub(r"^https://", "", url).split("/")[0]
     try:
@@ -779,15 +812,31 @@ def summary_md(r: dict[str, Any]) -> str:
     )
 
 
-def verify_promotable(staging_record: dict[str, Any], sha: str) -> None:
-    """The exact sha must have been executed on staging with a passing smoke run."""
-    if staging_record.get("env") != "staging":
+def verify_promotable(
+    staging_record: dict[str, Any], sha: str, cfg: dict[str, Any] | None = None, accept_no_access: bool = False
+) -> None:
+    """The exact sha must have been executed on a staging target with a passing smoke run: mode full, or (only with
+    accept_no_access, i.e. --accept-no-access-staging) full_no_access whose admin fail-closed probes passed."""
+    cfg = cfg or load_config()
+    if staging_record.get("env") not in staging_envs(cfg):
         raise GateError("record is not a staging record")
     if staging_record.get("sha") != sha:
         raise GateError(f"staging record is for {staging_record.get('sha')}, not {sha}")
     if not staging_record.get("executed"):
         raise GateError("staging record is a dry run")
     smoke = staging_record.get("smoke") or {}
+    if smoke.get("status") == "pass" and smoke.get("mode") == NO_ACCESS_MODE:
+        if not accept_no_access:
+            raise GateError(
+                f"staging smoke for {sha} ran without Cloudflare Access ({NO_ACCESS_MODE}): the admin write flow was "
+                "SKIPPED, not passed; promote it only with --accept-no-access-staging"
+            )
+        if smoke.get("admin_fail_closed") != "pass":
+            raise GateError(
+                f"staging smoke for {sha} ({NO_ACCESS_MODE}) has no passing admin fail-closed probe "
+                f"(admin_fail_closed={smoke.get('admin_fail_closed')!r})"
+            )
+        return
     if smoke.get("status") != "pass" or smoke.get("mode") != "full":
         raise GateError(
             f"staging smoke for {sha} is {smoke.get('status')!r} (mode {smoke.get('mode')!r}); a full pass is required"
@@ -898,6 +947,7 @@ class Release:
     ) -> None:
         self.cfg, self.env, self.sha, self.execute = cfg, env, sha, execute
         self.ec = env_cfg(cfg, env)
+        self.kind = env_kind(self.ec, env)
         self.ledger_dir = ledger_dir
         self.runner, self.api, self.http_get = runner, api, http_get
         self.workdir = workdir or (ROOT / ".tmp" / "greenjobs_release" / env)
@@ -942,6 +992,11 @@ class Release:
         for var in (self.ec["api_token_env"], self.ec["account_id_env"]):
             if not self.environ.get(var):
                 raise GateError(f"{var} is not set")
+        pin = self.ec.get("account_id")
+        if pin and self.environ.get(self.ec["account_id_env"]) != pin:
+            raise GateError(
+                f"{self.ec['account_id_env']} is not the account {self.env} is pinned to (environments.json account_id)"
+            )
 
     def run_status(self, desc: str, argv: list[str]) -> tuple[int, str]:
         """Print and (with --execute) run argv; the caller judges the exit code."""
@@ -1045,7 +1100,7 @@ class Release:
         (eye review 2026-11-20 B1-B3, M1, M4, M6; STAGING_FLAGS_NOTE.md section 2). Never seed without rebuilding."""
         if not self.ec.get("seed_public_jobs"):
             return
-        if self.env != "staging":
+        if self.kind != "staging":
             raise GateError("the seed is staging-only: production data never comes from a seed")
         tool = "execution/gtm_client_workflows/greenjobs_redesign"
         feed_dir, seed_dir = self.workdir / "gaia_feed", self.workdir / "staging_seed"
@@ -1085,7 +1140,7 @@ class Release:
         tests/**/fixtures/ and every address in the emitted SQL must be @example.com (else the step stops)."""
         if not self.ec.get("seed_public_jobs"):
             return
-        if self.env != "staging":
+        if self.kind != "staging":
             raise GateError("the account smoke fixture is staging-only")
         sys.path.insert(0, str(ROOT / "execution/gtm_client_workflows/greenjobs_redesign"))
         import accounts_import  # noqa: PLC0415
@@ -1190,7 +1245,7 @@ class Release:
         worker = (self.ec.get("board_proxy") or {}).get(site)
         if not worker:
             return None
-        if self.env != "staging":
+        if self.kind != "staging":
             raise GateError(
                 "board_proxy is staging-only: production routes the board paths on the zone"
             )
@@ -1235,7 +1290,7 @@ class Release:
         )
         stats = self.fetch_board_stats()
         data_dir = getattr(self, "seed_data_dir", None)
-        if data_dir is not None and (self.env != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
+        if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
             raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
@@ -1351,7 +1406,7 @@ class Release:
         return self.record
 
     def stage(self) -> dict[str, Any]:
-        if self.env != "staging":
+        if self.kind != "staging":
             raise GateError(
                 "stage targets staging only; production goes through promote"
             )
@@ -1370,7 +1425,7 @@ class Release:
         return self.finish("deploy", "deployed" if self.execute else "planned")
 
     def promote(
-        self, staging_record: dict[str, Any] | None, allow_destructive: bool
+        self, staging_record: dict[str, Any] | None, allow_destructive: bool, accept_no_access: bool = False
     ) -> dict[str, Any]:
         if self.env != "production":
             raise GateError("promote targets production only")
@@ -1383,7 +1438,14 @@ class Release:
                 "[production] GATE (would refuse on --execute): no --staging-record given"
             )
         else:
-            verify_promotable(staging_record, self.sha)
+            verify_promotable(staging_record, self.sha, self.cfg, accept_no_access)
+            sm = staging_record.get("smoke") or {}
+            # the production record says which staging target and smoke mode it was promoted on
+            self.record["staging"] = {
+                "env": staging_record.get("env"),
+                "smoke_mode": sm.get("mode"),
+                "admin_checks": "skipped_no_access" if sm.get("mode") == NO_ACCESS_MODE else "pass",
+            }
         self.preflight()
         try:
             self.record_previous()
@@ -1614,12 +1676,13 @@ def main(argv: list[str] | None = None) -> int:
         description="GreenJobs release pipeline (dry-run unless --execute)"
     )
     sub = ap.add_subparsers(dest="cmd", required=True)
+    env_names = list(load_config()["envs"])
 
     def common(p: argparse.ArgumentParser, env_default: str | None) -> None:
         p.add_argument(
             "--env",
             default=env_default,
-            choices=["staging", "production"],
+            choices=env_names,
             required=env_default is None,
         )
         p.add_argument(
@@ -1633,6 +1696,10 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     common(sub.add_parser("stage"), "staging")
+    no_access_help = (
+        "accept a staging record whose smoke ran in full_no_access mode (no Cloudflare Access on that account: "
+        "admin write flow SKIPPED, admin fail-closed probes passed); the production record notes it"
+    )
     pp = sub.add_parser("promote")
     common(pp, "production")
     pp.add_argument(
@@ -1641,6 +1708,7 @@ def main(argv: list[str] | None = None) -> int:
         help="deploy_record.json from the staging run of this sha",
     )
     pp.add_argument("--allow-destructive", action="store_true")
+    pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     rp = sub.add_parser("rollback")
     common(rp, "production")
     rp.add_argument(
@@ -1666,11 +1734,12 @@ def main(argv: list[str] | None = None) -> int:
     vp = sub.add_parser("verify-promotable")
     vp.add_argument("--record", type=Path, required=True)
     vp.add_argument("--sha", required=True)
+    vp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     sq = sub.add_parser("seed-sql")
     sq.add_argument("--out", type=Path, required=True)
     sq.add_argument("--as-of", default="2026-11-20T00:00:00Z")
     cc = sub.add_parser("check-config")
-    cc.add_argument("--env", choices=["staging", "production"], default=None)
+    cc.add_argument("--env", choices=env_names, default=None)
     cc.add_argument(
         "--golive",
         action="store_true",
@@ -1715,7 +1784,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "verify-promotable":
             verify_promotable(
-                json.loads(args.record.read_text(encoding="utf-8")), args.sha
+                json.loads(args.record.read_text(encoding="utf-8")), args.sha, cfg, args.accept_no_access_staging
             )
             print(f"promotable: {args.sha}")
             return 0
@@ -1730,8 +1799,16 @@ def main(argv: list[str] | None = None) -> int:
                 "failed": [
                     c["name"] for c in sm.get("checks", []) if c.get("status") == "fail"
                 ],
+                "skipped": [
+                    c["name"] for c in sm.get("checks", []) if c.get("status") == "skip"
+                ],
                 "at": utc_now(),
             }
+            if sm.get("mode") == NO_ACCESS_MODE:
+                probes = [c for c in sm.get("checks", []) if c.get("name", "").startswith("admin_fail_closed[")]
+                rec["smoke"]["admin_fail_closed"] = (
+                    "pass" if probes and all(c.get("status") == "pass" for c in probes) else "fail"
+                )
             append_ledger(args.ledger_dir, "smoke", rec)
             print(f"smoke {rec['smoke']['status']} recorded for {rec['sha']}")
             return 0
@@ -1759,7 +1836,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise GateError(
                     f"checked-out HEAD {git_sha()} is not the promoted sha {sha}"
                 )
-            rel.promote(srec, args.allow_destructive)
+            rel.promote(srec, args.allow_destructive, args.accept_no_access_staging)
         elif args.cmd == "rollback":
             rel.rollback(json.loads(args.record.read_text(encoding="utf-8")))
         elif args.cmd == "unroute":

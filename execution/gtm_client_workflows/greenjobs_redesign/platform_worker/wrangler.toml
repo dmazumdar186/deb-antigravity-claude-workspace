@@ -306,6 +306,188 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
+# ── Staging in GreenJobs' OWN account (environments.json envs.staging-gj, 2026-11-30) ──────────────────
+# The same two Workers as [env.staging] / [env.staging-uk], deployed with CLOUDFLARE_ACCOUNT_ID = GreenJobs' account
+# (release.py refuses any other id), on that account's workers.dev subdomain, with its own D1 greenjobs-staging and
+# Pages greenjobs-gj-stg-{ie,uk}. Access is not enabled there yet: every ACCESS_* var is empty, so /admin and
+# /api/admin fail closed; check-config pins that while environments.json says access = none.
+[env.staging-gj]
+name = "greenjobs-platform-staging"
+workers_dev = true
+
+[env.staging-gj.vars]
+DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
+LIVE_CONFIRM = ""
+HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","greenjobs-gj-stg-ie.pages.dev":"ie"}'   # pages.dev: the board host, reached through the Pages service binding (deploy/pages_proxy, GAP 1)
+ACCESS_TEAM_DOMAIN = ""    # no Access on GreenJobs' account yet: /admin and /api/admin fail closed (401 / 503 auth_unavailable)
+ACCESS_AUD = ""
+STAFF_EMAILS = ""
+ACCESS_SERVICE_TOKEN_IDS = ""
+APPLY_ROUTING = "inbox"
+APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; DRY_RUN + MAIL_PROVIDER none: nothing is ever sent (eye r2 N1: an on-page apply needs a routed inbox)
+APPLY_INBOX_UK = "staging-applications-uk@example.com"
+MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
+MAIL_FROM = ""
+MAIL_DAILY_CAP = "0"
+OPS_ALERT_EMAIL = ""
+UPTIME_ENABLED = "0"
+UPTIME_TARGETS = ""
+RATE_APPLY_PER_10MIN = "5"
+RATE_ADMIN_PER_MIN = "60"
+MAX_CV_BYTES = "5242880"
+CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
+NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
+ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
+CANONICAL_ORIGIN_IE = "https://greenjobs-gj-stg-ie.pages.dev"   # the board hosts: Worker HTML pages on workers.dev 301 here (eye r3 R3-2)
+CANONICAL_ORIGIN_UK = "https://greenjobs-gj-stg-uk.pages.dev"
+LIST_FROM_IE = ""
+LIST_FROM_UK = ""
+LIST_MAIL_RUN_CAP = "20"
+LIST_MAIL_DAILY_CAP = "100"
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "0"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
+LIST_DIGEST_HOUR_UTC = "7"
+RATE_ALERTS_PER_10MIN = "5"
+FEED_IMPORT_ENABLED = "0"
+IMPORT_MAX_CLOSE_SHARE = "0.5"
+EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
+ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
+ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "0"       # no Access service token on this account: the smoke sign-in hook stays off (check-config pins it)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "1"  # staging: password sign-in testable (no legacy scheme yet: imported hashes wait for LEGACY_PASSWORD_SCHEMES)
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "0"  # min gap between live list sends in a run (Resend default: 2 requests/s)
+ALLOWED_ORIGINS = "https://greenjobs-gj-stg-ie.pages.dev,https://greenjobs-gj-stg-uk.pages.dev"
+
+[env.staging-gj.version_metadata]
+binding = "CF_VERSION_METADATA"   # /api/health reports the Worker version id
+
+[[env.staging-gj.d1_databases]]
+binding = "DB"
+database_name = "greenjobs-staging"
+database_id = "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21"
+migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
+
+# Shared rate-limit counter (QA 2026-11-22 Q-RL): one Durable Object per (scope, key) so the apply / sign-in /
+# password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.staging-gj.durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[env.staging-gj.migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
+
+# [[env.staging-gj.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
+# binding = "CVS"
+# bucket_name = "greenjobs-cvs-staging"
+
+# Second staging Worker: the same code and the same D1 on its own workers.dev host, mapped to the UK site, so
+# every host-scoped path (job pages, /api/jobs without ?site=, sitemaps) is testable for UK on staging
+# (deploy/ENVIRONMENTS.md "UK Worker"). A workers.dev host is per script, hence a second script rather than a
+# second HOST_SITE_MAP entry. No cron (the IE Worker's */10 cron already drains the shared D1), no Access app
+# (admin stays on the IE host), no BUILD_TOKEN secret (export/import answer 503/401 here). Staging only:
+# production keeps one Worker with zone routes per domain.
+[env.staging-gj-uk]
+name = "greenjobs-platform-staging-uk"
+workers_dev = true
+
+[env.staging-gj-uk.triggers]
+crons = []
+
+[env.staging-gj-uk.vars]
+DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
+LIVE_CONFIRM = ""
+HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","greenjobs-gj-stg-uk.pages.dev":"uk"}'
+ACCESS_TEAM_DOMAIN = ""    # no Access app on this host: /admin and /api/admin answer not_configured (fail closed); staff use the IE host
+ACCESS_AUD = ""
+STAFF_EMAILS = ""
+ACCESS_SERVICE_TOKEN_IDS = ""
+APPLY_ROUTING = "inbox"
+APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; never sent (DRY_RUN)
+APPLY_INBOX_UK = "staging-applications-uk@example.com"
+MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
+MAIL_FROM = ""
+MAIL_DAILY_CAP = "0"
+OPS_ALERT_EMAIL = ""
+UPTIME_ENABLED = "0"
+UPTIME_TARGETS = ""
+RATE_APPLY_PER_10MIN = "5"
+RATE_ADMIN_PER_MIN = "60"
+MAX_CV_BYTES = "5242880"
+CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
+NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
+ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
+CANONICAL_ORIGIN_IE = "https://greenjobs-gj-stg-ie.pages.dev"
+CANONICAL_ORIGIN_UK = "https://greenjobs-gj-stg-uk.pages.dev"
+LIST_FROM_IE = ""
+LIST_FROM_UK = ""
+LIST_MAIL_RUN_CAP = "20"
+LIST_MAIL_DAILY_CAP = "100"
+# Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
+# share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
+MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
+LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
+MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
+LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
+LIST_MAIL_RAMP_START = "0"                  # live list sends on day 1, doubling daily while clean; "0" = no ramp
+LIST_MAIL_RAMP_MAX_BOUNCE_PCT = "2"          # yesterday hard bounces >= 2% of list sends: list stream paused
+LIST_MAIL_RAMP_MAX_COMPLAINT_PCT = "0.1"     # yesterday complaints >= 0.1%: list stream paused
+ALERT_RECONFIRM_ENABLED = "0"                # "Keep your job alerts?" mail to imported alerts: OFF until Keith rules (fix 2)
+LIST_DIGEST_HOUR_UTC = "7"
+RATE_ALERTS_PER_10MIN = "5"
+FEED_IMPORT_ENABLED = "0"
+IMPORT_MAX_CLOSE_SHARE = "0.5"
+EMPLOYER_POSTING_ENABLED = "1"
+ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
+ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
+PASSWORD_SIGNIN_ENABLED = "1"  # UK staging host: as staging
+LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
+LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
+LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
+RATE_PASSWORD_PER_10MIN = "10"   # password attempts per IP per 10 min (and 5 failures per login per 15 min)
+LIST_MAIL_SEND_INTERVAL_MS = "0"  # min gap between live list sends in a run (Resend default: 2 requests/s)
+ALLOWED_ORIGINS = "https://greenjobs-gj-stg-ie.pages.dev,https://greenjobs-gj-stg-uk.pages.dev"
+
+[env.staging-gj-uk.version_metadata]
+binding = "CF_VERSION_METADATA"
+
+[[env.staging-gj-uk.d1_databases]]
+binding = "DB"
+database_name = "greenjobs-staging"
+database_id = "0fdfac64-cd0f-47f0-b59e-9ada16d6ec21"
+migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/d1/migrations"
+
+# Shared rate-limit counter (QA 2026-11-22 Q-RL): its own Durable Object class instance per (scope, key) so the apply / sign-in /
+# password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.staging-gj-uk.durable_objects.bindings]]
+name = "RATE_COUNTER"
+class_name = "RateCounter"
+
+[[env.staging-gj-uk.migrations]]
+tag = "v1-rate-counter"
+new_sqlite_classes = ["RateCounter"]
+
 [env.production]
 name = "greenjobs-platform"
 workers_dev = false

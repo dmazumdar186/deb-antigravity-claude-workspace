@@ -130,6 +130,47 @@ job (Access service token), poll until public (15 min ceiling, 30 s poll), apply
 - The staging BUILD_TOKEN secret is set on the Worker; its value is held outside the repo (pass it to smoke as
   `GREENJOBS_SMOKE_BUILD_TOKEN`).
 
+## Staging in GreenJobs' account (`staging-gj`, 2026-11-30)
+
+Why: the switch-day promote needs a staging record for the release sha, and the cloud session can reach only
+GreenJobs' account. `staging-gj` is a second staging target (`kind: staging`) with the same code, pins and seed as
+`staging`; ProdCraft's `staging` is unchanged and still works.
+
+| Resource | Created 2026-11-30 (id) |
+|---|---|
+| Account | `Accounts@greenjobs.ie's Account` `6b0991735e0b119bf486ac8a99291402` (pinned: `release.py --execute` refuses another `GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID`) |
+| workers.dev subdomain | `greenjobs` (account-wide; created by this run, none existed; production has `workers_dev = false`) |
+| Worker IE | `greenjobs-platform-staging` -> `https://greenjobs-platform-staging.greenjobs.workers.dev` (first version `5164ce68-5089-4c7a-9249-2fbb92bfafb8`) |
+| Worker UK | `greenjobs-platform-staging-uk` -> `https://greenjobs-platform-staging-uk.greenjobs.workers.dev` (first version `27f07f43-13f1-4ee1-b13a-bcc7d5ec20f0`) |
+| D1 | `greenjobs-staging` `0fdfac64-cd0f-47f0-b59e-9ada16d6ec21` (schema + migrations to `0012_mail_events.sql`, staging seed: 132 IE / 77 UK live jobs) |
+| Pages | `greenjobs-gj-stg-ie` `7b6bc11a-7524-4ebf-8f25-ddfdf759e8c4`, `greenjobs-gj-stg-uk` `74f437ef-2ca5-4ab7-a0d5-7e5b5808bb5a` (`greenjobs-stg-*` and `greenjobs-staging-*` are taken on pages.dev) |
+| Worker secrets | `LIST_MAIL_SIGNING_KEY`, `ACCOUNT_SIGNING_KEY` (both Workers), `BUILD_TOKEN` (IE): fresh random values, held outside the repo; rotate with `wrangler secret put NAME --env staging-gj` and store the BUILD_TOKEN as `GREENJOBS_SMOKE_BUILD_TOKEN` wherever the smoke runs |
+
+No route, custom domain or DNS record; nothing named like a production resource. Run:
+`GREENJOBS_STAGING_ENV=staging-gj GREENJOBS_RELEASE_TARGET=staging-gj bash deploy/stage.sh --execute` with
+`GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID` / `_API_TOKEN` set (in the cloud session any token value: the proxy
+injects GreenJobs' token).
+
+**No Access yet (Zero Trust on GreenJobs' account from Wed 2 Dec).** `environments.json` `access: "none"`;
+check-config requires every `ACCESS_*` var and `STAFF_EMAILS` empty and `ACCOUNT_DEBUG_HOOK="0"`, so `/admin` and
+`/api/admin` fail closed (401 without a JWT, 503 `auth_unavailable` with any JWT). The smoke runs `full_no_access`:
+every `full` check except the admin write flow, which is recorded as `SKIP write_flow` (`SKIPPED-no-access`, never
+a pass), plus `admin_fail_closed[site:probe]` (anonymous console, anonymous API read and write, forged JWT, smoke
+hook, dummy service-token headers: each must answer 401/403/503, else FAIL). `record-smoke` stores the skips and
+`admin_fail_closed: pass|fail`; `verify-promotable` / `promote` refuse that record unless
+`--accept-no-access-staging` is passed AND `admin_fail_closed` is `pass`, and the production record then carries
+`staging: {env, smoke_mode, admin_checks: "skipped_no_access"}`. Once Access is on: fill the `ACCESS_*` vars of
+`[env.staging-gj]`, set `access` to the team and `smoke_mode` to `full` (check-config ties the two).
+
+**First live run (sha 22e25d1, 30 Nov): Workers + D1 deployed; Pages BLOCKED from the cloud session.** Pages direct
+upload authenticates `/pages/assets/*` with a per-project upload JWT; the session proxy overwrites the
+Authorization header with the account token, so wrangler fails `A request to the Cloudflare API
+(/pages/assets/check-missing) failed. Authorization failed [code: 8000013]` (reproduced with curl). The Pages step
+must run where the real token is held (GitHub CD with the token as a secret, or a local terminal). Smoke of that
+run: FAIL (record `.tmp/greenjobs_release/staging-gj`): 23 pass incl. `health[ie|uk]`, `live_wiring[ie|uk]` (132 /
+77 jobs, stats = list), `export_auth`, all 12 `admin_fail_closed` probes; 1 skip (`write_flow`); 26 fail, every one
+a board check answering 522 because the Pages projects have no deployment yet.
+
 ## Placeholders to fill before the first live run
 
 `REPLACE_WORKERS_SUBDOMAIN` (environments.json + wrangler.toml), `REPLACE_WITH_STAGING_D1_ID`,
