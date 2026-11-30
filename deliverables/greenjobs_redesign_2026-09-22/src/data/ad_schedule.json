@@ -1,0 +1,26 @@
+{
+  "note": "End dates of the paid banners and sponsorships carried over from the live boards (brand_live.json banner ids). Each date is the LAST day the ad shows, inclusive, in `timezone`; it disappears at the next midnight there. The boards' own house ads (social-network banners and tiles) have no end date and are not listed.",
+  "source": "Diana, email 26 Nov 2026 10:45 (CLIENT_ASKS_MINIMISED_2026-11-26 D13): \"Please set them up until the end of December 2027 - and we can review this after.\"",
+  "timezone": "Europe/Dublin",
+  "ends": {
+    "ie": {
+      "10565": "2027-12-31",
+      "23919": "2027-12-31",
+      "23057": "2027-12-31",
+      "23956": "2027-12-31",
+      "23832": "2027-12-31",
+      "5825": "2027-12-31",
+      "23920": "2027-12-31"
+    },
+    "uk": {
+      "22676": "2027-12-31",
+      "8601": "2027-12-31",
+      "6934": "2027-12-31",
+      "14354": "2027-12-31",
+      "22545": "2027-12-31",
+      "23259": "2027-12-31",
+      "3834": "2027-12-31",
+      "6940": "2027-12-31"
+    }
+  }
+}

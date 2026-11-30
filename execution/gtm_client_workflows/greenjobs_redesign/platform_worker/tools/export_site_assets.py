@@ -97,6 +97,8 @@ def brand(src: Path) -> dict:
         m = build_site.logo_maps(src, ed)
         out[ed] = {
             **build_site.banner_slot_parts(b, ed, "/"),
+            # E23/E24 end dates: render/brand.js picks the phase whose `until` is still ahead, per request
+            "phases": build_site.banner_phases(b, ed, "/"),
             "logo_by_job": m["by_job"],
             "logo_by_name": m["by_name"],
             "dims": m["dims"],
