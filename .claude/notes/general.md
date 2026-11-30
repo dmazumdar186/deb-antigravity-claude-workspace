@@ -84,3 +84,6 @@ Tags: [preference] [technical] [learned] [pattern] [constraint]
 
 - [d1] export order: `wrangler d1 export` writes tables in sqlite_master order; a table rebuilt by a migration (GreenJobs jobs) lands after its child tables, so replaying into an empty D1 fails "no such table: main.jobs". Reorder with ops/d1_dump_order.py first (28 Nov).
 - [d1] empty statement: D1 import refuses a file containing ";;" ("SQL code did not contain a statement"); render() adds the ";" so templates must not (strategies_import stub jobs, 28 Nov).
+- [greenjobs] cloud probe 30 Nov pm: GREENJOBS_CF_TOKEN active no-expiry, acct 6b0991; Pages check-missing 200 on Default Cloud Environment (no api.cloudflare.com secret); greenjobs-deploy env deleted by operator.
+- [vercel] VERCEL_TOKEN is restricted-scope: /v2/user 200, /v9/projects 200, but POST /v10/projects, /v2/teams and /v5/user/tokens return 403 forbidden; mirror_deploy.py --live fails at project create. Needs a Full Account token (dry run: 436 files, 230 banner pages, all noindex).
+- [aws] AWS_ACCESS_KEY_ID/SECRET in Default Cloud Environment still InvalidClientTokenId (30 Nov); S3 offsite copy stays blocked.
