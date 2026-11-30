@@ -1,0 +1,20 @@
+{
+ "date": "2026-11-30",
+ "project": "greenjobs-mirror",
+ "url": "https://greenjobs-mirror.vercel.app",
+ "deployment_id": "dpl_CjjiphEQjtxC3ZQ6HVYGFUX8CMN1",
+ "state": "READY",
+ "files": 436,
+ "banner_pages": 230,
+ "probe": {
+  "ie": {
+   "status": 200,
+   "banner": true
+  },
+  "uk": {
+   "status": 200,
+   "banner": true
+  }
+ },
+ "pass": true
+}
