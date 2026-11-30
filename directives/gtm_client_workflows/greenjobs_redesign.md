@@ -407,6 +407,15 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   workflows, `deploy/release.py` (ledger, backup-before-migrate, rollback), `deploy/smoke.py`, 47 offline tests.
 - 2026-11-28 (release pipeline, b77bc3d): first production deploy recorded as `previous.first_deploy`; new
   `unroute` command (rollback.sh uses it for a first-deploy record; `rollback` refuses one); `check-config --golive`.
+- 2026-11-30 (staging-gj): a second staging target in GreenJobs' OWN account (`environments.json` `staging-gj`,
+  `kind: staging`, account id pinned; wrangler `[env.staging-gj]` / `[env.staging-gj-uk]`; workers.dev + pages.dev
+  only), so the switch-day promote needs nothing from ProdCraft's account. Run it with
+  `GREENJOBS_STAGING_ENV=staging-gj GREENJOBS_RELEASE_TARGET=staging-gj bash deploy/stage.sh --execute`.
+  No Access on that account until it is enabled: smoke mode `full_no_access` (admin write flow recorded
+  SKIPPED-no-access; admin fail-closed probes must pass) and promote accepts it only with
+  `--accept-no-access-staging` (the production record notes `admin_checks: skipped_no_access`). Once Access is
+  on: fill the `ACCESS_*` vars, set `access`/`smoke_mode` back to full (check-config ties them). Resource ids:
+  deploy/ENVIRONMENTS.md "Staging in GreenJobs' account".
 
 ## Strategies export bot (migration, 2026-11-20)
 
