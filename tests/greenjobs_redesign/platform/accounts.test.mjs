@@ -318,6 +318,21 @@ test('one-click apply with the stored CV: attached, routed, deduped; link-mode a
   assert.equal((await post(w, '/ie/account/apply', { job_id: 'ie:strat:1001' }, s)).status, 400); // consent
 });
 
+test('one-click apply routes a blank apply_email to the company-profile email (Diana 26 Nov), with a route_fallback row', async () => {
+  const w = await world();
+  seedJob(w, { id: 'ie:strat:1004', title: 'Grid Planner', apply_email: null, contact_email: 'Careers@Profile.example' });
+  const s = await signIn(w, 'old.timer@example.org');
+  await w.fetch(req('POST', '/ie/account/cv', { cookie: s.cookie, form: cvForm(s, PDF_BYTES) }));
+  const n = w.mail.calls.length;
+  const r = await post(w, '/ie/account/apply', { job_id: 'ie:strat:1004', consent: 'yes' }, s);
+  assert.equal(r.status, 201);
+  const { application_id: id } = await r.json();
+  assert.deepEqual(w.mail.calls[n].payload.to, ['careers@profile.example']);
+  assert.equal(w.db.q('SELECT routed_to FROM applications WHERE id = ?1', id)[0].routed_to, 'careers@profile.example');
+  const fb = w.db.q("SELECT detail_json FROM audit_log WHERE action = 'application.route_fallback' AND entity_id = ?1", id);
+  assert.deepEqual(JSON.parse(fb[0].detail_json), { reason: 'company_profile_email', via: 'company_profile_email', routing: 'inbox' });
+});
+
 test('one-click apply in dry run (staging): recorded, nothing sent', async () => {
   const w = await world({ DRY_RUN: '1', LIVE_CONFIRM: '' });
   // dry run: no mail, so sign in through the smoke hook path's token issuer instead

@@ -37,19 +37,41 @@ export function dedupeKey(site, jobId, emailNorm) {
 }
 
 /**
- * Pick the inbox for an email-mode application. Returns {to, fallback: null|reason}.
- * The job's own apply_email (per-client address, Q8) wins; a blank apply_email falls back to the
- * APPLY_ROUTING default (inbox -> site inbox; consultant/advertiser -> site inbox + a route_fallback audit row).
+ * The job row both apply paths load (POST /api/apply and the account one-click apply): one query, with the job's
+ * employer company-profile email (employers.contact_email, filled by the Strategies Recruiters import) joined in as
+ * `employer_email`, so the profile fallback costs no extra D1 round trip. ?1 job id, ?2 site, ?3 today (UTC).
+ */
+export const SQL_APPLY_JOB = `SELECT j.id, j.site, j.title, j.apply_mode, j.apply_email, j.apply_url, e.contact_email AS employer_email
+FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
+WHERE j.id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')}`;
+
+/**
+ * Pick the inbox for an email-mode application. Returns {to, fallback: null|reason, via}.
+ * Order (Diana, 26 Nov: "if not, we use the email address from their company profile"):
+ *   1. a valid job.apply_email (per-client address, Q8)            -> via 'apply_email', fallback null
+ *   2. a valid company-profile email (job.employer_email = employers.contact_email)
+ *                                                                   -> via 'company_profile_email', fallback
+ *      'company_profile_email' (blank apply_email) or 'apply_email_invalid' (invalid apply_email)
+ *   3. the site inbox (APPLY_INBOX_IE/UK)                           -> via 'site_inbox'; fallback 'apply_email_invalid'
+ *      for an invalid apply_email, 'company_profile_email_invalid' for a blank apply_email with an invalid profile
+ *      email, else the APPLY_ROUTING default (inbox -> null; consultant/advertiser -> 'apply_email_missing').
+ * Any non-null fallback writes an application.route_fallback audit row (detail carries reason + via). An empty inbox
+ * leaves `to` blank: the callers then fail closed (503 routing_not_configured, nothing stored).
  */
 export function routeApplication(env, site, job) {
   const inbox = inboxFor(env, site);
-  if (job.apply_email) {
-    if (isValidEmail(job.apply_email)) return { to: normEmail(job.apply_email), fallback: null };
-    return { to: inbox, fallback: 'apply_email_invalid' };
+  const own = job.apply_email;
+  if (own && isValidEmail(own)) return { to: normEmail(own), fallback: null, via: 'apply_email' };
+  const ownInvalid = Boolean(own);
+  const profile = job.employer_email;
+  if (profile && isValidEmail(profile)) {
+    return { to: normEmail(profile), fallback: ownInvalid ? 'apply_email_invalid' : 'company_profile_email', via: 'company_profile_email' };
   }
+  if (ownInvalid) return { to: inbox, fallback: 'apply_email_invalid', via: 'site_inbox' };
+  if (profile) return { to: inbox, fallback: 'company_profile_email_invalid', via: 'site_inbox' };
   const mode = env.APPLY_ROUTING || 'inbox';
-  if (mode === 'consultant' || mode === 'advertiser') return { to: inbox, fallback: 'apply_email_missing' };
-  return { to: inbox, fallback: mode === 'inbox' ? null : 'unknown_routing' };
+  if (mode === 'consultant' || mode === 'advertiser') return { to: inbox, fallback: 'apply_email_missing', via: 'site_inbox' };
+  return { to: inbox, fallback: mode === 'inbox' ? null : 'unknown_routing', via: 'site_inbox' };
 }
 
 /** True when the job applies on an external ATS ('url' is the pre-migration-0001 spelling). */
@@ -101,10 +123,7 @@ export async function apply(ctx) {
   // jobs.id = ?1 is an exact match, so job.id === jid.value: the dedupe key can be computed before the job row arrives.
   const [emailKey, dkey] = await Promise.all([sha256Hex(v.value.email), dedupeKey(site, jid.value, v.value.email)]);
   const [job, emailOk, dup] = await Promise.all([
-    env.DB.prepare(
-      `SELECT id, site, title, apply_mode, apply_email, apply_url FROM jobs
-       WHERE id = ?1 AND site = ?2 AND ${liveWhere('', '?3')}`,
-    )
+    env.DB.prepare(SQL_APPLY_JOB)
       .bind(jid.value, site, todayUtc(now))
       .first(),
     rate(env, { scope: 'apply-email', key: emailKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
@@ -162,7 +181,7 @@ export async function apply(ctx) {
     env.DB.prepare(SQL_AUDIT).bind(ts2, 'public', 'application.create', 'application', appId, requestId, JSON.stringify({ fields: present, flags: v.flags })),
   ];
   if (route.fallback) {
-    audits.push(env.DB.prepare(SQL_AUDIT).bind(ts2, 'public', 'application.route_fallback', 'application', appId, requestId, JSON.stringify({ reason: route.fallback, routing: env.APPLY_ROUTING || 'inbox' })));
+    audits.push(env.DB.prepare(SQL_AUDIT).bind(ts2, 'public', 'application.route_fallback', 'application', appId, requestId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
   }
   const afterAnswer = async () => {
     await env.DB.batch(audits);

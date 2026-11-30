@@ -116,6 +116,11 @@ Schema `deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql`; build 
 - Dry by default: mail sends only with `DRY_RUN="0"` AND `LIVE_CONFIRM="send-applications"`; `MAIL_DAILY_CAP`
   is the budget guard and `audit_log` `mail.send` rows are the ledger. Secrets only via `wrangler secret put`.
 - Staff auth: Cloudflare Access plus in-Worker JWT verification and the `STAFF_EMAILS` allow-list.
+- Apply routing (`routes/apply.js` `routeApplication`, Diana 26 Nov): email-mode jobs go to a valid `jobs.apply_email`,
+  else the employer's company-profile email (`employers.contact_email`, joined into the one job query
+  `SQL_APPLY_JOB`), else `APPLY_INBOX_IE/UK`; profile or invalid-address routes write an
+  `application.route_fallback` audit row (`reason` + `via`). No address and no inbox: 503 `routing_not_configured`,
+  nothing stored. Link-mode jobs are unchanged (409 `apply_externally`).
 - Tests (offline): `bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh` (schema x2, pytest import,
   `node --no-warnings --test 'tests/greenjobs_redesign/platform/*.test.mjs'`, no-CSV check). Node 22 rejects a bare
   directory after `--test`; use the quoted glob.
