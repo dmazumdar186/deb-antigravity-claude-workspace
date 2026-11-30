@@ -1,0 +1,10 @@
+{
+  "_doc": "Running systems under .claude/rules/continuity.md. Each needs docs/continuity/<id>.json. Gate: python3 execution/infrastructure/continuity_gate.py",
+  "systems": [
+    {"id": "greenjobs", "what": "GreenJobs IE/UK job boards on Cloudflare (switch Thu 3 Dec 2026)"},
+    {"id": "afv_property", "what": "AFV Property Services long-term client project (directives/gtm_client_workflows/afv_property.md, afv_ops workflow)"},
+    {"id": "jt_trigger_candidates", "what": "JT weekly dated-trigger lead list (directives/gtm_icp_filters/jt_trigger_candidates.md)"},
+    {"id": "job_search_daily", "what": "Daily job search digest (job_search_* workflows)"},
+    {"id": "prodcraft_medspa", "what": "ProdCraft medspa outreach (prodcraft_medspa_* workflows)"}
+  ]
+}

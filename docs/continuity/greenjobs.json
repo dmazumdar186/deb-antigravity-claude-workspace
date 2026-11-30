@@ -1,0 +1,463 @@
+{
+ "system": "greenjobs",
+ "updated": "2026-11-30",
+ "note": "status: ready | not_drilled | missing | pending_spend | built_not_live. Only 'ready' counts.",
+ "functions": {
+  "data_store": {
+   "primary": {
+    "how": "D1 greenjobs (GreenJobs Cloudflare account)",
+    "failure_domain": "cloudflare-d1",
+    "status": "ready",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Daily D1 export to R2 greenjobs-backups (ops/d1_backup.py, cloud scheduled task 02:23 UTC)",
+     "failure_domain": "cloudflare-r2",
+     "status": "ready",
+     "last_drill": "2026-11-28",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/backup_restore_live_2026-11-28.json"
+    },
+    {
+     "how": "Second copy of the daily export outside Cloudflare (e.g. AWS S3, keys present in env)",
+     "failure_domain": "aws-s3",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Restore the latest R2 export into a fresh D1 (ops/d1_restore_drill.py, parents-first order)",
+     "failure_domain": "cloudflare-d1-new-db",
+     "status": "ready",
+     "last_drill": "2026-11-29",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_remote_2026-11-28.json"
+    },
+    {
+     "how": "Re-import from the Strategies archive in R2 greenjobs-archive (ops/import_rehearsal.py)",
+     "failure_domain": "strategies-archive-r2",
+     "status": "not_drilled",
+     "last_drill": "2026-11-28",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_2026-11-28.json"
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Read-only boards from the last export (static build, no apply)",
+     "failure_domain": "static-build",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Read-only boards on a second host",
+     "failure_domain": "second-host",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "public_boards": {
+   "primary": {
+    "how": "Worker greenjobs-platform + Pages greenjobs-ie/uk",
+    "failure_domain": "cloudflare-workers",
+    "status": "built_not_live",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Pages-only static boards (unroute the Worker; release.py unroute)",
+     "failure_domain": "cloudflare-pages",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": "deploy/rollback.sh"
+    },
+    {
+     "how": "Static mirror on a second host (Vercel token present)",
+     "failure_domain": "vercel",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Redeploy the last good release (release.py rollback)",
+     "failure_domain": "release-ledger",
+     "status": "ready",
+     "last_drill": "2026-11-23",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/rollback_do_drill_2026-11-23.json"
+    },
+    {
+     "how": "Rebuild from git on any machine (build_site.py + deploy_cloudflare.sh)",
+     "failure_domain": "git-rebuild",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Maintenance page with contact address on the second host",
+     "failure_domain": "second-host",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "DNS repoint to the static mirror",
+     "failure_domain": "dns-repoint",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "applications": {
+   "primary": {
+    "how": "Worker apply route -> Resend (send.greenjobs.*)",
+    "failure_domain": "resend",
+    "status": "built_not_live",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Every application stored in D1 before sending; cron retries failed deliveries every 10 min",
+     "failure_domain": "cloudflare-d1",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Daily D1 export holds the application rows (R2)",
+     "failure_domain": "cloudflare-r2",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Second mail provider for the transactional stream",
+     "failure_domain": "second-mail-provider",
+     "status": "pending_spend",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Staff console lists applications for manual forwarding",
+     "failure_domain": "staff-console",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Apply by email link to the job's or company-profile address (mailto)",
+     "failure_domain": "candidate-mail-client",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Site inbox rashieda@greenjobs.ie as last-resort route",
+     "failure_domain": "greenjobs-mailbox",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "member_signin": {
+   "primary": {
+    "how": "Emailed one-time link (Resend)",
+    "failure_domain": "resend",
+    "status": "built_not_live",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Accounts table in D1 + daily R2 export",
+     "failure_domain": "cloudflare-r2",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Off-Cloudflare export copy",
+     "failure_domain": "aws-s3",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Staff recovery console re-attaches a verified email",
+     "failure_domain": "staff-console",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Second mail provider for sign-in links",
+     "failure_domain": "second-mail-provider",
+     "status": "pending_spend",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Browse and apply without signing in (job pages stay public)",
+     "failure_domain": "public-pages",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Apply by email link",
+     "failure_domain": "candidate-mail-client",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "staff_console": {
+   "primary": {
+    "how": "Cloudflare Access (Zero Trust, staff OTP) + STAFF_EMAILS",
+    "failure_domain": "cloudflare-access",
+    "status": "missing",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Access app + policy re-created by ops/access_setup.py (idempotent)",
+     "failure_domain": "script-recreate",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Policy list mirrored in wrangler.toml STAFF_EMAILS",
+     "failure_domain": "git-config",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Staff actions via scripts with the API token (operator)",
+     "failure_domain": "operator-scripts",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Second identity provider on Access",
+     "failure_domain": "second-idp",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Console locked (fail closed); operator performs staff tasks on request",
+     "failure_domain": "operator",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Read-only exports for staff",
+     "failure_domain": "exports",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "monitoring": {
+   "primary": {
+    "how": "Hourly go_live_monitor in a Claude cloud scheduled task -> Telegram",
+    "failure_domain": "claude-cloud",
+    "status": "ready",
+    "last_drill": "2026-11-28",
+    "evidence": "CUTOVER_RUNBOOK T-2 Monitoring"
+   },
+   "backups": [
+    {
+     "how": "Worker uptime cron (UPTIME_ENABLED) -> OPS_ALERT_EMAIL via Resend",
+     "failure_domain": "cloudflare-workers-cron",
+     "status": "built_not_live",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "2-hourly dead-man watchdog on monitor state",
+     "failure_domain": "claude-cloud-watchdog",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "External free uptime pinger (third party)",
+     "failure_domain": "third-party-uptime",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "continuity_check.py daily report",
+     "failure_domain": "claude-cloud",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Telegram alert from any of the above",
+     "failure_domain": "telegram",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Email alert to the operator",
+     "failure_domain": "resend",
+     "status": "built_not_live",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  },
+  "ci_release": {
+   "primary": {
+    "how": "GitHub Actions greenjobs-ci on main",
+    "failure_domain": "github-actions",
+    "status": "missing",
+    "last_drill": "2026-11-30",
+    "evidence": "Actions refuse jobs: payments failed / spending limit"
+   },
+   "backups": [
+    {
+     "how": "ops/ci_runner.py in a Claude cloud scheduled task (commit status)",
+     "failure_domain": "claude-cloud",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Local full suite run_tests.sh before every push (hooks)",
+     "failure_domain": "operator-machine",
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/run_tests_2026-11-30.log"
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Self-hosted GitHub runner (no minutes)",
+     "failure_domain": "self-hosted-runner",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Promote from a cloud session or terminal (release.py, no Actions)",
+     "failure_domain": "release-py",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Staging in GreenJobs' own account (no ProdCraft dependency)",
+     "failure_domain": "cloudflare-staging-gj",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Staging in ProdCraft's account",
+     "failure_domain": "cloudflare-staging-prodcraft",
+     "status": "ready",
+     "last_drill": "2026-11-26",
+     "evidence": "STATUS_2026-11-28 B5"
+    }
+   ]
+  },
+  "credentials": {
+   "primary": {
+    "how": "Cloudflare token greenjobs-dns-read (expires 2026-12-31 until edited)",
+    "failure_domain": "cloudflare-token-a",
+    "status": "not_drilled",
+    "last_drill": null,
+    "evidence": null
+   },
+   "backups": [
+    {
+     "how": "Second Cloudflare token greenjobs-cf (no expiry) stored as a separate secret",
+     "failure_domain": "cloudflare-token-b",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Super Administrator login accounts@greenjobs.ie (Diana)",
+     "failure_domain": "human-superadmin",
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "Claude in Chrome report 30 Nov"
+    }
+   ],
+   "workarounds": [
+    {
+     "how": "Operator Administrator login (dashboard)",
+     "failure_domain": "human-admin",
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "Claude in Chrome report 30 Nov"
+    },
+    {
+     "how": "continuity_check.py token-expiry warning 30 days ahead",
+     "failure_domain": "claude-cloud",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ],
+   "fallbacks": [
+    {
+     "how": "Monitor cf_token_expiry alert",
+     "failure_domain": "claude-cloud-monitor",
+     "status": "not_drilled",
+     "last_drill": null,
+     "evidence": null
+    },
+    {
+     "how": "Token rotation runbook",
+     "failure_domain": "runbook",
+     "status": "missing",
+     "last_drill": null,
+     "evidence": null
+    }
+   ]
+  }
+ }
+}
