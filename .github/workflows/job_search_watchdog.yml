@@ -39,7 +39,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Check last successful job_search_daily, dispatch, and alarm on chronic failure
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         env:
           # Hours since the last successful primary run before we dispatch.
           # 26h: gives the primary cron (07:13/07:53 UTC) a full buffer.
