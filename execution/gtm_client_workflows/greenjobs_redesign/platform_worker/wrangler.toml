@@ -365,11 +365,11 @@ LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs.ie":"ie","www.greenjobs.ie":"ie","greenjobs.co.uk":"uk","www.greenjobs.co.uk":"uk"}'
 ACCESS_TEAM_DOMAIN = ""
 ACCESS_AUD = ""
-STAFF_EMAILS = ""
+STAFF_EMAILS = "debanjan@prodcraft.fyi,diana@greenjobs.ie,rashieda@greenjobs.ie"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; must equal the Access policy (ops/access_setup.py)
 ACCESS_SERVICE_TOKEN_IDS = ""
 APPLY_ROUTING = "inbox"
-APPLY_INBOX_IE = ""
-APPLY_INBOX_UK = ""
+APPLY_INBOX_IE = "rashieda@greenjobs.ie"   # last resort only: job apply_email -> company-profile email (Diana 26 Nov) -> this inbox
+APPLY_INBOX_UK = "rashieda@greenjobs.ie"   # same; no greenjobs.co.uk mailboxes exist
 # Switch-day flip (CUTOVER_RUNBOOK §2, one committed change + `release.py promote`, never a dashboard edit):
 #   MAIL_PROVIDER = "resend", DRY_RUN = "0", LIVE_CONFIRM = "send-applications"; `release.py check-config --golive` must exit 0 first.
 MAIL_PROVIDER = "none"
