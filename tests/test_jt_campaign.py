@@ -67,7 +67,10 @@ class FakeInstantly:
     """In-memory Instantly: accounts, tags, campaigns, leads, emails (send log), blocklist."""
 
     def __init__(
-        self, sent_to: list[str] | None = None, blocked: list[str] | None = None
+        self,
+        sent_to: list[str] | None = None,
+        blocked: list[str] | None = None,
+        extra_jt: list[dict] | None = None,
     ) -> None:
         self.calls: list[tuple[str, str]] = []
         self.tags = [{"id": "T-src", "label": m.SOURCE_TAG}]
@@ -110,6 +113,7 @@ class FakeInstantly:
             "C-jt": [
                 {"id": "L0", "email": "alice@acme-widgets.com", "first_name": "Alice"}
             ]
+            + (extra_jt or [])
         }
         self.emails = [
             {
@@ -174,6 +178,10 @@ class FakeInstantly:
                     ]
                 }
             )
+        if method == "POST" and path.endswith("/activate"):
+            c = next(c for c in self.campaigns if c["id"] == path.split("/")[2])
+            c["status"] = 1
+            return Resp({})
         if method == "POST" and path == "/custom-tags":
             self.tags.append({"id": "T-live", "label": body["label"]})
             return Resp({"id": "T-live"})
@@ -191,16 +199,16 @@ class FakeInstantly:
 class FakeLO:
     billed = 0
 
-    def __init__(self, found: dict[str, str] | None = None) -> None:
+    def __init__(self, found: dict[str, list[str]] | None = None) -> None:
         self.found = found or {}
 
-    def find(self, domain, tokens):
-        return (self.found.get(domain, ""), "fake leadocean")
+    def find(self, domain, key):
+        got = self.found.get(domain, [])
+        return list(got), f"fake leadocean {len(got)}"
 
 
 def make_rv(results: dict[str, dict]) -> m.ReoonChecker:
-    rv = m.ReoonChecker(spend=False, max_credits=0, cache=results)
-    return rv
+    return m.ReoonChecker(spend=False, max_credits=0, cache=results)
 
 
 SAFE = {"status": "safe", "score": 98, "catch_all": False, "safe": True, "role": False}
@@ -211,6 +219,7 @@ CATCH = {
     "safe": False,
     "role": False,
 }
+APPROVED_1 = 'Alice,\n\nLine one about acme-widgets.com & its "widgets".\n\nSender\nFounder, Example'
 
 
 @pytest.fixture(autouse=True)
@@ -218,24 +227,33 @@ def _tmp_out(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "OUT", tmp_path / "out")
     monkeypatch.setattr(m, "LEDGER", tmp_path / "out" / "ledger.jsonl")
     monkeypatch.setattr(m, "GO_LOG", tmp_path / "out" / "go_log.jsonl")
+    monkeypatch.setattr(m, "SEED_PASS", tmp_path / "out" / "seed_pass.json")
 
 
-def run_plan(tmp_path, fake, lo, rv, n=3):
-    a = m.build_parser().parse_args(
-        [
-            "plan",
-            "--input",
-            str(write_input(tmp_path, n)),
-            "--email-id",
-            "E1",
-            "--expect",
-            str(n),
-            "--out",
-            str(tmp_path / "plan.json"),
-        ]
-    )
+def run_plan(tmp_path, fake, lo, rv, n=3, extra=(), out=None):
+    out = out or tmp_path / "plan.json"
+    argv = [
+        "plan",
+        "--input",
+        str(write_input(tmp_path, n)),
+        "--email-id",
+        "E1",
+        "--expect",
+        str(n),
+    ]
+    a = m.build_parser().parse_args([*argv, "--out", str(out), *extra])
     api = m.Instantly("k", live=False, session=fake, email_gap=0)
     return m.cmd_plan(a, api=api, lo=lo, rv=rv)
+
+
+def live(fake):
+    return m.Instantly("k", live=True, session=fake, email_gap=0)
+
+
+def pass_seed(tmp_path, body=APPROVED_1):
+    received = tmp_path / "received.txt"
+    received.write_text(body.replace("\n", "\r\n") + "  \r\n", encoding="utf-8")
+    return m.seed_pass(tmp_path / "plan.json", received.read_text(encoding="utf-8"))
 
 
 def test_parser_synthetic_three_sections():
@@ -243,10 +261,7 @@ def test_parser_synthetic_three_sections():
     assert [s["company"] for s in secs] == ["ACME WIDGETS", "BETA LABS", "GAMMA CO"]
     assert [s["first_name"] for s in secs] == ["Alice", "Dr. Zed", "Carol"]
     assert secs[0]["subject_1"] == "widgets on acme-widgets.com"
-    assert secs[0]["body_1"] == (
-        'Alice,\n\nLine one about acme-widgets.com & its "widgets".\n\n'
-        "Sender\nFounder, Example"
-    )
+    assert secs[0]["body_1"] == APPROVED_1
     assert (
         secs[2]["body_2"].endswith("Founder, Example")
         and "quoted" not in secs[2]["body_2"]
@@ -256,7 +271,6 @@ def test_parser_synthetic_three_sections():
         "betalabs.com",
         "alfascientific.com",
     ]
-    assert m.name_tokens("Dr. Zed") == {"zed"}
 
 
 def test_parser_fails_loud_on_wrong_count():
@@ -270,12 +284,48 @@ def test_parser_fails_loud_on_missing_followup():
         m.parse_sections(m.html_to_text(bad), expect=1)
 
 
+def test_name_key_first_name_or_title_surname():
+    assert m.name_key("Val") == ("first_name", "val")
+    assert m.name_key("Dr. Zed") == ("last_name", "zed")
+    rows = [
+        {
+            "email": "a@x.com",
+            "first_name": "Zed",
+            "last_name": "Other",
+        },  # first name only: no match for Dr. Zed
+        {"email": "b@x.com", "first_name": "Ann", "last_name": "Zed"},
+        {
+            "email": "c@x.com",
+            "first_name": "Other",
+            "last_name": "Alice",
+        },  # surname must not match "Alice"
+    ]
+    assert m.candidates(rows, "x.com", ("last_name", "zed"), m.JT_FIELDS) == ["b@x.com"]
+    assert m.candidates(rows, "x.com", ("first_name", "alice"), m.JT_FIELDS) == []
+
+
+def test_ambiguous_name_is_held_with_candidates(tmp_path):
+    fake = FakeInstantly(
+        extra_jt=[
+            {"id": "L9", "email": "alice.b@acme-widgets.com", "first_name": "Alice"}
+        ]
+    )
+    rv = make_rv({"alice@acme-widgets.com": SAFE, "alice.b@acme-widgets.com": SAFE})
+    plan = run_plan(tmp_path, fake, FakeLO(), rv)
+    row = plan["leads"][0]
+    assert row["status"] == "held" and row["reason"] == "ambiguous_name"
+    assert (
+        "alice@acme-widgets.com" in row["evidence"][0]
+        and "alice.b@acme-widgets.com" in row["evidence"][0]
+    )
+
+
 def test_dedupe_holds_prior_send_domain_and_catchall(tmp_path):
     fake = FakeInstantly(sent_to=["someone@alfascientific.com"])
     lo = FakeLO(
         {
-            "betalabs.com": "zed@betalabs.com",
-            "alfascientific.com": "carol@alfascientific.com",
+            "betalabs.com": ["zed@betalabs.com"],
+            "alfascientific.com": ["carol@alfascientific.com"],
         }
     )
     rv = make_rv(
@@ -304,19 +354,120 @@ def test_dedupe_holds_prior_send_domain_and_catchall(tmp_path):
     assert fake.writes() == []
 
 
+def test_duplicate_email_is_held(tmp_path):
+    lo = FakeLO({"betalabs.com": ["alice@acme-widgets.com"]})
+    plan = run_plan(
+        tmp_path,
+        FakeInstantly(),
+        lo,
+        make_rv({"alice@acme-widgets.com": SAFE}),
+        n=2,
+        extra=["--emails", '{"2": "alice@acme-widgets.com"}'],
+    )
+    assert plan["leads"][0]["status"] == "ready"
+    assert (
+        plan["leads"][1]["reason"] == "duplicate_email"
+        and "section 1" in plan["leads"][1]["evidence"][0]
+    )
+
+
 def test_blocklist_holds(tmp_path):
     fake = FakeInstantly(blocked=["acme-widgets.com"])
     plan = run_plan(tmp_path, fake, FakeLO(), make_rv({"alice@acme-widgets.com": SAFE}))
     assert plan["leads"][0]["reason"] == "blocklist"
 
 
+def test_paging_fails_closed_and_blocklist_paginates():
+    class Endless(FakeInstantly):
+        def request(self, method, url, **kw):
+            path = url.replace(m.API, "")
+            self.calls.append((method, path))
+            after = (kw.get("params") or {}).get("starting_after") or 0
+            if path == "/block-lists-entries" and int(after) < 2:
+                v = "acme-widgets.com" if int(after) == 1 else "other.com"
+                return Resp(
+                    {
+                        "items": [{"id": "B", "bl_value": v}],
+                        "next_starting_after": str(int(after) + 1),
+                    }
+                )
+            if path == "/block-lists-entries":
+                return Resp({"items": [{"id": "Z", "bl_value": "z.com"}]})
+            return Resp({"items": [{"id": "x"}], "next_starting_after": "more"})
+
+    api = m.Instantly("k", session=Endless(), email_gap=0)
+    assert m.blocklist_hits(api, "acme-widgets.com")  # hit sits on page 2
+    with pytest.raises(SystemExit, match="FAIL CLOSED"):
+        api.paged("/emails", {"search": "x.com"})
+
+
 def test_unverified_without_verify_is_held_and_spends_nothing(tmp_path):
-    fake = FakeInstantly()
-    plan = run_plan(tmp_path, fake, FakeLO(), make_rv({}))
+    plan = run_plan(tmp_path, FakeInstantly(), FakeLO(), make_rv({}))
     assert (
         plan["leads"][0]["reason"] == "unverified"
         and plan["spend"]["reoon_credits"] == 0
     )
+
+
+def test_release_and_emails_override(tmp_path):
+    lo = FakeLO({"betalabs.com": ["zed@betalabs.com"]})
+    rv = make_rv({"zed@betalabs.com": CATCH, "carol@gamma.test": SAFE})
+    fake = FakeInstantly(sent_to=["x@alfascientific.com"])
+    plan = run_plan(
+        tmp_path,
+        fake,
+        lo,
+        rv,
+        extra=["--release", "1,2,3", "--emails", '{"3": "carol@gamma.test"}'],
+    )
+    a, b, c = plan["leads"]
+    assert (
+        a["status"] == "ready"
+        and a["reason"] == "operator_release"
+        and a["released_from"] == "unverified"
+    )
+    assert b["status"] == "ready" and b["released_from"] == "catch_all"
+    # an operator address still meets the domain send-log gate; prior_send is never releasable
+    assert (
+        c["email_source"] == "operator"
+        and c["reason"] == "prior_send"
+        and c["status"] == "held"
+    )
+    assert any("--release refused" in e for e in c["evidence"]) and plan[
+        "released"
+    ] == [1, 2, 3]
+
+
+def test_release_never_lifts_no_email(tmp_path):
+    plan = run_plan(
+        tmp_path, FakeInstantly(), FakeLO(), make_rv({}), n=2, extra=["--release", "2"]
+    )
+    assert (
+        plan["leads"][1]["reason"] == "not_found"
+        and plan["leads"][1]["status"] == "held"
+    )
+
+
+def test_emails_override_is_reoon_verified(tmp_path):
+    rv = make_rv({"zed@betalabs.com": CATCH})
+    plan = run_plan(
+        tmp_path,
+        FakeInstantly(),
+        FakeLO(),
+        rv,
+        n=2,
+        extra=["--emails", '{"2": "zed@betalabs.com"}'],
+    )
+    assert (
+        plan["leads"][1]["reason"] == "catch_all"
+        and plan["leads"][1]["status"] == "held"
+    )
+
+
+def test_out_parent_dir_is_created(tmp_path):
+    out = tmp_path / "new" / "deeper" / "plan.json"
+    run_plan(tmp_path, FakeInstantly(), FakeLO(), make_rv({}), out=out)
+    assert out.exists()
 
 
 def test_missing_live_writes_nothing(tmp_path):
@@ -328,20 +479,78 @@ def test_missing_live_writes_nothing(tmp_path):
         m.cmd_apply(a, api=m.Instantly("k", live=False, session=fake))["dry_run"]
         is True
     )
+    s = m.build_parser().parse_args(["seed", "--plan", str(tmp_path / "plan.json")])
+    assert (
+        m.cmd_seed(s, api=m.Instantly("k", live=False, session=fake))["dry_run"] is True
+    )
     assert len(fake.calls) == n and fake.writes() == []
+    pass_seed(tmp_path)
     with pytest.raises(m.WriteBlocked):
-        m.apply_plan(m.Instantly("k", live=False, session=fake), plan, None, 12, "html")
+        m.apply_plan(
+            m.Instantly("k", live=False, session=fake),
+            plan,
+            None,
+            12,
+            "html",
+            m.plan_sha(tmp_path / "plan.json"),
+        )
     with pytest.raises(SystemExit, match="REFUSED"):
         m.cmd_activate(m.build_parser().parse_args(["activate", "--confirm-go", "go"]))
-    assert plan["leads"][0]["status"] == "ready"
+
+
+def test_seed_gate_blocks_apply_until_pass(tmp_path):
+    fake = FakeInstantly()
+    plan = run_plan(tmp_path, fake, FakeLO(), make_rv({"alice@acme-widgets.com": SAFE}))
+    sha = m.plan_sha(tmp_path / "plan.json")
+    with pytest.raises(SystemExit, match="seed check not passed"):
+        m.apply_plan(live(fake), plan, None, 12, "html", sha)
+    assert (
+        pass_seed(tmp_path, APPROVED_1.replace("widgets", "gadgets"))["result"]
+        == "FAIL"
+    )
+    with pytest.raises(SystemExit, match="seed check not passed"):
+        m.apply_plan(live(fake), plan, None, 12, "html", sha)
+    assert (
+        pass_seed(tmp_path)["result"] == "PASS"
+    )  # CRLF + trailing spaces normalised only
+    with pytest.raises(SystemExit, match="another plan"):
+        m.apply_plan(live(fake), plan, None, 12, "html", "0" * 64)
+    assert fake.writes() == []
+
+
+def test_seed_campaign_holds_only_seed_and_is_24_7(tmp_path):
+    fake = FakeInstantly()
+    plan = run_plan(tmp_path, fake, FakeLO(), make_rv({"alice@acme-widgets.com": SAFE}))
+    out = m.run_seed(
+        live(fake), plan, ["in2@send.test"], "html", "seed@example.test", activate=True
+    )
+    camp = next(c for c in fake.campaigns if c["name"] == m.SEED_CAMPAIGN)
+    sched = camp["campaign_schedule"]["schedules"][0]
+    assert sched["timing"] == {"from": "00:00", "to": "23:59"} and all(
+        sched["days"].values()
+    )
+    assert sched["timezone"] == "America/Chicago" and camp["status"] == 1
+    assert [lead["email"] for lead in fake.leads[out["campaign_id"]]] == [
+        "seed@example.test"
+    ]
+    assert (
+        fake.leads[out["campaign_id"]][0]["payload"]["subject_1"]
+        == "widgets on acme-widgets.com"
+    )
+    w = len(fake.writes())
+    m.run_seed(
+        live(fake), plan, ["in2@send.test"], "html", "seed@example.test", activate=True
+    )
+    assert len(fake.writes()) == w  # re-run converges
 
 
 def test_apply_then_rerun_is_noop(tmp_path):
     fake = FakeInstantly()
     plan = run_plan(tmp_path, fake, FakeLO(), make_rv({"alice@acme-widgets.com": SAFE}))
-    api = m.Instantly("k", live=True, session=fake, email_gap=0)
-    first = m.apply_plan(api, plan, None, 12, "html", seed="seed@example.test")
-    assert first["leads"] == {"added": 1, "held_in_plan": 2, "seed_added": 1}
+    pass_seed(tmp_path)
+    sha = m.plan_sha(tmp_path / "plan.json")
+    first = m.apply_plan(live(fake), plan, None, 12, "html", sha)
+    assert first["leads"] == {"added": 1, "held_in_plan": 2}
     camp = next(c for c in fake.campaigns if c["name"] == m.CAMPAIGN)
     assert (
         camp["status"] == 0
@@ -352,20 +561,9 @@ def test_apply_then_rerun_is_noop(tmp_path):
     assert steps[0]["delay"] == 5 and steps[1]["variants"][0]["subject"] == ""
     assert camp["campaign_schedule"]["schedules"][0]["timezone"] == "America/Chicago"
     w1 = len(fake.writes())
-    second = m.apply_plan(
-        m.Instantly("k", live=True, session=fake, email_gap=0),
-        plan,
-        None,
-        12,
-        "html",
-        seed="seed@example.test",
-    )
+    second = m.apply_plan(live(fake), plan, None, 12, "html", sha)
     assert len(fake.writes()) == w1  # converged: no campaign, lead, tag or step write
-    assert second["leads"] == {
-        "skip_already_in_campaign": 1,
-        "held_in_plan": 2,
-        "seed_already_in_campaign": 1,
-    }
+    assert second["leads"] == {"skip_already_in_campaign": 1, "held_in_plan": 2}
     assert sum(c["name"] == m.CAMPAIGN for c in fake.campaigns) == 1
 
 

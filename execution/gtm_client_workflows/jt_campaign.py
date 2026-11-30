@@ -4,9 +4,10 @@ description: Parses the partner-approved batch email (N sections of Email 1 + fi
              verifies each prospect's address (JT campaigns -> LeadOcean -> Reoon), gates every domain against
              Instantly's send log and blocklist, picks 2 warm idle inboxes, then creates/updates a PAUSED campaign
              and upserts leads with custom variables. Dry run by default; nothing writes to Instantly without --live.
-inputs: subcommand plan, apply, activate, holiday or seed-check; plan: --input (Instantly thread JSON),
-        --email-id, --domains JSON, --accounts, --verify, --max-reoon, --leadocean, --max-leadocean-rows;
-        apply: --plan FILE --live; activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
+inputs: subcommand plan, seed, seed-pass, apply, activate or holiday; plan: --input (Instantly thread JSON),
+        --email-id, --domains JSON, --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean,
+        --max-leadocean-rows; seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
+        apply: --plan FILE --live (refused until seed-pass PASS for that plan); activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
         LEADOCEAN_API_KEY (optional), REOON_API_KEY/REOON_TOKEN (--verify), GMAIL_SMTP_USER (seed lead).
 outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledger.jsonl (spend rows) and
          .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate). --live: POST/PATCH /api/v2/campaigns,
@@ -14,6 +15,8 @@ outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledg
 
 Usage:
     python3 execution/gtm_client_workflows/jt_campaign.py plan [--input F] [--verify] [--domains '{"6":"x.com"}']
+    python3 execution/gtm_client_workflows/jt_campaign.py seed --plan P --live --activate   # seed-only 24/7 twin
+    python3 execution/gtm_client_workflows/jt_campaign.py seed-pass --plan P --received received_body.txt
     python3 execution/gtm_client_workflows/jt_campaign.py apply --plan .tmp/jt_campaign/plan_2026-11-30.json --live
     python3 execution/gtm_client_workflows/jt_campaign.py activate --live --confirm-go "go - Les, 30 Nov"
     python3 execution/gtm_client_workflows/jt_campaign.py holiday [--live]     # pause 24 Dec-1 Jan, resume after
@@ -26,6 +29,8 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import difflib
+import hashlib
 import html
 import io
 import json
@@ -59,9 +64,11 @@ UA = "Mozilla/5.0 (X11; Linux x86_64) jt-campaign/1.0"
 OUT = ROOT / ".tmp" / "jt_campaign"
 LEDGER = OUT / "ledger.jsonl"
 GO_LOG = OUT / "go_log.jsonl"
+SEED_PASS = OUT / "seed_pass.json"
 DEFAULT_INPUT = ROOT / ".tmp" / "instantly_threads" / "jacobtyler.com.json"
 DEFAULT_EMAIL_ID = "01a22790-4e57-799b-82f7-efa0d95e907f"
 CAMPAIGN = "DM_Jacob Tyler"
+SEED_CAMPAIGN = "DM_Jacob Tyler - seed"
 SOURCE_TAG = "Deb_Oct 6 26"
 LIVE_TAG = "Deb_JT_live"
 JT_PREFIX = "JT -"
@@ -203,12 +210,35 @@ def extract_domain(sec: dict[str, Any]) -> str:
     return Counter(hits).most_common(1)[0][0] if hits else ""
 
 
-def name_tokens(first_name: str) -> set[str]:
-    return {
-        t
-        for t in re.split(r"[\s.,]+", first_name.lower())
-        if t and t not in {"dr", "mr", "ms", "mrs", "prof"}
-    }
+TITLES = {"dr", "mr", "ms", "mrs", "prof"}
+
+
+def name_key(salutation: str) -> tuple[str, str]:
+    """('first_name', 'val') for "Val"; ('last_name', 'chang') for "Dr. Chang" (titled salutations name the
+    surname). Matching uses that one field only."""
+    toks = [t for t in re.split(r"[\s.,]+", salutation.lower()) if t]
+    if toks and toks[0] in TITLES:
+        return "last_name", " ".join(toks[1:])
+    return "first_name", " ".join(toks)
+
+
+def candidates(
+    rows: list[dict], domain: str, key: tuple[str, str], fields: dict[str, str]
+) -> list[str]:
+    """Distinct addresses @domain whose first (or, for titled salutations, last) name equals the key."""
+    field, want = key
+    out: list[str] = []
+    for r in rows:
+        em = (r.get(fields["email"]) or "").lower()
+        if callable(fields.get("pick")):
+            em = fields["pick"](r)
+        if (
+            em.endswith("@" + domain)
+            and (r.get(fields[field]) or "").strip().lower() == want
+            and em not in out
+        ):
+            out.append(em)
+    return out
 
 
 # ----------------------------------------------------------------------------- Instantly client
@@ -266,9 +296,11 @@ class Instantly:
             items += d.get("items", []) or []
             after = d.get("next_starting_after")
             if not after or not d.get("items"):
-                break
+                return items
             time.sleep(gap)
-        return items
+        raise SystemExit(
+            f"FAIL CLOSED: GET {path} still paging after {MAX_PAGES} pages"
+        )
 
     def leads(self, campaign_id: str) -> list[dict]:
         items, after = [], None
@@ -280,8 +312,10 @@ class Instantly:
             items += d.get("items", []) or []
             after = d.get("next_starting_after")
             if not after or not d.get("items"):
-                break
-        return items
+                return items
+        raise SystemExit(
+            f"FAIL CLOSED: leads of {campaign_id} still paging after {MAX_PAGES} pages"
+        )
 
     def campaigns(self, search: str) -> list[dict]:
         return self.paged("/campaigns", {"search": search})
@@ -333,9 +367,7 @@ def send_log_hits(api: Instantly, domain: str) -> list[str]:
 
 
 def blocklist_hits(api: Instantly, domain: str, email: str = "") -> list[str]:
-    items = api.req(
-        "GET", "/block-lists-entries", params={"search": domain, "limit": 100}
-    ).get("items", [])
+    items = api.paged("/block-lists-entries", {"search": domain})
     keys = {domain, email.lower()} - {""}
     return [
         f"blocklist entry {b.get('id')} value {b.get('bl_value')}"
@@ -360,7 +392,7 @@ def choose_accounts(api: Instantly, n: int = 2) -> tuple[list[str], list[str]]:
     )
     busy: dict[str, str] = {}
     for c in api.paged("/campaigns"):
-        if c.get("status") != ACTIVE or c.get("name") == CAMPAIGN:
+        if c.get("status") != ACTIVE or c.get("name") in (CAMPAIGN, SEED_CAMPAIGN):
             continue
         for e in c.get("email_list") or []:
             busy[e.lower()] = c["name"]
@@ -399,16 +431,7 @@ def jt_leads(api: Instantly) -> list[dict]:
     return out
 
 
-def match_jt(leads: list[dict], domain: str, tokens: set[str]) -> str:
-    for lead in leads:
-        em = (lead.get("email") or "").lower()
-        names = {
-            (lead.get("first_name") or "").lower(),
-            (lead.get("last_name") or "").lower(),
-        } - {""}
-        if em.endswith("@" + domain) and names & tokens:
-            return em
-    return ""
+JT_FIELDS = {"email": "email", "first_name": "first_name", "last_name": "last_name"}
 
 
 class LeadOceanFinder:
@@ -433,24 +456,43 @@ class LeadOceanFinder:
         bills a handful of senior rows, not the whole company."""
         return {"domain": [domain], "emailType": ["work"], "seniority": SENIORITY}
 
-    def find(self, domain: str, tokens: set[str]) -> tuple[str, str]:
+    def find(self, domain: str, key: tuple[str, str]) -> tuple[list[str], str]:
+        """-> (candidate addresses matching the name key, evidence)."""
+        email, ev = self._load(domain)
+        if email is None:
+            return [], ev
+        rows = list(csv.DictReader(io.StringIO(email)))
+        fields = {
+            "email": "",
+            "first_name": "profile_first_name",
+            "last_name": "profile_last_name",
+            "pick": lambda r: self.lol.pick_email(r)[0],
+        }
+        found = candidates(rows, domain, key, fields)
+        return (
+            found,
+            f"leadocean: {len(found)} person(s) at domain match {key[0]}={key[1]!r}",
+        )
+
+    def _load(self, domain: str) -> tuple[str | None, str]:
+        """Cached export text for the domain, or (None, why not)."""
         if not self.lo:
-            return "", f"leadocean skipped: {self.err}"
+            return None, f"leadocean skipped: {self.err}"
         cache = OUT / "leadocean" / f"{domain}.csv"
         if not cache.exists():
             try:
                 total = int(self.lo.count(self.filters(domain)).get("total") or 0)
             except RuntimeError as e:
-                return "", f"leadocean count failed: {str(e)[:120]}"
+                return None, f"leadocean count failed: {str(e)[:120]}"
             if not total:
-                return "", "leadocean: 0 people with a work email at domain"
+                return None, "leadocean: 0 people with a work email at domain"
             if not self.spend:
                 return (
-                    "",
+                    None,
                     f"leadocean: {total} senior people at domain (export not run; pass --leadocean)",
                 )
             if total > self.left:
-                return "", (
+                return None, (
                     f"leadocean: {total} senior people at domain > {self.left} rows left under "
                     "--max-leadocean-rows; raise it or pass the address via JT/--domains"
                 )
@@ -470,12 +512,12 @@ class LeadOceanFinder:
                         break
                     time.sleep(5)
                 if d.get("status") != "done":
-                    return "", f"leadocean export {d.get('status')}"
+                    return None, f"leadocean export {d.get('status')}"
                 r = self.lo.req(
                     "GET", f"/v1/exports/{job['id']}/download", raw=True, timeout=180
                 )
             except RuntimeError as e:
-                return "", f"leadocean export failed: {str(e)[:120]}"
+                return None, f"leadocean export failed: {str(e)[:120]}"
             self.left -= limit
             self.billed += int(d.get("billed") or limit)
             _ledger(
@@ -487,19 +529,7 @@ class LeadOceanFinder:
             )
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_text(r.text, encoding="utf-8")
-        for row in csv.DictReader(io.StringIO(cache.read_text(encoding="utf-8"))):
-            names = {
-                (row.get("profile_first_name") or "").lower(),
-                (row.get("profile_last_name") or "").lower(),
-            }
-            if names & tokens:
-                addr, status, _d, _t = self.lol.pick_email(row)
-                if addr.endswith("@" + domain):
-                    return (
-                        addr,
-                        f"leadocean person {row.get('person_id')} status {status}",
-                    )
-        return "", "leadocean: no person at domain matches the salutation name"
+        return cache.read_text(encoding="utf-8"), "leadocean cache"
 
 
 class ReoonChecker:
@@ -560,6 +590,21 @@ def _ledger(row: dict) -> None:
 
 
 # ----------------------------------------------------------------------------- plan
+def _held(row: dict, reason: str, evidence: list[str]) -> None:
+    row.update(status="held", reason=reason, evidence=evidence)
+
+
+# Holds an operator release may NOT lift: no address, or a double-send / blocklist / duplicate risk.
+UNRELEASABLE = {
+    "no_domain",
+    "not_found",
+    "ambiguous_name",
+    "prior_send",
+    "blocklist",
+    "duplicate_email",
+}
+
+
 def build_plan(
     api: Instantly,
     sections: list[dict],
@@ -567,21 +612,26 @@ def build_plan(
     accounts: list[str] | None,
     lo: Any,
     rv: ReoonChecker,
+    emails: dict[str, str] | None = None,
+    release: set[int] | None = None,
 ) -> dict[str, Any]:
+    emails, release = emails or {}, release or set()
     if accounts:
         chosen, rejects = accounts, ["--accounts override: selection skipped"]
     else:
         chosen, rejects = choose_accounts(api)
     jt = jt_leads(api)
-    rows = []
+    rows: list[dict] = []
+    seen: dict[str, int] = {}
     for s in sections:
         override = domains.get(str(s["n"])) or domains.get(s["company"])
         domain = (override or extract_domain(s)).lower().removeprefix("www.")
-        tokens = name_tokens(s["first_name"])
+        key = name_key(s["first_name"])
         row = {
             **s,
             "domain": domain,
             "domain_source": "override" if override else "copy",
+            "name_key": list(key),
             "email": "",
             "email_source": "",
             "find_log": [],
@@ -591,63 +641,88 @@ def build_plan(
             "evidence": [],
         }
         rows.append(row)
+        given = (emails.get(str(s["n"])) or "").strip().lower()
+        if not domain and given:
+            domain = row["domain"] = given.split("@")[-1]
         if not domain:
-            row.update(
-                reason="no_domain",
-                evidence=["no site domain in subject/bodies; pass --domains"],
+            _held(
+                row, "no_domain", ["no site domain in subject/bodies; pass --domains"]
             )
             continue
-        sent = send_log_hits(api, domain)
-        blocked = blocklist_hits(api, domain)
+        gate_domains = [domain]
+        if given and not given.endswith("@" + domain):
+            gate_domains.append(given.split("@")[-1])
+        sent = [h for d in gate_domains for h in send_log_hits(api, d)]
+        blocked = [h for d in gate_domains for h in blocklist_hits(api, d)]
         row["gates"] = {"send_log": sent, "blocklist": blocked}
-        email = match_jt(jt, domain, tokens)
-        if email:
-            row.update(email=email, email_source="jt_campaign")
+        if given:
+            found, src = [given], "operator"
+            row["find_log"].append("address supplied by --emails")
         else:
+            found, src = candidates(jt, domain, key, JT_FIELDS), "jt_campaign"
             row["find_log"].append(
-                f"jt campaigns: no lead @{domain} named {sorted(tokens)}"
+                f"jt campaigns: {len(found)} lead(s) @{domain} with {key[0]}={key[1]!r}"
             )
-            email, ev = (
-                lo.find(domain, tokens) if lo else ("", "leadocean not configured")
-            )
-            row["find_log"].append(ev)
-            if email:
-                row.update(email=email, email_source="leadocean")
+            if not found:
+                found, ev = (
+                    lo.find(domain, key) if lo else ([], "leadocean not configured")
+                )
+                src = "leadocean"
+                row["find_log"].append(ev)
+        if len(found) == 1:
+            row.update(email=found[0], email_source=src)
         if sent:
-            row.update(reason="prior_send", evidence=sent)
-            continue
-        if blocked:
-            row.update(reason="blocklist", evidence=blocked)
-            continue
-        if not email:
-            row.update(reason="not_found", evidence=row["find_log"])
-            continue
-        bl2 = blocklist_hits(api, domain, email)
-        if bl2:
-            row.update(reason="blocklist", evidence=bl2)
-            continue
-        v = rv.check(email)
-        row["reoon"] = {
-            k: v.get(k)
-            for k in ("status", "score", "catch_all", "safe", "bucket", "source")
-        }
-        if v["bucket"] == "main":
-            row.update(status="ready", reason="verified")
-        else:
-            reason = {
-                "catchall": "catch_all",
-                "unverified": "unverified",
-                "error": "reoon_error",
-            }.get(v["bucket"], "invalid")
-            row.update(
-                reason=reason,
-                evidence=[
-                    (
-                        f"reoon status {v.get('status')} score {v.get('score')} "
-                        f"catch_all {v.get('catch_all')} ({v.get('source')})"
-                    )
-                ],
+            _held(row, "prior_send", sent)
+        elif blocked:
+            _held(row, "blocklist", blocked)
+        elif len(found) > 1:
+            _held(
+                row,
+                "ambiguous_name",
+                [f"{len(found)} candidates ({src}): {', '.join(found)}"],
             )
+        elif not found:
+            _held(row, "not_found", row["find_log"])
+        elif row["email"] in seen:
+            _held(
+                row,
+                "duplicate_email",
+                [f"same address as section {seen[row['email']]}"],
+            )
+        elif bl2 := blocklist_hits(api, row["email"].split("@")[-1], row["email"]):
+            _held(row, "blocklist", bl2)
+        else:
+            v = rv.check(row["email"])
+            row["reoon"] = {
+                k: v.get(k)
+                for k in ("status", "score", "catch_all", "safe", "bucket", "source")
+            }
+            if v["bucket"] == "main":
+                row.update(status="ready", reason="verified")
+            else:
+                reason = {
+                    "catchall": "catch_all",
+                    "unverified": "unverified",
+                    "error": "reoon_error",
+                }.get(v["bucket"], "invalid")
+                ev = (
+                    f"reoon status {v.get('status')} score {v.get('score')} "
+                    f"catch_all {v.get('catch_all')} ({v.get('source')})"
+                )
+                _held(row, reason, [ev])
+        if row["email"]:
+            seen.setdefault(row["email"], s["n"])
+        if s["n"] in release and row["status"] == "held":
+            if row["email"] and row["reason"] not in UNRELEASABLE:
+                row.update(
+                    status="ready",
+                    released_from=row["reason"],
+                    reason="operator_release",
+                )
+            else:
+                row["evidence"].append(
+                    f"--release refused: hold {row['reason']!r} cannot be released"
+                )
     if rv.used:
         reoon.append_ledger(
             {
@@ -664,6 +739,7 @@ def build_plan(
         "created": dt.datetime.now(ZoneInfo(TZ)).isoformat(timespec="seconds"),
         "accounts": {"chosen": chosen, "rejects": rejects},
         "leads": rows,
+        "released": sorted(release),
         "seed": {
             "env": SEED_ENV,
             "present": bool(os.environ.get(SEED_ENV)),
@@ -687,7 +763,10 @@ def summarise(plan: dict) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------- campaign
-def campaign_payload(accounts: list[str], daily_limit: int) -> dict[str, Any]:
+def campaign_payload(
+    accounts: list[str], daily_limit: int, name: str = CAMPAIGN, all_hours: bool = False
+) -> dict[str, Any]:
+    """The approved spec. all_hours=True is the seed twin: same settings/steps, schedule 24/7."""
     steps = [
         {
             "type": "email",
@@ -702,16 +781,24 @@ def campaign_payload(accounts: list[str], daily_limit: int) -> dict[str, Any]:
             "variants": [{"subject": "", "body": "{{body_2}}"}],
         },
     ]
-    days = {str(d): 1 <= d <= 5 for d in range(7)}
+    days = {str(d): all_hours or 1 <= d <= 5 for d in range(7)}
+    timing = (
+        {"from": "00:00", "to": "23:59"}
+        if all_hours
+        else {"from": "09:00", "to": "13:00"}
+    )
+    start = (
+        dt.datetime.now(ZoneInfo(TZ)).date().isoformat() if all_hours else START_DATE
+    )
     return {
-        "name": CAMPAIGN,
+        "name": name,
         "sequences": [{"steps": steps}],
         "campaign_schedule": {
-            "start_date": START_DATE,
+            "start_date": start,
             "schedules": [
                 {
-                    "name": "US Central mornings",
-                    "timing": {"from": "09:00", "to": "13:00"},
+                    "name": "seed 24/7" if all_hours else "US Central mornings",
+                    "timing": timing,
                     "days": days,
                     "timezone": TZ,
                 }
@@ -768,39 +855,38 @@ def lead_vars(row: dict, fmt: str) -> dict[str, str]:
     }
 
 
-def upsert_campaign(
-    api: Instantly, accounts: list[str], daily_limit: int, log: list[str]
-) -> dict:
-    want = campaign_payload(accounts, daily_limit)
-    camp = api.campaign_by_name(CAMPAIGN)
+def upsert_campaign(api: Instantly, want: dict, log: list[str]) -> dict:
+    name = want["name"]
+    camp = api.campaign_by_name(name)
     if not camp:
         camp = api.req("POST", "/campaigns", json=want)
-        log.append(f"campaign created {camp.get('id')} (paused/draft)")
+        log.append(f"campaign {name!r} created {camp.get('id')} (paused/draft)")
         return camp
     camp = api.req("GET", f"/campaigns/{camp['id']}")
     patch = {k: want[k] for k in SETTINGS if camp.get(k) != want[k]}
-    if sorted(e.lower() for e in camp.get("email_list") or []) != sorted(accounts):
-        patch["email_list"] = accounts
+    if sorted(e.lower() for e in camp.get("email_list") or []) != sorted(
+        want["email_list"]
+    ):
+        patch["email_list"] = want["email_list"]
     if _steps_sig(camp) != _steps_sig(want):
         if camp.get("status") == ACTIVE:
             raise SystemExit(
-                "REFUSED: campaign is active and its sequence differs; pause it first"
+                f"REFUSED: {name!r} is active and its sequence differs; pause it first"
             )
         patch["sequences"] = want["sequences"]
-    if (camp.get("campaign_schedule") or {}).get("schedules") != want[
-        "campaign_schedule"
-    ]["schedules"]:
+    have_sched = camp.get("campaign_schedule") or {}
+    if have_sched.get("schedules") != want["campaign_schedule"]["schedules"]:
         patch["campaign_schedule"] = {
             **want["campaign_schedule"],
-            "start_date": (camp.get("campaign_schedule") or {}).get("start_date")
-            or START_DATE,
+            "start_date": have_sched.get("start_date")
+            or want["campaign_schedule"]["start_date"],
         }
     if patch:
         api.req("PATCH", f"/campaigns/{camp['id']}", json=patch)
-        log.append(f"campaign {camp['id']} updated: {sorted(patch)}")
+        log.append(f"campaign {name!r} {camp['id']} updated: {sorted(patch)}")
     else:
         log.append(
-            f"campaign {camp['id']} reused unchanged (status {camp.get('status')})"
+            f"campaign {name!r} {camp['id']} reused unchanged (status {camp.get('status')})"
         )
     return camp
 
@@ -832,19 +918,112 @@ def tag_accounts(api: Instantly, accounts: list[str], log: list[str]) -> None:
     )
 
 
+def plan_sha(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+def seed_gate(sha: str) -> str:
+    """'' when seed_pass.json records PASS for this plan sha, else the refusal reason."""
+    try:
+        rec = json.loads(SEED_PASS.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return (
+            f"no {SEED_PASS.name}: run `seed`, then `seed-pass --plan F --received F`"
+        )
+    if rec.get("plan_sha") != sha:
+        return f"{SEED_PASS.name} is for another plan (sha {str(rec.get('plan_sha'))[:12]})"
+    if rec.get("result") != "PASS":
+        return f"seed check result is {rec.get('result')}"
+    return ""
+
+
+def seed_row(plan: dict) -> dict:
+    return next(r for r in plan["leads"] if r["n"] == plan["seed"]["variables_from"])
+
+
+def run_seed(
+    api: Instantly, plan: dict, accounts: list[str], fmt: str, seed: str, activate: bool
+) -> dict[str, Any]:
+    """Separate 24/7 twin campaign holding ONLY the seed lead with section #1's variables."""
+    if not seed:
+        raise SystemExit(f"REFUSED: {SEED_ENV} is not set; the seed campaign needs it")
+    log: list[str] = []
+    want = campaign_payload(accounts, 5, name=SEED_CAMPAIGN, all_hours=True)
+    camp = upsert_campaign(api, want, log)
+    leads = api.leads(camp["id"])
+    others = [
+        lead for lead in leads if (lead.get("email") or "").lower() != seed.lower()
+    ]
+    if others:
+        raise SystemExit(
+            f"REFUSED: {SEED_CAMPAIGN!r} holds {len(others)} non-seed lead(s)"
+        )
+    src = seed_row(plan)
+    if leads:
+        log.append("seed lead already in seed campaign")
+    else:
+        api.req(
+            "POST",
+            "/leads",
+            json={
+                "campaign": camp["id"],
+                "email": seed,
+                "first_name": src["first_name"],
+                "company_name": "SEED",
+                "custom_variables": lead_vars(src, fmt),
+                "skip_if_in_campaign": True,
+                "skip_if_in_workspace": False,
+            },
+        )
+        log.append("seed lead added")
+    if activate and camp.get("status") != ACTIVE:
+        api.req("POST", f"/campaigns/{camp['id']}/activate")
+        log.append("seed campaign activated")
+    return {"campaign_id": camp.get("id"), "log": log}
+
+
+def _norm_eol(text: str) -> str:
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return _trim([line.rstrip() for line in lines])
+
+
+def seed_pass(plan_path: Path, received: str) -> dict[str, Any]:
+    """Diff the delivered plain-text body against body_1 (line endings / trailing spaces normalised only)."""
+    plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
+    want, got = _norm_eol(seed_row(plan)["body_1"]), _norm_eol(received)
+    diff = list(
+        difflib.unified_diff(
+            want.split("\n"), got.split("\n"), "approved", "received", lineterm=""
+        )
+    )
+    rec = {
+        "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "plan": str(plan_path),
+        "plan_sha": plan_sha(plan_path),
+        "result": "PASS" if want == got else "FAIL",
+        "diff": diff[:60],
+    }
+    SEED_PASS.parent.mkdir(parents=True, exist_ok=True)
+    SEED_PASS.write_text(json.dumps(rec, indent=1), encoding="utf-8")
+    return rec
+
+
 def apply_plan(
     api: Instantly,
     plan: dict,
     accounts: list[str] | None,
     daily_limit: int,
     fmt: str,
-    seed: str = "",
+    sha: str,
 ) -> dict[str, Any]:
+    why = seed_gate(sha)
+    if why:
+        raise SystemExit(f"REFUSED: seed check not passed for this plan: {why}")
     accounts = [a.lower() for a in (accounts or plan["accounts"]["chosen"])]
     if len(accounts) < 1:
         raise SystemExit("no sending accounts in plan or --accounts")
     log: list[str] = []
-    camp = upsert_campaign(api, accounts, daily_limit, log)
+    camp = upsert_campaign(api, campaign_payload(accounts, daily_limit), log)
     tag_accounts(api, accounts, log)
     existing = {
         (lead.get("email") or "").lower(): lead for lead in api.leads(camp["id"])
@@ -867,9 +1046,12 @@ def apply_plan(
                 )
                 res["updated_variables"] += 1
             continue
+        dom = email.split("@")[-1]
         hits = send_log_hits(api, row["domain"]) + blocklist_hits(
             api, row["domain"], email
         )
+        if dom != row["domain"]:
+            hits += send_log_hits(api, dom) + blocklist_hits(api, dom, email)
         if hits:  # state changed since the plan: fail closed for this lead
             log.append(f"HOLD {row['company']}: {hits[0]}")
             res["held_at_apply"] += 1
@@ -890,27 +1072,6 @@ def apply_plan(
         )
         existing[email] = {"email": email}
         res["added"] += 1
-    if seed:
-        src = next(r for r in plan["leads"] if r["n"] == plan["seed"]["variables_from"])
-        if seed.lower() in existing:
-            res["seed_already_in_campaign"] += 1
-        else:
-            api.req(
-                "POST",
-                "/leads",
-                json={
-                    "campaign": camp["id"],
-                    "email": seed,
-                    "first_name": src["first_name"],
-                    "company_name": "SEED",
-                    "custom_variables": lead_vars(src, fmt),
-                    "skip_if_in_campaign": True,
-                    "skip_if_in_workspace": False,
-                },
-            )
-            res["seed_added"] += 1
-    else:
-        log.append(f"seed skipped: {SEED_ENV} not set")
     return {"campaign_id": camp.get("id"), "log": log, "leads": dict(res)}
 
 
@@ -953,7 +1114,11 @@ def cmd_plan(
         if a.accounts
         else None
     )
-    plan = build_plan(api, sections, domains, accounts, lo, rv)
+    emails = json.loads(a.emails) if a.emails else {}
+    release = (
+        {int(x) for x in a.release.split(",") if x.strip()} if a.release else set()
+    )
+    plan = build_plan(api, sections, domains, accounts, lo, rv, emails, release)
     plan.update(input=str(a.input), email_id=a.email_id)
     print("=" * 72)
     print(f"SENDING INBOXES: {', '.join(plan['accounts']['chosen'])}")
@@ -972,6 +1137,7 @@ def cmd_plan(
         if a.out
         else OUT / f"plan_{dt.datetime.now(ZoneInfo(TZ)).date()}.json"
     )
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
     print(f"SUMMARY {json.dumps(summarise(plan))}\nplan -> {path}")
     return plan
@@ -988,20 +1154,16 @@ def cmd_apply(a: argparse.Namespace, api: Instantly | None = None) -> dict:
     print(
         f"plan {a.plan}: {ready} ready, {len(plan['leads']) - ready} held; accounts {accounts or plan['accounts']['chosen']}"
     )
+    sha = plan_sha(Path(a.plan))
+    gate = seed_gate(sha)
+    print(f"seed gate: {'PASS' if not gate else 'BLOCKED - ' + gate}")
     if not a.live:
         print(
             "DRY RUN: nothing written to Instantly. Re-run with --live to create/update the PAUSED campaign."
         )
-        return {"dry_run": True, "ready": ready}
+        return {"dry_run": True, "ready": ready, "seed_gate": gate or "PASS"}
     api = api or _client(live=True)
-    out = apply_plan(
-        api,
-        plan,
-        accounts,
-        a.daily_limit,
-        a.var_format,
-        os.environ.get(SEED_ENV, "").strip(),
-    )
+    out = apply_plan(api, plan, accounts, a.daily_limit, a.var_format, sha)
     print(json.dumps(out, indent=1))
     return out
 
@@ -1087,17 +1249,45 @@ def cmd_holiday(a: argparse.Namespace, api: Instantly | None = None) -> dict:
     return out
 
 
-def cmd_seed_check(_a: argparse.Namespace) -> None:
+def cmd_seed(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+    accounts = [x.strip().lower() for x in a.accounts.split(",") if x.strip()] or plan[
+        "accounts"
+    ]["chosen"]
+    seed = os.environ.get(SEED_ENV, "").strip()
+    src = seed_row(plan)
     print(
-        "seed-check (manual): open the seed inbox named by env GMAIL_SMTP_USER, find the email from a "
-        f"{LIVE_TAG} inbox, and compare subject and body byte for byte with section "
-        "#1 printed by `plan` (and body_2 five business days later). Gmail reading is not wired in-script."
+        f"seed campaign {SEED_CAMPAIGN!r}: 24/7 {TZ}, inboxes {accounts}, variables from section {src['n']}, "
+        f"seed address {'set' if seed else 'MISSING'} (env {SEED_ENV})"
     )
+    if not a.live:
+        print(
+            "DRY RUN: nothing written. --live creates it (paused); --live --activate starts it."
+        )
+        return {"dry_run": True}
+    out = run_seed(
+        api or _client(live=True), plan, accounts, a.var_format, seed, a.activate
+    )
+    print(json.dumps(out, indent=1))
+    return out
+
+
+def cmd_seed_pass(a: argparse.Namespace) -> dict:
+    received = Path(a.received).read_text(encoding="utf-8")
+    rec = seed_pass(Path(a.plan), received)
+    print(
+        f"seed check {rec['result']} for plan sha {rec['plan_sha'][:12]} -> {SEED_PASS}"
+    )
+    for line in rec["diff"]:
+        print(line)
+    if rec["result"] != "PASS":
+        raise SystemExit(1)
+    return rec
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="DM_Jacob Tyler campaign: plan, apply, activate"
+        description="DM_Jacob Tyler campaign: plan, seed, apply, activate"
     )
     sub = p.add_subparsers(dest="cmd", required=True)
     pl = sub.add_parser("plan")
@@ -1106,6 +1296,14 @@ def build_parser() -> argparse.ArgumentParser:
     pl.add_argument("--expect", type=int, default=10)
     pl.add_argument(
         "--domains", default="", help='JSON map {"<n or COMPANY>": "domain.com"}'
+    )
+    pl.add_argument(
+        "--emails", default="", help='JSON map {"<n>": "addr"}; still Reoon-verified'
+    )
+    pl.add_argument(
+        "--release",
+        default="",
+        help="comma list of section numbers: operator releases a held row that HAS an address",
     )
     pl.add_argument(
         "--accounts", default="", help="comma list of sending inboxes (skips selection)"
@@ -1123,6 +1321,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pl.add_argument("--max-leadocean-rows", type=int, default=60)
     pl.add_argument("--out", default="")
+    sd = sub.add_parser("seed")
+    sd.add_argument("--plan", required=True)
+    sd.add_argument("--accounts", default="")
+    sd.add_argument("--var-format", choices=("html", "text"), default="html")
+    sd.add_argument("--live", action="store_true")
+    sd.add_argument("--activate", action="store_true")
+    sp = sub.add_parser("seed-pass")
+    sp.add_argument("--plan", required=True)
+    sp.add_argument(
+        "--received", required=True, help="plain-text body of the delivered seed email"
+    )
     ap = sub.add_parser("apply")
     ap.add_argument("--plan", required=True)
     ap.add_argument("--accounts", default="")
@@ -1134,7 +1343,6 @@ def build_parser() -> argparse.ArgumentParser:
     ac.add_argument("--confirm-go", default="")
     ho = sub.add_parser("holiday")
     ho.add_argument("--live", action="store_true")
-    sub.add_parser("seed-check")
     return p
 
 
@@ -1144,14 +1352,16 @@ def main(argv: list[str] | None = None) -> int:
         if a.max_reoon < 0 or a.max_reoon > 100:
             raise SystemExit("--max-reoon must be 0..100")
         cmd_plan(a)
+    elif a.cmd == "seed":
+        cmd_seed(a)
+    elif a.cmd == "seed-pass":
+        cmd_seed_pass(a)
     elif a.cmd == "apply":
         cmd_apply(a)
     elif a.cmd == "activate":
         cmd_activate(a)
-    elif a.cmd == "holiday":
-        cmd_holiday(a)
     else:
-        cmd_seed_check(a)
+        cmd_holiday(a)
     return 0
 
 
