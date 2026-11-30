@@ -6,3 +6,4 @@ Sources for the 30 Nov email to Diana (internal, never sent).
 4. CLIENT_ASKS_MINIMISED_2026-11-26.md:3: Diana (accounts@gaiatalent.com) works Wed and Thu only. Row D23: Zero Trust set-up for the staff console; Diana only if Cloudflare refuses the operator.
 5. Purpose: Cloudflare Access puts a sign-in gate (emailed code, staff list only) in front of the new site's admin pages (/admin) on greenjobs.ie and greenjobs.co.uk (execution/gtm_client_workflows/greenjobs_redesign/ops/access_setup.py). The switch is Thu 3 Dec; the admin pages stay locked until this is done.
 6. Earlier Cloudflare emails to Diana used numbered steps and asked her to reply when done (outbound_2026-11-26 thread: "please do Step 2 of the three domain guides today").
+7. Team name: any name works. ops/access_setup.py reads the team domain Cloudflare assigns (GET access/organizations auth_domain) and prints it for ACCESS_TEAM_DOMAIN; nothing is pinned to 'greenjobs'.
