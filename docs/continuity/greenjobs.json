@@ -435,11 +435,11 @@
      "evidence": "Claude in Chrome report 30 Nov"
     },
     {
-     "how": "continuity_check.py token-expiry warning 30 days ahead",
+     "how": "ops/continuity_check.py: token expiry, domains, certs, Resend, CI, backups (WARN 30 days ahead)",
      "failure_domain": "claude-cloud",
-     "status": "missing",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "commit 1898eae (real run exit 1: 2 WARN, 0 FAIL)"
     }
    ],
    "fallbacks": [
