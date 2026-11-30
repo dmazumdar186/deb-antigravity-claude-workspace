@@ -2,10 +2,12 @@ Subject: Re: GreenJobs: data move update and one decision by Wed 2 Dec
 
 Hi Keith,
 
-Thanks for the quick answer. One correction to my Saturday email, and an update on the test import.
+Thanks for the quick answer. I need to correct my point 3 from Saturday.
 
-1. Member accounts. My point 3 was wrong on one thing: the 24-month rule does not decide which accounts move. Every member account moves to the new site.
+1. Member accounts. The 24-month rule does not decide which accounts move. Every member account moves to the new site with its registration and profile details, so nobody loses access to their account at the switch, including members who have not used the site in years. Their job alert subscriptions move too. Alert emails stay paused, as I said on Saturday. 198 of these accounts have no usable email address, so those members cannot sign in until your staff add one.
 
-2. What your 3.1 covers. The 24-month rule applies only to members' marketing details, and only members who gave marketing consent are moved. With 3.1 that is 766 members on greenjobs.ie and 3,247 on greenjobs.co.uk; the full history would be 2,187 and 12,082. Older records stay in the archive. I will go ahead on that basis unless you or Rashieda tell me otherwise before Wed 2 Dec at 17:00.
+2. What 3.1 covers. The rule applies only to the marketing list: members who gave marketing consent and were active in the last 24 months. With 3.1 that is 766 on greenjobs.ie and 3,247 on greenjobs.co.uk. The other marketing records stay in the archive.
 
-3. Test import. The jobs and applications that were left out in Saturday's figures now come across too. In a full test run on the archive, every job (73,098), every application (278,302; one row was an exact duplicate) and every member and employer account holder (180,023) arrived, with none left out.
+3. I will go ahead on this basis unless you or Rashieda tell me otherwise before Wed 2 Dec at 17:00.
+
+4. Test import. The jobs and applications left out of Saturday's figures now come across too. In a full test run on the archive as of Sat 28 Nov, every job (73,098), every application (278,302; one row was an exact duplicate) and every member and employer account holder (180,023) arrived. I will confirm the final counts on 3 Dec.
