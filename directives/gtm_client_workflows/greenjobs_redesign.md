@@ -197,6 +197,11 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   email-plan answer), writes every domain's DNS records to `.tmp/greenjobs_resend_dns.json` for the Cloudflare zones.
   Dry run by default; never re-creates a domain. Key: `GREENJOBS_RESEND_TOKEN`, else `RESEND_API_KEY` (cloud: proxy).
   2026-11-26: both `send.` domains created, status not_started until their records are in the zones.
+- **Continuity check** `ops/continuity_check.py [--json] [--warn-days 30] [--ie-expiry YYYY-MM-DD] [--only ...]`: read-only
+  sweep of everything that can lapse (CF token expiry + Access, RDAP domain expiry, served TLS certs via the HTTPS proxy,
+  Resend `send.*` verified, greenjobs-ci billing annotation, R2 backup/monitor freshness >26 h / >3 h, Workers plan);
+  OK/WARN/FAIL/UNKNOWN, exit 0/1/2. greenjobs.ie registration and the Workers plan are UNKNOWN by design (no .ie
+  RDAP; subscriptions 403). 2026-11-30: the sandbox R2 keys get AccessDenied on greenjobs-backups (UNKNOWN).
 - **Cloudflare zone copy** `ops/cf_zone_copy.py [--plan | --live --confirm-account-name NAME [--account-id ID] |
   --verify | --self-test] [--extra-records PATH] [--export-plan PATH] [--no-wildcard]`: copies the public DNS in
   `zone_inventory_2026-11-20.json` into Free zones on the GreenJobs Cloudflare account, DNS only (proxied=false).
