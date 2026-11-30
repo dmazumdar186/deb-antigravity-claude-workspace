@@ -1,0 +1,401 @@
+"""Offline tests for staging-gj: the staging target in GreenJobs' OWN Cloudflare account (2026-11-30).
+
+Run: python3 -m pytest tests/greenjobs_redesign/smoke/test_staging_gj.py -q
+Covers: check-config pins (no Access => every ACCESS_* var empty, no smoke hook, full_no_access smoke), the account
+pin, the staging-kind gates (stage / seed accept staging-gj), the smoke's no-access mode (admin write flow SKIPPED,
+admin fail-closed probes required; an admin host that answers 2xx fails), and promote's explicit
+--accept-no-access-staging. No network.
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+HERE = Path(__file__).resolve().parent
+sys.path.insert(
+    0, str(ROOT / "execution/gtm_client_workflows/greenjobs_redesign/deploy")
+)
+sys.path.insert(0, str(HERE))
+import release  # noqa: E402
+import smoke  # noqa: E402
+import test_smoke_client as tsc  # noqa: E402  (the in-process platform mock)
+from test_release import FakeCF, mk  # noqa: E402
+
+SHA = tsc.SHA
+GJ = "staging-gj"
+GJ_ACCOUNT = "6b0991735e0b119bf486ac8a99291402"
+TOML = (
+    ROOT
+    / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml"
+)
+
+
+@pytest.fixture()
+def cfg():
+    return release.load_config()
+
+
+@pytest.fixture(autouse=True)
+def fake_browser(monkeypatch):
+    monkeypatch.setattr(smoke, "node_browser_runner", tsc.FakeBrowser())
+
+
+def section_edit(tmp_path, section, old, new):
+    src = TOML.read_text(encoding="utf-8")
+    start = src.index(f"[env.{section}.vars]")
+    end = src.index("[env.", start + 10)
+    body = src[start:end]
+    assert old in body, old
+    p = tmp_path / "wrangler.toml"
+    p.write_text(src[:start] + body.replace(old, new, 1) + src[end:], encoding="utf-8")
+    return p
+
+
+# ── config ──────────────────────────────────────────────────────────────────
+
+
+def test_both_staging_targets_and_production_pass_check_config(cfg):
+    for env in ("staging", GJ, "production"):
+        assert release.check_wrangler_toml(cfg, env) == [], env
+    assert release.staging_envs(cfg) == ["staging", GJ]
+    assert release.env_kind(cfg["envs"][GJ], GJ) == "staging"
+
+
+def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources(cfg):
+    gj, prod = cfg["envs"][GJ], cfg["envs"]["production"]
+    assert gj["account_id"] == GJ_ACCOUNT
+    assert gj["access"] == "none" and gj["smoke_mode"] == release.NO_ACCESS_MODE
+    assert gj["require_dry_run"] and not gj["robots_index"] and gj["analytics"] == "off"
+    names = {
+        gj["worker"],
+        gj["d1"],
+        *gj["pages"].values(),
+        *(x["worker"] for x in gj["extra_workers"]),
+    }
+    assert not names & {prod["worker"], prod["d1"], *prod["pages"].values()}
+    for url in (*gj["worker_urls"].values(), *gj["board_urls"].values()):
+        host = urlsplit(url).hostname
+        assert host.endswith(".greenjobs.workers.dev") or host.endswith(
+            ".pages.dev"
+        ), url  # no route, no zone
+    # the ProdCraft staging target is unchanged
+    assert cfg["envs"]["staging"]["worker_urls"]["ie"].endswith(
+        ".debanjan186.workers.dev"
+    )
+    assert cfg["envs"]["staging"]["smoke_mode"] == "full"
+
+
+@pytest.mark.parametrize(
+    "section,old,new,needle",
+    [
+        (
+            GJ,
+            'ACCESS_TEAM_DOMAIN = ""',
+            'ACCESS_TEAM_DOMAIN = "prodcraft.cloudflareaccess.com"',
+            "ACCESS_TEAM_DOMAIN must be empty",
+        ),
+        (GJ, 'ACCESS_AUD = ""', 'ACCESS_AUD = "abc"', "ACCESS_AUD must be empty"),
+        (
+            GJ,
+            'ACCESS_SERVICE_TOKEN_IDS = ""',
+            'ACCESS_SERVICE_TOKEN_IDS = "x.access"',
+            "ACCESS_SERVICE_TOKEN_IDS must be empty",
+        ),
+        (
+            GJ,
+            'STAFF_EMAILS = ""',
+            'STAFF_EMAILS = "a@example.com"',
+            "STAFF_EMAILS must be empty",
+        ),
+        (
+            GJ,
+            'ACCOUNT_DEBUG_HOOK = "0"',
+            'ACCOUNT_DEBUG_HOOK = "1"',
+            "ACCOUNT_DEBUG_HOOK",
+        ),
+        (GJ, 'DRY_RUN = "1"', 'DRY_RUN = "0"', "DRY_RUN"),
+        (GJ, 'MAIL_PROVIDER = "none"', 'MAIL_PROVIDER = "resend"', "MAIL_PROVIDER"),
+        (
+            "staging-gj-uk",
+            'ACCESS_TEAM_DOMAIN = ""',
+            'ACCESS_TEAM_DOMAIN = "x.cloudflareaccess.com"',
+            "ACCESS_TEAM_DOMAIN must be empty",
+        ),
+        ("staging-gj-uk", 'DRY_RUN = "1"', 'DRY_RUN = "0"', "DRY_RUN"),
+    ],
+)
+def test_check_config_pins_staging_gj(cfg, tmp_path, section, old, new, needle):
+    p = section_edit(tmp_path, section, old, new)
+    assert any(needle in x for x in release.check_wrangler_toml(cfg, GJ, p)), needle
+
+
+def test_check_config_ties_no_access_mode_to_access_none(cfg):
+    c = json.loads(json.dumps(cfg))
+    c["envs"][GJ]["smoke_mode"] = "full"
+    assert any("full_no_access" in x for x in release.check_wrangler_toml(c, GJ))
+    c = json.loads(json.dumps(cfg))
+    c["envs"]["staging"][
+        "smoke_mode"
+    ] = "full_no_access"  # the ProdCraft target HAS Access: never skip there
+    assert any("full_no_access" in x for x in release.check_wrangler_toml(c, "staging"))
+
+
+# ── release: kind gates + account pin ───────────────────────────────────────
+
+
+def test_stage_dry_run_on_staging_gj_targets_only_its_own_resources(cfg, tmp_path):
+    rel, fake = mk(cfg, GJ, tmp_path, execute=False)
+    rec = rel.stage()
+    assert rec["env"] == GJ and rec["status"] == "planned"
+    text = "\n".join(rel.log)
+    assert "--env staging-gj" in text and "--env staging-gj-uk" in text
+    assert "greenjobs-gj-stg-ie" in text and "greenjobs-gj-stg-uk" in text
+    assert " greenjobs-staging " in text
+    for prod in (
+        " greenjobs --",
+        "greenjobs-ie/",
+        "greenjobs-uk/",
+        "--env production",
+        "--env staging\n",
+        "debanjan186",
+    ):
+        assert prod not in text, prod
+    assert fake.calls == []
+
+
+def test_execute_refuses_another_account(cfg, tmp_path):
+    rel, fake = mk(cfg, GJ, tmp_path)  # account env var = "acct-test"
+    with pytest.raises(release.GateError, match="pinned"):
+        rel.stage()
+    assert fake.calls == []
+
+
+def test_execute_runs_with_the_pinned_account(cfg, tmp_path):
+    rel, fake = mk(cfg, GJ, tmp_path, fake=FakeCF(workdir=tmp_path / "work" / GJ))
+    rel.environ[cfg["envs"][GJ]["account_id_env"]] = GJ_ACCOUNT
+    rel.preflight()  # no GateError: the account matches, no placeholder left
+
+
+def test_release_target_must_name_staging_gj(cfg, tmp_path):
+    rel, _ = mk(cfg, GJ, tmp_path)
+    rel.environ["GREENJOBS_RELEASE_TARGET"] = "staging"
+    rel.environ[cfg["envs"][GJ]["account_id_env"]] = GJ_ACCOUNT
+    with pytest.raises(release.GateError, match="GREENJOBS_RELEASE_TARGET=staging-gj"):
+        rel.preflight()
+
+
+# ── smoke: full_no_access ───────────────────────────────────────────────────
+
+
+class NoAccessWorker:
+    """The platform mock, with the admin surface of a Worker whose ACCESS_* vars are empty (src/auth.js): no
+    Cf-Access-Jwt-Assertion -> 401 unauthenticated; any JWT -> 503 auth_unavailable (not_configured). `open_admin`
+    simulates the regression this gate exists for: an admin path answering 200."""
+
+    def __init__(self, cfg, clock, open_admin=None):
+        mcfg = json.loads(
+            json.dumps(cfg)
+        )  # the mock redirects workers.dev job pages to envs.staging's boards
+        mcfg["envs"]["staging"]["board_urls"] = mcfg["envs"][GJ]["board_urls"]
+        self.mock = tsc.MockGreenJobs(mcfg, clock)
+        self.open_admin = open_admin
+        self.admin_hits = []
+
+    def __call__(self, method, url, headers, body):
+        u = urlsplit(url)
+        if u.hostname.endswith("workers.dev") and (
+            u.path.startswith("/admin") or u.path.startswith("/api/admin")
+        ):
+            self.admin_hits.append((method, u.path, dict(headers)))
+            if self.open_admin and self.open_admin in u.path:
+                return tsc.smoke.Resp(200, {}, b'{"jobs":[]}')
+            if headers.get("Cf-Access-Jwt-Assertion"):
+                return tsc.smoke.Resp(503, {}, b'{"error":"auth_unavailable"}')
+            return tsc.smoke.Resp(401, {}, b'{"error":"unauthenticated"}')
+        return self.mock(method, url, headers, body)
+
+
+def run_gj(cfg, open_admin=None, secrets=tsc.SECRETS):
+    clock = tsc.Clock()
+    t = NoAccessWorker(cfg, clock, open_admin)
+    s = smoke.Smoke(
+        cfg,
+        GJ,
+        "full_no_access",
+        SHA,
+        transport=t,
+        secrets=dict(secrets),
+        sleep=clock.sleep,
+        clock=clock.now,
+    )
+    res = s.run()
+    return res, {c["name"]: c for c in res["checks"]}, t
+
+
+def test_no_access_smoke_passes_with_admin_fail_closed_and_write_flow_skipped(cfg):
+    res, by, t = run_gj(cfg)
+    assert res["status"] == "pass", tsc.failed(res)
+    assert res["mode"] == "full_no_access" and res["env"] == GJ
+    assert by["write_flow"]["status"] == "skip" and by["write_flow"][
+        "detail"
+    ].startswith("SKIPPED-no-access")
+    probes = [n for n in by if n.startswith("admin_fail_closed[")]
+    assert len(probes) == 12  # 6 probes x 2 Worker hosts
+    assert all(by[n]["status"] == "pass" for n in probes)
+    # nothing was written: no admin create/close, no account flow
+    assert not any(
+        n.startswith(("admin_create", "admin_close", "account_")) for n in by
+    )
+    assert not any(
+        m == "POST" and p == "/api/admin/jobs" and h.get("Idempotency-Key")
+        for m, p, h in t.admin_hits
+    )
+    # the real (other account's) service token is never sent to the no-Access host
+    assert all(
+        h.get("CF-Access-Client-Secret") != tsc.SECRETS["access_client_secret"]
+        for _, _, h in t.admin_hits
+    )
+    # the rest of the full suite still ran
+    for n in (
+        "health[ie]",
+        "health[uk]",
+        "stats_parity[ie]",
+        "redirects[uk]",
+        "export_auth",
+        "alert_signup[ie]",
+    ):
+        assert by[n]["status"] == "pass", n
+    skipped = [c["name"] for c in res["checks"] if c["status"] == "skip"]
+    assert skipped == ["write_flow"]
+
+
+@pytest.mark.parametrize(
+    "path", ["/admin/", "/api/admin/jobs", "/api/admin/accounts/smoke-link"]
+)
+def test_admin_answering_without_access_fails_the_smoke(cfg, path):
+    res, by, _ = run_gj(cfg, open_admin=path)
+    assert res["status"] == "fail"
+    assert any(
+        n.startswith("admin_fail_closed[") and by[n]["status"] == "fail" for n in by
+    )
+
+
+def test_no_access_mode_refused_where_access_exists(cfg):
+    with pytest.raises(ValueError, match="without Access"):
+        smoke.Smoke(
+            cfg,
+            "staging",
+            "full_no_access",
+            SHA,
+            transport=lambda *a: smoke.Resp(404, {}),
+        ).run()
+    assert (
+        smoke.main(["--env", "staging", "--mode", "full_no_access", "--sha", SHA]) == 2
+    )
+    assert (
+        smoke.main(["--env", "production", "--mode", "full_no_access", "--sha", SHA])
+        == 2
+    )
+    assert smoke.main(["--env", "nope", "--sha", SHA]) == 2
+
+
+# ── promote gate ────────────────────────────────────────────────────────────
+
+
+def rec(env=GJ, mode="full_no_access", status="pass", fail_closed="pass", sha=SHA):
+    sm = {"status": status, "mode": mode}
+    if fail_closed is not None:
+        sm["admin_fail_closed"] = fail_closed
+    return {"env": env, "sha": sha, "executed": True, "smoke": sm}
+
+
+def test_no_access_record_needs_the_explicit_flag(cfg):
+    with pytest.raises(release.GateError, match="--accept-no-access-staging"):
+        release.verify_promotable(rec(), SHA, cfg)
+    release.verify_promotable(rec(), SHA, cfg, accept_no_access=True)
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [
+        rec(fail_closed=None),
+        rec(fail_closed="fail"),
+        rec(status="fail"),
+        rec(sha="f" * 40),
+        rec(env="production"),
+        rec(mode="read_only"),
+        {**rec(), "executed": False},
+    ],
+)
+def test_no_access_record_rejected_even_with_the_flag(cfg, bad):
+    with pytest.raises(release.GateError):
+        release.verify_promotable(bad, SHA, cfg, accept_no_access=True)
+
+
+def test_full_pass_on_staging_gj_promotes_without_the_flag(cfg):
+    release.verify_promotable(rec(mode="full", fail_closed=None), SHA, cfg)
+
+
+def test_record_smoke_stores_skips_and_fail_closed_verdict(cfg, tmp_path, capsys):
+    res, _, _ = run_gj(cfg)
+    led = tmp_path / "ledger"
+    release.append_ledger(
+        led, "deploy", {**release.new_record(GJ, SHA, True), "status": "deployed"}
+    )
+    (tmp_path / "smoke.json").write_text(json.dumps(res), encoding="utf-8")
+    assert (
+        release.main(
+            [
+                "record-smoke",
+                "--ledger-dir",
+                str(led),
+                "--smoke",
+                str(tmp_path / "smoke.json"),
+            ]
+        )
+        == 0
+    )
+    r = json.loads((led / "deploy_record.json").read_text(encoding="utf-8"))
+    assert r["smoke"]["mode"] == "full_no_access" and r["smoke"]["skipped"] == [
+        "write_flow"
+    ]
+    assert r["smoke"]["admin_fail_closed"] == "pass"
+    (led / "rec.json").write_text(json.dumps(r), encoding="utf-8")
+    assert (
+        release.main(
+            ["verify-promotable", "--record", str(led / "rec.json"), "--sha", SHA]
+        )
+        == 3
+    )
+    assert (
+        release.main(
+            [
+                "verify-promotable",
+                "--record",
+                str(led / "rec.json"),
+                "--sha",
+                SHA,
+                "--accept-no-access-staging",
+            ]
+        )
+        == 0
+    )
+
+
+def test_promote_records_the_no_access_staging(cfg, tmp_path, monkeypatch):
+    rel, _ = mk(cfg, "production", tmp_path, execute=False)
+    with pytest.raises(release.GateError):
+        rel.promote(rec(), allow_destructive=True)
+    rel, _ = mk(cfg, "production", tmp_path, execute=False)
+    out = rel.promote(rec(), allow_destructive=True, accept_no_access=True)
+    assert out["staging"] == {
+        "env": GJ,
+        "smoke_mode": "full_no_access",
+        "admin_checks": "skipped_no_access",
+    }

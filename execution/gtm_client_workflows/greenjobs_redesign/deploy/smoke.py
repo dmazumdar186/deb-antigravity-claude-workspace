@@ -13,8 +13,12 @@ description: Black-box checks of a deployed GreenJobs environment over HTTPS. Re
     through the admin API with the staging Access service token, poll until public (<= 15 min), apply
     in both modes (DRY_RUN, synthetic applicant, no CV), close both, expect the closed status (410).
     Production `read_only` mode writes nothing unless --canary: one hidden draft job, closed at once,
-    asserted never public.
-inputs: --env staging|production; --mode full|read_only (default from environments.json); --sha (seeds
+    asserted never public. Staging `full_no_access` mode (a staging target whose account has no Cloudflare Access
+    yet, environments.json access = none): every check of `full` except the admin write flow, which is recorded as
+    SKIPPED-no-access, plus admin fail-closed probes (anonymous / forged-JWT / service-token admin requests must
+    answer 401, 403 or 503 on every Worker host; any other answer fails). promote accepts such a record only with
+    --accept-no-access-staging.
+inputs: --env <environments.json env>; --mode full|full_no_access|read_only (default from environments.json); --sha (seeds
     idempotency keys and the redirect sample); --canary; --out PATH; env GREENJOBS_SMOKE_ACCESS_CLIENT_ID /
     GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET (Cloudflare Access service token; staging write checks, prod
     canary) and GREENJOBS_SMOKE_BUILD_TOKEN (export check). Values are never printed.
@@ -182,6 +186,7 @@ class Smoke:
 
     def __post_init__(self) -> None:
         self.ec = self.cfg["envs"][self.env]
+        self.kind = str(self.ec.get("kind") or self.env)
         self.sc = self.cfg["smoke"]
         self.paths = self.sc["paths"]
 
@@ -957,6 +962,47 @@ class Smoke:
         out = call("/sign-out", {"csrf": csrf}, cookie)
         self.rec("account_sign_out", out.status == 200, f"HTTP {out.status}")
 
+    # admin requests a Worker without Access must refuse: (name, method, path key, extra headers)
+    FAIL_CLOSED_PROBES = (
+        ("anon_console", "GET", "/admin/", {}),
+        ("anon_api", "GET", "/api/admin/jobs", {}),
+        ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": "eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6InNtb2tlQGV4YW1wbGUuY29tIn0.AAAA"}),
+        ("anon_write", "POST", "/api/admin/jobs", {"Content-Type": "application/json"}),
+        ("anon_smoke_hook", "POST", ACCOUNT_SMOKE_LINK, {"Content-Type": "application/json"}),
+    )
+    FAIL_CLOSED_STATUSES = (401, 403, 503)
+
+    def no_access_flow(self) -> None:
+        """full_no_access: the admin write flow needs Cloudflare Access, which this environment's account does not
+        have yet. It is recorded as SKIPPED (never passed), and every Worker host must refuse admin requests: no
+        credential, a forged Access JWT, and service-token headers (dummy values), which without Access reach the
+        Worker as plain headers and must not authenticate. A 2xx/3xx/404 or a network error fails the run.
+        """
+
+        self.rec(
+            "write_flow",
+            None,
+            "SKIPPED-no-access: no Cloudflare Access on this account; admin create/close, job visibility, the API "
+            "applies and the account sign-in flow did not run (promote needs --accept-no-access-staging)",
+        )
+        # a dummy service-token pair: the real one (another account's) is never sent to a host without Access
+        svc = {
+            "CF-Access-Client-Id": "smoke-probe.access",
+            "CF-Access-Client-Secret": "not-a-secret",
+        }
+        for site, base in self.sites("worker_urls"):
+            if not base:
+                self.rec(f"admin_fail_closed[{site}]", False, "no Worker host")
+                continue
+            for name, method, path, extra in (*self.FAIL_CLOSED_PROBES, ("service_token", "GET", "/api/admin/jobs", svc)):
+                h = {"Origin": base, **extra}
+                r = self.get(base + path, h) if method == "GET" else self.send(method, base + path, h, b"{}")
+                self.rec(
+                    f"admin_fail_closed[{site}:{name}]",
+                    r.status in self.FAIL_CLOSED_STATUSES,
+                    f"{method} {path} -> HTTP {r.status} (want 401/403/503)",
+                )
+
     def canary_flow(self) -> None:
         if self.access_headers() is None:
             self.rec(
@@ -1010,10 +1056,14 @@ class Smoke:
         self.check_browser()  # before write_flow: the per-IP apply limit (5 / 10 min) covers 2 browser + 1 CV + 2 API applies
         self.check_redirects()
         self.check_export()
+        if self.mode in ("full", "full_no_access") and self.kind == "production":
+            raise ValueError(f"{self.mode} mode never runs against production")
+        if self.mode == "full_no_access" and self.ec.get("access") != "none":
+            raise ValueError("full_no_access is only for an environment without Access (environments.json access = none)")
         if self.mode == "full":
-            if self.env == "production":
-                raise ValueError("full (write) mode never runs against production")
             self.write_flow()
+        elif self.mode == "full_no_access":
+            self.no_access_flow()
         elif self.canary:
             self.canary_flow()
         failed = [c for c in self.checks if c["status"] == "fail"]
@@ -1031,8 +1081,8 @@ def main(argv: list[str] | None = None) -> int:
     import os
 
     ap = argparse.ArgumentParser(description="GreenJobs post-deploy smoke tests")
-    ap.add_argument("--env", required=True, choices=["staging", "production"])
-    ap.add_argument("--mode", choices=["full", "read_only"], default=None)
+    ap.add_argument("--env", required=True)
+    ap.add_argument("--mode", choices=["full", "full_no_access", "read_only"], default=None)
     ap.add_argument("--sha", required=True)
     ap.add_argument(
         "--canary",
@@ -1043,12 +1093,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--config", type=Path, default=HERE / "environments.json")
     args = ap.parse_args(argv)
     cfg = json.loads(args.config.read_text(encoding="utf-8"))
-    mode = args.mode or cfg["envs"][args.env]["smoke_mode"]
-    if args.env == "production" and mode == "full":
+    if args.env not in cfg["envs"]:
+        print(f"unknown --env {args.env!r} (known: {', '.join(cfg['envs'])})", file=sys.stderr)
+        return 2
+    ec = cfg["envs"][args.env]
+    mode = args.mode or ec["smoke_mode"]
+    if str(ec.get("kind") or args.env) == "production" and mode != "read_only":
         print(
             "refusing: production smoke is read_only (use --canary for the hidden canary)",
             file=sys.stderr,
         )
+        return 2
+    if mode == "full_no_access" and ec.get("access") != "none":
+        print(f"refusing: {args.env} has Access; full_no_access would skip checks it can run", file=sys.stderr)
         return 2
     secrets = {
         "access_client_id": os.environ.get("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", ""),
