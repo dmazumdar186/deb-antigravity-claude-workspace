@@ -389,9 +389,9 @@
     {
      "how": "Staging in GreenJobs' own account (no ProdCraft dependency)",
      "failure_domain": "cloudflare-staging-gj",
-     "status": "missing",
-     "last_drill": null,
-     "evidence": null
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "stage.sh staging-gj d1c89cb: 53 pass, 1 skip (no Access), 0 fail; Pages greenjobs-gj-stg-ie/uk deployed from a cloud session"
     },
     {
      "how": "Staging in ProdCraft's account",
