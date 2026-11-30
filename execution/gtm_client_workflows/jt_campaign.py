@@ -1,0 +1,1159 @@
+"""Set up and load the Instantly campaign "DM_Jacob Tyler" from a partner-approved referral email batch.
+
+description: Parses the partner-approved batch email (N sections of Email 1 + five-day follow-up), finds and
+             verifies each prospect's address (JT campaigns -> LeadOcean -> Reoon), gates every domain against
+             Instantly's send log and blocklist, picks 2 warm idle inboxes, then creates/updates a PAUSED campaign
+             and upserts leads with custom variables. Dry run by default; nothing writes to Instantly without --live.
+inputs: subcommand plan, apply, activate, holiday or seed-check; plan: --input (Instantly thread JSON),
+        --email-id, --domains JSON, --accounts, --verify, --max-reoon, --leadocean, --max-leadocean-rows;
+        apply: --plan FILE --live; activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
+        LEADOCEAN_API_KEY (optional), REOON_API_KEY/REOON_TOKEN (--verify), GMAIL_SMTP_USER (seed lead).
+outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledger.jsonl (spend rows) and
+         .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate). --live: POST/PATCH /api/v2/campaigns,
+         /custom-tags, /custom-tags/toggle-resource, /leads; /campaigns/{id}/activate|pause.
+
+Usage:
+    python3 execution/gtm_client_workflows/jt_campaign.py plan [--input F] [--verify] [--domains '{"6":"x.com"}']
+    python3 execution/gtm_client_workflows/jt_campaign.py apply --plan .tmp/jt_campaign/plan_2026-11-30.json --live
+    python3 execution/gtm_client_workflows/jt_campaign.py activate --live --confirm-go "go - Les, 30 Nov"
+    python3 execution/gtm_client_workflows/jt_campaign.py holiday [--live]     # pause 24 Dec-1 Jan, resume after
+
+See also: directives/gtm_client_workflows/jt_campaign.md
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime as dt
+import html
+import io
+import json
+import os
+import re
+import sys
+import time
+from collections import Counter
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+import requests
+
+ROOT = Path(__file__).resolve().parents[2]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+except ImportError:  # dotenv is optional in cloud; env vars are already set there
+    pass
+
+from execution.infrastructure.instantly_oneoff_send import to_html
+from execution.lead_sourcing import reoon_verify as reoon
+
+API = "https://api.instantly.ai/api/v2"
+UA = "Mozilla/5.0 (X11; Linux x86_64) jt-campaign/1.0"
+OUT = ROOT / ".tmp" / "jt_campaign"
+LEDGER = OUT / "ledger.jsonl"
+GO_LOG = OUT / "go_log.jsonl"
+DEFAULT_INPUT = ROOT / ".tmp" / "instantly_threads" / "jacobtyler.com.json"
+DEFAULT_EMAIL_ID = "01a22790-4e57-799b-82f7-efa0d95e907f"
+CAMPAIGN = "DM_Jacob Tyler"
+SOURCE_TAG = "Deb_Oct 6 26"
+LIVE_TAG = "Deb_JT_live"
+JT_PREFIX = "JT -"
+TZ = "America/Chicago"
+START_DATE = "2026-12-01"
+HOLIDAY = ((12, 24), (1, 1))  # inclusive, month/day, America/Chicago
+SEED_ENV = "GMAIL_SMTP_USER"
+EXCLUDED_DOMAINS = {
+    "jacobtyler.com",
+    "prodcrafttech.com",
+    "prodcraft.ai",
+    "aiprodcraft.com",
+}
+TLDS = r"com|net|org|io|co|us|bank|health|ai|biz|med|bio|tech|info"
+DOMAIN_RE = re.compile(
+    rf"\b((?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+(?:{TLDS}))\b", re.IGNORECASE
+)
+SEP_RE = re.compile(r"^~{5,}[ \t]*$", re.MULTILINE)
+HEAD_RE = re.compile(r"^(\d+)\.\s+(.+?)\s+\(([^)]+)\)(?:\s*-\s*new)?\s*$")
+QUOTE_HTML = (
+    r"<div[^>]*class=\"[^\"]*reply-timestamp-box",
+    r"<blockquote",
+    r"<div[^>]*class=\"[^\"]*gmail_quote",
+)
+QUOTE_LINE = re.compile(r"^On .{5,120}wrote:\s*$")
+READ_POSTS = {"/leads/list"}
+WARMUP_MIN = 90
+SENIORITY = ["owner", "founder", "c_suite", "partner", "vp"]
+MAX_PAGES = 50
+# Instantly campaign status: 0 draft, 1 active, 2 paused, 3 completed
+ACTIVE = 1
+
+
+# ----------------------------------------------------------------------------- parsing
+def html_to_text(markup: str) -> str:
+    """HTML -> text, normalising only line breaks: each <div> is a line, <div><br /></div> a blank line.
+    Everything from the quoted thread (reply header / blockquote) onward is dropped."""
+    m = re.search(r"<body[^>]*>(.*)</body>", markup, re.DOTALL | re.IGNORECASE)
+    b = m.group(1) if m else markup
+    for pat in QUOTE_HTML:
+        q = re.search(pat, b, re.IGNORECASE)
+        if q:
+            b = b[: q.start()]
+    b = re.sub(r"<br\s*/?>\s*(?=</div>)", "", b, flags=re.IGNORECASE)
+    b = re.sub(r"<br\s*/?>", "\n", b, flags=re.IGNORECASE)
+    b = re.sub(r"</div>", "\n", b, flags=re.IGNORECASE)
+    b = re.sub(r"<[^>]+>", "", b)
+    return html.unescape(b)
+
+
+def _trim(lines: list[str]) -> str:
+    while lines and not lines[0].strip():
+        lines = lines[1:]
+    while lines and not lines[-1].strip():
+        lines = lines[:-1]
+    return "\n".join(lines)
+
+
+def parse_sections(text: str, expect: int = 10) -> list[dict[str, Any]]:
+    """Split on the ~~~~ separator lines; each section is `N. COMPANY (City)`, `Email 1`, `Subject: ...`,
+    body, `Follow-up, five days later`, body. Fails loud unless exactly `expect` complete sections parse.
+    """
+    parts = SEP_RE.split(text)[1:]
+    out, errors = [], []
+    for i, sec in enumerate(parts, 1):
+        lines = sec.split("\n")
+        idx = [j for j, line in enumerate(lines) if line.strip()]
+        head = HEAD_RE.match(lines[idx[0]].strip()) if idx else None
+        try:
+            e1 = next(j for j, line in enumerate(lines) if line.strip() == "Email 1")
+            sj = next(
+                j for j in range(e1 + 1, len(lines)) if lines[j].startswith("Subject:")
+            )
+            fu = next(
+                j
+                for j in range(sj + 1, len(lines))
+                if lines[j].strip().lower().startswith("follow-up, five days")
+            )
+        except StopIteration:
+            errors.append(
+                f"section {i}: missing 'Email 1' / 'Subject:' / 'Follow-up, five days later'"
+            )
+            continue
+        tail = lines[fu + 1 :]
+        cut = next(
+            (j for j, line in enumerate(tail) if QUOTE_LINE.match(line)), len(tail)
+        )
+        body_1, body_2 = _trim(lines[sj + 1 : fu]), _trim(tail[:cut])
+        subject = lines[sj][len("Subject:") :].strip()
+        salute = body_1.split("\n", 1)[0].strip()
+        if not head:
+            errors.append(
+                f"section {i}: header not 'N. COMPANY (City)': {lines[idx[0]][:80] if idx else ''!r}"
+            )
+            continue
+        if not (subject and body_1 and body_2 and salute.endswith(",")):
+            errors.append(
+                f"section {i}: empty subject/body_1/body_2 or no salutation line"
+            )
+            continue
+        out.append(
+            {
+                "n": int(head.group(1)),
+                "company": head.group(2).strip(),
+                "city": head.group(3).strip(),
+                "first_name": salute[:-1].strip(),
+                "subject_1": subject,
+                "body_1": body_1,
+                "body_2": body_2,
+            }
+        )
+    if errors or len(out) != expect:
+        raise SystemExit(
+            f"PARSE FAILED: found {len(out)} complete sections, expected {expect}. "
+            + " | ".join(errors)
+        )
+    return out
+
+
+def load_email_html(path: Path, email_id: str) -> str:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    for e in data.get("emails", []):
+        if e.get("id") == email_id:
+            body = e.get("body") or {}
+            return body.get("html") or html.escape(body.get("text") or "").replace(
+                "\n", "<br>"
+            )
+    raise SystemExit(f"email {email_id} not found in {path}")
+
+
+def extract_domain(sec: dict[str, Any]) -> str:
+    """Most frequent site domain named in the subject and bodies (the 'on example.com' reference)."""
+    hits = [
+        d.lower().removeprefix("www.")
+        for f in ("subject_1", "body_1", "body_2")
+        for d in DOMAIN_RE.findall(sec[f])
+    ]
+    hits = [d for d in hits if d not in EXCLUDED_DOMAINS and "@" not in d]
+    return Counter(hits).most_common(1)[0][0] if hits else ""
+
+
+def name_tokens(first_name: str) -> set[str]:
+    return {
+        t
+        for t in re.split(r"[\s.,]+", first_name.lower())
+        if t and t not in {"dr", "mr", "ms", "mrs", "prof"}
+    }
+
+
+# ----------------------------------------------------------------------------- Instantly client
+class WriteBlocked(RuntimeError):
+    pass
+
+
+class Instantly:
+    """Thin v2 client. Every non-read call raises WriteBlocked unless live=True (sandbox by construction)."""
+
+    def __init__(
+        self, key: str, live: bool = False, session: Any = None, email_gap: float = 3.2
+    ) -> None:
+        self.live, self.email_gap = live, email_gap
+        self.s = session or requests.Session()
+        if hasattr(self.s, "headers"):
+            self.s.headers.update({"Authorization": f"Bearer {key}", "User-Agent": UA})
+        self.writes: list[tuple[str, str]] = []
+
+    def req(self, method: str, path: str, **kw: Any) -> Any:
+        is_write = method != "GET" and not (method == "POST" and path in READ_POSTS)
+        if is_write:
+            if not self.live:
+                raise WriteBlocked(f"{method} {path} needs --live")
+            self.writes.append((method, path))
+        for attempt in range(5):
+            try:
+                r = self.s.request(method, f"{API}{path}", timeout=60, **kw)
+            except requests.RequestException as e:
+                if attempt == 4:
+                    raise SystemExit(
+                        f"Instantly {method} {path} failed: {e.__class__.__name__}"
+                    ) from None
+                time.sleep(2**attempt)
+                continue
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(2 ** (attempt + 1))
+                continue
+            if r.status_code >= 400:
+                raise SystemExit(
+                    f"Instantly {method} {path} HTTP {r.status_code}: {r.text[:300]}"
+                )
+            return r.json() if r.content else {}
+        raise SystemExit(f"Instantly {method} {path}: gave up after retries")
+
+    def paged(
+        self, path: str, params: dict | None = None, gap: float = 0.0
+    ) -> list[dict]:
+        items, after = [], None
+        for _ in range(MAX_PAGES):
+            p = dict(params or {}, limit=100)
+            if after:
+                p["starting_after"] = after
+            d = self.req("GET", path, params=p)
+            items += d.get("items", []) or []
+            after = d.get("next_starting_after")
+            if not after or not d.get("items"):
+                break
+            time.sleep(gap)
+        return items
+
+    def leads(self, campaign_id: str) -> list[dict]:
+        items, after = [], None
+        for _ in range(MAX_PAGES):
+            body: dict[str, Any] = {"campaign": campaign_id, "limit": 100}
+            if after:
+                body["starting_after"] = after
+            d = self.req("POST", "/leads/list", json=body)
+            items += d.get("items", []) or []
+            after = d.get("next_starting_after")
+            if not after or not d.get("items"):
+                break
+        return items
+
+    def campaigns(self, search: str) -> list[dict]:
+        return self.paged("/campaigns", {"search": search})
+
+    def campaign_by_name(self, name: str) -> dict | None:
+        found = [c for c in self.campaigns(name) if c.get("name") == name]
+        if len(found) > 1:
+            raise SystemExit(
+                f"REFUSED: {len(found)} campaigns named {name!r}; merge them by hand first"
+            )
+        return found[0] if found else None
+
+    def tag_id(self, label: str) -> str | None:
+        return next(
+            (t["id"] for t in self.paged("/custom-tags") if t.get("label") == label),
+            None,
+        )
+
+
+# ----------------------------------------------------------------------------- gates
+def _addresses(e: dict) -> list[str]:
+    vals = [
+        e.get("from_address_email"),
+        e.get("to_address_email_list"),
+        e.get("cc_address_email_list"),
+        e.get("lead"),
+        e.get("lead_email"),
+    ]
+    out: list[str] = []
+    for v in vals:
+        if isinstance(v, list):
+            out += [str(x) for x in v]
+        elif v:
+            out += re.split(r"[,;\s]+", str(v))
+    return [a.strip().lower() for a in out if "@" in a]
+
+
+def send_log_hits(api: Instantly, domain: str) -> list[str]:
+    """Every Instantly email (sent or received) with an address on `domain`, as evidence strings."""
+    hits = []
+    for e in api.paged("/emails", {"search": domain}, gap=api.email_gap):
+        addrs = [a for a in _addresses(e) if a.endswith("@" + domain)]
+        if addrs:
+            hits.append(
+                f"email {e.get('id')} {e.get('timestamp_email') or e.get('timestamp_created')} "
+                f"campaign {e.get('campaign_id')} address {addrs[0]}"
+            )
+    return hits
+
+
+def blocklist_hits(api: Instantly, domain: str, email: str = "") -> list[str]:
+    items = api.req(
+        "GET", "/block-lists-entries", params={"search": domain, "limit": 100}
+    ).get("items", [])
+    keys = {domain, email.lower()} - {""}
+    return [
+        f"blocklist entry {b.get('id')} value {b.get('bl_value')}"
+        for b in items
+        if (b.get("bl_value") or "").lower() in keys
+    ]
+
+
+# ----------------------------------------------------------------------------- inboxes
+def choose_accounts(api: Instantly, n: int = 2) -> tuple[list[str], list[str]]:
+    """Accounts tagged SOURCE_TAG, active, warmup on and score >= WARMUP_MIN, in no active campaign other than
+    CAMPAIGN. Accounts already tagged LIVE_TAG are preferred so re-runs converge on the same pair.
+    """
+    src = api.tag_id(SOURCE_TAG)
+    if not src:
+        raise SystemExit(f"tag {SOURCE_TAG!r} not found in Instantly")
+    live_tag = api.tag_id(LIVE_TAG)
+    already = (
+        {a["email"].lower() for a in api.paged("/accounts", {"tag_ids": live_tag})}
+        if live_tag
+        else set()
+    )
+    busy: dict[str, str] = {}
+    for c in api.paged("/campaigns"):
+        if c.get("status") != ACTIVE or c.get("name") == CAMPAIGN:
+            continue
+        for e in c.get("email_list") or []:
+            busy[e.lower()] = c["name"]
+        for t in c.get("email_tag_list") or []:
+            for a in api.paged("/accounts", {"tag_ids": t}):
+                busy[a["email"].lower()] = c["name"]
+    ok, rejects = [], []
+    for a in api.paged("/accounts", {"tag_ids": src}):
+        em = a["email"].lower()
+        why = []
+        if a.get("status") != 1:
+            why.append(f"status {a.get('status')}")
+        if a.get("warmup_status") != 1:
+            why.append(f"warmup_status {a.get('warmup_status')}")
+        if (a.get("stat_warmup_score") or 0) < WARMUP_MIN:
+            why.append(f"warmup score {a.get('stat_warmup_score')}")
+        if a.get("setup_pending"):
+            why.append("setup pending")
+        if em in busy:
+            why.append(f"in active campaign {busy[em]!r}")
+        (rejects.append(f"{em}: " + "; ".join(why)) if why else ok.append(em))
+    ok.sort(key=lambda e: (e not in already, e))
+    if len(ok) < n:
+        raise SystemExit(
+            f"only {len(ok)} eligible inboxes under {SOURCE_TAG!r}; need {n}. Rejects: {rejects}"
+        )
+    return ok[:n], rejects
+
+
+# ----------------------------------------------------------------------------- email finding
+def jt_leads(api: Instantly) -> list[dict]:
+    out = []
+    for c in api.campaigns(JT_PREFIX):
+        if c.get("name", "").startswith(JT_PREFIX):
+            out += api.leads(c["id"])
+    return out
+
+
+def match_jt(leads: list[dict], domain: str, tokens: set[str]) -> str:
+    for lead in leads:
+        em = (lead.get("email") or "").lower()
+        names = {
+            (lead.get("first_name") or "").lower(),
+            (lead.get("last_name") or "").lower(),
+        } - {""}
+        if em.endswith("@" + domain) and names & tokens:
+            return em
+    return ""
+
+
+class LeadOceanFinder:
+    """LeadOcean by domain. Free count always; a domain-filtered export (bills plan rows) only with spend=True.
+    Exports are cached per domain under .tmp/jt_campaign/leadocean/ so a re-run never re-bills.
+    """
+
+    def __init__(self, spend: bool, max_rows: int) -> None:
+        self.spend, self.left, self.lo, self.billed = spend, max_rows, None, 0
+        self.err = ""
+        if os.environ.get("LEADOCEAN_API_KEY"):
+            from execution.lead_sourcing import leadocean_leads as lol
+
+            self.lol = lol
+            self.lo = lol.LeadOcean()
+        else:
+            self.err = "LEADOCEAN_API_KEY not set"
+
+    @staticmethod
+    def filters(domain: str) -> dict[str, Any]:
+        """Domain + work email + decision-maker seniority (the prospects are owners/CEOs/COOs), so an export
+        bills a handful of senior rows, not the whole company."""
+        return {"domain": [domain], "emailType": ["work"], "seniority": SENIORITY}
+
+    def find(self, domain: str, tokens: set[str]) -> tuple[str, str]:
+        if not self.lo:
+            return "", f"leadocean skipped: {self.err}"
+        cache = OUT / "leadocean" / f"{domain}.csv"
+        if not cache.exists():
+            try:
+                total = int(self.lo.count(self.filters(domain)).get("total") or 0)
+            except RuntimeError as e:
+                return "", f"leadocean count failed: {str(e)[:120]}"
+            if not total:
+                return "", "leadocean: 0 people with a work email at domain"
+            if not self.spend:
+                return (
+                    "",
+                    f"leadocean: {total} senior people at domain (export not run; pass --leadocean)",
+                )
+            if total > self.left:
+                return "", (
+                    f"leadocean: {total} senior people at domain > {self.left} rows left under "
+                    "--max-leadocean-rows; raise it or pass the address via JT/--domains"
+                )
+            limit = total
+            body = {
+                "name": f"jt {domain} {dt.datetime.now(ZoneInfo(TZ)).date()}",
+                "filters": self.filters(domain),
+                "limit": limit,
+                "columns": self.lol.EXPORT_COLUMNS,
+                "caps": {"emails": 3},
+            }
+            try:
+                job = self.lo.req("POST", "/v1/exports", body=body)["data"]
+                for _ in range(60):
+                    d = self.lo.req("GET", f"/v1/exports/{job['id']}")["data"]
+                    if d.get("status") in ("done", "failed", "cancelled"):
+                        break
+                    time.sleep(5)
+                if d.get("status") != "done":
+                    return "", f"leadocean export {d.get('status')}"
+                r = self.lo.req(
+                    "GET", f"/v1/exports/{job['id']}/download", raw=True, timeout=180
+                )
+            except RuntimeError as e:
+                return "", f"leadocean export failed: {str(e)[:120]}"
+            self.left -= limit
+            self.billed += int(d.get("billed") or limit)
+            _ledger(
+                {
+                    "kind": "leadocean_export",
+                    "domain": domain,
+                    "rows_billed": int(d.get("billed") or limit),
+                }
+            )
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            cache.write_text(r.text, encoding="utf-8")
+        for row in csv.DictReader(io.StringIO(cache.read_text(encoding="utf-8"))):
+            names = {
+                (row.get("profile_first_name") or "").lower(),
+                (row.get("profile_last_name") or "").lower(),
+            }
+            if names & tokens:
+                addr, status, _d, _t = self.lol.pick_email(row)
+                if addr.endswith("@" + domain):
+                    return (
+                        addr,
+                        f"leadocean person {row.get('person_id')} status {status}",
+                    )
+        return "", "leadocean: no person at domain matches the salutation name"
+
+
+class ReoonChecker:
+    """Reoon power-mode verify via reoon_verify (shared cache = free re-checks). Spends only with spend=True,
+    at most max_credits uncached addresses per run."""
+
+    def __init__(
+        self,
+        spend: bool,
+        max_credits: int,
+        verify_fn: Callable | None = None,
+        cache: dict | None = None,
+    ) -> None:
+        self.spend, self.left, self.used = spend, max_credits, 0
+        self.verify_fn = verify_fn or reoon.verify_one
+        self.cache = reoon.load_cache() if cache is None else cache
+
+    def check(self, email: str) -> dict[str, Any]:
+        if email in self.cache:
+            res = self.cache[email]
+            return {**res, "bucket": reoon.bucket(res), "source": "cache"}
+        if not self.spend:
+            return {
+                "email": email,
+                "bucket": "unverified",
+                "source": "none (plan --verify spends 1 credit)",
+            }
+        if self.left < 1:
+            return {
+                "email": email,
+                "bucket": "unverified",
+                "source": "--max-reoon exhausted",
+            }
+        res = self.verify_fn(email, reoon.api_key())
+        self.left -= 1
+        self.used += 1
+        if res.get("status") != "error":
+            self.cache[email] = res
+            reoon.CACHE.parent.mkdir(parents=True, exist_ok=True)
+            with open(reoon.CACHE, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(res) + "\n")
+        return {
+            **res,
+            "bucket": reoon.bucket(res) if res.get("status") != "error" else "error",
+            "source": "reoon",
+        }
+
+
+def _ledger(row: dict) -> None:
+    OUT.mkdir(parents=True, exist_ok=True)
+    row = {
+        "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "tool": "jt_campaign",
+        **row,
+    }
+    with open(LEDGER, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row) + "\n")
+
+
+# ----------------------------------------------------------------------------- plan
+def build_plan(
+    api: Instantly,
+    sections: list[dict],
+    domains: dict[str, str],
+    accounts: list[str] | None,
+    lo: Any,
+    rv: ReoonChecker,
+) -> dict[str, Any]:
+    if accounts:
+        chosen, rejects = accounts, ["--accounts override: selection skipped"]
+    else:
+        chosen, rejects = choose_accounts(api)
+    jt = jt_leads(api)
+    rows = []
+    for s in sections:
+        override = domains.get(str(s["n"])) or domains.get(s["company"])
+        domain = (override or extract_domain(s)).lower().removeprefix("www.")
+        tokens = name_tokens(s["first_name"])
+        row = {
+            **s,
+            "domain": domain,
+            "domain_source": "override" if override else "copy",
+            "email": "",
+            "email_source": "",
+            "find_log": [],
+            "gates": {},
+            "status": "held",
+            "reason": "",
+            "evidence": [],
+        }
+        rows.append(row)
+        if not domain:
+            row.update(
+                reason="no_domain",
+                evidence=["no site domain in subject/bodies; pass --domains"],
+            )
+            continue
+        sent = send_log_hits(api, domain)
+        blocked = blocklist_hits(api, domain)
+        row["gates"] = {"send_log": sent, "blocklist": blocked}
+        email = match_jt(jt, domain, tokens)
+        if email:
+            row.update(email=email, email_source="jt_campaign")
+        else:
+            row["find_log"].append(
+                f"jt campaigns: no lead @{domain} named {sorted(tokens)}"
+            )
+            email, ev = (
+                lo.find(domain, tokens) if lo else ("", "leadocean not configured")
+            )
+            row["find_log"].append(ev)
+            if email:
+                row.update(email=email, email_source="leadocean")
+        if sent:
+            row.update(reason="prior_send", evidence=sent)
+            continue
+        if blocked:
+            row.update(reason="blocklist", evidence=blocked)
+            continue
+        if not email:
+            row.update(reason="not_found", evidence=row["find_log"])
+            continue
+        bl2 = blocklist_hits(api, domain, email)
+        if bl2:
+            row.update(reason="blocklist", evidence=bl2)
+            continue
+        v = rv.check(email)
+        row["reoon"] = {
+            k: v.get(k)
+            for k in ("status", "score", "catch_all", "safe", "bucket", "source")
+        }
+        if v["bucket"] == "main":
+            row.update(status="ready", reason="verified")
+        else:
+            reason = {
+                "catchall": "catch_all",
+                "unverified": "unverified",
+                "error": "reoon_error",
+            }.get(v["bucket"], "invalid")
+            row.update(
+                reason=reason,
+                evidence=[
+                    (
+                        f"reoon status {v.get('status')} score {v.get('score')} "
+                        f"catch_all {v.get('catch_all')} ({v.get('source')})"
+                    )
+                ],
+            )
+    if rv.used:
+        reoon.append_ledger(
+            {
+                "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+                "src": "jt_campaign",
+                "n_verified": rv.used,
+                "n_errors": 0,
+                "credits_est": rv.used,
+            }
+        )
+        _ledger({"kind": "reoon_verify", "credits": rv.used})
+    return {
+        "campaign": CAMPAIGN,
+        "created": dt.datetime.now(ZoneInfo(TZ)).isoformat(timespec="seconds"),
+        "accounts": {"chosen": chosen, "rejects": rejects},
+        "leads": rows,
+        "seed": {
+            "env": SEED_ENV,
+            "present": bool(os.environ.get(SEED_ENV)),
+            "variables_from": sections[0]["n"],
+        },
+        "spend": {"reoon_credits": rv.used, "leadocean_rows": getattr(lo, "billed", 0)},
+    }
+
+
+def summarise(plan: dict) -> dict[str, Any]:
+    leads = plan["leads"]
+    return {
+        "parsed": len(leads),
+        "found_by_source": dict(Counter(r["email_source"] or "none" for r in leads)),
+        "ready": sum(r["status"] == "ready" for r in leads),
+        "held": dict(Counter(r["reason"] for r in leads if r["status"] != "ready")),
+        "accounts": plan["accounts"]["chosen"],
+        "seed_env_present": plan["seed"]["present"],
+        "spend": plan["spend"],
+    }
+
+
+# ----------------------------------------------------------------------------- campaign
+def campaign_payload(accounts: list[str], daily_limit: int) -> dict[str, Any]:
+    steps = [
+        {
+            "type": "email",
+            "delay": 5,
+            "delay_unit": "days",
+            "variants": [{"subject": "{{subject_1}}", "body": "{{body_1}}"}],
+        },
+        {
+            "type": "email",
+            "delay": 0,
+            "delay_unit": "days",
+            "variants": [{"subject": "", "body": "{{body_2}}"}],
+        },
+    ]
+    days = {str(d): 1 <= d <= 5 for d in range(7)}
+    return {
+        "name": CAMPAIGN,
+        "sequences": [{"steps": steps}],
+        "campaign_schedule": {
+            "start_date": START_DATE,
+            "schedules": [
+                {
+                    "name": "US Central mornings",
+                    "timing": {"from": "09:00", "to": "13:00"},
+                    "days": days,
+                    "timezone": TZ,
+                }
+            ],
+        },
+        "email_list": accounts,
+        "daily_limit": daily_limit,
+        "text_only": True,
+        "first_email_text_only": True,
+        "open_tracking": False,
+        "link_tracking": False,
+        "stop_on_reply": True,
+        "stop_on_auto_reply": False,
+        "stop_for_company": True,
+        "insert_unsubscribe_header": True,
+        "match_lead_esp": True,
+        "prioritize_new_leads": True,
+        "allow_risky_contacts": False,
+    }
+
+
+SETTINGS = (
+    "daily_limit",
+    "text_only",
+    "open_tracking",
+    "link_tracking",
+    "stop_on_reply",
+    "stop_on_auto_reply",
+    "stop_for_company",
+    "insert_unsubscribe_header",
+    "match_lead_esp",
+)
+
+
+def _steps_sig(c: dict) -> list:
+    try:
+        return [
+            (
+                s.get("delay"),
+                [(v.get("subject"), v.get("body")) for v in s.get("variants", [])],
+            )
+            for s in c["sequences"][0]["steps"]
+        ]
+    except (KeyError, IndexError, TypeError):
+        return []
+
+
+def lead_vars(row: dict, fmt: str) -> dict[str, str]:
+    conv = to_html if fmt == "html" else (lambda t: t)
+    return {
+        "subject_1": row["subject_1"],
+        "body_1": conv(row["body_1"]),
+        "body_2": conv(row["body_2"]),
+    }
+
+
+def upsert_campaign(
+    api: Instantly, accounts: list[str], daily_limit: int, log: list[str]
+) -> dict:
+    want = campaign_payload(accounts, daily_limit)
+    camp = api.campaign_by_name(CAMPAIGN)
+    if not camp:
+        camp = api.req("POST", "/campaigns", json=want)
+        log.append(f"campaign created {camp.get('id')} (paused/draft)")
+        return camp
+    camp = api.req("GET", f"/campaigns/{camp['id']}")
+    patch = {k: want[k] for k in SETTINGS if camp.get(k) != want[k]}
+    if sorted(e.lower() for e in camp.get("email_list") or []) != sorted(accounts):
+        patch["email_list"] = accounts
+    if _steps_sig(camp) != _steps_sig(want):
+        if camp.get("status") == ACTIVE:
+            raise SystemExit(
+                "REFUSED: campaign is active and its sequence differs; pause it first"
+            )
+        patch["sequences"] = want["sequences"]
+    if (camp.get("campaign_schedule") or {}).get("schedules") != want[
+        "campaign_schedule"
+    ]["schedules"]:
+        patch["campaign_schedule"] = {
+            **want["campaign_schedule"],
+            "start_date": (camp.get("campaign_schedule") or {}).get("start_date")
+            or START_DATE,
+        }
+    if patch:
+        api.req("PATCH", f"/campaigns/{camp['id']}", json=patch)
+        log.append(f"campaign {camp['id']} updated: {sorted(patch)}")
+    else:
+        log.append(
+            f"campaign {camp['id']} reused unchanged (status {camp.get('status')})"
+        )
+    return camp
+
+
+def tag_accounts(api: Instantly, accounts: list[str], log: list[str]) -> None:
+    tid = api.tag_id(LIVE_TAG)
+    if not tid:
+        tid = api.req(
+            "POST",
+            "/custom-tags",
+            json={"label": LIVE_TAG, "description": "DM_Jacob Tyler inboxes"},
+        )["id"]
+        log.append(f"tag {LIVE_TAG} created")
+    have = {a["email"].lower() for a in api.paged("/accounts", {"tag_ids": tid})}
+    todo = [a for a in accounts if a not in have]
+    if todo:
+        api.req(
+            "POST",
+            "/custom-tags/toggle-resource",
+            json={
+                "tag_ids": [tid],
+                "resource_ids": todo,
+                "resource_type": 1,
+                "assign": True,
+            },
+        )
+    log.append(
+        f"tag {LIVE_TAG}: {len(todo)} tagged, {len(accounts) - len(todo)} already"
+    )
+
+
+def apply_plan(
+    api: Instantly,
+    plan: dict,
+    accounts: list[str] | None,
+    daily_limit: int,
+    fmt: str,
+    seed: str = "",
+) -> dict[str, Any]:
+    accounts = [a.lower() for a in (accounts or plan["accounts"]["chosen"])]
+    if len(accounts) < 1:
+        raise SystemExit("no sending accounts in plan or --accounts")
+    log: list[str] = []
+    camp = upsert_campaign(api, accounts, daily_limit, log)
+    tag_accounts(api, accounts, log)
+    existing = {
+        (lead.get("email") or "").lower(): lead for lead in api.leads(camp["id"])
+    }
+    res = Counter()
+    for row in plan["leads"]:
+        if row["status"] != "ready":
+            res["held_in_plan"] += 1
+            continue
+        email, want = row["email"].lower(), lead_vars(row, fmt)
+        if email in existing:
+            have = existing[email].get("payload") or {}
+            if all(have.get(k) == v for k, v in want.items()):
+                res["skip_already_in_campaign"] += 1
+            else:
+                api.req(
+                    "PATCH",
+                    f"/leads/{existing[email]['id']}",
+                    json={"custom_variables": want},
+                )
+                res["updated_variables"] += 1
+            continue
+        hits = send_log_hits(api, row["domain"]) + blocklist_hits(
+            api, row["domain"], email
+        )
+        if hits:  # state changed since the plan: fail closed for this lead
+            log.append(f"HOLD {row['company']}: {hits[0]}")
+            res["held_at_apply"] += 1
+            continue
+        api.req(
+            "POST",
+            "/leads",
+            json={
+                "campaign": camp["id"],
+                "email": email,
+                "first_name": row["first_name"],
+                "company_name": row["company"],
+                "website": row["domain"],
+                "custom_variables": want,
+                "skip_if_in_campaign": True,
+                "skip_if_in_workspace": False,
+            },
+        )
+        existing[email] = {"email": email}
+        res["added"] += 1
+    if seed:
+        src = next(r for r in plan["leads"] if r["n"] == plan["seed"]["variables_from"])
+        if seed.lower() in existing:
+            res["seed_already_in_campaign"] += 1
+        else:
+            api.req(
+                "POST",
+                "/leads",
+                json={
+                    "campaign": camp["id"],
+                    "email": seed,
+                    "first_name": src["first_name"],
+                    "company_name": "SEED",
+                    "custom_variables": lead_vars(src, fmt),
+                    "skip_if_in_campaign": True,
+                    "skip_if_in_workspace": False,
+                },
+            )
+            res["seed_added"] += 1
+    else:
+        log.append(f"seed skipped: {SEED_ENV} not set")
+    return {"campaign_id": camp.get("id"), "log": log, "leads": dict(res)}
+
+
+def in_holiday(today: dt.date) -> bool:
+    (m1, d1), (m2, d2) = HOLIDAY
+    return (today.month, today.day) >= (m1, d1) or (today.month, today.day) <= (m2, d2)
+
+
+# ----------------------------------------------------------------------------- CLI
+def _client(live: bool) -> Instantly:
+    key = os.environ.get("INSTANTLY_API_KEY")
+    if not key:
+        raise SystemExit("INSTANTLY_API_KEY is not set")
+    return Instantly(key, live=live)
+
+
+def cmd_plan(
+    a: argparse.Namespace,
+    api: Instantly | None = None,
+    lo: Any = None,
+    rv: ReoonChecker | None = None,
+) -> dict:
+    text = html_to_text(load_email_html(a.input, a.email_id))
+    sections = parse_sections(text, a.expect)
+    print(f"PARSED {len(sections)} sections from email {a.email_id}")
+    for s in sections:
+        print("=" * 72)
+        print(
+            f"{s['n']}. {s['company']} ({s['city']}) | first_name={s['first_name']!r}"
+        )
+        print(
+            f"subject_1: {s['subject_1']}\n--- body_1 ---\n{s['body_1']}\n--- body_2 ---\n{s['body_2']}"
+        )
+    api = api or _client(live=False)
+    lo = lo if lo is not None else LeadOceanFinder(a.leadocean, a.max_leadocean_rows)
+    rv = rv or ReoonChecker(a.verify, a.max_reoon)
+    domains = json.loads(a.domains) if a.domains else {}
+    accounts = (
+        [x.strip().lower() for x in a.accounts.split(",") if x.strip()]
+        if a.accounts
+        else None
+    )
+    plan = build_plan(api, sections, domains, accounts, lo, rv)
+    plan.update(input=str(a.input), email_id=a.email_id)
+    print("=" * 72)
+    print(f"SENDING INBOXES: {', '.join(plan['accounts']['chosen'])}")
+    for r in plan["accounts"]["rejects"]:
+        print(f"  inbox reject: {r}")
+    for r in plan["leads"]:
+        print(
+            f"{r['n']:>2}. {r['company'][:34]:34s} {r['domain'] or '-':26s} {r['status'].upper():5s} {r['reason']}"
+            f" [{r['email_source'] or 'no email'}]"
+        )
+        for ev in r["evidence"]:
+            print(f"      evidence: {ev}")
+    OUT.mkdir(parents=True, exist_ok=True)
+    path = (
+        Path(a.out)
+        if a.out
+        else OUT / f"plan_{dt.datetime.now(ZoneInfo(TZ)).date()}.json"
+    )
+    path.write_text(json.dumps(plan, indent=1, ensure_ascii=False), encoding="utf-8")
+    print(f"SUMMARY {json.dumps(summarise(plan))}\nplan -> {path}")
+    return plan
+
+
+def cmd_apply(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    plan = json.loads(Path(a.plan).read_text(encoding="utf-8"))
+    accounts = (
+        [x.strip().lower() for x in a.accounts.split(",") if x.strip()]
+        if a.accounts
+        else None
+    )
+    ready = sum(r["status"] == "ready" for r in plan["leads"])
+    print(
+        f"plan {a.plan}: {ready} ready, {len(plan['leads']) - ready} held; accounts {accounts or plan['accounts']['chosen']}"
+    )
+    if not a.live:
+        print(
+            "DRY RUN: nothing written to Instantly. Re-run with --live to create/update the PAUSED campaign."
+        )
+        return {"dry_run": True, "ready": ready}
+    api = api or _client(live=True)
+    out = apply_plan(
+        api,
+        plan,
+        accounts,
+        a.daily_limit,
+        a.var_format,
+        os.environ.get(SEED_ENV, "").strip(),
+    )
+    print(json.dumps(out, indent=1))
+    return out
+
+
+def cmd_activate(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    if not (a.live and a.confirm_go and a.confirm_go.strip()):
+        raise SystemExit(
+            'REFUSED: activate needs --live and --confirm-go "<the partner\'s go, quoted>"'
+        )
+    api = api or _client(live=True)
+    camp = api.campaign_by_name(CAMPAIGN)
+    if not camp:
+        raise SystemExit(
+            f"REFUSED: campaign {CAMPAIGN!r} does not exist; run apply first"
+        )
+    camp = api.req("GET", f"/campaigns/{camp['id']}")
+    leads = api.leads(camp["id"])
+    if not leads:
+        raise SystemExit("REFUSED: campaign has no leads")
+    if _steps_sig(camp) != _steps_sig(campaign_payload([], 0)):
+        raise SystemExit(
+            "REFUSED: live sequence differs from the approved two-step spec"
+        )
+    OUT.mkdir(parents=True, exist_ok=True)
+    with open(GO_LOG, "a", encoding="utf-8") as fh:
+        fh.write(
+            json.dumps(
+                {
+                    "ts": dt.datetime.now(dt.timezone.utc).isoformat(
+                        timespec="seconds"
+                    ),
+                    "campaign_id": camp["id"],
+                    "go": a.confirm_go.strip(),
+                    "leads": len(leads),
+                }
+            )
+            + "\n"
+        )
+    if camp.get("status") == ACTIVE:
+        out = {"campaign_id": camp["id"], "status": "already active (no-op)"}
+    else:
+        api.req("POST", f"/campaigns/{camp['id']}/activate")
+        out = {
+            "campaign_id": camp["id"],
+            "status": api.req("GET", f"/campaigns/{camp['id']}").get("status"),
+        }
+    print(json.dumps(out))
+    return out
+
+
+def cmd_holiday(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    """Instantly's schedule has no blackout dates here: pause inside 24 Dec-1 Jan (Chicago), resume after, but
+    only resume a campaign this command itself paused (marker file)."""
+    today = dt.datetime.now(ZoneInfo(TZ)).date()
+    marker = OUT / "holiday_paused.json"
+    api = api or _client(live=a.live)
+    camp = api.campaign_by_name(CAMPAIGN)
+    if not camp:
+        return {"action": "none (no campaign)"}
+    if in_holiday(today) and camp.get("status") == ACTIVE:
+        action = "pause"
+    elif not in_holiday(today) and marker.exists() and camp.get("status") != ACTIVE:
+        action = "resume"
+    else:
+        action = "none"
+    if action != "none" and a.live:
+        api.req(
+            "POST",
+            f"/campaigns/{camp['id']}/{'pause' if action == 'pause' else 'activate'}",
+        )
+        if action == "pause":
+            OUT.mkdir(parents=True, exist_ok=True)
+            marker.write_text(json.dumps({"paused": str(today)}), encoding="utf-8")
+        else:
+            marker.unlink()
+    out = {
+        "today": str(today),
+        "in_holiday": in_holiday(today),
+        "action": action,
+        "live": a.live,
+    }
+    print(json.dumps(out))
+    return out
+
+
+def cmd_seed_check(_a: argparse.Namespace) -> None:
+    print(
+        "seed-check (manual): open the seed inbox named by env GMAIL_SMTP_USER, find the email from a "
+        f"{LIVE_TAG} inbox, and compare subject and body byte for byte with section "
+        "#1 printed by `plan` (and body_2 five business days later). Gmail reading is not wired in-script."
+    )
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="DM_Jacob Tyler campaign: plan, apply, activate"
+    )
+    sub = p.add_subparsers(dest="cmd", required=True)
+    pl = sub.add_parser("plan")
+    pl.add_argument("--input", type=Path, default=DEFAULT_INPUT)
+    pl.add_argument("--email-id", default=DEFAULT_EMAIL_ID)
+    pl.add_argument("--expect", type=int, default=10)
+    pl.add_argument(
+        "--domains", default="", help='JSON map {"<n or COMPANY>": "domain.com"}'
+    )
+    pl.add_argument(
+        "--accounts", default="", help="comma list of sending inboxes (skips selection)"
+    )
+    pl.add_argument(
+        "--verify",
+        action="store_true",
+        help="spend Reoon credits on uncached addresses",
+    )
+    pl.add_argument("--max-reoon", type=int, default=15)
+    pl.add_argument(
+        "--leadocean",
+        action="store_true",
+        help="allow LeadOcean domain exports (bills plan rows)",
+    )
+    pl.add_argument("--max-leadocean-rows", type=int, default=60)
+    pl.add_argument("--out", default="")
+    ap = sub.add_parser("apply")
+    ap.add_argument("--plan", required=True)
+    ap.add_argument("--accounts", default="")
+    ap.add_argument("--daily-limit", type=int, default=12)
+    ap.add_argument("--var-format", choices=("html", "text"), default="html")
+    ap.add_argument("--live", action="store_true")
+    ac = sub.add_parser("activate")
+    ac.add_argument("--live", action="store_true")
+    ac.add_argument("--confirm-go", default="")
+    ho = sub.add_parser("holiday")
+    ho.add_argument("--live", action="store_true")
+    sub.add_parser("seed-check")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    a = build_parser().parse_args(argv)
+    if a.cmd == "plan":
+        if a.max_reoon < 0 or a.max_reoon > 100:
+            raise SystemExit("--max-reoon must be 0..100")
+        cmd_plan(a)
+    elif a.cmd == "apply":
+        cmd_apply(a)
+    elif a.cmd == "activate":
+        cmd_activate(a)
+    elif a.cmd == "holiday":
+        cmd_holiday(a)
+    else:
+        cmd_seed_check(a)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
