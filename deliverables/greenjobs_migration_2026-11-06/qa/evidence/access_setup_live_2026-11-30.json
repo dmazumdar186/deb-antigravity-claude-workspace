@@ -1,0 +1,26 @@
+{
+ "date": "2026-11-30",
+ "script": "ops/access_setup.py",
+ "dry_run": {
+  "exit": 1,
+  "changes": 2
+ },
+ "live": {
+  "exit": 0,
+  "created": [
+   "policy GreenJobs staff (3 emails)",
+   "app GreenJobs staff console (8 paths)"
+  ]
+ },
+ "rerun": {
+  "exit": 0,
+  "changes": 0
+ },
+ "team_domain": "misty-sea-a24f.cloudflareaccess.com",
+ "check_config_golive": {
+  "exit": 2,
+  "remaining": [
+   "MAIL_PROVIDER"
+  ]
+ }
+}

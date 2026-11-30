@@ -237,15 +237,15 @@
     "failure_domain": "cloudflare-access",
     "status": "built_not_live",
     "last_drill": null,
-    "evidence": "Worker JWT check + STAFF_EMAILS allow-list (platform_worker/src/auth.js); Zero Trust not enabled on GreenJobs' account (.claude/notes/log.md), ACCESS_AUD empty"
+    "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/access_setup_live_2026-11-30.json"
    },
    "backups": [
     {
      "how": "Access app + policy re-created by ops/access_setup.py (idempotent)",
      "failure_domain": "script-recreate",
-     "status": "built_not_live",
-     "last_drill": null,
-     "evidence": "execution/gtm_client_workflows/greenjobs_redesign/ops/access_setup.py + tests/greenjobs_redesign/ops/test_access_setup.py (commit 17347fe); needs Zero Trust enabled"
+     "status": "ready",
+     "last_drill": "2026-11-30",
+     "evidence": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/access_setup_live_2026-11-30.json"
     },
     {
      "how": "Policy list mirrored in wrangler.toml STAFF_EMAILS",
