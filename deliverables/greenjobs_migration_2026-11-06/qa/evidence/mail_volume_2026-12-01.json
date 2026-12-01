@@ -1,0 +1,131 @@
+{
+  "generated": "2026-12-01",
+  "source": "R2 greenjobs-archive strategies_export/*@2026-11-27 (latest export, 27 Nov 2026)",
+  "window": "2025-12-01 .. 2026-11-27 (export cut-off; Nov 2026 partial, 27 days)",
+  "method": "ApplicationDate per row of the 2025 + 2026 Job Applications reports; alerts = rows of the Job Alerts report; one transactional mail per application (src/routes/apply.js)",
+  "sites": {
+    "ie": {
+      "applications_date_column": "ApplicationDate",
+      "applications_rows_read_2025_2026": 2358,
+      "unparsed_dates": 0,
+      "applications_per_month": {
+        "2025-12": 95,
+        "2026-01": 138,
+        "2026-02": 109,
+        "2026-03": 70,
+        "2026-04": 49,
+        "2026-05": 79,
+        "2026-06": 96,
+        "2026-07": 116,
+        "2026-08": 77,
+        "2026-09": 89,
+        "2026-10": 101,
+        "2026-11": 153
+      },
+      "applications_last_12_months": 1172,
+      "busiest_day": {
+        "date": "2026-02-03",
+        "applications": 17
+      },
+      "top5_days": [
+        {
+          "date": "2026-02-03",
+          "applications": 17
+        },
+        {
+          "date": "2026-11-11",
+          "applications": 15
+        },
+        {
+          "date": "2026-01-12",
+          "applications": 15
+        },
+        {
+          "date": "2026-07-02",
+          "applications": 13
+        },
+        {
+          "date": "2025-12-03",
+          "applications": 12
+        }
+      ],
+      "mean_per_day_last_12_months": 3.2,
+      "alert_rows": 17,
+      "alert_email_column": "Email",
+      "alert_distinct_addresses": 13
+    },
+    "uk": {
+      "applications_date_column": "ApplicationDate",
+      "applications_rows_read_2025_2026": 8385,
+      "unparsed_dates": 0,
+      "applications_per_month": {
+        "2025-12": 303,
+        "2026-01": 459,
+        "2026-02": 385,
+        "2026-03": 289,
+        "2026-04": 190,
+        "2026-05": 218,
+        "2026-06": 433,
+        "2026-07": 282,
+        "2026-08": 155,
+        "2026-09": 211,
+        "2026-10": 247,
+        "2026-11": 171
+      },
+      "applications_last_12_months": 3343,
+      "busiest_day": {
+        "date": "2026-01-12",
+        "applications": 31
+      },
+      "top5_days": [
+        {
+          "date": "2026-01-12",
+          "applications": 31
+        },
+        {
+          "date": "2026-02-09",
+          "applications": 29
+        },
+        {
+          "date": "2026-06-15",
+          "applications": 28
+        },
+        {
+          "date": "2026-01-08",
+          "applications": 28
+        },
+        {
+          "date": "2026-01-09",
+          "applications": 27
+        }
+      ],
+      "mean_per_day_last_12_months": 9.2,
+      "alert_rows": 92,
+      "alert_email_column": "Email",
+      "alert_distinct_addresses": 67
+    }
+  },
+  "combined": {
+    "applications_per_month": {
+      "2025-12": 398,
+      "2026-01": 597,
+      "2026-02": 494,
+      "2026-03": 359,
+      "2026-04": 239,
+      "2026-05": 297,
+      "2026-06": 529,
+      "2026-07": 398,
+      "2026-08": 232,
+      "2026-09": 300,
+      "2026-10": 348,
+      "2026-11": 324
+    },
+    "applications_last_12_months": 4515,
+    "busiest_day": {
+      "date": "2026-01-12",
+      "applications": 46
+    },
+    "alert_rows": 109,
+    "alert_distinct_addresses_per_site_sum": 80
+  }
+}

@@ -484,16 +484,18 @@ def test_mail_capacity_from_the_real_header_fixtures():
         "production"
     ]
     v = prod["vars"]
-    assert int(v["LIST_MAIL_DAILY_CAP"]) == cap["daily_cap_with_headroom"]
-    # MAIL_DAILY_CAP is the TRANSACTIONAL stream only since 24 Nov (list mail has LIST_MAIL_DAILY_CAP), and the real
-    # export (28 Nov) has 109 alert subscriptions, not the fixture-scaled 76,191: the cap is the Resend Pro month spread
-    # over the longest month (50,000 / 31 = 1,612 -> 1,600), so a month at the cap never overruns Pro (wrangler.toml).
-    assert int(v["MAIL_DAILY_CAP"]) == 1_600 and 31 * int(v["MAIL_DAILY_CAP"]) <= 50_000
+    # The fixture-scaled estimate above (76,191 alerts) is superseded by the real export (1 Dec,
+    # qa/evidence/mail_volume_2026-12-01.json: 109 alert subscriptions, busiest application day 46). Both streams share
+    # one Resend Pro team (50,000/month, overage off): 31 x (MAIL_DAILY_CAP + LIST_MAIL_DAILY_CAP) <= 50,000, the list
+    # cap still covers one digest per real alert subscription, and the transactional cap is MAIL_DAILY_CAP (wrangler.toml).
+    assert (int(v["MAIL_DAILY_CAP"]), int(v["LIST_MAIL_DAILY_CAP"])) == (1_300, 300)
+    assert 31 * (int(v["MAIL_DAILY_CAP"]) + int(v["LIST_MAIL_DAILY_CAP"])) <= 50_000
+    assert int(v["LIST_MAIL_DAILY_CAP"]) >= 109
     ticks = (
         24 - int(v["LIST_DIGEST_HOUR_UTC"])
     ) * 60  # one tick a minute from the digest hour
     assert prod["triggers"]["crons"] == ["* * * * *"]
-    assert int(v["LIST_MAIL_RUN_CAP"]) * ticks >= cap["daily_cap_with_headroom"]
+    assert int(v["LIST_MAIL_RUN_CAP"]) * ticks >= int(v["LIST_MAIL_DAILY_CAP"])
     assert (
         int(v["LIST_MAIL_RUN_CAP"]) * int(v["LIST_MAIL_SEND_INTERVAL_MS"]) < 60_000
     )  # a run fits in its minute

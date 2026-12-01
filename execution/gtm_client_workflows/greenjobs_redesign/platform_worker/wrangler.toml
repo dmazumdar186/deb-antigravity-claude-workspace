@@ -573,21 +573,26 @@ MAIL_PROVIDER = "none"
 MAIL_FROM = "GreenJobs <no-reply@send.greenjobs.ie>"     # fallback sender; = MAIL_FROM_IE (send.* only: UID E3)
 MAIL_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"  # per-board transactional sender (Resend-verified 28 Nov)
 MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
-# MAIL_DAILY_CAP counts the TRANSACTIONAL stream only (sign-in links, applications, ops alerts; list mail has its own
-# LIST_MAIL_DAILY_CAP since 24 Nov). Ceiling = Resend Pro 50,000/month / 31 days = 1,612/day -> 1,600 (31 x 1,600 =
-# 49,600 <= 50,000, so no month at the cap overruns Pro). Need: the 109 real alert subscriptions (export, 28 Nov; their
-# confirmations / sign-ins) + the switch-week sign-in estimate 8,889/day (ENVIRONMENTS.md "Mail capacity": 5% of 177,778
-# members a day, an upper bound) x 1.25 = 11,248/day, which no Pro day can carry. So: 1,600, and a day that hits it is
-# seen within 2 h (go_live_monitor mail_caps: delivery.failed daily_cap) and raised by a committed change + promote
-# together with the Resend plan (operator's word: spend).
-MAIL_DAILY_CAP = "1600"
+# MAIL_DAILY_CAP counts the TRANSACTIONAL stream only (sign-in links, applications, ops alerts); list mail (alerts,
+# newsletter) has its own LIST_MAIL_DAILY_CAP. Both streams send from ONE Resend Pro team (50,000 emails/month, shared
+# quota, overage OFF: over-quota is refused, never billed), each with its own domain + key (send.* / alerts.*). So
+# 31 x (MAIL_DAILY_CAP + LIST_MAIL_DAILY_CAP) = 31 x (1,300 + 300) = 31 x 1,600 = 49,600 <= 50,000: no month at both
+# caps overruns Pro (1 Dec, operator: alerts live at zero added spend).
+# Real volume (export 27 Nov, qa/evidence/mail_volume_2026-12-01.json): 4,515 applications in the last 12 months
+# (IE 1,172 + UK 3,343), peak month 597, busiest day 46 (12 Jan 2026, both boards), one mail per application; 109
+# alert subscriptions (80 addresses). A day that hits a cap is seen within 2 h (go_live_monitor mail_caps:
+# delivery.failed daily_cap) and raised by a committed change + promote together with the Resend plan (operator's
+# word: spend).
+MAIL_DAILY_CAP = "1300"
 # Budget lines inside MAIL_DAILY_CAP (go-live audit 1 Dec, H1 + M-alert; src/mail.js mailLimit). One total, three lines:
-#   sign-in links + other transactional < 1,600 - 400 - 50 = 1,150/day
-#   applications                       < 1,600 - 50       = 1,550/day  (sign-ins can never use the last 450)
-#   ops alerts (OPS_ALERT_EMAIL)        < 1,600                       (the last 50 are theirs: a daily_cap still alerts)
-# The total never exceeds MAIL_DAILY_CAP, so 31 x 1,600 = 49,600 <= Resend Pro 50,000/month holds. A day that hits a
-# line is mailed by the Worker cron (ops.mail_caps below) and raised by a committed change + promote.
-APPLY_MAIL_RESERVE = "400"
+#   sign-in links + other transactional < 1,300 - 200 - 50 = 1,050/day
+#   applications                       < 1,300 - 50       = 1,250/day  (27x the busiest real day, 46; sign-ins can
+#                                                                       never use the last 250)
+#   ops alerts (OPS_ALERT_EMAIL)        < 1,300                       (the last 50 are theirs: a daily_cap still alerts)
+# The total never exceeds MAIL_DAILY_CAP, so with LIST_MAIL_DAILY_CAP 31 x 1,600 = 49,600 <= Resend Pro 50,000/month
+# holds. A day that hits a line is mailed by the Worker cron (ops.mail_caps below) and raised by a committed change +
+# promote.
+APPLY_MAIL_RESERVE = "200"
 OPS_ALERT_MAIL_RESERVE = "50"
 # Second, independent scheduler (go-live audit 1 Dec, H2; src/opscheck.js): this Worker cron (GreenJobs' own account,
 # not the cloud ops-runner session) checks failed_deliveries (applications still failing in the 48 h retry window) and
@@ -609,10 +614,14 @@ CANONICAL_ORIGIN_IE = "https://www.greenjobs.ie"     # canonical = www, as live 
 CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"
 # Per-board list senders on send.* (the only Resend-verified hosts, 28 Nov). Inert while LIST_MAIL_PROVIDER = "none";
 # check-config refuses the shared send.* domain the moment the list stream can send (fix 11: own stream, alerts.*).
+# Commit B (CUTOVER_RUNBOOK §2) sets LIST_MAIL_PROVIDER = "resend" and LIST_FROM_* on alerts.*; check-config --golive
+# requires both while ALERTS_ENABLED = "1".
 LIST_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"
 LIST_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
 LIST_MAIL_RUN_CAP = "95"  # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
-LIST_MAIL_DAILY_CAP = "95239" # peak 76,191 digests/day x 1.25 headroom (deploy/ENVIRONMENTS.md "Mail capacity")
+LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro quota: 31 x (1,300 + 300) = 49,600 <= 50,000.
+# Real need: 109 alert subscriptions = <= 109 daily digests; the newsletter drains the rest (a capped send resumes next
+# day: one ledger row per subscriber). Was 95,239 (22 Nov estimate, before the real export).
 # Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
 # share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
 MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)

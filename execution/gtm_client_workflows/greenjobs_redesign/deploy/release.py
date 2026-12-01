@@ -269,7 +269,49 @@ def golive_problems(cfg: dict[str, Any], toml_path: Path | None = None) -> list[
         for k in GOLIVE_REQUIRED_VARS
         if not str(vars_.get(k) or "").strip()
     ]
+    out += golive_list_stream_problems(vars_, name)
     return out
+
+
+# Operator 1 Dec: job alerts (and the newsletter) go LIVE at the switch on their own stream (alerts.* sending domains,
+# key RESEND_ALERTS_API_KEY in the same Resend Pro team). While ALERTS_ENABLED = "1" the go-live check requires the list
+# stream to actually send, from alerts.* only (never the transactional send.*).
+ALERT_SENDER_DOMAINS = frozenset({"alerts.greenjobs.ie", "alerts.greenjobs.co.uk"})
+
+
+def golive_list_stream_problems(vars_: dict[str, Any], name: str) -> list[str]:
+    if str(vars_.get("ALERTS_ENABLED") or "0").strip() != "1":
+        return []
+    out = []
+    if str(vars_.get("LIST_MAIL_PROVIDER") or "").strip() != "resend":
+        out.append(
+            f'go-live: env.{name}.vars.LIST_MAIL_PROVIDER must be "resend" while ALERTS_ENABLED = "1" (alerts live at the switch)'
+        )
+    for k in ("LIST_FROM_IE", "LIST_FROM_UK"):
+        v = str(vars_.get(k) or "").strip()
+        if v and _sender_domain(v) not in ALERT_SENDER_DOMAINS:
+            out.append(
+                f"go-live: env.{name}.vars.{k} must send from {' or '.join(sorted(ALERT_SENDER_DOMAINS))} while ALERTS_ENABLED = \"1\" (got {_sender_domain(v) or v!r})"
+            )
+    return out
+
+
+# Resend Pro (GreenJobs' team): 50,000 emails a month shared by BOTH streams (one team, two domains + keys), overage
+# off. A live-mail environment's two daily caps must fit a 31-day month: 31 x (MAIL_DAILY_CAP + LIST_MAIL_DAILY_CAP).
+RESEND_MONTHLY_QUOTA = 50_000
+
+
+def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
+    try:
+        tx, lst = int(vars_.get("MAIL_DAILY_CAP") or 200), int(vars_.get("LIST_MAIL_DAILY_CAP") or 100)
+    except ValueError:
+        return [f"env.{name}.vars.MAIL_DAILY_CAP / LIST_MAIL_DAILY_CAP must be integers"]
+    if 31 * (tx + lst) > RESEND_MONTHLY_QUOTA:
+        return [
+            f"env.{name}.vars: 31 x (MAIL_DAILY_CAP {tx} + LIST_MAIL_DAILY_CAP {lst}) = {31 * (tx + lst):,} > the shared"
+            f" Resend Pro quota {RESEND_MONTHLY_QUOTA:,}/month"
+        ]
+    return []
 
 
 def check_wrangler_toml(
@@ -317,6 +359,7 @@ def check_wrangler_toml(
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
     # keeps CVs in R2 and never has the hook (src/accounts/admin.js debugHookOn also needs the dry-run pins)
     if not ec.get("require_dry_run"):
+        problems += quota_problems(vars_, ec["wrangler_env"])
         if vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
             problems.append(
                 f'env.{env}.vars.ACCOUNT_DEBUG_HOOK must be "0" (staging-only smoke hook)'

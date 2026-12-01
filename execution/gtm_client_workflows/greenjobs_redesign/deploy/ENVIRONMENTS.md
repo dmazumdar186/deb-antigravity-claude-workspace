@@ -267,6 +267,13 @@ and `MAIL_PROVIDER="none"`.
 
 ## Mail capacity (2026-11-22, production caps in `wrangler.toml`)
 
+**Superseded 1 Dec 2026 by the real export** (`deliverables/greenjobs_migration_2026-11-06/qa/evidence/mail_volume_2026-12-01.json`):
+4,515 applications in the last 12 months (peak month 597, busiest day 46, both boards) and 109 alert subscriptions
+(80 addresses), not 76,191. Both streams run on GreenJobs' one Resend Pro team (50,000/month shared, overage off),
+each on its own domain and key: `MAIL_DAILY_CAP` 1,300 (`APPLY_MAIL_RESERVE` 200, `OPS_ALERT_MAIL_RESERVE` 50) +
+`LIST_MAIL_DAILY_CAP` 300; 31 x 1,600 = 49,600 <= 50,000 (`release.py check-config` enforces it). The table below is
+the 22 Nov estimate, kept for the record.
+
 **Inputs.** No live "Jobs By Email" count exists yet: `DATA_INVENTORY_2026-11-21.md` E38 has no figure and
 `rethink_2026-11-20/FACTS.md:20` says the alert subscriber count is unknown. Until the full export arrives the
 ratio comes from the REAL_HEADERS fixtures (`tests/greenjobs_redesign/fixtures/strategies/accounts/`: IE + UK = 7

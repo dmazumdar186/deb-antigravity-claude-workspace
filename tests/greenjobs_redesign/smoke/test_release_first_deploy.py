@@ -342,6 +342,9 @@ READY = {
     "APPLY_INBOX_UK": "jobs@greenjobs.co.uk",
     "STAFF_EMAILS": "staff@greenjobs.ie",
     "ACCESS_AUD": "aud-test",
+    "LIST_MAIL_PROVIDER": "resend",
+    "LIST_FROM_IE": "GreenJobs <alerts@alerts.greenjobs.ie>",
+    "LIST_FROM_UK": "GreenJobs <alerts@alerts.greenjobs.co.uk>",
 }
 
 
@@ -362,9 +365,29 @@ def test_golive_refuses_mail_provider_none_and_the_repo_today(cfg, tmp_path):
     assert any('MAIL_PROVIDER is "none"' in x for x in probs)
     today = release.golive_problems(
         cfg
-    )  # 30 Nov pm: Zero Trust live (ops/access_setup.py), every value set; only MAIL_PROVIDER flips on switch day
+    )  # 30 Nov pm: Zero Trust live (ops/access_setup.py), every value set; commit B flips MAIL_PROVIDER and (1 Dec,
+    # alerts live) LIST_MAIL_PROVIDER + LIST_FROM_* on alerts.*
     assert [x for x in today if "is empty" in x] == [], today
-    assert len(today) == 1 and 'MAIL_PROVIDER is "none"' in today[0], today
+    assert len(today) == 4 and 'MAIL_PROVIDER is "none"' in today[0], today
+    assert sum("LIST_MAIL_PROVIDER" in x for x in today) == 1, today
+    assert sum("LIST_FROM_" in x and "alerts.greenjobs" in x for x in today) == 2, today
+
+
+def test_golive_alerts_need_the_list_stream_on_alerts_domains(cfg, tmp_path):
+    probs = release.golive_problems(cfg, _golive_toml(tmp_path, **{**READY, "LIST_MAIL_PROVIDER": "none"}))
+    assert any('LIST_MAIL_PROVIDER must be "resend"' in x for x in probs), probs
+    probs = release.golive_problems(
+        cfg, _golive_toml(tmp_path, **{**READY, "LIST_FROM_IE": "GreenJobs <no-reply@send.greenjobs.ie>"})
+    )
+    assert any("LIST_FROM_IE must send from alerts.greenjobs" in x for x in probs), probs
+    # alerts off: the list stream is not required
+    off = {**READY, "ALERTS_ENABLED": "0", "LIST_MAIL_PROVIDER": "none"}
+    assert release.golive_list_stream_problems(off, "production") == []
+
+
+def test_quota_shared_by_both_streams():
+    assert release.quota_problems({"MAIL_DAILY_CAP": "1300", "LIST_MAIL_DAILY_CAP": "300"}, "production") == []
+    assert release.quota_problems({"MAIL_DAILY_CAP": "1600", "LIST_MAIL_DAILY_CAP": "100"}, "production")
 
 
 def test_golive_cli_exit_codes_and_plain_check_unchanged():
@@ -405,7 +428,15 @@ def test_production_senders_and_cap(cfg):
         == v["LIST_FROM_UK"]
         == "GreenJobs <no-reply@send.greenjobs.co.uk>"
     )
-    assert 31 * int(v["MAIL_DAILY_CAP"]) <= 50_000
+    # one Resend Pro team, both streams (1 Dec): 31 x (transactional + list) <= 50,000/month
+    assert 31 * (int(v["MAIL_DAILY_CAP"]) + int(v["LIST_MAIL_DAILY_CAP"])) <= 50_000
+    tx, ops, app = int(v["MAIL_DAILY_CAP"]), int(v["OPS_ALERT_MAIL_RESERVE"]), int(v["APPLY_MAIL_RESERVE"])
+    assert (
+        ops == 50 and tx - ops >= 10 * 46
+    ), "applications line >= 10x the busiest real day (46, 12 Jan 2026)"
+    assert (
+        app >= 2 * 46
+    ), "the application reserve alone covers twice the busiest real day"
     assert release.sender_problems(v, "production") == []
 
 

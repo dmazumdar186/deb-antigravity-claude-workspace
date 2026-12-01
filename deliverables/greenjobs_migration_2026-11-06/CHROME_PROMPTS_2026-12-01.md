@@ -101,3 +101,55 @@ sub-processor (Schedule 2). Schedule 3 keeps backup exports in GreenJobs' own R2
 notice before adding a sub-processor. Until Keith agrees a change, the bucket holds staging or test dumps only, for the
 drill. The real member-data copy goes there only after that agreement, from about 11 Dec if notice is given this week.
 The alternative is a bucket in an account GreenJobs owns.
+
+---
+
+## Prompt 3: Alerts API key + list webhook in GreenJobs' Resend team (do by Wed 2 Dec, 17:00)
+
+**Who:** Diana (Super Admin of the GreenJobs Resend team), or Debanjan if his Member role offers "Create API Key"
+(if the button is missing or greyed out for him, Diana does it). **Spend:** none. Domains and API keys are free on
+Pro; do not enable overage, do not change the plan.
+
+**Already done (1 Dec, by us):** the sending domains `alerts.greenjobs.ie` and `alerts.greenjobs.co.uk` exist in the
+team (eu-west-1), their DNS records are in both Cloudflare zones, and Resend reports both **verified** (1 Dec). Job alerts and
+the newsletter send from these domains only, never from `send.*` (reputation separation, 24 Nov).
+
+### Click steps (by hand)
+
+1. Sign in to the Resend dashboard with the GreenJobs team selected (team switcher, top left).
+2. **Domains**: check `alerts.greenjobs.ie` and `alerts.greenjobs.co.uk` show **Verified**. If either shows Pending
+   or Failed, stop and tell Debanjan (do not edit DNS yourself).
+3. **API Keys** -> **Create API Key**. Name: `greenjobs-alerts-list-stream`. Permission: **Sending access**. Domain:
+   pick `alerts.greenjobs.ie` and `alerts.greenjobs.co.uk` if the menu allows several; if it allows only one, pick
+   **All domains** (the domain split is still enforced by the site's own config check, `release.py check-config`).
+   Create.
+4. Resend shows the key once. Do not copy it into email, chat, a document or a screenshot. On switch day (Thu 3 Dec,
+   runbook §2 row 3) it is typed straight into the prompt of
+   `npx wrangler secret put RESEND_ALERTS_API_KEY --env production`. Until then keep the tab open, or delete the
+   unused key and create a fresh one on switch day (deleting an unused key is harmless).
+5. **Webhooks** -> **Add Endpoint**. URL: `https://www.greenjobs.ie/api/mail/events/list`. Events: the same ones as
+   the transactional webhook (at least delivered, bounced, complained). Create, then the **Signing secret** goes in
+   the same way at row 3, as `RESEND_ALERTS_WEBHOOK_SECRET`, never in chat.
+6. Do not touch the existing `send.*` domains, the existing API key or the existing webhook.
+
+### Prompt (paste into Claude in Chrome)
+
+```
+I am signed in to the Resend dashboard. Work only in the GreenJobs team (check the team name, top left; if it is
+another team, switch to GreenJobs, and stop if it is not listed).
+
+1. Open Domains. Read me the status of alerts.greenjobs.ie and alerts.greenjobs.co.uk. If either is not "Verified",
+   stop and tell me; change nothing.
+2. Open API Keys and click "Create API Key". Name: greenjobs-alerts-list-stream. Permission: "Sending access".
+   Domain: choose alerts.greenjobs.ie and alerts.greenjobs.co.uk if several can be chosen; if only one can be chosen,
+   choose "All domains". Before clicking Create, show me the filled form and wait for my "go".
+3. After it is created, DO NOT read, copy, print or screenshot the key. Tell me only "key created" and leave the
+   dialog open for me.
+4. Open Webhooks and click "Add Endpoint". URL: https://www.greenjobs.ie/api/mail/events/list. Select the same event
+   types as the existing webhook to https://www.greenjobs.ie/api/mail/events/transactional (tell me which they are;
+   if there is no such webhook, select delivered, bounced and complained). Show me the form and wait for my "go".
+5. After it is created, do not reveal or read the signing secret. Tell me "webhook created".
+
+Never edit or delete existing domains, API keys or webhooks. Never open Billing, change the plan or enable overage.
+If any page asks for a password, MFA code or payment detail, stop and hand over to me.
+```
