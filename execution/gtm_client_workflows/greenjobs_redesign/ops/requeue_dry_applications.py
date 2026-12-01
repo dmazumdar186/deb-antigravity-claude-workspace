@@ -14,7 +14,8 @@ description: While the production Worker cannot send (DRY_RUN="1", no LIVE_CONFI
   Idempotent: a second run finds 0 rows. Dry run by default (SELECT only).
 inputs: --since ISO-8601 UTC (e.g. the row 7 flip time), [--until], [--execute], [--expect-sha SHA (default git
   HEAD)]; env CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID (wrangler; §2 shell block).
-outputs: stdout counts per site (no names, emails or ids); exit 0 ok / nothing to do, 1 rows outside the retry
+outputs: stdout counts per site (no names, emails or ids), including the re-queued rows whose CV was not stored
+  (candidate attached one, cv_key NULL: staff ask them for it; the SELECT to list their ids is printed); exit 0 ok / nothing to do, 1 rows outside the retry
   window, 2 refused (production cannot send yet, bad input), 5 wrangler/D1 failure. Spend 0.00 (the cron sends).
 
 Directive: directives/gtm_client_workflows/greenjobs_redesign.md ("Switch-day helpers").
@@ -174,6 +175,27 @@ def counts(runner: Runner, lo: str, hi: str) -> dict[str, int]:
     return {r["site"]: int(r["n"]) for r in d1(runner, q)}
 
 
+# A re-queued row whose candidate DID attach a CV (audit_log application.create fields carry "cv") but whose CV was
+# never stored (cv_key NULL: CV_STORAGE "attach" keeps it only in the request; a one-click apply's account CV is not
+# re-read by the cron either): the cron mails it with "No CV uploaded.", so staff ask the candidate for the CV.
+CV_NOT_STORED = (
+    "cv_key IS NULL AND EXISTS (SELECT 1 FROM audit_log l WHERE l.action = 'application.create'"
+    " AND l.entity_id = applications.id AND EXISTS (SELECT 1 FROM json_each(l.detail_json, '$.fields') f"
+    " WHERE f.value = 'cv'))"
+)
+
+
+def cv_not_stored(runner: Runner, lo: str, hi: str) -> dict[str, int]:
+    q = (
+        "SELECT site, COUNT(*) AS n FROM applications WHERE "
+        + WHERE.replace("?1", sql_lit(lo)).replace("?2", sql_lit(hi))
+        + " AND "
+        + CV_NOT_STORED
+        + " GROUP BY site ORDER BY site"
+    )
+    return {r["site"]: int(r["n"]) for r in d1(runner, q)}
+
+
 def run(
     since: datetime,
     until: datetime | None,
@@ -210,18 +232,33 @@ def run(
     if bad:
         return EXIT_REFUSED
     total = sum(todo.values())
+    nocv = cv_not_stored(runner, lo, hi) if total else {}
+    nocv_sql = (
+        "SELECT id, site FROM applications WHERE "
+        + WHERE.replace("?1", sql_lit(lo)).replace("?2", sql_lit(hi))
+        + " AND "
+        + CV_NOT_STORED
+    )
     upd = (
         "UPDATE applications SET delivery_status = 'pending', updated_at = "
         + sql_lit(iso(now))
         + " WHERE "
         + WHERE.replace("?1", sql_lit(lo)).replace("?2", sql_lit(hi))
     )
+    cv_line = (
+        f"CV not stored (the mail goes out with 'No CV uploaded.'; staff ask these candidates for their CV): "
+        + (", ".join(f"{s} {n}" for s, n in nocv.items()) or "none")
+        + f" (total {sum(nocv.values())})"
+        + (f"; list ids in the D1 console: {nocv_sql}" if nocv else "")
+    )
     if not execute:
+        say(cv_line.replace("CV not stored", "would re-queue with CV not stored", 1))
         say(f"dry run: would re-queue {total}; SQL: {upd}")
         return EXIT_OUTSIDE if outside else EXIT_OK
     if total:
         d1(runner, upd)
     left = sum(counts(runner, lo, hi).values())
+    say("re-queued with " + cv_line)
     say(
         f"re-queued {total - left} of {total} (left dry_run: {left}); the retry cron mails them within ~7 min"
         " (lease 5 min + 2 min settle); check: delivery_status 'sent'"

@@ -437,3 +437,36 @@ def test_changed_since_keeps_only_rows_that_differ_from_the_latest_import(tmp_pa
     assert A.main(["--from-dir", str(cu), "--changed-since-dir", str(arch), "--out-dir", str(out2), "--execute"]) == 0
     _, _, kept2 = A.parse((out2 / "ie_jobs.csv").read_bytes())
     assert ["10", "v2"] in kept2 and ["11", "v1"] not in kept2
+
+
+def test_requeue_counts_rows_whose_cv_was_not_stored(db):
+    """Audit fw2 D1 safety net: a candidate attached a CV (audit fields carry "cv") but cv_key is NULL (attach mode):
+    the re-queued mail goes out with "No CV uploaded.", so the run prints how many, per site, for staff to chase."""
+    def audit(i, fields):
+        db.execute(
+            "INSERT INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) "
+            "VALUES ('t', 'public', 'application.create', 'application', ?, ?, ?)",
+            (i, "r" + i, json.dumps({"fields": fields, "flags": []})),
+        )
+
+    audit("a1", ["job_id", "name", "email", "consent", "cv"])  # CV attached, not stored: counted
+    audit("a2", ["job_id", "name", "email", "consent"])  # no CV given: not counted
+    audit("a4", ["job_id", "cv"])  # already sent: not re-queued, not counted
+    db.commit()
+    since = NOW - timedelta(minutes=70)
+    out: list[str] = []
+    rc = Q.run(since, None, False, B_SHA, LIVE, runner=FakeWrangler(db), http_get=health(), now=NOW, say=out.append)
+    assert rc == Q.EXIT_OK and "would re-queue 2" in out[-1]
+    cv = [x for x in out if "CV not stored" in x]
+    assert cv and "ie 1" in cv[0] and "(total 1)" in cv[0] and "SELECT id, site" in cv[0]
+    assert "a1" not in cv[0] and "@" not in cv[0]  # counts only, no ids or emails
+    out.clear()
+    rc = Q.run(since, None, True, B_SHA, LIVE, runner=FakeWrangler(db), http_get=health(), now=NOW, say=out.append)
+    assert rc == Q.EXIT_OK and "re-queued 2 of 2" in out[-1]
+    assert any(x.startswith("re-queued with CV not stored") and "(total 1)" in x for x in out)
+    # once the CV is stored (r2 mode), the row is not counted
+    db.execute("UPDATE applications SET delivery_status = 'dry_run', cv_key = 'ie/2026/x.pdf' WHERE id = 'a1'")
+    db.commit()
+    out.clear()
+    Q.run(since, None, False, B_SHA, LIVE, runner=FakeWrangler(db), http_get=health(), now=NOW, say=out.append)
+    assert any("CV not stored" in x and "(total 0)" in x for x in out)

@@ -194,6 +194,7 @@
       return { ok: false, text: 'Please correct the highlighted fields.', fields: f };
     }
     if (e === 'delivery_failed') return { ok: false, text: 'We could not send your application just now. Please try again in a few minutes.' };
+    if (e === 'mail_not_ready') return { ok: false, text: 'We\'re finishing an update. Please try again in a minute.' };
     if (e === 'cv_too_large') return { ok: false, text: 'The CV is too large.', fields: { cv: 'Please choose a file under 5 MB.' } };
     if (e === 'cv_type' || e === 'cv_empty') return { ok: false, text: 'The CV could not be read.', fields: { cv: 'Please choose a PDF or Word file.' } };
     if (e === 'apply_externally') return { ok: false, text: 'This role takes applications on the employer\'s own site.' };

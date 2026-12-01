@@ -80,6 +80,25 @@ export function isLinkMode(job) {
   return (job.apply_mode === 'link' || job.apply_mode === 'url') && !isOldPlatformUrl(job.apply_url);
 }
 
+/**
+ * Mail-not-ready gate (audit fw2, 1 Dec): the environment is MEANT to be live (DRY_RUN "0" and LIVE_CONFIRM
+ * "send-applications") but mail cannot actually leave (isLive false: sending key missing, provider not resend). A
+ * mistyped LIVE_CONFIRM keeps the dry-by-default contract (accepted, 'dry_run'; release.py check-config --golive
+ * refuses that value for production). With
+ * CV_STORAGE="attach" the CV exists only in this request, so accepting the application would record it 'dry_run'
+ * and lose the CV bytes. Both apply paths refuse with 503 mail_not_ready before anything is stored, rate-counted or
+ * audited; the candidate keeps the filled form and tries again. Staging / DRY_RUN "1" is unchanged (dry_run accepted).
+ */
+export const MAIL_NOT_READY_MESSAGE = "We're finishing an update. Please try again in a minute.";
+
+export function mailNotReady(env) {
+  return env.DRY_RUN === '0' && env.LIVE_CONFIRM === 'send-applications' && !isLive(env);
+}
+
+export function mailNotReadyResponse(extra = {}) {
+  return json({ error: 'mail_not_ready', message: MAIL_NOT_READY_MESSAGE }, 503, { ...extra, 'Retry-After': '60' });
+}
+
 function field(form, name) {
   const v = form.get(name);
   return typeof v === 'string' ? v : v === null ? undefined : '';
@@ -92,6 +111,10 @@ export async function apply(ctx) {
   const maxCv = intVar(env, 'MAX_CV_BYTES', 5 * 1024 * 1024);
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > maxCv + FORM_OVERHEAD) return err('cv_too_large', 413, cors);
+  if (mailNotReady(env)) {
+    console.error('apply: mail_not_ready', site);
+    return mailNotReadyResponse(cors);
+  }
 
   const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
   const nowMs = now.getTime();

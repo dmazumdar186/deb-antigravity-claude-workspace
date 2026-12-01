@@ -248,7 +248,7 @@ test('apply: per-email limit across IPs', async () => {
 // ---------- applications ----------
 
 test('dry run is the default: zero transport calls and zero ledger spend', async () => {
-  for (const over of [{}, { DRY_RUN: '0' }, { LIVE_CONFIRM: 'send-applications' }, { DRY_RUN: '0', LIVE_CONFIRM: 'yes' }, { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_PROVIDER: 'none' }, { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', RESEND_API_KEY: '' }]) {
+  for (const over of [{}, { DRY_RUN: '0' }, { LIVE_CONFIRM: 'send-applications' }, { DRY_RUN: '0', LIVE_CONFIRM: 'yes' }]) {
     const w = await makeWorld(over);
     seedJob(w, { id: 'ie:strat:1' });
     const r = await w.fetch(applyRequest({ job_id: 'ie:strat:1' }));
@@ -258,6 +258,18 @@ test('dry run is the default: zero transport calls and zero ledger spend', async
     assert.equal(ledgerRows(w), 0);
     assert.equal(w.db.q('SELECT delivery_status FROM applications')[0].delivery_status, 'dry_run');
     assert.equal(isLive(w.env), false);
+  }
+  // Audit fw2 (1 Dec): meant to be live but mail cannot send (provider none / no key): the application is refused
+  // (503 mail_not_ready) instead of being stored dry with its CV lost; still zero transport calls and zero spend.
+  for (const over of [{ DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_PROVIDER: 'none' }, { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', RESEND_API_KEY: '' }]) {
+    const w = await makeWorld(over);
+    seedJob(w, { id: 'ie:strat:1' });
+    const r = await w.fetch(applyRequest({ job_id: 'ie:strat:1' }));
+    assert.equal(r.status, 503, JSON.stringify(over));
+    assert.equal((await body(r)).error, 'mail_not_ready');
+    assert.equal(w.mail.calls.length, 0, JSON.stringify(over));
+    assert.equal(ledgerRows(w), 0);
+    assert.equal(w.db.q('SELECT COUNT(*) AS n FROM applications')[0].n, 0);
   }
 });
 

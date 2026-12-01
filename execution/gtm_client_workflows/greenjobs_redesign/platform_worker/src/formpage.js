@@ -44,6 +44,7 @@ export function applyMessage(status, body) {
   if (status === 429) return { ok: false, h: 'Please wait', text: 'Too many applications from this connection. Please try again in 10 minutes.' };
   if (e === 'too_fast' || e === 'form_expired' || e === 'invalid_ts') return { ok: false, h: 'Not sent', text: 'The form could not be checked. Please reload the job page (with JavaScript on) and send it again.' };
   if (e === 'delivery_failed') return { ok: false, h: 'Not sent', text: 'We could not send your application just now. Please try again in a few minutes.' };
+  if (e === 'mail_not_ready') return { ok: false, h: 'Not sent yet', text: "We're finishing an update. Please go back (your form is kept) and try again in a minute." };
   return { ok: false, h: 'Not sent', text: 'We could not take this form just now. Please try again later.' };
 }
 

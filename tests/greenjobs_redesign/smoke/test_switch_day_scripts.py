@@ -211,11 +211,16 @@ def test_execute_flips_only_web_records_reads_back_and_is_idempotent(capsys):
     assert others(cf) == before_other  # MX, TXT, mail., send. untouched
     out = capsys.readouterr().out
     assert "read-back other records (MX/TXT/mail/send/alerts/...): unchanged" in out
+    import re as _re  # row 8b's T7 fallback: one flip-time line per zone, before its first write
+    stamps = _re.findall(r"^flip-time (\S+): (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ)$", out, flags=_re.M)
+    assert [z for z, _ in stamps] == ["greenjobs.ie", "greenjobs.co.uk"]
+    assert out.index("flip-time greenjobs.ie") < out.index("  ok: ")
     n = len(cf.writes())
     assert dns_flip.main(["--execute"], api=cf, environ=ENV) == 0
     assert (
         len(cf.writes()) == n
-        and capsys.readouterr().out.count("writes planned: 0") == 2
+        and (rerun := capsys.readouterr().out).count("writes planned: 0") == 2
+        and "flip-time" not in rerun  # nothing written: no flip time
     )
 
 

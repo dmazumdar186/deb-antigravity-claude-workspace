@@ -8,7 +8,7 @@
 // second one (job_expiry_reminders primary key). Runs from the cron via runAlerts (alerts.js), so it runs whenever the
 // list mail block of the cron runs. EXPIRY_REMINDERS_ENABLED = "0" turns it off.
 // DRY BY DEFAULT: a mail leaves only when mail.js isLive(env); otherwise the ledger row is 'dry_run' (a later live run
-// sends it once). Caps: the run's shared LIST_MAIL_RUN_CAP counter and EXPIRY_MAIL_DAILY_CAP (default 50) per UTC day.
+// sends it once). Caps: the run's shared LIST_MAIL_RUN_CAP counter and EXPIRY_MAIL_DAILY_CAP (default 50) live sends per UTC day.
 // Suppression: a hard bounce / complaint (mail_suppression scope 'all') blocks it ('skipped'); it is a service mail to
 // the employer about their own job, not list mail, so a newsletter or alert unsubscribe does not stop it.
 // Never throws: a failure is logged and counted; deliveries and alerts carry on.
@@ -63,7 +63,10 @@ export async function runExpiryReminders(ctx) {
     const { results } = await db.prepare(DUE_SQL).bind(t, until, live ? 1 : 0).all();
     out.due = results.length;
     const cap = intVar(env, 'EXPIRY_MAIL_DAILY_CAP', 50);
-    const used = await db.prepare("SELECT COUNT(*) AS n FROM job_expiry_reminders WHERE day = ?1 AND status IN ('sent','dry_run','sending')").bind(day).first();
+    // Audit fw2 (1 Dec): only reminders actually sent or attempted live count against EXPIRY_MAIL_DAILY_CAP; a held
+    // 'dry_run' row never consumes the day's budget (it is re-sent once live, then counts once). A dry tick is bounded
+    // by the run cap and DUE_SQL's LIMIT.
+    const used = await db.prepare("SELECT COUNT(*) AS n FROM job_expiry_reminders WHERE day = ?1 AND status IN ('sent','sending')").bind(day).first();
     let today = used?.n || 0;
     const send = ctx.transport || resendTransport();
     for (const job of results) {
@@ -79,7 +82,7 @@ export async function runExpiryReminders(ctx) {
            OR (job_expiry_reminders.status = 'dry_run' AND ?6 = 1)`).bind(job.id, job.closing_at, job.site, day, t, live ? 1 : 0).run();
       if (!(claim && claim.meta && claim.meta.changes > 0)) continue;
       if (run) run.count++;
-      today++;
+      if (live) today++;
       const set = (status, add, reason = null) => db.prepare(`UPDATE job_expiry_reminders SET status = ?3, attempts = attempts + ?4, reason = ?5,
         updated_at = ?6 WHERE job_id = ?1 AND closing_at = ?2`).bind(job.id, job.closing_at, status, add, reason, t).run();
       const to = await recipients(db, job, t);

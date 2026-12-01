@@ -11,7 +11,8 @@ description: For greenjobs.ie and greenjobs.co.uk, makes the apex and `www` web 
 inputs: --zone greenjobs.ie|greenjobs.co.uk (repeatable; default both, in that order); --execute (else dry run, GET
     only); env CLOUDFLARE_API_TOKEN (falls back to GREENJOBS_CF_TOKEN, then GREENJOBS_CF_TOKEN_B; never printed) and
     CLOUDFLARE_ACCOUNT_ID (must be GreenJobs' account, pinned below; unset = the pin).
-outputs: stdout plan / result lines; `spend: 0.00` (Cloudflare API calls are free). Exit 0 ok, 1 a write or the
+outputs: stdout plan / result lines, with `flip-time <zone>: <ISO UTC>` just before a zone's first write (runbook
+    row 8b's T7); `spend: 0.00` (Cloudflare API calls are free). Exit 0 ok, 1 a write or the
     read-back failed, 2 input / gate refused (token, account, a zone outside the account, a paginated or unexpected
     answer). Nothing is written without --execute.
 """
@@ -24,6 +25,7 @@ import os
 import re
 import sys
 import urllib.error
+from datetime import datetime, timezone
 import urllib.request
 from typing import Any, Callable
 
@@ -193,6 +195,7 @@ def flip_zone(api: Api, zone: str, acct: str, execute: bool) -> int:
     zid = zone_id(api, zone, acct)
     before_other = other_records(api, zid, zone)
     planned = 0
+    stamped = False
     for name in (f"www.{zone}", zone):
         recs = web_records(api, zid, name)
         print(
@@ -214,6 +217,11 @@ def flip_zone(api: Api, zone: str, acct: str, execute: bool) -> int:
             if not execute:
                 print(f"  plan: {what}")
                 continue
+            if not stamped:
+                # The flip time, printed just before this zone's first write: runbook row 8b's T7 fallback
+                # (`grep -m1 '^flip-time greenjobs.ie' <log>`) when the operator flipped outside the §2 shell.
+                print(f"flip-time {zone}: {datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')}")
+                stamped = True
             base = f"/zones/{zid}/dns_records"
             r = api(method, base + (f"/{rid}" if rid else ""), body)
             if not r.get("success") and method == "PUT":

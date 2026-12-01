@@ -22,7 +22,7 @@ import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from
 import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
-import { dedupeKey, deliverApplication, isLinkMode, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
+import { dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -584,6 +584,8 @@ async function applyStored(c) {
   if (!g.ok) return g.res;
   const { env, site, now, request, rate } = c;
   const a = g.sess.account;
+  // Live-intended but mail cannot send (no key yet): refuse before anything is stored or rate-counted (apply.js).
+  if (mailNotReady(env)) return wantsJson(request) ? mailNotReadyResponse() : fail(c, 'mail_not_ready', 503, MAIL_NOT_READY_MESSAGE);
   if (str(g.body.get('consent'), 10) !== 'yes') return fail(c, 'consent_required', 400);
   const id = jobIdOf(g.body.get('job_id'), site);
   if (!id) return fail(c, 'invalid_id', 400);

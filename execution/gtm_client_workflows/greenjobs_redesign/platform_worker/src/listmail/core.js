@@ -187,22 +187,26 @@ export const DONE_SQL = (alias, live) =>
   `(${alias}.status IN ('sent','sending','empty','skipped') OR (${alias}.status = 'dry_run' AND ${live ? 0 : 1} = 1) OR (${alias}.status = 'failed' AND ${alias}.attempts >= ${MAX_ATTEMPTS}))`;
 
 // The day's counts are read once per run and then counted in memory (D1 allows 1,000 queries per Worker invocation:
-// two COUNT(*) per mail would halve a run's throughput). run.base = {day, list, sent, ramp} at the first send of the run.
+// two COUNT(*) per mail would halve a run's throughput). run.base = {day, sent, ramp, used} at the first live send of the run.
 // Fix 11 (panel 24 Nov): list mail has its OWN stream and quota; it no longer counts against MAIL_DAILY_CAP (sign-in
 // and application mail), and live list sends are also held under the ramp (mail_events.js rampCap: day-1 start,
 // doubling only while yesterday's bounce and complaint rates stay under the limits; paused above them).
+// Audit fw2 (1 Dec): only mail actually sent or attempted live ('sent', 'sending') counts against the day's caps. A
+// held 'dry_run' row (written while the environment cannot send, e.g. between the switch and the sending key) never
+// consumes the day's budget: it is re-sent once live and then counts once, as a live send. In this run, only live
+// claims (run.live) count; a dry run is bounded by LIST_MAIL_RUN_CAP alone.
 async function underCaps(env, db, now, live, run) {
   const day = todayUtc(now);
   const listCap = intVar(env, 'LIST_MAIL_DAILY_CAP', 100);
+  if (!live) return null;
   if (!run.base || run.base.day !== day) {
-    const n = await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','dry_run','sending')").bind(day).first();
-    const sent = live ? await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','sending')").bind(day).first() : null;
-    const ramp = live ? await rampCap(env, db, now) : { cap: Infinity };
-    run.base = { day, list: n?.n || 0, sent: sent?.n || 0, ramp, used: run.count };
+    const n = await db.prepare("SELECT COUNT(*) AS n FROM list_mail_ledger WHERE day = ?1 AND status IN ('sent','sending')").bind(day).first();
+    run.base = { day, sent: n?.n || 0, ramp: null, used: run.live || 0 };
   }
-  const extra = run.count - run.base.used;
-  if (run.base.list + extra >= listCap) return 'daily_cap';
-  if (live && run.base.sent + extra >= run.base.ramp.cap) return 'daily_cap'; // a ramp pause is audited once per day in rampCap
+  if (!run.base.ramp) run.base.ramp = await rampCap(env, db, now);
+  const extra = (run.live || 0) - run.base.used;
+  if (run.base.sent + extra >= listCap) return 'daily_cap';
+  if (run.base.sent + extra >= run.base.ramp.cap) return 'daily_cap'; // a ramp pause is audited once per day in rampCap
   return null;
 }
 
@@ -234,6 +238,7 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
     .bind(kind, key, period, site, todayUtc(now), t, live ? 1 : 0).run();
   if (!(claim && claim.meta && claim.meta.changes > 0)) return { status: 'done' };
   run.count++;
+  if (live) run.live = (run.live || 0) + 1;
   const setStatus = (status, add, reason = null) =>
     db.prepare('UPDATE list_mail_ledger SET status = ?4, attempts = attempts + ?5, reason = ?6, updated_at = ?7 WHERE kind = ?1 AND key = ?2 AND period = ?3')
       .bind(kind, key, period, status, add, reason, t).run();
