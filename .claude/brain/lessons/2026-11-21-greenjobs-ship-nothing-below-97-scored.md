@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-21
 confirmed: 2026-11-21
-source:
+source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---
 GreenJobs: ship nothing under 97% on a scored acceptance checklist; prove zero data loss (source-vs-target counts, checksums); one batched 11-lens + exec audit before release

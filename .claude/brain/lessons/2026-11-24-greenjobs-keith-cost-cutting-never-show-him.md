@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---
 GreenJobs: Keith is cost-cutting; never show him an expensive option; size running costs on real counts near the proposal's figures; don't ask Strategies for what Paul refused

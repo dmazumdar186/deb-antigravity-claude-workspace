@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: 761be14 (commit that added this lesson)
 supersedes:
 ---
 Before any go-live, floor-walk every runbook step: actor and prerequisites verified live (creds, tools, access, client asks), write paths and post-DNS access traced; repeat until 0 gaps

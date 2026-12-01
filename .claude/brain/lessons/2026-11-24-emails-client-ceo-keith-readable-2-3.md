@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---
 Emails to a client CEO (e.g. Keith): readable in 2-3 minutes, business framing; each decision as what, why, one-line options, recommendation, date needed

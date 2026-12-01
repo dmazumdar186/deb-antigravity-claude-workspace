@@ -6,7 +6,7 @@ strength: 3
 status: active
 created: 2026-11-20
 confirmed: 2026-11-26
-source:
+source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---
 Ship client production changes only via staging and CI/CD gates (tests, staging e2e, approved promote, recorded rollback)

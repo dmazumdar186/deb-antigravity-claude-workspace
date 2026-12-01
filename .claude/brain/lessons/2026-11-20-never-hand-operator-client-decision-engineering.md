@@ -6,7 +6,7 @@ strength: 3
 status: active
 created: 2026-11-20
 confirmed: 2026-11-30
-source:
+source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---
 Never hand the operator a client decision: make engineering calls yourself; turn client decisions into a verified, dated question list to relay
