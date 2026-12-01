@@ -368,9 +368,28 @@ def test_golive_refuses_mail_provider_none_and_the_repo_today(cfg, tmp_path):
     )  # 30 Nov pm: Zero Trust live (ops/access_setup.py), every value set; commit B flips MAIL_PROVIDER and (1 Dec,
     # alerts live) LIST_MAIL_PROVIDER + LIST_FROM_* on alerts.*
     assert [x for x in today if "is empty" in x] == [], today
-    assert len(today) == 4 and 'MAIL_PROVIDER is "none"' in today[0], today
+    assert len(today) == 6 and 'MAIL_PROVIDER is "none"' in today[0], today
+    assert sum("DRY_RUN" in x or "LIVE_CONFIRM" in x for x in today) == 2, today
     assert sum("LIST_MAIL_PROVIDER" in x for x in today) == 1, today
     assert sum("LIST_FROM_" in x and "alerts.greenjobs" in x for x in today) == 2, today
+
+
+@pytest.mark.parametrize(
+    "key,bad", [("DRY_RUN", "1"), ("DRY_RUN", ""), ("LIVE_CONFIRM", ""), ("LIVE_CONFIRM", "yes")]
+)
+def test_golive_refuses_b_that_would_still_send_dry(cfg, tmp_path, key, bad):
+    # floor walk 1 Dec: B with MAIL_PROVIDER "resend" but DRY_RUN left "1" passed --golive and would ship dry mail
+    probs = release.golive_problems(cfg, _golive_toml(tmp_path, **{**READY, key: bad}))
+    assert any(f"vars.{key} must be" in x for x in probs), probs
+
+
+def test_golive_cli_fails_a_b_with_dry_run_1(tmp_path):
+    p = _golive_toml(tmp_path, **{**READY, "DRY_RUN": "1"})
+    r = _run([sys.executable, "-c", (
+        "import sys; sys.path.insert(0, %r); import release; from pathlib import Path; "
+        "p = release.golive_problems(release.load_config(), Path(%r)); print(p); sys.exit(2 if p else 0)"
+    ) % (str(RELEASE.parent), str(p))])
+    assert r.returncode == 2 and 'DRY_RUN must be "0"' in r.stdout, r.stdout + r.stderr
 
 
 def test_golive_alerts_need_the_list_stream_on_alerts_domains(cfg, tmp_path):

@@ -251,6 +251,9 @@ GOLIVE_REQUIRED_VARS = (
     "LIST_FROM_UK",
 )
 
+# The two values the Worker's live-mail gate reads (src/mail.js): both exact, or every mail stays dry.
+GOLIVE_EXACT_VARS = {"DRY_RUN": "0", "LIVE_CONFIRM": "send-applications"}
+
 
 def golive_problems(cfg: dict[str, Any], toml_path: Path | None = None) -> list[str]:
     """Problems that block the production go-live (empty = ready): check_wrangler_toml's plus empty live values."""
@@ -269,6 +272,12 @@ def golive_problems(cfg: dict[str, Any], toml_path: Path | None = None) -> list[
         for k in GOLIVE_REQUIRED_VARS
         if not str(vars_.get(k) or "").strip()
     ]
+    # floor walk 1 Dec: a B that flips MAIL_PROVIDER but leaves DRY_RUN "1" (or LIVE_CONFIRM empty) would pass and ship
+    # dry mail; the Worker sends only when DRY_RUN = "0" AND LIVE_CONFIRM = "send-applications" (wrangler.toml [vars]).
+    for k, want in GOLIVE_EXACT_VARS.items():
+        got = str(vars_.get(k) or "").strip()
+        if got != want:
+            out.append(f'go-live: env.{name}.vars.{k} must be "{want}" (got {got!r}; no mail leaves otherwise)')
     out += golive_list_stream_problems(vars_, name)
     return out
 
