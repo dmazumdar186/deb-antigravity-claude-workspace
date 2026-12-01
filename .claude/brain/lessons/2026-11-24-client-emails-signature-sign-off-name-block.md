@@ -9,6 +9,6 @@ confirmed: 2026-11-24
 source: 9f4dd4ff
 supersedes:
 ---
-Client emails: no signature or sign-off name block (the operator's Gmail adds it) and number every point (1. 2. 3.), never '-' bullets; applies to all emails unless the operator says otherwise
+Client emails: no signature or sign-off block (Gmail adds it); number every point (1. 2. 3.), never '-' bullets, unless the operator says otherwise
 
 Why: Operator correction 2026-11-24 after the GreenJobs Tue 24 Nov emails were handed over signed and with '-' bullets

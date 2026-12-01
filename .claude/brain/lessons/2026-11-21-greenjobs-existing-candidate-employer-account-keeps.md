@@ -9,6 +9,6 @@ confirmed: 2026-11-21
 source: a97776f3
 supersedes:
 ---
-GreenJobs: every existing candidate and employer account keeps working access after the switch; import all account holders and gate release on 100% reconciled, sign-in tested
+GreenJobs: every existing candidate and employer account keeps access after the switch; import all account holders; release only at 100% reconciled and sign-in tested
 
 Why: Operator ruling 2026-11-21: no one loses access to their account, non-negotiable

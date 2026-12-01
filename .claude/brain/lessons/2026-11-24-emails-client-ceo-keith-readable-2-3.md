@@ -9,6 +9,6 @@ confirmed: 2026-11-24
 source:
 supersedes:
 ---
-Emails to a client CEO (e.g. Keith): readable in 2-3 minutes, business framing not technical; each decision as what, why it matters, options in one line each, recommendation, date needed
+Emails to a client CEO (e.g. Keith): readable in 2-3 minutes, business framing; each decision as what, why, one-line options, recommendation, date needed
 
 Why: Operator instruction 2026-11-24 for the GreenJobs Strategies-reply decisions email

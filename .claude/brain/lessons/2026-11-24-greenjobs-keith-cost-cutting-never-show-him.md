@@ -9,6 +9,6 @@ confirmed: 2026-11-24
 source:
 supersedes:
 ---
-GreenJobs: Keith is cost-cutting; never show him an expensive option, size running costs on real counts and recommend one at or near the proposal's figures; don't ask Strategies for what Paul refused
+GreenJobs: Keith is cost-cutting; never show him an expensive option; size running costs on real counts near the proposal's figures; don't ask Strategies for what Paul refused
 
 Why: Operator correction 2026-11-24: a Keith draft offered a 1,150/month email plan and an 8-line ask list to Strategies; GreenJobs paid Strategies ~850/month and pays ProdCraft 600

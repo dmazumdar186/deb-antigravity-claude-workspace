@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source: d0b9a4a1
 supersedes:
 ---
-Gate commits on the test runner's exit code, never on piped output (tail hides failure); commit only when the suite exits 0.
+Gate commits on the test runner's exit code, never piped output (tail hides failure); commit only on exit 0
 
 Why: GreenJobs 2026-11-20: run_tests.sh | tail -1 && git commit committed a RED suite.

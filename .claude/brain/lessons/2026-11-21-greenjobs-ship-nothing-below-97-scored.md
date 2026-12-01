@@ -9,6 +9,6 @@ confirmed: 2026-11-21
 source:
 supersedes:
 ---
-GreenJobs: ship nothing below 97% on a scored acceptance checklist; prove zero data loss by source-vs-target counts and checksums; one batched 11-lens + exec panel audit before release
+GreenJobs: ship nothing under 97% on a scored acceptance checklist; prove zero data loss (source-vs-target counts, checksums); one batched 11-lens + exec audit before release
 
 Why: Operator standing order 2026-11-21 (repeated): tested, staged, eye-reviewed, audited; staff workload falls; customers see only the UI change

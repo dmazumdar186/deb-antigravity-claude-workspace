@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source: b1ee9ba9
 supersedes:
 ---
-Smoke-test every user-facing flow through the real page in a real browser (fill and submit the form), not only by calling the API directly.
+Smoke-test every user-facing flow in a real browser on the real page (fill and submit), not only via the API
 
 Why: GreenJobs 2026-11-20: API-level smoke passed apply, but the on-page form posted to the wrong origin and every email application failed.

@@ -9,6 +9,6 @@ confirmed: 2026-11-19
 source: a261302300f6 operator 'no not verified ever again' 2026-11-19 (lesson-add commit)
 supersedes: 2026-09-16-no-done-claims-list-honest-gaps, 2026-11-23-reporting-remaining-work-waits-others-sweep
 ---
-Close every loop: run each check until it passes and start unblocked work the same turn; list a gap only if it needs the operator (credential, decision, future event)
+Close every loop: rerun checks until they pass, start unblocked work now; flag a gap only if it needs the operator (credential, decision, event)
 
 Why: 2026-11-19: operator 'make sure there are no not verified ever again, I hate fixing one one thing' after replies kept ending with unverified lists (CI pending, deploy untested)

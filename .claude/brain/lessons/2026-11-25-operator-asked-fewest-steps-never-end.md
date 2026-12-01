@@ -9,6 +9,6 @@ confirmed: 2026-11-25
 source: CLAUDE.md:22
 supersedes:
 ---
-On a build, fix or change, do only what was asked in the fewest steps; report a gap in one line; never end by proposing new work or a question
+Do only what was asked, in the fewest steps; report gaps in one line; never end by proposing more work
 
 Why: Operator 2026-11-25 (and since the Bryce / Accessory Masters project): an evals request grew into a fact register, an answer map, Jev mapping and confirm lists the operator had to sort, each proposed by the agent

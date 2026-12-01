@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source:
 supersedes:
 ---
-Before committing client emails, transcripts or personal data, confirm the repo is private; in a public repo commit only redacted copies and keep raw client text out of git.
+Commit client emails, transcripts or personal data only to a private repo; a public repo gets redacted copies only
 
 Why: GreenJobs 2026-11-20: client staff phone numbers and emails were committed to a public workspace repo.
