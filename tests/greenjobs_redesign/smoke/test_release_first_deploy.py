@@ -461,3 +461,10 @@ def test_list_stream_on_send_domain_is_refused_once_it_can_send():
     assert release.sender_problems(
         {"MAIL_FROM_IE": "x@alerts.greenjobs.ie"}, "production"
     ), "transactional: send.* only"
+
+
+def test_golive_refuses_empty_alert_senders():
+    """Round-2 audit 1 Dec: ALERTS_ENABLED with an empty LIST_FROM_* must not pass go-live (list mail from '')."""
+    v = {"ALERTS_ENABLED": "1", "LIST_MAIL_PROVIDER": "resend", "LIST_FROM_IE": "", "LIST_FROM_UK": ""}
+    out = release.golive_list_stream_problems(v, "production")
+    assert any("LIST_FROM_IE" in p for p in out) and any("LIST_FROM_UK" in p for p in out)

@@ -289,7 +289,7 @@ def golive_list_stream_problems(vars_: dict[str, Any], name: str) -> list[str]:
         )
     for k in ("LIST_FROM_IE", "LIST_FROM_UK"):
         v = str(vars_.get(k) or "").strip()
-        if v and _sender_domain(v) not in ALERT_SENDER_DOMAINS:
+        if not v or _sender_domain(v) not in ALERT_SENDER_DOMAINS:  # empty = list mail from '' (round-2 audit 1 Dec)
             out.append(
                 f"go-live: env.{name}.vars.{k} must send from {' or '.join(sorted(ALERT_SENDER_DOMAINS))} while ALERTS_ENABLED = \"1\" (got {_sender_domain(v) or v!r})"
             )
