@@ -2,10 +2,10 @@
 id: 2026-11-20-run-client-plan-system-design-deliverable
 triggers: system design, architecture, client plan, migration plan, advisory panel, 11-lens panel, 11 lens, panel review, exec lens, metrics spec, evals, design doc
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-11-20
-confirmed: 2026-11-20
+confirmed: 2026-12-01
 source: 9a036ea8
 supersedes:
 ---
