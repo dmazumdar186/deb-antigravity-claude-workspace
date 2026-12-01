@@ -832,3 +832,22 @@ review" block, `platform/panel_2026_11_24.test.mjs`).
 
 GitHub Actions refuses every job on this repo (failed account payment / spending limit), so CI runs like the other ops: a cloud scheduled task runs `python3 execution/gtm_client_workflows/greenjobs_redesign/ops/ci_runner.py`. It fetches origin/main, skips a sha already in `.tmp/greenjobs_ci/ledger.jsonl` (`--force` re-tests), runs `run_tests.sh` in a throwaway `git worktree add` under `.tmp/greenjobs_ci/wt-<sha12>` (always `git worktree remove --force`; 20 min timeout; private TMPDIR `<system tmp>/greenjobs_ci_tmp`, because the export bot's run lock lives in the temp dir and a concurrent suite on the same machine fails two DPA tests; it must stay outside the repo or the PII guard refuses the import fixtures, and short or Chromium aborts in `dashboard_dom.test.mjs`), keeps the last 200 output lines in `.tmp/greenjobs_ci/logs/`, and exits 0 pass / no-op, 1 failed (or timed out), 2 infrastructure error (not recorded, retried next run).
 On failure it prints one line naming the first failing tier/test; `--alert` sends it to Telegram through `go_live_monitor.telegram` (telegram_alert.py). `--status` posts a GitHub commit status (context `greenjobs-ci/cloud`); it is off by default because the cloud proxy refused it on 30 Nov ("Write access to this GitHub API path is not permitted through this proxy. (HTTP 403)"), and a refusal never fails the run. The ledger lives in `.tmp/`, so a fresh cloud container re-tests main once per session (acceptable: ~7 min).
+
+## Switch-day helpers (floor walk 2, 1 Dec 2026)
+
+- `ops/assemble_import_inputs.py`: export-bot manifest (R2 `--prefix`, repeatable) -> `$GJ_RUN_DIR/<site>_<name><suffix>.csv`
+  (candidates -> registration), sha256 checked, windows concatenated under one header, a missing site/report = exit 3.
+  `--changed-since PREFIX` (repeatable, every pull already imported) keeps only rows of id reports (ClientPK, CandidatePK,
+  JobPK) that differ from the latest earlier download of that id, plus registration rows of this assembly's alert holders
+  and changed profiles; writes `_full.csv` beside it for the reconciles. Dry run by default (manifests only); `--execute`
+  only inside the run folder, with the DPA marker. Tests: `tests/greenjobs_redesign/ops/test_switch_day_helpers.py`.
+- `ops/requeue_dry_applications.py --since <flip time> [--execute]`: sets `dry_run` -> `pending` for `source='apply'` rows
+  created since the flip and inside the retry cron's 48 h window (src/index.js selection, asserted by the tests), so the
+  cron mails them once. Refuses (exit 2) unless the checkout's production vars are live, `/api/health` serves that commit
+  on both boards and `RESEND_API_KEY` is a Worker secret; rows older than 48 h exit 1 (forward by hand).
+- Learnings: no Strategies report filters on a change date (Jobs/Recruiters `CreateDate`, members `registerDate`,
+  profiles `dRegisterDate`, applications `ApplicationDate`; Jobs By Email undated), so edits to older rows need a
+  full-range pull (27 Nov: jobs ~83 min per site, the rest 2-6 min). With commit B live and a Resend sending key set, the
+  Worker cron mails real recipients without any visitor (expiry reminders, digests to consented imported alerts): the two
+  sending keys go in right after the DNS flip (CUTOVER_RUNBOOK row 7c). An importer that keeps 0 rows writes no SQL file.
+  Production has `workers_dev = false`: before the flip nothing can reach the Worker.
