@@ -729,3 +729,62 @@ def test_0010_full_export_treats_new_tables_as_owned():
     assert {
         si.norm_header(h) for h in ("FolderName", "CVCreditsUsed", "Consent")
     } <= known
+
+
+# --------------------------------------------------------------------------- audit 2026-12-01 H2: accepted recovery
+
+
+def _imported_db(tmp_path):
+    _c, _s, sql = run_import(tmp_path)
+    db = tmp_path / "d1.sqlite"
+    c = fresh_db(db)
+    c.executescript(sql.read_text())
+    return db, c
+
+
+def _recovery_reasons(rep) -> set[str]:
+    return {x for r in rep["accounts"] if r["status"] == "needs-staff-recovery" for x in r["recovery"]}
+
+
+def test_accept_recovery_reason_explains_only_the_named_reason(tmp_path):
+    db, c = _imported_db(tmp_path)
+    code, rep = recon(tmp_path, db, manifest_for(c))
+    reasons = _recovery_reasons(rep)
+    assert code == 1 and "cv_not_in_export" in reasons and reasons - {"cv_not_in_export"}
+    # accepting cv_not_in_export only: the email_* holders still have no ticket -> still FAIL
+    code, rep = recon(tmp_path, db, manifest_for(c), ["--accept-recovery-reason", "cv_not_in_export"])
+    assert code == 1 and rep["gate"] == "fail"
+    acc = rep["accepted_recovery"]
+    assert set(acc) == {"cv_not_in_export"} and acc["cv_not_in_export"]["count"] >= 1
+    assert all(i.startswith("ie:candidate:") for i in acc["cv_not_in_export"]["ids"])
+    assert rep["totals"]["missing_for_gate"] == rep["totals"]["needs-staff-recovery_without_ticket"] - acc[
+        "cv_not_in_export"]["count"] > 0
+    # every reason present accepted -> PASS, each reason reported with its count and ids
+    extra = [x for r in sorted(reasons) for x in ("--accept-recovery-reason", r)]
+    code, rep = recon(tmp_path, db, manifest_for(c), extra)
+    assert code == 0 and rep["gate"] == "pass" and rep["totals"]["missing_for_gate"] == 0
+    assert set(rep["accepted_recovery"]) == reasons
+    assert sum(len(v["ids"]) for v in rep["accepted_recovery"].values()) >= rep["totals"]["needs-staff-recovery_accepted"]
+    assert rep["accepted_recovery_reasons"] == sorted(reasons)
+
+
+def test_accept_recovery_reason_unknown_name_refused(tmp_path, capsys):
+    db, c = _imported_db(tmp_path)
+    code = rc.main([*IE_ARGS, "--d1-sqlite", str(db), "--accept-recovery-reason", "everything"])
+    assert code == 2 and "not a recovery reason" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "DELETE FROM account_sources WHERE source_id = '5001'",  # a dropped holder
+        "UPDATE account_profile_fields SET value = 'tampered' WHERE rowid = (SELECT MIN(rowid) FROM account_profile_fields)",
+    ],
+)
+def test_accept_all_recovery_reasons_still_fails_on_real_loss(tmp_path, damage):
+    db, c = _imported_db(tmp_path)
+    m = manifest_for(c)
+    c.execute(damage)
+    extra = [x for r in rc.RECOVERY_REASONS for x in ("--accept-recovery-reason", r)]
+    code, rep = recon(tmp_path, db, m, extra)
+    assert code == 1 and rep["gate"] == "fail" and rep["totals"]["missing"] >= 1

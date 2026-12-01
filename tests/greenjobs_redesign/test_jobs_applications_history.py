@@ -855,3 +855,53 @@ def test_export_inside_repo_refused(capsys):
         capsys, "--site", "ie", "--export", REPO / "deliverables", "--discover"
     )
     assert code == 2 and "outside the git repo" in d["error"]
+
+
+# --------------------------------------------------------------------------- audit 2026-12-01 M2 / M3
+
+
+def test_max_explained_zero_catches_a_tampered_console_job(capsys, tmp_path):
+    """M3 probe: source='console' + a tampered title is 'explained' without a content check; at the switch (freeze,
+    nobody can edit) --max-explained 0 must turn it into a failure."""
+    jobs_csv, apps_csv = report_set(tmp_path)
+    db = import_reports(capsys, tmp_path, jobs_csv, apps_csv)
+    con = sqlite3.connect(db)
+    con.execute("UPDATE jobs SET source = 'console', title = 'Tampered' WHERE site = 'ie'")
+    con.commit()
+    con.close()
+    argv = ["--site", "ie", "--jobs-csv", jobs_csv, "--applications-csv", apps_csv, "--d1-sqlite", db,
+            "--as-of", AS_OF, "--out", tmp_path / "r.json"]
+    code, rep = recon(capsys, *argv)
+    assert code == 0 and rep["jobs"]["explained"]["edited_on_platform"] == 2  # the old hole, without the cap
+    code, rep = recon(capsys, *argv, "--max-explained", "0")
+    assert code == 1 and rep["gate"]["explained"] >= 2 and rep["gate"]["explained_ok"] is False
+    assert recon(capsys, *argv, "--max-explained", "-1")[0] == 2
+
+
+def test_max_explained_zero_passes_a_faithful_import(capsys, tmp_path):
+    jobs_csv, apps_csv = report_set(tmp_path)
+    db = import_reports(capsys, tmp_path, jobs_csv, apps_csv)
+    code, rep = recon(capsys, "--site", "ie", "--jobs-csv", jobs_csv, "--applications-csv", apps_csv,
+                      "--d1-sqlite", db, "--as-of", AS_OF, "--max-explained", "0", "--out", tmp_path / "r.json")
+    assert code == 0 and rep["gate"]["explained"] == 0, rep["problems"]
+
+
+def test_ie_reconcile_needs_the_uk_jobs_csv_the_import_used(capsys, tmp_path):
+    """M2: a UK role on the IE board takes its greenjobs.co.uk twin's GBP figures at import; the reconcile only
+    rebuilds the same row when given the same --uk-jobs-csv (else a false 'fields:currency' FAIL)."""
+    uk_role = dict(sRegionDesc="England", sVicinityDesc="Manchester", CompanyName="Mattinson Partnership",
+                   SalaryMin="45000", SalaryMax="50000")
+    ie = write_csv(tmp_path / "ie_jobs.csv", JOBS_H, [job("9101", title="Senior Ecologist", **uk_role)])
+    uk = write_csv(tmp_path / "uk_jobs.csv", REAL["sites"]["uk"]["Jobs (All jobs only)"],
+                   [job("8101", title="Senior Ecologist", SalaryDesc="£45,000 - £50,000", **uk_role)])
+    db = db_file(tmp_path)
+    js = tmp_path / "jobs.sql"
+    code, d = imp(capsys, "--site", "ie", "--report", "jobs", "--csv", ie, "--uk-jobs-csv", uk, "--as-of", AS_OF,
+                  "--emit-sql", js)
+    assert code == 0 and d["sterling"]["restored_gbp"] == 1, d.get("sterling")
+    apply(db, js)
+    argv = ["--site", "ie", "--jobs-csv", ie, "--d1-sqlite", db, "--as-of", AS_OF, "--max-explained", "0"]
+    code, rep = recon(capsys, *argv, "--out", tmp_path / "r1.json")
+    assert code == 1 and any("currency" in p["reason"] for p in rep["problems"]), rep["problems"]
+    code, rep = recon(capsys, *argv, "--uk-jobs-csv", uk, "--out", tmp_path / "r2.json")
+    assert code == 0, rep["problems"]

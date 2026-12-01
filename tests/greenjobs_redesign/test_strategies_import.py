@@ -13,7 +13,6 @@ Run: python3 -m pytest tests/greenjobs_redesign/test_strategies_import.py -q
 from __future__ import annotations
 
 import csv
-import importlib.util
 import json
 import re
 import sqlite3
@@ -33,10 +32,12 @@ MIG2 = SCHEMA.parent / "migrations" / "0002_job_facets.sql"
 MIG3 = SCHEMA.parent / "migrations" / "0003_classifier_feed_review_employers.sql"
 AS_OF = "2026-11-07"
 
-spec = importlib.util.spec_from_file_location("strategies_import", SCRIPT)
-si = importlib.util.module_from_spec(spec)
-sys.modules["strategies_import"] = si
-spec.loader.exec_module(si)
+# One strategies_import module per process (audit 2026-12-01 L2): re-executing it under the same sys.modules name
+# replaced the module that accounts_import / reconcile_* already hold, so a later `pytest.raises(si.UsageError)`
+# in test_dpa_guards compared two different UsageError classes and failed only in a combined run.
+if str(SCRIPT.parent) not in sys.path:
+    sys.path.insert(0, str(SCRIPT.parent))
+import strategies_import as si  # noqa: E402
 
 EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
@@ -846,3 +847,12 @@ def test_uk_jobs_csv_is_only_for_the_ie_jobs_report(capsys, tmp_path):
     )
     assert code == 2
     capsys.readouterr()
+
+
+def test_one_strategies_import_module_per_process():
+    """audit 2026-12-01 L2: the test module must not re-execute strategies_import under its own name; accounts_import,
+    reconcile_* and this file must share one module, or UsageError identity breaks in a combined run."""
+    import accounts_import as ai
+    import reconcile_accounts as ra
+
+    assert sys.modules["strategies_import"] is si is ai.si is ra.si

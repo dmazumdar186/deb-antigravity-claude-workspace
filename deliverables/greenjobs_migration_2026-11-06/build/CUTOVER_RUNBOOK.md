@@ -103,24 +103,37 @@ and the current mail host**. Only the web records change on switch day. This spl
 - [ ] Validator dry-run on the delta (`strategies_import.py ... --report`), then emit SQL into `$GJ_RUN_DIR` and
       **[OPERATOR CHANGE]** apply to production D1. Re-run shows zero new rows (`import_batches`).
 - [ ] **Accounts (operator ruling 21 Nov: nobody loses access).** Per site, from the same final export:
-      `strategies_import.py --report accounts --site S --registration-csv ... --profiles-csv ... --alerts-csv ...
-      --recruiters-csv ... [--saved-jobs-csv ...] [--cv-dir ...] --emit-sql $GJ_RUN_DIR/sql/S_7_accounts.sql
-      --cv-manifest-out $GJ_RUN_DIR/sql/S_cv_upload.json` (inside the run folder), then **[OPERATOR CHANGE]** apply it to
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/accounts_import.py --site S --registration-csv ...
+      --profiles-csv ... --alerts-csv ... --recruiters-csv ... [--saved-jobs-csv ...] --cv-dir $GJ_RUN_DIR/cvs
+      --as-of <today> --emit-sql $GJ_RUN_DIR/sql/S_7_accounts.sql --cv-manifest-out $GJ_RUN_DIR/sql/S_cv_upload.json`
+      (inside the run folder; `mkdir -p $GJ_RUN_DIR/cvs/S` first, empty until Strategies sends the CVs), then
+      **[OPERATOR CHANGE]** apply it to
       production D1 and upload each CV in the manifest to R2 (`npx wrangler@4 r2 object put greenjobs-cvs/<key>
       --file <path> --content-type <type> --remote`). EVERY account holder is imported (no retention or consent
       filter on their own account); alerts stay consent-gated and pending.
+- [ ] **Candidate config 3.1 (Keith, 30 Nov) on the dry run.** Per site, after the accounts SQL, the same commands as
+      switch-day row 5 (`--report candidates` and `--report profiles` with `--candidate-config
+      $GJ_RUN_DIR/candidate_config.json`, a copy of
+      `deliverables/greenjobs_migration_2026-11-06/build/import/candidate_config_2026-11-30.json`: the importer reads
+      inputs only from the run folder). Both exit 0; apply after the accounts SQL. Consumer: the consented marketing
+      list (newsletter / alerts audience); the list stream stays off at the switch (`LIST_MAIL_PROVIDER = "none"`).
 - [ ] Production Worker secrets are set on switch day, right after the first promote (§2 row 3): the Worker does not
       exist before it. Without `ACCOUNT_SIGNING_KEY` sign-in answers 503 (fails closed).
 - [ ] **HARD GATE: accounts reconciliation, per site.** Export the CV manifest (staff: `GET /api/admin/accounts/cv-manifest`,
       every page merged into `{"cvs": [...]}`) and production D1 (`npx wrangler@4 d1 export greenjobs --remote
       --output $GJ_RUN_DIR/d1_S.sql`), then **[READ-ONLY]**
-      `python3 execution/gtm_client_workflows/greenjobs_redesign/reconcile_accounts.py --site S <the same CSVs> --cv-dir ...
-      --d1-dump $GJ_RUN_DIR/d1_S.sql --cv-manifest $GJ_RUN_DIR/cv_S.json --out $GJ_RUN_DIR/recon_S.json`.
-      Exit 0 = every holder is `imported`, `deleted-by-holder`, or `needs-staff-recovery` WITH a ticket (staff console
-      `/admin/accounts`: re-attach to a new verified email, or open a `cv` / `other` ticket). **Exit 1 = no go**: fix
-      the import or open the tickets, re-run until 0. Until Strategies sends the CV files every holder with a CV is
-      `needs-staff-recovery` (reason `cv_not_in_export`), so the gate cannot pass on tickets alone without the
-      operator's explicit word.
+      `python3 execution/gtm_client_workflows/greenjobs_redesign/reconcile_accounts.py --site S <the same CSVs> --cv-dir
+      $GJ_RUN_DIR/cvs --d1-dump $GJ_RUN_DIR/d1_S.sql --cv-manifest $GJ_RUN_DIR/cv_S.json --accept-recovery-reason
+      cv_not_in_export --out $GJ_RUN_DIR/recon_S.json`.
+      Exit 0 = every holder is `imported`, `deleted-by-holder`, `needs-staff-recovery` WITH a ticket (staff console
+      `/admin/accounts`: re-attach to a new verified email, or open a `cv` / `other` ticket), or `needs-staff-recovery`
+      whose ONLY reason is `cv_not_in_export` (accepted: the CV files arrive with Strategies' CV drop; `recon_S.json`
+      `accepted_recovery.cv_not_in_export` lists the count and ids). **Exit 1 = no go**: fix the import or open the
+      tickets, re-run until 0. Only `cv_not_in_export` is accepted by default.
+      **[OPERATOR DECISION] holders with no usable email** (30 Nov rehearsal: IE `email_absent` 20, `email_invalid`
+      170; UK `email_invalid` 8): they still fail the gate. Either staff open a ticket for each in `/admin/accounts`
+      before the switch, or the operator writes the exception and the gate is re-run with `--accept-recovery-reason
+      email_absent` and/or `--accept-recovery-reason email_invalid` added. Never added by default.
 - [ ] **Jobs + applications (operator ruling 22 Nov: zero data loss).** Migration
       `d1/migrations/0009_job_history_applications.sql` applied to production D1 (**[OPERATOR CHANGE]**, idempotent).
       Per site, from the same final export: `strategies_import.py --site S --report jobs --csv ... --emit-sql
@@ -180,6 +193,10 @@ are UTC (= Irish / UK time in December).
    `production (go-live): ok` (exit 0) on B. Stage B the same way; copy its record to `staging_B.json`. B stays on its
    own branch until row 11.
 3. The cut-off pull (Wed 17:00) re-runs `ops/import_rehearsal.py` inside `dpa_guard.py run --` with verdict PASS.
+   Its accounts gate now needs reconcile_accounts exit 0 (default `--accept-recovery-reason cv_not_in_export`), so
+   the email_absent / email_invalid holders FAIL it until the operator decides (§1 T-1 hard gate); with the
+   operator's word, re-run with `--accept-recovery-reason cv_not_in_export --accept-recovery-reason email_absent
+   --accept-recovery-reason email_invalid` (naming any reason replaces the default list).
 
 **Shell used by every row** (cloud session or the operator's terminal; values never printed):
 
@@ -192,14 +209,58 @@ LEDGER=.tmp/greenjobs_release/production
 CF=https://api.cloudflare.com/client/v4; H="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
 ```
 
+**Rows 5 and 6** (one `python3 $GJ/dpa_guard.py run -- bash`, the shell above inside it; the 08:15 export saved as
+`$GJ_RUN_DIR/<site>_<report>.csv`, reports `registration profiles alerts recruiters jobs applications`; CV files, if
+Strategies has sent them, under `$GJ_RUN_DIR/cvs/<site>/`). The importers and the reconciles are pure local work and
+run in parallel; every `d1 execute` stays serial, in the order shown. Each job's output is in `$R/<name>.log`.
+
+```
+R=$GJ_RUN_DIR; D=$(date -u +%F)   # the import's as-of = today (UTC)
+cp deliverables/greenjobs_migration_2026-11-06/build/import/candidate_config_2026-11-30.json $R/candidate_config.json
+mkdir -p $R/cvs/ie $R/cvs/uk
+pids=(); names=()
+bg() { local n=$1; shift; "$@" > "$R/$n.log" 2>&1 & pids+=($!); names+=("$n"); }
+waitall() { local bad=0 i rc; for i in "${!pids[@]}"; do wait "${pids[$i]}" && continue; rc=$?
+  echo "FAIL ${names[$i]} exit $rc (see $R/${names[$i]}.log)"; bad=1; done; pids=(); names=(); return $bad; }
+acct() { echo --registration-csv $R/$1_registration.csv --profiles-csv $R/$1_profiles.csv --alerts-csv $R/$1_alerts.csv --recruiters-csv $R/$1_recruiters.csv; }
+
+row5() {  # functions return instead of exit: an exit would end the dpa_guard shell and delete $R
+# generate all SQL in parallel (10 importer runs), stop on any non-zero exit
+for S in ie uk; do
+  UKJ=(); [ $S = ie ] && UKJ=(--uk-jobs-csv $R/uk_jobs.csv)
+  bg ${S}_accounts python3 $GJ/accounts_import.py --site $S $(acct $S) --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts.sql --cv-manifest-out $R/${S}_cv_upload.json
+  bg ${S}_candidates python3 $GJ/strategies_import.py --site $S --report candidates --csv $R/${S}_registration.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_candidates.sql
+  bg ${S}_profiles python3 $GJ/strategies_import.py --site $S --report profiles --csv $R/${S}_profiles.csv --candidates-csv $R/${S}_registration.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_profiles.sql
+  bg ${S}_jobs python3 $GJ/strategies_import.py --site $S --report jobs --csv $R/${S}_jobs.csv "${UKJ[@]}" --as-of $D --emit-sql $R/${S}_jobs.sql --max-reject-rate 0.05
+  bg ${S}_applications python3 $GJ/strategies_import.py --site $S --report applications --csv $R/${S}_applications.csv --jobs-csv $R/${S}_jobs.csv --as-of $D --emit-sql $R/${S}_applications.sql --max-reject-rate 0.05
+done
+waitall || { echo "row 5: importer failed, nothing applied"; return 1; }
+# apply serially (accounts first, then candidate config 3.1, then jobs, then applications)
+for f in ie_accounts uk_accounts ie_candidates uk_candidates ie_profiles uk_profiles ie_jobs uk_jobs ie_applications uk_applications; do
+  $WR d1 execute greenjobs --remote --file $R/$f.sql --yes $WCFG || { echo "row 5: d1 execute $f failed"; return 1; }
+done
+echo "row 5: done"; }  # then upload each CV in $R/<site>_cv_upload.json to R2 as in §1 T-1 (none until the CVs arrive)
+
+row6() {  # one export, then the 4 reconciles in parallel (>= 16 GB RAM: each loads the dump into SQLite)
+$WR d1 export greenjobs --remote --output $R/d1.sql $WCFG || return 1
+# $R/cv_<site>.json: the staff CV manifest as in §1 T-1; when no CV file was imported: echo '{"cvs":[]}' > $R/cv_<site>.json
+for S in ie uk; do
+  UKJ=(); [ $S = ie ] && UKJ=(--uk-jobs-csv $R/uk_jobs.csv)
+  bg recon_accounts_$S python3 $GJ/reconcile_accounts.py --site $S $(acct $S) --cv-dir $R/cvs --cv-manifest $R/cv_$S.json --d1-dump $R/d1.sql --as-of $D --accept-recovery-reason cv_not_in_export --out $R/recon_$S.json
+  bg recon_jobs_$S python3 $GJ/reconcile_jobs.py --site $S --jobs-csv $R/${S}_jobs.csv --applications-csv $R/${S}_applications.csv "${UKJ[@]}" --d1-dump $R/d1.sql --as-of $D --max-explained 0 --out $R/recon_jobs_$S.json
+done
+waitall && echo "row 6: all 4 exit 0" || { echo "row 6: NO GO (no DNS flip)"; return 1; }; }
+row5 && row6   # with CV files imported: `row5`, upload them (§1 T-1), then `row6`
+```
+
 | # | UTC | Step | Owner | Command | Expected | Abort rule |
 |---|---|---|---|---|---|---|
-| 1 | 07:30 | Preflight | Us | `git checkout <A>`; `python3 $GJ/deploy/release.py check-config`; `python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json` (dry run) | `staging: ok`, `production: ok`; the dry run prints every command, `pending` lists no migration (all 12 applied 28 Nov) | Any problem line: fix in a commit, re-stage, re-run. Not green by 08:30: operator decides; nothing is live yet |
-| 2 | 07:45 | **Promote A: Worker + both Pages sites** | Us | `GREENJOBS_RELEASE_TARGET=production python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json --execute` | `record previous Worker version: the Worker does not exist yet -> first deploy, no previous version`; a `Version ID`; Pages deploys `greenjobs-ie` + `greenjobs-uk`; `$LEDGER/deploy_record.json` has `status: deployed` and `previous.first_deploy: true`. The routes attach, but every web record is still DNS-only to Strategies, so no visitor reaches the Worker yet | Non-zero exit: read the step, fix, re-run (idempotent; nothing is visible). A refused destructive migration means the D1 state is not what 28 Nov recorded: stop, operator |
+| 1 | 07:30 | Preflight | Us | `git checkout <A>`; `python3 $GJ/deploy/release.py check-config`; `python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json` (dry run) | `staging: ok`, `production: ok`; the dry run prints every command, `pending` lists exactly `0013_delivery_indexes.sql` (0001-0012 applied 28 Nov; 0013 = delivery-retry and audit indexes, 1 Dec, idempotent `CREATE INDEX IF NOT EXISTS`) | Any problem line: fix in a commit, re-stage, re-run. Not green by 08:30: operator decides; nothing is live yet |
+| 2 | 07:45 | **Promote A: Worker + both Pages sites** | Us | `GREENJOBS_RELEASE_TARGET=production python3 $GJ/deploy/release.py promote --sha <A> --staging-record .tmp/greenjobs_release/staging_A.json --execute` | `record previous Worker version: the Worker does not exist yet -> first deploy, no previous version`; migration `0013_delivery_indexes.sql` applied (a re-run lists no pending migration); a `Version ID`; Pages deploys `greenjobs-ie` + `greenjobs-uk`; `$LEDGER/deploy_record.json` has `status: deployed` and `previous.first_deploy: true`. The routes attach, but every web record is still DNS-only to Strategies, so no visitor reaches the Worker yet | Non-zero exit: read the step, fix, re-run (idempotent; nothing is visible). A refused destructive migration means the D1 state is not what 28 Nov recorded: stop, operator |
 | 3 | 08:00 | **Worker secrets** (each: `python3 -c 'import secrets; print(secrets.token_urlsafe(48))' \| $WR secret put <NAME> $WCFG` for the generated ones; the Resend ones pasted at the prompt of `$WR secret put <NAME> $WCFG`) | Us; Diana for the Resend values | 1. `ACCOUNT_SIGNING_KEY`: generated (src/accounts/core.js, >= 32 chars; without it sign-in answers 503). 2. `LIST_MAIL_SIGNING_KEY`: generated (src/listmail/core.js, >= 32; alert / newsletter confirm and unsubscribe links). 3. `BUILD_TOKEN`: generated (src/routes/public.js, src/routes/import.js: `/api/export`, `/api/admin/import`; the same value goes to the smoke as `GREENJOBS_SMOKE_BUILD_TOKEN`). 4. `RESEND_API_KEY` (the name in `MAIL_KEY_NAME`; src/mail.js): Diana's Resend team, sending access to `send.greenjobs.ie` + `send.greenjobs.co.uk`. 5. `RESEND_WEBHOOK_SECRET` (the name in `MAIL_WEBHOOK_SECRET_NAME`; src/mail_events.js, >= 16 chars): the signing secret of the Resend webhook to `https://www.greenjobs.ie/api/mail/events/transactional`. Not today: `RESEND_ALERTS_API_KEY`, `RESEND_ALERTS_WEBHOOK_SECRET` (list stream; `LIST_MAIL_PROVIDER` stays `"none"`) | Each: `Success! Uploaded secret <NAME>`; then `$WR secret list $WCFG` lists exactly the 5 names | A missing Resend value: rows 4-10 continue (mail stays dry); row 11 waits for it. Never paste a value in chat or a file |
 | 4 | 08:15 | **Pages custom domains** | Us | `for d in www.greenjobs.ie greenjobs.ie; do curl -fsS -X POST -H "$H" -H 'Content-Type: application/json' -d "{\"name\":\"$d\"}" $CF/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/greenjobs-ie/domains; done`, the same for `www.greenjobs.co.uk greenjobs.co.uk` on `greenjobs-uk` | `"success": true` for 4 domains, status `pending` (the records still point at Strategies) | A 4xx other than "already exists": stop, read the error, fix before row 7 |
-| 5 | 08:30 | **Cut-off import, all accounts first** (inside ONE `python3 $GJ/dpa_guard.py run -- bash`; the 08:15 Strategies export of all five reports per site, fetched into `$GJ_RUN_DIR`) | Us; Keith's exporter for the 08:15 export | Per site S in `ie uk`: `python3 $GJ/accounts_import.py --site S --registration-csv ... --profiles-csv ... --alerts-csv ... --recruiters-csv ... --as-of <today> --emit-sql $GJ_RUN_DIR/S_accounts.sql`; `python3 $GJ/strategies_import.py --site S --report jobs --csv ... [--uk-jobs-csv ... for ie] --as-of <today> --emit-sql $GJ_RUN_DIR/S_jobs.sql --max-reject-rate 0.05`; `... --report applications --csv ... --jobs-csv ... --emit-sql $GJ_RUN_DIR/S_applications.sql --max-reject-rate 0.05`. Apply in this order only: `ie_accounts uk_accounts ie_jobs uk_jobs ie_applications uk_applications`, each `$WR d1 execute greenjobs --remote --file $GJ_RUN_DIR/<f>.sql --yes $WCFG` | Every importer exit 0; every `d1 execute` exit 0; counts in line with 28 Nov (jobs 73,098, applications 278,302, holders 180,023) plus the days since | Any non-zero: stop, fix, re-run the same files (upserts, idempotent). Done before the DNS flip on purpose: D1 refuses queries while an import runs (STATUS 28 Nov A5), so importing after row 7 would put errors on the live boards |
-| 6 | 09:00 | **Reconcile, per site** | Us | `$WR d1 export greenjobs --remote --output $GJ_RUN_DIR/d1.sql $WCFG`; `python3 $GJ/reconcile_accounts.py --site S <the same CSVs> --d1-dump $GJ_RUN_DIR/d1.sql --out $GJ_RUN_DIR/recon_S.json`; `python3 $GJ/reconcile_jobs.py --site S --jobs-csv ... --applications-csv ... --d1-dump $GJ_RUN_DIR/d1.sql --as-of <today> --out $GJ_RUN_DIR/recon_jobs_S.json` | Exit 0 on all 4 (`cv_not_in_export` holders need a ticket, §1 T-1 hard gate) | Exit 1: fix the import, repeat row 5 for the affected files, re-run. No DNS flip (row 7) until all 4 exit 0 or the operator writes the exception |
+| 5 | 08:30 | **Cut-off import, all accounts first** (inside ONE `python3 $GJ/dpa_guard.py run -- bash`; the 08:15 Strategies export of all five reports per site, fetched into `$GJ_RUN_DIR`) | Us; Keith's exporter for the 08:15 export | "Rows 5 and 6" block above, row 5 part: per site, in parallel, `accounts_import.py` (every holder, `--cv-dir`, `--cv-manifest-out`), `strategies_import.py --report candidates` and `--report profiles` with `--candidate-config` (Keith's config 3.1: 24-month rule, consent gate, minimised fields; `--allow-low-yield` because the 24-month cut keeps ~4-7% by design, 30 Nov dry runs: IE 2,156 of 30,175 candidates, UK profiles 2,751 of 75,196), `--report jobs` (`--uk-jobs-csv` for ie) and `--report applications`; then, serially, `$WR d1 execute` in the order `ie_accounts uk_accounts ie_candidates uk_candidates ie_profiles uk_profiles ie_jobs uk_jobs ie_applications uk_applications` | Every importer exit 0 (`waitall` prints `FAIL <name> exit <n>` for any other); every `d1 execute` exit 0; counts in line with 28 Nov (jobs 73,098, applications 278,302, holders 180,023) plus the days since. Candidates / profiles: the consented marketing-list audience (consumer: the newsletter / alerts list; the list stream stays off today, `LIST_MAIL_PROVIDER = "none"`) | Any non-zero: stop, fix, re-run the same files (upserts, idempotent). Done before the DNS flip on purpose: D1 refuses queries while an import runs (STATUS 28 Nov A5), so importing after row 7 would put errors on the live boards |
+| 6 | 09:00 | **Reconcile, per site** | Us | "Rows 5 and 6" block above, row 6 part: `$WR d1 export` once, then in parallel per site `reconcile_accounts.py --site S <the same CSVs> --cv-dir $R/cvs --cv-manifest $R/cv_S.json --d1-dump $R/d1.sql --accept-recovery-reason cv_not_in_export` and `reconcile_jobs.py --site S --jobs-csv ... --applications-csv ... [--uk-jobs-csv $R/uk_jobs.csv for ie, as the import] --d1-dump $R/d1.sql --as-of <today> --max-explained 0` | Exit 0 on all 4. Accounts: only `cv_not_in_export` is accepted (`recon_S.json` `accepted_recovery` lists count and ids); every `email_absent` / `email_invalid` holder needs a ticket or the operator's written exception (§1 T-1 hard gate, **[OPERATOR DECISION]**). Jobs: `explained` = 0 (nobody can edit before the flip) | Exit 1: fix the import, repeat row 5 for the affected files, re-run. No DNS flip (row 7) until all 4 exit 0 or the operator writes the exception |
 | 7 | 09:30 | **DNS flip to proxied, greenjobs.ie then greenjobs.co.uk** | Operator (Cloudflare account) | Zone id: `curl -fsS -H "$H" "$CF/zones?name=greenjobs.ie"`; records **[READ-ONLY]**: `curl -fsS -H "$H" "$CF/zones/$ZID/dns_records?name=www.greenjobs.ie"` (and `name=greenjobs.ie`, type A/AAAA/CNAME only). Per web record: `curl -fsS -X PUT -H "$H" -H 'Content-Type: application/json' -d '{"type":"CNAME","name":"www.greenjobs.ie","content":"greenjobs-ie.pages.dev","proxied":true,"ttl":1}' $CF/zones/$ZID/dns_records/$RID` (apex: name `greenjobs.ie`, same content; delete any second apex A/AAAA). Then `greenjobs.co.uk` -> `greenjobs-uk.pages.dev`. MX, TXT, `mail.`, `send.`, `_domainkey`, `_dmarc` are never touched | Pages domains turn `active`; **[READ-ONLY]** `curl -sI https://www.greenjobs.ie/ie/` 200 with `server: cloudflare`; `curl -s https://www.greenjobs.ie/api/health` names sha A; `curl -sI https://greenjobs.ie/` 301 to `https://www.greenjobs.ie/`; `dig +short MX greenjobs.ie @1.1.1.1` unchanged | Boards 5xx or Worker paths broken: `GREENJOBS_RELEASE_TARGET=production bash $GJ/deploy/rollback.sh --record $LEDGER/deploy_record.json --execute` (first deploy: it runs `release.py unroute`, §4). Pages itself broken: fix forward. Never point DNS back at Strategies |
 | 8 | 09:45 | **Read-only production smoke** | Us | `python3 $GJ/deploy/smoke.py --env production --sha <A> --out $LEDGER/smoke.json`; `python3 $GJ/deploy/release.py record-smoke --ledger-dir $LEDGER --smoke $LEDGER/smoke.json` | `smoke pass recorded for <A>` | A failed check: fix forward, promote the fix (row 2 with its staging record). Not `promote.sh` on this first deploy: its automatic rollback has no previous version to restore |
 | 9 | 10:00 | 301 spot check, both sites | Us | **[READ-ONLY]** `curl -sI https://www.greenjobs.ie/for-employers.asp` and 20 more from the map | `301` with the right `location:` | Wrong target: fix the map, promote |

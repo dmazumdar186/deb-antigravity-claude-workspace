@@ -7,11 +7,13 @@ description: Operator ruling 2026-11-21: nobody loses access to their account. F
   store, via the staff CV manifest), every profile field (field-level counts + a per-account hash, migration 0007),
   and for employers the employer_accounts mapping, the entitlements and every other Recruiters column. Per account: imported |
   needs-staff-recovery (reason) | deleted-by-holder | missing (reason). Totals. Exit 1 unless missing == 0, where a
-  needs-staff-recovery account counts as missing unless a recovery ticket exists for it (account_recoveries).
+  needs-staff-recovery account counts as missing unless a recovery ticket exists for it (account_recoveries) or EVERY
+  one of its recovery reasons was accepted with --accept-recovery-reason (listed per reason, with ids, in --out).
 inputs: --site ie|uk; --registration-csv / --profiles-csv / --alerts-csv / --saved-jobs-csv / --recruiters-csv
   (repeat; the same files the import used), --cv-dir DIR, --d1-sqlite FILE or --d1-dump FILE (wrangler d1 export
   --output), --cv-manifest FILE (JSON from GET /api/admin/accounts/cv-manifest, pages merged: {"cvs":[...]}),
-  --out FILE (JSON report: ids, statuses and masked emails only)
+  --out FILE (JSON report: ids, statuses and masked emails only), --accept-recovery-reason REASON (repeat; one of
+  cv_not_in_export | cv_ambiguous_match | email_absent | email_invalid; the operator's recorded exception)
 outputs: stdout table of totals (+ first 20 problems); --out JSON. No network.
 exit codes: 0 gate passes (missing == 0), 1 gate fails, 2 usage error
 """
@@ -32,6 +34,8 @@ import accounts_import as ai  # noqa: E402
 import strategies_import as si  # noqa: E402
 
 EXIT_PASS, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
+# needs-staff-recovery reasons this script emits; --accept-recovery-reason may name only these (audit 2026-12-01 H2)
+RECOVERY_REASONS = ("cv_not_in_export", "cv_ambiguous_match", "email_absent", "email_invalid")
 
 
 def mask(e: str | None) -> str | None:
@@ -163,6 +167,12 @@ def reconcile(args: argparse.Namespace) -> dict:
         setattr(args, k, [si.check_input(p) for p in getattr(args, k)])
     if not args.registration_csv and not args.recruiters_csv:
         raise si.UsageError("give --registration-csv and/or --recruiters-csv")
+    accepted = set(getattr(args, "accept_recovery_reason", None) or [])
+    unknown = sorted(accepted - set(RECOVERY_REASONS))
+    if unknown:
+        raise si.UsageError(
+            f"--accept-recovery-reason {', '.join(unknown)}: not a recovery reason (one of {', '.join(RECOVERY_REASONS)})"
+        )
     mapping = si.load_mapping(Path(args.mapping))
     args.done_sha256 = None
     src = ai.build(args, mapping)
@@ -322,6 +332,8 @@ def reconcile(args: argparse.Namespace) -> dict:
             rec["status"] = "needs-staff-recovery"
             rec["recovery"] = recovery
             rec["ticket"] = bool(tickets)
+            # explained only when the recovery is the holder's ONLY problem and every reason of it is accepted
+            rec["accepted"] = not tickets and bool(accepted) and set(recovery) <= accepted
         rows.append(rec)
     totals = {"source_accounts": len(rows)}
     for r in rows:
@@ -330,12 +342,21 @@ def reconcile(args: argparse.Namespace) -> dict:
         1 for r in rows if r["status"] == "needs-staff-recovery" and not r.get("ticket")
     )
     totals["needs-staff-recovery_without_ticket"] = no_ticket
+    accepted_recovery: dict[str, dict] = {}
+    for r in rows:
+        if r.get("accepted"):
+            for reason in r["recovery"]:
+                a = accepted_recovery.setdefault(reason, {"count": 0, "ids": []})
+                a["count"] += 1
+                a["ids"].append(f"{r['site']}:{r['kind']}:{r['source_id']}")
+    n_accepted = sum(1 for r in rows if r.get("accepted"))
+    totals["needs-staff-recovery_accepted"] = n_accepted
     for k in ("expected", "found", "edited_by_holder", "missing", "mismatched"):
         totals[f"profile_fields_{k}"] = sum(r.get("profile_fields", {}).get(k, 0) for r in rows)
     totals["profile_hash_mismatch"] = sum(
         1 for r in rows if "profile_fields" in r and not r["profile_fields"]["hash_match"]
     )
-    totals["missing_for_gate"] = totals.get("missing", 0) + no_ticket
+    totals["missing_for_gate"] = totals.get("missing", 0) + no_ticket - n_accepted
     # Panel B L2.2: legacy recruiters flagged Pending on Strategies that were imported WITH posting rights
     totals["legacy_pending_recruiters_granted"] = src["stats"].get("employers_legacy_pending_granted", 0)
     # Panel D L1.5: CVs refused because the (site, CandidatePK) match was ambiguous (listed in cv_ambiguous)
@@ -347,6 +368,8 @@ def reconcile(args: argparse.Namespace) -> dict:
         "site": site,
         "totals": totals,
         "gate": "pass" if totals["missing_for_gate"] == 0 else "fail",
+        "accepted_recovery_reasons": sorted(accepted),
+        "accepted_recovery": accepted_recovery,
         "accounts": rows,
         "source_rejects": len(src["ctx"].rejects),
         "cv_ambiguous": src.get("cv_ambiguous", []),
@@ -373,6 +396,14 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--d1-dump")
     ap.add_argument("--cv-manifest")
     ap.add_argument("--out")
+    ap.add_argument(
+        "--accept-recovery-reason",
+        action="append",
+        default=[],
+        metavar="REASON",
+        help="needs-staff-recovery holders whose ONLY problem is this reason count as explained (repeat; "
+        f"one of {', '.join(RECOVERY_REASONS)}); every other reason still needs a ticket",
+    )
     ap.add_argument("--mapping", default=str(si.DEFAULT_MAPPING))
     return ap
 
@@ -403,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
     ][:20]:
         say(
             f"  {r['status']:22} {r['kind']:9} {r['site']}:{r['source_id']:<10} {r['account_id'] or '-':30} "
-            f"{', '.join(r['reasons'] or r.get('recovery') or [])}{'' if r['status'] == 'missing' else (' [ticket]' if r.get('ticket') else ' [NO TICKET]')}"
+            f"{', '.join(r['reasons'] or r.get('recovery') or [])}{'' if r['status'] == 'missing' else (' [ticket]' if r.get('ticket') else (' [accepted]' if r.get('accepted') else ' [NO TICKET]'))}"
         )
     if rep["source_rejects"]:
         rep["gate"] = "fail"

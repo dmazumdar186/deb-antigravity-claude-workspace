@@ -9,7 +9,8 @@ description: Operator ruling 2026-11-22: zero data loss, customers see no change
   downloaded file = the stored R2 object (staff manifest GET /api/employer/application-files/manifest). Rows the
   platform changed on purpose since the import (an employer's edit, a staff close) are listed as explained, not
   mismatched. Per job, the imported application count is listed next to Strategies' NoApplications (information).
-  Exit 1 unless missing == 0 and mismatched == 0 (every entity, files included, and the discovery gate).
+  Exit 1 unless missing == 0 and mismatched == 0 (every entity, files included, and the discovery gate), and, with
+  --max-explained N, unless at most N rows are explained (the switch-day reconcile uses 0: nobody can edit yet).
 inputs: --site ie|uk; source: --jobs-csv / --applications-csv (repeat; the report CSVs the import used) and/or
   --export DIR|FILE.sql (+ --dialect, --row-counts, --manifest, --files-dir); D1: --d1-sqlite FILE or --d1-dump FILE
   (`npx wrangler@4 d1 export greenjobs --remote --output FILE`); --store-manifest FILE (required when files are
@@ -599,11 +600,23 @@ def reconcile(args) -> dict:
         if k in report
     )
     disc_ok = exp["discovery"] is None or exp["discovery"]["pass"]
+    explained = sum(
+        sum(report[k]["explained"].values())
+        for k in ("jobs", "applications", "files", "other_source_rows")
+        if k in report
+    )
+    # audit 2026-12-01 M3: an explained row is not content-checked (e.g. source != 'strategies'), so at the switch
+    # (freeze, nobody can edit yet) the caller caps it: --max-explained 0 turns any explained row into a failure
+    cap = getattr(args, "max_explained", None)
+    explained_ok = cap is None or explained <= cap
     report["gate"] = {
         "missing": missing,
         "mismatched": mismatched,
+        "explained": explained,
+        "max_explained": cap,
+        "explained_ok": explained_ok,
         "discovery_pass": disc_ok,
-        "pass": missing == 0 and mismatched == 0 and disc_ok,
+        "pass": missing == 0 and mismatched == 0 and disc_ok and explained_ok,
     }
     return report
 
@@ -628,6 +641,8 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--d1-sqlite")
     ap.add_argument("--d1-dump")
     ap.add_argument("--out")
+    ap.add_argument("--max-explained", type=int, help="fail when more than N rows are explained (platform edits, "
+                    "closes, expiries, other site tag) instead of compared; the switch-day reconcile uses 0")
     ap.add_argument("--mapping", default=str(si.DEFAULT_MAPPING))
     ap.add_argument("--mapping-full", default=str(fi.DEFAULT_FULL_MAPPING))
     return ap
@@ -638,6 +653,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         out_path = si.check_output(args.out, True, []) if args.out else None
         si.refuse_uk_site_tag(args.site, args.expect_site_tag)
+        if args.max_explained is not None and args.max_explained < 0:
+            raise si.UsageError("--max-explained must be >= 0")
         report = reconcile(args)
     except si.UsageError as e:
         print(f"error: {e}", file=sys.stderr)
@@ -646,6 +663,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"reconcile_jobs site={args.site}: {'PASS' if g['pass'] else 'FAIL'} missing={g['missing']} "
         f"mismatched={g['mismatched']} discovery={'pass' if g['discovery_pass'] else 'FAIL'}"
+        + ("" if g["max_explained"] is None else f" explained={g['explained']} (max {g['max_explained']})")
     )
     for k in ("jobs", "applications", "files", "other_source_rows"):
         if k in report:

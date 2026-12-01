@@ -452,7 +452,16 @@ def main(argv: list[str] | None = None) -> int:
         "--remote-account",
         default=os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", ""),
     )
+    ap.add_argument(
+        "--accept-recovery-reason",
+        action="append",
+        default=None,
+        metavar="REASON",
+        help="passed to reconcile_accounts.py (repeat); default cv_not_in_export only (CUTOVER_RUNBOOK row 6)",
+    )
     a = ap.parse_args(argv)
+    if a.accept_recovery_reason is None:
+        a.accept_recovery_reason = ["cv_not_in_export"]
     if a.remote_d1 and not a.remote_account:
         # fail before the ~70 min download/apply, not after it (2026-11-29: a run was lost this way)
         print(
@@ -690,6 +699,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         ra = outd / f"{s}_recon_accounts.json"
         args = ["--site", s, "--d1-sqlite", db, "--as-of", a.as_of, "--out", ra]
+        args += [x for r in a.accept_recovery_reason for x in ("--accept-recovery-reason", r)]
         for flag, r in (
             ("--registration-csv", "candidates"),
             ("--profiles-csv", "profiles"),
@@ -709,12 +719,15 @@ def main(argv: list[str] | None = None) -> int:
             ),
         }
         ev["gates"][f"{s}_jobs_applications"] = S["reconcile_jobs"]["exit"] == 0
-        # Every holder present with the right data. Recovery (CV files arrive in Strategies' CV drop, 3 Dec; a holder
-        # with no usable email is re-attached by staff) is reported, not a failure; reconcile_accounts' own exit 1
-        # counts recovery as missing until a ticket exists, which is the cutover gate, not this rehearsal's.
+        # Every holder present with the right data AND reconcile_accounts' own exit 0 (audit 2026-12-01 H2: a PASS
+        # verdict must never hide the failing hard gate). Recovery reasons the operator accepted are passed through
+        # with --accept-recovery-reason (default cv_not_in_export); any other needs-staff-recovery holder fails.
         acc = [r for r in rep.get("accounts") or []]
         S["reconcile_accounts"]["missing"] = sum(1 for r in acc if r.get("status") == "missing")
-        ev["gates"][f"{s}_accounts_present"] = bool(acc) and S["reconcile_accounts"]["missing"] == 0
+        S["reconcile_accounts"]["accepted_recovery"] = {
+            k: (v or {}).get("count", 0) for k, v in (rep.get("accepted_recovery") or {}).items()
+        }
+        ev["gates"][f"{s}_accounts_present"] = accounts_gate(code, rep)
     if a.remote_d1:
         ev["remote_d1"] = remote_phase(
             run, present, {t: n for t, (n, _) in second.items()}, a.remote_account
@@ -736,6 +749,12 @@ def main(argv: list[str] | None = None) -> int:
     )
     say(f"verdict {ev['verdict']}; evidence {evidence.name}")
     return 0 if ok else 1
+
+
+def accounts_gate(code: int, rep: dict) -> bool:
+    """The rehearsal's accounts gate: reconcile_accounts exited 0 AND its report lists holders, none missing."""
+    acc = rep.get("accounts") or []
+    return code == 0 and bool(acc) and not any(r.get("status") == "missing" for r in acc)
 
 
 def _reasons(problems) -> dict:

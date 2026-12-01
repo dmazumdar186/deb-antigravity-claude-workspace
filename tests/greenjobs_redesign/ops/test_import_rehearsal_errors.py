@@ -26,3 +26,14 @@ def test_remote_d1_without_account_refuses_before_any_work(monkeypatch, capsys):
     monkeypatch.delenv("GJ_RUN_DIR", raising=False)  # would refuse later; the account check must come first
     assert R.main(["--remote-d1", "--remote-account", "", "--evidence", "x.json"]) == 2
     assert "--remote-account" in capsys.readouterr().err
+
+
+def test_accounts_gate_never_ignores_a_failing_reconcile_exit():
+    """audit 2026-12-01 H2: reconcile_accounts exit 1 (needs-staff-recovery without a ticket) with missing == 0 must
+    FAIL the rehearsal, not read as PASS."""
+    rep = {"accounts": [{"status": "imported"}, {"status": "needs-staff-recovery", "recovery": ["email_invalid"]}]}
+    assert R.accounts_gate(1, rep) is False
+    assert R.accounts_gate(2, {}) is False
+    assert R.accounts_gate(0, {"accounts": [{"status": "missing"}]}) is False
+    assert R.accounts_gate(0, {"accounts": []}) is False
+    assert R.accounts_gate(0, rep) is True
