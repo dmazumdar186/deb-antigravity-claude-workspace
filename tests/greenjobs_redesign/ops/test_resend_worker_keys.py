@@ -242,3 +242,18 @@ def test_missing_webhook_prints_manual_step(capsys):
 def test_scrub_removes_secrets(text):
     s = R.scrub(text)
     assert "abc" not in s and "[redacted]" in s
+
+
+def test_put_secret_scrubs_before_truncating_and_trusts_exit_code():
+    """Audit 1 Dec: a secret straddling the 300-char window must not leak its tail; exit 0 without 'Success' is ok."""
+    secret = "re_" + "Z" * 60
+    out = "x" * 250 + secret + "y" * 20
+    ok, msg = R.put_secret(lambda cmd, inp: (0, out), "RESEND_API_KEY", secret)
+    assert ok is True
+    assert "ZZZZZZZZ" not in msg
+
+
+def test_worker_state_parses_json_after_warning_prefix():
+    out = '[WARNING] something\n[{"name": "A", "type": "secret_text"}, {"name": "B", "type": "secret_text"}]'
+    state, detail = R.worker_state(lambda cmd, inp: (0, out))
+    assert state == "exists" and detail.startswith("2 secret(s)")

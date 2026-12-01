@@ -176,13 +176,18 @@ def worker_state(run: Runner) -> tuple[str, str]:
     """('exists'|'missing'|'unknown', detail) from a read-only `wrangler secret list`."""
     code, out = run(WRANGLER + ["secret", "list", *WCFG], None)
     if code == 0:
-        try:
-            names = [
-                s.get("name")
-                for s in json.loads(out[out.find("[") : out.rfind("]") + 1])
-            ]
-        except ValueError:
-            names = []
+        names: list = []
+        for m in re.finditer(
+            r"\[", out
+        ):  # skip "[WARNING]"-style prefixes before the JSON array (audit 1 Dec)
+            try:
+                names = [
+                    s.get("name")
+                    for s in json.loads(out[m.start() : out.rfind("]") + 1])
+                ]
+                break
+            except (ValueError, AttributeError):
+                continue
         return (
             "exists",
             f"{len(names)} secret(s): {', '.join(sorted(n for n in names if n)) or '-'}",
@@ -192,13 +197,18 @@ def worker_state(run: Runner) -> tuple[str, str]:
             "missing",
             "the production Worker is not deployed yet (first deploy is switch-day row 2)",
         )
-    return "unknown", scrub(out.strip()[-300:])
+    return "unknown", scrub(out.strip())[-300:]
 
 
 def put_secret(run: Runner, name: str, value: str) -> tuple[bool, str]:
     code, out = run(WRANGLER + ["secret", "put", name, *WCFG], value)
-    ok = code == 0 and "Success" in out
-    return ok, scrub(out.strip()[-300:], (value,))
+    ok = (
+        code == 0
+    )  # the exit code is the contract; wrangler's wording can change (audit 1 Dec)
+    return (
+        ok,
+        scrub(out.strip(), (value,))[-300:],
+    )  # scrub BEFORE truncating, or a cut secret leaks its tail
 
 
 def find_hook(hooks: list[dict], endpoint: str) -> tuple[dict | None, str]:
@@ -356,7 +366,11 @@ def live(http: Http, run: Runner, only: str | None, out=print) -> int:
     try:
         doms = {d.get("name"): d for d in list_all(http, "/domains")}
         for k in keys:
-            ok = rotate_key(http, run, k, doms, out) and ok
+            try:  # one failing key must not stop the others (audit 1 Dec)
+                ok = rotate_key(http, run, k, doms, out) and ok
+            except ResendError as e:
+                out(f"FAILED {k.secret}: {e}")
+                ok = False
         hooks: list[dict] | None
         try:
             hooks = list_all(http, "/webhooks") if hooks_wanted else []
@@ -364,7 +378,11 @@ def live(http: Http, run: Runner, only: str | None, out=print) -> int:
             out(f"webhooks API: {e}")
             hooks = None
         for h in hooks_wanted:
-            ok = put_hook(http, run, h, hooks, out) and ok
+            try:
+                ok = put_hook(http, run, h, hooks, out) and ok
+            except ResendError as e:
+                out(f"FAILED {h.secret}: {e}")
+                ok = False
     except ResendError as e:
         out(f"FAILED: {e}")
         ok = False
