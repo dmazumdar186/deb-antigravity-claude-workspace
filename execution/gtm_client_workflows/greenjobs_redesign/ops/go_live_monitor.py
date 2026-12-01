@@ -23,7 +23,8 @@ inputs: [--d1-id ID | --d1-sqlite PATH] [--state-dir DIR] [--known-failures FILE
   [--switch-at ISO] [--heartbeat-hours N] [--window-hours N] [--suppression-jump N]
   [--cert-hosts H,H:PORT,...] [--cert-min-days N] [--quiet-hours N] [--token-min-days N] [--state-r2 BUCKET/KEY]
   [--now ISO] [--timeout S] [--send];
-  env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (D1 HTTP mode, R2 state)
+  env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, first usable of GREENJOBS_CF_TOKEN / CLOUDFLARE_API_TOKEN /
+  GREENJOBS_CF_TOKEN_B (common.cf_token; placeholders skipped) (D1 HTTP mode, R2 state)
 outputs: one JSON summary on stdout (counts only); state in <state-dir>/go_live_monitor_state.json, or with
   --state-r2 in that R2 object (Cloudflare R2 object API GET/PUT); exit 0 no alert, 1 any alert (or an
   alert/heartbeat send failed, or the state could not be loaded/saved), 2 usage error
@@ -49,6 +50,8 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import common as C  # noqa: E402  (cf_token: placeholder-safe Cloudflare token resolution)
 ROOT = HERE.parents[3]
 TELEGRAM = HERE / "telegram_alert.py"
 
@@ -902,11 +905,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     account = os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "").strip()
-    token = (
-        os.environ.get("GREENJOBS_CF_TOKEN")
-        or os.environ.get("CLOUDFLARE_API_TOKEN")
-        or ""
-    ).strip()
+    try:
+        token = C.cf_token(("GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"))
+    except C.CfTokenError:
+        token = ""
     store: LocalStore | R2Store = LocalStore(a.state_dir / STATE_NAME)
     if r2:
         if not account or not token:

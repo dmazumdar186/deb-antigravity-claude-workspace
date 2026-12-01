@@ -29,7 +29,7 @@ NOW = "2026-12-04T12:00:00Z"
 @pytest.fixture
 def env(monkeypatch):
     monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct")
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "placeholder")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
     sent = []
     monkeypatch.setattr(W, "alert", lambda m: sent.append(m) or True)
     return sent

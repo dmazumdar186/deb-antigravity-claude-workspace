@@ -65,7 +65,7 @@ def test_cf_token_warn_fail_and_days():
 
 
 def test_cf_token_unauthorised_is_fail_and_never_echoes_token(monkeypatch):
-    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekret-token-value")
+    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekretFakeTokenValue0123456789abcdefABCD")
     get = FakeGet(
         {
             "tokens/verify": (401, {"errors": [{"message": "Invalid API Token"}]}),

@@ -213,9 +213,10 @@ def parity_main(
     import dns_parity as P
     from uptime_probe import _live_get
 
-    token = os.environ.get("GREENJOBS_CF_TOKEN", "")
-    if not token:
-        print("parity: DRIFT GREENJOBS_CF_TOKEN is not set; cannot read the Cloudflare zones", file=sys.stderr)
+    try:
+        token = C.cf_token(("GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"))
+    except C.CfTokenError as e:
+        print(f"parity: DRIFT {e}; cannot read the Cloudflare zones", file=sys.stderr)
         return 2
     try:
         cfz = P.load_cf_zones(token, domains)

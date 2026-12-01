@@ -72,6 +72,8 @@ def no_live_env(monkeypatch):
         "DIANA_EMAIL",
         "OPS_ALERT_EMAIL",
         "CLOUDFLARE_API_TOKEN",
+        "GREENJOBS_CF_TOKEN",
+        "GREENJOBS_CF_TOKEN_B",
         "CLOUDFLARE_ACCOUNT_ID",
     ):
         monkeypatch.delenv(v, raising=False)

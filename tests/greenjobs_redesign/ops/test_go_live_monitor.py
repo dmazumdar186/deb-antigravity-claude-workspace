@@ -358,7 +358,7 @@ def test_http_error_is_unknown_and_token_never_printed(
     tmp_path, capsys, monkeypatch, no_tg
 ):
     monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct")
-    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekret-token-value")
+    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekretFakeTokenValue0123456789abcdefABCD")
     seen = []
 
     def boom(req, timeout):
@@ -386,14 +386,14 @@ def test_http_error_is_unknown_and_token_never_printed(
     url, auth, body = seen[0]
     assert (
         url.endswith(f"/accounts/acct/d1/database/{G.DEFAULT_D1_ID}/query")
-        and auth == "Bearer sekret-token-value"
+        and auth == "Bearer sekretFakeTokenValue0123456789abcdefABCD"
     )
     assert body["sql"].startswith("SELECT") and isinstance(body["params"], list)
 
 
 def test_d1_http_success_payload_is_parsed(tmp_path, capsys, monkeypatch, no_tg):
     monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct")
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "x")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
 
     class R:
         def __enter__(self):
@@ -843,7 +843,7 @@ R2 = "greenjobs-backups/monitor/state.json"
 @pytest.fixture
 def cf_env(monkeypatch):
     monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct123")
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "placeholder")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
 
 
 def fake_r2(monkeypatch, get, put_code=200):
@@ -874,7 +874,7 @@ def test_r2_load_200_keeps_memory_and_save_puts_json(tmp_path, db, capsys, no_tg
     assert code == 0 and out["state"] == "r2" and out["state_saved"] is True
     assert out["heartbeat"] == "not_due" and no_tg == []  # heartbeat memory came from R2
     (gm, *_), (pm, _, auth, ctype, body) = log
-    assert gm == "GET" and pm == "PUT" and auth == "Bearer placeholder" and ctype == "application/json"
+    assert gm == "GET" and pm == "PUT" and auth == "Bearer fakeTok_0123456789abcdefghijklmnopqrstuv" and ctype == "application/json"
     assert json.loads(body)["last_run"] == iso(NOW)
     assert not (tmp_path / "state" / G.STATE_NAME).exists()  # R2 replaces the local file
 
@@ -1127,7 +1127,7 @@ def verify_body(expires="2026-12-31T22:59:59Z", status="active"):
 @pytest.fixture
 def cf_http_env(monkeypatch):
     monkeypatch.setenv("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "acct123")
-    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekret-cf-token")
+    monkeypatch.setenv("GREENJOBS_CF_TOKEN", "sekretFakeCfToken0123456789abcdefABCDEF")
 
 
 def test_token_far_from_expiry_is_ok_and_uses_the_d1_bearer(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):
@@ -1137,7 +1137,7 @@ def test_token_far_from_expiry_is_ok_and_uses_the_d1_bearer(tmp_path, capsys, mo
     cap = capsys.readouterr()
     c = json.loads(cap.out)["checks"]["cf_token_expiry"]
     assert c["status"] == "ok" and c["days_left"] == 28 and "2026-12-31T22:59:59Z" in c["message"]
-    assert calls == [("GET", "Bearer sekret-cf-token", 20.0)] and "sekret" not in cap.out + cap.err
+    assert calls == [("GET", "Bearer sekretFakeCfToken0123456789abcdefABCDEF", 20.0)] and "sekret" not in cap.out + cap.err
 
 
 def test_token_under_min_days_alerts(tmp_path, capsys, monkeypatch, no_tg, cf_http_env):

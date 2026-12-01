@@ -71,7 +71,7 @@ def test_backup_live_without_credentials_fails_loud(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("output", ["", "wrangler noise, no json", "[not json", '[{"results": []}]'])
 def test_backup_counts_exit_0_with_empty_or_unparseable_output_fails_loud(tmp_path, monkeypatch, output):
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "x")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "y")
     calls = []
 
@@ -109,7 +109,7 @@ def fake_wrangler(src_dump: Path, counts: dict[str, int], uploads: list):
 
 
 def test_backup_live_records_counts_once_per_day(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     dump = tmp_path / "src.sql"
     counts = make_dump(dump)
@@ -156,7 +156,7 @@ def test_restore_drill_passes_on_a_good_dump_and_fails_on_a_short_one(tmp_path):
 def test_restore_drill_live_restores_into_scratch_and_deletes_only_scratch(
     tmp_path, monkeypatch
 ):
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "t")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     dump = tmp_path / "src.sql"
     counts = make_dump(dump)

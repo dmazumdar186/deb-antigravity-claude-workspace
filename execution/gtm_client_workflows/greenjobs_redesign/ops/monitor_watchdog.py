@@ -6,8 +6,8 @@ description: The hourly go-live monitor (ops/go_live_monitor.py --state-r2 ...) 
   cannot be read. It is the outside dead-man for the monitor (panel finding 28 Nov: the monitor's own heartbeat lived
   inside the box it watched). Read-only on R2; dry run unless --send.
 inputs: --state-r2 BUCKET/KEY (default greenjobs-backups/monitor/state.json), --max-age-min N, --now ISO (tests),
-  --send; env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN or CLOUDFLARE_API_TOKEN (the session proxy
-  injects the real token; any placeholder works), TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (via ops/telegram_alert.py)
+  --send; env GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID, a Cloudflare token (first usable of GREENJOBS_CF_TOKEN,
+  CLOUDFLARE_API_TOKEN, GREENJOBS_CF_TOKEN_B; placeholders skipped, common.cf_token), TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID (via ops/telegram_alert.py)
 outputs: stdout one JSON line {ok, age_min, last_run, sent}; exit 0 fresh, 1 stale or unreadable (alert), 2 usage
 """
 
@@ -24,6 +24,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import common as C  # noqa: E402  (cf_token: placeholder-safe Cloudflare token resolution)
 R2_URL = "https://api.cloudflare.com/client/v4/accounts/{account}/r2/buckets/{bucket}/objects/{key}"
 
 
@@ -87,11 +89,10 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     bucket, key = a.state_r2.split("/", 1)
     account = os.environ.get("GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID", "")
-    token = (
-        os.environ.get("GREENJOBS_CF_TOKEN")
-        or os.environ.get("CLOUDFLARE_API_TOKEN")
-        or ""
-    )
+    try:
+        token = C.cf_token(("GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"))
+    except C.CfTokenError:
+        token = ""
     if not account or not token:
         print(
             "usage: needs GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID and a Cloudflare token",

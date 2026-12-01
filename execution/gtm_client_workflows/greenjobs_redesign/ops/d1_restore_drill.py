@@ -155,11 +155,11 @@ def drill(
             }
             C.append_jsonl(log, row)
             return row
-        missing = [
-            v
-            for v in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
-            if not os.environ.get(v)
-        ]
+        missing = [] if os.environ.get("CLOUDFLARE_ACCOUNT_ID") else ["CLOUDFLARE_ACCOUNT_ID"]
+        try:
+            os.environ["CLOUDFLARE_API_TOKEN"] = C.cf_token()  # wrangler children inherit it (no placeholder)
+        except C.CfTokenError:
+            missing.insert(0, "CLOUDFLARE_API_TOKEN (or GREENJOBS_CF_TOKEN / GREENJOBS_CF_TOKEN_B)")
         out, code, restored = "", 0, {}
         if missing:
             code, out = 1, f"missing env {', '.join(missing)}"

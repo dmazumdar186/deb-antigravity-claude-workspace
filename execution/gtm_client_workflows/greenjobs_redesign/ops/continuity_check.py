@@ -9,7 +9,7 @@ description: Read-only sweep (GET / TLS handshake / S3 GET-list only; never send
   (cannot be read from here; the reason is printed). Secrets are never printed: only statuses, dates, counts.
 inputs: [--json] [--warn-days 30] [--ie-expiry YYYY-MM-DD] [--account-id ID] [--backup-bucket NAME]
   [--monitor-state BUCKET/KEY] [--only NAME,NAME]
-  env GREENJOBS_CF_TOKEN (else CLOUDFLARE_API_TOKEN; in the cloud the proxy injects it, a placeholder works),
+  env GREENJOBS_CF_TOKEN (else CLOUDFLARE_API_TOKEN, else GREENJOBS_CF_TOKEN_B; placeholders skipped, common.cf_token),
   GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID (default GreenJobs' account), GREENJOBS_RESEND_TOKEN (via
   ops/resend_domains.py), R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_ENDPOINT (S3 API of GreenJobs' account),
   GJ_BACKUP_BUCKET (default greenjobs-backups), `gh` CLI authenticated for the workspace repo.
@@ -44,6 +44,8 @@ except ImportError:  # no python-dotenv: env vars come from the process environm
     pass
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import common as C  # noqa: E402  (cf_token: placeholder-safe Cloudflare token resolution)
 ROOT = HERE.parents[3]
 CF_API = "https://api.cloudflare.com/client/v4"
 GJ_ACCOUNT = "6b0991735e0b119bf486ac8a99291402"  # GreenJobs' Cloudflare account (not a secret; see the workflows)
@@ -137,11 +139,8 @@ def _cf_errors(body: bytes) -> str:
 
 
 def _cf_headers() -> dict:
-    token = (
-        os.environ.get("GREENJOBS_CF_TOKEN")
-        or os.environ.get("CLOUDFLARE_API_TOKEN")
-        or "proxy-injected"
-    )
+    hit = C.cf_token_source(("GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"))
+    token = hit[1] if hit else "missing"  # no usable token: verify answers 401 and the check fails loud
     return {"Authorization": f"Bearer {token}"}
 
 

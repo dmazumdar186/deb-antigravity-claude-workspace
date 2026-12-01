@@ -364,3 +364,44 @@ class Routes:
         if not q or any(k not in FILTER_KEYS or len(v) != 1 for k, v in q.items()):
             return False
         return all(v[0] in self.vocab[k] for k, v in q.items())
+
+
+# ---------------------------------------------------------------- Cloudflare token resolution
+# Since 30 Nov the cloud session proxy no longer injects a Cloudflare token, so scheduled tasks that still pass
+# CLOUDFLARE_API_TOKEN=proxy-injected must fall through to the real tokens. Never print a token; only its env name.
+CF_TOKEN_ENVS = ("CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN", "GREENJOBS_CF_TOKEN_B")
+_CF_TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{30,}")
+_CF_PLACEHOLDERS = {"proxy-injected", "proxy"}  # also caught by the length rule; named for the reader
+
+
+class CfTokenError(RuntimeError):
+    """No usable Cloudflare token in any of the candidate env vars (message names the vars, never a value)."""
+
+
+def cf_token_usable(value: str | None) -> bool:
+    """False for empty values and placeholders (proxy-injected, proxy, anything without 30+ [A-Za-z0-9_-])."""
+    v = (value or "").strip()
+    return bool(v) and v.lower() not in _CF_PLACEHOLDERS and _CF_TOKEN_RE.search(v) is not None
+
+
+def cf_token_source(order: tuple[str, ...] = CF_TOKEN_ENVS, environ: Any = None) -> tuple[str, str] | None:
+    """(env name, token) of the first usable candidate in `order`, or None."""
+    env = os.environ if environ is None else environ
+    for name in order:
+        val = (env.get(name) or "").strip()
+        if cf_token_usable(val):
+            return name, val
+    return None
+
+
+def cf_token(order: tuple[str, ...] = CF_TOKEN_ENVS, environ: Any = None, log: bool = True) -> str:
+    """First usable Cloudflare token from `order`; raises CfTokenError (naming the vars) when none is usable.
+    Logs only the source env name to stderr."""
+    hit = cf_token_source(order, environ)
+    if hit is None:
+        raise CfTokenError(
+            "no usable Cloudflare token: " + ", ".join(order) + " are all unset or placeholders"
+        )
+    if log:
+        print(f"cloudflare token source: {hit[0]}", file=sys.stderr)
+    return hit[1]

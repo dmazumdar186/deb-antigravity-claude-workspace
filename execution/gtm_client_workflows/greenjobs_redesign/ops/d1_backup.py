@@ -8,7 +8,8 @@ description: Exports the live D1 database (`wrangler d1 export --remote`),
   is graded by metrics.py (B1); the quarterly restore drill is
   d1_restore_drill.py (B2). Sold as part of the maintenance service (P8).
 inputs: [--live] [--db greenjobs] [--bucket env GJ_BACKUP_BUCKET|greenjobs-backups] [--state-dir DIR] [--date YYYY-MM-DD]
-  env (live): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (wrangler reads them)
+  env (live): CLOUDFLARE_ACCOUNT_ID and a Cloudflare token: the first usable of CLOUDFLARE_API_TOKEN,
+    GREENJOBS_CF_TOKEN, GREENJOBS_CF_TOKEN_B (placeholders skipped; common.cf_token), pinned into wrangler's env
 outputs: <state>/backup_log.jsonl, <state>/cost_ledger.jsonl (live), R2 object <bucket>/d1/<date>.sql (live);
   exit 0 ok/skipped, 1 failed (fail loud: a missed backup is a missed deliverable)
 Schedule: daily, outside 09:00-17:00 UTC.
@@ -223,11 +224,13 @@ def backup(
             return {"status": "dry_run", **row}
         if already_done(log, key):
             return {"status": "skipped", "key": key}
-        missing = [
-            v
-            for v in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID")
-            if not os.environ.get(v)
-        ]
+        missing = [] if os.environ.get("CLOUDFLARE_ACCOUNT_ID") else ["CLOUDFLARE_ACCOUNT_ID"]
+        try:
+            # wrangler children inherit os.environ: pin the resolved token so a "proxy-injected" placeholder never
+            # reaches Cloudflare (the proxy stopped injecting on 30 Nov).
+            os.environ["CLOUDFLARE_API_TOKEN"] = C.cf_token()
+        except C.CfTokenError:
+            missing.insert(0, "CLOUDFLARE_API_TOKEN (or GREENJOBS_CF_TOKEN / GREENJOBS_CF_TOKEN_B)")
         if missing:
             row = {
                 "at": C.now_iso(),
