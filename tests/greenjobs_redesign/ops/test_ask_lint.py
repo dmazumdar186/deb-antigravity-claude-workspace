@@ -70,7 +70,8 @@ def test_live_register_blocks_reasks_of_answered_questions():
         assert sid in [h["step"] for h in A.lint(text, steps)], text
     assert not A.lint("Could you cover the staff console on Thu 3 Dec from 09:30?", steps)
     ids = {s["id"]: s for s in steps}
-    assert ids["one_percent_planet_removal"]["status"] == "todo"
+    # done 1 Dec 2026: no '1% for the Planet' text in source or on staging; old URL 301s home
+    assert ids["one_percent_planet_removal"]["status"] == "done"
     assert ids["one_percent_planet_removal"]["owner"] == "operator"
 
 

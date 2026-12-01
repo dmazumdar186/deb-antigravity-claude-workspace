@@ -1,6 +1,6 @@
 {
  "_doc": "Client step register for the GreenJobs migration. Read by execution/gtm_client_workflows/greenjobs_redesign/ops/ask_lint.py before any email to the client: an ask that matches the triggers of a step whose status is done or answered is flagged. triggers: a list of AND-groups; a sentence matches a group when every term is in it (lowercased; '123 Reg'/'123-reg' become '123reg', 'step one/two' become 'step 1/2'; a term matches at a word start). date: UTC, ISO. Update a row the moment a step is done, with its evidence.",
- "updated": "2026-11-26T17:30:00Z",
+ "updated": "2026-12-01T10:00:00Z",
  "steps": [
   {
    "id": "cf_account",
@@ -218,8 +218,8 @@
    "step": "Hosting Ireland zone file for greenjobs.ie (ticket 081720)",
    "scope": "greenjobs.ie",
    "owner": "Diana (Hosting Ireland support)",
-   "status": "todo",
-   "evidence": "ticket 081720 opened 25 Nov 16:03; Diana 26 Nov 09:38 'Nothing yet' (SOURCES_DIANA_STEP1_2026-11-25.md:11)",
+   "status": "done",
+   "evidence": "ticket 081720 opened 25 Nov 16:03; Diana 26 Nov 09:38 'Nothing yet' (SOURCES_DIANA_STEP1_2026-11-25.md:11); received: Diana 27 Nov 10:01 UTC forwarded greenjobs_ie.txt, stored build/dns/HOSTING_IRELAND_ZONE_greenjobs_ie_2026-11-27.txt, diffed vs Cloudflare zone (STATUS_2026-11-30 B1)",
    "date": "2026-11-25",
    "triggers": [
     [
@@ -620,8 +620,8 @@
    "step": "Remove '1% for the Planet' from the new site (client's request to us)",
    "scope": "site content",
    "owner": "operator",
-   "status": "todo",
-   "evidence": "Diana 26 Nov 16:32, Gmail thread '1% Planet' msg 1a218b4301a9e57d (CLIENT_ASKS_MINIMISED_2026-11-26.md D29); not an ask of the client",
+   "status": "done",
+   "evidence": "Diana 26 Nov 16:32, Gmail thread '1% Planet' msg 1a218b4301a9e57d (CLIENT_ASKS_MINIMISED_2026-11-26.md D29); not an ask of the client; verified 1 Dec: no '1% for the Planet' text in site source or on staging boards; old /one-percent-for-the-planet-member.cms.asp 301s to the board home (ops/generated/bulk_redirects.json)",
    "date": "2026-11-26T16:32:00Z",
    "triggers": [
     [
