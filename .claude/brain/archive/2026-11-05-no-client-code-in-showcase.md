@@ -3,7 +3,7 @@ id: 2026-11-05-no-client-code-in-showcase
 triggers: video, showcase, demo reel, episode, case study, screen recording
 scope: video
 strength: 2
-status: active
+status: archived
 created: 2026-11-05
 confirmed: 2026-11-05
 source: .claude/notes/general.md

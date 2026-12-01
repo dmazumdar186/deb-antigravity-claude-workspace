@@ -3,7 +3,7 @@ id: 2026-11-14-redesign-keep-chosen-hero-signature-photo
 triggers: hero, photo, redesign, revamp, signature image, og:image, client photo, jeevana
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: ffb3b71df946 jeevana revamp: restore sun portrait as hero

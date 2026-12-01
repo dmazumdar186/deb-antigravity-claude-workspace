@@ -3,7 +3,7 @@ id: 2026-10-05-redesign-keeps-real-logo
 triggers: redesign, logo, wordmark, header, brand, pitch page, colours
 scope: site
 strength: 2
-status: active
+status: archived
 created: 2026-10-05
 confirmed: 2026-10-05
 source: .claude/notes/general.md

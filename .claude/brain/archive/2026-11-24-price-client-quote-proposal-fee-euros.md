@@ -3,7 +3,7 @@ id: 2026-11-24-price-client-quote-proposal-fee-euros
 triggers: quote, proposal, pricing, price, fee, gbp, pounds, sterling, usd, dollars, costing, day rate
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-24
 confirmed: 2026-11-24
 source:

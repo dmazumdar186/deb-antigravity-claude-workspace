@@ -1,14 +1,14 @@
 ---
 id: 2026-12-01-audit-named-11-expert-panel-karpathy-cherny
-triggers: panel, 11-lens, 11 lens, audit, advisory panel, experts, hormozi, brockman, karpathy, review, red team, system design
+triggers: panel, 11-lens, 11 lens, audit, advisory panel, experts, hormozi, brockman, karpathy, review, red team, system design, architecture, client plan, migration plan, 11-lens panel, panel review, exec lens, metrics spec, evals, design doc
 scope: all
 strength: 4
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
 source:
-supersedes:
+supersedes: 2026-11-20-run-client-plan-system-design-deliverable
 ---
-Audit with the named 11-expert panel: Karpathy, Cherny, Dario Amodei, Anthropic research, Hormozi, Saraev, Daniela Amodei, Sutskever, Murati, Brockman, Hassabis (directives/infrastructure/advisory_panel.md)
+Run every client plan, design and deliverable past the 11-expert panel in directives/infrastructure/advisory_panel.md (Karpathy, Cherny, both Amodeis, Anthropic research, Hormozi, Saraev, Sutskever, Murati, Brockman, Hassabis)
 
 Why: 2026-12-01: panel lived only in local ~/.claude/rules; cloud session invented its own 11 lenses for the DRH shortlist; operator asked why the expert panel was not recorded

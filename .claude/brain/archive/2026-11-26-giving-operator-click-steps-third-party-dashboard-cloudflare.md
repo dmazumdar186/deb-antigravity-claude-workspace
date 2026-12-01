@@ -3,7 +3,7 @@ id: 2026-11-26-giving-operator-click-steps-third-party-dashboard-cloudflare
 triggers: cloudflare, dashboard, api token, step by step, click, guide, ui, settings page, how do i
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-26
 confirmed: 2026-11-26
 source:

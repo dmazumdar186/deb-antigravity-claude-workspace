@@ -3,7 +3,7 @@ id: 2026-11-21-brief-redteam-lens-round-1-attachment
 triggers: redteam, red team, red-team, lens brief, brief the lenses, attachment, sources, round 1, blocker, major finding, gate rounds, lenses
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-21
 confirmed: 2026-11-21
 source:

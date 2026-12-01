@@ -3,7 +3,7 @@ id: 2026-11-23-reporting-remaining-work-waits-others-sweep
 triggers: waiting on, blocked on, blocked, nothing to do, just wait, what's left, what's next, remaining work, next steps, open items, handoff, wait
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-23
 confirmed: 2026-11-23
 source: 69e6e45a

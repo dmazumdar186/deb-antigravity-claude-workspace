@@ -3,7 +3,7 @@ id: 2026-11-20-never-raise-contract-payment-permit-legal
 triggers: work permit, permit, legal flag, legal risk, lawyer, authorisation, authorization, payment status, contract status, open risks, blockers, status report
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-20
 confirmed: 2026-11-20
 source: bde86e9d

@@ -3,7 +3,7 @@ id: 2026-11-21-save-redteam-lens-verdict-own-transcript
 triggers: redteam, red team, red-team, verdict, lens verdict, record the verdict, provenance, transcript_final_text, redteam_gate, transcript, hash mismatch, hand-back
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-21
 confirmed: 2026-11-21
 source:

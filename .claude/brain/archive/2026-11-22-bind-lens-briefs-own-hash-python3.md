@@ -3,7 +3,7 @@ id: 2026-11-22-bind-lens-briefs-own-hash-python3
 triggers: redteam, red team, sha256sum, sha, draft sha, hash, lens brief, redteam_gate.py, stale, record, refused as stale, lens
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-22
 confirmed: 2026-11-22
 source:

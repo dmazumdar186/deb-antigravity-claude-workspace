@@ -3,7 +3,7 @@ id: 2026-10-19-portfolio-no-unsigned-clients
 triggers: prodcraft.fyi, portfolio, showcase, case study, logo, screenshot, gaia, midas
 scope: site
 strength: 2
-status: active
+status: archived
 created: 2026-10-19
 confirmed: 2026-10-19
 source: .claude/notes/general.md

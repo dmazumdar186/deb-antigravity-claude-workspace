@@ -3,7 +3,7 @@ id: 2026-11-17-saying-key-tool-missing-search-env
 triggers: missing key, need api key, verifier, reoon, millionverifier, credential not set
 scope: all
 strength: 3
-status: active
+status: archived
 created: 2026-11-17
 confirmed: 2026-11-17
 source: 2d4b46ad749d key declared missing before searching by function 2026-11-17 (lesson-add commit)
