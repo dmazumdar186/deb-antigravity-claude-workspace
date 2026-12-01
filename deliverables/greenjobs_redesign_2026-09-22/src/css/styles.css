@@ -35,7 +35,7 @@
   --r:18px; --r-lg:28px;
   --z-dropdown:10; --z-sticky:20; --z-header:40; --z-backdrop:50; --z-modal:60; --z-toast:70; --z-tip:80;
 }
-@supports (color: oklch(0.5 0.1 250)) {
+@supports (color: oklch(.5 .1 250)) {
   :root{
     --paper:oklch(.955 .016 80); --paper-2:oklch(.925 .024 80); --paper-3:oklch(.885 .032 80);
     --ink:oklch(.24 .012 50); --ink-2:oklch(.42 .014 55);
@@ -676,7 +676,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .evid .good{color:var(--accent-ink);font-weight:600}
 [data-theme="dark"] .evid .good{color:var(--honey-2)}
 .evid .n{text-align:right;font-variant-numeric:tabular-nums}
-.wrap.doc{max-width:var(--max)}.doc>*{max-width:74ch}.doc .evid td:not(:first-child),.doc .evid th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.wrap.doc{max-width:var(--max);overflow-wrap:anywhere}.doc>*{max-width:74ch}.doc .evid td:not(:first-child),.doc .evid th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .doc h2{font-size:clamp(1.6rem,1.2rem + 1.6vw,2.4rem);margin-block:2em .6em}
 .doc h3{margin-block:1.6em .5em}
 .doc ul{list-style:disc;padding-left:1.3em}
@@ -926,8 +926,8 @@ h2[tabindex="-1"]:focus{outline:none}
 @media (max-width:599px){.wf__row{grid-template-columns:72px minmax(0,1fr) 40px}.wf__note{margin-left:0}}
 
 /* 20b. POPUPS (cookie banner, subscribe dialog) */
-.cookie{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-toast);display:flex;gap:8px 16px;align-items:center;justify-content:center;padding:8px var(--gutter);background:var(--ink);color:var(--paper);font-size:.8rem;line-height:1.3;box-shadow:0 -8px 30px -12px rgba(0,0,0,.4);transform:translateY(110%);transition:transform .5s var(--ease)}
-.cookie{visibility:hidden}.cookie.is-on{transform:none;visibility:visible}html:has(dialog[open]) .cookie{display:none}
+.cookie{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-toast);display:flex;gap:8px 16px;align-items:center;justify-content:center;padding:8px var(--gutter);background:var(--ink);color:var(--paper);font-size:.8rem;line-height:1.3;box-shadow:0 -8px 30px -12px rgba(0,0,0,.4);transform:translateY(110%);transition:transform .5s var(--ease);visibility:hidden}
+.cookie.is-on{transform:none;visibility:visible}html:has(dialog[open]) .cookie{display:none}
 html[data-cookie-open] body{padding-bottom:var(--cookie-h,56px)}html[data-cookie-open] .toast{bottom:calc(var(--cookie-h,56px) + 16px)}
 .cookie p{flex:0 1 auto;min-width:0;max-width:60ch;margin:0}
 .cookie__act{display:flex;gap:6px;flex:none}

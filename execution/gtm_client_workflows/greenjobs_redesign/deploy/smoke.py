@@ -522,6 +522,11 @@ class Smoke:
                                       "email": BROWSER_CV_EMAIL.format(site=site, sha=self.sha[:12])})
                     else:
                         self.rec(f"browser_apply_cv[{site}]", False, "no email-apply job found on the board")
+                # UX audit 1 Dec B1: a real-browser sign-in submit on the Worker-rendered account page (DRY_RUN: the link
+                # mail is never sent; the synthetic example.com address owns no account, the answer is the same)
+                if self.proxied(site):
+                    tasks.append({"kind": "account_signin", "name": f"browser_account_signin[{site}]",
+                                  "url": f"{board}/{site}/account/", "email": BROWSER_APPLY_EMAIL.format(site=site)})
             if link and link_task is None:
                 link_task = {"kind": "link", "name": "browser_link_apply", "url": link["url"], "expect": link["expect"]}
             urls = [board + f"/{site}/"] + [t["url"] for t in (email, link) if t]

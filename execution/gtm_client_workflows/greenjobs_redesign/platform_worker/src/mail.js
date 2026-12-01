@@ -5,7 +5,8 @@
 // Every live send writes an audit_log 'mail.send' row: that is the cost ledger (spend = rows x unit price).
 // Alert channel (#21): any live delivery failure (cap, timeout, transport, provider) writes one audit_log
 // 'delivery.failed' row per application (ids + reason only, no PII) and, the first time only, attempts one
-// alert mail to OPS_ALERT_EMAIL (if set). The alert counts against MAIL_DAILY_CAP like any other send.
+// alert mail to OPS_ALERT_EMAIL (if set). The alert counts towards MAIL_DAILY_CAP but has the last
+// OPS_ALERT_MAIL_RESERVE sends to itself, so a daily_cap failure still alerts (mailLimit below).
 // Suppression (migration 0008): a recipient with a scope-'all' mail_suppression row (an imported hard bounce) is never
 // sent anything: deliver() fails with reason 'suppressed' (alerted like any failure). listmail/suppression.js.
 // Two sending streams (panel 24 Nov, fix 11): sign-in links, applications and ops alerts are the TRANSACTIONAL stream
@@ -111,14 +112,33 @@ export function buildApplicationEmail(env, { app, job, cv }) {
 
 const SQL_AUDIT_ROW = 'INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)';
 
-/** The transactional stream's own daily cap: list sends (entity 'list.*') never count against it. */
-async function underCap(env, db, now) {
+/** The transactional stream's own daily cap: list sends (entity 'list.*') never count against it.
+ *  Tiered so the revenue path is never starved (go-live audit 1 Dec, H1 + M-alert): every transactional send counts
+ *  towards one total (MAIL_DAILY_CAP, the provider-plan ceiling), but each kind may only fill it up to its own line:
+ *    'other' (sign-in links, recovery, colleague invites)  < MAIL_DAILY_CAP - APPLY_MAIL_RESERVE - OPS_ALERT_MAIL_RESERVE
+ *    'application'                                          < MAIL_DAILY_CAP - OPS_ALERT_MAIL_RESERVE
+ *    'alert' (OPS_ALERT_EMAIL: delivery failure, uptime)    < MAIL_DAILY_CAP
+ *  so sign-ins can never use the last APPLY_MAIL_RESERVE + OPS_ALERT_MAIL_RESERVE sends and applications can never use
+ *  the last OPS_ALERT_MAIL_RESERVE. Reserves default 0 (= the old single pool). The total never exceeds MAIL_DAILY_CAP. */
+export function mailLimit(env, kind = 'other') {
   const cap = intVar(env, 'MAIL_DAILY_CAP', 200);
-  const sentToday = await db
+  const alertRes = Math.min(intVar(env, 'OPS_ALERT_MAIL_RESERVE', 0), cap);
+  const applyRes = Math.min(intVar(env, 'APPLY_MAIL_RESERVE', 0), cap - alertRes);
+  if (kind === 'alert') return cap;
+  if (kind === 'application') return cap - alertRes;
+  return cap - alertRes - applyRes;
+}
+
+export async function transactionalSentToday(db, now) {
+  const row = await db
     .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND entity NOT LIKE 'list.%' AND at >= ?1")
     .bind(`${todayUtc(now)}T00:00:00Z`)
     .first();
-  return (sentToday?.n || 0) < cap;
+  return row?.n || 0;
+}
+
+async function underCap(env, db, now, kind = 'other') {
+  return (await transactionalSentToday(db, now)) < mailLimit(env, kind);
 }
 
 function ledgerRow(db, now, entity, key, requestId) {
@@ -144,7 +164,7 @@ export function createMailer({ transport } = {}) {
       const first = !!(res && res.meta && res.meta.changes > 0);
       const to = env.OPS_ALERT_EMAIL || '';
       if (!first || !to || !isValidEmail(to) || !isLive(env)) return;
-      if (!(await underCap(env, db, now))) return;
+      if (!(await underCap(env, db, now, 'alert'))) return;
       const r = await send(buildAlertEmail(env, key, reason), env, `alert:${key}`);
       if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${key}`);
     } catch {
@@ -153,8 +173,9 @@ export function createMailer({ transport } = {}) {
   }
 
   return {
-    /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. */
-    async deliver(env, db, payload, { idempotencyKey, now }) {
+    /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
+     *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
+    async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
       if (!isLive(env)) return { status: 'dry_run' };
       const send = transport || resendTransport();
       const fail = async (reason) => {
@@ -162,7 +183,7 @@ export function createMailer({ transport } = {}) {
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
-      if (!(await underCap(env, db, now))) return fail('daily_cap');
+      if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
       let r;
       try {
         r = await send(payload, env, idempotencyKey);
@@ -176,7 +197,7 @@ export function createMailer({ transport } = {}) {
     },
 
     /** Ops alert (uptime.js): one audit_log row per (action, key); the alert mail goes on the first row only, live
-     *  only, to OPS_ALERT_EMAIL, under MAIL_DAILY_CAP, exactly like a delivery-failure alert. Returns true if mailed. */
+     *  only, to OPS_ALERT_EMAIL, on the 'alert' budget line (mailLimit), exactly like a delivery-failure alert. Returns true if mailed. */
     async opsAlert(env, db, { action, entity, key, detail, email }, now) {
       try {
         const res = await db.prepare(SQL_AUDIT_ROW)
@@ -185,7 +206,7 @@ export function createMailer({ transport } = {}) {
         const first = !!(res && res.meta && res.meta.changes > 0);
         const to = env.OPS_ALERT_EMAIL || '';
         if (!first || !to || !isValidEmail(to) || !isOpsLive(env)) return false;
-        if (!(await underCap(env, db, now))) return false;
+        if (!(await underCap(env, db, now, 'alert'))) return false;
         const send = transport || resendTransport();
         const payload = { from: headerSafe(env.MAIL_FROM), to: [headerSafe(to, 254)], subject: headerSafe(email.subject), text: email.text };
         const r = await send(payload, env, `alert:${action}:${key}`);

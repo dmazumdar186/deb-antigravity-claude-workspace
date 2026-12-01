@@ -10,6 +10,9 @@
   var data = JSON.parse($('#gj-data').textContent), jobs = data.jobs, ROOT = doc.body.getAttribute('data-root') || '';
   var st = G.parseState(window.location.search), view = st.view || 'list';
   var list = $('[data-list]'), count = $('[data-count]'), chips = $('[data-chips]'), rail = $('[data-rail]'), railHome = rail.parentNode;
+  /* UX audit 1 Dec M1: the Worker renders a page of rows plus a ?page=N pager for no-JS readers and crawlers; once this
+     script runs it lists EVERY matching role, so the server pager would only change its label. Hide it. */
+  $$('nav.pager').forEach(function (n) { n.hidden = true; n.style.display = 'none'; });
   var mapWrap = $('[data-jobs-map]'), mapList = $('[data-map-list]'), mapSvg = mapWrap ? $('svg', mapWrap) : null;
   var f = { q: $('#f-q'), loc: $('#f-loc'), sector: $('#f-sector'), type: $('#f-type'), sal: $('#f-sal'), wp: $('#f-wp'), level: $('#f-level'), ct: $('#f-ct'),
     smin: $('#f-smin'), smax: $('#f-smax'), only: $('#f-only'), close: $('#f-close'), emp: $('#f-emp'), sort: $('#f-sort') };

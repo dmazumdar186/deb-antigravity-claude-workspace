@@ -207,7 +207,7 @@ export async function deliverApplication(env, mailer, appId, job, cv, now) {
   const app = await env.DB.prepare('SELECT id, applicant_name, applicant_email, phone, cover_note, routed_to FROM applications WHERE id = ?1').bind(appId).first();
   if (!app) return 'failed';
   const payload = buildApplicationEmail(env, { app, job, cv });
-  const r = await mailer.deliver(env, env.DB, payload, { idempotencyKey: appId, now });
+  const r = await mailer.deliver(env, env.DB, payload, { idempotencyKey: appId, now, kind: 'application' });
   await env.DB.prepare("UPDATE applications SET delivery_status = ?2, updated_at = ?3 WHERE id = ?1 AND delivery_status IN ('pending','failed')")
     .bind(appId, r.status, nowIso(now))
     .run();

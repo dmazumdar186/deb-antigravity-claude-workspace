@@ -89,6 +89,29 @@ async function linkTask(t) {
   } finally { await ctx.close(); }
 }
 
+// UX audit 1 Dec B1: the account sign-in form submitted by a REAL browser. The HTTP smoke sets Origin itself and so
+// never saw Chrome send `Origin: null` under a no-referrer page policy (every sign-in answered 403 csrf).
+async function accountSignInTask(t) {
+  const { ctx, page } = await newPage({ viewport: { width: 1280, height: 900 } });
+  try {
+    const posts = [];
+    page.on('response', (r) => { if (r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/account/sign-in')) posts.push({ status: r.status(), origin: r.request().headers().origin || '' }); });
+    const nav = await page.goto(t.url, { waitUntil: 'load', timeout: 45000 });
+    if (!nav || nav.status() !== 200) return { ok: false, detail: `page HTTP ${nav ? nav.status() : 0}` };
+    const policy = nav.headers()['referrer-policy'] || '';
+    const form = page.locator('form[action$="/account/sign-in"]');
+    if ((await form.count()) !== 1) return { ok: false, detail: 'no sign-in form' };
+    await form.locator('input[name="email"]').fill(t.email);
+    await Promise.all([page.waitForLoadState('load'), form.locator('[type="submit"]').click()]);
+    await page.waitForTimeout(500);
+    const post = posts[0];
+    const body = short(await page.locator('body').innerText(), 400);
+    const refused = /must be sent from the GreenJobs site/.test(body);
+    const ok = Boolean(post) && post.status !== 403 && post.origin !== 'null' && !refused;
+    return { ok, detail: `Referrer-Policy ${policy || '-'}; POST sign-in ${post ? `-> ${post.status}, Origin ${post.origin || '-'}` : 'none'}${refused ? '; page says csrf refused' : ''}` };
+  } finally { await ctx.close(); }
+}
+
 async function layoutTask(t) {
   const bad = [];
   let n = 0;
@@ -106,7 +129,7 @@ async function layoutTask(t) {
   return { ok: bad.length === 0 && n === t.urls.length * t.widths.length, detail: `${n} page x width checks, ${bad.length} overflow${bad.length ? `: ${short(bad[0], 160)}` : ''}` };
 }
 
-const RUN = { apply: applyTask, link: linkTask, layout: layoutTask };
+const RUN = { apply: applyTask, link: linkTask, layout: layoutTask, account_signin: accountSignInTask };
 const checks = [];
 try {
   for (const t of spec.tasks || []) {

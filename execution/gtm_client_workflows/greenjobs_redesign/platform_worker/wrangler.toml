@@ -46,6 +46,9 @@ APPLY_INBOX_UK = ""
 MAIL_PROVIDER = "none"     # resend | none
 MAIL_FROM = ""             # e.g. "GreenJobs <applications@send.greenjobs.ie>" (release.py check-config: send.* only)
 MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
+APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
+OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""       # delivery-failure alert inbox; empty = audit_log row only, no alert mail
 UPTIME_ENABLED = "0"       # Worker cron uptime check (src/uptime.js): "1" once the Controller's account, routes and OPS_ALERT_EMAIL are set
 UPTIME_TARGETS = ""        # comma list of https URLs, e.g. "https://www.greenjobs.ie/,https://www.greenjobs.co.uk/"
@@ -147,6 +150,9 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
+OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
 UPTIME_TARGETS = ""
@@ -242,6 +248,9 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
+OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
 UPTIME_TARGETS = ""
@@ -329,6 +338,9 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
+OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
 UPTIME_TARGETS = ""
@@ -424,6 +436,9 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
+OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
 UPTIME_TARGETS = ""
@@ -566,6 +581,20 @@ MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
 # seen within 2 h (go_live_monitor mail_caps: delivery.failed daily_cap) and raised by a committed change + promote
 # together with the Resend plan (operator's word: spend).
 MAIL_DAILY_CAP = "1600"
+# Budget lines inside MAIL_DAILY_CAP (go-live audit 1 Dec, H1 + M-alert; src/mail.js mailLimit). One total, three lines:
+#   sign-in links + other transactional < 1,600 - 400 - 50 = 1,150/day
+#   applications                       < 1,600 - 50       = 1,550/day  (sign-ins can never use the last 450)
+#   ops alerts (OPS_ALERT_EMAIL)        < 1,600                       (the last 50 are theirs: a daily_cap still alerts)
+# The total never exceeds MAIL_DAILY_CAP, so 31 x 1,600 = 49,600 <= Resend Pro 50,000/month holds. A day that hits a
+# line is mailed by the Worker cron (ops.mail_caps below) and raised by a committed change + promote.
+APPLY_MAIL_RESERVE = "400"
+OPS_ALERT_MAIL_RESERVE = "50"
+# Second, independent scheduler (go-live audit 1 Dec, H2; src/opscheck.js): this Worker cron (GreenJobs' own account,
+# not the cloud ops-runner session) checks failed_deliveries (applications still failing in the 48 h retry window) and
+# mail_caps (daily_cap failures, or >= 80% of MAIL_DAILY_CAP) hourly at minute 5, and mails a "Worker cron alive"
+# heartbeat at 08:05 UTC daily (no morning mail = this scheduler stopped), all to OPS_ALERT_EMAIL on the alert budget
+# line. Telegram stays on ops/go_live_monitor.py: the Worker holds no TELEGRAM_* secret.
+OPS_CHECKS_ENABLED = "1"
 OPS_ALERT_EMAIL = "debanjan@prodcraft.fyi"   # operator alert inbox (28 Nov); Telegram stays primary (ops/go_live_monitor.py)
 UPTIME_ENABLED = "1"        # guardrail gaps 4/5 (28 Nov): the Worker cron checks the boards every minute from GreenJobs' own account
 UPTIME_TARGETS = "https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/,https://www.greenjobs.co.uk/uk/,https://www.greenjobs.co.uk/uk/jobs/"

@@ -84,11 +84,17 @@ export function isAccountPath(path) {
 
 const wantsJson = (request) => /application\/json/i.test(request.headers.get('Accept') || '') && !/^text\/html/i.test(request.headers.get('Accept') || '');
 
+// UX audit 1 Dec (B1, go-live blocker): every account page carries same-origin POST forms checked by sameOrigin(). Under
+// the shared 'no-referrer' (util.js SECURITY_HEADERS) Chrome sends `Origin: null` on a form POST, so every sign-in was
+// refused. 'same-origin' makes the browser send the real Origin on same-origin POSTs and still sends nothing (no token
+// URL) cross-origin. sameOrigin() itself is NOT relaxed: `Origin: null` stays refused.
+export const ACCOUNT_REFERRER_POLICY = 'same-origin';
+
 function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
   const root = `${accountOrigin(env, site, url)}/`;
   const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: url.hostname, root });
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
-    status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra },
+    status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, 'Referrer-Policy': ACCOUNT_REFERRER_POLICY, ...extra },
   });
 }
 

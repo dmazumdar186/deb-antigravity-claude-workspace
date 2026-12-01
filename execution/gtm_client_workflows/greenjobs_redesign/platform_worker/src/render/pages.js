@@ -56,7 +56,7 @@ export function analyticsCtx(site, host, root = ROOT) {
 }
 
 /** shell_ctx() with absolute paths: root "/" and the edition home "/{site}/". */
-export function shellCtx(site, { page, title, desc, samePath = '', switchPath = '', canonical = '', nJobs = 0, today, bodyAttrs = '', indexable = false, reqHost = '', root = ROOT, liveJobs = null }) {
+export function shellCtx(site, { page, title, desc, samePath = '', switchPath = '', canonical = '', nJobs = 0, today, bodyAttrs = '', indexable = false, reqHost = '', edOrigins = null, root = ROOT, liveJobs = null }) {
   const ed = edition(site);
   const data = SHELL[site];
   const home = `${root}${site}/`;
@@ -64,8 +64,11 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   const otherPath = switchPath || samePath || 'index.html';
   const cur = ' aria-current="page"';
   const nav = NAV.map(([href, label]) => `<a href="${home}${href}"${page === href.split('/')[0] ? cur : ''}>${label}</a>`).join('');
-  const edsw = `<a href="${root}ie/${other === 'ie' ? otherPath : samePath || 'index.html'}" data-edswitch="ie" aria-current="${site === 'ie' ? 'true' : 'false'}" hreflang="en-IE">IE</a>`
-    + `<a href="${root}uk/${other === 'uk' ? otherPath : samePath || 'index.html'}" data-edswitch="uk" aria-current="${site === 'uk' ? 'true' : 'false'}" hreflang="en-GB">UK</a>`;
+  // UX audit 1 Dec M2 (build_site.py ed_root twin, eye r3 R3-6): the switch to the OTHER edition goes to that edition's
+  // own board origin (edOrigins: CANONICAL_ORIGIN_<SITE>), never this host's copy of it; same-edition links stay relative.
+  const edRoot = (e) => (e !== site && edOrigins && edOrigins[e] ? `${edOrigins[e]}/` : root);
+  const edsw = `<a href="${edRoot('ie')}ie/${other === 'ie' ? otherPath : samePath || 'index.html'}" data-edswitch="ie" aria-current="${site === 'ie' ? 'true' : 'false'}" hreflang="en-IE">IE</a>`
+    + `<a href="${edRoot('uk')}uk/${other === 'uk' ? otherPath : samePath || 'index.html'}" data-edswitch="uk" aria-current="${site === 'uk' ? 'true' : 'false'}" hreflang="en-GB">UK</a>`;
   const net = data.network_sites.filter((s) => String(s.url || '').startsWith('http')).map((s) => `<li><a href="${esc(s.url)}" rel="noopener">${esc(s.name)}</a></li>`).join('');
   const raw = (data.contact.phones || []).filter(([, num]) => num).map(([lbl, num]) => [String(lbl), String(num)]);
   const ukNums = raw.filter(([lbl, n]) => lbl.toLowerCase().includes('outside') || n.trim().startsWith('+44')).map(([, n]) => n);
@@ -149,7 +152,7 @@ export function sourceLine(j, domain) {
 }
 
 /** One job page: the per-job loop body of build_edition(). */
-export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = '' }) {
+export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = '', edOrigins = null }) {
   const ed = edition(site);
   const domain = esc(SHELL[site].site);
   const similar = similarJobs(j, jobs, ed.currency, 4);
@@ -193,7 +196,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   };
   const ctx = shellCtx(site, {
     page: 'jobs', title: `${j.title} — ${j.employer} | GreenJobs ${ed.short}`, desc: (j.summary || j.title).slice(0, 155),
-    samePath: `jobs/${j.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: jobs.length, today, indexable, reqHost, liveJobs: jobs,
+    samePath: `jobs/${j.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: jobs.length, today, indexable, reqHost, edOrigins, liveJobs: jobs,
   });
   return shellPage(ctx, render(TEMPLATES.job, { ...ctx, ...body }), []);
 }
@@ -249,7 +252,7 @@ export function listRow(j, today, edCur) {
     + `<button class="save" type="button" data-save="${esc(j.id)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></article>`;
 }
 
-export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '' }) {
+export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '', edOrigins = null }) {
   const ed = edition(site);
   const topRegions = tally.regions.filter((r) => r.on_map);
   const facets = datasetFacets(site, all, tally);
@@ -296,19 +299,19 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
   const ctx = shellCtx(site, {
     page: 'jobs', title: `${heading || `Green jobs across ${ed.name}`} — search ${all.length} live roles | GreenJobs ${ed.short}`,
     desc: `Filter ${all.length} live environmental and renewable energy roles by ${ed.unit}, sector, type and salary.`,
-    samePath, canonical, nJobs: all.length, today, indexable, reqHost, liveJobs: all,
+    samePath, canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
   });
   return shellPage(ctx, content, ['jobs', 'fit']);
 }
 
 /** 410 for a closed / expired role, 404 for an unknown one: the shell with a link back to the list. */
-export function gonePage({ site, today, status, title, nJobs, reqHost = '', jobs = null }) {
+export function gonePage({ site, today, status, title, nJobs, reqHost = '', edOrigins = null, jobs = null }) {
   const ed = edition(site);
   const lede = status === 410 ? 'This role is no longer advertised: the employer has closed it or its closing date has passed.' : 'We could not find that role. It may have moved or never existed.';
   const content = `<div class="wrap pagehead"><h1>${status === 410 ? 'This role has closed' : 'Role not found'}</h1>`
     + `<p class="lede">${lede}${title ? ` (${esc(title)})` : ''}</p>`
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${nJobs} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
-  const ctx = shellCtx(site, { page: 'jobs', title: `${status === 410 ? 'Role closed' : 'Not found'} | GreenJobs ${ed.short}`, desc: lede, samePath: 'jobs/index.html', nJobs, today, indexable: false, reqHost, liveJobs: jobs });
+  const ctx = shellCtx(site, { page: 'jobs', title: `${status === 410 ? 'Role closed' : 'Not found'} | GreenJobs ${ed.short}`, desc: lede, samePath: 'jobs/index.html', nJobs, today, indexable: false, reqHost, edOrigins, liveJobs: jobs });
   return shellPage(ctx, content, []); // always noindex: a gone or missing role is never indexed
 }
 
@@ -318,7 +321,7 @@ export function profileParagraphs(text) {
   return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
     .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
 }
-export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '' }) {
+export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null }) {
   const ed = edition(site);
   const n = jobs.length;
   const rows = jobs.map((j) => listRow(j, today, ed.currency)).join('');
@@ -330,7 +333,7 @@ export function employerPage({ site, today, name, profile, jobs, all, canonical,
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${all.length} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
   const ctx = shellCtx(site, {
     page: 'employers', title: `${name} jobs | GreenJobs ${ed.short}`, desc: `${name}: company profile and live green jobs on GreenJobs ${ed.short}.`,
-    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, liveJobs: all,
+    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
   });
   return shellPage(ctx, content, []);
 }

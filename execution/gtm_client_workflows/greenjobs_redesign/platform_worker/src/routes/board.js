@@ -16,6 +16,7 @@ import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.j
 import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
 import { datasetFacets, employerPage, employerSlug, gonePage, jobPage, listPage, sitemap, slim } from '../render/pages.js';
 import { err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
@@ -137,6 +138,9 @@ export function applyFilters(jobs, f) {
   });
 }
 
+/** Each edition's board origin (CANONICAL_ORIGIN_<SITE>) for the edition switch (UX audit M2); null entries = relative. */
+const edOrigins = (env) => ({ ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') });
+
 export const PAGE_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
 function htmlResponse(body, status, extra = {}) {
@@ -203,17 +207,17 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     const id = idOfSlug(site, slug);
     const hit = id && jobs.find((j) => j.id === id);
     if (hit) {
-      const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname }), 200);
+      const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname, edOrigins: edOrigins(env) }), 200);
       await countView(request, env, site, hit.id, now, ctx);
       return res;
     }
     let gone = null;
     if (id) gone = await env.DB.prepare(`SELECT title, status FROM jobs WHERE id = ?1 AND site = ?2`).bind(id, site).first();
     const status = gone && gone.status !== 'draft' ? 410 : 404;
-    return htmlResponse(gonePage({ site, today, status, title: status === 410 ? gone.title : '', nJobs: jobs.length, indexable, reqHost: url.hostname, jobs }), status);
+    return htmlResponse(gonePage({ site, today, status, title: status === 410 ? gone.title : '', nJobs: jobs.length, indexable, reqHost: url.hostname, edOrigins: edOrigins(env), jobs }), status);
   }
 
-  if (kind === 'employers') return employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost: url.hostname });
+  if (kind === 'employers') return employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost: url.hostname, edOrigins: edOrigins(env) });
 
   const q = url.searchParams;
   const filters = { q: (q.get('q') || '').slice(0, 200), sector: (q.get('sector') || '').slice(0, 200), loc: (q.get('loc') || q.get('region') || '').slice(0, 120), type: (q.get('type') || '').slice(0, 60) };
@@ -221,7 +225,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   let samePath = 'jobs/index.html';
   if (kind === 'sectors') {
     const sec = TAXONOMY.sectors.find((s) => s.slug === slug);
-    if (!sec) return htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost: url.hostname, jobs }), 404);
+    if (!sec) return htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost: url.hostname, edOrigins: edOrigins(env), jobs }), 404);
     filters.sector = sec.name;
     heading = `${sec.name} jobs`;
     samePath = `sectors/${slug}/index.html`;
@@ -234,7 +238,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const tally = tallies(jobs, site);
   const html = listPage({
     site, today, all: jobs, shown, page: pageNo, pages, filters: { ...filters, total: matched.length, ...(kind === 'sectors' ? { sector: '' } : {}) },
-    tally, canonical, indexable, heading, samePath, reqHost: url.hostname,
+    tally, canonical, indexable, heading, samePath, reqHost: url.hostname, edOrigins: edOrigins(env),
   });
   return htmlResponse(html, 200);
 }
@@ -243,8 +247,8 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
 // company profile text from employer_profiles, migration 0011, when Strategies held one). <slug> = employerSlug(name).
 // An employer with no live job and no profile text is a 404 (nothing to show, as on the live board).
 export const EMPLOYER_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
-async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost }) {
-  const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, jobs }), 404);
+async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost, edOrigins: eo }) {
+  const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, edOrigins: eo, jobs }), 404);
   if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
   const { results } = await env.DB.prepare(
     `SELECT e.id, e.name, e.website, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
@@ -257,7 +261,7 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   const own = jobs.filter((j) => employerSlug(j.employer) === slug);
   if (!own.length && !profile) return notFound();
   const canonical = `${origin}/${site}/employers/${slug}/`;
-  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost }), 200);
+  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards

@@ -9,6 +9,7 @@ import { staffEntitlementsJs, staffListEntitlements, staffPutEntitlements, tools
 import { authenticateAccess, createJwksCache, defaultJwksFetcher } from './auth.js';
 import { createMailer } from './mail.js';
 import { runUptime } from './uptime.js';
+import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
@@ -35,6 +36,8 @@ const ADMIN_JOB_PATH = /^\/api\/admin\/jobs\/([^/]+)$/;
 const ADMIN_CLOSE_PATH = /^\/api\/admin\/jobs\/([^/]+)\/close$/;
 const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
 const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
+// Cron retry lease: a row a tick claimed is not picked again for 5 min (> 25 rows x 10 s send timeout).
+const RETRY_LEASE_MS = 5 * 60 * 1000;
 const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
@@ -305,38 +308,71 @@ export function createHandler(deps = {}) {
     },
 
     // Cron: retry deliveries still 'pending'/'failed' from the last 48 h (dry run records 'dry_run').
+    // Go-live audit 1 Dec: each stage runs in its own try/catch (a D1 outage must not stop the uptime check, M-sched),
+    // uptime runs first, and each retry row is claimed with a compare-and-set on updated_at plus a lease of
+    // RETRY_LEASE_MS, so two overlapping ticks (every-minute cron) never send the same application twice (M-overlap).
+    // The retry query is bounded (48 h window, LIMIT 25) and served by applications_delivery (migration 0013, M-scan).
     async scheduled(event, env) {
       const now = clock();
-      const since = nowIso(new Date(now.getTime() - 48 * 3600 * 1000));
-      const settled = nowIso(new Date(now.getTime() - 2 * 60 * 1000));
-      const { results } = await env.DB.prepare(
-        `SELECT a.id, a.cv_key, j.id AS job_id, j.title FROM applications a JOIN jobs j ON j.id = a.job_id
-         WHERE a.source = 'apply' AND a.delivery_status IN ('pending','failed') AND a.created_at >= ?1 AND a.created_at <= ?2
-         ORDER BY a.created_at LIMIT 25`,
-      )
-        .bind(since, settled)
-        .all();
-      let failed = 0;
-      for (const r of results) {
-        let cv = null;
-        if (r.cv_key && env.CVS) {
-          const obj = await env.CVS.get(r.cv_key);
-          if (obj) cv = { ext: r.cv_key.split('.').pop(), bytes: new Uint8Array(await obj.arrayBuffer()) };
+      const out = {};
+      const errors = [];
+      const stage = async (name, fn) => {
+        try {
+          await fn();
+        } catch (e) {
+          errors.push(name);
+          console.error('cron: stage failed', name, e && e.name ? e.name : 'Error');
         }
-        const status = await deliverApplication(env, mailer, r.id, { id: r.job_id, title: r.title }, cv, now);
-        if (status === 'failed') failed++;
-      }
-      if (failed) console.error('cron: deliveries still failing', failed);
-      const out = { retried: results.length, failed };
+      };
+      // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
+      if (env.UPTIME_ENABLED === '1') await stage('uptime', async () => { out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch, mailer, now }); });
+      await stage('retries', async () => {
+        const since = nowIso(new Date(now.getTime() - 48 * 3600 * 1000));
+        const settled = nowIso(new Date(now.getTime() - 2 * 60 * 1000));
+        const leased = nowIso(new Date(now.getTime() - RETRY_LEASE_MS));
+        const { results } = await env.DB.prepare(
+          `SELECT a.id, a.cv_key, a.updated_at, j.id AS job_id, j.title FROM applications a JOIN jobs j ON j.id = a.job_id
+           WHERE a.delivery_status IN ('pending','failed') AND a.created_at >= ?1 AND a.created_at <= ?2
+             AND a.source = 'apply' AND a.updated_at <= ?3
+           ORDER BY a.created_at LIMIT 25`,
+        )
+          .bind(since, settled, leased)
+          .all();
+        let retried = 0;
+        let failed = 0;
+        for (const r of results) {
+          // Claim: only the tick whose compare-and-set lands sends; a concurrent tick sees changes 0 and skips.
+          const claim = await env.DB.prepare(
+            "UPDATE applications SET updated_at = ?2 WHERE id = ?1 AND delivery_status IN ('pending','failed') AND updated_at = ?3",
+          )
+            .bind(r.id, nowIso(now), r.updated_at)
+            .run();
+          if (!(claim && claim.meta && claim.meta.changes > 0)) continue;
+          retried++;
+          let cv = null;
+          if (r.cv_key && env.CVS) {
+            const obj = await env.CVS.get(r.cv_key);
+            if (obj) cv = { ext: r.cv_key.split('.').pop(), bytes: new Uint8Array(await obj.arrayBuffer()) };
+          }
+          const status = await deliverApplication(env, mailer, r.id, { id: r.job_id, title: r.title }, cv, now);
+          if (status === 'failed') failed++;
+        }
+        if (failed) console.error('cron: deliveries still failing', failed);
+        out.retried = retried;
+        out.failed = failed;
+      });
       // Job alerts + newsletter (listmail/): one shared per-run cap; off (and absent from the result) unless flagged on.
       if (env.ALERTS_ENABLED === '1' || env.NEWSLETTER_ENABLED === '1') {
-        const lctx = { env, db: env.DB, now, run: newRun(env), transport: deps.mailTransport };
-        out.alerts = await runAlerts(lctx);
-        out.newsletter = await runNewsletter(lctx);
-        await writeMeasures(env, now);
+        await stage('listmail', async () => {
+          const lctx = { env, db: env.DB, now, run: newRun(env), transport: deps.mailTransport };
+          out.alerts = await runAlerts(lctx);
+          out.newsletter = await runNewsletter(lctx);
+          await writeMeasures(env, now);
+        });
       }
-      // Uptime (uptime.js): off (and absent from the result) unless UPTIME_ENABLED = "1".
-      if (env.UPTIME_ENABLED === '1') out.uptime = await runUptime(env, { fetchImpl: deps.uptimeFetch, mailer, now });
+      // Second scheduler (opscheck.js, audit H2): off (and absent from the result) unless OPS_CHECKS_ENABLED = "1".
+      if (env.OPS_CHECKS_ENABLED === '1') await stage('opscheck', async () => { out.ops = await runOpsChecks(env, { mailer, now }); });
+      if (errors.length) out.errors = errors;
       return out;
     },
   };
