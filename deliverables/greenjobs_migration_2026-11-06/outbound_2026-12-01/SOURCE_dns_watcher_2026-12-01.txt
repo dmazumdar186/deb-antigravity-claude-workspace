@@ -1,0 +1,12 @@
+greenjobs.ie: OK (delegation Cloudflare google=cloudflare, cloudflare=cloudflare; CF active; 69 name/types parity ok (138 live answers); www 200; apex ConnectionResetError (pre-existing, not an alert); MX+SPF = baseline; 20 excluded by reason)
+greenjobs.co.uk: OK (delegation Cloudflare google=cloudflare, cloudflare=cloudflare; CF active; 14 name/types parity ok (28 live answers); www 200; apex ConnectionResetError (pre-existing, not an alert); MX+SPF = baseline)
+conservationjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www SSLCertVerificationError; apex ConnectionResetError; MX+SPF = baseline; www SSLCertVerificationError: pre-existing, not an alert (certificate name mismatch since at least 20 Nov (ZONE_INVENTORY_2026-11-20.md:233, :505)))
+ecologyjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www 200; apex ConnectionResetError; MX+SPF = baseline)
+environmentaljobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www 200; apex ConnectionResetError; MX+SPF = baseline)
+renewableenergyjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www 200; apex ConnectionResetError; MX+SPF = baseline)
+windjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www 200; apex ConnectionResetError; MX+SPF = baseline)
+solarjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 6 name/types parity ok (12 live answers); www 200; apex ConnectionResetError; MX+SPF = baseline)
+wastejobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 13 name/types parity ok (26 live answers); www 200; apex no apex A by design; MX+SPF = baseline)
+waterjobsuk.com: OK (delegation Cloudflare registry=cloudflare, google=cloudflare, cloudflare=cloudflare; CF active; 13 name/types parity ok (26 live answers); www 200; apex no apex A by design; MX+SPF = baseline)
+parity: OK; state /home/user/deb-antigravity-claude-workspace/.tmp/greenjobs_guard/parity_state.json
+dns_watcher exit 0
