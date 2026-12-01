@@ -1,0 +1,13 @@
+# python3 execution/gtm_client_workflows/greenjobs_redesign/ops/resend_worker_keys.py --check  (read-only, 1 Dec 2026, after the operator created both webhooks with his Member access)
+admin token: lists API keys (1 in team): full access confirmed
+key greenjobs-transactional: 0 existing
+key greenjobs-alerts-list-stream: 0 existing
+domain send.greenjobs.ie: 624a777f-3d97-438e-9cd9-fa832ce50c40 verified
+domain send.greenjobs.co.uk: 7b49b476-13b6-406a-a4ba-83c0d3dae43c verified
+domain alerts.greenjobs.ie: 1e121c59-bf92-4a48-9a71-7fcf4c56353a verified
+domain alerts.greenjobs.co.uk: e03aebea-ae4f-4b66-ba12-c98f367bf543 verified
+webhooks API: available (2 webhook(s)); GET /webhooks/{id} returns the signing secret
+webhook https://www.greenjobs.ie/api/mail/events/transactional: 7adcf2d5-54c1-4cc9-8a2f-cd673d8b4d16 (enabled)
+webhook https://www.greenjobs.ie/api/mail/events/list: cadcf262-e7e7-4d21-93a0-c13acf496c0b (enabled)
+worker greenjobs-platform (production): MISSING: the production Worker is not deployed yet (first deploy is switch-day row 2)
+mode: check (read-only); spend 0.00

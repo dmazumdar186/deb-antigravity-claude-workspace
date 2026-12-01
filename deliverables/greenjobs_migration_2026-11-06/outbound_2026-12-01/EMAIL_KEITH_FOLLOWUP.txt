@@ -1,0 +1,11 @@
+To: keith@gaiatalent.com
+Cc: accounts@gaiatalent.com, rashieda@greenjobs.ie
+Subject: Re: GreenJobs: Thursday's switch, email sending, and one request on backups
+
+Hi Keith,
+
+One correction and one decision, following my email.
+
+1. Point 4.1: Diana doesn't need to do anything in Resend after all. The sending addresses are verified, and the remaining step is done on Thursday by me, with the access I already have to GreenJobs' Resend team.
+
+2. One decision for you before Thursday. In the import rehearsal on 30 Nov, 198 member accounts had no usable email address on Strategies: on greenjobs.ie, 20 have none and 170 have one that isn't a valid address; on greenjobs.co.uk, 8 are not valid. These accounts move on Thursday like all the others, with their profile and job alerts, but they can't receive a sign-in link. My suggestion is to move them as they are and, if one of these members gets in touch, have staff re-attach the account to a new, verified email address in the staff console. The alternative is for staff to log each of the 198 in the staff console before Thursday. If you'd rather that, tell me by Wed 2 Dec 17:00; otherwise I'll go ahead as suggested.
