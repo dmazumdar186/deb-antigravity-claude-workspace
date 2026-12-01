@@ -2,7 +2,7 @@
 id: 2026-12-01-audit-named-11-expert-panel-karpathy-cherny
 triggers: panel, 11-lens, 11 lens, audit, advisory panel, experts, hormozi, brockman, karpathy, review, red team, system design
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
