@@ -100,6 +100,12 @@ and the current mail host**. Only the web records change on switch day. This spl
       Finish the session the same day.
 - [ ] Final delta export from Strategies "Download Reports" (Strategies still reachable), per site, all five
       types. Stored in GreenJobs' storage only.
+      **Who and how (verified 1 Dec):** Us, from a cloud session; nothing from the operator or client. Login = the admin
+      login Keith emailed on 25 Nov (Gmail thread "Admin login", forwarded to the connected inbox); read it from there at
+      run time, pass it only as env `STRATEGIES_USER_*` / `STRATEGIES_PASS_*`, never in a file in the repo, chat or log.
+      1 Dec `strategies_export_bot.py --live --discover`: ie and uk both "logged in", no emailed code needed, exit 0.
+      Destination `--r2` = env `R2_BUCKET` greenjobs-archive in GreenJobs' account (verified 1 Dec). The same applies
+      to the Thu 08:15 cut-off export (row 5).
 - [ ] Validator dry-run on the delta (`strategies_import.py ... --report`), then emit SQL into `$GJ_RUN_DIR` and
       **[OPERATOR CHANGE]** apply to production D1. Re-run shows zero new rows (`import_batches`).
 - [ ] **Accounts (operator ruling 21 Nov: nobody loses access).** Per site, from the same final export:
