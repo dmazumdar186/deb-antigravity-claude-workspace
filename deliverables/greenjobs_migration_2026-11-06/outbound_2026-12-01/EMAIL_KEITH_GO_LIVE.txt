@@ -14,13 +14,20 @@ I'd like one more nightly copy held by an unrelated provider, Amazon Web Service
 
 If you agree, I'll send Diana a step-by-step guide. She opens the account and the storage, and passes me one access key through a one-time link. Nothing else is needed from you on this point beyond the payment details the account asks for.
 
-2. How the site keeps running if something fails
+2. How your data and the site are protected
 
-2.1 Every application is saved before it is emailed. If an email can't be delivered it is retried for 48 hours, and staff can see every application in the console in the meantime.
-2.2 If a new release misbehaves, the previous version is put back in minutes.
-2.3 A read-only copy of the job boards is kept with a separate host, so that if the main site is down, the jobs stay readable at that copy while the fault is fixed.
-2.4 The site is checked every hour, and I'm alerted on my phone if a check fails.
-2.5 The Amazon copy above is the piece I'd add now: with it, a copy no older than one night survives even if Cloudflare as a whole does not.
+Your data is protected in three layers, two of them in place today:
+
+2.1 Plan A: the live database, in GreenJobs' Cloudflare account.
+2.2 Plan B: a copy of it every night into GreenJobs' own Cloudflare storage. If the live database is ever damaged, last night's copy is restored into a fresh one; I rehearsed this on 29 Nov. The archive of the Strategies reports is kept there too, so the records moved on Thursday could be rebuilt from it; rehearsed on 30 Nov.
+2.3 Plan C: the Amazon copy in point 1, so that a copy no older than one night survives even if Cloudflare as a whole does not. This is the data layer not yet in place.
+
+And for the site itself:
+
+2.4 Every application is saved before it is emailed. If an email can't be delivered it is retried for 48 hours, and staff can see every application in the console in the meantime.
+2.5 If a new release misbehaves, the previous version is put back in minutes.
+2.6 A read-only copy of the job boards is kept with a separate host, so that if the main site is down, the jobs stay readable at that copy while the fault is fixed.
+2.7 From Thursday the site is checked every hour by our own monitor and, separately, by an outside monitoring service (UptimeRobot), and I'm alerted if a check fails.
 
 3. Email sending (Resend), and why there is now a limit
 
@@ -34,7 +41,7 @@ The emails go out from dedicated sending addresses (send.greenjobs.ie, alerts.gr
 
 4. Two things for Thursday
 
-4.1 Job alerts are ready from switch day and, as agreed, go out in small batches once you give the go-ahead. If you'd like them to start on Thursday, reply "alerts: all" (all 109 subscriptions) or "alerts: consented only" (only those with recorded consent); my suggestion is consented only. Diana then has one small step in Resend (creating one key), and I'll send her the guide today.
+4.1 Job alerts are ready from switch day and, as agreed, go out in small batches once you give the go-ahead. If you'd like them to start on Thursday, reply "alerts: all" (all 109 subscriptions) or "alerts: consented" (only those with recorded consent); my suggestion is "alerts: consented". Diana then has one small step in Resend (creating one key), and I'll send her the guide today.
 4.2 The eight sector domains (environmentaljobsuk.com and the others), which Diana has already moved to Cloudflare, will forward visitors to the matching jobs on greenjobs.co.uk from Thursday.
 
 5. One correction to my 28 Nov email, on the 3.1 you chose and Rashieda agreed to
