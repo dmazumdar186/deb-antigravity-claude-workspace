@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source: 9a036ea8
 supersedes:
 ---
-Never make a client's step depend on a live call or screen-share; design every client ask as async (written click-guide, one-time secret link, automated check that confirms it was done).
+Never make a client step depend on a call or screen-share; make every ask async (written click-guide, one-time secret link, automated done-check)
 
 Why: GreenJobs 2026-11-20: reply to Diana proposed two screen-share calls; operator: they may not be free, automate it.

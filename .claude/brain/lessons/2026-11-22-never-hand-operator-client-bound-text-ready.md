@@ -9,6 +9,6 @@ confirmed: 2026-11-22
 source: 7a3736bf
 supersedes:
 ---
-Never hand the operator client-bound text as ready to send unless the final wording passed all 4 lenses with zero open findings (MINOR included) and every placeholder is listed
+Hand client-bound text over as ready only when the final wording passed all 4 lenses with zero open findings (MINOR too) and every placeholder is listed
 
 Why: Operator 2026-11-22: no going back once sent; only ask to send at 100% confidence

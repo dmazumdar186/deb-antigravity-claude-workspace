@@ -9,6 +9,6 @@ confirmed: 2026-11-26
 source:
 supersedes:
 ---
-Ship client production changes only through staging plus CI/CD gates (tests, e2e on staging, approved promote, recorded rollback); never deploy unchecked.
+Ship client production changes only via staging and CI/CD gates (tests, staging e2e, approved promote, recorded rollback)
 
 Why: GreenJobs 2026-11-20: operator required staging and a CI/CD pipeline; nothing unchecked on a client's live production.

@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source: eff768f8
 supersedes:
 ---
-Before planning or changing any client system, reconstruct the engagement from first contact: proposal, sold scope, change lists, meetings, commits; plan only against that ledger.
+Before changing a client system, rebuild its ledger from first contact (proposal, scope, changes, meetings, commits) and plan only against it
 
 Why: GreenJobs 2026-11-20: planned from Nov migration files only, never read the 30 Sep proposal or Gaia work, proposed Cavuno; operator lost confidence.

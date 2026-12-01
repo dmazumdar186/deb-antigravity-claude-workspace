@@ -9,6 +9,6 @@ confirmed: 2026-11-20
 source: 1c8aeafe
 supersedes:
 ---
-Answer only what the client asked; move every detail, date or promise not asked for into the next deliverable, since each extra sentence is new red-team surface.
+Answer only what the client asked; defer every unasked detail, date or promise to the next deliverable (each sentence is red-team surface)
 
 Why: GreenJobs Diana reply 2026-11-20 took 10 gate rounds; it passed only after the exports line and step details were cut.
