@@ -104,10 +104,11 @@ def main(
             print("DRY RUN: GET only. Add --execute to write.")
         for p in a.project or list(DOMAINS):
             r = run_project(api, acct, p, a.execute)
+            rc = max(
+                rc, r
+            )  # 3 ("Pages rewrote DNS: flip now") must survive a later failure (audit 1 Dec)
             if r == 1:
-                rc = 1
                 break
-            rc = max(rc, r)
     except F.Gate as e:
         print(f"GATE: {e}", file=sys.stderr)
         rc = 2

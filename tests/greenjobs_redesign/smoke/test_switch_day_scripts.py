@@ -320,6 +320,13 @@ def test_pages_that_rewrite_dns_are_reported_with_exit_3(capsys):
     assert dns_flip.main(["--execute"], api=cf, environ=ENV) == 0
 
 
+def test_pages_exit_3_survives_a_later_project_failure(monkeypatch):
+    """Audit 1 Dec: project 1 rewrote DNS (3), project 2 failed (1) -> overall 3, never 1."""
+    codes = iter([3, 1])
+    monkeypatch.setattr(pages_domains, "run_project", lambda *a, **k: next(codes))
+    assert pages_domains.main(["--execute"], api=FakeCF(), environ=ENV) == 3
+
+
 # ── release_ledger_r2 ───────────────────────────────────────────────────────
 
 
