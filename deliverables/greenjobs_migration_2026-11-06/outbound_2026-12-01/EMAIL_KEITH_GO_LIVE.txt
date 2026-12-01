@@ -4,38 +4,39 @@ Subject: GreenJobs: Thursday's switch, email sending, and one request on backups
 
 Hi Keith,
 
-Ahead of Thursday, four points: two requests, and the rest for information.
+Ahead of Thursday, five points: two requests, one correction, and the rest for information.
 
 1. Request: a second home for the backups, in GreenJobs' name
 
-Today the site's database is copied every night into GreenJobs' own Cloudflare storage. That protects us against our mistakes and against a bad night, but it leaves every copy with one company. If Cloudflare had a serious outage, or the account were ever locked, the live site and all of its copies would be out of reach together.
+Today the site's database is copied every night into GreenJobs' own Cloudflare storage. That protects us against our mistakes and against a bad night, but it leaves every copy with one company. If Cloudflare had a serious outage, or the account were ever locked, the live site and its copies would be out of reach together.
 
-I'd like one more nightly copy held by an unrelated provider, Amazon Web Services, in an account opened in GreenJobs' name. The data is yours, and our data processing agreement keeps every copy in GreenJobs' own accounts; this adds Amazon as a second place your copies are held, which I will add to the agreement's list of locations. The cost is about $2 a month (35 nightly copies of about 2 GB, at Amazon's $0.023 per GB a month).
+I'd like one more nightly copy held by an unrelated provider, Amazon Web Services, in an account opened in GreenJobs' name. The data is yours, and our data processing agreement keeps your copies in GreenJobs' own accounts; a reply saying "Amazon yes" is the written instruction the agreement asks for, and I add Amazon to its list of your providers and copy locations. The cost at today's size is under $2 a month (one 2 GB copy a night kept for a month, at Amazon's $0.023 per GB a month); it grows with the database.
 
-If you agree, I'll send Diana a step-by-step guide. She opens the account and the storage, and passes me one access key through a one-time link. Nothing else is needed from you.
+If you agree, I'll send Diana a step-by-step guide. She opens the account and the storage, and passes me one access key through a one-time link. Nothing else is needed from you on this point beyond the payment details the account asks for.
 
 2. How the site keeps running if something fails
 
-1. Every application is saved before it is emailed. If an email can't be delivered it is retried for 48 hours, and staff can see every application in the console in the meantime.
-2. If a new release misbehaves, the previous version is put back in minutes.
-3. A read-only copy of the job boards is kept on a separate host, so jobs stay visible even if the main site is down.
-4. The site is checked every hour, and I'm alerted on my phone if anything fails.
-5. The one gap left is the Amazon copy above: with it, the data survives even if Cloudflare as a whole does not.
+2.1 Every application is saved before it is emailed. If an email can't be delivered it is retried for 48 hours, and staff can see every application in the console in the meantime.
+2.2 If a new release misbehaves, the previous version is put back in minutes.
+2.3 A read-only copy of the job boards is kept with a separate host, so that if the main site is down, the jobs stay readable at that copy while the fault is fixed.
+2.4 The site is checked every hour, and I'm alerted on my phone if a check fails.
+2.5 The Amazon copy above is the piece I'd add now: with it, a copy no older than one night survives even if Cloudflare as a whole does not.
 
 3. Email sending (Resend), and why there is now a limit
 
-Until now Strategies sent the boards' emails from its own servers, as part of its fee. When Strategies switches off, the site needs its own sender. That is Resend, on the $20 a month plan in the proposal, which includes 50,000 emails a month.
+Until now the boards' emails went out through Strategies' system. When Strategies switches off, the site needs its own sender. That is Resend, on the $20 a month plan in the proposal, which includes 50,000 emails a month.
 
-Over the past 12 months the two boards sent 4,515 application emails: 597 in the busiest month and 46 on the busiest day. Applications and the 109 job alerts together use under a tenth of what the plan includes.
+Over the past 12 months the two boards sent 4,515 application emails: 597 in the busiest month and 46 on the busiest day. Applications and the 109 job alert subscriptions together use under a tenth of what the plan includes.
 
-The plan has no daily limit of its own. The daily ceilings are ones I set, so that a month can never go over what you pay for. Nothing is charged beyond the $20 unless you choose otherwise. Applications have their own share, more than 25 times the busiest day of the past year, so they can't be crowded out. If a very large number of members sign in on the same day in the first week, some sign-in emails may arrive the next day. Browsing and applying never need a sign-in.
+The plan has no daily limit of its own. The daily ceilings are ones I set, so that a month stays within the plan. Nothing is charged beyond the $20 unless pay-as-you-go is turned on. Applications have their own share, more than 25 times the busiest day of the past year, so they can't be crowded out. If a very large number of members sign in on the same day in the first week, some may have to wait until the next day to sign in. Browsing and applying never need a sign-in. If you would rather nobody waits, reply "overage yes" and I will raise the ceilings and turn on Resend's pay-as-you-go option, at $0.90 per extra 1,000 emails.
 
-The emails go out from dedicated sending addresses (send.greenjobs.ie, alerts.greenjobs.ie and their .co.uk twins), not from the addresses your staff use, so automated mail can never affect the delivery of your own email.
+The emails go out from dedicated sending addresses (send.greenjobs.ie, alerts.greenjobs.ie and their .co.uk twins), so automated mail is kept apart from the addresses your staff use.
 
-4. Two things that go live on Thursday
+4. Two things for Thursday
 
-1. Job alerts are ready from switch day and, as agreed, go out in small batches once you give the go-ahead. If you'd like them to start on Thursday, a yes is enough; Diana then has one small step in Resend (creating one key), and I'll send her the guide today.
-2. The eight sector domains (windjobsuk.com and the others) will forward visitors to the matching jobs on greenjobs.co.uk.
+4.1 Job alerts are ready from switch day and, as agreed, go out in small batches once you give the go-ahead. If you'd like them to start on Thursday, reply "alerts: all" (all 109 subscriptions) or "alerts: consented only" (only those with recorded consent); my suggestion is consented only. Diana then has one small step in Resend (creating one key), and I'll send her the guide today.
+4.2 The eight sector domains (environmentaljobsuk.com and the others), which Diana has already moved to Cloudflare, will forward visitors to the matching jobs on greenjobs.co.uk from Thursday.
 
-One clarification on 3.1, which you and Rashieda approved: every member account moves on Thursday, with its profile and job alerts. The 24-month rule applies only to the marketing mailing list, which keeps the members who agreed to it and were active in the last 24 months.
+5. One correction to my 28 Nov email, on the 3.1 you chose and Rashieda agreed to
 
+The 24-month rule does not decide which accounts move. Every member account moves on Thursday, with its profile and job alerts, so nobody has to register again. The rule applies only to the marketing mailing list, which keeps the members who agreed to it and were active in the last 24 months. If that is not what you want, tell me by Wed 2 Dec 17:00.
