@@ -28,9 +28,31 @@ class T(unittest.TestCase):
         self.f.write_bytes(b"select 1;")
         self.h = B.sha256_file(self.f)
 
-    def run_(self, c, env=None):
+    def run_(self, c, env=None, db="greenjobs", approved=True):
+        appr = self.f.parent / "appr.json"
+        appr.write_text('{"approved": %s, "approved_by": "Keith", "evidence": "msg x"}' % ("true" if approved else "false"))
         with mock.patch.dict("os.environ", env or {}, clear=True):
-            return B.offsite_copy(self.f, "d1/2026-11-30.sql", self.h, 9, client=c)
+            return B.offsite_copy(self.f, "d1/2026-11-30.sql", self.h, 9, client=c, db=db, approval=appr)
+
+    def test_production_without_approval_never_uploads(self):
+        c = Fake()
+        r = self.run_(c, approved=False)
+        self.assertEqual(r["offsite"], "skipped")
+        self.assertIn("dpa", r["offsite_reason"])
+        self.assertEqual(c.o, {})
+
+    def test_missing_approval_file_never_uploads(self):
+        c = Fake()
+        with mock.patch.dict("os.environ", {}, clear=True):
+            r = B.offsite_copy(self.f, "k", self.h, 9, client=c, db="greenjobs", approval=self.f.parent / "nope.json")
+        self.assertEqual((r["offsite"], c.o), ("skipped", {}))
+
+    def test_staging_uploads_without_approval(self):
+        c = Fake()
+        self.assertEqual(self.run_(c, db="greenjobs-staging", approved=False)["offsite"], "ok")
+
+    def test_committed_record_is_not_approved_yet(self):
+        self.assertFalse(B.offsite_approved("greenjobs")[0])
 
     def test_ok_default_bucket(self):
         c = Fake()

@@ -106,6 +106,21 @@ def sha256_file(p: Path) -> str:
 
 OFFSITE_REGION = "eu-west-1"
 OFFSITE_DEFAULT_BUCKET = "greenjobs-d1-offsite-eu"
+# DPA (Schedule 2/3, clause 4): the operator's AWS account is not a listed sub-processor. A dump of a database that
+# holds member data (anything but *-staging) goes offsite only once the Controller's written approval is recorded here.
+OFFSITE_APPROVAL = Path(__file__).resolve().parent / "dpa_offsite_approval.json"
+
+
+def offsite_approved(db: str, approval: Path = OFFSITE_APPROVAL) -> tuple[bool, str]:
+    if db.endswith("-staging"):
+        return True, "staging (test data only)"
+    try:
+        rec = json.loads(approval.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return False, f"dpa: no approval record ({type(e).__name__})"
+    if rec.get("approved") is True and rec.get("approved_by") and rec.get("evidence"):
+        return True, f"dpa: approved by {rec['approved_by']} ({rec['evidence']})"
+    return False, "dpa: Controller approval for the AWS sub-processor not recorded"
 
 
 def _s3_client():  # boto3 if present, else None (caller falls back to the aws CLI)
@@ -117,10 +132,16 @@ def _s3_client():  # boto3 if present, else None (caller falls back to the aws C
         return None
 
 
-def offsite_copy(dump: Path, key: str, digest: str, size: int, client: Any = None, runner: Runner = run_cmd) -> dict[str, Any]:
-    """Second copy of the export on AWS S3 (outside Cloudflare). Skips with a printed line when keys are absent;
-    verifies by HEAD (size + sha256 metadata). Returns {"offsite": "skipped"|"ok"|"failed", ...}; never raises."""
+def offsite_copy(dump: Path, key: str, digest: str, size: int, client: Any = None, runner: Runner = run_cmd,
+                 db: str = "greenjobs", approval: Path = OFFSITE_APPROVAL) -> dict[str, Any]:
+    """Second copy of the export on AWS S3 (outside Cloudflare). Skips with a printed line when keys are absent or
+    the DPA approval for a member-data database is not recorded; verifies by HEAD (size + sha256 metadata).
+    Returns {"offsite": "skipped"|"ok"|"failed", ...}; never raises."""
     bucket = os.environ.get("GREENJOBS_OFFSITE_BUCKET", OFFSITE_DEFAULT_BUCKET)
+    allowed, why = offsite_approved(db, approval)
+    if not allowed:
+        print(f"offsite: skipped ({why})")
+        return {"offsite": "skipped", "offsite_reason": why}
     if client is None and not (os.environ.get("AWS_ACCESS_KEY_ID") and os.environ.get("AWS_SECRET_ACCESS_KEY")):
         print("offsite: skipped (AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY not set)")
         return {"offsite": "skipped", "offsite_reason": "no aws env"}
@@ -233,7 +254,7 @@ def backup(
             size, digest = dump.stat().st_size, sha256_file(dump)
             code, out = runner(cmds["upload"])
         ok = code == 0
-        off = offsite_copy(dump, key, digest, size, runner=runner) if ok else {}
+        off = offsite_copy(dump, key, digest, size, runner=runner, db=db) if ok else {}
         row = {
             "at": C.now_iso(),
             "mode": "live",

@@ -1,0 +1,6 @@
+{
+ "_doc": "DPA gate for ops/d1_backup.py offsite_copy: production D1 dumps (member data) go to AWS S3 only when approved is true with approved_by and evidence (the Controller's written approval: Gmail message id + date). Staging dumps are unaffected.",
+ "approved": false,
+ "approved_by": "",
+ "evidence": ""
+}
