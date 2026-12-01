@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-30
 confirmed: 2026-11-30
-source:
+source: execution/infrastructure/redteam_gate.py
 supersedes: 2026-11-21-brief-redteam-lens-round-1-attachment, 2026-11-21-save-redteam-lens-verdict-own-transcript, 2026-11-22-bind-lens-briefs-own-hash-python3
 ---
 Redteam: run ground once before round 1; brief every lens with every attachment and the gate's own sha (redteam_gate.py sha); save each verdict from its own transcript (subagent_final_text), never retyped

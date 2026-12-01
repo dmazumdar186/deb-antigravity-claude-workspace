@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: f95e37c (brain merge commit carrying this lesson)
 supersedes: 2026-11-26-asking-client-step-check-forwards-connected
 ---
 Before asking the operator or a client for any credential, input or step, search Gmail, forwards and project records for it or for proof it is done; ask only if nothing turns up

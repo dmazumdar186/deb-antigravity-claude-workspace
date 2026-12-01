@@ -6,7 +6,7 @@ strength: 4
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: directives/infrastructure/advisory_panel.md
 supersedes: 2026-11-20-run-client-plan-system-design-deliverable
 ---
 Run every client plan, design and deliverable past the 11-expert panel in directives/infrastructure/advisory_panel.md (Karpathy, Cherny, both Amodeis, Anthropic research, Hormozi, Saraev, Sutskever, Murati, Brockman, Hassabis)
