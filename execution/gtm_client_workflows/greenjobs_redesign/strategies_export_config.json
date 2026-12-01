@@ -10,13 +10,15 @@
       "base_url": "https://www.greenjobs.ie",
       "user_env": "STRATEGIES_USER_IE",
       "pass_env": "STRATEGIES_PASS_IE",
-      "code_env": "STRATEGIES_CODE_IE"
+      "code_env": "STRATEGIES_CODE_IE",
+      "origin_host": "www-greenjobs-ie.cname.strategiesuk.net"
     },
     "uk": {
       "base_url": "https://www.greenjobs.co.uk",
       "user_env": "STRATEGIES_USER_UK",
       "pass_env": "STRATEGIES_PASS_UK",
-      "code_env": "STRATEGIES_CODE_UK"
+      "code_env": "STRATEGIES_CODE_UK",
+      "origin_host": "www-greenjobs-co-uk.cname.strategiesuk.net"
     }
   },
   "login": {
@@ -87,6 +89,28 @@
       "header_sheet": "Jobs By Email",
       "dated": false,
       "option_value": "JBE"
+    }
+  },
+  "origin_pins": {
+    "ie": {
+      "board_host": "www.greenjobs.ie",
+      "origin_host": "www-greenjobs-ie.cname.strategiesuk.net",
+      "board_leaf_sha256": "f35ac3e94000107c49b02e380d29e154d647b03be54b464a703b14dde04690be",
+      "origin_leaf_sha256": "f35ac3e94000107c49b02e380d29e154d647b03be54b464a703b14dde04690be",
+      "same_cert": true,
+      "board_cert_lists_board_host": true,
+      "not_after": "Feb  1 18:54:32 2027 GMT",
+      "captured_at": "2026-12-01T15:32:47Z"
+    },
+    "uk": {
+      "board_host": "www.greenjobs.co.uk",
+      "origin_host": "www-greenjobs-co-uk.cname.strategiesuk.net",
+      "board_leaf_sha256": "f35ac3e94000107c49b02e380d29e154d647b03be54b464a703b14dde04690be",
+      "origin_leaf_sha256": "f35ac3e94000107c49b02e380d29e154d647b03be54b464a703b14dde04690be",
+      "same_cert": true,
+      "board_cert_lists_board_host": true,
+      "not_after": "Feb  1 18:54:32 2027 GMT",
+      "captured_at": "2026-12-01T15:32:49Z"
     }
   }
 }

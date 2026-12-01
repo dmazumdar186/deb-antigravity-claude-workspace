@@ -1337,3 +1337,174 @@ def test_run_lock_one_pull_at_a_time(tmp_path):
     taker.acquire()  # stale: taken over
     assert taker.held and path.read_text(encoding="utf-8").split()[0] != "999999999"
     taker.release()
+
+
+# --------------------------------------------------------------------------- --via-origin / --pin-capture (cut-over day)
+
+import requests  # noqa: E402
+from requests.structures import CaseInsensitiveDict  # noqa: E402
+
+BOARD, ORIGIN = "www.greenjobs.ie", "www-greenjobs-ie.cname.strategiesuk.net"
+PIN = "ab" * 32
+
+
+class _Raw:
+    def read(self, *a, **k):
+        return b""
+
+    def close(self):
+        pass
+
+    def release_conn(self):
+        pass
+
+
+def _fake_transport(monkeypatch, script):
+    """Replaces the real socket layer under OriginAdapter: records what would go on the wire, answers from `script`
+    (list of (status, headers) or an Exception to raise)."""
+    wire = []
+
+    def send(self, req, **kw):
+        hp, pk = self.build_connection_pool_key_attributes(req, kw.get("verify", True))
+        wire.append({"url": req.url, "host": req.headers.get("Host"), "pool": hp, "tls": pk, "body": req.body})
+        step = script.pop(0) if script else (200, {})
+        if isinstance(step, Exception):
+            raise step
+        r = requests.Response()
+        r.status_code, r.headers = step[0], CaseInsensitiveDict(step[1])
+        r._content, r._content_consumed, r.raw = b"<html>ok</html>", True, _Raw()
+        r.url, r.request, r.connection = req.url, req, self
+        return r
+
+    monkeypatch.setattr(requests.adapters.HTTPAdapter, "send", send)
+    return wire
+
+
+def _origin_session(pin=PIN):
+    s = requests.Session()
+    ad = bot.OriginAdapter("ie", BOARD, ORIGIN, pin)
+    s.mount(f"https://{BOARD}", ad)
+    s.mount(f"http://{BOARD}", ad)
+    return s
+
+
+def test_via_origin_host_header_sni_target_and_pin_in_pool_key(monkeypatch):
+    wire = _fake_transport(monkeypatch, [(200, {})])
+    r = _origin_session().get(f"https://{BOARD}/jobboard/admin/adminLogin.asp?x=1")
+    w = wire[0]
+    assert w["url"] == f"https://{ORIGIN}/jobboard/admin/adminLogin.asp?x=1"  # TCP/CONNECT/SNI host = origin
+    assert w["host"] == BOARD  # the app picks the board by Host header
+    assert w["pool"]["host"] == ORIGIN and w["pool"]["scheme"] == "https"
+    assert w["tls"]["assert_fingerprint"] == PIN and w["tls"]["cert_reqs"] == "CERT_NONE"
+    assert "ssl_context" not in w["tls"]  # the pin is the check, not a CA bundle that might trust anything
+    assert r.url == f"https://{BOARD}/jobboard/admin/adminLogin.asp?x=1"  # callers keep board URLs
+
+
+def test_via_origin_refuses_other_hosts_and_bad_pins():
+    with pytest.raises(bot.Refusal):
+        bot.OriginAdapter("ie", BOARD, ORIGIN, "not-a-fingerprint")
+    ad = bot.OriginAdapter("ie", BOARD, ORIGIN, PIN)
+    with pytest.raises(bot.Refusal):
+        ad.to_origin(f"https://{BOARD}.evil.example/x")  # prefix-mount look-alike never reaches the origin
+
+
+def test_via_origin_redirects_stay_on_the_origin_route(monkeypatch):
+    wire = _fake_transport(
+        monkeypatch,
+        [
+            (302, {"Location": f"https://{ORIGIN}/jobboard/admin/default.asp"}),  # absolute, naming the origin
+            (302, {"Location": f"http://{BOARD}/jobboard/admin/downloadPage.asp"}),  # absolute board, even http
+            (302, {"Location": "/jobboard/admin/next.asp"}),  # relative
+            (200, {}),
+        ],
+    )
+    r = _origin_session().get(f"https://{BOARD}/jobboard/admin/")
+    assert [w["url"] for w in wire] == [
+        f"https://{ORIGIN}/jobboard/admin/",
+        f"https://{ORIGIN}/jobboard/admin/default.asp",
+        f"https://{ORIGIN}/jobboard/admin/downloadPage.asp",
+        f"https://{ORIGIN}/jobboard/admin/next.asp",
+    ]
+    assert all(w["host"] == BOARD and w["tls"]["assert_fingerprint"] == PIN for w in wire)
+    assert r.url == f"http://{BOARD}/jobboard/admin/next.asp"  # the caller's view; the wire stayed https+pinned
+    assert [h.url.split("/")[2] for h in r.history] == [BOARD] * 3
+
+
+def _origin_cfg(mock, pin=PIN):
+    cfg = json.loads(json.dumps(mock.cfg))
+    port = mock.root.rsplit(":", 1)[1]
+    for site in ("ie", "uk"):
+        cfg["sites"][site]["base_url"] = f"http://board-{site}.invalid:{port}/{site}"  # never resolvable
+        cfg["sites"][site]["origin_host"] = "127.0.0.1"
+    cfg["origin_pins"] = {s: {"origin_leaf_sha256": pin} for s in ("ie", "uk")}
+    mock.cfgp.write_text(json.dumps(cfg), encoding="utf-8")
+    return port
+
+
+def test_via_origin_discover_end_to_end_on_the_mock(tmp_path, mock, monkeypatch, capsys):
+    port = _origin_cfg(mock)
+    hosts = []
+    real = BaseHTTPRequestHandler.parse_request
+
+    def rec(self):
+        ok = real(self)
+        hosts.append(self.headers.get("Host"))
+        return ok
+
+    monkeypatch.setattr(BaseHTTPRequestHandler, "parse_request", rec)
+    out = tmp_path / "gj"
+    assert run(mock, out, "--discover", "--via-origin", "--sites", "ie") == 0
+    assert hosts and set(hosts) == {f"board-ie.invalid:{port}"}  # reached 127.0.0.1 only via the origin route
+    d = json.loads((out / "discover_ie.json").read_text(encoding="utf-8"))
+    assert d["reports_page"]["forms"][0]["fields"]
+    o = capsys.readouterr()
+    assert "logged in via origin 127.0.0.1" in o.out
+    assert_clean(o.out + o.err)
+
+
+def test_via_origin_pin_mismatch_refuses_exit_3_without_retry_or_secret(tmp_path, mock, monkeypatch, capsys):
+    _origin_cfg(mock)
+    err = requests.exceptions.SSLError('Fingerprints did not match. Expected "abab", got "cdcd"')
+    wire = _fake_transport(monkeypatch, [err, err, err])
+    out = tmp_path / "gj"
+    assert run(mock, out, "--discover", "--via-origin", "--sites", "ie") == 3
+    assert len(wire) == 1 and wire[0]["body"] is None  # refused at the handshake, never retried, nothing posted
+    o = capsys.readouterr()
+    assert "origin pin" in o.out and "ALERT" in o.err
+    assert_clean(o.out + o.err)
+
+
+def test_via_origin_without_pins_refuses(tmp_path, mock, capsys):
+    cfg = json.loads(json.dumps(mock.cfg))
+    cfg.pop("origin_pins", None)
+    mock.cfgp.write_text(json.dumps(cfg), encoding="utf-8")
+    assert run(mock, tmp_path / "gj", "--discover", "--via-origin", "--sites", "ie") == 2
+    assert "--pin-capture" in capsys.readouterr().out
+
+
+def test_pin_capture_records_both_leaves_and_never_replaces_a_pin_after_the_flip(tmp_path, monkeypatch, capsys):
+    cfgp = tmp_path / "c.json"
+    cfgp.write_text((SCRIPT.parent / "strategies_export_config.json").read_text(encoding="utf-8"), encoding="utf-8")
+    for s in ("IE", "UK"):
+        monkeypatch.delenv(f"STRATEGIES_USER_{s}", raising=False)
+        monkeypatch.delenv(f"STRATEGIES_PASS_{s}", raising=False)
+    seen = []
+    leaves = {"www.greenjobs.ie": "11" * 32, "www.greenjobs.co.uk": "11" * 32}
+
+    def fetch(url, verify):
+        host = url.split("/")[2]
+        seen.append((host, verify))
+        fp = leaves.get(host, "11" * 32)
+        return fp, {"subjectAltName": (("DNS", "www.greenjobs.ie"),), "notAfter": "Feb  1 18:54:32 2027 GMT"}
+
+    monkeypatch.setattr(bot, "fetch_leaf", fetch)
+    monkeypatch.setattr(bot.pin_capture, "__defaults__", (fetch,))
+    argv = ["--config", str(cfgp), "--pin-capture", "--sites", "ie"]
+    assert bot.main(argv) == 0  # no creds, no --out/--r2 needed
+    p = json.loads(cfgp.read_text(encoding="utf-8"))["origin_pins"]["ie"]
+    assert p["origin_leaf_sha256"] == p["board_leaf_sha256"] == "11" * 32 and p["same_cert"] is True
+    assert ("www.greenjobs.ie", True) in seen and ("www-greenjobs-ie.cname.strategiesuk.net", False) in seen
+    leaves["www.greenjobs.ie"] = "22" * 32  # after the DNS flip the board host shows the new site's cert ...
+    leaves["www-greenjobs-ie.cname.strategiesuk.net"] = "33" * 32  # ... and the origin a different one
+    assert bot.main(argv) == 2
+    assert json.loads(cfgp.read_text(encoding="utf-8"))["origin_pins"]["ie"]["origin_leaf_sha256"] == "11" * 32

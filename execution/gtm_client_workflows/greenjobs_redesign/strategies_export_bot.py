@@ -30,7 +30,12 @@ outputs: CSVs + manifest.json + reconciliation.{json,md} under --out and/or R2 <
   one mkdtemp gj_run_ folder that is deleted on every exit path (one line to .tmp/gj_deletion_log.jsonl), and
   refuse (exit 2) before any network call unless .tmp/greenjobs_dpa_signed.json records the signed DPA.
   No other file is written.
-exit codes: 0 ok / no-op, 2 usage or refusal, 3 data contract failure (header mismatch, not a CSV),
+cut-over (Dec 2026): --pin-capture (while DNS still points at Strategies) stores the SHA-256 of the leaf certificate
+  presented by https://<board host> and by the site's origin_host under origin_pins in the config, then stops.
+  --via-origin sends every board-host request to origin_host (SNI and CONNECT = origin_host, Host: <board host>) and
+  accepts TLS only if the origin's leaf equals the pin (else exit 3, nothing sent); redirects/form actions naming the
+  origin host are rewritten to the board host so the session stays on the origin route.
+exit codes: 0 ok / no-op, 2 usage or refusal, 3 data contract failure (header mismatch, not a CSV, origin pin mismatch),
   4 incomplete (profiles deferred by the time window, admin total mismatch or UNMEASURED), 5 transport failure after
   retries, 6 a new emailed login code was needed mid-run and none arrived: checkpointed, re-run the same command
   (same pull id) to resume.
@@ -58,7 +63,8 @@ from datetime import date, datetime, timedelta, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Callable
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urljoin, urlsplit, urlunsplit
+import warnings
 
 try:  # optional: cloud sessions have no .env and no secret ever lives in one for this script
     from dotenv import load_dotenv
@@ -70,6 +76,8 @@ except (
     pass
 
 import requests
+from requests.adapters import HTTPAdapter
+from urllib3.exceptions import InsecureRequestWarning
 
 if str(Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -131,6 +139,10 @@ class TransportError(Exception):
 
 class NotCsv(Exception):
     """The server answered with HTML (usually an expired session)."""
+
+
+class PinMismatch(Exception):
+    """--via-origin: the origin presented a certificate other than the pinned one (exit 3, never retried)."""
 
 
 class NeedsLoginCode(Exception):
@@ -924,6 +936,160 @@ class Store:
         self.save()
 
 
+# --------------------------------------------------------------------------- --via-origin transport (cut-over day)
+
+
+def norm_fp(fp: str) -> str:
+    return re.sub(r"[^0-9a-f]", "", (fp or "").lower())
+
+
+class OriginAdapter(HTTPAdapter):
+    """Sends every request for the board host to Strategies' origin hostname instead of DNS.
+
+    After the DNS flip www.greenjobs.* points at the new site, but Strategies still serves the old boards by Host
+    header on their origin hostname. This adapter is mounted on http(s)://<board host> of one Admin session: it
+    rewrites the URL to https://<origin host> (TCP + proxy CONNECT + TLS SNI = origin host), sends Host: <board host>,
+    and accepts the TLS connection only when the origin's leaf certificate SHA-256 equals the pinned one
+    (urllib3 assert_fingerprint, checked before any byte of the request is sent; no CA or hostname check, the pin
+    replaces both). The caller keeps seeing board URLs (response.url, cookies, redirects), and an absolute Location
+    naming the origin host is rewritten to the board host so a redirect never leaves the origin route.
+    """
+
+    def __init__(self, site: str, board_netloc: str, origin_host: str, pin: str, scheme: str = "https"):
+        super().__init__()
+        self.site, self.board_netloc = site, board_netloc.lower()
+        self.board = (urlsplit(f"//{self.board_netloc}").hostname or "").lower()
+        self.origin, self.pin, self.scheme = origin_host.lower(), norm_fp(pin), scheme
+        if len(self.pin) != 64:
+            raise Refusal(f"{site}: origin pin is not a SHA-256 fingerprint; run --pin-capture")
+
+    def to_origin(self, url: str) -> str:
+        sp = urlsplit(url)
+        if (sp.hostname or "").lower() != self.board:
+            raise Refusal(f"{self.site}: refused: --via-origin got a request for another host")
+        netloc = self.origin + (f":{sp.port}" if sp.port else "")
+        return urlunsplit((self.scheme, netloc, sp.path, sp.query, sp.fragment))
+
+    def to_board(self, url: str) -> str:
+        sp = urlsplit(url)
+        if (sp.hostname or "").lower() != self.origin:
+            return url
+        netloc = self.board + (f":{sp.port}" if sp.port else "")
+        return urlunsplit((sp.scheme, netloc, sp.path, sp.query, sp.fragment))
+
+    def build_connection_pool_key_attributes(self, request, verify, cert=None):
+        host_params, pool_kwargs = super().build_connection_pool_key_attributes(request, verify, cert)
+        if (host_params.get("host") or "").lower() != self.origin:
+            raise Refusal(f"{self.site}: refused: --via-origin connection target is not the origin host")
+        if host_params.get("scheme") == "https":
+            for k in ("ssl_context", "ca_certs", "ca_cert_dir"):
+                pool_kwargs.pop(k, None)
+            pool_kwargs["cert_reqs"] = "CERT_NONE"  # the pin below is the check (no CA, no hostname)
+            pool_kwargs["assert_fingerprint"] = self.pin
+        return host_params, pool_kwargs
+
+    def send(self, request, **kw):
+        board_url = request.url
+        sp = urlsplit(board_url)
+        p = request.copy()
+        p.url = self.to_origin(board_url)
+        p.headers["Host"] = sp.hostname + (f":{sp.port}" if sp.port else "")
+        for h in ("Origin", "Referer"):
+            if h in p.headers:
+                p.headers[h] = self.to_board(p.headers[h])
+        try:
+            r = super().send(p, **kw)
+        except requests.exceptions.SSLError as e:
+            if "Fingerprints did not match" in str(e):
+                raise PinMismatch(
+                    f"{self.site}: origin {self.origin} presented a TLS certificate that is not the pinned one "
+                    "(origin_pins in the config); refusing to send anything. Check with Strategies; re-capture "
+                    "only while DNS still points at Strategies"
+                ) from None
+            raise
+        r.request, r.url = request, board_url
+        loc = r.headers.get("location")
+        if loc:
+            r.headers["location"] = self.to_board(loc)
+        return r
+
+
+def _peer_der(r: requests.Response) -> tuple[bytes, dict]:
+    conn = getattr(r.raw, "connection", None) or getattr(r.raw, "_connection", None)
+    sock = getattr(conn, "sock", None)
+    if sock is None:
+        raise TransportError("pin capture: no TLS socket on the response")
+    der = sock.getpeercert(binary_form=True)
+    try:
+        info = sock.getpeercert() or {}
+    except ValueError:
+        info = {}
+    return der, info
+
+
+def fetch_leaf(url: str, verify: bool, timeout: float = 30) -> tuple[str, dict]:
+    """SHA-256 of the leaf certificate the server at `url` presents (and, when verified, its parsed fields).
+    One GET, nothing sent but the User-Agent, body never read."""
+    s = requests.Session()
+    s.headers["User-Agent"] = UA
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", InsecureRequestWarning)
+            r = s.get(url, verify=verify, stream=True, timeout=timeout, allow_redirects=False)
+        try:
+            der, info = _peer_der(r)
+        finally:
+            r.close()
+    except requests.RequestException as e:
+        raise TransportError(f"pin capture: {urlsplit(url).hostname}: {type(e).__name__}") from e
+    return hashlib.sha256(der).hexdigest(), info
+
+
+def pin_capture(cfg_path: Path, cfg: dict, sites: list[str], out: Out, clock: Callable[[], datetime],
+                fetch: Callable[[str, bool], tuple[str, dict]] = fetch_leaf) -> int:
+    """While DNS still points at Strategies: record the board host's verified leaf and the origin's leaf (SHA-256,
+    public data) under origin_pins.<site>. A pin the board host does not vouch for (different cert) is stored only
+    when there is no earlier pin, so a run after the DNS flip can never replace a good pin."""
+    raw = json.loads(cfg_path.read_text(encoding="utf-8"))
+    pins = raw.setdefault("origin_pins", {})
+    for site in sites:
+        sc = cfg["sites"][site]
+        origin = sc.get("origin_host")
+        if not origin:
+            raise Refusal(f"{site}: config sites.{site}.origin_host missing")
+        board = urlsplit(sc["base_url"]).hostname
+        b_fp, b_info = fetch(f"https://{board}/", True)
+        o_fp, _ = fetch(f"https://{origin}/", False)
+        names = [v.lower() for k, v in b_info.get("subjectAltName", ()) if k == "DNS"]
+        same = b_fp == o_fp
+        old = norm_fp((pins.get(site) or {}).get("origin_leaf_sha256", ""))
+        if not same and old and old != o_fp:
+            raise Refusal(
+                f"{site}: refused: origin leaf {o_fp[:16]}... differs from the board host's ({b_fp[:16]}...) and "
+                f"from the stored pin ({old[:16]}...); DNS may already have moved. Pin left unchanged"
+            )
+        pins[site] = {
+            "board_host": board,
+            "origin_host": origin,
+            "board_leaf_sha256": b_fp,
+            "origin_leaf_sha256": o_fp,
+            "same_cert": same,
+            "board_cert_lists_board_host": board.lower() in names,
+            "not_after": b_info.get("notAfter", ""),
+            "captured_at": clock().astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+        out.say(
+            f"{site}: pin captured: board {board} leaf {b_fp}; origin {origin} leaf {o_fp}; same cert: {same}; "
+            f"cert expires {b_info.get('notAfter', '?')}"
+        )
+        if not same:
+            out.alert(f"{site}: the origin certificate differs from the board host's; the pin is trust-on-first-use only")
+    raw["origin_pins"] = pins
+    cfg_path.write_text(json.dumps(raw, indent=2) + "\n", encoding="utf-8")
+    out.say(f"pins written to {cfg_path.name} (origin_pins)")
+    return EXIT_OK
+
+
 # --------------------------------------------------------------------------- the admin session
 
 
@@ -937,6 +1103,7 @@ class Admin:
         sleeper: Callable[[float], None],
         code_file: Path | None,
         code_wait_s: int,
+        via_origin: bool = False,
     ):
         self.site, self.cfg, self.out, self.pace, self.sleep = (
             site,
@@ -951,6 +1118,15 @@ class Admin:
         self.code_file, self.code_wait_s = code_file, code_wait_s
         self.s = requests.Session()
         self.s.headers["User-Agent"] = UA
+        self.origin: OriginAdapter | None = None
+        if via_origin:
+            bs = urlsplit(self.base)
+            pin = (cfg.get("origin_pins") or {}).get(site) or {}
+            if not sc.get("origin_host") or not pin.get("origin_leaf_sha256"):
+                raise Refusal(f"{site}: --via-origin needs sites.{site}.origin_host and origin_pins.{site} (run --pin-capture)")
+            self.origin = OriginAdapter(site, bs.netloc, sc["origin_host"], pin["origin_leaf_sha256"], bs.scheme)
+            for scheme in ("http", "https"):  # every request for the board host, any port, goes via the origin
+                self.s.mount(f"{scheme}://{self.origin.board}", self.origin)
         user, pw = os.environ.get(sc["user_env"], ""), os.environ.get(
             sc["pass_env"], ""
         )
@@ -962,6 +1138,10 @@ class Admin:
 
     def url(self, path: str) -> str:
         return urljoin(self.base, path.lstrip("/"))
+
+    def on_route(self, url: str) -> str:
+        """--via-origin: an absolute link or form action naming the origin host goes back to the board host."""
+        return self.origin.to_board(url) if self.origin else url
 
     def req(self, method: str, url: str, **kw) -> requests.Response:
         last = None
@@ -985,7 +1165,7 @@ class Admin:
     def submit(
         self, page_url: str, form: dict, overrides: dict[str, str], stream: bool = False
     ) -> requests.Response:
-        action = urljoin(page_url, form["action"] or page_url)
+        action = self.on_route(urljoin(page_url, form["action"] or page_url))
         data = form_payload(form, overrides)
         if form["method"] == "post":
             return self.req(
@@ -1045,7 +1225,7 @@ class Admin:
                 f"{self.site}: login did not reach the admin (marker {lc['ok_marker']!r} absent); check the credentials or the config"
             )
         self.landing_url = r.url
-        self.out.say(f"{self.site}: logged in")
+        self.out.say(f"{self.site}: logged in" + (f" via origin {self.origin.origin}" if self.origin else ""))
         return r.text
 
     def reports_page(self, landing_html: str | None = None) -> tuple[str, str]:
@@ -1056,7 +1236,7 @@ class Admin:
                 if rp["link_text"].lower() in " ".join(
                     a["text"].split()
                 ).lower() and not a["href"].lower().startswith("javascript:"):
-                    url = urljoin(self.landing_url or self.base, a["href"])
+                    url = self.on_route(urljoin(self.landing_url or self.base, a["href"]))
                     break
         r = self.req("GET", url)
         self.page_url, self.page_html = r.url, r.text
@@ -1629,6 +1809,16 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     )
     ap.add_argument("--code-wait", type=int, default=600)
     ap.add_argument(
+        "--via-origin",
+        action="store_true",
+        help="connect to each site's origin_host (Strategies) with Host: <board host>, TLS pinned to origin_pins",
+    )
+    ap.add_argument(
+        "--pin-capture",
+        action="store_true",
+        help="while DNS still points at Strategies: store the board and origin leaf SHA-256 in the config, then stop",
+    )
+    ap.add_argument(
         "--profile-margin-min",
         type=int,
         default=15,
@@ -1657,6 +1847,14 @@ def main(
             r not in REPORTS or r not in cfg["reports"] for r in reports
         ):
             raise Refusal(f"--reports must be from {REPORTS}")
+        if a.pin_capture:  # public certificates only: no credentials, no data, no destination needed
+            return pin_capture(Path(a.config), cfg, sites, out, clock)
+        if a.via_origin:
+            for s in sites:
+                if not cfg["sites"][s].get("origin_host") or not ((cfg.get("origin_pins") or {}).get(s) or {}).get(
+                    "origin_leaf_sha256"
+                ):
+                    raise Refusal(f"{s}: --via-origin needs sites.{s}.origin_host and origin_pins.{s} (run --pin-capture)")
         if not a.out and not a.r2:
             raise Refusal(
                 "give a destination: --out DIR (outside the repo) and/or --r2"
@@ -1773,7 +1971,7 @@ def main(
             raise Refusal("refused: --code-file must live outside the repo")
 
         def factory(site: str) -> Admin:
-            return Admin(site, cfg, out, a.pace, sleeper, code_file, a.code_wait)
+            return Admin(site, cfg, out, a.pace, sleeper, code_file, a.code_wait, a.via_origin)
 
         with dpa_guard.RunDir() as td:  # DPA 8.2: deleted on success, failure, exception and Ctrl-C; logged
             staging = td  # the gj_run_ folder: the only local place a live CSV ever touches
@@ -1796,6 +1994,9 @@ def main(
         return EXIT_USAGE
     except DataContractError as e:
         out.say(f"FAIL (data contract): {e}")
+        return EXIT_DATA
+    except PinMismatch as e:
+        out.alert(f"FAIL (origin pin): {e}")
         return EXIT_DATA
     except TransportError as e:
         out.say(f"FAIL (transport): {e}")
