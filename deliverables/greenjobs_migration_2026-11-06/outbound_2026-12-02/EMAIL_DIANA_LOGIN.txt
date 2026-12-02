@@ -20,7 +20,7 @@ How to post a job once I have told you the admin page is ready:
 
 5. Go to www.greenjobs.ie/admin/ (or www.greenjobs.co.uk/admin/).
 6. Enter your email address (from point 1). You will be emailed a short code; type it in. You then stay signed in for 24 hours.
-7. Fill in the form: title, employer, location, sector, description, closing date, salary, and how people apply (by email through the site's own form, or by a link to the employer's website). Under "Post to", tick greenjobs.ie, greenjobs.co.uk or both, then click Save. With Status set to Live, the job is on the site straight away.
+7. Fill in the form: title, employer, location, sector, description, closing date, salary, and how people apply (by email through the site's own form, or by a link to the employer's website). Under "Post to", tick greenjobs.ie, greenjobs.co.uk or both, then click Save. With Status set to Live, the job is on the site within 5 minutes.
 8. The same page lets you edit a job (everything except the employer name), close it (it asks you to confirm), or reopen a closed job with a new closing date.
 
 Employers posting their own jobs:
@@ -28,4 +28,4 @@ Employers posting their own jobs:
 9. Employers keep posting their own jobs, with their existing allowances. Their accounts move to the new websites.
 10. On their first visit after the switch they go to the sign-in page (from the switch, the old employer login page leads there), enter the email address on their account (not their old username) and click "Email me a sign-in link". The link works once, for 15 minutes. After signing in they reach their own employer page to post jobs.
 11. If an employer cannot sign in, ask them to request a new link from the sign-in page and to check their spam folder.
-12. If they no longer use that email address, the sign-in page tells them to email Rashieda (on greenjobs.ie) or info@greenjobs.co.uk (on greenjobs.co.uk). Please confirm who they are and send me their new address; I move the account to it.
+12. If they no longer use that email address, the sign-in page tells them to email rashieda.ely@greenjobs.ie (on greenjobs.ie) or info@greenjobs.co.uk (on greenjobs.co.uk). Please confirm who they are and send me their new address; I move the account to it.
