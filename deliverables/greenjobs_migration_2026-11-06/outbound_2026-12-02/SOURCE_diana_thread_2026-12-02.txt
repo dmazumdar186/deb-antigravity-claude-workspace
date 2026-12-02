@@ -10,3 +10,5 @@ Thanks
 Diana"
 Quoted below them: the operator's plan email (deliverables/greenjobs_migration_2026-11-06/outbound_2026-12-02/EMAIL_KEITH_PLAN.txt), sent 2 Dec.
 Operator positions (2 Dec, in session): no AWS work until after the switch; commit B (approved, staged) is not changed tonight; staff list widened only after the switch.
+Operator positions (2 Dec evening, in session, verbatim): "add Keith and Accounts to the list of emails for obvious reasons" (keith@gaiatalent.com, accounts@gaiatalent.com join the admin staff list: commit B2 + Access policy, built 2 Dec evening); "regarding the alerts, you have my go, let us not wait on Keith" (alerts go live at the switch, consented subscriptions only; ALERT_RECONFIRM_ENABLED stays 0 in commit B; the alerts sending key is created by our script through Resend's API, nothing for Diana to do).
+Operator on timelines: no clock times or durations for our own future actions unless read from code, config or contract.

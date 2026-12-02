@@ -39,6 +39,7 @@ Brief gives: LENS, DRAFT path, DRAFT-SHA, SOURCES paths, GOAL (operator's object
 - Counts stated in the draft (questions, pages, rounds) match the source and every other place they appear.
 - Interpretive claims about a third party's site, product or state ("reads like", "looks dated", "behind the story") = MAJOR unless SOURCES hold a recipient-eye check of the live page (screenshot verdict) supporting it. Prefer hard, checkable markers (copyright year, CMS version, missing viewport, absent announcement). Born 2026-11-11: a lens-passed "reads like a prescription device" described a modern site; the recipient would have opened the link and lost trust.
 - Version or date labels: the exact figure must carry the exact attribute (a 2020 branch is not a 2020 release of a later patch).
+- Clock times, durations and "by <time>" phrases about OUR future actions (a switch time, "ready at about 09:40", "by midday", "during the day") are plan targets, not facts, even when a runbook or schedule lists them = MAJOR; replace with an event trigger ("once the switch is done, I will email you"). Only a value read from code, config or a signed contract may stand as a time or duration. Born 2026-12-02: a runbook target (09:40 staff sign-in, catch-up "by midday") passed grounding because the runbook was a SOURCE; the operator caught it.
 
 **downside**
 - Commitments, warranties, liabilities, scope creep, deadlines, prices, exclusivity, IP, payment terms: each bounded to a named artefact (proposal, test list, period)?

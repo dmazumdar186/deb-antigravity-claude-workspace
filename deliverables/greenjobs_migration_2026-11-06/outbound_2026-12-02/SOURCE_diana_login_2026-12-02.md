@@ -36,3 +36,6 @@ Internal, never sent. Paths relative to the repo root. W = execution/gtm_client_
 3. The sender name/address of Cloudflare's code email (to tell staff what to look for).
 4. Exact public URL of the employer sign-in page (/ie/account/, /uk/account/ per W/src/accounts/routes.js:3) is not quoted in the email.
 5. Sign-in links and codes depend on mail being live; RESEND_API_KEY goes in at row 7 (D/build/CUTOVER_RUNBOOK.md:425). If that step fails, employer links are not sent until it is re-run.
+| 11. After signing in they click "Post and manage your jobs" | platform_worker/src/accounts/routes.js:349 (button on "Your account" to /employer/) |
+| 7. "the job is on the site within 5 minutes" | platform_worker/src/routes/console.js:231 ("Saved. It is on the public board within 5 minutes.") |
+| 9. Alerts consented only, nothing from Diana in Resend | qa/evidence/decision_switch_day_approvals_2026-12-02.md item 5; platform_worker/src/listmail/alerts.js:320 (ALERT_RECONFIRM_ENABLED) |
