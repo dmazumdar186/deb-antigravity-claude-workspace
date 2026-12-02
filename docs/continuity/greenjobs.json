@@ -24,7 +24,8 @@
      "failure_domain": "aws-s3",
      "status": "missing",
      "last_drill": null,
-     "evidence": null
+     "evidence": null,
+     "approval": "Keith 'AWS Yes' (email 2 Dec 16:55 UTC, the DPA written instruction); build deferred until after the 3 Dec switch (operator 2 Dec). Still counted missing."
     }
    ],
    "workarounds": [
@@ -195,7 +196,8 @@
      "failure_domain": "aws-s3",
      "status": "missing",
      "last_drill": null,
-     "evidence": null
+     "evidence": null,
+     "approval": "Keith 'AWS Yes' (email 2 Dec 16:55 UTC, the DPA written instruction); build deferred until after the 3 Dec switch (operator 2 Dec). Still counted missing."
     }
    ],
    "workarounds": [
