@@ -21,7 +21,13 @@
    If yes: real sign-in link + application mail to the operator's two addresses, then migrated candidate/employer copies (emails
    rewritten to the operator's), then revert. If no: first real-mail proof is runbook row 12 (10:45) tomorrow.
    (Original note follows.) Real mail test on staging (operator said "mail test yes"; recipients ONLY debanjan@prodcraft.fyi, debolshop@gmail.com) + migrated candidate/employer sign-in-link test. Evidence: qa/evidence/mail_live_staging_2026-12-02.json. SAFETY CHECK FIRST: staging-gj must be back to MAIL_PROVIDER "none", DRY_RUN "1", the staging Resend key deleted, and any copied migrated accounts removed from staging-gj D1. If not, revert it before anything else.
-2. Staging rehearsal (logos >=50 jobs, apply with PDF, sign-in forms, employer console). Evidence: qa/evidence/staging_rehearsal_2026-12-02.json. Staging-gj has a staging-only Access app (One-time PIN, debanjan@prodcraft.fyi) on /admin and /api/admin.
+2. UPDATE (rehearsal done, 21740583, qa/evidence/staging_rehearsal_2026-12-02.json): staff console behind staging Access PASS; the
+   operator signed in with the PIN at 18:13 and posted 'GJ staging test' to both boards, live and public, IE title edited; CLOSE/410 NOT
+   yet seen (close both test jobs). Boards PASS (132 IE / 77 UK); logos 209/209 shown, 0 broken (static /assets/logos/, letter tile
+   fallback; production logo coverage not checked: prod D1 read refused). Apply PASS (dry_run rows). Sign-in forms PASS (token rows).
+   Employer console BLOCKED on staging (needs real mail or a service token). Staging smoke of cf3b67a3 exit 1 only from the operator's
+   test jobs (stats_parity) and one transient; re-run after closing the test jobs. Screenshots NOT reviewed.
+   (Original note follows.) Staging rehearsal (logos >=50 jobs, apply with PDF, sign-in forms, employer console). Evidence: qa/evidence/staging_rehearsal_2026-12-02.json. Staging-gj has a staging-only Access app (One-time PIN, debanjan@prodcraft.fyi) on /admin and /api/admin.
 3. Operator's Claude-in-Chrome staff console test on https://greenjobs-gj-stg-ie.pages.dev/admin/ (operator signed in with the PIN; Chrome posts/edits/closes "GJ staging test" on both boards). When the operator pastes the report, verify each step in staging-gj D1 (job created both sites, title edited, closed -> 410).
 
 ## Tomorrow (Thu 3 Dec, UTC = Irish time)

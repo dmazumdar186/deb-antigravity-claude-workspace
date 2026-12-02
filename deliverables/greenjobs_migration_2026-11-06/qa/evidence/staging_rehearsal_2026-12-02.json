@@ -1,0 +1,262 @@
+{
+ "date": "2026-12-02",
+ "env": "staging-gj",
+ "account": "6b0991735e0b119bf486ac8a99291402",
+ "scope": "staging-gj only; production Worker/vars/secrets/DNS/Access app untouched; spend 0.00; only mail = Access PIN to the operator",
+ "access_app": {
+  "name": "GreenJobs staff console STAGING-GJ (staging only)",
+  "id": "e41ed8c2-2168-4feb-b476-99c37f7d604b",
+  "aud": "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55",
+  "destinations": [
+   "greenjobs-gj-stg-ie.pages.dev/admin",
+   "greenjobs-gj-stg-ie.pages.dev/api/admin",
+   "greenjobs-gj-stg-uk.pages.dev/admin",
+   "greenjobs-gj-stg-uk.pages.dev/api/admin"
+  ],
+  "allowed_idps": [
+   "onetimepin"
+  ],
+  "policy": "allow email = debanjan@prodcraft.fyi",
+  "created_via": "POST /accounts/{id}/access/apps (GREENJOBS_CF_TOKEN) success=true",
+  "production_app_check": "production app 52d1469f allowed_idps [] = every login method incl. One-time PIN (read only)"
+ },
+ "config_commit": "cf3b67a3 (main): environments.json staging-gj access none -> board_otp; wrangler.toml [env.staging-gj.vars] + [env.staging-gj-uk.vars] ACCESS_TEAM_DOMAIN/ACCESS_AUD/STAFF_EMAILS set; release.py access_problems + smoke.py accept full_no_access for none|board_otp; tests updated (smoke/test_staging_gj.py 195 pass, platform/*.test.mjs 405 pass). A 7f0e452 / B2 d6cde833 untouched.",
+ "fail_closed_decision": "Scoped so both hold: the Access app sits on the pages.dev BOARD hosts only; the smoke's admin_fail_closed probes run on worker_urls (workers.dev), which have no Access in front, so they still get 401 from the Worker (no JWT / forged JWT / service-token headers). A re-stage of A or B2 (empty ACCESS_* vars) keeps its full_no_access smoke green; its staging console then answers 503 auth_unavailable behind Access (fail closed) until main is staged again.",
+ "stage": {
+  "command": "bash $GJ/deploy/stage.sh --execute (CUTOVER_RUNBOOK \u00a72 Prepared item 1 exports; GREENJOBS_SMOKE_BUILD_TOKEN from GREENJOBS_STAGING_BUILD_TOKEN; run from a clean worktree of cf3b67a3 because the shared tree was dirty)",
+  "deploy": "ok (both Workers + both Pages; /api/health release cf3b67a3, worker_version 087b0611)",
+  "exit_code": 1,
+  "smoke_run_1": "51 pass / 1 fail / 1 skip: stats_parity[uk] 'stats HTTP 0' (transient network error seconds after the UK Worker deploy; same URL 200 in 1.0 s afterwards)",
+  "smoke_run_2": {
+   "exit_code": 1,
+   "pass": 49,
+   "fail": [
+    "stats_parity[ie]",
+    "stats_parity[uk]"
+   ],
+   "skip": [
+    "write_flow"
+   ],
+   "cause": "the operator's 18:13 console posts (1 job per board) landed after the board build: live stats 133/78 vs build-time home figures 132/77. Staging drift, not code; clears on the next stage (not re-staged now so the operator's open test job is not disturbed)"
+  },
+  "admin_fail_closed_workers_dev": "12/12 PASS in both runs (401)"
+ },
+ "http_probes": {
+  "pages.dev /admin/ and /api/admin/*": "302 -> misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/login/<board host>",
+  "workers.dev /admin/ and /api/admin/*": "401"
+ },
+ "browser_checks": [
+  {
+   "name": "a_home[ie]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 8; logo imgs 232 rendered 232 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_browse[ie]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 132; logo imgs 132 rendered 132 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_search[ie]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 11; logo imgs 11 rendered 11 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_sector[ie]",
+   "verdict": "PASS",
+   "detail": "?sector=Sustainable infrastructure & transport HTTP 200; job rows 43; logos rendered 43/43"
+  },
+  {
+   "name": "a_job_detail[ie]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; logo rendered; apply buttons 2; on-page form 1"
+  },
+  {
+   "name": "b_apply_form[ie]",
+   "verdict": "PASS",
+   "detail": "POST greenjobs-gj-stg-ie.pages.dev/api/apply -> 201; status \"Application received. Thank you: it is on its way to the advertiser.\""
+  },
+  {
+   "name": "c_signin_candidate[ie]",
+   "verdict": "PASS",
+   "detail": "/ie/account/ -> /ie/account/; POST sign-in -> 303 Origin https://greenjobs-gj-stg-ie.pages.dev; page \"link\""
+  },
+  {
+   "name": "c_signin_employer[ie]",
+   "verdict": "PASS",
+   "detail": "/jobboard/clients/clientLogin.asp -> /ie/account/; POST sign-in -> 303 Origin https://greenjobs-gj-stg-ie.pages.dev; page \"link\""
+  },
+  {
+   "name": "d_employer_console_anon[ie]",
+   "verdict": "PASS",
+   "detail": "GET /employer/ -> HTTP 401 at greenjobs-gj-stg-ie.pages.dev/employer/; \"{\"error\":\"unauthenticated\"}\""
+  },
+  {
+   "name": "s_access_login_page[ie]",
+   "verdict": "PASS",
+   "detail": "/admin/ -> misty-sea-a24f.cloudflareaccess.com (HTTP 200); OTP offered true; text \"misty-sea-a24f.cloudflareaccess.com Log in to GreenJobs staff console STAGING-GJ (staging only) Email Send login code\""
+  },
+  {
+   "name": "s_access_pin_sent[ie]",
+   "verdict": "PASS",
+   "detail": "after email submit: \"misty-sea-a24f.cloudflareaccess.com Enter your code Check your email \u2014 including spam \u2014 for the verification code. A code has been emailed to debanjan@prodcraft\""
+  },
+  {
+   "name": "a_home[uk]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 8; logo imgs 232 rendered 232 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_browse[uk]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 77; logo imgs 77 rendered 77 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_search[uk]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; job rows 11; logo imgs 11 rendered 11 broken 0; monogram tiles 0"
+  },
+  {
+   "name": "a_sector[uk]",
+   "verdict": "PASS",
+   "detail": "?sector=Environmental science & consulting HTTP 200; job rows 20; logos rendered 20/20"
+  },
+  {
+   "name": "a_job_detail[uk]",
+   "verdict": "PASS",
+   "detail": "HTTP 200; logo rendered; apply buttons 2; on-page form 1"
+  },
+  {
+   "name": "b_apply_form[uk]",
+   "verdict": "PASS",
+   "detail": "POST greenjobs-gj-stg-uk.pages.dev/api/apply -> 201; status \"Application received. Thank you: it is on its way to the advertiser.\""
+  },
+  {
+   "name": "c_signin_candidate[uk]",
+   "verdict": "PASS",
+   "detail": "/uk/account/ -> /uk/account/; POST sign-in -> 303 Origin https://greenjobs-gj-stg-uk.pages.dev; page \"link\""
+  },
+  {
+   "name": "c_signin_employer[uk]",
+   "verdict": "PASS",
+   "detail": "/jobboard/clients/clientLogin.asp -> /uk/account/; POST sign-in -> 303 Origin https://greenjobs-gj-stg-uk.pages.dev; page \"link\""
+  },
+  {
+   "name": "d_employer_console_anon[uk]",
+   "verdict": "PASS",
+   "detail": "GET /employer/ -> HTTP 401 at greenjobs-gj-stg-uk.pages.dev/employer/; \"{\"error\":\"unauthenticated\"}\""
+  },
+  {
+   "name": "s_access_login_page[uk]",
+   "verdict": "PASS",
+   "detail": "/admin/ -> misty-sea-a24f.cloudflareaccess.com (HTTP 200); OTP offered true; text \"misty-sea-a24f.cloudflareaccess.com Log in to GreenJobs staff console STAGING-GJ (staging only) Email Send login code\""
+  }
+ ],
+ "browser_note": "Playwright Chromium 1280x900, DOM-level verdicts. c_signin_*: the script wanted POST 200 but the Worker answers 303 -> /{site}/account/?m=sent (POST-redirect-GET, same as the smoke's browser_account_signin which accepts != 403); re-run text check landed on /ie/account/?m=sent; D1 rows below confirm. Screenshots (scratchpad only, not committed, not eye-reviewed in this worker: no sub-agent tool here) under the session scratchpad shots/.",
+ "d1_after_browser_run": {
+  "applications_new": {
+   "rows": 2,
+   "sites": [
+    "ie",
+    "uk"
+   ],
+   "delivery_status": "dry_run",
+   "routed_domain": "example.com",
+   "cv_stored": false,
+   "why_no_cv": "CV_STORAGE=attach: the CV rides on the mail only"
+  },
+  "mail_ledger": "0 audit_log mail.send rows: the ledger row is written on a LIVE send only (src/mail.js ledgerRow); DRY_RUN returns dry_run before it. Expected on staging.",
+  "audit_log": {
+   "application.create": 2
+  },
+  "account_login_tokens_new": {
+   "rows": 4,
+   "purpose": "sign_in",
+   "account_id": "NULL (synthetic example.com addresses own no account)",
+   "used": 0,
+   "mail": "none (DRY_RUN)"
+  }
+ },
+ "employer_console": {
+  "verdict": "BLOCKED",
+  "anon": "GET /employer/ -> 401 {\"error\":\"unauthenticated\"} on both boards",
+  "blocker": "No staging path to an employer session: sessions come only from the emailed one-time link (DRY_RUN never sends; the token is stored as sha256) or the smoke hook /api/admin/accounts/smoke-link (ACCOUNT_DEBUG_HOOK=0 and it needs an Access service token, which this account has none of and the API token cannot create: 403). Access on /employer is not offered (staging app covers /admin + /api/admin only; employer Access identity would also need an employer_accounts row for that email).",
+  "production_note": "Same mechanism tomorrow: employers can only get in by the emailed link once MAIL_PROVIDER=resend (commit B); first proof is CUTOVER row 12."
+ },
+ "staff_console_human": {
+  "verdict": "PASS up to edit (operator, 18:13-18:14 UTC, PIN from Gmail)",
+  "audit_log": [
+   {
+    "at": "18:13:13Z",
+    "actor": "debanjan@prodcraft.fyi",
+    "action": "job.create",
+    "site": "ie"
+   },
+   {
+    "at": "18:13:13Z",
+    "actor": "debanjan@prodcraft.fyi",
+    "action": "job.create",
+    "site": "uk"
+   },
+   {
+    "at": "18:14:11Z",
+    "actor": "debanjan@prodcraft.fyi",
+    "action": "job.update",
+    "site": "ie"
+   }
+  ],
+  "public": "both jobs on /api/jobs?view=board (ie total 133, uk 78) and job pages 200 with the edited IE title",
+  "open": "close + 410 not yet seen (both test jobs still live at write time)"
+ },
+ "logos": {
+  "storage": "static files /assets/logos/<file> on each Pages board; render/brand.js logoFor picks by Strategies job id, then employer name (maps baked into platform_worker/src/site_assets.gen.js); fallback = monogram tile (.role__logo--t); employers.logo_key (R2) only sets has_logo, never rendered",
+  "staging_gj": {
+   "ie": {
+    "api_total": 132,
+    "api_pages": 2,
+    "jobs": 132,
+    "api_jobs_with_logo_field": 132,
+    "job_pages_200": 132,
+    "jobs_with_logo_img": 132,
+    "jobs_monogram_fallback": 0,
+    "unique_logo_urls": 3,
+    "logo_urls_200_image": 3,
+    "broken_logos": [],
+    "jobs_showing_broken_logo": 0,
+    "paged_until_next_null": true
+   },
+   "uk": {
+    "api_total": 77,
+    "api_pages": 1,
+    "jobs": 77,
+    "api_jobs_with_logo_field": 77,
+    "job_pages_200": 77,
+    "jobs_with_logo_img": 77,
+    "jobs_monogram_fallback": 0,
+    "unique_logo_urls": 18,
+    "logo_urls_200_image": 18,
+    "broken_logos": [],
+    "jobs_showing_broken_logo": 0,
+    "paged_until_next_null": true
+   }
+  },
+  "sample_size": "all 209 live jobs (>= 50) and all 21 unique logo URLs",
+  "brand_maps": {
+   "ie": {
+    "job_ids": 206,
+    "employer_names": 25,
+    "files": 25,
+    "files_missing_in_build": 0,
+    "banner_images_used_as_logo": 7
+   },
+   "uk": {
+    "job_ids": 179,
+    "employer_names": 31,
+    "files": 31,
+    "files_missing_in_build": 0,
+    "banner_images_used_as_logo": 4
+   }
+  },
+  "not_checked": "production D1 live jobs vs the maps (read refused by this session's permission policy); production Pages hosts answer 522 (not deployed)"
+ }
+}
