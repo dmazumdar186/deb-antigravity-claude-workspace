@@ -7,14 +7,16 @@ Hi Keith,
 Here is tomorrow in plain terms. All times are Irish time.
 
 1. Until 09:30, nothing changes for visitors. Behind the scenes, the latest jobs, applications and member accounts are copied from Strategies and checked against Strategies' own records.
-2. At 09:30, greenjobs.ie and greenjobs.co.uk switch to the new boards. For a few minutes some visitors may still see the old site, so there is no downtime.
-3. By 10:00, anything posted or applied for on the old boards that morning is copied across, so nothing is lost. From then on, staff post and manage jobs in the new staff console.
-4. Between 10:00 and 11:30, I test both boards end to end: an application with a CV, a job posted and closed by staff, an email in and out of info@, and a member signing in. The eight sector domains start forwarding to the matching jobs on greenjobs.co.uk.
-5. By 12:00, I email you to confirm it is done.
-6. After 17:00, profile changes members made during the day are copied across. Strategies only allows that download outside office hours.
+2. At 09:30, greenjobs.ie and greenjobs.co.uk switch to the new boards. For a few minutes some visitors may still see the old site while the change spreads. On Thursday, the eight sector domains are set to forward to the matching jobs on greenjobs.co.uk.
+3. From 09:30, staff post and manage jobs in the new staff console. Anything posted, applied for or registered on the old boards up to the switch, including the few minutes while it spreads, is copied across during the day and checked against Strategies' own records after 17:00.
+4. Between 10:45 and 11:30, I test both boards end to end: an application with a CV, a test job posted and closed in the staff console, an email in and out of info@, and a member signing in.
+5. At 12:00, I email you where things stand: done, or what is still running and when it finishes.
+6. After 17:00, profile changes members made on the old boards on Thursday morning, before the switch, are copied across. Strategies only allows that download outside office hours.
+7. Members' CV files come separately from Strategies, probably Thursday afternoon, as in your email of 25 Nov. I add them when they arrive; until then a member can upload a CV when applying.
 
-Three things that stay as they are:
+Four things to know:
 
-7. Email to your @greenjobs.ie addresses is not touched.
-8. Members sign in with a link sent by email; no password is needed. Browsing and applying need no sign-in.
-9. Job alerts stay paused until you reply "alerts: all" or "alerts: consented", as in my email of 1 Dec.
+8. Email to your @greenjobs.ie and @greenjobs.co.uk addresses is not touched.
+9. Members no longer use a password: they sign in with a link sent by email. Browsing and applying need no sign-in.
+10. The 198 member accounts without a usable email address move as they are, as suggested on 1 Dec. If one of those members gets in touch, staff attach the account to a new, verified email address in the staff console.
+11. Job alerts stay paused until you reply "alerts: all" or "alerts: consented", as in my email of 1 Dec.
