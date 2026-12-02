@@ -1,0 +1,20 @@
+--- /tmp/claude-0/r4.txt	2026-12-02 14:56:40.895516381 +0000
++++ .tmp/redteam/drafts/gj_keith_plan_1202.txt	2026-12-02 14:56:40.918193131 +0000
+@@ -3,8 +3,8 @@
+ Here is tomorrow in plain terms. All times are Irish time.
+ 
+ 1. Until 09:30, nothing changes for visitors. Behind the scenes, the latest jobs, applications and member accounts are copied from Strategies and checked against Strategies' own records.
+-2. At 09:30, greenjobs.ie and greenjobs.co.uk switch to the new boards. For a few minutes some visitors may still see the old site while the change spreads. The same morning, the eight sector domains are set to forward to the matching jobs on greenjobs.co.uk.
+-3. From 09:30, staff post and manage jobs in the new staff console. During the day, anything posted, applied for or registered on the old boards up to the switch, including the few minutes while it spreads, is copied across and checked against Strategies' own records.
++2. At 09:30, greenjobs.ie and greenjobs.co.uk switch to the new boards. For a few minutes some visitors may still see the old site while the change spreads. On Thursday, the eight sector domains are set to forward to the matching jobs on greenjobs.co.uk.
++3. From 09:30, staff post and manage jobs in the new staff console. Anything posted, applied for or registered on the old boards up to the switch, including the few minutes while it spreads, is copied across during the day and checked against Strategies' own records after 17:00.
+ 4. Between 10:45 and 11:30, I test both boards end to end: an application with a CV, a test job posted and closed in the staff console, an email in and out of info@, and a member signing in.
+ 5. At 12:00, I email you where things stand: done, or what is still running and when it finishes.
+ 6. After 17:00, profile changes members made on the old boards on Thursday morning, before the switch, are copied across. Strategies only allows that download outside office hours.
+@@ -14,5 +14,5 @@
+ 
+ 8. Email to your @greenjobs.ie and @greenjobs.co.uk addresses is not touched.
+ 9. Members no longer use a password: they sign in with a link sent by email. Browsing and applying need no sign-in.
+-10. The 198 member accounts without a usable email address move as they are, as suggested on 1 Dec. If one of those members gets in touch, staff attach the account to a new email address in the staff console.
++10. The 198 member accounts without a usable email address move as they are, as suggested on 1 Dec. If one of those members gets in touch, staff attach the account to a new, verified email address in the staff console.
+ 11. Job alerts stay paused until you reply "alerts: all" or "alerts: consented", as in my email of 1 Dec.
