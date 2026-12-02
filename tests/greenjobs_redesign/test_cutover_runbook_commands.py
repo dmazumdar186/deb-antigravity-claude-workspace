@@ -2,8 +2,9 @@
 
 1. Every importer / reconcile invocation in the runbook uses only flags that script's argparse accepts, and a valid
    `--report` (H1: `strategies_import.py --report accounts --registration-csv ...` is refused by this check).
-2. The rows 5-6 block wires candidate config 3.1 (candidates + profiles, applied after accounts), passes the accepted
-   recovery reason `cv_not_in_export` ONLY, the CV flags, `--uk-jobs-csv` for the IE reconcile and `--max-explained 0`,
+2. The rows 5-6 block wires candidate config 3.1 (candidates + profiles, applied after accounts), passes exactly the
+   accepted recovery reasons of the recorded operator decision (qa/evidence/decision_no_email_holders_2026-12-02.md:
+   `cv_not_in_export`, `email_absent`, `email_invalid`), the CV flags, `--uk-jobs-csv` for the IE reconcile and `--max-explained 0`,
    runs the importers / reconciles in parallel with per-job exit checks, and is valid bash.
 """
 
@@ -24,6 +25,8 @@ import strategies_import as si
 
 ROOT = Path(__file__).resolve().parents[2]
 RB = ROOT / "deliverables/greenjobs_migration_2026-11-06/build/CUTOVER_RUNBOOK.md"
+DECISION = ROOT / "deliverables/greenjobs_migration_2026-11-06/qa/evidence/decision_no_email_holders_2026-12-02.md"
+DECISION_REL = "qa/evidence/decision_no_email_holders_2026-12-02.md"
 PARSERS = {
     "accounts_import": ai.parser,
     "strategies_import": si.build_parser,
@@ -126,7 +129,7 @@ def test_rows_5_6_block_wires_the_audit_fixes():
         "uk_applications",
     ]
     (racc,) = lines["reconcile_accounts"]
-    assert re.findall(r"--accept-recovery-reason (\S+)", racc) == ["cv_not_in_export"]
+    assert re.findall(r"--accept-recovery-reason (\S+)", racc) == decision_reasons()
     assert "--cv-dir" in racc and "--cv-manifest " in racc
     (rjob,) = lines["reconcile_jobs"]
     assert "--max-explained 0" in rjob and '"${UKJ[@]}"' in rjob
@@ -138,17 +141,41 @@ def test_rows_5_6_block_wires_the_audit_fixes():
     assert (
         b.count("waitall ||") == 1
         and "waitall &&" in b
-        and sum(ln.lstrip().startswith("bg ") for ln in b.splitlines()) == 7
+        and sum(ln.lstrip().startswith("bg ") for ln in b.splitlines()) == 5  # the 5 importer lines, in parallel
+        and sum(ln.lstrip().startswith("sq ") for ln in b.splitlines()) == 2  # reconciles serial (ccbf4bdf: 15 GB container)
     )
     assert not re.search(r"(^|[;&|{(]|then|do)\s*exit\b", b, flags=re.M)  # `exit` as a command
 
 
+def decision_reasons() -> list[str]:
+    """The accepted recovery reasons the operator recorded (2 Dec), in the order the decision states them."""
+    d = DECISION.read_text(encoding="utf-8")
+    m = re.search(r"Gate run with:(.*?)\(rows", d, flags=re.S)
+    assert m, "decision file no longer states the gate flags"
+    return re.findall(r"--accept-recovery-reason\s+(\S+)", m.group(1))
+
+
 def test_email_recovery_reasons_are_an_operator_decision_not_a_default():
+    """email_absent / email_invalid are accepted ONLY because the operator recorded the exception (2 Dec): the
+    generic T-1 gate still shows the default (cv_not_in_export only), and every runbook command that accepts an
+    email_* reason passes exactly the decision's list, with the decision file cited in the runbook."""
     s = RB.read_text(encoding="utf-8")
+    d = DECISION.read_text(encoding="utf-8")
+    assert "Operator exception" in d and "operator" in d.lower()
+    assert decision_reasons() == ["cv_not_in_export", "email_absent", "email_invalid"]
     assert "[OPERATOR DECISION] holders with no usable email" in s
-    for sp in runbook_spans():
-        if "reconcile_accounts.py" in sp:
-            assert not re.search(r"--accept-recovery-reason\s+email_", sp), sp
+    assert "Never added by default." in s
+    assert DECISION_REL in s
+    t1 = s[s.index("**HARD GATE: accounts reconciliation, per site.**") : s.index("[OPERATOR DECISION] holders")]
+    assert re.findall(r"--accept-recovery-reason\s+(\S+)", t1.replace("\n", " ")) == ["cv_not_in_export"]
+    email_spans = [
+        sp
+        for sp in runbook_spans()
+        if "reconcile_accounts.py" in sp and re.search(r"--accept-recovery-reason\s+email_", sp)
+    ]
+    assert email_spans, "the switch-day reconciles must carry the recorded exception"
+    for sp in email_spans:
+        assert re.findall(r"--accept-recovery-reason\s+(\S+)", sp) == decision_reasons(), sp
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")

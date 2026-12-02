@@ -17,6 +17,6 @@
    Suite: 3 failures in tests/greenjobs_redesign/smoke/test_release_first_deploy.py, identical on e0b9ffd (they pin the
    pre-flip dry mail values); B2 adds none.
 7. No hard stop at row 6 (operator: "there is no condition for no-go tomorrow"): if a reconcile is still red at 12:15,
-   the flip (row 7) goes ahead by 12:30 and the gap is fixed forward through 9b (panel 2 Dec, item 2). The Strategies
-   `www` certificates expire 14:47 UTC regardless.
+   the flip (row 7) goes ahead by 12:30 and the gap is fixed forward through 9b (panel 2 Dec, item 2). Hard stop 14:00 UTC
+   regardless (the earlier 14:47 certificate time is unverified, panel F06).
 8. Row 9b's D1 export and reconciles moved into row9c after 17:00 (a D1 export blocks the live database).

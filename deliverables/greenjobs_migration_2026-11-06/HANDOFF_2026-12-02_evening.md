@@ -31,4 +31,4 @@
 3. Operator's Claude-in-Chrome staff console test on https://greenjobs-gj-stg-ie.pages.dev/admin/ (operator signed in with the PIN; Chrome posts/edits/closes "GJ staging test" on both boards). When the operator pastes the report, verify each step in staging-gj D1 (job created both sites, title edited, closed -> 410).
 
 ## Tomorrow (Thu 3 Dec, UTC = Irish time)
-Runbook §2 from row 1 (CUTOVER_RUNBOOK.md). Session setup per STATUS_2026-12-02.md D. Hard stop 14:00; Strategies certs expire 14:47.
+Runbook §2 from row 1 (CUTOVER_RUNBOOK.md). Session setup per STATUS_2026-12-02.md D. Hard stop 14:00 (self-imposed; the 14:47 certificate time is unverified, panel F06).

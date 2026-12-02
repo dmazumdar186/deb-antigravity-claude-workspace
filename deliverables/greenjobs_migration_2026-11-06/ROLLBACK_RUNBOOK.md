@@ -6,8 +6,8 @@ Internal, operator only. Written 26 Nov 2026 while the 123 Reg domains were movi
 
 Strategies' contract ends on 3 Dec: no access, no requests, no rollback to Strategies. The DNS rollback below would
 point visitors back at Strategies' servers, so it is **not** a fallback for the new platform; use it only for a
-mail-record problem during the nameserver move. Strategies' `www` certificates expire Thu 3 Dec 14:47 UTC (CT log),
-so the switch must be complete before 14:00 UTC. The self-contained fallback, all inside GreenJobs' own accounts:
+mail-record problem during the nameserver move. Hard stop 14:00 UTC (self-imposed; no certificate-expiry time is backed by stored evidence, panel F06 2 Dec):
+the switch must be complete before 14:00 UTC. The self-contained fallback, all inside GreenJobs' own accounts:
 
 1. **Code:** `deploy/rollback.sh --record <deploy_record.json> [--execute]` restores the previous Worker version and
    both Pages deployments (staging drills 7.6 s and 10.4 s). The first production deploy has no previous version
@@ -15,6 +15,9 @@ so the switch must be complete before 14:00 UTC. The self-contained fallback, al
    `release.py unroute --env production --record <deploy_record.json> [--execute]` instead, which deletes the
    `greenjobs-platform` Worker routes on both zones so every request falls through to the Pages sites (dry run by
    default; idempotent). Re-routing = promoting a fixed commit. Detail: `build/CUTOVER_RUNBOOK.md` §4.
+   For NON-mail Worker faults only: a mail fault uses the kill switch (`wrangler secret delete RESEND_API_KEY`,
+   CUTOVER §4 "Mail misbehaves"), because the A version drops applicants' CVs and refuses accounts@gaiatalent.com
+   on the console (panel F03).
 2. **Data, minutes old:** D1 Time Travel (30 days, point in time; bookmark readable on 28 Nov:
    `wrangler d1 time-travel info greenjobs --env production`); `release.py promote` records a bookmark before every
    migration.
