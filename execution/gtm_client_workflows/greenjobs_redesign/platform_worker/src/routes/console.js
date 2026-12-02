@@ -134,7 +134,7 @@ const CONSOLE_JS = `'use strict';
           const r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(j.id), { version: j.version, status: 'live' });
           if (r.status === 400 && (r.data.fields || []).indexOf('closing') >= 0) { fill(j); form.elements.status.value = 'live'; say('The closing date has passed: set a new one and Save to reopen.'); return; }
           say(r.status === 200 ? 'Reopened.' : 'Reopen failed: ' + (r.data.error || r.status));
-          if (r.status === 200) showView([r.data.url]);
+          if (r.status === 200) showView(r.data.urls || [r.data.url]);
           load();
         }));
       }

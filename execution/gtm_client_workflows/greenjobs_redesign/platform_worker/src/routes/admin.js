@@ -9,6 +9,7 @@ import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
+import { boardOrigin } from '../formpage.js';
 
 const MAX_JSON_BYTES = 64 * 1024;
 
@@ -47,6 +48,11 @@ const SQL_JOB_EDIT = `UPDATE jobs SET title = ?3, location = ?4, description = ?
   posted_at = CASE WHEN ?14 = 'live' AND posted_at IS NULL THEN ?15 ELSE posted_at END,
   source = 'console', version = version + 1, updated_at = ?15
 WHERE id = ?1 AND version = ?2`;
+
+// B3 D3: the cross-posted twin of an edited job takes the same shared fields (its own region, location, employer row)
+// in the SAME batch, only when the edited row's UPDATE above landed (guarded on its new version + updated_at).
+const SQL_TWIN_EDIT = SQL_JOB_EDIT.replace('WHERE id = ?1 AND version = ?2',
+  'WHERE id = ?1 AND version = ?2 AND (SELECT version FROM jobs WHERE id = ?22) = ?23 AND (SELECT updated_at FROM jobs WHERE id = ?22) = ?15');
 
 const SQL_JOB_CLOSE = `UPDATE jobs SET status = 'closed', closed_at = ?2, version = version + 1, updated_at = ?2
 WHERE id = ?1 AND status <> 'closed'`;
@@ -105,8 +111,21 @@ const parseArr = (s) => {
 
 /** Public page of a job (for the console's "View live" link). */
 export const publicPath = (id) => `/${id.split(':')[0]}/jobs/${slugOf(id)}/`;
+/** B3 D4: the link is absolute to the job's OWN board (CANONICAL_ORIGIN_<SITE>), so a UK copy's link works from the
+ * IE console (production routes only /ie/jobs* on the IE host). Unset origin (tests, dev) = relative, as before. */
+export const publicUrl = (env, id) => `${boardOrigin(env || {}, id.split(':')[0]) || ''}${publicPath(id)}`;
 
-function jobView(r) {
+// B3 D3: a staff cross-post ([ie, uk]) creates 'ie:gj:<u>' and 'uk:gj:<u>' (one uuid), so each copy finds its twin by
+// swapping the site prefix. Only console uuids ('gj') are twinned: imported ids ('strat') are per-site numbers.
+const OTHER_SITE = { ie: 'uk', uk: 'ie' };
+const SHARED = ['title', 'employer', 'description', 'summary', 'sectors', 'job_type', 'workplace', 'sal_min', 'sal_max', 'currency',
+  'period', 'sal_text', 'closing', 'apply_mode', 'apply_email', 'apply_url', 'status'];
+export function twinIdOf(id) {
+  const [s, src, ref] = String(id).split(':');
+  return src === 'gj' && OTHER_SITE[s] && ref ? `${OTHER_SITE[s]}:gj:${ref}` : null;
+}
+
+function jobView(r, env) {
   const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location,
@@ -116,7 +135,7 @@ function jobView(r) {
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
     apply_url: r.apply_url, status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '', source: r.source, version: r.version, updated_at: r.updated_at,
-    facets_set: Boolean(facets), url: publicPath(r.id), featured: r.fl_featured === 1,
+    facets_set: Boolean(facets), url: publicUrl(env, r.id), featured: r.fl_featured === 1,
   };
 }
 
@@ -149,14 +168,14 @@ export async function listAdminJobs(ctx) {
     .bind(site, status || null, limit + 1, offset)
     .all();
   const more = results.length > limit;
-  return json({ jobs: results.slice(0, limit).map(jobView), next_offset: more ? offset + limit : null });
+  return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null });
 }
 
 export async function getAdminJob(ctx, rawId) {
   const p = parseJobId(rawId, ctx.site);
   if (!p.ok) return p.res;
   const r = await loadJob(ctx.env.DB, ctx.site, p.id);
-  return r ? json(jobView(r)) : err('not_found', 404);
+  return r ? json(jobView(r, ctx.env)) : err('not_found', 404);
 }
 
 /** Find the employer row by normalised name on a site, or a statement creating it. Returns {id, stmt|null}. */
@@ -181,7 +200,7 @@ export async function createJob(ctx) {
   const { results: prior } = await db.prepare('SELECT entity_id FROM audit_log WHERE request_id = ?1 AND action = ?2 ORDER BY id').bind(idemKey, 'job.create').all();
   if (prior.length) {
     const ids = prior.map((r) => r.entity_id);
-    return json({ id: ids[0], ids, urls: ids.map(publicPath), version: 1, replayed: true }, 200);
+    return json({ id: ids[0], ids, urls: ids.map((i) => publicUrl(env, i)), version: 1, replayed: true }, 200);
   }
   const rb = await readJson(ctx.request);
   if (!rb.ok) return rb.res;
@@ -215,8 +234,10 @@ export async function createJob(ctx) {
   const ts = nowIso(now);
   const stmts = [];
   const ids = [];
+  // B3 D3: one uuid for every site of the post (seeded on the first site, so a one-site post keeps its old id).
+  const uuid = await uuidFromSeed(`job.create|${plans[0].s}|${idemKey}`);
   for (const { s, job, picks, flags } of plans) {
-    const id = `${s}:gj:${await uuidFromSeed(`job.create|${s}|${idemKey}`)}`;
+    const id = `${s}:gj:${uuid}`;
     ids.push(id);
     const emp = await employerFor(db, s, job.employer, ts);
     if (emp.stmt) stmts.push(emp.stmt);
@@ -232,10 +253,12 @@ export async function createJob(ctx) {
     stmts.push(auditStmt(db, { now, actor, action: 'job.create', entityId: id, requestId: idemKey, detail: { fields: Object.keys(body).sort(), flags, sites } }));
   }
   await db.batch(stmts);
-  return json({ id: ids[0], ids, urls: ids.map(publicPath), version: 1 }, 201);
+  return json({ id: ids[0], ids, urls: ids.map((i) => publicUrl(env, i)), version: 1 }, 201);
 }
 
-export async function editJob(ctx, rawId) {
+/** opts.employer (B3 D2): an employer's edit never changes the featured flag (paid promote path only) nor the
+ * employer row (pinned to the job's own), and never touches a twin; both keys are dropped, so the console body works. */
+export async function editJob(ctx, rawId, opts = {}) {
   const { env, site, now, actor, idemKey } = ctx;
   const db = env.DB;
   const p = parseJobId(rawId, site);
@@ -248,12 +271,16 @@ export async function editJob(ctx, rawId) {
   const rb = await readJson(ctx.request);
   if (!rb.ok) return rb.res;
   const body = rb.body;
+  if (opts.employer) {
+    delete body.featured;
+    delete body.employer;
+  }
   const bad = Object.keys(body).filter((k) => !EDITABLE.has(k));
   if (bad.length) return json({ error: 'field_not_editable', fields: bad.slice(0, 20).map((k) => String(k).slice(0, 40)) }, 400);
   if (!Number.isInteger(body.version) || body.version < 1) return json({ error: 'invalid_input', fields: ['version'] }, 400);
   if (body.version !== current.version) return json({ error: 'stale_version', version: current.version }, 409);
 
-  const base = jobView(current);
+  const base = jobView(current, env);
   const merged = { ...base, ...body };
   delete merged.version;
   const provided = new Set(Object.keys(body));
@@ -269,6 +296,25 @@ export async function editJob(ctx, rawId) {
   // Reopening a role whose closing date has passed would leave it invisible: ask for a new date.
   if (v.ok && current.status === 'closed' && j.status === 'live' && j.closing && j.closing < today && !provided.has('closing')) errors.push('closing');
   if (provided.has('featured') && typeof body.featured !== 'boolean') errors.push('featured');
+  // B3 D3: the twin copy (staff cross-post) takes the shared fields the edit sends; region and location stay its own.
+  const twinRow = opts.employer ? null : await (async () => {
+    const tid = twinIdOf(p.id);
+    return tid ? loadJob(db, tid.split(':')[0], tid) : null;
+  })();
+  let tw = null;
+  if (twinRow && !errors.length) {
+    const tSite = twinRow.site;
+    const tBase = jobView(twinRow, env);
+    const tProvided = new Set(SHARED.filter((k) => provided.has(k)));
+    const tMerged = { ...tBase };
+    for (const k of tProvided) tMerged[k] = body[k];
+    delete tMerged.version;
+    const tAllow = twinRow.status === 'closed' && !tProvided.has('status') ? ['closed'] : ['draft', 'live'];
+    const tv = validateJob(tMerged, { site: tSite, today, provided: tProvided, allowStatus: tAllow });
+    const tpk = touchPicks || tBase.facets_set ? validatePicks(tMerged, tSite) : { ok: true, errors: [], value: null };
+    for (const e of [...(tv.ok ? [] : tv.errors), ...tpk.errors]) errors.push(`twin.${e}`);
+    if (!errors.length) tw = { row: twinRow, site: tSite, base: tBase, provided: tProvided, j: tv.value, picks: tpk.value };
+  }
   if (errors.length) return json({ error: 'invalid_input', fields: [...new Set(errors)] }, 400);
   const ts = nowIso(now);
   const stmts = [];
@@ -300,6 +346,29 @@ export async function editJob(ctx, rawId) {
     stmts.push(db.prepare(JOB_FLAGS_UPSERT.replace('VALUES (?1, ?2, ?3, ?4)', 'SELECT ?1, ?2, ?3, ?4 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?5'))
       .bind(p.id, body.featured ? 1 : 0, 'console', ts, newVersion));
   }
+  let twinAt = -1;
+  if (tw) {
+    const tj = tw.j;
+    let tEmp = tw.row.employer_id;
+    if (tw.provided.has('employer') && nameNorm(tj.employer) !== nameNorm(tw.row.employer || '')) {
+      const emp = await employerFor(db, tw.site, tj.employer, ts);
+      if (emp.stmt) stmts.push(emp.stmt);
+      tEmp = emp.id;
+    }
+    const tp = tw.picks;
+    const tSectors = tp ? tp.sectors : tj.sectors;
+    twinAt = stmts.length;
+    stmts.push(db.prepare(SQL_TWIN_EDIT).bind(tw.row.id, tw.row.version, tj.title, tj.location, tj.description, closingAt(tj.closing), tj.apply_mode,
+      tj.apply_email, tj.apply_url, tj.sal_min, tj.sal_max, tj.currency, tj.sal_text, tj.status, ts, tEmp, tp ? tp.region : tj.region,
+      tp ? tp.job_type : tj.job_type, tj.summary, JSON.stringify(tSectors), tj.period, p.id, newVersion));
+    if (tp) {
+      const params = facetsParams(tw.row.id, consoleFacets(tw.site, { ...tj, job_type: tp.job_type }, tp), 'console', ts);
+      const VALUES = 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)';
+      stmts.push(db.prepare(SQL_FACETS_UPSERT.replace(VALUES,
+        'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?19 AND (SELECT updated_at FROM jobs WHERE id = ?1) = ?14'))
+        .bind(...params, tw.row.version + 1));
+    }
+  }
   const res = await db.batch(stmts);
   const upd = res[updAt];
   if (!upd.meta || upd.meta.changes === 0) {
@@ -311,16 +380,30 @@ export async function editJob(ctx, rawId) {
   const changed = [...provided].filter((k) => k !== 'version').sort();
   const reopened = current.status === 'closed' && j.status !== 'closed';
   await auditStmt(db, { now, actor, action: 'job.update', entityId: p.id, requestId: idemKey, detail: { fields: changed, flags: v.flags, ...(reopened ? { reopened: true } : {}) } }).run();
-  return json({ id: p.id, version: newVersion, url: publicPath(p.id) }, 200);
+  const urls = [publicUrl(env, p.id)];
+  if (tw) {
+    if ((res[twinAt].meta?.changes ?? 0) > 0) {
+      await auditStmt(db, { now, actor, action: 'job.update', entityId: tw.row.id, requestId: idemKey, detail: { fields: [...tw.provided].sort(), twin_of: p.id } }).run();
+      urls.push(publicUrl(env, tw.row.id));
+    } else console.error('admin: twin_edit_skipped (twin changed concurrently)');
+  }
+  return json({ id: p.id, version: newVersion, url: urls[0], urls }, 200);
 }
 
-export async function closeJob(ctx, rawId) {
+/** Close a job (idempotent). B3 D3: a staff cross-post's twin closes in the same batch (opts.employer: never). */
+export async function closeJob(ctx, rawId, opts = {}) {
   const { env, site, now, actor, idemKey } = ctx;
   const db = env.DB;
   const p = parseJobId(rawId, site);
   if (!p.ok) return p.res;
   const ts = nowIso(now);
-  const res = await db.prepare(SQL_JOB_CLOSE).bind(p.id, ts).run();
+  const tid = opts.employer ? null : twinIdOf(p.id);
+  const twin = tid ? await db.prepare('SELECT id FROM jobs WHERE id = ?1').bind(tid).first() : null;
+  const batch = await db.batch([db.prepare(SQL_JOB_CLOSE).bind(p.id, ts), ...(twin ? [db.prepare(SQL_JOB_CLOSE).bind(twin.id, ts)] : [])]);
+  const res = batch[0];
+  if (twin && (batch[1].meta?.changes ?? 0) > 0) {
+    await auditStmt(db, { now, actor, action: 'job.close', entityId: twin.id, requestId: idemKey, detail: { fields: ['status', 'closed_at'], twin_of: p.id } }).run();
+  }
   if (res.meta && res.meta.changes > 0) {
     await auditStmt(db, { now, actor, action: 'job.close', entityId: p.id, requestId: idemKey, detail: { fields: ['status', 'closed_at'] } }).run();
     const r = await loadJob(db, site, p.id);
