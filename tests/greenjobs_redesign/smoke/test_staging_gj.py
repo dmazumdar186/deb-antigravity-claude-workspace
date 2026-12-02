@@ -70,7 +70,8 @@ def test_both_staging_targets_and_production_pass_check_config(cfg):
 def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources(cfg):
     gj, prod = cfg["envs"][GJ], cfg["envs"]["production"]
     assert gj["account_id"] == GJ_ACCOUNT
-    assert gj["access"] == "none" and gj["smoke_mode"] == release.NO_ACCESS_MODE
+    # 2 Dec: board_otp = a staging-only One-time-PIN Access app on the board hosts; still no service token
+    assert gj["access"] == "board_otp" and gj["smoke_mode"] == release.NO_ACCESS_MODE
     assert gj["require_dry_run"] and not gj["robots_index"] and gj["analytics"] == "off"
     names = {
         gj["worker"],
@@ -96,11 +97,11 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
     [
         (
             GJ,
+            'ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"',
             'ACCESS_TEAM_DOMAIN = ""',
-            'ACCESS_TEAM_DOMAIN = "prodcraft.cloudflareaccess.com"',
-            "ACCESS_TEAM_DOMAIN must be empty",
+            "ACCESS_TEAM_DOMAIN must be set",
         ),
-        (GJ, 'ACCESS_AUD = ""', 'ACCESS_AUD = "abc"', "ACCESS_AUD must be empty"),
+        (GJ, 'ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"', 'ACCESS_AUD = ""', "ACCESS_AUD must be set"),
         (
             GJ,
             'ACCESS_SERVICE_TOKEN_IDS = ""',
@@ -109,9 +110,9 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
         ),
         (
             GJ,
+            'STAFF_EMAILS = "debanjan@prodcraft.fyi"',
             'STAFF_EMAILS = ""',
-            'STAFF_EMAILS = "a@example.com"',
-            "STAFF_EMAILS must be empty",
+            "STAFF_EMAILS must be set",
         ),
         (
             GJ,
@@ -123,9 +124,9 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
         (GJ, 'MAIL_PROVIDER = "none"', 'MAIL_PROVIDER = "resend"', "MAIL_PROVIDER"),
         (
             "staging-gj-uk",
+            'ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"',
             'ACCESS_TEAM_DOMAIN = ""',
-            'ACCESS_TEAM_DOMAIN = "x.cloudflareaccess.com"',
-            "ACCESS_TEAM_DOMAIN must be empty",
+            "ACCESS_TEAM_DOMAIN must be set",
         ),
         ("staging-gj-uk", 'DRY_RUN = "1"', 'DRY_RUN = "0"', "DRY_RUN"),
     ],
@@ -133,6 +134,12 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
 def test_check_config_pins_staging_gj(cfg, tmp_path, section, old, new, needle):
     p = section_edit(tmp_path, section, old, new)
     assert any(needle in x for x in release.check_wrangler_toml(cfg, GJ, p)), needle
+
+
+def test_access_none_still_pins_every_access_var_empty(cfg, tmp_path):
+    c = json.loads(json.dumps(cfg))
+    c["envs"][GJ]["access"] = "none"  # the pre-2-Dec contract: the committed values must then be refused
+    assert any("ACCESS_AUD must be empty" in x for x in release.check_wrangler_toml(c, GJ))
 
 
 def test_check_config_ties_no_access_mode_to_access_none(cfg):
