@@ -4,27 +4,28 @@ Subject: Re: GreenJobs: Thursday's switch, email sending, and one request on bac
 
 Hi Diana,
 
-Here are the details now. Nothing needs setting up on your side. From about 09:40 Irish time tomorrow (Thursday 3 December) you and Rashieda can sign in to the new admin page and post jobs. You sign in with a code that is emailed to you; there is no password.
+Here are the details now. The websites switch at 09:30 Irish time tomorrow (Thursday 3 December). As soon as I have checked that the new admin page works, I will email you and Rashieda that it is ready; I expect that at about 09:40. From then you sign in there and post jobs. You sign in with a code that is emailed to you; there is no password.
 
 Who can sign in to the admin page:
 
-1. Diana at diana@greenjobs.ie and Rashieda at rashieda@greenjobs.ie (plus me, for support). Please use those addresses, not accounts@gaiatalent.com.
-2. Keith is not on the list. If Keith or anyone else should have access, reply with their email address and I will add them.
+1. Diana at diana@greenjobs.ie and Rashieda at rashieda@greenjobs.ie (plus me, for support). The code is sent to that address, so please make sure you can open that mailbox tomorrow morning.
+2. Keith and accounts@gaiatalent.com are not on the list. If Keith wants either of them, or another GreenJobs colleague, added, reply with the address and I will add it after the switch.
 
 Until the switch:
 
-3. Keep posting and editing jobs on the old admin as normal until about 09:30 tomorrow, when the websites switch over.
-4. Anything you post on the old admin tomorrow morning is copied across to the new websites automatically. It may take until about midday to appear. Please do not post it again on the new site, and wait until midday before editing it there.
+3. Keep posting and editing jobs on the old admin as normal until 09:30 tomorrow.
+4. Anything you post or edit on the old admin tomorrow morning is copied across to the new websites during the day; I will email you when that copy is done. Please do not post it again on the new site, and do not edit it there until I have confirmed the copy.
 
-How to post a job from 09:40 tomorrow:
+How to post a job once I have told you the admin page is ready:
 
-5. Go to www.greenjobs.ie/admin (or www.greenjobs.co.uk/admin).
+5. Go to www.greenjobs.ie/admin/ (or www.greenjobs.co.uk/admin/).
 6. Enter your email address (from point 1). You will be emailed a short code; type it in. You then stay signed in for 24 hours.
-7. Fill in the form: title, employer, location, description, closing date, salary, and how people apply (by email through the site's own form, or by a link to the employer's website). Under "Post to", tick greenjobs.ie, greenjobs.co.uk or both, then click Save. The job goes live straight away.
-8. The same page lets you edit any job, close it (it asks you to confirm), or reopen a closed job with a new closing date.
+7. Fill in the form: title, employer, location, sector, description, closing date, salary, and how people apply (by email through the site's own form, or by a link to the employer's website). Under "Post to", tick greenjobs.ie, greenjobs.co.uk or both, then click Save. With Status set to Live, the job is on the site straight away.
+8. The same page lets you edit a job (everything except the employer name), close it (it asks you to confirm), or reopen a closed job with a new closing date.
 
 Employers posting their own jobs:
 
-9. Employers keep posting as before, with their existing allowances. Their accounts have moved to the new websites.
-10. On their first visit they go to the sign-in page (the old employer login page now leads there), enter the email address on their account (not their old username) and click "Email me a sign-in link". The link works once, for 15 minutes. After signing in they reach their own employer page to post jobs.
-11. If an employer cannot sign in, ask them to request a new link from the sign-in page and to check their spam folder. If they no longer have access to that email address, send them to me.
+9. Employers keep posting their own jobs, with their existing allowances. Their accounts move to the new websites.
+10. On their first visit after the switch they go to the sign-in page (from the switch, the old employer login page leads there), enter the email address on their account (not their old username) and click "Email me a sign-in link". The link works once, for 15 minutes. After signing in they reach their own employer page to post jobs.
+11. If an employer cannot sign in, ask them to request a new link from the sign-in page and to check their spam folder.
+12. If they no longer use that email address, the sign-in page tells them to email Rashieda (on greenjobs.ie) or info@greenjobs.co.uk (on greenjobs.co.uk). Please confirm who they are and send me their new address; I move the account to it.
