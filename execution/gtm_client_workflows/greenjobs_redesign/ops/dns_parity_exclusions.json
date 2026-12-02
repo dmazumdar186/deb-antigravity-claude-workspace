@@ -98,6 +98,13 @@
    "type": "TXT",
    "scope": "extra_in_cf",
    "reason": "Resend sending records for the alerts.* list-mail domain, added deliberately on 1 Dec 2026 by ops/resend_dns_apply.py (alerts live at switch); verified in Resend 1 Dec."
+  },
+  {
+   "domain": "greenjobs.ie",
+   "name_regex": "^_dmarc\\.greenjobs\\.ie$",
+   "type": "TXT",
+   "scope": "extra_in_cf",
+   "reason": "DMARC monitor-only record (v=DMARC1; p=none;) added deliberately in Cloudflare on 2 Dec 2026 18:52 UTC for go-live mail (Cloudflare record comment; switch session); matches greenjobs.co.uk."
   }
  ]
 }
