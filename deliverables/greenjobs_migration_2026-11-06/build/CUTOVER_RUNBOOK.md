@@ -595,7 +595,12 @@ because the export carries balances but not how Strategies spends them (each is 
 ## Appendix A. Scheduled cloud sessions after the 14:00 hard stop (panel round 2 R05)
 
 Owner of rows 15 and 9c: Us, via two scheduled cloud sessions in this repo (fresh session per firing, Thu 3 Dec 16:00
-and 18:05 UTC). The 9c task needs the Gmail connector (the Strategies login); row 15 needs none. Each prompt below is the
+and 18:05 UTC). Created 2 Dec 22:48 UTC: `trig_01HBSQT5LSRms29cb9tfoB39` (row 15) and `trig_016rBm86H7U2ieDhgyPdRSfR` (row 9c).
+**9c login gap:** scheduled tasks in this organization cannot hold the Gmail connector, and the Strategies login lives only
+in Gmail, so the 18:05 fresh session will normally stop with the Telegram line "no Strategies login". Primary path for 9c:
+before 14:00 the switch session calls `send_later` (at `2026-12-03T18:05:00Z`, message "Run row 9c now per CUTOVER_RUNBOOK
+Appendix A, task 9c, steps 1-6, in this session") so 9c fires back into the switch session, which holds Gmail and the DPA
+marker. The fresh-session task stays as the second path; the third is Fri 4 Dec before 08:45 UTC. The 9c task needs the Gmail connector (the Strategies login); row 15 needs none. Each prompt below is the
 whole task prompt, verbatim.
 
 Task "GreenJobs row 15" (16:00 UTC, read-only):
