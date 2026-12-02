@@ -13,3 +13,7 @@
    holds 60 active (consented) + 48 pending imported subscriptions (2 Dec).
 6. Commit B = e0b9ffd (the staged, smoke-passed record staging_B.json). Branch tip 25e68d2 (LIST_MAIL_PROVIDER none)
    fails `check-config --golive` and is NOT promoted; promote `--sha e0b9ffd`.
+7. No hard stop at row 6 (operator: "there is no condition for no-go tomorrow"): if a reconcile is still red at 12:15,
+   the flip (row 7) goes ahead by 12:30 and the gap is fixed forward through 9b (panel 2 Dec, item 2). The Strategies
+   `www` certificates expire 14:47 UTC regardless.
+8. Row 9b's D1 export and reconciles moved into row9c after 17:00 (a D1 export blocks the live database).
