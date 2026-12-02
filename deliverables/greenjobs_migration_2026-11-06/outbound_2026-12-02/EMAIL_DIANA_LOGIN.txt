@@ -4,17 +4,17 @@ Subject: Re: GreenJobs: Thursday's switch, email sending, and one request on bac
 
 Hi Diana,
 
-Here are the details. The websites switch over tomorrow, Thursday 3 December. Once the switch is done and I have checked that the new admin page works, I will email you and Rashieda that it is ready. You sign in with a code that is emailed to you; there is no password.
+Here are the details. The websites switch over tomorrow, Thursday 3 December. Once the switch is done and I have checked that the new admin page works, I will reply to this thread that it is ready. You sign in with a code that is emailed to you; there is no password.
 
 Who can sign in to the admin page:
 
 1. You, at accounts@gaiatalent.com or diana@greenjobs.ie; Rashieda, at rashieda@greenjobs.ie; Keith, at keith@gaiatalent.com; and me, for support. The code is sent to the address you type in.
-2. If Keith wants another colleague added, reply with their address.
+2. If Keith wants another colleague added after the switch, reply with their address.
 
 Until the switch:
 
-3. Keep using the old admin as normal tomorrow morning, until my email says the new admin page is ready.
-4. Anything you post or edit on the old admin tomorrow morning is copied across to the new websites after the switch; I will email you when that copy is done. Please do not post it again on the new site, and do not edit it there until I have confirmed the copy.
+3. Keep using the old admin as normal tomorrow morning. When it stops opening, the websites have switched: please do not post anywhere until my email says the new admin page is ready.
+4. Jobs you post or edit on the old admin tomorrow morning are copied across to the new websites after the switch; I will email you when that copy is done. Please do not post them again on the new site, and do not edit them there until I have confirmed the copy.
 
 How to post a job once I have told you the admin page is ready:
 
@@ -25,11 +25,11 @@ How to post a job once I have told you the admin page is ready:
 
 Job alerts:
 
-9. Job alerts start after the switch, and only to members who agreed to receive them. Members with no recorded agreement get none. Nothing is needed from you in Resend for this.
+9. This replaces point 11 of my email earlier today: job alerts start after the switch without waiting for a reply, and only to members who agreed to receive them. Members with no recorded agreement get none until Keith says otherwise. You do not need to create anything in Resend; my script does it.
 
 Employers posting their own jobs:
 
 10. Employers with an approved account keep posting their own jobs, with their existing allowances. Their accounts move to the new websites.
 11. On their first visit after the switch they go to the sign-in page (from the switch, the old employer login page leads there), enter the email address on their account (not their old username) and click "Email me a sign-in link". The link works once, for 15 minutes. After signing in they click "Post and manage your jobs".
 12. If an employer cannot sign in, ask them to request a new link from the sign-in page and to check their spam folder.
-13. If they no longer use that email address, the sign-in page tells them to email rashieda.ely@greenjobs.ie (on greenjobs.ie) or info@greenjobs.co.uk (on greenjobs.co.uk). Please confirm who they are and send me their new address; I move the account to it.
+13. If they no longer use that email address, the sign-in page tells them to email rashieda.ely@greenjobs.ie (on greenjobs.ie) or info@greenjobs.co.uk (on greenjobs.co.uk). For the 10 working days after the switch, please confirm who they are and send me their new address, and I move the account to it.
