@@ -16,6 +16,8 @@
    It added a staging-only recipient guard MAIL_RECIPIENT_ALLOWLIST (src/mail.js; check-config refuses it set on production; tests pass;
    not in A/B2). Migrated-account sign-in test NOT run (same blocker). DECISION FOR THE OPERATOR: allow (a) `--env staging-gj` in the key
    script (one key, send.greenjobs.ie, staging Worker only) and (b) a temporary staging-gj live-mail window with the allow-list on.
+   OPERATOR DECISION (2 Dec ~19:40 UTC): "(a), first real mail at row 12", read as NO staging live-mail window; the first real mail is runbook row 12 on 3 Dec.
+   Verified live 2 Dec evening: both staging-gj Workers MAIL_PROVIDER none, LIST_MAIL_PROVIDER none, DRY_RUN 1, no Resend secret; staging D1 has 1 synthetic example.com account, 0 migrated.
    If yes: real sign-in link + application mail to the operator's two addresses, then migrated candidate/employer copies (emails
    rewritten to the operator's), then revert. If no: first real-mail proof is runbook row 12 (10:45) tomorrow.
    (Original note follows.) Real mail test on staging (operator said "mail test yes"; recipients ONLY debanjan@prodcraft.fyi, debolshop@gmail.com) + migrated candidate/employer sign-in-link test. Evidence: qa/evidence/mail_live_staging_2026-12-02.json. SAFETY CHECK FIRST: staging-gj must be back to MAIL_PROVIDER "none", DRY_RUN "1", the staging Resend key deleted, and any copied migrated accounts removed from staging-gj D1. If not, revert it before anything else.
