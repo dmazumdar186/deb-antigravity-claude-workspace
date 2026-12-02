@@ -217,6 +217,18 @@
     ],
     "www.greenjobs.co.uk CNAME": [
      "www-greenjobs-co-uk.cname.strategiesuk.net."
+    ],
+    "rsend.alerts.greenjobs.co.uk CNAME": [
+     "send.forge.rmta.net."
+    ],
+    "send.alerts.greenjobs.co.uk MX": [
+     "10 feedback-smtp.eu-west-1.amazonses.com."
+    ],
+    "resend._domainkey.alerts.greenjobs.co.uk TXT": [
+     "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDsKSwLvZeXXghQQFnACOuaTDFowmh8yYRZIHAgtxrjIfAkvmxx5Ohikp0vwg94UjxUNpR3I7tOxW8lo87mv7qr8ZNGHk/EDXLhzkFXVG4X7Ng2yzH0b1ipTcGVAO9DSstYbBsESOqG6i7VRtLX9NaMnXGsPcpg5FShAbDRTHxOTQIDAQAB"
+    ],
+    "send.alerts.greenjobs.co.uk TXT": [
+     "v=spf1 include:amazonses.com ~all"
     ]
    }
   },
@@ -398,6 +410,18 @@
     ],
     "www.old.greenjobs.ie A": [
      "185.43.232.13"
+    ],
+    "rsend.alerts.greenjobs.ie CNAME": [
+     "send.forge.rmta.net."
+    ],
+    "send.alerts.greenjobs.ie MX": [
+     "10 feedback-smtp.eu-west-1.amazonses.com."
+    ],
+    "resend._domainkey.alerts.greenjobs.ie TXT": [
+     "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDTIpia7daW5llpQLT3Z1p4LNixZVet4QfeoiVkdQzivb7/D3ZUIbz49XVoCSwqYRIQ98bxSAcEeHIpt/FXprt2y50bplkMz4KpsTHRzSV2R7I/XUeSmp9J5EdnnMhhylisJTAo/xZnHkLymFk791KEnwaIG6z+xNICwFiepGu2lwIDAQAB"
+    ],
+    "send.alerts.greenjobs.ie TXT": [
+     "v=spf1 include:amazonses.com ~all"
     ]
    }
   },
@@ -699,5 +723,12 @@
     ]
    }
   }
- }
+ },
+ "amendments": [
+  {
+   "date": "2026-12-02",
+   "by": "operator OK 2 Dec",
+   "what": "8 Resend sending records on alerts.greenjobs.ie/.co.uk, created in Cloudflare 1 Dec 13:28 UTC by resend_dns_apply"
+  }
+ ]
 }
