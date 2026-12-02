@@ -625,7 +625,7 @@ LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro 
 # Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
 # share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
 MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
-LIST_MAIL_PROVIDER = "resend"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_PROVIDER = "none"                      # list stream provider: resend | none (none = list mail never leaves)
 LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
 MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
 LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
