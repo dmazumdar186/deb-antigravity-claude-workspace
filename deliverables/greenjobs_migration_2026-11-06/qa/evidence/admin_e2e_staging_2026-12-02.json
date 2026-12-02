@@ -1,0 +1,26 @@
+{
+  "date": "2026-12-02",
+  "env": "staging-gj",
+  "account": "6b0991735e0b119bf486ac8a99291402",
+  "status": "BLOCKED",
+  "write_flow": "not_run",
+  "human_pin_signin": "not_run",
+  "findings": {
+    "zero_trust_org": "misty-sea-a24f.cloudflareaccess.com (exists)",
+    "login_methods": ["cloudflare (dashboard account members only)"],
+    "one_time_pin_login_method": "absent",
+    "service_tokens": 0,
+    "access_apps": ["GreenJobs staff console (production, untouched)"],
+    "api_token_can": ["read org/IdPs/apps/policies/service tokens", "create/delete Access apps and policies"],
+    "api_token_cannot": ["create identity provider (POST access/identity_providers -> 403 code 1010)", "create service token (POST access/service_tokens -> 403 code 1010)"]
+  },
+  "probe": {
+    "staging_access_app_on_workers_dev_and_pages_dev": "created, both hosts' /admin and /api/admin answered 302 to the team login, login page offered only the 'Cloudflare' method",
+    "reverted": "staging app + policy deleted; /api/admin/jobs (workers.dev) and /admin/ (pages.dev) back to 401 fail-closed"
+  },
+  "repo_changes": "none (wrangler.toml, environments.json, tests unchanged; A=7f0e452 and B2=d6cde833 untouched)",
+  "unblock": [
+    "Zero Trust (GreenJobs account) > Settings > Authentication > Login methods > Add new > One-time PIN",
+    "Zero Trust > Access > Service credentials > Service Tokens > Create 'GreenJobs staging-gj smoke'; hand over Client ID + Secret (or add 'Access: Service Tokens Edit' and 'Access: Organizations, Identity Providers, and Groups Edit' to the API token)"
+  ]
+}

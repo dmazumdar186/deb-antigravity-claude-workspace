@@ -33,8 +33,11 @@ Operator state directory for the ops scripts: `.tmp/greenjobs_ops/` (scratch, ne
 ## 2. Daily, weekly, monthly
 
 What runs on a schedule, and what does not (checked against the code 25 Nov 2026):
-- **Uptime:** the production Worker's own cron (`GJ/platform_worker/src/uptime.js`) checks the boards every 10 minutes
-  and mails `OPS_ALERT_EMAIL` when one is down, once monitoring is switched on (section 2.1). Until then it is off.
+- **Uptime:** the production Worker's own cron (`GJ/platform_worker/src/uptime.js`; production `crons = ["* * * * *"]`)
+  checks the four `UPTIME_TARGETS` board pages every minute and mails `OPS_ALERT_EMAIL` when one is down (one mail per
+  target per UTC hour; live mail only, so the mail itself needs the commit B mail settings). Production
+  `wrangler.toml` sets `UPTIME_ENABLED = "1"` and `OPS_ALERT_EMAIL` (the operator's inbox, 28 Nov), so it is ON from the
+  switch-day promote (section 2.1). Staging keeps `UPTIME_ENABLED = "0"` and `OPS_ALERT_EMAIL = ""`.
 - **Backups:** D1 Time Travel keeps 30 days of point-in-time restore automatically, inside Cloudflare. `d1_backup.py
   --live` is a **manual** export to R2, run before every promote and on demand. No scheduler runs it.
 - **`dns_watcher.py` and `metrics.py`:** run **by hand** at the cadence below. No scheduler runs them, and only
@@ -43,7 +46,7 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 
 | Cadence | Task | Command | Script |
 |---|---|---|---|
-| Every 10 min, automatic | Board uptime + alert (Worker cron, once switched on) | none (section 2.1) | `GJ/platform_worker/src/uptime.js` |
+| Every minute, automatic (production, from the promote) | Board uptime + alert mail to `OPS_ALERT_EMAIL` (Worker cron) | none (section 2.1) | `GJ/platform_worker/src/uptime.js` |
 | Daily, by hand | Mail records and posting checks | `python3 GJ/ops/uptime_probe.py --live [--send]` | `GJ/ops/uptime_probe.py` |
 | Every 10 min, by hand | DNS watcher (only while domains are moving) | `python3 GJ/ops/dns_watcher.py [--send]` | `GJ/ops/dns_watcher.py` |
 | Automatic | D1 point-in-time restore (Time Travel, 30 days) | none | Cloudflare D1 |
@@ -60,18 +63,26 @@ What runs on a schedule, and what does not (checked against the code 25 Nov 2026
 DNS "done" email). Client-facing templates additionally need their sha256 in `GJ/ops/approved_templates.json`, which is
 empty today, so no client email can go live yet (`GJ/ops/notify.py`).
 
-### 2.1 Monitoring alerts to the operator (decided 26 Nov: Telegram; no code sends email)
+### 2.1 Monitoring alerts to the operator (Telegram primary, 26 Nov; Worker alert email second, 28 Nov)
 
 1. Alerts go to the operator from the hourly Claude scheduled task `trig_018DZQWcu9rX7B65ibMGK4u8`
    (`dns_watcher.py --parity` now, `uptime_probe.py --live` from Thu 3 Dec), through `GJ/ops/telegram_alert.py` to his
    own Telegram chat (phone push first, switched 26 Nov because it did not reach him). It alerts only on a confirmed
-   failure, plus one daily 'GreenJobs monitor alive' line. Operator confirmed the Telegram sample 26 Nov ~17:10 UTC. The Worker uptime cron stays off
-   (`UPTIME_ENABLED = "0"`) and production `OPS_ALERT_EMAIL` stays empty: no code sends alert email.
+   failure, plus one daily 'GreenJobs monitor alive' line. Operator confirmed the Telegram sample 26 Nov ~17:10 UTC.
+   Second, independent path (28 Nov, guardrail gaps 4/5; go-live audit 1 Dec H2): production `wrangler.toml`
+   `[env.production.vars]` sets `UPTIME_ENABLED = "1"`, `OPS_CHECKS_ENABLED = "1"` and `OPS_ALERT_EMAIL` (the operator's
+   inbox), so from the switch-day promote the Worker cron mails that inbox on a board outage (checked every minute), on
+   failed deliveries / mail caps (hourly at minute 5) and with a daily 08:05 UTC "Worker cron alive" heartbeat, on the
+   `OPS_ALERT_MAIL_RESERVE` budget. The Worker holds no Telegram secret; Telegram stays on `ops/go_live_monitor.py`.
+   Verified 2 Dec from the built production Worker (wrangler dry-run build: `UPTIME_ENABLED ("1")`, `OPS_ALERT_EMAIL`
+   set): `qa/evidence/golive_monitor_alert_live_2026-12-02.md`.
 2. Prove the path once: run the task against a deliberately wrong baseline and see the alert arrive. Record it, and each
    daily alive line, in `acceptance_evidence.json`:
    `{"PRE-MON": {"forced_failure_alert": {"at": "<ISO>", "note": "..."}, "alive_alert": {"at": "<ISO>", "note": "..."}}}`.
 3. The acceptance check (`acceptance_check.py`, precondition `PRE-MON`) FAILs every day until a forced-failure alert is
-   recorded and the last alive alert is at most 26 h old, and also if production sets `OPS_ALERT_EMAIL`.
+   recorded and the last alive alert is at most 26 h old. Known conflict (2 Dec): `acceptance_check.py` PRE-MON also
+   FAILs when production sets `OPS_ALERT_EMAIL`, which the configuration above now does on purpose; that rule predates
+   the 28 Nov decision and needs a code change (not part of this doc fix).
 
 ### 2.2 Fri 27 Nov: dated design screenshots for the sign-off
 
@@ -208,8 +219,8 @@ Severity 1 is a posting outage; severity 2 is anything else. The Proposal and Ag
    (`monthly_report.py --changes FILE`). Uptime and response figures come from the probe log and incidents, so a gap in
    probing shows as UNMEASURED, not as good.
 
-Who is paged: `OPS_ALERT_EMAIL` (the address is set by the operator; empty means no alert mail, which is the staging
-setting). There is no on-call commitment (section 02 Maintenance of the Proposal and Agreement); ProdCraft's illness is covered by its section 05.4.
+Who is paged: Telegram (`ops/telegram_alert.py`, section 2.1) and `OPS_ALERT_EMAIL` (set in production `wrangler.toml`
+to the operator's inbox; empty means no alert mail, which is the staging setting). There is no on-call commitment (section 02 Maintenance of the Proposal and Agreement); ProdCraft's illness is covered by its section 05.4.
 
 ## 9. Rotate every secret (by name)
 

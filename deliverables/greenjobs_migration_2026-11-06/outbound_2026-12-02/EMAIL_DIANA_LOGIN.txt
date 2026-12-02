@@ -13,7 +13,7 @@ Who can sign in to the admin page:
 
 Until the switch:
 
-3. Keep using the old admin as normal tomorrow morning. I will reply to this thread once the websites have switched; from then, please do not post anywhere until my next email says the new admin page is ready.
+3. Keep using the old admin as normal tomorrow morning. When the websites switch, it stops working; from then, post on the new admin page as soon as my email says it is ready.
 4. Jobs you post or edit on the old admin tomorrow morning are copied across to the new websites after the switch; I will email you when that copy is done. Please do not post them again on the new site, and do not edit them there until I have confirmed the copy.
 
 How to post a job once I have told you the admin page is ready:
