@@ -1,0 +1,19 @@
+# GreenJobs handoff, Wed 2 Dec 2026 evening (switch Thu 3 Dec)
+
+## Done tonight (all on main)
+1. Keith plan email sent; Keith replied "AWS Yes" (AWS backup deferred until after the switch: qa/evidence/decision_aws_backup_2026-12-02.md).
+2. Diana login reply SENT by the operator (red-team 4/4, sha 47869842a46c, outbound_2026-12-02/EMAIL_DIANA_LOGIN.txt). It commits us to: (a) reply in that thread once the new admin page is checked and ready; (b) an email when the morning catch-up copy (row 9b) is done.
+3. Commit B is now B2 = d6cde833 (branch greenjobs/commit-b2-golive): e0b9ffd + STAFF_EMAILS adds keith@gaiatalent.com, accounts@gaiatalent.com. Staged staging-gj, smoke PASS, R2 release/staging_B2.json. Row 3b: promote --sha d6cde833 --staging-record staging_B2.json. 3 failures in tests/greenjobs_redesign/smoke/test_release_first_deploy.py are identical on e0b9ffd (they pin pre-flip dry mail values): fix after the switch.
+4. Production Access policy = 5 staff emails. One-time PIN login method ADDED by the operator (was missing: only "Cloudflare"). Verified via API: ['onetimepin','cloudflare'].
+5. Alerts GO at the switch, consented only (operator). Row 7 puts BOTH Resend keys; rows 8/15 check reconfirm mail = 0. Approvals item 5, facts F19 updated.
+6. Pass 2b done by the other T-1 session (18:03-18:15 UTC): profiles delta imported; accounts gate exit 0 both sites (no exception needed), jobs+applications exit 0.
+7. Coverage matrix qa/evidence/golive_flow_coverage_2026-12-02.md (21 flows). Closed tonight on staging (all PASS, evidence qa/evidence/golive_*_2026-12-02.md): legacy login redirects 32/32, RSS, newsletter 202, sector redirects dry run, re-queue dry run, robots, monitor+Telegram alert, changed-since assemble.
+8. Red-team lens rule + brain lesson: no runbook clock times as client commitments.
+
+## Still running when this session ended (check results FIRST)
+1. Real mail test on staging (operator said "mail test yes"; recipients ONLY debanjan@prodcraft.fyi, debolshop@gmail.com) + migrated candidate/employer sign-in-link test. Evidence: qa/evidence/mail_live_staging_2026-12-02.json. SAFETY CHECK FIRST: staging-gj must be back to MAIL_PROVIDER "none", DRY_RUN "1", the staging Resend key deleted, and any copied migrated accounts removed from staging-gj D1. If not, revert it before anything else.
+2. Staging rehearsal (logos >=50 jobs, apply with PDF, sign-in forms, employer console). Evidence: qa/evidence/staging_rehearsal_2026-12-02.json. Staging-gj has a staging-only Access app (One-time PIN, debanjan@prodcraft.fyi) on /admin and /api/admin.
+3. Operator's Claude-in-Chrome staff console test on https://greenjobs-gj-stg-ie.pages.dev/admin/ (operator signed in with the PIN; Chrome posts/edits/closes "GJ staging test" on both boards). When the operator pastes the report, verify each step in staging-gj D1 (job created both sites, title edited, closed -> 410).
+
+## Tomorrow (Thu 3 Dec, UTC = Irish time)
+Runbook §2 from row 1 (CUTOVER_RUNBOOK.md). Session setup per STATUS_2026-12-02.md D. Hard stop 14:00; Strategies certs expire 14:47.
