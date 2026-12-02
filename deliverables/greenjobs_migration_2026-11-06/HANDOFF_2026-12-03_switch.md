@@ -1,0 +1,73 @@
+# GreenJobs switch handoff, Thu 3 Dec 2026 (written 3 Dec ~00:15 UTC)
+
+Repo deb-antigravity-claude-workspace, `main` (5037b1cb or later). Runbook: `build/CUTOVER_RUNBOOK.md` §2 from row 1.
+UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rule in §2).
+
+## 1. Read first (narrowly)
+1. `build/CUTOVER_RUNBOOK.md`: the "Commit B =" line (~468), the §2 shell block, rows table, Appendix A.
+2. This file. Then `qa/evidence/decision_switch_day_approvals_2026-12-02.md` (operator decisions).
+
+## 2. Session setup (exactly as the runbook §2 shell; summary)
+1. DPA marker (§2 "Prepared" item 3) in BOTH trees: the tracked checkout `$MAIN` (release rows) and the data worktree
+   `$DATA=.tmp/gj_data` (origin/main; rows 5, 6, 9b, 9c). `npm ci` in both (wrangler is not preinstalled).
+2. Ledger: `release_ledger_r2.py pull --names staging_A.json staging_B3.json staging_B2.json --execute`.
+3. BUILD_TOKEN: generated once by the shell into `.tmp/greenjobs_release/prod_build_token` (0600, never printed). No operator step.
+4. Strategies login: Keith's "Admin login" email (25 Nov) in the connected Gmail; env only, never echoed.
+5. Row 1 preflight: check `/usage` at 07:00; under ~40% left -> the operator's own terminal is the fallback (row 1 lists the env).
+
+## 3. Release
+1. **Commit B = B3 `1d5fd927858ab7e8a506b694655cadb756431a39`** (branch greenjobs/commit-b3-golive), record R2
+   `release/staging_B3.json`. Row 3b promotes it. 425/425 tests; check-config --golive ok; staged staging-gj, smoke PASS 52;
+   staff console browser tests PASS on both sites (`qa/evidence/staff_console_staging_2026-12-02.md`).
+   B3 = B2 + fixes found 2 Dec night: employer posting from the page (400), free Featured by employer edit, cross-posted
+   jobs (one shared id; edit / close / reopen reach both sites), absolute View-live links, signed-out /employer/ redirect,
+   stored XSS in job descriptions (allow-list rebuild; CSP hashes template scripts only; 2,030/2,030 production
+   descriptions render identically), applicants page batched (production job with 1,024 applications), console
+   "New job" form reset (could overwrite the edited job), staging-only Access vars (cf3b67a3).
+2. **Fallback B** = B2 `d6cde833` as staged (`staging_B2.json`), employers' jobs posted by staff (runbook §2 Fallback,
+   ~R:470-483). From B3, `rollback.sh` lands on A, not B2: returning to B2 is a re-promote.
+3. Mail fault = mail kill switch (delete RESEND_API_KEY / RESEND_ALERTS_API_KEY), never rollback to A (A drops CVs).
+
+## 4. Operator decisions in force (do not re-ask)
+1. First real mail is row 12 (no staging live-mail window).
+2. Alerts GO at the switch, consented only. Strategies' job-alert emails stop ONLY after ours are proven (row 12b).
+3. Resend plan: as Diana stated (26 Nov "Resend done"). No further ask.
+4. No go/no-go; a red reconcile does not stop the flip. The operator cannot do technical fixes: we do them.
+5. DMARC: `_dmarc.greenjobs.ie` TXT `v=DMARC1; p=none;` added 2 Dec 22:05 UTC (matches .co.uk).
+
+## 5. Scheduled after the 14:00 stop
+1. Row 15 at 16:00: task `trig_01HBSQT5LSRms29cb9tfoB39` (fresh session, read-only, Telegram line).
+2. Row 9c at 18:05: **primary** = before 14:00 this session calls `send_later` at `2026-12-03T18:05:00Z` with
+   "Run row 9c now per CUTOVER_RUNBOOK Appendix A, task 9c, steps 1-6, in this session" (only this session has Gmail
+   for the Strategies login). Second path: task `trig_016rBm86H7U2ieDhgyPdRSfR` (no Gmail: stops with a Telegram line
+   if no login). Third: Fri 4 Dec before 08:45 UTC.
+3. Monitors: the live monitor session was told (2 Dec 23:00) to start the uptime probe only from 10:30 UTC and only once
+   www.greenjobs.ie/api/health is the new platform; DNS changes 09:00-12:00 are the planned flip; no DNS changes from
+   the inbox check this week.
+
+## 6. Owed to the client today (text only via /redteam; the operator sends; never draft or send)
+1. Diana: "ready" reply in her login thread once the production admin page is checked (row 12). Include, in plain words:
+   staff sign in at www.greenjobs.ie/admin/ with the emailed one-time PIN; a job ticked for both sites is managed as
+   one (edit / close reach both); descriptions need at least 20 characters; credits/reports questions -> where to ask.
+   Ask Rashieda (or whoever reads info@) to confirm the row-12 test mail arrived.
+2. Diana: an email when the row-9b catch-up is done.
+3. Keith: the 12:00 status note (row 14; event triggers, not clock times) and, after row 12b passes, "please ask Paul
+   to stop Strategies' job-alert emails".
+
+## 7. Known open (medium/low, not blockers)
+1. Employer posting never run in a browser (needs a mailed link): row 12 covers it live.
+2. Privacy page still the old text (passwords, "no CV database"): fix in Friday's release.
+3. Continuity gate fails (all 8 GreenJobs functions): build the register after the switch.
+4. Alert/reminder mail has no send interval (60 subscribers); CV search scans the newest 2,000 CVs; apply refused when
+   the browser clock runs fast; some legacy URLs 404; no alert on Worker 5xx; description-length error text unclear;
+   3 failures in `smoke/test_release_first_deploy.py` pin pre-flip dry mail values (fix after the switch).
+
+## 8. Evidence (2 Dec night)
+`qa/evidence/`: `mail_readiness_live_2026-12-02.json` (20/21 measured PASS), `panel_audit_golive_2026-12-02.md`,
+`qa_independent_2026-12-02.md`, `panel_audit_round2_2026-12-02.md`, `qa_independent_round2_2026-12-02.md`,
+`staff_console_staging_2026-12-02.md`, `staging_rehearsal_2026-12-02.json`.
+
+## 9. Rules
+Delegate heavy work; short replies; outward text only via /redteam; never send email or create Gmail drafts; member
+data only inside dpa_guard run folders; commit + push branch and main after each unit; a repo hook rejects shell
+commands containing a bare `*` (use count(1), quoted globs).
