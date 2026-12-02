@@ -1,0 +1,36 @@
+{
+  "_doc": "Real-mail test on staging-gj (operator approval 2 Dec 2026: \"mail test yes\"; recipients limited to the operator's own two addresses). Counts and statuses only, no member data.",
+  "date": "2026-12-02",
+  "environment": "staging-gj",
+  "status": "STOPPED_AT_STEP_2_KEY",
+  "steps": {
+    "1_recipient_guard": {
+      "existing_guard_found": false,
+      "searched": "platform_worker/src (mail.js, listmail/*, accounts/*, routes/apply.js): no allow-list / redirect / test-only recipient var before this change",
+      "added": "MAIL_RECIPIENT_ALLOWLIST (src/mail.js recipientAllowlist / refusedRecipients): set = any to/cc/bcc outside it refused before the provider; deliver() -> {status:'refused'} + audit_log 'mail.refused' (no address stored), applications.delivery_status 'dry_run' (CHECK has no 'refused'; never retried); opsAlert and delivery-failure alerts skip; resendTransport() itself refuses (list stream, expiry reminders)",
+      "check_config": "release.py recipient_guard_problems: production must be empty; a staging env with MAIL_PROVIDER or LIST_MAIL_PROVIDER resend must set it (plain addresses only)",
+      "wrangler_toml": "declared empty in [vars] and all five env sections (production empty)",
+      "unit_proof": "tests/greenjobs_redesign/platform/mail_recipient_guard.test.mjs 5/5 pass; tests/greenjobs_redesign/smoke/test_release.py 49/49 pass (2 new)",
+      "deployed_proof": "NOT RUN: needs a live-mode staging Worker (DRY_RUN 0 + provider key), blocked at step 2"
+    },
+    "2_staging_key": {
+      "result": "BLOCKED",
+      "reason": "ops/resend_worker_keys.py accepts --live only with --env production (argparse choices=['production']; WCFG hard-wired to --env production; both KeySpecs span .ie + .co.uk, so no send.greenjobs.ie-restricted staging key). Brief: if the script cannot target staging, report and stop.",
+      "also": "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN / _ACCOUNT_ID (environments.json api_token_env/account_id_env) are not set in this cloud session; environments.json staging-gj require_dry_run=true makes check-config refuse MAIL_PROVIDER resend there, so a live window also needs a temporary, uncommitted override"
+    },
+    "3_coordination": "no stage.sh / wrangler deploy run by this worker; staging-gj untouched (vars, secrets, Access)",
+    "4_real_sends": "NOT RUN",
+    "5_revert": "nothing to revert (staging-gj never left MAIL_PROVIDER none / DRY_RUN 1)"
+  },
+  "mails_sent": 0,
+  "resend_keys_created": 0,
+  "spend_extra": 0.0,
+  "production_touched": false,
+  "migrated_account_signin_test": {
+    "request": "operator 2 Dec evening: sign in by emailed link with one migrated candidate + one migrated employer on staging-gj",
+    "result": "NOT RUN: depends on a live transactional key on staging-gj (step 2, blocked). No production member data was copied into staging-gj (copying it with no way to complete the sign-in would only add DPA exposure).",
+    "staging_gj_imported_account_count": "not read: no staging-gj Cloudflare credential under environments.json names (GREENJOBS_STAGING_GJ_CLOUDFLARE_*) in this session",
+    "accounts_copied": 0,
+    "accounts_deleted": 0
+  }
+}

@@ -323,6 +323,21 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
+# Staging-only recipient guard (src/mail.js refusedRecipients, 2 Dec 2026): set = the Worker refuses every recipient
+# outside the list before the provider is called. Production never carries it (members must get their mail); a staging
+# environment whose transactional or list provider is "resend" (a live mail test) must carry it, every entry an address.
+def recipient_guard_problems(vars_: dict[str, Any], kind: str, name: str) -> list[str]:
+    raw = str(vars_.get("MAIL_RECIPIENT_ALLOWLIST") or "").strip()
+    if kind == "production":
+        return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"] if raw else []
+    live = "resend" in (vars_.get("MAIL_PROVIDER"), vars_.get("LIST_MAIL_PROVIDER"))
+    entries = [e.strip() for e in raw.split(",") if e.strip()]
+    if live and not entries:
+        return [f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"']
+    bad = [e for e in entries if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+\.[A-Za-z]{2,}", e)]
+    return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST has {len(bad)} entr(y/ies) that are not plain addresses"] if bad else []
+
+
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -363,6 +378,7 @@ def check_wrangler_toml(
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
     problems += access_problems(vars_, ec, ec["wrangler_env"])
+    problems += recipient_guard_problems(vars_, env_kind(ec, env), ec["wrangler_env"])
     # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
     problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment

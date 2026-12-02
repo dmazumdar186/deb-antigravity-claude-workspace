@@ -46,6 +46,7 @@ APPLY_INBOX_UK = ""
 MAIL_PROVIDER = "none"     # resend | none
 MAIL_FROM = ""             # e.g. "GreenJobs <applications@send.greenjobs.ie>" (release.py check-config: send.* only)
 MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
@@ -150,6 +151,7 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
@@ -248,6 +250,7 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
@@ -338,6 +341,7 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
@@ -436,6 +440,7 @@ APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
@@ -584,6 +589,7 @@ MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
 # delivery.failed daily_cap) and raised by a committed change + promote together with the Resend plan (operator's
 # word: spend).
 MAIL_DAILY_CAP = "1300"
+MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 # Budget lines inside MAIL_DAILY_CAP (go-live audit 1 Dec, H1 + M-alert; src/mail.js mailLimit). One total, three lines:
 #   sign-in links + other transactional < 1,300 - 200 - 50 = 1,050/day
 #   applications                       < 1,300 - 50       = 1,250/day  (27x the busiest real day, 46; sign-ins can
