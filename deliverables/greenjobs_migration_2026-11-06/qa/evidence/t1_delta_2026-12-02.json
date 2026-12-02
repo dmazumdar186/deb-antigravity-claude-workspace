@@ -1,0 +1,97 @@
+{
+ "counts_only": true,
+ "ie": {
+  "accepted_recovery": {
+   "cv_not_in_export": 2
+  },
+  "accepted_with_exception": {
+   "cv_not_in_export": 2,
+   "email_invalid": 2
+  },
+  "accounts_gate_exit": 1,
+  "accounts_gate_with_email_exception_exit": 0,
+  "accounts_totals": {
+   "alerts_held_no_consent": 8,
+   "cv_ambiguous": 0,
+   "imported": 2377,
+   "legacy_pending_recruiters_granted": 0,
+   "missing_for_gate": 169,
+   "needs-staff-recovery": 13190,
+   "needs-staff-recovery_accepted": 13021,
+   "needs-staff-recovery_without_ticket": 13190,
+   "profile_fields_edited_by_holder": 0,
+   "profile_fields_expected": 326531,
+   "profile_fields_found": 326531,
+   "profile_fields_mismatched": 0,
+   "profile_fields_missing": 0,
+   "profile_hash_mismatch": 0,
+   "source_accounts": 15567
+  },
+  "applications": {
+   "d1": 17,
+   "extra_in_d1": 24086,
+   "imported": 17,
+   "mismatched": 0,
+   "missing": 0,
+   "source": 17
+  },
+  "jobs": {
+   "d1": 7,
+   "extra_in_d1": 19452,
+   "imported": 7,
+   "mismatched": 0,
+   "missing": 0,
+   "source": 7,
+   "stub_jobs": 1
+  },
+  "jobs_gate_exit": 0,
+  "jobs_problems": 0
+ },
+ "uk": {
+  "accepted_recovery": {
+   "cv_not_in_export": 2
+  },
+  "accepted_with_exception": {
+   "cv_not_in_export": 2,
+   "email_invalid": 2
+  },
+  "accounts_gate_exit": 1,
+  "accounts_gate_with_email_exception_exit": 0,
+  "accounts_totals": {
+   "alerts_held_no_consent": 21,
+   "cv_ambiguous": 0,
+   "imported": 598,
+   "legacy_pending_recruiters_granted": 0,
+   "missing_for_gate": 2,
+   "needs-staff-recovery": 74631,
+   "needs-staff-recovery_accepted": 74629,
+   "needs-staff-recovery_without_ticket": 74631,
+   "profile_fields_edited_by_holder": 0,
+   "profile_fields_expected": 1584071,
+   "profile_fields_found": 1584071,
+   "profile_fields_mismatched": 0,
+   "profile_fields_missing": 0,
+   "profile_hash_mismatch": 0,
+   "source_accounts": 75229
+  },
+  "applications": {
+   "d1": 28,
+   "extra_in_d1": 254199,
+   "imported": 28,
+   "mismatched": 0,
+   "missing": 0,
+   "source": 28
+  },
+  "jobs": {
+   "d1": 9,
+   "extra_in_d1": 53642,
+   "imported": 9,
+   "mismatched": 0,
+   "missing": 0,
+   "source": 9,
+   "stub_jobs": 0
+  },
+  "jobs_gate_exit": 0,
+  "jobs_problems": 0
+ }
+}
