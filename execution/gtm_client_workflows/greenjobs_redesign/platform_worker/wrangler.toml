@@ -557,8 +557,8 @@ routes = [
 crons = ["* * * * *"]   # list mail drains 95 per tick (Mail capacity); application retries stay bounded to 48 h and idempotent
 
 [env.production.vars]
-DRY_RUN = "1"              # flipping to "0" is a go-live decision with the operator's word (CUTOVER_RUNBOOK)
-LIVE_CONFIRM = ""
+DRY_RUN = "0"              # flipping to "0" is a go-live decision with the operator's word (CUTOVER_RUNBOOK)
+LIVE_CONFIRM = "send-applications"
 HOST_SITE_MAP = '{"greenjobs.ie":"ie","www.greenjobs.ie":"ie","greenjobs.co.uk":"uk","www.greenjobs.co.uk":"uk"}'
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"  # GreenJobs Zero Trust (Free), access_setup.py 30 Nov
 ACCESS_AUD = "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5"
@@ -569,7 +569,7 @@ APPLY_INBOX_IE = "rashieda@greenjobs.ie"   # last resort only: job apply_email -
 APPLY_INBOX_UK = "rashieda@greenjobs.ie"   # same; no greenjobs.co.uk mailboxes exist
 # Switch-day flip (CUTOVER_RUNBOOK §2, one committed change + `release.py promote`, never a dashboard edit):
 #   MAIL_PROVIDER = "resend", DRY_RUN = "0", LIVE_CONFIRM = "send-applications"; `release.py check-config --golive` must exit 0 first.
-MAIL_PROVIDER = "none"
+MAIL_PROVIDER = "resend"
 MAIL_FROM = "GreenJobs <no-reply@send.greenjobs.ie>"     # fallback sender; = MAIL_FROM_IE (send.* only: UID E3)
 MAIL_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"  # per-board transactional sender (Resend-verified 28 Nov)
 MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
@@ -616,8 +616,8 @@ CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"
 # check-config refuses the shared send.* domain the moment the list stream can send (fix 11: own stream, alerts.*).
 # Commit B (CUTOVER_RUNBOOK §2) sets LIST_MAIL_PROVIDER = "resend" and LIST_FROM_* on alerts.*; check-config --golive
 # requires both while ALERTS_ENABLED = "1".
-LIST_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"
-LIST_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
+LIST_FROM_IE = "GreenJobs <alerts@alerts.greenjobs.ie>"
+LIST_FROM_UK = "GreenJobs <alerts@alerts.greenjobs.co.uk>"
 LIST_MAIL_RUN_CAP = "95"  # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
 LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro quota: 31 x (1,300 + 300) = 49,600 <= 50,000.
 # Real need: 109 alert subscriptions = <= 109 daily digests; the newsletter drains the rest (a capped send resumes next
@@ -625,7 +625,7 @@ LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro 
 # Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
 # share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
 MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
-LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_PROVIDER = "resend"                    # list stream provider: resend | none (none = list mail never leaves)
 LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
 MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
 LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list
