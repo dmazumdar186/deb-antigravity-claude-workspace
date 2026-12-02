@@ -835,6 +835,15 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
 
 ## Switch-day helpers (floor walk 2, 1 Dec 2026)
 
+- `ops/d1_dump_to_sqlite.py SRC DST [--batch N]` (T-1, 2 Dec): streams a `wrangler d1 export` dump into an on-disk
+  SQLite for the reconcilers' `--d1-sqlite`. `--d1-dump` loads the whole production dump in RAM and every reconcile
+  was killed (exit 137) on the 15 GB cloud container; the line-by-line single-statement build took 85 min, this
+  batched one-transaction build is the fix. Both paths must be inside `$GJ_RUN_DIR` (exit 2 otherwise). Rows 6, 9b and
+  9c run their reconciles serially (`sq`) for the same memory reason (~12 min for all six on 2 Dec).
+- T-1 2 Dec result (archive import, `qa/evidence/t1_archive_2026-12-02.json`): import + apply 15 min; jobs gate exit 0
+  both sites; accounts gate fails only on the 198 no-email holders (IE 190, UK 8) and exits 0 with the operator's
+  exception (`qa/evidence/decision_no_email_holders_2026-12-02.md`).
+
 - `ops/assemble_import_inputs.py`: export-bot manifest (R2 `--prefix`, repeatable) -> `$GJ_RUN_DIR/<site>_<name><suffix>.csv`
   (candidates -> registration), sha256 checked, windows concatenated under one header, a missing site/report = exit 3.
   `--changed-since PREFIX` (repeatable, every pull already imported) keeps only rows of id reports (ClientPK, CandidatePK,
