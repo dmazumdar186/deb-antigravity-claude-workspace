@@ -274,8 +274,16 @@ def save(les: Lesson) -> Path:
 
 
 def find(lesson_id: str, include_archive: bool = True) -> Lesson | None:
+    """Full id, or the short ref an injected bullet shows (id minus its date prefix, see ref()). A ref shared by
+    several lessons resolves only when exactly one of them is active; otherwise None (never a guess)."""
     lessons, _ = load(include_archive)
-    return next((x for x in lessons if x.id == lesson_id), None)
+    hit = next((x for x in lessons if x.id == lesson_id), None)
+    if hit or not lesson_id:
+        return hit
+    same = [x for x in lessons if ref(x) == lesson_id]
+    if len(same) > 1:
+        same = [x for x in same if x.status == "active"]
+    return same[0] if len(same) == 1 else None
 
 
 # ---------------------------------------------------------------------------------------------
@@ -328,7 +336,10 @@ def retrieve(
 
 # 2026-11-25: a step-wording variant at cut 0.52 lifted DEV (v1+v2) F1 0.450 -> 0.466 but dropped held-out v3 F1
 # 0.446 -> 0.429 and all-set precision to 0.466 (< 0.50 floor): rejected, original wording and 0.6 kept.
-JEV_PICK_CUT = 0.6
+# 2026-12-02: 0.6 -> 0.62 with full labels (coverage gap 0): k 7 sweep precision 0.588 -> 0.606, recall 0.515 -> 0.509,
+# avg_inject_chars 654 -> 626 (with the short bullet ref), noise 0; the only setting with >= 60 chars under the 700 ceiling
+# that keeps recall >= the 2026-12-02 row (0.499). brain_eval.md row 2026-12-02b.
+JEV_PICK_CUT = 0.62
 JEV_PICK_TIMEOUT_S = 3.5
 JEV_DAILY_USD_CAP = 0.25
 
@@ -484,8 +495,18 @@ def core(lessons: list[Lesson]) -> list[Lesson]:
     return chosen
 
 
+_ID_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}-")
+
+
+def ref(x: Lesson) -> str:
+    """The id an injected bullet shows: the slug without its YYYY-MM-DD- prefix (2026-12-02: 11 chars x ~4.5
+    bullets per prompt; avg_inject_chars 693.5 -> ~644 with retrieval unchanged). find() resolves it back, so
+    `repeat <ref>` works; observation rows keep full ids (hook_prompt takes ids from the hits, not the text)."""
+    return _ID_DATE_RE.sub("", x.id)
+
+
 def bullet(x: Lesson) -> str:
-    return f"- {x.rule} [{x.id}]"
+    return f"- {x.rule} [{ref(x)}]"
 
 
 # ---------------------------------------------------------------------------------------------
@@ -782,8 +803,9 @@ def hook_prompt(payload: dict[str, Any]) -> str:
     lessons, _ = load()
     hits = retrieve_hybrid(prompt, lessons, exclude=set(st.get("injected", [])))
     sources = {x.id: src for src, x in hits}
-    lines = [bullet(x) for _, x in cap_chars(hits)]
-    ids = [ln.rsplit("[", 1)[1].rstrip("]") for ln in lines]
+    capped = [x for _, x in cap_chars(hits)]
+    lines = [bullet(x) for x in capped]
+    ids = [x.id for x in capped]  # full ids for the evidence rows; the text shows the short ref()
     # counter suffix: the same prompt sent twice is two turns, logged twice
     turn_sha = hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12] + f"-{int(st.get('turns', 0)) + 2}"
     # Holdout arm (causal test of per-prompt injection): the hits are computed as usual but withheld.

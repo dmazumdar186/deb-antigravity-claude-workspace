@@ -1,6 +1,6 @@
 ---
 id: 2026-11-30-step-asked-operator-dashboard-clicks-settings
-triggers: operator step, dashboard, click, enable, settings, permission, token, cloudflare, resend, ask the operator, you need to, api token, step by step, guide, ui, settings page, how do i
+triggers: operator step, dashboard, click, enable, settings, permission, token, cloudflare, resend, ask the operator, you need to, api token, step by step, guide, ui, settings page
 scope: all
 strength: 3
 status: active
