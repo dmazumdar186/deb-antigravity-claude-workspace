@@ -9,3 +9,4 @@
 {"date": "2026-12-02", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-06-mark-state-after-confirmed-send": 0, "2026-11-29-telling-client-partner-sent-listing-prospect": 1, "2026-12-01-once-client-text-handed-final-treat": 1}, "sid": "2aaddfe6", "turn": "f83bebc3e675-9", "v": 1}
 {"date": "2026-12-02", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-30-never-move-session-working-credential-path": 0, "2026-11-30-step-asked-operator-dashboard-clicks-settings": 1}, "sid": "2aaddfe6", "turn": "c8ea1aa08bd1-11", "v": 1}
 {"date": "2026-12-02", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-05-windows-task-one-command-plus-alert": 0}, "sid": "2aaddfe6", "turn": "35eed49bd0cf-13", "v": 1}
+{"date": "2026-12-02", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-20-never-step-depend-live-call-screen-share": 0}, "sid": "2aaddfe6", "turn": "eb21aacd88eb-14", "v": 1}
