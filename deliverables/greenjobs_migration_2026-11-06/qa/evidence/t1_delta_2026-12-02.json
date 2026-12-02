@@ -5,27 +5,26 @@
    "cv_not_in_export": 2
   },
   "accepted_with_exception": {
-   "cv_not_in_export": 2,
-   "email_invalid": 2
+   "cv_not_in_export": 2
   },
-  "accounts_gate_exit": 1,
+  "accounts_gate_exit": 0,
   "accounts_gate_with_email_exception_exit": 0,
   "accounts_totals": {
-   "alerts_held_no_consent": 8,
+   "alerts_held_no_consent": 0,
    "cv_ambiguous": 0,
-   "imported": 2377,
+   "imported": 5,
    "legacy_pending_recruiters_granted": 0,
-   "missing_for_gate": 169,
-   "needs-staff-recovery": 13190,
-   "needs-staff-recovery_accepted": 13021,
-   "needs-staff-recovery_without_ticket": 13190,
+   "missing_for_gate": 0,
+   "needs-staff-recovery": 5,
+   "needs-staff-recovery_accepted": 5,
+   "needs-staff-recovery_without_ticket": 5,
    "profile_fields_edited_by_holder": 0,
-   "profile_fields_expected": 326531,
-   "profile_fields_found": 326531,
+   "profile_fields_expected": 190,
+   "profile_fields_found": 190,
    "profile_fields_mismatched": 0,
    "profile_fields_missing": 0,
    "profile_hash_mismatch": 0,
-   "source_accounts": 15567
+   "source_accounts": 10
   },
   "applications": {
    "d1": 17,
@@ -52,27 +51,26 @@
    "cv_not_in_export": 2
   },
   "accepted_with_exception": {
-   "cv_not_in_export": 2,
-   "email_invalid": 2
+   "cv_not_in_export": 2
   },
-  "accounts_gate_exit": 1,
+  "accounts_gate_exit": 0,
   "accounts_gate_with_email_exception_exit": 0,
   "accounts_totals": {
-   "alerts_held_no_consent": 21,
+   "alerts_held_no_consent": 0,
    "cv_ambiguous": 0,
-   "imported": 598,
+   "imported": 25,
    "legacy_pending_recruiters_granted": 0,
-   "missing_for_gate": 2,
-   "needs-staff-recovery": 74631,
-   "needs-staff-recovery_accepted": 74629,
-   "needs-staff-recovery_without_ticket": 74631,
+   "missing_for_gate": 0,
+   "needs-staff-recovery": 10,
+   "needs-staff-recovery_accepted": 10,
+   "needs-staff-recovery_without_ticket": 10,
    "profile_fields_edited_by_holder": 0,
-   "profile_fields_expected": 1584071,
-   "profile_fields_found": 1584071,
+   "profile_fields_expected": 550,
+   "profile_fields_found": 550,
    "profile_fields_mismatched": 0,
    "profile_fields_missing": 0,
    "profile_hash_mismatch": 0,
-   "source_accounts": 75229
+   "source_accounts": 35
   },
   "applications": {
    "d1": 28,
