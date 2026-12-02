@@ -30,7 +30,7 @@ export function consoleHtml(site, email) {
 <main>
 <section><h2 id="form-title">Post a job</h2>
 <form id="job-form" autocomplete="off">
-<input type="hidden" name="id"><input type="hidden" name="version">
+<input type="hidden" name="job_id"><input type="hidden" name="version">
 <fieldset id="sites"><legend>Post to</legend>
 <label class="inline"><input type="checkbox" name="site_ie" value="ie"${site === 'ie' ? ' checked' : ''}> greenjobs.ie</label>
 <label class="inline"><input type="checkbox" name="site_uk" value="uk"${site === 'uk' ? ' checked' : ''}> greenjobs.co.uk</label>
@@ -57,7 +57,7 @@ ${regionSelect('uk')}
 <label data-apply-for="link" hidden>Apply URL (https only) <input name="apply_url" type="url" maxlength="2000" pattern="https://.+"></label>
 <label>Status <select name="status"><option value="live">Live</option><option value="draft">Draft</option></select></label>
 <label class="inline"><input type="checkbox" name="featured" value="1"> Featured advert (listed first, with a Featured tag)</label>
-<button type="submit">Save</button> <button type="button" id="reset">New job</button>
+<button type="submit">Save</button> <button type="button" id="new-job">New job</button>
 <p id="msg" role="status"></p>
 <p id="view" hidden></p>
 </form></section>
@@ -167,9 +167,9 @@ const CONSOLE_JS = `'use strict';
   }
   // A region select per chosen site; editing shows only the job's own site.
   function syncSites() {
-    const editing = Boolean(form.elements.id.value);
+    const editing = Boolean(form.elements.job_id.value);
     for (const s of ['ie', 'uk']) {
-      const on = editing ? form.elements.id.value.indexOf(s + ':') === 0 : form.elements['site_' + s].checked;
+      const on = editing ? form.elements.job_id.value.indexOf(s + ':') === 0 : form.elements['site_' + s].checked;
       form.querySelector('[data-region-for="' + s + '"]').hidden = !on;
     }
     document.getElementById('sites').hidden = editing;
@@ -183,6 +183,7 @@ const CONSOLE_JS = `'use strict';
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
+    form.elements.job_id.value = j.id;
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const site = j.id.split(':')[0];
@@ -192,8 +193,9 @@ const CONSOLE_JS = `'use strict';
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
   }
-  document.getElementById('reset').addEventListener('click', () => {
-    form.reset(); form.elements.id.value = ''; form.elements.version.value = '';
+  // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)
+  document.getElementById('new-job').addEventListener('click', () => {
+    HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
     syncMode(); syncSites(); showView([]);
     document.getElementById('form-title').textContent = 'Post a job';
@@ -212,12 +214,12 @@ const CONSOLE_JS = `'use strict';
     body.apply_url = f.apply_url.value;
     body.featured = f.featured.checked;
     let r;
-    if (f.id.value) {
-      const site = f.id.value.split(':')[0];
+    if (f.job_id.value) {
+      const site = f.job_id.value.split(':')[0];
       body.region = f['region_' + site].value;
       for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
-      r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.id.value), body);
+      r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
     } else {
       body.sites = ['ie', 'uk'].filter((s) => f['site_' + s].checked);
       if (!body.sites.length) { say('Choose at least one site to post to.'); return; }
@@ -230,7 +232,7 @@ const CONSOLE_JS = `'use strict';
     else {
       say('Saved. It is on the public board within 5 minutes.');
       const urls = r.data.urls || (r.data.url ? [r.data.url] : []);
-      document.getElementById('reset').click();
+      document.getElementById('new-job').click();
       if (body.status !== 'draft') showView(urls);
     }
     load();
