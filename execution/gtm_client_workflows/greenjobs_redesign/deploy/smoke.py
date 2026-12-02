@@ -59,6 +59,9 @@ ALERT_SMOKE_EMAIL = "smoke-alerts@example.com"
 # tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ (REAL header row, fake person on example.com)
 ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
 ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
+# environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
+# fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
+NO_ACCESS_KINDS = ("none", "board_otp")
 SMOKE_PDF = b"%PDF-1.4\n% GreenJobs staging smoke CV (synthetic)\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 # real-browser checks (deploy/browser_smoke.mjs, eye review r2 N1): the on-page apply form per edition, a link-apply
 # button, phone-width overflow. Fixed applicant per edition: a re-run converges on one application row (DRY_RUN).
@@ -1063,8 +1066,10 @@ class Smoke:
         self.check_export()
         if self.mode in ("full", "full_no_access") and self.kind == "production":
             raise ValueError(f"{self.mode} mode never runs against production")
-        if self.mode == "full_no_access" and self.ec.get("access") != "none":
-            raise ValueError("full_no_access is only for an environment without Access (environments.json access = none)")
+        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
+            raise ValueError(
+                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
+            )
         if self.mode == "full":
             self.write_flow()
         elif self.mode == "full_no_access":
@@ -1109,7 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-    if mode == "full_no_access" and ec.get("access") != "none":
+    if mode == "full_no_access" and ec.get("access") not in NO_ACCESS_KINDS:
         print(f"refusing: {args.env} has Access; full_no_access would skip checks it can run", file=sys.stderr)
         return 2
     secrets = {

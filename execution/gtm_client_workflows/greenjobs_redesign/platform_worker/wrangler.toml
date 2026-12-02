@@ -319,7 +319,8 @@ new_sqlite_classes = ["RateCounter"]
 # The same two Workers as [env.staging] / [env.staging-uk], deployed with CLOUDFLARE_ACCOUNT_ID = GreenJobs' account
 # (release.py refuses any other id), on that account's workers.dev subdomain, with its own D1 greenjobs-staging and
 # Pages greenjobs-gj-stg-{ie,uk}. Access is not enabled there yet: every ACCESS_* var is empty, so /admin and
-# /api/admin fail closed; check-config pins that while environments.json says access = none.
+# /api/admin fail closed; check-config pins that while environments.json says access = none. Since 2 Dec access = board_otp:
+# ACCESS_* below name a staging-only One-time-PIN Access app on the pages.dev board hosts (environments.json _access_note).
 [env.staging-gj]
 name = "greenjobs-platform-staging"
 workers_dev = true
@@ -328,9 +329,9 @@ workers_dev = true
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
 LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","greenjobs-gj-stg-ie.pages.dev":"ie"}'   # pages.dev: the board host, reached through the Pages service binding (deploy/pages_proxy, GAP 1)
-ACCESS_TEAM_DOMAIN = ""    # no Access on GreenJobs' account yet: /admin and /api/admin fail closed (401 / 503 auth_unavailable)
-ACCESS_AUD = ""
-STAFF_EMAILS = ""
+ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp (environments.json _access_note, 2 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
+ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"   # that app's AUD (not a secret: it is in every JWT); workers.dev has no Access in front, so the Worker refuses admin there
+STAFF_EMAILS = "debanjan@prodcraft.fyi"
 ACCESS_SERVICE_TOKEN_IDS = ""
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; DRY_RUN + MAIL_PROVIDER none: nothing is ever sent (eye r2 N1: an on-page apply needs a routed inbox)
@@ -426,9 +427,9 @@ crons = []
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
 LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","greenjobs-gj-stg-uk.pages.dev":"uk"}'
-ACCESS_TEAM_DOMAIN = ""    # no Access app on this host: /admin and /api/admin answer not_configured (fail closed); staff use the IE host
-ACCESS_AUD = ""
-STAFF_EMAILS = ""
+ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
+ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"
+STAFF_EMAILS = "debanjan@prodcraft.fyi"
 ACCESS_SERVICE_TOKEN_IDS = ""
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; never sent (DRY_RUN)
