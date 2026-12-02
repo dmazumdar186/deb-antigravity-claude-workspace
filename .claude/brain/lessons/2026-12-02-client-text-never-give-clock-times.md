@@ -11,4 +11,4 @@ supersedes:
 ---
 In client text, never give clock times or durations for our own future actions from a plan or runbook; write an event trigger ("once X is done, I email you"); only code, config or contract values may stand as times
 
-Why: Operator 2026-12-02: the Diana login reply promised 09:40 sign-in and a catch-up by midday from runbook targets; grounding passed because the runbook counted as a source
+Why: Operator 2026-12-02: a client staff login reply promised 09:40 sign-in and a catch-up by midday from runbook targets; grounding passed because the runbook counted as a source
