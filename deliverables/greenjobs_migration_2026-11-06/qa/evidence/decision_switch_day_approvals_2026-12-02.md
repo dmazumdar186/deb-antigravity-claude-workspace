@@ -10,6 +10,7 @@
    active subscriptions (60 on 2 Dec) get alerts; the 48 pending imported ones get nothing, because ALERT_RECONFIRM_ENABLED
    stays "0" in commit B (src/listmail/alerts.js:320). Keith and Diana are told in the login reply (Keith on Cc).
    Superseded: "HELD until Keith replies" (2 Dec afternoon).
+**B3 SUPERSEDES B2 (operator 2 Dec night, after the staff console test and two independent audits): promote B3 `036a296b6ae0d3e6942b546519da599ad35bddca` (branch greenjobs/commit-b3-golive) = B2 + fixes for employer posting from the page (400 unknown_field), free Featured by employer edit, cross-posted jobs editing/closing only one site, relative UK View-live link, signed-out /employer/ JSON; plus the staging-gj Access vars (cf3b67a3, staging only). 416/416 tests, check-config --golive ok, staged staging-gj smoke PASS 52, staff console browser test PASS on both sites (post, edit, close, reopen, close from UK), R2 `release/staging_B3.json`. Fallback: B2 `d6cde833` + `staging_B2.json` with EMPLOYER_POSTING_ENABLED off. Evidence: qa/evidence/staff_console_staging_2026-12-02.md.**
 6. Commit B = B2 `d6cde833` (branch greenjobs/commit-b2-golive) = e0b9ffd + production STAFF_EMAILS adds
    keith@gaiatalent.com and accounts@gaiatalent.com (operator 2 Dec evening). check-config --golive ok; staged on staging-gj,
    smoke PASS, record R2 greenjobs-backups/release/staging_B2.json (sha256 f89c1e7f...). Promote `--sha d6cde833` with
