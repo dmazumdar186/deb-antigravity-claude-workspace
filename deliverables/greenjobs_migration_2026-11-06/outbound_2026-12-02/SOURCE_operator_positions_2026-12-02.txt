@@ -1,0 +1,9 @@
+Operator positions (2 Dec 2026, in session):
+1. "draft the 12:00 done note to Keith now, also send him the plan for tomorrow in simple terms"
+2. "there is no condition for no-go tomorrow, the migration is happening, it has been signed into a legal document"
+3. Keith was sent the 1 Dec follow-up (198 no-email accounts) and has not replied: "we stay on course".
+4. Imported job alerts are held 'pending', no mail, until the client sets the policy (accounts_import.py --alert-policy default hold; T-1 import ran with the default). New alert subscriptions on the new boards use double opt-in.
+5. Production config: PASSWORD_SIGNIN_ENABLED = "0" (every account signs in by emailed link); ALERTS_ENABLED, ACCOUNTS_ENABLED, EMPLOYER_POSTING_ENABLED = "1".
+6. DNS web records TTL 300 s (lowered 1 Dec); MX records unchanged by the switch (runbook row 7 changes only apex A and www CNAME).
+7. Strategies refuses the 'Members profile data' download 08:45-17:00 UTC; row 9c pulls it after 17:00.
+8. Times in the runbook are UTC = Irish / UK time in December.

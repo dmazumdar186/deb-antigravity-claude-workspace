@@ -1,0 +1,13 @@
+To: keith@gaiatalent.com
+Cc: accounts@gaiatalent.com, rashieda@greenjobs.ie
+Subject: Re: GreenJobs: Thursday's switch, email sending, and one request on backups
+
+Hi Keith,
+
+The switch is done. greenjobs.ie and greenjobs.co.uk have been running on the new boards since [FLIP_TIME].
+
+1. Moved and checked against Strategies' records: [JOBS] jobs, [APPLICATIONS] applications and [ACCOUNTS] member accounts.
+2. Tested on both boards: an application with a CV, a job posted and closed by staff, an email in and out of info@, and a member signing in.
+3. Staff now post and manage jobs at www.greenjobs.ie/admin/ and www.greenjobs.co.uk/admin/.
+4. Still to come today: profile changes made during the day, after 17:00, and Strategies' CV files when they arrive.
+5. The 198 accounts with no usable email moved as they are; if one of these members gets in touch, staff can attach a new email in the console.

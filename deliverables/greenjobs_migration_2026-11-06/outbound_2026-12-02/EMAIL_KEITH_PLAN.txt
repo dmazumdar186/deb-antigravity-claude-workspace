@@ -1,0 +1,20 @@
+To: keith@gaiatalent.com
+Cc: accounts@gaiatalent.com, rashieda@greenjobs.ie
+Subject: Re: GreenJobs: Thursday's switch, email sending, and one request on backups
+
+Hi Keith,
+
+Here is tomorrow in plain terms. All times are Irish time.
+
+1. Until 09:30, nothing changes for visitors. Behind the scenes, the latest jobs, applications and member accounts are copied from Strategies and checked against Strategies' own records.
+2. At 09:30, greenjobs.ie and greenjobs.co.uk switch to the new boards. For a few minutes some visitors may still see the old site, so there is no downtime.
+3. By 10:00, anything posted or applied for on the old boards that morning is copied across, so nothing is lost. From then on, staff post and manage jobs in the new staff console.
+4. Between 10:00 and 11:30, I test both boards end to end: an application with a CV, a job posted and closed by staff, an email in and out of info@, and a member signing in. The eight sector domains start forwarding to the matching jobs on greenjobs.co.uk.
+5. By 12:00, I email you to confirm it is done.
+6. After 17:00, profile changes members made during the day are copied across. Strategies only allows that download outside office hours.
+
+Three things that stay as they are:
+
+7. Email to your @greenjobs.ie addresses is not touched.
+8. Members sign in with a link sent by email; no password is needed. Browsing and applying need no sign-in.
+9. Job alerts stay paused until you reply "alerts: all" or "alerts: consented", as in my email of 1 Dec.
