@@ -54,22 +54,47 @@ async function scopedJob(db, site, who, id) {
 }
 
 /** Files of one application, in a fixed order (n = index): imported files, then a CV stored by the new apply form. */
-async function filesOf(db, app) {
-  const { results } = await db.prepare(`SELECT kind, file_name, store_key, bytes, content_type FROM application_files
-     WHERE application_id = ?1 ORDER BY CASE kind WHEN 'cv' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END, source_path`).bind(app.id).all();
-  const out = results.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
+const FILE_ORDER = "CASE kind WHEN 'cv' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END, source_path";
+function fileList(rows, app) {
+  const out = rows.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
   if (app.cv_key) out.push({ kind: 'cv', name: 'cv', store_key: app.cv_key, bytes: null, content_type: null });
   return out.map((f, n) => ({ n, ...f, available: Boolean(f.store_key) }));
+}
+
+async function filesOf(db, app) {
+  const { results } = await db.prepare(`SELECT kind, file_name, store_key, bytes, content_type FROM application_files
+     WHERE application_id = ?1 ORDER BY ${FILE_ORDER}`).bind(app.id).all();
+  return fileList(results, app);
+}
+
+// B3 R2-02 (QA round 2): answers and files for every application of a job in a constant number of queries (chunks of
+// APP_CHUNK ids through json_each), not 2 per application: a job with 1,024 applications went over the Worker's
+// 1,000-subrequest limit (HTTP 500). Rows come back ordered per application exactly as the per-application queries were.
+const APP_CHUNK = 400;
+async function rowsByApp(db, sql, ids) {
+  const by = new Map();
+  for (let i = 0; i < ids.length; i += APP_CHUNK) {
+    const { results } = await db.prepare(sql).bind(JSON.stringify(ids.slice(i, i + APP_CHUNK))).all();
+    for (const r of results) {
+      if (!by.has(r.application_id)) by.set(r.application_id, []);
+      by.get(r.application_id).push(r);
+    }
+  }
+  return by;
 }
 
 export async function applicationsForJob(db, job) {
   const { results } = await db.prepare(`SELECT id, applicant_name, applicant_email, phone, cover_note, cv_key, submitted_at, source
        FROM applications WHERE job_id = ?1 ORDER BY submitted_at DESC, id LIMIT ${MAX_APPS}`).bind(job.id).all();
+  const ids = results.map((a) => a.id);
+  const answersBy = await rowsByApp(db, `SELECT application_id, question, answer FROM application_answers
+     WHERE application_id IN (SELECT value FROM json_each(?1)) ORDER BY application_id, position, question_key`, ids);
+  const filesBy = await rowsByApp(db, `SELECT application_id, kind, file_name, store_key, bytes, content_type FROM application_files
+     WHERE application_id IN (SELECT value FROM json_each(?1)) ORDER BY application_id, ${FILE_ORDER}`, ids);
   const out = [];
   for (const a of results) {
-    const answers = (await db.prepare('SELECT question, answer FROM application_answers WHERE application_id = ?1 ORDER BY position, question_key')
-      .bind(a.id).all()).results;
-    const files = (await filesOf(db, a)).map(({ store_key: _k, ...f }) => f);
+    const answers = (answersBy.get(a.id) || []).map((r) => ({ question: r.question, answer: r.answer }));
+    const files = fileList(filesBy.get(a.id) || [], a).map(({ store_key: _k, ...f }) => f);
     out.push({ id: a.id, name: a.applicant_name, email: a.applicant_email, phone: a.phone || null, cover_note: a.cover_note || null,
       date: a.submitted_at, source: a.source, files, answers });
   }

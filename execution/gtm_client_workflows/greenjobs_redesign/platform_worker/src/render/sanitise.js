@@ -8,7 +8,7 @@ import { esc } from './lib.js';
 
 const KEEP = new Set(['p', 'br', 'ul', 'ol', 'li', 'b', 'strong', 'i', 'em', 'u', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
   'a', 'div', 'span', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'blockquote', 'hr', 'sup', 'sub']);
-const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–', mdash: '—', pound: '£', euro: '€', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®' };
+const NAMED = { amp: '&', lt: '<', gt: '>', colon: ':', Tab: '\t', NewLine: '\n', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–', mdash: '—', pound: '£', euro: '€', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®' };
 
 /** html.unescape for the entities employer adverts use (numeric + common named). */
 export function unescapeHtml(s) {
@@ -39,49 +39,99 @@ function urljoin(base, href) {
   }
 }
 
-export function sanitiseHtml(markup, baseUrl) {
-  let out = String(markup || '').replace(/<(script|style|iframe|object|embed|form|input|button|svg|video|audio)\b[\s\S]*?<\/\1\s*>/gi, ' ');
-  out = out.replace(/<(img|iframe|input|source|link|meta|br\s*\/?)\b[^>]*>/gi, (m, t) => (t.toLowerCase().startsWith('br') ? '<br>' : ' '));
-  out = out.replace(/<!--[\s\S]*?-->/g, ' ');
-  // clean_tag pass, repeated until stable: removing one tag can splice a new one together
-  // ("<a<x> onmouseover=...>" becomes "<a onmouseover=...>" after one pass; build_site.py runs one pass only).
-  for (let i = 0; i < 8; i++) {
-    const next = cleanTags(out, baseUrl);
-    if (next === out) break;
-    out = next;
+// B3 R2-01 (stored XSS, QA round 2): the output is REBUILT from a tokenizer over the allow-list, never edited in
+// place. Every "<" in the input either becomes one of our own normalised tags (an allow-listed name, no attribute but
+// a parsed http(s)/mailto/tel href) or is emitted as "&lt;"; text is copied with no "<" in it. So no removal can
+// splice a tag back together ("<script/x>", "<scr<b></b>ipt>", "</script<b></b>>"), and nothing after this step
+// (the line tidiers below) ever turns text into markup. build_site.py sanitise_html runs the same algorithm.
+const DROP_WITH_CONTENT = new Set(['script', 'style', 'iframe', 'object', 'embed', 'form', 'input', 'button', 'svg', 'video', 'audio',
+  'math', 'textarea', 'select', 'noscript', 'template', 'title', 'xmp', 'noembed', 'noframes', 'plaintext', 'applet', 'frameset']);
+const RAW_TEXT = new Set(['script', 'style', 'textarea', 'title', 'xmp', 'noembed', 'noframes', 'plaintext', 'noscript']); // unclosed: drop to the end
+const TAG_OPEN = /<(\/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>])/y;
+const HREF_OK = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+function safeHref(body, baseUrl) {
+  let href = '';
+  for (const am of (body || '').matchAll(ATTR)) {
+    if (am[1].toLowerCase() === 'href') href = am[0].includes('=') ? am[0].split('=').slice(1).join('=').trim().replace(/^["']+|["']+$/g, '') : '';
   }
-  // A stray "<" that never formed a tag (e.g. a truncated "<img src=x onerror=..." at the end) can no longer
-  // open one inside the page template.
-  out = out.replace(/<(?![/a-z])/gi, '&lt;').replace(/<(\/?)([a-z][a-z0-9]*)(?=[^>]*$)/gi, '&lt;$1$2');
+  if (!href || /^\s*(javascript|data|vbscript|file):/i.test(href)) return '';
+  const abs = urljoin(baseUrl, unescapeHtml(href));
+  let proto = '';
+  try {
+    proto = new URL(abs).protocol;
+  } catch {
+    return '';
+  }
+  return HREF_OK.has(proto) && /^(https?:\/\/|mailto:|tel:)/.test(abs) ? abs : '';
+}
+
+function emitTag(closing, rawTag, body, baseUrl) {
+  let tag = rawTag.toLowerCase();
+  if (!KEEP.has(tag)) return ' ';
+  if (tag === 'h1' || tag === 'h2') tag = 'h3';
+  if (closing) return '</' + tag + '>';
+  const href = tag === 'a' ? safeHref(body, baseUrl) : '';
+  return href ? '<a href="' + esc(href) + '" rel="noopener nofollow">' : '<' + tag + '>';
+}
+
+/** Allow-list rebuild of employer HTML: our tags + text with every "<" escaped (see above). */
+export function rebuildAllowed(markup, baseUrl) {
+  const s = String(markup || '').replace(/\0/g, '');
+  const lower = s.toLowerCase();
+  const n = s.length;
+  let out = '';
+  let i = 0;
+  while (i < n) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) {
+      out += s.slice(i);
+      break;
+    }
+    out += s.slice(i, lt);
+    i = lt;
+    if (s.startsWith('<!--', i)) {
+      const e = s.indexOf('-->', i + 4);
+      out += e >= 0 ? ' ' : '&lt;';
+      i = e >= 0 ? e + 3 : i + 1;
+      continue;
+    }
+    TAG_OPEN.lastIndex = i;
+    const m = TAG_OPEN.exec(s);
+    const gt = m ? s.indexOf('>', i + m[0].length) : -1;
+    if (!m || gt < 0) { // a "<" that never forms a tag is text
+      out += '&lt;';
+      i += 1;
+      continue;
+    }
+    const closing = m[1] === '/';
+    const tag = m[2].toLowerCase();
+    const body = s.slice(i + m[0].length, gt);
+    i = gt + 1;
+    if (!closing && DROP_WITH_CONTENT.has(tag)) {
+      const c = lower.indexOf('</' + tag, i);
+      if (c >= 0) {
+        const e = s.indexOf('>', c);
+        i = e < 0 ? n : e + 1;
+      } else if (RAW_TEXT.has(tag)) {
+        i = n;
+      }
+      out += ' ';
+      continue;
+    }
+    out += emitTag(closing, tag, body, baseUrl);
+  }
+  return out;
+}
+
+export function sanitiseHtml(markup, baseUrl) {
+  let out = rebuildAllowed(markup, baseUrl);
   out = out.replace(/[ \t]+/g, ' ');
   out = divsToParagraphs(out);
   out = unwrapBoldLines(out);
   out = bulletsToLists(out);
   out = collapseBlankLines(out).trim();
   return plainHeadings(factsList(out));
-}
-
-function cleanTags(markup, baseUrl) {
-  return markup.replace(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^>]*)?)\s*\/?>/g, (m, closing, rawTag, attrs) => {
-    let tag = rawTag.toLowerCase();
-    if (!KEEP.has(tag)) return ' ';
-    if (tag === 'h1' || tag === 'h2') tag = 'h3';
-    if (closing) return `</${tag}>`;
-    let keep = '';
-    if (tag === 'a') {
-      let href = '';
-      for (const am of (attrs || '').matchAll(ATTR)) {
-        if (am[1].toLowerCase() === 'href') {
-          href = am[0].includes('=') ? am[0].split('=').slice(1).join('=').trim().replace(/^["']+|["']+$/g, '') : '';
-        }
-      }
-      if (href && !/^\s*(javascript|data|vbscript|file):/i.test(href)) {
-        href = urljoin(baseUrl, unescapeHtml(href));
-        if (/^(https?:\/\/|mailto:|tel:)/.test(href)) keep = ` href="${esc(href)}" rel="noopener nofollow"`;
-      }
-    }
-    return `<${tag}${keep}>`;
-  });
 }
 
 // build_site.MID_SENTENCE_BREAK (eye review r2 m4): a sentence wrapped across two <div>s is one paragraph.

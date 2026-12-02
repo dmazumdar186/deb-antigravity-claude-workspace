@@ -210,7 +210,10 @@ test('Q-HDR: a header a route already set is kept (console CSP, no-referrer)', a
   const redirect = await withSecurityHeaders(new Response(null, { status: 301, headers: { Location: '/x' } }));
   assert.equal(redirect.status, 301);
   assert.match(redirect.headers.get('Content-Security-Policy'), /default-src 'none'/);
-  assert.match(await htmlCsp('<script>a()</script><script type="application/ld+json">{}</script><script src="/x.js"></script>'), /script-src 'self' https:\/\/www\.googletagmanager\.com 'sha256-[^']+'; /);
+  // B3 R2-01: only a template's own inline script is hashed (the _shell theme bootstrap); any other inline script is not
+  const boot = /<script>([\s\S]*?)<\/script>/.exec((await workerModule('site_assets.gen.js')).TEMPLATES._shell)[1];
+  assert.match(await htmlCsp(`<script>${boot}</script><script type="application/ld+json">{}</script><script src="/x.js"></script>`), /script-src 'self' https:\/\/www\.googletagmanager\.com 'sha256-[^']+'; /);
+  assert.match(await htmlCsp('<script>a()</script>'), /script-src 'self' https:\/\/www\.googletagmanager\.com; /);
 });
 
 test('P25: the staging Pages proxy 502 carries the security headers too', async () => {

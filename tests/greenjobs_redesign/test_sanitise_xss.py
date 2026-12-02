@@ -59,8 +59,10 @@ def test_no_handler_script_or_open_tag_survives(markup: str) -> None:
 
 
 def test_the_reported_splice_is_closed() -> None:
+    # B3 R2-01: the tokenizer rebuild never splices "<a" + "<x>" into a tag; the "<a" that never closed is text
     assert (
-        b.sanitise_html("<a<x> onmouseover=alert(1)>hover</a>", BASE) == "<a>hover</a>"
+        b.sanitise_html("<a<x> onmouseover=alert(1)>hover</a>", BASE)
+        == "&lt;a onmouseover=alert(1)>hover</a>"
     )
 
 

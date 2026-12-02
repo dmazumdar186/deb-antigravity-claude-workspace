@@ -309,47 +309,159 @@ def strip_tags(markup: str) -> str:
 _ATTR = re.compile(r"""\s+([a-zA-Z:-]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""")
 
 
-def sanitise_html(markup: str, base_url: str) -> str:
-    """Employer-authored HTML: keep structure, drop scripts, media, event
-    handlers, styles and every attribute except a safe absolute href."""
-    out = re.sub(r"<(script|style|iframe|object|embed|form|input|button|svg|video|audio)\b.*?</\1\s*>", " ", markup or "", flags=re.S | re.I)
-    out = re.sub(r"<(img|iframe|input|source|link|meta|br\s*/?)\b[^>]*>", lambda m: "<br>" if m.group(1).lower().startswith("br") else " ", out, flags=re.I)
-    out = re.sub(r"<!--.*?-->", " ", out, flags=re.S)
+_KEEP_TAGS = {
+    "p",
+    "br",
+    "ul",
+    "ol",
+    "li",
+    "b",
+    "strong",
+    "i",
+    "em",
+    "u",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "a",
+    "div",
+    "span",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "td",
+    "th",
+    "blockquote",
+    "hr",
+    "sup",
+    "sub",
+}
+_DROP_WITH_CONTENT = {
+    "script",
+    "style",
+    "iframe",
+    "object",
+    "embed",
+    "form",
+    "input",
+    "button",
+    "svg",
+    "video",
+    "audio",
+    "math",
+    "textarea",
+    "select",
+    "noscript",
+    "template",
+    "title",
+    "xmp",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "applet",
+    "frameset",
+}
+_RAW_TEXT = {
+    "script",
+    "style",
+    "textarea",
+    "title",
+    "xmp",
+    "noembed",
+    "noframes",
+    "plaintext",
+    "noscript",
+}
+_TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>])")
 
-    def clean_tag(m: re.Match[str]) -> str:
-        closing, tag, attrs = m.group(1), m.group(2).lower(), m.group(3) or ""
-        if tag not in {"p", "br", "ul", "ol", "li", "b", "strong", "i", "em", "u", "h1", "h2", "h3", "h4", "h5", "h6",
-                       "a", "div", "span", "table", "thead", "tbody", "tr", "td", "th", "blockquote", "hr", "sup", "sub"}:
-            return " "
+
+def _safe_href(body: str, base_url: str) -> str:
+    href = ""
+    for am in _ATTR.finditer(body or ""):
+        if am.group(1).lower() == "href":
+            href = (
+                am.group(0).split("=", 1)[1].strip().strip("\"'")
+                if "=" in am.group(0)
+                else ""
+            )
+    if not href or re.match(r"^\s*(javascript|data|vbscript|file):", href, re.I):
+        return ""
+    absu = urljoin(base_url, html.unescape(href))
+    try:
+        scheme = urlsplit(absu).scheme.lower()
+    except ValueError:
+        return ""
+    return (
+        absu
+        if scheme in {"http", "https", "mailto", "tel"}
+        and absu.startswith(("http://", "https://", "mailto:", "tel:"))
+        else ""
+    )
+
+
+def rebuild_allowed(markup: str, base_url: str) -> str:
+    """B3 R2-01 (stored XSS, QA round 2): the output is REBUILT from a tokenizer over the allow-list, never edited
+    in place. Every "<" either becomes one of our own normalised tags (allow-listed name, no attribute but a parsed
+    http(s)/mailto/tel href) or is emitted as "&lt;"; text never carries a "<", so no removal can splice a tag back
+    together ("<script/x>", "<scr<b></b>ipt>"). Same algorithm as platform_worker/src/render/sanitise.js.
+    """
+    s = (markup or "").replace("\0", "")
+    lower = s.lower()
+    n = len(s)
+    out: list[str] = []
+    i = 0
+    while i < n:
+        lt = s.find("<", i)
+        if lt < 0:
+            out.append(s[i:])
+            break
+        out.append(s[i:lt])
+        i = lt
+        if s.startswith("<!--", i):
+            e = s.find("-->", i + 4)
+            out.append(" " if e >= 0 else "&lt;")
+            i = e + 3 if e >= 0 else i + 1
+            continue
+        m = _TAG_OPEN.match(s, i)
+        gt = s.find(">", m.end()) if m else -1
+        if not m or gt < 0:  # a "<" that never forms a tag is text
+            out.append("&lt;")
+            i += 1
+            continue
+        closing, tag, body = m.group(1) == "/", m.group(2).lower(), s[m.end() : gt]
+        i = gt + 1
+        if not closing and tag in _DROP_WITH_CONTENT:
+            c = lower.find("</" + tag, i)
+            if c >= 0:
+                e = s.find(">", c)
+                i = n if e < 0 else e + 1
+            elif tag in _RAW_TEXT:
+                i = n
+            out.append(" ")
+            continue
+        if tag not in _KEEP_TAGS:
+            out.append(" ")
+            continue
         if tag in {"h1", "h2"}:
             tag = "h3"
         if closing:
-            return f"</{tag}>"
-        keep = ""
-        if tag == "a":
-            href = ""
-            for am in _ATTR.finditer(attrs):
-                if am.group(1).lower() == "href":
-                    raw = am.group(0).split("=", 1)[1].strip().strip("\"'") if "=" in am.group(0) else ""
-                    href = raw
-            if href and not re.match(r"^\s*(javascript|data|vbscript|file):", href, re.I):
-                href = urljoin(base_url, html.unescape(href))
-                if href.startswith(("http://", "https://", "mailto:", "tel:")):
-                    keep = f' href="{esc(href)}" rel="noopener nofollow"'
-        return f"<{tag}{keep}>"
+            out.append(f"</{tag}>")
+            continue
+        href = _safe_href(body, base_url) if tag == "a" else ""
+        out.append(
+            f'<a href="{esc(href)}" rel="noopener nofollow">' if href else f"<{tag}>"
+        )
+    return "".join(out)
 
-    # clean_tag pass, repeated until stable: removing one tag can splice a new one together
-    # ("<a<x> onmouseover=...>" becomes "<a onmouseover=...>" after one pass). Same loop as the Worker's
-    # platform_worker/src/render/sanitise.js (ported 2026-11-20; tests/greenjobs_redesign/test_sanitise_xss.py).
-    for _ in range(8):
-        nxt = re.sub(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)((?:\s+[^>]*)?)\s*/?>", clean_tag, out)
-        if nxt == out:
-            break
-        out = nxt
-    # A stray "<" that never formed a tag (e.g. a truncated "<img src=x onerror=..." at the end) can no longer
-    # open one inside the page template.
-    out = re.sub(r"<(?![/a-z])", "&lt;", out, flags=re.I)
-    out = re.sub(r"<(/?)([a-z][a-z0-9]*)(?=[^>]*\Z)", r"&lt;\1\2", out, flags=re.I)
+
+def sanitise_html(markup: str, base_url: str) -> str:
+    """Employer-authored HTML: keep structure, drop scripts, media, event
+    handlers, styles and every attribute except a safe absolute href."""
+    out = rebuild_allowed(markup, base_url)
     out = re.sub(r"[ \t]+", " ", out)
     out = divs_to_paragraphs(out)
     out = unwrap_bold_lines(out)
@@ -4046,7 +4158,7 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         if API_BASE:
             csp_extra["connect-src"] = sorted(set(csp_extra.get("connect-src", [])) | {API_BASE})
             csp_extra["form-action"] = [API_BASE]  # the apply form posts to the Worker origin (no-JS fallback, eye r2 N1)
-        write_pages_files(out, board_site, robots_index, site_base, csp_extra)
+        write_pages_files(out, board_site, robots_index, site_base, csp_extra, template_script_bodies(src))  # B3 R2-01: template scripts only
     except (OSError, ValueError) as e:
         print(f"FAIL  Pages files (_redirects/_headers): {e}", file=sys.stderr)
         return 1
@@ -4177,25 +4289,59 @@ def pages_redirect_rules(bulk: dict[str, Any], site: str, job_ids: set[str] | No
     return rules
 
 
-def inline_script_hashes(out: Path) -> list[str]:
-    """CSP 'sha256-...' sources for every inline executable <script> in the built pages (JSON-LD is data, not code)."""
+_SCRIPT_RE = re.compile(r"<script\b([^>]*)>(.*?)</script>", re.S | re.I)
+
+
+def _executable(attrs: str) -> bool:
+    return not (
+        re.search(r"\bsrc\s*=", attrs, re.I)
+        or re.search(r"type\s*=\s*[\"']?application/(ld\+)?json", attrs, re.I)
+    )
+
+
+def template_script_bodies(src: Path) -> set[str]:
+    """B3 R2-01: the inline executable scripts the page templates themselves carry (the only ones the CSP may allow)."""
+    return {
+        body
+        for text in load_templates(src).values()
+        for attrs, body in _SCRIPT_RE.findall(text)
+        if _executable(attrs)
+    }
+
+
+def inline_script_hashes(out: Path, allowed: set[str] | None = None) -> list[str]:
+    """CSP 'sha256-...' sources for the inline executable <script>s in the built pages (JSON-LD is data, not code).
+    allowed (the build passes template_script_bodies): only those bodies are hashed, so a script that reached a page
+    through content is never allowed to run. None = every inline script (unit tests of the header shape).
+    """
     found: set[str] = set()
     for page in out.rglob("*.html"):
-        for attrs, body in re.findall(r"<script\b([^>]*)>(.*?)</script>", page.read_text(encoding="utf-8"), flags=re.S | re.I):
-            if re.search(r"\bsrc\s*=", attrs, re.I) or re.search(r"type\s*=\s*[\"']?application/(ld\+)?json", attrs, re.I):
+        for attrs, body in _SCRIPT_RE.findall(page.read_text(encoding="utf-8")):
+            if not _executable(attrs) or (allowed is not None and body not in allowed):
                 continue
-            found.add("'sha256-" + base64.b64encode(hashlib.sha256(body.encode("utf-8")).digest()).decode("ascii") + "'")
+            found.add(
+                "'sha256-"
+                + base64.b64encode(
+                    hashlib.sha256(body.encode("utf-8")).digest()
+                ).decode("ascii")
+                + "'"
+            )
     return sorted(found)
 
 
-def pages_headers(out: Path, robots_index: bool, extra: dict[str, list[str]] | None = None) -> str:
+def pages_headers(
+    out: Path,
+    robots_index: bool,
+    extra: dict[str, list[str]] | None = None,
+    allowed_scripts: set[str] | None = None,
+) -> str:
     """The Pages _headers file: security headers on every path, noindex unless this build is the indexed one.
     extra: {directive: [origin, ...]} appended to script-src / connect-src / img-src (GA4 hosts in an analytics
     build; the Worker origin when the API is on another host). Nothing else is ever widened."""
     ex = extra or {}
     add = lambda d: "".join(" " + h for h in ex.get(d, []))  # noqa: E731
     csp = "; ".join([
-        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + " ".join(inline_script_hashes(out)), "style-src 'self' 'unsafe-inline'",
+        "default-src 'self'", "script-src 'self'" + add("script-src") + " " + " ".join(inline_script_hashes(out, allowed_scripts)), "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data:" + add("img-src"), "font-src 'self'", "media-src 'self'", "connect-src 'self'" + add("connect-src"), "manifest-src 'self'",
         "form-action 'self'" + add("form-action"), "frame-ancestors 'none'", "base-uri 'self'", "object-src 'none'", "upgrade-insecure-requests",
     ])
@@ -4223,7 +4369,8 @@ def apply_robots_policy(out: Path, robots_index: bool, site_base: str) -> None:
     (out / "robots.txt").write_text(robots, encoding="utf-8")
 
 
-def write_pages_files(out: Path, board_site: str | None, robots_index: bool, site_base: str, csp_extra: dict[str, list[str]] | None = None) -> None:
+def write_pages_files(out: Path, board_site: str | None, robots_index: bool, site_base: str, csp_extra: dict[str, list[str]] | None = None,
+                      allowed_scripts: set[str] | None = None) -> None:
     """_redirects (when the build is for one board's domain) and _headers, after validation."""
     apply_robots_policy(out, robots_index, site_base)
     if board_site:
@@ -4238,7 +4385,7 @@ def write_pages_files(out: Path, board_site: str | None, robots_index: bool, sit
             f"# generated by build_site.py from ops/generated/bulk_redirects.json ({board_site}); {len(rules)} rules\n"
             + "# internal-only paths (no file ships; Pages answers 404): " + " ".join(internal_page_rules()) + "\n"
             + "".join(f"{old} {new} 301\n" for old, new in rules), encoding="utf-8")
-    (out / "_headers").write_text(pages_headers(out, robots_index, csp_extra), encoding="utf-8")
+    (out / "_headers").write_text(pages_headers(out, robots_index, csp_extra, allowed_scripts), encoding="utf-8")
 
 
 def main() -> int:
