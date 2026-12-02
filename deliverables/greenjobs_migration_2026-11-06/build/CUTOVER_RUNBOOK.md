@@ -281,8 +281,11 @@ doh()  { curl -fsS -H 'accept: application/dns-json' "https://cloudflare-dns.com
 doh8() { curl -fsS "https://dns.google/resolve?name=$2&type=$1" | jq -r '.Answer[]?.data'; }
 # BUILD_TOKEN (panel F11): the value lives in the cloud environment secret GREENJOBS_PROD_BUILD_TOKEN (same pattern as the
 # session's GREENJOBS_STAGING_BUILD_TOKEN; name per deploy/ENVIRONMENTS.md and greenjobs_promote.yml). Row 3 puts it on the
-# Worker; the smoke (row 8) and the section 3 item 2 count check read it here. Unset: the operator adds it before row 3.
-[ -n "$GREENJOBS_PROD_BUILD_TOKEN" ] || echo "STOP before row 3: GREENJOBS_PROD_BUILD_TOKEN unset (cloud environment secret)"
+# Worker; the smoke (row 8) and the section 3 item 2 count check read it here. No operator step (operator 2 Dec: we do it):
+# unset -> reuse the session file, else generate once and keep it (0600, gitignored .tmp, never printed). Container lost
+# after row 3 -> generate a new one and re-put it on the Worker (row 3's put command): builds read it only from the secret.
+BT_FILE=.tmp/greenjobs_release/prod_build_token; mkdir -p .tmp/greenjobs_release
+[ -n "$GREENJOBS_PROD_BUILD_TOKEN" ] || { [ -s "$BT_FILE" ] || (umask 077; python3 -c 'import secrets; print(secrets.token_urlsafe(48), end="")' > "$BT_FILE"); export GREENJOBS_PROD_BUILD_TOKEN="$(cat "$BT_FILE")"; }
 export GREENJOBS_SMOKE_BUILD_TOKEN="$GREENJOBS_PROD_BUILD_TOKEN"
 # r2keep FILE NAME (panel F05): the production ledger is container-local; copy each file to R2 right after it is written,
 # read it back, compare bytes. release_ledger_r2.py push refuses non-staging records, so this uses its put/get commands.
