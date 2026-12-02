@@ -1,0 +1,193 @@
+[
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "TXT",
+  "name": "resend._domainkey.send.greenjobs.co.uk",
+  "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCyRz/SGcP5gLGRcePl9tSA2pxpkZIcbwu5W7LZdqvbjFTSqRG8wjku0s4uBRU35SfOx9pV4gKL4pffTyAkCtugyJp8E1dOScGWG5dPlrNOpiGY5p6Esb68B3ZztFEKF5MQx/butxUOHb893DYr0SymG9NrQ/R5RYTm65QlKsRrlwIDAQAB",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "MX",
+  "name": "send.send.greenjobs.co.uk",
+  "content": "feedback-smtp.eu-west-1.amazonses.com",
+  "ttl": 3600,
+  "priority": 10
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "TXT",
+  "name": "send.send.greenjobs.co.uk",
+  "content": "v=spf1 include:amazonses.com ~all",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "rsend.send.greenjobs.co.uk",
+  "content": "send.forge.rmta.net",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "resend._domainkey.send.greenjobs.ie",
+  "content": "p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDApKC9FlsiQxy5NHqtmf6GQGXTY43cgiUTVovqoRT32bSxbDQ71En3hKbBDLt8fEbMCMbjM0Kg2WZpXAWUE07X6Bw5M0l6iU/K2Tn1EQ8EkB3oN2P08h3cApslS+hoW3NhLFz2tOFFWO3p8qfWWh02tpYFvGVXmvhEDQBnByjyrwIDAQAB",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "MX",
+  "name": "send.send.greenjobs.ie",
+  "content": "feedback-smtp.eu-west-1.amazonses.com",
+  "ttl": 3600,
+  "priority": 10
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "send.send.greenjobs.ie",
+  "content": "v=spf1 include:amazonses.com ~all",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "rsend.send.greenjobs.ie",
+  "content": "send.forge.rmta.net",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "blog.greenjobs.co.uk",
+  "content": "blog-greenjobs-co-uk.cname.strategiesuk.net",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "A",
+  "name": "blog.greenjobs.ie",
+  "content": "174.120.117.60",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "blog.greenjobs.ie",
+  "content": "\"v=spf1 ip4:185.43.232.13 include:spf.webhostingireland.ie ip4:81.17.241.90 +a +mx ~all\"",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "ctct1._domainkey.greenjobs.co.uk",
+  "content": "100._domainkey.dkim1.ccsend.com",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.co.uk",
+  "type": "CNAME",
+  "name": "ctct2._domainkey.greenjobs.co.uk",
+  "content": "200._domainkey.dkim2.ccsend.com",
+  "ttl": 14400
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "_cpanel-dcv-test-record.greenjobs.ie",
+  "content": "_cpanel-dcv-test-record=pF0DSJOTTzOkCa0j1_8WavESF_xKXzzfGZfUKuI0YIJDD_4W1dnVoFTcImtaAhXu",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_b28db204b6648368613a20b4090a87e4.blog.greenjobs.ie",
+  "content": "172a5466b81efaf75c8ad2decb2a807d.4b866fad7ca2a1259739dde7d59396eb.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_4dfb0a16ccceda30ef0eb0d1521ea44d.blog.greenjobs.ie",
+  "content": "938fb8896fc0da17fd0b0e9744feae90.65730f87d4d7cf9bef3a633fd1c09454.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_e61ad71c65135a77d357d3e2aedbe8cb.blog.greenjobs.ie",
+  "content": "c2d84ef331ad1791a2318aa94f217ae9.1c3d84bbf53eba54e9a8e85dc709a6db.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_91409607f5e437af56fd5f98d93d3b8f.blog.greenjobs.ie",
+  "content": "e53b7bcada2d4ce708c359e313cbf87a.8e037a1ec9cf9968bfedf919d1cc0f9a.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_bd3839eb81658e0cfc2789ff36daf529.blog.greenjobs.ie",
+  "content": "8087ac382d8c934cd9523a6092c75b08.2cada135c73d434ac0b9edf1ae7bbeed.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_3fa7df66daacbb0438960912b6335070.blog.greenjobs.ie",
+  "content": "d2d833cb0ec6d4bb5b1410010c76870f.a9a40a96a1760e109dedcf53e4cf0f95.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_c5cb685e14a9252d7603ebd56dcbbfbc.blog.greenjobs.ie",
+  "content": "bc0cc46b988d72101a639cd804912177.90763afb3b27da5b4df70bfee5c6a62c.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_7e0155e7d729f97e9c7054d5cf430927.blog.greenjobs.ie",
+  "content": "b9436819930bee8e71769b73c7e1c31a.2dcfcb3facbf9b7eab5e115f7c93b4dd.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_884b22bd8f93d6d75a9e8eba8186961c.blog.greenjobs.ie",
+  "content": "4df3eb61254228444dc87c350c629a3f.b43ccf831bd00e8dbe39da3745b6ee78.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_2f817c6bf2a306d29e483439c46ff0d5.blog.greenjobs.ie",
+  "content": "a2a52908098af87339ba601f46155c4c.a842ef93fdbc521e71e0c7dbf90a2d92.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_e7bf5f15a47b584a51866fc84b924275.blog.greenjobs.ie",
+  "content": "8341f5a6a2db59d968dbe028f59f253a.ff25439977de32cef4d4672b41cb478c.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "CNAME",
+  "name": "_bd6a450006ec6bb8bbfd7266d84a4021.blog.greenjobs.ie",
+  "content": "f6f998d35ee4c2edaede7072d8e6f5f0.1a3e1babf13e1c1c940c1b5c2383e9d5.comodoca.com",
+  "ttl": 3600
+ },
+ {
+  "zone": "greenjobs.ie",
+  "type": "TXT",
+  "name": "_acme-challenge.www.blog.greenjobs.ie",
+  "content": "krPGzCuxCrYmQHjg_8IbF03Y75DKTQ9jVJPnCwYxXbM",
+  "ttl": 3600
+ }
+]

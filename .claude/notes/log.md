@@ -198,3 +198,4 @@ Source: execution/gtm_client_workflows/gaia_sourcing/tests
 
 - [drh] david@drhsearch.com: 2026-12-01 operator sent the Founding AE shortlist reply (5 candidates, page prodcraft-shortlist-k7q2.pages.dev, redteam sha bd4a54844d5b). Promised on "yes": 5 verified emails + 8 more candidates (11 remaining filter-passers in scratch drh/ae; re-verify before sending). No reply = stop; no further follow-ups.
 - [greenjobs] reconcile memory 2026-12-02: --d1-dump of the full production D1 (~180k holders, 278k applications) is OOM-killed (137) on the 15 GB cloud container even serially; use ops/d1_dump_to_sqlite.py + --d1-sqlite and run reconciles serially.
+- [greenjobs] 27 Nov: Keith test-site link answered by the operator himself (sent from his own mailbox); EMAIL_KEITH_TEST_LINK.txt not used.
