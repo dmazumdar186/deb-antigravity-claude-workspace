@@ -2,10 +2,10 @@
 id: 2026-11-20-never-hand-operator-client-decision-engineering
 triggers: your call, you decide, client decision, questions for keith, questions for the client, ask keith, ask the client, question list, scope question, scope decision, i'm the messenger, open questions
 scope: all
-strength: 3
+strength: 4
 status: active
 created: 2026-11-20
-confirmed: 2026-11-30
+confirmed: 2026-12-02
 source: 4d4e57b (earliest commit holding this lesson in a shallow clone)
 supersedes:
 ---

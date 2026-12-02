@@ -58,11 +58,40 @@ export function headerSafe(s, max = 200) {
   return String(s ?? '').replace(HEADER_UNSAFE_RE, ' ').trim().slice(0, max);
 }
 
+/** Staging-only recipient guard (2 Dec 2026, live mail test on staging-gj): when MAIL_RECIPIENT_ALLOWLIST (comma list)
+ *  is set, a message with ANY recipient (to / cc / bcc) outside it is refused before the provider is called: deliver()
+ *  answers {status:'refused'} with an audit_log 'mail.refused' row, opsAlert() returns false, and resendTransport()
+ *  itself refuses (so the list stream and expiry reminders are covered too). Unset or empty = no guard: production
+ *  (release.py check-config pins it empty there; a staging env with MAIL_PROVIDER resend must set it). */
+export function recipientAllowlist(env) {
+  const raw = String((env && env.MAIL_RECIPIENT_ALLOWLIST) || '').trim();
+  if (!raw) return null;
+  return new Set(raw.split(',').map((s) => s.trim().toLowerCase()).filter(Boolean));
+}
+
+/** Recipients of a payload that the allow-list refuses (empty = send allowed or no guard). A payload with no
+ *  recipient at all is refused while the guard is on. */
+export function refusedRecipients(env, payload) {
+  const allow = recipientAllowlist(env);
+  if (!allow) return [];
+  const all = ['to', 'cc', 'bcc'].flatMap((k) => {
+    const v = payload && payload[k];
+    return v == null ? [] : Array.isArray(v) ? v : [v];
+  }).map((a) => {
+    const s = String(a ?? '').trim().toLowerCase();
+    const m = s.match(/<([^>]*)>\s*$/);
+    return m ? m[1].trim() : s;
+  });
+  if (!all.length) return ['(none)'];
+  return all.filter((a) => !allow.has(a));
+}
+
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
 export function resendTransport(fetchImpl = (...a) => fetch(...a), { timeoutMs = SEND_TIMEOUT_MS, stream = 'transactional' } = {}) {
   return async (payload, env, idempotencyKey) => {
+    if (refusedRecipients(env, payload).length) return { ok: false, status: 0, refused: true }; // never reaches the provider
     const res = await fetchImpl(PROVIDER_URL, {
       method: 'POST',
       signal: AbortSignal.timeout(timeoutMs),
@@ -165,7 +194,9 @@ export function createMailer({ transport } = {}) {
       const to = env.OPS_ALERT_EMAIL || '';
       if (!first || !to || !isValidEmail(to) || !isLive(env)) return;
       if (!(await underCap(env, db, now, 'alert'))) return;
-      const r = await send(buildAlertEmail(env, key, reason), env, `alert:${key}`);
+      const alert = buildAlertEmail(env, key, reason);
+      if (refusedRecipients(env, alert).length) return;
+      const r = await send(alert, env, `alert:${key}`);
       if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${key}`);
     } catch {
       console.error('mail: alert_failed', key);
@@ -177,6 +208,18 @@ export function createMailer({ transport } = {}) {
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
       if (!isLive(env)) return { status: 'dry_run' };
+      const refused = refusedRecipients(env, payload);
+      if (refused.length) {
+        try {
+          await db.prepare(SQL_AUDIT_ROW)
+            .bind(nowIso(now), 'system', 'mail.refused', kind === 'application' ? 'application' : 'mail', idempotencyKey,
+              `mail.refused:${idempotencyKey}`, JSON.stringify({ reason: 'recipient_not_allowlisted', count: refused.length }))
+            .run();
+        } catch {
+          console.error('mail: refused_row_failed');
+        }
+        return { status: 'refused', reason: 'recipient_not_allowlisted' };
+      }
       const send = transport || resendTransport();
       const fail = async (reason) => {
         await onFailure(env, db, send, idempotencyKey, reason, now);
@@ -209,6 +252,7 @@ export function createMailer({ transport } = {}) {
         if (!(await underCap(env, db, now, 'alert'))) return false;
         const send = transport || resendTransport();
         const payload = { from: headerSafe(env.MAIL_FROM), to: [headerSafe(to, 254)], subject: headerSafe(email.subject), text: email.text };
+        if (refusedRecipients(env, payload).length) return false;
         const r = await send(payload, env, `alert:${action}:${key}`);
         if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${action}:${key}`);
         return !!(r && r.ok);

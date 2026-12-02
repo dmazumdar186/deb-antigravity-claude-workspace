@@ -95,19 +95,37 @@ def staging_envs(cfg: dict[str, Any]) -> list[str]:
 NO_ACCESS_MODE = "full_no_access"
 
 
+# Access kinds that smoke in full_no_access (no service token, so the admin write flow cannot run unattended):
+# "none" = no Access anywhere, every ACCESS_* var empty, admin fails closed on every host;
+# "board_otp" (staging-gj, 2 Dec 2026) = a staging-only Access app (One-time PIN, humans only) on the BOARD hosts'
+# /admin* and /api/admin* paths, nothing in front of the workers.dev hosts. The Worker carries the team domain, AUD and
+# staff list, so a human passes on the board host while every workers.dev admin request (no / forged JWT, service-token
+# headers) is refused by the Worker's own JWT check: the full_no_access fail-closed probes, which run on worker_urls
+# only, still hold, and a real staff login is testable by hand.
+NO_ACCESS_KINDS = ("none", "board_otp")
+
+
 def access_problems(vars_: dict[str, Any], ec: dict[str, Any], name: str) -> list[str]:
     """An environment without Access (environments.json access = "none") must leave every ACCESS_* var and the staff
-    list empty and the smoke sign-in hook off, so /admin and /api/admin fail closed (401 / 503), and must smoke in
-    full_no_access mode; an environment WITH Access never smokes in that mode."""
+    list empty and the smoke sign-in hook off, so /admin and /api/admin fail closed (401 / 503). access = "board_otp"
+    must set the team domain, AUD and staff list (the board-host Access app) and still carry no service token and no
+    smoke hook. Both smoke in full_no_access mode; an environment with service-token Access never does."""
     out = []
-    if ec.get("access") == "none":
+    kind = ec.get("access")
+    if kind == "none":
         for k in ("ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "ACCESS_SERVICE_TOKEN_IDS", "STAFF_EMAILS"):
             if str(vars_.get(k) or "").strip():
                 out.append(f"env.{name}.vars.{k} must be empty (access = none: admin fails closed)")
-        if vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
-            out.append(f'env.{name}.vars.ACCOUNT_DEBUG_HOOK must be "0" (access = none: no service token)')
-    if (ec.get("smoke_mode") == NO_ACCESS_MODE) != (ec.get("access") == "none"):
-        out.append(f"smoke_mode {NO_ACCESS_MODE} goes with access = none and only with it ({name})")
+    if kind == "board_otp":
+        for k in ("ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "STAFF_EMAILS"):
+            if not str(vars_.get(k) or "").strip():
+                out.append(f"env.{name}.vars.{k} must be set (access = board_otp: the board-host Access app)")
+        if str(vars_.get("ACCESS_SERVICE_TOKEN_IDS") or "").strip():
+            out.append(f"env.{name}.vars.ACCESS_SERVICE_TOKEN_IDS must be empty (access = board_otp: humans only)")
+    if kind in NO_ACCESS_KINDS and vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
+        out.append(f'env.{name}.vars.ACCOUNT_DEBUG_HOOK must be "0" (access = {kind}: no service token)')
+    if (ec.get("smoke_mode") == NO_ACCESS_MODE) != (kind in NO_ACCESS_KINDS):
+        out.append(f"smoke_mode {NO_ACCESS_MODE} goes with access = none / board_otp and only with them ({name})")
     return out
 
 
@@ -323,6 +341,21 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
+# Staging-only recipient guard (src/mail.js refusedRecipients, 2 Dec 2026): set = the Worker refuses every recipient
+# outside the list before the provider is called. Production never carries it (members must get their mail); a staging
+# environment whose transactional or list provider is "resend" (a live mail test) must carry it, every entry an address.
+def recipient_guard_problems(vars_: dict[str, Any], kind: str, name: str) -> list[str]:
+    raw = str(vars_.get("MAIL_RECIPIENT_ALLOWLIST") or "").strip()
+    if kind == "production":
+        return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"] if raw else []
+    live = "resend" in (vars_.get("MAIL_PROVIDER"), vars_.get("LIST_MAIL_PROVIDER"))
+    entries = [e.strip() for e in raw.split(",") if e.strip()]
+    if live and not entries:
+        return [f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"']
+    bad = [e for e in entries if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+\.[A-Za-z]{2,}", e)]
+    return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST has {len(bad)} entr(y/ies) that are not plain addresses"] if bad else []
+
+
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -363,6 +396,7 @@ def check_wrangler_toml(
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
     problems += access_problems(vars_, ec, ec["wrangler_env"])
+    problems += recipient_guard_problems(vars_, env_kind(ec, env), ec["wrangler_env"])
     # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
     problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment

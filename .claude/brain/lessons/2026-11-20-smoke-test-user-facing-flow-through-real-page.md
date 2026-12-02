@@ -2,10 +2,10 @@
 id: 2026-11-20-smoke-test-user-facing-flow-through-real-page
 triggers: smoke test, smoke-test, e2e, end-to-end, end to end, form, application form, submit, browser, playwright, user flow, test the site, test the website, tested the site, website testing, negative test, go-live check
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-11-20
-confirmed: 2026-11-20
+confirmed: 2026-12-02
 source: b1ee9ba9
 supersedes:
 ---

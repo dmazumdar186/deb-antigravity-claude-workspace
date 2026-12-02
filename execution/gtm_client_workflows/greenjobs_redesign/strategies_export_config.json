@@ -67,7 +67,7 @@
       "id_column": "CandidatePK",
       "quiet_hours_utc": [
         9,
-        17
+        18
       ],
       "option_value": "CA"
     },

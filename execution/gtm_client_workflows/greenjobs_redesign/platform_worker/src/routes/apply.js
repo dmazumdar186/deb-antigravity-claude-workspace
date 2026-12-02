@@ -231,8 +231,10 @@ export async function deliverApplication(env, mailer, appId, job, cv, now) {
   if (!app) return 'failed';
   const payload = buildApplicationEmail(env, { app, job, cv });
   const r = await mailer.deliver(env, env.DB, payload, { idempotencyKey: appId, now, kind: 'application' });
+  // 'refused' (staging recipient guard, mail.js refusedRecipients): the mail never left, like dry_run; the audit_log
+  // 'mail.refused' row is its ledger (the column's CHECK has no 'refused', and a refusal must not be retried).
   await env.DB.prepare("UPDATE applications SET delivery_status = ?2, updated_at = ?3 WHERE id = ?1 AND delivery_status IN ('pending','failed')")
-    .bind(appId, r.status, nowIso(now))
+    .bind(appId, r.status === 'refused' ? 'dry_run' : r.status, nowIso(now))
     .run();
   if (r.status === 'failed') console.error('apply: delivery_failed', appId, r.reason || '');
   return r.status;

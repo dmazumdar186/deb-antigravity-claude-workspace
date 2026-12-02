@@ -422,3 +422,34 @@ def test_plural_folding_keeps_les_distinct():
     lessons, _ = brain.load()
     assert [h[1].id for h in brain.retrieve("prepare cold emails for the campaigns", lessons)] == ["c"]
     assert brain.retrieve("this is less of a priority", lessons) == []
+
+
+def test_bullet_shows_short_ref_and_repeat_resolves_it(capsys):
+    write("2026-11-01-deploy-staging-first", "Ship client changes through staging first.", "deploy, staging")
+    les = brain.find("2026-11-01-deploy-staging-first")
+    assert brain.ref(les) == "deploy-staging-first"
+    assert brain.bullet(les) == "- Ship client changes through staging first. [deploy-staging-first]"
+    assert brain.find("deploy-staging-first").id == les.id
+    assert brain.main(["repeat", "deploy-staging-first"]) == 0
+    assert brain.find(les.id).strength == 3
+
+
+def test_ambiguous_ref_resolves_only_to_the_single_active_lesson():
+    write("2026-11-01-same-slug", "Old wording of the rule.", "alpha beta")
+    write("2026-11-05-same-slug", "New wording of the rule.", "gamma delta")
+    assert brain.find("same-slug") is None  # two active lessons share the ref: never guess
+    old = brain.find("2026-11-01-same-slug")
+    old.status = "archived"
+    brain.save(old)
+    assert brain.find("same-slug").id == "2026-11-05-same-slug"
+    assert brain.find("") is None
+
+
+def test_hook_prompt_logs_full_ids_while_text_shows_refs():
+    write("2026-11-01-deploy-staging-first", "Ship client changes through staging first.", "deploy, staging")
+    out = brain.hook_prompt({"prompt": "deploy the staging build for the client now", "session_id": "s-ref"})
+    ctx = json.loads(out)["hookSpecificOutput"]["additionalContext"]
+    assert "[deploy-staging-first]" in ctx and "2026-11-01-" not in ctx
+    st = brain.session_get("s-ref")
+    assert st["turn"]["injected"] == ["2026-11-01-deploy-staging-first"]
+    assert st["injected"] == ["2026-11-01-deploy-staging-first"]

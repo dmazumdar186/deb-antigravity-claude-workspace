@@ -286,7 +286,7 @@
     },
     {
       "id": "F19_alerts_held",
-      "statement": "Job alerts are built, but imported alert subscriptions are held with no re-confirmation mail until Keith decides on subscribers without recorded consent and on the email-sending setup; alert emails then start in small batches.",
+      "statement": "Job alerts start at the switch (operator 2 Dec evening) for consented subscriptions only; imported subscriptions without recorded consent stay pending and get no mail, because the re-confirmation mail stays off (ALERT_RECONFIRM_ENABLED 0); alert emails go out within the daily list cap.",
       "topics": [
         "\\b(job )?alerts?\\b",
         "subscri(ber|ption)s?",
@@ -299,9 +299,10 @@
         "\\b(job )?alert(s| emails?)\\b[^.]{0,20}\\b(are|will be|go) (live|sending|sent|out) (on|from) (Thu(rsday)? )?3 Dec",
         "\\balert(s| emails?)\\b[^.;]{0,40}\\b(on|start|starts|starting|begin|begins|ready to start)\\b[^.;]{0,15}\\b(from|at|once|when)\\b"
       ],
-      "source": "deliverables/greenjobs_migration_2026-11-06/outbound_2026-11-25/OBLIGATIONS_REGISTER.md:15 (Job alert emails once GreenJobs decides on sending, in small batches)",
-      "since": "2026-11-24",
-      "until": null
+      "source": "deliverables/greenjobs_migration_2026-11-06/qa/evidence/decision_switch_day_approvals_2026-12-02.md item 5",
+      "since": "2026-12-02",
+      "until": null,
+      "as_of": null
     },
     {
       "id": "F20_no_real_email_sent",

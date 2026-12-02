@@ -62,7 +62,7 @@
     },
     "staging-gj": {
       "kind": "staging",
-      "_doc": "Staging in GreenJobs' OWN Cloudflare account (2026-11-30), so the switch-day promote needs nothing from ProdCraft's account. Same code, pins and seed as `staging`; workers.dev + pages.dev hosts only (no route, no custom domain, no DNS). Access (Zero Trust) is not enabled on this account yet: access=none, every ACCESS_* var empty, the smoke runs full_no_access (admin write flow SKIPPED, admin fail-closed probes required) and promote accepts that record only with --accept-no-access-staging. ENVIRONMENTS.md 'Staging in GreenJobs' account'.",
+      "_doc": "Staging in GreenJobs' OWN Cloudflare account (2026-11-30), so the switch-day promote needs nothing from ProdCraft's account. Same code, pins and seed as `staging`; workers.dev + pages.dev hosts only (no route, no custom domain, no DNS). Access: access=board_otp (see _access_note; was none until 2 Dec), the smoke runs full_no_access (admin write flow SKIPPED, admin fail-closed probes required) and promote accepts that record only with --accept-no-access-staging. ENVIRONMENTS.md 'Staging in GreenJobs' account'.",
       "wrangler_env": "staging-gj",
       "worker": "greenjobs-platform-staging",
       "extra_workers": [
@@ -95,7 +95,8 @@
       "_account_id_note": "GreenJobs' account (the one production uses): release.py --execute refuses unless the account env var equals this id; no name here collides with production's (Worker greenjobs-platform, D1 greenjobs, Pages greenjobs-ie/uk).",
       "account_id_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID",
       "api_token_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN",
-      "access": "none",
+      "access": "board_otp",
+      "_access_note": "2 Dec 2026: staging-only Access app 'GreenJobs staff console STAGING-GJ (staging only)' (id e41ed8c2-2168-4feb-b476-99c37f7d604b, One-time PIN only, policy = the operator) on the two pages.dev board hosts' /admin and /api/admin paths; nothing in front of the workers.dev hosts, where the Worker's own JWT check refuses every admin request (the smoke's fail-closed probes run there). No service token on this account, so the smoke stays full_no_access. Production's Access app is separate and untouched.",
       "require_dry_run": true,
       "seed_public_jobs": true,
       "robots_index": false,

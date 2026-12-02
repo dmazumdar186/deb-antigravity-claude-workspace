@@ -927,3 +927,26 @@ def test_r3_board_builds_pass_each_editions_own_board_origin(cfg, tmp_path, no_t
     for b in builds:
         pairs = [b[i + 1] for i, a in enumerate(b) if a == "--edition-origin"]
         assert pairs == ["ie=https://greenjobs-stg-ie.pages.dev", "uk=https://greenjobs-stg-uk.pages.dev"]
+
+
+def test_recipient_guard_production_must_be_empty_and_staging_live_must_set_it():
+    # src/mail.js refusedRecipients (2 Dec 2026): production never carries the guard; a staging env with a resend
+    # provider (a live mail test) must, and every entry must be a plain address
+    p = release.recipient_guard_problems
+    assert p({"MAIL_RECIPIENT_ALLOWLIST": ""}, "production", "production") == []
+    assert p({"MAIL_RECIPIENT_ALLOWLIST": "a@example.org"}, "production", "production")
+    assert p({"MAIL_PROVIDER": "none", "MAIL_RECIPIENT_ALLOWLIST": ""}, "staging", "staging-gj") == []
+    assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": ""}, "staging", "staging-gj")
+    assert p({"LIST_MAIL_PROVIDER": "resend"}, "staging", "staging-gj")
+    assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": "a@example.org, b@example.org"}, "staging", "staging-gj") == []
+    assert p({"MAIL_PROVIDER": "resend", "MAIL_RECIPIENT_ALLOWLIST": "a@example.org,*"}, "staging", "staging-gj")
+
+
+def test_production_toml_with_a_recipient_allowlist_fails_check_config(cfg, tmp_path):
+    src = (ROOT / cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8")
+    start = src.index("[env.production.vars]")
+    bad = src[:start] + src[start:].replace('MAIL_RECIPIENT_ALLOWLIST = ""', 'MAIL_RECIPIENT_ALLOWLIST = "a@example.org"', 1)
+    assert bad != src
+    p = tmp_path / "wrangler.toml"
+    p.write_text(bad, encoding="utf-8")
+    assert any("MAIL_RECIPIENT_ALLOWLIST" in x for x in release.check_wrangler_toml(cfg, "production", p))
