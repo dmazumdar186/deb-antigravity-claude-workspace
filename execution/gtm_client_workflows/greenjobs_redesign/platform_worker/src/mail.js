@@ -137,6 +137,22 @@ export async function transactionalSentToday(db, now) {
   return row?.n || 0;
 }
 
+/** B5 fix pass (gate MAJOR 2): sign-in and registration mail ANY typed address, so the mails a stranger can trigger
+ *  for an address that may not be theirs ("create an account", "account needs staff help", "finish registering",
+ *  "you already have an account") have their own daily line, ACCOUNT_MAIL_DAILY_CAP (default 150), counted from the
+ *  send ledger by idempotency-key prefix. It sits INSIDE the 'other' line and far below it, so abuse can never use up
+ *  the sends that sign-in links for real accounts (acct-signin:) and applications need. */
+export const ACCOUNT_BUDGET_KEYS = ['acct-noacct:', 'acct-help:', 'acct-reg-existing:', 'acct-register:'];
+export const ACCOUNT_MAIL_DAILY_CAP_DEFAULT = 150;
+
+export async function accountMailSentToday(db, now) {
+  const row = await db
+    .prepare(`SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND at >= ?1 AND (${ACCOUNT_BUDGET_KEYS.map((_, i) => `request_id LIKE ?${i + 2}`).join(' OR ')})`)
+    .bind(`${todayUtc(now)}T00:00:00Z`, ...ACCOUNT_BUDGET_KEYS.map((k) => `mail:${k}%`))
+    .first();
+  return row?.n || 0;
+}
+
 async function underCap(env, db, now, kind = 'other') {
   return (await transactionalSentToday(db, now)) < mailLimit(env, kind);
 }
@@ -184,6 +200,18 @@ export function createMailer({ transport } = {}) {
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
       if (!(await underCap(env, db, now, kind === 'application' ? 'application' : 'other'))) return fail('daily_cap');
+      if (kind === 'account') {
+        const cap = intVar(env, 'ACCOUNT_MAIL_DAILY_CAP', ACCOUNT_MAIL_DAILY_CAP_DEFAULT);
+        if ((await accountMailSentToday(db, now)) >= cap) {
+          const day = todayUtc(now);
+          await opsAlert(env, db, { action: 'ops.account_mail_budget', entity: 'mail', key: day, detail: { cap },
+            email: { subject: `GreenJobs: account mail budget reached (${day})`,
+              text: [`Sign-in and registration mails to addresses without a usable account reached ACCOUNT_MAIL_DAILY_CAP (${cap}) today.`,
+                'Until midnight UTC those requests are told on screen that no more emails can be sent today. Sign-in links for',
+                'existing accounts and applications still go. Check for abuse (many addresses from few IPs) before raising the cap.'].join('\n') } }, now);
+          return { status: 'failed', reason: 'account_budget' };
+        }
+      }
       let r;
       try {
         r = await send(payload, env, idempotencyKey);
@@ -196,9 +224,12 @@ export function createMailer({ transport } = {}) {
       return { status: 'sent' };
     },
 
-    /** Ops alert (uptime.js): one audit_log row per (action, key); the alert mail goes on the first row only, live
-     *  only, to OPS_ALERT_EMAIL, on the 'alert' budget line (mailLimit), exactly like a delivery-failure alert. Returns true if mailed. */
-    async opsAlert(env, db, { action, entity, key, detail, email }, now) {
+    opsAlert,
+  };
+
+  /** Ops alert (uptime.js): one audit_log row per (action, key); the alert mail goes on the first row only, live
+   *  only, to OPS_ALERT_EMAIL, on the 'alert' budget line (mailLimit), exactly like a delivery-failure alert. Returns true if mailed. */
+  async function opsAlert(env, db, { action, entity, key, detail, email }, now) {
       try {
         const res = await db.prepare(SQL_AUDIT_ROW)
           .bind(nowIso(now), 'system', action, entity, key, `${action}:${key}`, JSON.stringify(detail || {}))
@@ -216,6 +247,5 @@ export function createMailer({ transport } = {}) {
         console.error('mail: ops_alert_failed', action);
         return false;
       }
-    },
-  };
+  }
 }

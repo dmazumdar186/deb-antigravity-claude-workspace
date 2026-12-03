@@ -1,17 +1,20 @@
 // Self-registration (migration 0014, operator 3 Dec 2026: the old Strategies sites let new candidates and new
 // companies register; the new boards must too). Board host, under /{site}/account/ (accounts/routes.js dispatches):
-//   GET  /{site}/account/register            "Create an account" (candidate): name, email, job alerts / newsletter
-//                                            consent (OFF by default), privacy notice acknowledgement
+//   GET  /{site}/account/register            "Create an account" (candidate): name, email, newsletter consent (one
+//                                            purpose, OFF by default), privacy notice acknowledgement
 //   GET  /{site}/account/register-company    "Register your company": company, contact name, email, phone, website,
 //                                            board (ie | uk | both), privacy notice acknowledgement
 //   POST /{site}/account/register            one answer whatever the address (no enumeration). Always ONE mail:
 //   POST /{site}/account/register-company      new address -> "finish creating your account" / "confirm your company
 //                                            registration" link; candidate with an active account -> "you already have
 //                                            an account" + a normal sign-in link; account needing staff help -> where
-//                                            to write. Throttled (3 links per address per hour, shared with sign-in):
-//                                            nothing is mailed and the answer says so (the same for every address).
+//                                            to write. Throttled (3 links per address per hour, 6 a day, shared with
+//                                            sign-in): nothing is mailed and the answer says which cap (the same for
+//                                            every address). Global: ACCOUNT_MAIL_DAILY_CAP (mail.js) + per-IP day cap.
 //   GET  /{site}/account/register/verify?t=  a button page (a mail scanner's GET never spends the link)
-//   POST /{site}/account/register/verify     {t}: signature, expiry, single-use claim (UPDATE ... WHERE used_at IS NULL);
+//   POST /{site}/account/register/verify     {t}: signature, expiry, then ONE D1 batch: single-use claim (UPDATE ...
+//                                            WHERE used_at IS NULL, payload cleared) + every write below, so a failed
+//                                            write never spends the link;
 //                                            candidate -> account (active, origin 'signup') + account_registrations
 //                                            (site of origin, consent + timestamp) + session; consent ticked -> an
 //                                            active newsletter subscription (the address is proven by the link) unless
@@ -26,22 +29,22 @@
 //   GET  /api/admin/registrations[?status=pending|approved|rejected]   this site's company registrations
 //   POST /api/admin/registrations/:employer_id/approve {job_credits?}   pending = 0 (+ job credits, default 0: staff
 //        assign credits; a ledger 'adjust' row when > 0), "approved" mail; audit
-//   POST /api/admin/registrations/:employer_id/reject                   login disabled, stays pending; audit
+//   POST /api/admin/registrations/:employer_id/reject                   login disabled, "not approved" mail; audit
 //   Both only from 'pending' (a second decision answers 409 already_decided and changes nothing).
 // Tokens: signLink(ACCOUNT_SIGNING_KEY, ['rg', nonce, exp]); only sha256(token) is stored (account_signups); the
 // typed details (payload_json) are cleared when the link is used, and on expiry by the next registration.
 
 import { headerSafe } from '../mail.js';
 import {
-  accountHelpEmail, accountKey, accountOrigin, mailFromFor, companyApprovedEmail, createSession, emailHash, existingAccountEmail,
-  issueToken, randomToken, recipientCapped, registerEmail, TOKEN_TTL_MIN,
+  accountHelpEmail, accountKey, accountOrigin, mailFromFor, companyApprovedEmail, companyRejectedEmail, createSession, emailHash, existingAccountEmail,
+  issueToken, randomToken, recipientCapped, registerEmail, SIGNIN_HELP, staffAddress, TOKEN_TTL_MIN,
 } from './core.js';
 import { signLink, verifyLink, isSuppressed } from '../listmail/core.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, uuidFromSeed } from '../util.js';
 import { cleanText, isValidEmail, normEmail, validHttpsUrl } from '../validate.js';
 import { esc } from '../render/lib.js';
 import { nameNorm, readJson, SQL_AUDIT } from '../routes/admin.js';
-import { done, fail, htmlPage, readBody, SIGNIN_HELP, str, wantsJson } from './routes.js';
+import { done, fail, htmlPage, readBody, str, wantsJson } from './routes.js';
 
 const SITES = new Set(['ie', 'uk', 'both']);
 const PHONE_RE = /^[+()0-9 .\-/]{5,40}$/;
@@ -71,12 +74,18 @@ async function issueSignup(env, { email, kind, site, payload, now }) {
 }
 
 /**
- * Mail outcome -> the one on-screen answer. 'sent' / 'dry_run' / a known-bounced address ('suppressed', which the
- * sign-in answer has always treated as sent) -> msgKey; throttled -> 'throttled'; any other failure -> an honest
- * "could not send" (never "we have emailed you" when nothing went). The same for every address: no enumeration.
+ * Mail outcome -> the one on-screen answer. 'sent' / 'dry_run' / a known-bounced address ('suppressed') -> msgKey,
+ * whose copy never claims a send ("if we can deliver to that address, an email is on its way"): true for every case
+ * and it does not reveal suppression. throttled 'hour' | 'day' -> 'throttled' | 'throttled_day'. A spent daily budget
+ * (ACCOUNT_MAIL_DAILY_CAP or MAIL_DAILY_CAP) -> "no more emails today" with the staff address; any other failure ->
+ * an honest "could not send". Never "we have emailed you" when nothing went.
  */
 export function mailAnswer(c, { throttled, status, reason }, msgKey) {
-  if (throttled) return done(c, 'throttled', {}, 200);
+  if (throttled) return done(c, throttled === 'day' ? 'throttled_day' : 'throttled', {}, 200);
+  if (status === 'failed' && (reason === 'account_budget' || reason === 'daily_cap')) {
+    console.error('accounts: mail budget reached', reason);
+    return fail(c, 'mail_budget', 503, `We cannot send any more emails today. Please try again tomorrow, or email ${staffAddress(c.site)} and staff will help.`);
+  }
   if (status === 'failed' && reason !== 'suppressed') {
     console.error('accounts: mail failed', reason);
     return fail(c, 'mail_failed', 503, 'We could not send the email just now. Please try again in a few minutes.');
@@ -84,15 +93,31 @@ export function mailAnswer(c, { throttled, status, reason }, msgKey) {
   return done(c, msgKey, {}, 200);
 }
 
+/**
+ * Per-IP DAILY cap on requests that mail a typed address (sign-in, both registration forms), on top of the 10-minute
+ * per-IP window: ACCOUNT_MAIL_PER_IP_DAY (default 30). Needs the client IP (CF-Connecting-IP); without one there is
+ * nothing to key on and the global ACCOUNT_MAIL_DAILY_CAP still applies. Returns a Response when refused, else null.
+ */
+export async function ipDayLimit(c) {
+  const ip = clientIp(c.request);
+  if (!ip || ip === 'unknown') return null;
+  const ok = await c.rate(c.env, { scope: 'acct-mail-ip-day', key: await sha256Hex(ip), limit: intVar(c.env, 'ACCOUNT_MAIL_PER_IP_DAY', 30), windowSec: 86400, nowMs: c.now.getTime() });
+  return ok ? null : fail(c, 'rate_limited', 429, `Too many requests from your connection today. Please try again tomorrow, or email ${staffAddress(c.site)} and staff will help.`);
+}
+
 // ---------- forms ----------
 
 const privacyField = (site, id) => `<label class="check" for="${id}"><input type="checkbox" id="${id}" name="privacy" value="yes" required> I have read the <a href="/${site}/privacy/index.html">privacy notice</a></label>`;
+
+// One purpose only (gate MAJOR 4): the box subscribes to the newsletter and nothing else. Job alerts are created per
+// search on the board, never from this box.
+export const CONSENT_LABEL = 'Email me the GreenJobs newsletter (optional; you can unsubscribe at any time)';
 
 export function candidateFormHtml(site) {
   return `<form method="post" action="/${site}/account/register" class="account__form">
 <div class="field"><label for="rg-name">Your name</label><input class="in" id="rg-name" name="name" type="text" required maxlength="120" autocomplete="name"></div>
 <div class="field"><label for="rg-email">Email address</label><input class="in" id="rg-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
-<label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"> Email me job alerts and the GreenJobs newsletter (optional; you can stop them at any time)</label>
+<label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"> ${CONSENT_LABEL}</label>
 ${privacyField(site, 'rg-privacy')}
 <button class="btn btn--lime" type="submit">Create my account</button>
 </form>`;
@@ -143,6 +168,8 @@ async function gate(c) {
   if (!(await rate(env, { scope: 'register-ip', key: ipKey, limit: intVar(env, 'RATE_REGISTER_PER_10MIN', 5), windowSec: 600, nowMs: now.getTime() }))) {
     return { res: fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.') };
   }
+  const day = await ipDayLimit(c);
+  if (day) return { res: day };
   const b = await readBody(request);
   if (!b.ok) return { res: fail(c, 'invalid_form', b.status) };
   return { b };
@@ -158,26 +185,26 @@ function personName(raw) {
 }
 
 /** The one mail for a registration request, by the address's state. */
+// Every mail here is on the 'account' budget line (mail.js ACCOUNT_MAIL_DAILY_CAP): the address may not be the requester's.
 async function sendFor(c, { email, kind, payload }) {
   const { env, site, now } = c;
   const acct = await env.DB.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(email).first();
   if (acct && acct.status !== 'active') {
     const t = await issueToken(env, { email, accountId: null, site, now }); // the same work and cap; never usable
-    if (t.throttled) return { throttled: true };
-    const r = await c.mailer.deliver(env, env.DB, accountHelpEmail(env, { to: email, site, help: SIGNIN_HELP[site] }), { idempotencyKey: `acct-help:${await sha256Hex(t.token)}`, now });
-    return r;
+    if (t.throttled) return { throttled: t.throttled };
+    return c.mailer.deliver(env, env.DB, accountHelpEmail(env, { to: email, site, help: SIGNIN_HELP[site] }), { idempotencyKey: `acct-help:${await sha256Hex(t.token)}`, now, kind: 'account' });
   }
   if (acct && kind === 'candidate') {
     const t = await issueToken(env, { email, accountId: acct.id, site, now });
-    if (t.throttled) return { throttled: true };
-    const msg = existingAccountEmail(env, { to: email, site, link: linkFor(c, 'verify', t.token) });
-    return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-reg-existing:${await sha256Hex(t.token)}`, now });
+    if (t.throttled) return { throttled: t.throttled };
+    const msg = existingAccountEmail(env, { to: email, site, link: linkFor(c, 'verify', t.token), consent: payload.consent === true, origin: accountOrigin(env, site, c.url) });
+    return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-reg-existing:${await sha256Hex(t.token)}`, now, kind: 'account' });
   }
   // a new address (or, for a company, an existing account adding a company: the link proves the address first)
   const t = await issueSignup(env, { email, kind, site, payload, now });
-  if (t.throttled) return { throttled: true };
+  if (t.throttled) return { throttled: t.throttled };
   const msg = registerEmail(env, { to: email, site, kind, link: linkFor(c, 'register/verify', t.token) });
-  return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-register:${await sha256Hex(t.token)}`, now });
+  return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-register:${await sha256Hex(t.token)}`, now, kind: 'account' });
 }
 
 export async function registerCandidate(c) {
@@ -239,11 +266,16 @@ const LINK_INVALID = 'That link is not valid, has expired or was already used. Y
 function linkInvalid(c, reason) {
   if (wantsJson(c.request)) return json({ error: 'link_invalid', reason }, 400);
   return htmlPage(c.env, c.site, c.url, c.now, 'Link not valid', `<h1>Link not valid</h1><p class="lede" role="alert">${esc(LINK_INVALID)}</p>
-<p><a class="btn" href="/${c.site}/account/">Sign in</a> <a class="btn" href="/${c.site}/account/register">Create an account</a></p>`, 400);
+<p><a class="btn" href="/${c.site}/account/">Sign in</a> <a class="btn" href="/${c.site}/account/register">Create an account</a> <a class="btn" href="/${c.site}/account/register-company">Register your company</a></p>`, 400);
 }
 
-/** Single-use claim of a registration link: {ok, row, payload} or {ok:false, reason}. */
-async function consumeSignup(env, token, now) {
+/**
+ * Check a registration link (signature, expiry, unused) WITHOUT spending it: {ok, kind, site, payload, tokenHash, claim}
+ * or {ok:false, reason}. `claim` is the single-use UPDATE; the caller runs it FIRST in the same D1 batch as the writes
+ * (gate MINOR 6: a failed write rolls the claim back, so the link still works), and a claim that changed 0 rows
+ * means another request used the link first.
+ */
+async function checkSignup(env, token, now) {
   const parts = await verifyLink(accountKey(env), token);
   if (!parts || parts[0] !== 'rg' || parts.length !== 3) return { ok: false, reason: 'invalid' };
   if (Number(parts[2]) * 1000 < now.getTime()) return { ok: false, reason: 'expired' };
@@ -252,12 +284,11 @@ async function consumeSignup(env, token, now) {
   if (!row) return { ok: false, reason: 'invalid' };
   if (row.used_at) return { ok: false, reason: 'used' };
   if (row.expires_at < nowIso(now)) return { ok: false, reason: 'expired' };
-  const res = await env.DB.prepare("UPDATE account_signups SET used_at = ?2, payload_json = '{}' WHERE token_hash = ?1 AND used_at IS NULL").bind(th, nowIso(now)).run();
-  if (!res.meta || res.meta.changes !== 1) return { ok: false, reason: 'used' };
   let p = {};
   try { p = JSON.parse(row.payload_json); } catch { p = {}; }
   if (!p || !isValidEmail(p.email || '')) return { ok: false, reason: 'invalid' };
-  return { ok: true, kind: row.kind, site: row.site, payload: p, tokenHash: th };
+  const claim = env.DB.prepare("UPDATE account_signups SET used_at = ?2, payload_json = '{}' WHERE token_hash = ?1 AND used_at IS NULL").bind(th, nowIso(now));
+  return { ok: true, kind: row.kind, site: row.site, payload: p, tokenHash: th, claim };
 }
 
 /** Same id seed as accounts_import.py acct_id("email|<email>") and admin.js addColleague (a re-import converges). */
@@ -265,17 +296,18 @@ const acctIdFor = async (email) => `acct:${(await sha256Hex(`email|${email}`)).s
 
 /**
  * The account for a verified address: the existing active one, or a new one (a deleted account's row with the same id
- * is re-used, empty). {ok, id, created} or {ok:false} (the address's account needs staff help).
+ * is re-used, empty). {ok, id, created, stmts} (stmts: the writes, run in the caller's batch) or {ok:false} (the
+ * address's account needs staff help).
  */
 async function accountFor(env, p, kind, site, now, consent) {
   const db = env.DB;
   const existing = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(p.email).first();
-  if (existing) return existing.status === 'active' ? { ok: true, id: existing.id, created: false } : { ok: false };
+  if (existing) return existing.status === 'active' ? { ok: true, id: existing.id, created: false, stmts: [] } : { ok: false };
   const id = await acctIdFor(p.email);
   const clash = await db.prepare('SELECT status FROM accounts WHERE id = ?1').bind(id).first();
   if (clash && clash.status !== 'deleted') return { ok: false };
   const t = nowIso(now);
-  await db.batch([
+  const stmts = [
     db.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, origin, created_at, updated_at)
       VALUES (?1, ?2, 'active', ?3, ?4, 'signup', ?5, ?5)
       ON CONFLICT (id) DO UPDATE SET email_norm = excluded.email_norm, status = 'active', first_name = excluded.first_name,
@@ -285,8 +317,8 @@ async function accountFor(env, p, kind, site, now, consent) {
       VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, ?5)
       ON CONFLICT (account_id) DO UPDATE SET site = excluded.site, kind = excluded.kind, marketing_consent = excluded.marketing_consent,
         consent_at = excluded.consent_at, privacy_ack_at = excluded.privacy_ack_at, updated_at = excluded.updated_at`).bind(id, site, kind, consent ? 1 : 0, t),
-  ]);
-  return { ok: true, id, created: true };
+  ];
+  return { ok: true, id, created: true, stmts };
 }
 
 export async function registerVerify(c) {
@@ -296,7 +328,7 @@ export async function registerVerify(c) {
   if (!(await rate(env, { scope: 'verify-ip', key: ipKey, limit: 20, windowSec: 600, nowMs: now.getTime() }))) return fail(c, 'rate_limited', 429);
   const b = await readBody(request);
   if (!b.ok) return fail(c, 'invalid_form', b.status);
-  const r = await consumeSignup(env, str(b.get('t'), 600), now);
+  const r = await checkSignup(env, str(b.get('t'), 600), now);
   if (!r.ok) return linkInvalid(c, r.reason);
   const p = r.payload;
   const site = r.site; // the board the registration was made on (site of origin)
@@ -306,7 +338,7 @@ export async function registerVerify(c) {
   const db = env.DB;
   const t = nowIso(now);
   const rid = `register:${r.tokenHash.slice(0, 32)}`;
-  const stmts = [];
+  const stmts = [r.claim, ...a.stmts]; // the claim first: one transaction with every write
   const created = [];
   if (r.kind === 'candidate') {
     if (a.created && consent && !(await isSuppressed(db, site, p.email, ['newsletter_unsubscribed']))) {
@@ -340,7 +372,9 @@ export async function registerVerify(c) {
       );
     }
   }
-  await db.batch(stmts);
+  const res = await db.batch(stmts);
+  // another request spent the link between our check and this batch: its writes (same ids, ON CONFLICT) stand; ours were no-ops
+  if ((res[0].meta?.changes ?? 0) !== 1) return linkInvalid(c, 'used');
   if (r.kind === 'employer') await notifyStaff(c, p, created, now);
   const s = await createSession(env, a.id, c.site, now);
   return done(c, r.kind === 'candidate' ? (a.created ? 'registered' : 'signed_in') : 'company_registered',
@@ -443,9 +477,14 @@ export async function staffDecideRegistration(ctx, rawId, action, mailer) {
   let mail = null;
   if (action === 'approve') {
     const origin = accountOrigin(env, site, new URL(ctx.request.url));
-    const r = await mailer.deliver(env, db, companyApprovedEmail(env, { to: reg.email_norm, site, origin, company: reg.company_name }), { idempotencyKey: `emp-approved:${id}`, now });
+    const r = await mailer.deliver(env, db, companyApprovedEmail(env, { to: reg.email_norm, site, origin, company: reg.company_name, credits }), { idempotencyKey: `emp-approved:${id}`, now });
     mail = r.status;
     if (r.status === 'failed') console.error('accounts: approved mail failed', r.reason);
+  } else {
+    // a rejected company is told (no silent dead end), with where to write
+    const r = await mailer.deliver(env, db, companyRejectedEmail(env, { to: reg.email_norm, site, company: reg.company_name }), { idempotencyKey: `emp-rejected:${id}`, now });
+    mail = r.status;
+    if (r.status === 'failed') console.error('accounts: rejected mail failed', r.reason);
   }
   return json({ employer_id: id, status: next, job_credits: action === 'approve' ? credits : null, mail }, 200);
 }

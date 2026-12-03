@@ -48,6 +48,8 @@ MAIL_FROM = ""             # e.g. "GreenJobs <applications@send.greenjobs.ie>" (
 MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""       # delivery-failure alert inbox; empty = audit_log row only, no alert mail
 UPTIME_ENABLED = "0"       # Worker cron uptime check (src/uptime.js): "1" once the Controller's account, routes and OPS_ALERT_EMAIL are set
@@ -152,6 +154,8 @@ MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -250,6 +254,8 @@ MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -341,6 +347,8 @@ MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -439,6 +447,8 @@ MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -596,6 +606,17 @@ MAIL_DAILY_CAP = "1300"
 # promote.
 APPLY_MAIL_RESERVE = "200"
 OPS_ALERT_MAIL_RESERVE = "50"
+# Self-registration mail budget (B5 fix pass, gate MAJOR 2; src/mail.js accountMailSentToday). Sign-in and both
+# registration forms mail ANY typed address, so the mails a stranger can trigger ("create an account", "needs staff
+# help", "finish registering", "you already have an account") have their own line INSIDE the 1,050 sign-in line:
+#   150/day. Sizing: 4,515 applications a year = ~12 a day (busiest real day 46); even if every applicant were a new
+#   registration plus a mistyped sign-in, a normal day needs < 50 of these; 150 = 3x the busiest day, 11.5% of
+#   MAIL_DAILY_CAP. When it is spent the screen says "we cannot send any more emails today ... email <staff>", ops get
+#   one alert (ops.account_mail_budget), and sign-in links for real accounts (1,050 line) and applications (1,250) still go.
+# Per IP: ACCOUNT_MAIL_PER_IP_DAY requests a UTC day (on top of 5 per 10 min), keyed on CF-Connecting-IP.
+# Turnstile: not added (it needs a new Cloudflare Turnstile site key + secret, i.e. new keys); the caps above stand alone.
+ACCOUNT_MAIL_DAILY_CAP = "150"
+ACCOUNT_MAIL_PER_IP_DAY = "30"
 # Second, independent scheduler (go-live audit 1 Dec, H2; src/opscheck.js): this Worker cron (GreenJobs' own account,
 # not the cloud ops-runner session) checks failed_deliveries (applications still failing in the 48 h retry window) and
 # mail_caps (daily_cap failures, or >= 80% of MAIL_DAILY_CAP) hourly at minute 5, and mails a "Worker cron alive"

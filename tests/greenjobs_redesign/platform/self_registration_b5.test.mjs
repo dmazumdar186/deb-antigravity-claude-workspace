@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { adminRequest, makeWorld, PDF_BYTES, REPO, seedJob } from './helpers.mjs';
+import { adminRequest, makeWorld, PDF_BYTES, REPO, seedJob, workerModule } from './helpers.mjs';
 
 const KEY = 'test-account-signing-key-0123456789abcdef';
 const SVC = 'svc-smoke.access';
@@ -62,7 +62,7 @@ async function ask(w, path, body, opts = {}) {
     assert.equal(fresh.length, 1, `"${j.message}" on screen: exactly one mail went`);
     assert.deepEqual(fresh[0].payload.to, [to]);
   }
-  if (j.message === 'throttled') assert.equal(fresh.length, 0, 'throttle message: nothing was sent');
+  if (j.message === 'throttled' || j.message === 'throttled_day') assert.equal(fresh.length, 0, 'throttle message: nothing was sent');
   if (r.status >= 400) assert.equal(fresh.length, 0, 'an error answer sends nothing');
   return { r, j, mail: fresh[0] || null };
 }
@@ -235,13 +235,21 @@ test('rate limits: 5 registrations per IP per 10 min; 3 links per address per ho
   const overSignIn = await ask(w2, '/ie/account/sign-in', { email: 'cap@example.com' });
   assert.equal(overSignIn.j.message, 'throttled');
   const page = await (await w2.fetch(req('GET', '/ie/account/?m=throttled', { json: false }))).text();
-  assert.match(page, /We already emailed that address a few minutes ago, so we did not send another email now/);
+  assert.match(page, /That address already asked for an email from GreenJobs within the last hour, so we did not send another one now/);
+  assert.match(page, /Try again in an hour/);
   assert.equal(w2.mail.calls.filter((c) => c.payload.to[0] === 'cap@example.com').length, 3);
   // the hour passes: 3 more today, then the daily cap
   w2.advance(61 * 60 * 1000);
   for (let i = 0; i < 3; i++) assert.equal((await ask(w2, '/ie/account/sign-in', { email: 'cap@example.com' })).j.message, 'sent');
   w2.advance(61 * 60 * 1000);
-  assert.equal((await ask(w2, '/ie/account/sign-in', { email: 'cap@example.com' })).j.message, 'throttled', '6 a day');
+  assert.equal((await ask(w2, '/ie/account/sign-in', { email: 'cap@example.com' })).j.message, 'throttled_day', '6 a day: its own answer');
+  // the day-cap copy never says "try again in an hour" (gate MINOR 2)
+  const dayPage = await (await w2.fetch(req('GET', '/ie/account/?m=throttled_day', { json: false }))).text();
+  assert.match(dayPage, /in the last 24 hours, so we did not send another one/);
+  assert.match(dayPage, /Try again tomorrow, or email rashieda\.ely@greenjobs\.ie/);
+  assert.doesNotMatch(dayPage, /Try again in an hour/);
+  const ukDay = await (await w2.fetch(req('GET', '/uk/account/?m=throttled_day', { site: 'uk', json: false }))).text();
+  assert.match(ukDay, /email info@greenjobs\.co\.uk/);
 });
 
 // ---------- sign-in never says "emailed" unless it emailed ----------
@@ -265,7 +273,9 @@ test('sign-in: unknown address gets exactly one "create an account" mail; the pa
   const l2 = (await w.fetch(req('POST', '/ie/account/sign-in', { body: { email: 'other.nobody@example.com' }, json: false }))).headers.get('Location');
   assert.equal(l1, l2);
   const sent = await (await w.fetch(req('GET', l1, { json: false }))).text();
-  assert.match(sent, /We have emailed that address\. If it has a GreenJobs account, the email has your sign-in link/);
+  // the answer never claims a send (a known-bounced address gets nothing) and names every case the mail can be
+  assert.match(sent, /If we can deliver to that address, an email from GreenJobs is on its way: your sign-in link if it has a GreenJobs account/);
+  assert.doesNotMatch(sent, /We have emailed/);
   // the sign-in page offers both registration routes
   const signin = await (await w.fetch(req('GET', '/ie/account/', { json: false }))).text();
   assert.match(signin, /New here\? <a href="\/ie\/account\/register">Create an account<\/a>/);
@@ -390,6 +400,10 @@ test('staff: Pending companies list; approve (credits) -> approved mail + can po
   assert.equal(approved.length, 1);
   assert.deepEqual(approved[0].payload.to, ['pat@brightwind.example']);
   assert.equal(approved[0].payload.subject, 'Your GreenJobs company account is approved');
+  // gate MAJOR 3: a "reply" line only with a Reply-To that reaches staff; MINOR 4: the mail says the credit count
+  assert.equal(approved[0].payload.reply_to, 'rashieda.ely@greenjobs.ie');
+  assert.match(approved[0].payload.text, /Your company has 2 job credits/);
+  assert.match(approved[0].payload.text, /Reply to this email or write to rashieda\.ely@greenjobs\.ie/);
   assert.equal((await w.fetch(await adminRequest('POST', `/api/admin/registrations/${ieId}/approve`, { body: {} }))).status, 409, 'decided once');
   assert.deepEqual(w.db.q('SELECT pending, job_credits FROM employer_entitlements WHERE employer_id = ?1', ieId), [{ pending: 0, job_credits: 2 }]);
   assert.equal(w.db.q("SELECT delta FROM employer_entitlement_ledger WHERE employer_id = ?1 AND kind = 'adjust'", ieId)[0].delta, 2);
@@ -403,7 +417,13 @@ test('staff: Pending companies list; approve (credits) -> approved mail + can po
   // reject the UK one on the UK console: still cannot post there
   const rej = await w.fetch(await adminRequest('POST', `/api/admin/registrations/${ukId}/reject`, { host: 'greenjobs.co.uk', body: {} }));
   assert.equal(rej.status, 200);
-  assert.equal(w.mail.calls.length, n + 1, 'no mail on a rejection');
+  const rejMail = w.mail.calls.slice(n + 1);
+  assert.equal(rejMail.length, 1, 'a rejected company is told (gate MINOR 10: no silent dead end)');
+  assert.deepEqual(rejMail[0].payload.to, ['pat@brightwind.example']);
+  assert.equal(rejMail[0].payload.subject, 'Your GreenJobs company registration');
+  assert.match(rejMail[0].payload.text, /could not approve the registration of Bright Wind Ltd on greenjobs\.co\.uk/);
+  assert.match(rejMail[0].payload.text, /write to info@greenjobs\.co\.uk/);
+  assert.equal(rejMail[0].payload.reply_to, 'info@greenjobs.co.uk');
   const ukCookie = (await registerCompanySignIn(w)).cookie;
   assert.equal((await postJob(w, ukCookie, 'uk')).status, 403);
   assert.equal((await w.fetch(await adminRequest('POST', `/api/admin/registrations/${ukId}/approve`, { host: 'greenjobs.co.uk', body: {} }))).status, 409, 'a rejection is final here');
@@ -466,4 +486,149 @@ test('B5.1: new-company staff notification goes to every address in REGISTRATION
   const s = await registerCompany(w, { sites: 'ie' });
   assert.equal(s.staffMail.length, 1);
   assert.deepEqual(s.staffMail[0].payload.to, ['diana@greenjobs.ie', 'rashieda@greenjobs.ie', 'debanjan@prodcraft.fyi']);
+});
+
+// ---------- B5 fix pass (gate 3 Dec: MAJOR 1-4, MINOR 1-10) ----------
+
+const B5_SENDERS = ['noAccountEmail', 'accountHelpEmail', 'existingAccountEmail', 'registerEmail', 'companyApprovedEmail', 'companyRejectedEmail'];
+
+test('fix MAJOR 3: every B5 mail carries Reply-To = the board staff address; none says "reply" without it', async () => {
+  const core = await import(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/core.js'));
+  const env = { MAIL_FROM: 'GreenJobs <no-reply@send.greenjobs.ie>', MAIL_FROM_UK: 'GreenJobs <no-reply@send.greenjobs.co.uk>' };
+  for (const site of ['ie', 'uk']) {
+    const staff = site === 'uk' ? 'info@greenjobs.co.uk' : 'rashieda.ely@greenjobs.ie';
+    for (const name of B5_SENDERS) {
+      const m = core[name](env, { to: 'a@example.com', site, origin: 'https://x', link: 'https://x/l', help: staff, kind: 'employer', company: 'Co', credits: 0 });
+      assert.equal(m.reply_to, staff, `${name} ${site}`);
+      assert.match(m.from, /no-reply@/);
+    }
+  }
+  // 0 credits: the approval never says "you can post"
+  const zero = core.companyApprovedEmail(env, { to: 'a@example.com', site: 'ie', origin: 'https://greenjobs.ie', company: 'Co', credits: 0 });
+  assert.match(zero.text, /no job credits yet, so you cannot post a job until GreenJobs staff add credits/);
+  assert.doesNotMatch(zero.text, /to post and manage your jobs/);
+  // the company "confirm" mail no longer promises posting on approval
+  const conf = core.registerEmail(env, { to: 'a@example.com', site: 'uk', link: 'https://x/l', kind: 'employer' });
+  assert.doesNotMatch(conf.text, /as soon as you can post/);
+  assert.match(conf.text, /Questions\? Email info@greenjobs\.co\.uk/);
+});
+
+test('fix MAJOR 4: the consent box is newsletter-only (no job-alert promise) and records exactly that', async () => {
+  const w = await world();
+  const html = await (await w.fetch(req('GET', '/ie/account/register', { json: false }))).text();
+  assert.match(html, /name="consent" value="yes"> Email me the GreenJobs newsletter \(optional; you can unsubscribe at any time\)<\/label>/);
+  assert.doesNotMatch(html, /job alerts and the GreenJobs newsletter/);
+  for (const f of ['src/templates/register.html', 'site/ie/account/register/index.html', 'site/uk/account/register/index.html']) {
+    const t = readFileSync(resolve(REPO, 'deliverables/greenjobs_redesign_2026-09-22', f), 'utf8');
+    assert.ok(t.includes('Email me the GreenJobs newsletter (optional; you can unsubscribe at any time)'), f);
+    assert.ok(!t.includes('job alerts and the GreenJobs newsletter'), f);
+  }
+  const s = await registerCandidate(w, { consent: 'yes', email: 'nl@example.com' });
+  assert.equal(s.verify.message, 'registered');
+  assert.deepEqual(w.db.q('SELECT marketing_consent FROM account_registrations'), [{ marketing_consent: 1 }]);
+  assert.deepEqual(w.db.q('SELECT site, status FROM newsletter_subscribers WHERE email_norm = ?1', 'nl@example.com'), [{ site: 'ie', status: 'active' }]);
+  assert.equal(w.db.q('SELECT COUNT(*) AS n FROM alert_subscriptions')[0].n, 0, 'no job alert is created by the box');
+  // an existing account that ticks the box is told its settings did not change (no silent drop)
+  const dup = await ask(w, '/ie/account/register', candidate({ email: 'known@example.com', consent: 'yes' }));
+  assert.match(dup.mail.payload.text, /newsletter box was ticked, but your newsletter settings were not changed/);
+  assert.equal(w.db.q("SELECT COUNT(*) AS n FROM newsletter_subscribers WHERE email_norm = 'known@example.com'")[0].n, 0);
+});
+
+test('fix MAJOR 2: account-mail daily budget (ACCOUNT_MAIL_DAILY_CAP) stops stranger-triggered mail; real sign-ins and applications still go', async () => {
+  const w = await world({ ACCOUNT_MAIL_DAILY_CAP: '3', MAIL_DAILY_CAP: '100' });
+  const sent = [];
+  for (let i = 0; i < 3; i++) sent.push((await ask(w, '/ie/account/sign-in', { email: `stranger${i}@example.com` })).j.message);
+  assert.deepEqual(sent, ['sent', 'sent', 'sent']);
+  const before = w.mail.calls.length;
+  // the 4th stranger mail of the day (registration or sign-in): the truth on screen, nothing mailed
+  for (const [path, body] of [['/ie/account/sign-in', { email: 'stranger9@example.com' }], ['/ie/account/register', candidate({ email: 'new9@example.com' })],
+    ['/ie/account/register-company', company({ email: 'co9@example.com' })]]) {
+    const r = await w.fetch(req('POST', path, { body }));
+    assert.equal(r.status, 503, path);
+    assert.equal((await r.json()).error, 'mail_budget');
+  }
+  const html = await (await w.fetch(req('POST', '/ie/account/register', { body: candidate({ email: 'new10@example.com' }), json: false }))).text();
+  assert.match(html, /We cannot send any more emails today\. Please try again tomorrow, or email rashieda\.ely@greenjobs\.ie and staff will help\./);
+  const strangerMail = w.mail.calls.slice(before).filter((c) => c.payload.to[0] !== 'ops@greenjobs.ie');
+  assert.equal(strangerMail.length, 0, 'no mail to a stranger once the budget is spent');
+  // ops told once a day, not per request
+  assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'ops.account_mail_budget'")[0].n, 1);
+  assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'delivery.failed'")[0].n, 0, 'not an application failure');
+  // a real account's sign-in link is on its own line: still sent
+  const real = await ask(w, '/ie/account/sign-in', { email: 'known@example.com' });
+  assert.equal(real.j.message, 'sent');
+  assert.equal(real.mail.payload.subject, 'Your GreenJobs sign-in link');
+  // next UTC day: the budget is back
+  w.advance(24 * 3600 * 1000);
+  assert.equal((await ask(w, '/ie/account/sign-in', { email: 'stranger20@example.com' })).j.message, 'sent');
+  // every env in wrangler.toml declares the budget and the per-IP day cap
+  const toml = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
+  assert.equal((toml.match(/^ACCOUNT_MAIL_DAILY_CAP = "150"/gm) || []).length, 6);
+  assert.equal((toml.match(/^ACCOUNT_MAIL_PER_IP_DAY = "30"/gm) || []).length, 6);
+});
+
+test('fix MAJOR 2: per-IP daily cap across sign-in and registration (CF-Connecting-IP); 10-minute window still applies', async () => {
+  const w = await world({ ACCOUNT_MAIL_PER_IP_DAY: '7', RATE_SIGNIN_PER_10MIN: '100', RATE_REGISTER_PER_10MIN: '100' });
+  const ip = '203.0.113.9';
+  for (let i = 0; i < 4; i++) assert.equal((await ask(w, '/ie/account/sign-in', { email: `p${i}@example.com` }, { ip })).r.status, 200);
+  for (let i = 0; i < 3; i++) assert.equal((await ask(w, '/ie/account/register', candidate({ email: `q${i}@example.com` }), { ip })).r.status, 200);
+  const n = w.mail.calls.length;
+  const over = await w.fetch(req('POST', '/ie/account/register-company', { body: company(), ip, json: false }));
+  assert.equal(over.status, 429);
+  assert.match(await over.text(), /Too many requests from your connection today\. Please try again tomorrow, or email rashieda\.ely@greenjobs\.ie/);
+  assert.equal(w.mail.calls.length, n);
+  // another IP is unaffected
+  assert.equal((await ask(w, '/ie/account/sign-in', { email: 'p9@example.com' }, { ip: '203.0.113.10' })).r.status, 200);
+});
+
+test('fix MINOR 1: a known-bounced (suppressed) address gets the same neutral answer, which never claims a send', async () => {
+  const w = await world();
+  const { listHash } = await workerModule('listmail/suppression.js');
+  w.db.sqlite.prepare("INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, created_at) VALUES ('all', ?1, 'all', 'hard_bounce', 'import', ?2)").run(await listHash('bounced@example.com'), T0);
+  const n = w.mail.calls.length;
+  const a = await (await w.fetch(req('POST', '/ie/account/sign-in', { body: { email: 'bounced@example.com' } }))).json();
+  assert.equal(w.mail.calls.slice(n).filter((c) => c.payload.to[0] === 'bounced@example.com').length, 0, 'nothing went to the bounced address');
+  const b = await ask(w, '/ie/account/sign-in', { email: 'fine.person@example.com' });
+  assert.deepEqual(a, b.j, 'no suppression leak');
+  for (const m of ['sent', 'register_sent', 'company_sent']) {
+    const t = await (await w.fetch(req('GET', `/ie/account/?m=${m}`, { json: false }))).text();
+    assert.match(t, /If we can deliver to that address, an email from GreenJobs is on its way/, m);
+  }
+});
+
+test('fix MINOR 5 + 6: expired company link offers "Register your company"; a failed write never spends the link', async () => {
+  const w = await world();
+  const bad = await (await w.fetch(req('POST', '/ie/account/register/verify', { body: { t: 'cmd8eHw5OTk5OTk5OTk5.AAAA' }, json: false }))).text();
+  assert.ok(bad.includes('href="/ie/account/register-company">Register your company</a>'));
+  const a = await ask(w, '/ie/account/register-company', company());
+  const t = linkIn(a.mail);
+  // make the employer insert fail inside the batch: the claim must roll back with it
+  w.db.sqlite.exec(`CREATE TRIGGER fail_emp BEFORE INSERT ON employer_registrations BEGIN SELECT RAISE(ABORT, 'boom'); END;`);
+  const v1 = await w.fetch(req('POST', '/ie/account/register/verify', { body: { t } }));
+  assert.ok(v1.status >= 500, `a failed write is an error (${v1.status})`);
+  const row = w.db.q('SELECT used_at, payload_json FROM account_signups')[0];
+  assert.equal(row.used_at, null, 'the link is not spent');
+  assert.notEqual(row.payload_json, '{}', 'the typed details are kept for the retry');
+  assert.equal(w.db.q('SELECT COUNT(*) AS n FROM employers WHERE source = \'console\'')[0].n, 0, 'no half-written company');
+  w.db.sqlite.exec('DROP TRIGGER fail_emp');
+  const v2 = await w.fetch(req('POST', '/ie/account/register/verify', { body: { t } }));
+  assert.equal(v2.status, 200, await v2.clone().text());
+  assert.equal((await v2.json()).message, 'company_registered');
+  assert.equal(w.db.q('SELECT payload_json FROM account_signups')[0].payload_json, '{}');
+});
+
+test('fix MINOR 4 + 9: approved with 0 credits says so on the account page; Allowances cannot bypass Pending companies', async () => {
+  const w = await world();
+  const s = await registerCompany(w);
+  const ver = (await (await w.fetch(await adminRequest('GET', `/api/admin/entitlements?q=${encodeURIComponent(s.employers[0])}`))).json());
+  const v = ver.employers?.[0]?.entitlements?.version ?? 1;
+  const put = await w.fetch(await adminRequest('PUT', `/api/admin/entitlements/${encodeURIComponent(s.employers[0])}`, { body: { version: v, pending: 0 } }));
+  assert.equal(put.status, 409);
+  assert.equal((await put.json()).error, 'registration_pending');
+  assert.deepEqual(w.db.q('SELECT pending FROM employer_entitlements'), [{ pending: 1 }]);
+  const pageBefore = await (await w.fetch(req('GET', '/ie/account/?m=company_registered', { cookie: s.cookie, json: false }))).text();
+  assert.doesNotMatch(pageBefore, /you can then post jobs/i);
+  assert.ok((await w.fetch(await adminRequest('POST', `/api/admin/registrations/${s.employers[0]}/approve`, { body: {} }))).ok);
+  const html = await (await w.fetch(req('GET', '/ie/account/', { cookie: s.cookie, json: false }))).text();
+  assert.match(html, /Bright Wind Ltd: approved\. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits/);
 });

@@ -20,8 +20,9 @@
 import {
   accountKey, accountOrigin, accountsEnabled, consumeToken, createSession, csrfFor, currentSession, cvStore, emailHash,
   endSession, issueToken, keepVersions, noAccountEmail, accountHelpEmail, randomToken, sameOrigin, sessionCookie, signInEmail,
+  SIGNIN_HELP, staffAddress,
 } from './core.js';
-import { candidateFormHtml, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
+import { candidateFormHtml, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
 import { shellCtx, shellPage } from '../render/pages.js';
@@ -57,12 +58,15 @@ async function cvAwaiting(db, accountId) {
 }
 
 const MESSAGES = {
-  sent: 'We have emailed that address. If it has a GreenJobs account, the email has your sign-in link (it works once, for 15 minutes); if not, it tells you how to create one. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
-  throttled: 'We already emailed that address a few minutes ago, so we did not send another email now. Check your inbox and your spam or junk folder: the newest email from GreenJobs is the one to use. Still nothing? Try again in an hour.',
-  register_sent: 'We have emailed that address a link to finish creating your account. It works once, for 15 minutes. Nothing within 5 minutes? Check your spam or junk folder.',
-  company_sent: 'We have emailed that address a link to confirm your company registration. It works once, for 15 minutes. Nothing within 5 minutes? Check your spam or junk folder.',
+  // B5 fix pass: the "sent" answers never claim a send (a known-bounced address gets nothing, and the screen must not
+  // reveal that), and they name every case the mail can be (sign-in link, "create an account", staff help).
+  sent: 'If we can deliver to that address, an email from GreenJobs is on its way: your sign-in link if it has a GreenJobs account (it works once, for 15 minutes), or what to do next if not. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
+  throttled: 'That address already asked for an email from GreenJobs within the last hour, so we did not send another one now. Check your inbox and your spam or junk folder: the newest email from GreenJobs is the one to use. Still nothing? Try again in an hour.',
+  throttled_day: 'That address already asked for several emails from GreenJobs in the last 24 hours, so we did not send another one. Check your inbox and your spam or junk folder: the newest email from GreenJobs is the one to use. Still nothing? Try again tomorrow, or email {help} and staff will help.',
+  register_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to finish creating your account (it works once, for 15 minutes), or, if the address already has an account, a sign-in link or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
+  company_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to confirm your company registration (it works once, for 15 minutes), or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
   registered: 'Your account is ready. Add your details and upload your CV below.',
-  company_registered: 'Thank you, your email address is confirmed. GreenJobs staff review every new company; you will get an email when yours is approved, and you can then post jobs.',
+  company_registered: 'Thank you, your email address is confirmed. GreenJobs staff review every new company and email you when yours is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
   password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
@@ -77,10 +81,15 @@ const MESSAGES = {
   deleted: 'Your account and its data are deleted.',
 };
 
-// Panel 24 Nov (fix 4): where a person who is stuck at sign-in writes. IE: Rashieda (customer accounts, ruling in
-// the 24 Nov plan); UK: the board's published contact address (site_assets SHELL.uk.contact). No enumeration: the
-// same copy shows whatever address was typed.
-export const SIGNIN_HELP = { ie: 'rashieda.ely@greenjobs.ie', uk: 'info@greenjobs.co.uk' };
+// SIGNIN_HELP (core.js): where a person who is stuck at sign-in writes. No enumeration: the same copy shows whatever
+// address was typed. Re-exported here for existing importers.
+export { SIGNIN_HELP };
+
+/** The on-screen text for a message key, with the board's staff address filled in. */
+export function messageText(key, site) {
+  const m = MESSAGES[key];
+  return m ? m.replace('{help}', staffAddress(site)) : '';
+}
 
 function helpHtml(site) {
   const to = SIGNIN_HELP[site] || SIGNIN_HELP.ie;
@@ -183,6 +192,8 @@ async function signIn(c) {
   if (!(await rate(env, { scope: 'signin-ip', key: ipKey, limit: intVar(env, 'RATE_SIGNIN_PER_10MIN', 5), windowSec: 600, nowMs: now.getTime() }))) {
     return fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.');
   }
+  const day = await ipDayLimit(c);
+  if (day) return day;
   const b = await readBody(request);
   if (!b.ok) return fail(c, 'invalid_form', b.status);
   const raw = str(b.get('email'), 300);
@@ -190,16 +201,23 @@ async function signIn(c) {
   const email = normEmail(raw);
   const acct = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(email).first();
   const t = await issueToken(env, { email, accountId: acct ? acct.id : null, site, now });
-  if (t.throttled) return mailAnswer(c, { throttled: true }, 'sent');
+  if (t.throttled) return mailAnswer(c, { throttled: t.throttled }, 'sent');
   // Every address gets exactly one mail (operator 3 Dec): the screen says "we have emailed that address" only because
   // it is true. Which mail it was is known only to the mailbox holder (no enumeration).
   const origin = accountOrigin(env, site, c.url);
+  // A sign-in link for a real account stays on the 'other' line; the two mails a stranger can trigger for any address
+  // are on the 'account' line (mail.js ACCOUNT_MAIL_DAILY_CAP), keyed acct-help: / acct-noacct:.
   let msg;
+  let key = 'acct-signin';
   if (acct) msg = signInEmail(env, { to: email, link: `${origin}/${site}/account/verify?t=${encodeURIComponent(t.token)}`, site });
   else if (await env.DB.prepare("SELECT 1 AS x FROM accounts WHERE email_norm = ?1 AND status <> 'active'").bind(email).first()) {
     msg = accountHelpEmail(env, { to: email, site, help: SIGNIN_HELP[site] || SIGNIN_HELP.ie });
-  } else msg = noAccountEmail(env, { to: email, site, origin });
-  const r = await c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-signin:${await sha256Hex(t.token)}`, now });
+    key = 'acct-help';
+  } else {
+    msg = noAccountEmail(env, { to: email, site, origin });
+    key = 'acct-noacct';
+  }
+  const r = await c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `${key}:${await sha256Hex(t.token)}`, now, kind: acct ? 'other' : 'account' });
   return mailAnswer(c, r, 'sent');
 }
 
@@ -247,7 +265,7 @@ async function passwordSignIn(c) {
   const password = typeof b.get('password') === 'string' ? b.get('password') : '';
   const wrong = (status = 401, key = 'password_wrong') => (wantsJson(request)
     ? json({ error: key }, status)
-    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, MESSAGES[key]), status));
+    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, messageText(key, site)), status));
   if (!login || !password || password.length > PASSWORD_MAX) return wrong(400);
   // Keyed on the typed identifier, known or not: a locked and an unknown login look the same.
   const identHash = await sha256Hex(`gj-pw|${login}`);
@@ -337,6 +355,12 @@ async function summary(env, account, site, now) {
   const versions = (await db.prepare("SELECT COUNT(*) AS n FROM account_cvs WHERE account_id = ?1 AND status IN ('current','previous')").bind(account.id).first())?.n || 0;
   const registrations = await registrationsOf(db, account.id);
   const held = new Set(registrations.filter((r) => r.status !== 'approved').map((r) => r.employer_id)); // not postable yet
+  // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits
+  const noCredits = [];
+  for (const r of registrations.filter((x) => x.status === 'approved' && x.site === site)) {
+    const e = await db.prepare('SELECT job_credits FROM employer_entitlements WHERE employer_id = ?1').bind(r.employer_id).first();
+    if (e && e.job_credits === 0) noCredits.push(r.company);
+  }
   const employers = env.EMPLOYER_POSTING_ENABLED === '1'
     ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results.filter((e) => !held.has(e.employer_id)) : [];
   const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
@@ -351,7 +375,7 @@ async function summary(env, account, site, now) {
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
     cv_versions: versions,
     cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
-    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })) },
+    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits },
     registrations,
   };
 }
@@ -371,8 +395,9 @@ ${j.live && j.site === site ? `<form method="post" action="/${site}/account/appl
   return `<h1>Your account</h1>${msg ? `<p class="note" role="status">${esc(msg)}</p>` : ''}
 <p>Signed in as ${esc(a.email)}. <form method="post" action="/${site}/account/sign-out" class="inline">${hid}<button class="btn btn--small" type="submit">Sign out</button></form></p>
 ${s.registrations.filter((r) => r.status !== 'approved').map((r) => `<p class="note" role="status">${esc(r.company)} (${r.site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}): ${r.status === 'pending'
-    ? 'GreenJobs staff review every new company; you will get an email when this one is approved. You can then post jobs on this board. A new company starts with 0 job credits: GreenJobs adds credits with your advertising package.'
-    : 'GreenJobs could not approve this company registration. Please contact us if you think this is a mistake.'}</p>`).join('')}
+    ? 'GreenJobs staff review every new company; you will get an email when this one is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.'
+    : `GreenJobs could not approve this company registration. If you think this is a mistake, email ${esc(staffAddress(site))}.`}</p>`).join('')}
+${(s.employer.no_credits || []).map((n) => `<p class="note" role="status">${esc(n)}: approved. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits with your advertising package. Email <a href="mailto:${esc(staffAddress(site))}">${esc(staffAddress(site))}</a> to arrange them.</p>`).join('')}
 ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
 <h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
 ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}
@@ -391,7 +416,7 @@ ${s.cv ? `<form method="post" action="/${site}/account/cv/delete">${hid}<button 
 async function home(c) {
   const { env, site, request, url, now } = c;
   const sess = await currentSession(request, env, now);
-  const m = MESSAGES[url.searchParams.get('m') || ''] || '';
+  const m = messageText(url.searchParams.get('m') || '', site);
   if (!sess) {
     if (wantsJson(request)) return json({ signed_in: false }, 200);
     return htmlPage(env, site, url, now, 'Sign in', signInForm(c, m));

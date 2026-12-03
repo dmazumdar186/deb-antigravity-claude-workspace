@@ -111,17 +111,24 @@
   });
   /* B5: saves sync with the signed-in account */
   var acct, AU = '/' + ED + '/account/', H = { Accept: 'application/json' };
-  function slugOf(id) { var m = /^..:([a-z]+):(.+)$/.exec(id); return !m ? id : m[1] == 'strat' ? m[2] : m[1] + '-' + m[2]; }
+  /* Both sides use the full job id ('ie:strat:11501648'): the board's data-save and the account's job_id. Returns the
+     ids to POST (saved here, not yet in the account) and the merged local list (adds this board's account saves once).
+     Idempotent: a second run over its own output posts nothing and adds nothing. */
+  function mergeSaves(mine, acctJobs, ed) {
+    var have = acctJobs.map(function (j) { return j.job_id; }), local = mine.slice();
+    var push = mine.filter(function (id) { return have.indexOf(id) < 0; });
+    acctJobs.forEach(function (j) { j.site == ed && local.indexOf(j.job_id) < 0 && local.push(j.job_id); });
+    return { push: push, local: local };
+  }
   function acctSave(id, a) {
     acct && fetch(AU + 'saved-jobs', { method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams({ csrf: acct, action: a, job_id: id }) }).catch(Object);
   }
   if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
     if (!a.signed_in) return;
     acct = a.csrf;
-    var mine = saved(), have = a.saved_jobs.map(function (j) { return slugOf(j.job_id); });
-    mine.forEach(function (id) { have.indexOf(id) < 0 && acctSave(id, 'save'); });
-    have.forEach(function (id, i) { a.saved_jobs[i].site == ED && mine.indexOf(id) < 0 && mine.push(id); });
-    store(SKEY, JSON.stringify(mine)); paintSaves();
+    var m = mergeSaves(saved(), a.saved_jobs || [], ED);
+    m.push.forEach(function (id) { acctSave(id, 'save'); });
+    store(SKEY, JSON.stringify(m.local)); paintSaves();
   }).catch(Object);
   paintSaves();
   window.GJSaved = { list: saved, paint: paintSaves };
