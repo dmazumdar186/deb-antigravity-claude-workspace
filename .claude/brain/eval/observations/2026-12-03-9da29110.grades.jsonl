@@ -7,3 +7,4 @@
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-13-recount-after-gate-change": 0, "2026-11-10-keep-prior-site-version-restorable": 0}, "sid": "9da29110", "turn": "912f885d8d95-25", "v": 1}
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-30-operator-works-claude-code-cloud-sessions": 1}, "sid": "9da29110", "turn": "eea63926ae19-27", "v": 1}
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-24-red-team-creative-concept-claim-objection-resolution": 0, "2026-12-01-calling-candidates-matched-build-requirement-by-candidate-matrix": 0}, "sid": "9da29110", "turn": "c71084b7cc0b-29", "v": 1}
+{"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-05-one-number-one-meaning": 0, "2026-11-11-exact-version-labels": 0, "2026-11-11-recipient-eye-check-third-party-sites": 0}, "sid": "9da29110", "turn": "b3025063e257-33", "v": 1}
