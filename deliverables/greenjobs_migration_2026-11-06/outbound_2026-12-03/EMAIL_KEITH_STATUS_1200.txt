@@ -1,0 +1,15 @@
+Hi Keith,
+
+The switch is done. Here is where things stand at 12:00.
+
+Done
+1. Since 10:10 this morning, greenjobs.ie and greenjobs.co.uk run on the new websites. Old links redirect to the new websites: an old job page opens the job if it is still live, otherwise the job list. The eight sector websites open their jobs on greenjobs.co.uk.
+2. Member accounts, employer accounts, jobs and applications in Strategies' downloads were copied across and checked against them: nothing in those downloads is missing.
+3. Diana posted the first job on the new admin page at 10:24.
+4. Application and sign-in emails from the new websites were tested and delivered.
+5. Fixed this morning: some job titles showed "&amp;" instead of "&", and a leftover test job was showing.
+
+Still running today
+6. Anything posted, applied for or registered on the old websites this morning is being copied across now.
+7. This evening, profile changes members made on the old websites this morning are copied across; Strategies only allows that download outside office hours.
+8. A fix for new job alert sign-ups and a Copy button for reposting a previous job are built and tested; I will confirm when they are live.

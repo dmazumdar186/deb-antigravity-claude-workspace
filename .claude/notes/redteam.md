@@ -1,0 +1,1 @@
+[redteam] verdict log mismatch: 3 Dec 2026, 3 of 4 round-2 Keith lenses (PASS) logged with an out_sha256 that matches no text in their transcripts, so redteam_gate.py record refuses; same on 2 earlier drafts (Diana sectors). Hand-writing verdict files is correctly blocked. Fix the SubagentStop text extraction (multi-message finals?).

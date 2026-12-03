@@ -9,3 +9,7 @@
 8. Row 12 (production B3): POST /api/alerts/confirm 403 origin_not_allowed -> new alert sign-ups cannot be confirmed; fixed in B4 07ec63d6 (433/433 tests, staging e2e 57 PASS 0 FAIL); Copy button in B4; production promote pending operator approval.
 9. Strategies switches off Sun 6 Dec per Paul, 30 Nov (runbook line 7: "off Sun 6 Dec per Paul, 30 Nov"). Sector sites: no sector SiteTag in either GreenJobs export (qa/evidence/site_tags_2026-12-03.json); Keith 16 Nov: posting by sector "goes to another site automatically".
 10. P16: Strategies' "Site Applications" admin counter (ie 24,333 / uk 255,451 in today's cut-off run) exceeds the Job Applications downloads; no admin total exists for recruiters, members with profile data, Jobs By Email alerts.
+## Fix pass (round 1 findings applied; questions 9-10 removed per operator: we check them ourselves)
+11. D1 audit_log: at 2026-12-03T10:24:24Z actor "diana@greenjobs.ie" action "job.create" entity ie:gj:9a1e9a57-2df9-49e1-b387-c512ccf6e6a9 (first console job; our TEST jobs start 10:40:31 by debanjan@prodcraft.fyi).
+12. Reconcile covers applications: recon_jobs_ie.json "applications": {source 21, d1 21, imported 21, missing 0, mismatched 0} (and uk likewise; gate pass), so accounts, jobs and applications in the downloads are all checked.
+13. Legacy job URLs: live job -> job page (smoke redirects 20/20 per site); closed job (e.g. /jobs/11493410/...asp) -> 301 /ie/jobs/ (the job list), D1 status closed.
