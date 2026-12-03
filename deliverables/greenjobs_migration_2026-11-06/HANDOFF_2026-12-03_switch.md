@@ -13,7 +13,7 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 2. Ledger: `release_ledger_r2.py pull --names staging_A.json staging_B3.json staging_B2.json --execute`.
 3. BUILD_TOKEN: generated once by the shell into `.tmp/greenjobs_release/prod_build_token` (0600, never printed). No operator step.
 4. Strategies login: Keith's "Admin login" email (25 Nov) in the connected Gmail; env only, never echoed.
-5. Row 1 preflight: check `/usage` at 07:00; under ~40% left -> the operator's own terminal is the fallback (row 1 lists the env).
+5. Row 1 preflight: check `/usage` at 07:00; under ~40% left -> a Claude Code session on the operator's laptop is the fallback (row 1 lists the env).
 
 ## 3. Release
 1. **Commit B = B3 `1d5fd927858ab7e8a506b694655cadb756431a39`** (branch greenjobs/commit-b3-golive), record R2
@@ -57,7 +57,7 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 ## 7. Known open (medium/low, not blockers)
 1. Employer posting never run in a browser (needs a mailed link): row 12 covers it live.
 1b. Imported-account sign-in never tested before today (HANDOFF_2026-12-02_evening item 1): row 12's recovery + sign-in on
-   both boards is the first run, on production, by the operator before 14:00. It is the release proof for existing account holders.
+   both boards is the first run, on production, by us before 14:00 (staff PIN and links reach debanjan@prodcraft.fyi, read in the connected Gmail). It is the release proof for existing account holders.
    Row 12 uses an imported CANDIDATE only. Add one imported EMPLOYER (recruiter) account, same recovery route
    (`/admin/accounts`, ticket `golive-signin-test-employer`, pick it by a read-only D1 query: imported, never signed in),
    sign in by link on both boards and reach the employer console, then re-attach it to its original address.
