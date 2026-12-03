@@ -207,7 +207,7 @@ def test_unroute_removes_only_our_routes_on_both_zones_and_is_idempotent(
     rec["previous"].update(worker_version_id=None, first_deploy=True)
     out = rel.unroute(rec)
     assert (
-        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 38
+        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 46  # B5.5: +8 (/{ed}/employers* and /go/* on www + apex of both zones)
     )
     assert out["unroute"]["zones"] == ["greenjobs.co.uk", "greenjobs.ie"]
     assert all(

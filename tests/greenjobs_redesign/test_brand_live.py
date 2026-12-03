@@ -16,7 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 import shutil
 import sqlite3
 import sys
@@ -185,22 +185,27 @@ def test_every_banner_slot_renders_with_its_link(site):
                     )
                     # operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search),
                     # live roles or not; never the employer's own site
+                    # B5.5: every ad is counted through go/ad/<id>?to=<board path> (relative to the page)
+                    go = f"go/ad/{b['id']}?to="
+                    assert go in href and not href.startswith(
+                        ("https://", "http://", "/")
+                    ), href
+                    to = unquote(href.split("?to=", 1)[1])
                     if slot == "featured":
-                        assert href.endswith(f"{ed}/jobs/index.html?q=" + bs.quote(b["alt"])), (b["alt"], href)
-                        assert not href.startswith(("https://", "http://")), href
-                    # eye r5 R5-3: the employer's search only while it has live roles, else the advertiser's own site
-                    elif (
-                        b["href_rule"] == "employer_search"
-                        and bs.name_norm(b["alt"]) in live
-                    ):
-                        assert href.endswith(
-                            f"{ed}/jobs/index.html?q=" + bs.quote(b["alt"])
-                        ), href
-                    else:
-                        assert href == t["away"] and href.startswith("https://"), (
+                        assert to == f"/{ed}/jobs/index.html?q=" + bs.quote(b["alt"]), (
                             b["alt"],
                             href,
                         )
+                    # B5.5 decision C (Keith 3 Dec): a leaderboard goes to the advertiser's company page (live roles
+                    # or not), a non-employer ad to the edition's jobs; never off-site (supersedes eye r5 R5-3)
+                    elif b["href_rule"] == "employer_search":
+                        assert to == f"/{ed}/employers/{bs.slugify(b['alt'])}/", (
+                            b["alt"],
+                            href,
+                        )
+                        assert t["away"].endswith(go + bs.quote(to, safe=""))
+                    else:
+                        assert to == f"/{ed}/jobs/", (b["alt"], href)
                     assert not bs.is_old_platform_url(href) and "adredirect" not in href
 
 
