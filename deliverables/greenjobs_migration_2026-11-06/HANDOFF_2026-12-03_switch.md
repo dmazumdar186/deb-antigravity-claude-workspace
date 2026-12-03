@@ -61,10 +61,14 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
    Row 12 uses an imported CANDIDATE only. Add one imported EMPLOYER (recruiter) account, same recovery route
    (`/admin/accounts`, ticket `golive-signin-test-employer`, pick it by a read-only D1 query: imported, never signed in),
    sign in by link on both boards and reach the employer console, then re-attach it to its original address.
-1d. Acceptance score (operator floor 97%): offline re-score 3 Dec = 254/262 = 96.9% excluding 51 blocked (online URL checks),
-   NOT MET on P16 (export archive in R2, w5: passes only once today's cutoff export + 9b catch-up reconcile MATCH) and E54
-   (8 sector sites, w3: needs a disposition per SiteTag value, DATA_INVENTORY_2026-11-21.md:229). Re-score online after
-   row 6 and again after 9b (`--bar 97`); record it in the evidence. Not a go/no-go (decision 4), but report the number.
+1d. Acceptance score (operator floor 97%): offline re-score 3 Dec 09:30 = 257/262 = 98.1% excluding 51 blocked (online URL
+   checks). E54 now PASS (`qa/evidence/site_tags_2026-12-03.json`: only GRJ2/5104 (ie) and GJUK/5105 (uk) exist, all imported,
+   0 dropped). P16 still FAIL until today's cutoff export + 9b catch-up reconcile MATCH. Re-score online after row 6 and
+   after 9b (`--bar 97`) and record it. Not a go/no-go (decision 4), but report the number.
+1e. Sector sites: the GreenJobs exports carry no sector-site tag, so any sign-ups held by the 8 sector sites themselves are
+   not in our archive. Keith said sector posting "goes to another site automatically" (REVIEW_2026-11-16 row 1), i.e. they
+   show GreenJobs data, so none is expected. Confirm before Strategies closes on 6 Dec: one question in Keith's 12:00 note
+   (via /redteam): do the 8 sector sites hold any sign-ups, CVs or job alerts of their own, separate from the two boards?
    Re-verified 3 Dec at 1d5fd927: node tests 425/425, `release.py check-config --golive` ok (exit 0).
 1c. Strategies' CV export is due the afternoon of Thu 3 Dec (CLIENT_ASKS_MINIMISED K5); the operator confirms receipt (K15), we import. On arrival, put the files under
    `$GJ_RUN_DIR/cvs/<site>/` (runbook rows 5-6 note, line ~335), import them and reconcile CV counts source vs target; none by Fri
