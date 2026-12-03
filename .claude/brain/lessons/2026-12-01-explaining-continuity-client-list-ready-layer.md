@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: d8f03455 (lesson-add commit)
 supersedes:
 ---
 When explaining continuity to a client, list every ready layer from docs/continuity/<id>.json by its A/B/C label (primary, backups, workarounds, fallbacks) and reconcile register contradictions before writing

@@ -1,6 +1,6 @@
 ---
 id: 2026-11-30-running-system-keeps-2-backups-2
-triggers: plan, backup, fallback, workaround, outage, stop working, expire, ci, deploy, production, monitor, continuity
+triggers: backup, fallback, workaround, outage, stop working, expire, continuity
 scope: all
 strength: 2
 status: active

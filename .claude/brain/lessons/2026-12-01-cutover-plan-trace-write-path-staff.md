@@ -6,7 +6,7 @@ strength: 3
 status: active
 created: 2026-12-01
 confirmed: 2026-12-02
-source:
+source: 181df3ff (lesson-add commit)
 supersedes:
 ---
 In every cutover plan, trace each write path (staff, customers, candidates) from the final export to the DNS flip plus TTL, prove nothing is lost or blocked, and live-test every access the plan assumes after DNS moves

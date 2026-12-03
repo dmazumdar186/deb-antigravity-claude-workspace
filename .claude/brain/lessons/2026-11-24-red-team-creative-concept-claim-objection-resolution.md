@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-11-24
 confirmed: 2026-11-24
-source:
+source: 8ca90050 (lesson-add commit)
 supersedes:
 ---
 Red-team a client's or operator's creative concept (claim, objection, resolution) before building it; never treat a named idea as settled scope.

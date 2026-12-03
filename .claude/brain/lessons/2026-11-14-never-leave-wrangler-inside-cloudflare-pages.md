@@ -1,6 +1,6 @@
 ---
 id: 2026-11-14-never-leave-wrangler-inside-cloudflare-pages
-triggers: wrangler, pages dev, .dev.vars, deploy, cloudflare pages, jeevana
+triggers: wrangler, pages dev, .dev.vars, deploy, cloudflare pages
 scope: all
 strength: 2
 status: active

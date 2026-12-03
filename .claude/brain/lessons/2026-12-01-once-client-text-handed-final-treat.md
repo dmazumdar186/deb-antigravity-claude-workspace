@@ -6,7 +6,7 @@ strength: 2
 status: active
 created: 2026-12-01
 confirmed: 2026-12-01
-source:
+source: eb574651 (lesson-add commit)
 supersedes:
 ---
 Once client text is handed over as final, treat it as sent: before proposing any edit, ask whether it went out; if sent, offer a short follow-up instead of a rewrite

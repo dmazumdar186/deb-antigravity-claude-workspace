@@ -1,6 +1,6 @@
 ---
 id: 2026-11-21-greenjobs-existing-candidate-employer-account-keeps
-triggers: greenjobs, green jobs, candidate accounts, employer accounts, user accounts, accounts, login, sign-in, sign in, import users, migrate users, password reset
+triggers: greenjobs, candidate accounts, employer accounts, user accounts, import users, migrate users, password reset
 scope: all
 strength: 2
 status: active
