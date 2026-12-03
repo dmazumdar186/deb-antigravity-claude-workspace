@@ -27,6 +27,7 @@ import privacy_notice as PN  # noqa: E402
 
 SRC = REPO / "deliverables" / "greenjobs_redesign_2026-09-22" / "src"
 CONTACT = {"ie": "gdpr@greenjobs.ie", "uk": "gdpr@greenjobs.co.uk"}
+HELP = {"ie": "gdpr@greenjobs.ie", "uk": "info@greenjobs.co.uk"}
 
 
 def _text(page_html: str) -> str:
@@ -65,8 +66,29 @@ def test_built_privacy_pages_describe_the_new_platform():
             assert "Last updated: 3 December 2026" in text
             assert "AWS" not in text and "Amazon" not in text
             assert (
-                "<h1>Privacy policy</h1>" in page and "Information We Collect" in page
+                "<h1>Privacy policy</h1>" in page and "<h2>Information we collect</h2>" in page
             )
+            # B5.2 fix pass: role addresses only, edition complaint authority, logs claim, no internal labels
+            assert "rashieda" not in low, ed
+            assert f"If you need help signing in, email {HELP[ed]}" in text, ed
+            if ed == "uk":
+                assert (
+                    "the UK supervisory authority, the Information Commissioner's Office (ICO), "
+                    "or to the Data Protection Commission in Ireland." in text.replace("&#x27;", "'").replace("&#39;", "'")
+                )
+            else:
+                assert "ICO" not in text and "Information Commissioner" not in text
+                assert "the supervisory authority in Ireland, the Data Protection Commission." in text
+            assert (
+                "Our code does not write your email address, sign-in links or the contents of your CV to its logs." in text
+            ), ed
+            assert "(ie)" not in text and "(uk)" not in text, ed
+            for h in re.findall(r"<h[23]>([^<]+)</h[23]>", page.split('class="wrap doc"', 1)[1]):
+                words = h.replace("CV", "cv").split()
+                assert all(w[:1].islower() or i == 0 for i, w in enumerate(words[1:], 1)), (ed, h)
+            # default (safer) variants: no CV-search sentence, no backup period
+            assert "CV search" not in text, ed
+            assert "backup copies of the database." in text, ed
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
@@ -82,3 +104,33 @@ def test_every_block_is_sourced_and_free_of_old_site_claims():
         assert all("{" not in b["text"] for b in PN.blocks(ed))
     md = PN.sources_markdown()
     assert md.count("\n| ") >= len(PN.BLOCKS)
+
+
+def test_no_personal_mailbox_and_variants_switch_with_one_constant():
+    for ed in ("ie", "uk"):
+        assert "rashieda" not in PN.plain_text(ed).lower()
+    assert "rashieda" not in PN.sources_markdown().lower()
+    assert PN.CV_SEARCH_IMPORTED == "off" and PN.BACKUP_RETENTION_DAYS is None
+    li = [x for _t, x, _s in PN.build_blocks("legitimate_interests", None) if x.startswith("Legitimate interests")]
+    assert li and li[0].endswith(
+        ", and, for members of the old website who have not hidden their profile, to let employers with CV search access find them."
+    )
+    assert any(x == "Employer CV search" for _t, x, _s in PN.build_blocks("legitimate_interests", None))
+    assert not any("CV search" in x for _t, x, _s in PN.build_blocks("off", None))
+    assert any(
+        x.endswith("and in backup copies of the database for up to 35 days.") for _t, x, _s in PN.build_blocks("off", 35)
+    )
+    for bad in ("on", ""):
+        try:
+            PN.build_blocks(bad, None)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
+    for bad in (0, -1, True, "30"):
+        try:
+            PN.build_blocks("off", bad)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)

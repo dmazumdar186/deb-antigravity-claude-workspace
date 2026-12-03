@@ -21,18 +21,43 @@ import sys
 UPDATED = "3 December 2026"
 SOURCE_LABEL = "ops/privacy_notice.py (new platform, B5.2)"
 
+# PENDING OPERATOR DECISIONS (B5.2): each is a one-line change here; the defaults are the safer variants.
+# CV_SEARCH_IMPORTED: "off" = the page does not describe employer CV search of imported members (ship only with that
+#   search switched off in the worker); "legitimate_interests" = the "Employer CV search" section is shown and the
+#   legitimate-interests basis names it.
+CV_SEARCH_IMPORTED = "off"
+# BACKUP_RETENTION_DAYS: None = backup copies named without a period; an int N = "... for up to N days".
+BACKUP_RETENTION_DAYS: int | None = None
+
+CV_SEARCH_VARIANTS = ("off", "legitimate_interests")
+
 EDITION = {
-    "ie": {"gdpr": "gdpr@greenjobs.ie", "help": "rashieda.ely@greenjobs.ie"},
-    "uk": {"gdpr": "gdpr@greenjobs.co.uk", "help": "info@greenjobs.co.uk"},
+    "ie": {
+        "gdpr": "gdpr@greenjobs.ie",
+        "help": "gdpr@greenjobs.ie",
+        "complaint": "You also have the right to complain to the supervisory authority in Ireland, the Data Protection Commission.",
+    },
+    "uk": {
+        "gdpr": "gdpr@greenjobs.co.uk",
+        "help": "info@greenjobs.co.uk",
+        "complaint": "You also have the right to complain to the UK supervisory authority, the Information Commissioner's Office (ICO), or to the Data Protection Commission in Ireland.",
+    },
 }
 _GDPR_SRC = "M/outbound_2026-11-26/SOURCES_DIANA_STEP1_2026-11-25.md:22 (gdpr@greenjobs.ie and gdpr@greenjobs.co.uk exist)"
-_HELP_SRC = "S/accounts/core.js:28 (SIGNIN_HELP ie/uk)"
+_HELP_SRC = (
+    "role addresses only, no personal mailbox (B5.2 fix): ie = the GDPR role address, "
+    + _GDPR_SRC
+    + "; uk = info@greenjobs.co.uk as S/accounts/core.js:28 (SIGNIN_HELP.uk)"
+)
 _OFFICE = (
     "Gaia Talent Ltd, Quin Road Business Park, Ennis, County Clare, V95 VW74, Ireland"
 )
 
-# (type, text, evidence). {gdpr} / {help} are filled per edition.
-BLOCKS: list[tuple[str, str, str]] = [
+_CV = "cv"  # block shown only when CV_SEARCH_IMPORTED == "legitimate_interests"
+
+# (type, text, evidence[, condition]). {gdpr} / {help} / {complaint} are filled per edition; [[...]] tokens per decision
+# by build_blocks().
+_RAW: list[tuple[str, ...]] = [
     (
         "p",
         f"Last updated: {UPDATED}",
@@ -63,12 +88,17 @@ BLOCKS: list[tuple[str, str, str]] = [
         "You can search and read job adverts without creating an account or telling us who you are.",
         "S/routes/board.js:1-9 (public job list and job pages, no sign-in); OLD#6",
     ),
-    ("h2", "The Services We Provide", "OLD#38 (heading kept)"),
+    ("h2", "The services we provide", "OLD#38 (heading kept, sentence case)"),
     ("h3", "Your account and signing in", "S/accounts/routes.js:1-15"),
     (
         "p",
         "You can create an account with your name and email address, and we email you a link to finish creating it.",
         "S/accounts/register.js:3, :116-119 (form: name, email), :128",
+    ),
+    (
+        "p",
+        "You must give your name and email address to create an account or send an application; without them we cannot provide that service.",
+        "GDPR / UK GDPR Art. 13(2)(e); S/accounts/register.js:118-119 (name, email required); S/validate.js:288, :291 (application: name and email required)",
     ),
     (
         "p",
@@ -102,7 +132,7 @@ BLOCKS: list[tuple[str, str, str]] = [
         "S/accounts/profile_fields.json:13 (groups); S/accounts/profile.js:1-3",
     ),
     ("p", "You can also save up to 200 jobs.", "S/accounts/routes.js:499"),
-    ("h3", "CV Storage", "OLD#50 (heading shortened)"),
+    ("h3", "CV storage", "OLD#50 (heading shortened, sentence case)"),
     (
         "p",
         "When you upload a CV to your account (PDF or Word, up to 5 MB), we store it in GreenJobs' own file storage at Cloudflare (Cloudflare R2).",
@@ -118,33 +148,38 @@ BLOCKS: list[tuple[str, str, str]] = [
         "You can download or delete your stored CV from your account at any time.",
         "S/accounts/routes.js:13-14, :411, :599-605, :624-630",
     ),
-    ("h3", "Employer CV search", "S/accounts/entitlements.js:5-10"),
+    ("h3", "Employer CV search", "S/accounts/entitlements.js:5-10", _CV),
     (
         "p",
         "Employers whose GreenJobs account includes CV search access, and GreenJobs staff, can search members who registered on the old GreenJobs website and have a CV stored in their account on this website.",
         "S/accounts/entitlements.js:9-10, :17-20, :171-178, :188-194 (cv_access and expiry; staff); E/accounts_import.py:1332 (account_sources written by the import only)",
+        _CV,
     ),
     (
         "p",
         "Search results show your first name, the initial of your last name, your headline or desired job title, your location, your preferred sector and when your CV was last updated, and the employer can open your current CV.",
         "S/accounts/entitlements.js:205-211 (result fields), :217-233 (CV view)",
+        _CV,
     ),
     (
         "p",
         "We record each time an employer opens a CV.",
         "S/accounts/entitlements.js:235 (audit row cv.view)",
+        _CV,
     ),
     (
         "p",
         'You are left out of CV search if you tick "Hide my profile and CV from employer CV search" in your account settings, or if your profile on the old website was marked as not active.',
         "S/accounts/profile_fields.json:700 (editable); S/accounts/entitlements.js:180-186 (cvVisible)",
+        _CV,
     ),
     (
         "p",
         "Accounts created on this website are not included in CV search.",
         "S/accounts/entitlements.js:177 (requires an imported account_sources row); S/accounts/register.js:302-321 (self-registration writes no account_sources row); E/accounts_import.py:1332",
+        _CV,
     ),
-    ("h3", "Candidate Application", "OLD#39 (heading kept)"),
+    ("h3", "Candidate application", "OLD#39 (heading kept, sentence case)"),
     (
         "p",
         "When you apply for a job, you tick a box to send your application to the advertiser, and we save your application in our database: your name, email address, phone number if you give one, your cover note, the job and the address it was sent to.",
@@ -198,10 +233,10 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "Employer users sign in with an emailed link in the same way as members, and we email them a reminder shortly before one of their job adverts expires.",
-        "S/accounts/core.js:3-5; S/listmail/expiry.js:6",
+        "Employer users sign in with an emailed link in the same way as members, and, where their old GreenJobs account asked for it, we email them a reminder shortly before one of their job adverts expires.",
+        "S/accounts/core.js:3-5; S/listmail/expiry.js:1-6 (only employer_mail_prefs.expiry_reminder = 1, written from the old site's expiryEmail column), :22",
     ),
-    ("h3", "Job Alerts", "OLD#47 (heading kept)"),
+    ("h3", "Job alerts", "OLD#47 (heading kept, sentence case)"),
     (
         "p",
         "You can ask for a job alert for a search; we send one email asking you to confirm, and nothing else is sent unless you confirm.",
@@ -246,10 +281,10 @@ BLOCKS: list[tuple[str, str, str]] = [
     ("h3", "Quick job match", 'D/templates/_fit.html ("Quick job match")'),
     (
         "p",
-        "The quick job match compares the text you paste with the live jobs inside your browser; we do not store that text.",
-        "D/js/fit.js:1-7 (never persisted; fit.js makes no network request)",
+        'The quick job match compares the text you paste with the live jobs inside your browser; we do not store that text. If you click "Copy shareable link", the text becomes part of that link\'s address.',
+        "D/js/fit.js:1-7 (never persisted; fit.js makes no network request; the text goes into the link only when the visitor clicks \"Copy shareable link\"), :85, :100-104 (#fit= in the address)",
     ),
-    ("h2", "Information We Collect", "OLD#57 (heading kept)"),
+    ("h2", "Information we collect", "OLD#57 (heading kept, sentence case)"),
     (
         "p",
         "Depending on how you use the websites, we hold:",
@@ -286,7 +321,7 @@ BLOCKS: list[tuple[str, str, str]] = [
         "We do not ask for sensitive information such as health, ethnicity, religious beliefs or political opinions, but you may choose to include it in your CV.",
         "DPA:36; OLD#61; registration and profile fields: S/accounts/register.js:116-119, S/accounts/profile_fields.json:13",
     ),
-    ("h3", "Automatically Logged Information", "OLD#66 (heading kept)"),
+    ("h3", "Automatically logged information", "OLD#66 (heading kept, sentence case)"),
     (
         "p",
         "We use your IP address, as passed to us by our hosting provider Cloudflare, to limit how many requests one connection can make, which protects the websites from abuse.",
@@ -299,11 +334,11 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "Our sign-in and CV handling never write your email address, sign-in links or the contents of your CV to our logs.",
-        "S/accounts/core.js:11; S/routes/apply.js:168",
+        "Our code does not write your email address, sign-in links or the contents of your CV to its logs.",
+        "S/accounts/core.js:11; S/routes/apply.js:168 (claim limited to our own code: the hosting provider's request logs are not covered by this sentence)",
     ),
     ("p", "We do not sell your personal data.", "OLD#68; DPA:30"),
-    ("h2", "Legal Basis For Processing Any Personal Data", "OLD#76 (heading kept)"),
+    ("h2", "Legal basis for processing personal data", "OLD#76 (heading kept, sentence case)"),
     ("p", "GreenJobs processes personal data on the following legal bases:", "OLD#77"),
     (
         "li",
@@ -317,19 +352,19 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "li",
-        "Legitimate interests: to keep the websites and your data secure, for example by limiting requests from one connection.",
-        "OLD#80, OLD#82",
+        "Legitimate interests: to keep the websites and your data secure, for example by limiting requests from one connection[[LI_CV]].",
+        "OLD#80, OLD#82; CV search clause only when CV_SEARCH_IMPORTED = \"legitimate_interests\" (S/accounts/entitlements.js:171-194)",
     ),
     ("li", "Legal obligation: where the law requires us to process data.", "OLD#84"),
     (
         "h2",
-        "Disclosure: Who Do We Share Your Personal Information With?",
-        "OLD#85 (heading kept)",
+        "Disclosure: who do we share your personal information with?",
+        "OLD#85 (heading kept, sentence case)",
     ),
     (
         "p",
-        "We share your data with an employer when you apply for one of its jobs, or, if you were a member of the old website, through employer CV search as described above.",
-        "OLD#87; S/routes/apply.js:61-75; S/accounts/entitlements.js:171-178",
+        "We share your data with an employer when you apply for one of its jobs[[DISCLOSE_CV]].",
+        "OLD#87; S/routes/apply.js:61-75; CV search clause only when CV_SEARCH_IMPORTED = \"legitimate_interests\" (S/accounts/entitlements.js:171-178)",
     ),
     (
         "p",
@@ -353,7 +388,7 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "li",
-        "Google Analytics, only if you accept analytics cookies (see Cookies and Tracking below).",
+        "Google Analytics, only if you accept analytics cookies (see Cookies and tracking below).",
         "DPA:113; D/analytics.json:4-5; D/js/analytics.js:1-5; S/render/pages.js:43-55",
     ),
     (
@@ -366,7 +401,7 @@ BLOCKS: list[tuple[str, str, str]] = [
         "We may also have to share data where the law, a court order or a regulator requires it.",
         "OLD#89",
     ),
-    ("h2", "Data Storage And Transfer", "OLD#91 (heading kept)"),
+    ("h2", "Data storage and transfer", "OLD#91 (heading kept, sentence case)"),
     (
         "p",
         "Member data is held in GreenJobs' own Cloudflare account: the database in Cloudflare D1 and files, including CVs, in Cloudflare R2.",
@@ -375,10 +410,10 @@ BLOCKS: list[tuple[str, str, str]] = [
     ("p", "ProdCraft is in France, in the European Economic Area (EEA).", "DPA:85"),
     (
         "p",
-        "Our service providers may process data outside the UK and the EEA, each under its own transfer mechanism.",
-        "DPA:86",
+        "Our service providers may process data outside the UK and the EEA under the safeguards in Chapter V of the GDPR and the UK GDPR; email {gdpr} for details of the safeguard each provider uses.",
+        "DPA:86; GDPR / UK GDPR Chapter V (Art. 44-49), Art. 13(1)(f) (means to obtain a copy of the safeguards); " + _GDPR_SRC,
     ),
-    ("h2", "Data Security", "OLD#108 (heading kept)"),
+    ("h2", "Data security", "OLD#108 (heading kept, sentence case)"),
     (
         "p",
         "All pages are served over an encrypted connection (HTTPS).",
@@ -399,7 +434,7 @@ BLOCKS: list[tuple[str, str, str]] = [
         "While we work to protect your personal data, we cannot guarantee the security of information you send to us over the internet.",
         "OLD#112",
     ),
-    ("h3", "Cookies and Tracking", "OLD#113 (heading kept)"),
+    ("h3", "Cookies and tracking", "OLD#113 (heading kept, sentence case)"),
     (
         "p",
         "When you sign in, we set one cookie that keeps you signed in; it lasts up to 30 days and is removed when you sign out.",
@@ -412,16 +447,16 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "Google Analytics is not loaded unless you accept analytics; it then counts which pages are visited, with Google signals and ad personalisation turned off.",
-        "D/js/analytics.js:1-5, :23; S/render/pages.js:55",
+        "Google Analytics is not loaded unless you accept analytics; it then counts which pages are visited and which jobs, sectors and regions are viewed, with Google signals and ad personalisation turned off.",
+        "D/js/analytics.js:1-5, :12 (event keys job_id, sector, region), :23; S/render/pages.js:55",
     ),
-    ("h2", "Links To Third Party Websites", "OLD#119 (heading kept)"),
+    ("h2", "Links to third-party websites", "OLD#119 (heading kept, sentence case)"),
     (
         "p",
         "Some employers take applications on their own website, and job adverts may link to employers' websites; when you follow these links you leave our website and that website's own privacy policy applies.",
         "OLD#120; S/routes/apply.js:77-81 (isLinkMode: external apply)",
     ),
-    ("h2", "Data Retention", "OLD#122 (heading kept)"),
+    ("h2", "Data retention", "OLD#122 (heading kept, sentence case)"),
     (
         "p",
         "Your account, profile, CV and saved jobs stay until you delete them, delete your account or ask us to delete them.",
@@ -434,8 +469,8 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "Details typed into a registration form are cleared once its link is used or after it expires.",
-        "S/accounts/register.js:35-36, :70",
+        "Details typed into a registration form are cleared once its link is used, or shortly after it expires.",
+        "S/accounts/register.js:35-36, :70 (expired details cleared by the next registration, not at the moment of expiry)",
     ),
     (
         "p",
@@ -454,8 +489,8 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "Deleted data can remain in the database's recovery points for up to 30 days, and in backup copies of the database.",
-        "S/uptime.js:7 (D1 Time Travel 30 days); E/ops/d1_backup.py:1-5 (daily backup to R2); DPA:73",
+        "Deleted data can remain in the database's recovery points for up to 30 days, and in backup copies of the database[[BACKUP]].",
+        "S/uptime.js:7 (D1 Time Travel 30 days); E/ops/d1_backup.py:1-5 (daily backup to R2); DPA:73; period only when BACKUP_RETENTION_DAYS is set (pending operator decision)",
     ),
     ("h3", "Your rights as a data subject", "OLD#127 (heading kept)"),
     ("p", "You have the following rights:", "OLD#128; DPA:54"),
@@ -500,7 +535,7 @@ BLOCKS: list[tuple[str, str, str]] = [
         "S/accounts/routes.js:3, :13-14, :185, :408-413",
     ),
     ("p", "For anything else, email {gdpr}.", _GDPR_SRC),
-    ("h3", "Contact Information", "OLD#154 (heading kept)"),
+    ("h3", "Contact information", "OLD#154 (heading kept, sentence case)"),
     (
         "p",
         "For any question about this policy or your personal data, email {gdpr} or write to GreenJobs, "
@@ -516,8 +551,8 @@ BLOCKS: list[tuple[str, str, str]] = [
     ),
     (
         "p",
-        "You also have the right to complain to the supervisory authority in Ireland, the Data Protection Commission.",
-        "OLD#148, OLD#160-161 (both editions name the Irish supervisory authority)",
+        "{complaint}",
+        "ie: OLD#148, OLD#160-161 (Data Protection Commission); uk: UK GDPR Art. 13(2)(d), 14(2)(e), DPA 2018 s.115 (ICO), plus the DPC (controller established in Ireland)",
     ),
     ("h3", "Changes to this policy", "OLD#163"),
     (
@@ -531,6 +566,39 @@ BLOCKS: list[tuple[str, str, str]] = [
         "OLD#164; E/ops/cms_pages.py PAGES (terms, cookies)",
     ),
 ]
+
+
+def build_blocks(
+    cv_search: str = CV_SEARCH_IMPORTED, backup_days: int | None = BACKUP_RETENTION_DAYS
+) -> list[tuple[str, str, str]]:
+    """The page's (type, text, evidence) blocks for one choice of the two pending decisions."""
+    if cv_search not in CV_SEARCH_VARIANTS:
+        raise ValueError(f"CV_SEARCH_IMPORTED must be one of {CV_SEARCH_VARIANTS}, got {cv_search!r}")
+    if backup_days is not None and (isinstance(backup_days, bool) or not isinstance(backup_days, int) or backup_days < 1):
+        raise ValueError(f"BACKUP_RETENTION_DAYS must be None or a positive int, got {backup_days!r}")
+    cv_on = cv_search == "legitimate_interests"
+    tokens = {
+        "[[LI_CV]]": (
+            ", and, for members of the old website who have not hidden their profile, to let employers with CV search access find them"
+            if cv_on
+            else ""
+        ),
+        "[[DISCLOSE_CV]]": (
+            ", or, if you were a member of the old website, through employer CV search as described above" if cv_on else ""
+        ),
+        "[[BACKUP]]": f" for up to {backup_days} days" if backup_days is not None else "",
+    }
+    out = []
+    for t, text, src, *cond in _RAW:
+        if cond and cond[0] == _CV and not cv_on:
+            continue
+        for k, v in tokens.items():
+            text = text.replace(k, v)
+        out.append((t, text, src))
+    return out
+
+
+BLOCKS: list[tuple[str, str, str]] = build_blocks()
 
 
 def _fill(text: str, ed: str) -> str:
@@ -555,7 +623,9 @@ def plain_text(ed: str) -> str:
 def sources_markdown() -> str:
     head = __doc__.split("description:")[1].split("inputs:")[0].strip()
     rows = [
-        "| # | Type | Text (IE edition; UK differs only in the addresses) | Evidence |",
+        f"Variants: CV_SEARCH_IMPORTED = {CV_SEARCH_IMPORTED!r}, BACKUP_RETENTION_DAYS = {BACKUP_RETENTION_DAYS!r}.",
+        "",
+        "| # | Type | Text (IE edition; UK differs in the addresses and the complaint sentence) | Evidence |",
         "|---|---|---|---|",
     ]
     for i, (t, text, src) in enumerate(BLOCKS):
@@ -576,4 +646,5 @@ if __name__ == "__main__":
         print(sources_markdown())
     else:
         for ed in EDITION:
-            print(f"# Privacy policy ({ed})\n\n{plain_text(ed)}\n")
+            host = "www.greenjobs.ie" if ed == "ie" else "www.greenjobs.co.uk"
+            print(f"# Privacy policy, {host}\n\n{plain_text(ed)}\n")
