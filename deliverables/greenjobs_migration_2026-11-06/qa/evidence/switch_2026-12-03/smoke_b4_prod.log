@@ -1,0 +1,34 @@
+PASS  health[ie]                         HTTP 200
+PASS  health[uk]                         HTTP 200
+PASS  board_list[ie]                     HTTP 200
+PASS  dashboard[ie]                      HTTP 200
+PASS  board_list[uk]                     HTTP 200
+PASS  dashboard[uk]                      HTTP 200
+PASS  security_headers[board:ie]         HTTP 200; missing: none
+PASS  security_headers[board:uk]         HTTP 200; missing: none
+PASS  security_headers[worker:ie]        HTTP 200; missing: none
+PASS  security_headers[worker:uk]        HTTP 200; missing: none
+PASS  html_cache[ie]                     every HTML response <= 300 s
+PASS  internal_pages_404[ie]             /for-keith/ -> 404, /ie/for-keith/ -> 404
+PASS  asset_cache[ie]                    ../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0
+PASS  html_cache[uk]                     every HTML response <= 300 s
+PASS  internal_pages_404[uk]             /for-keith/ -> 404, /uk/for-keith/ -> 404
+PASS  asset_cache[uk]                    ../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0
+PASS  jobs_api[ie]                       164 jobs over 1 page(s)
+PASS  stats_parity[ie]                   stats 164 vs list 164; figures compared: 22 (0 differ)
+PASS  jobs_api[uk]                       87 jobs over 1 page(s)
+PASS  stats_parity[uk]                   stats 87 vs list 87; figures compared: 22 (0 differ)
+PASS  job_page[ie]                       /ie/jobs/gj-9a1e9a57-2df9-49e1-b387-c512ccf6e6a9/ HTTP 200, x-gj-render='worker'
+PASS  job_page[uk]                       /uk/jobs/11519571/ HTTP 200, x-gj-render='worker'
+PASS  live_wiring[ie]                    alerts=True, newsletter=True; board set 164 over 1 page(s), total 164, stats 164
+PASS  live_wiring[uk]                    alerts=True, newsletter=True; board set 87 over 1 page(s), total 87, stats 87
+PASS  no_old_platform_links[ie]          11/11 pages scanned (5 job pages); old-platform links: 0
+PASS  no_old_platform_links[uk]          11/11 pages scanned (5 job pages); old-platform links: 0
+PASS  browser_layout[ie]                 15 page x width checks, 0 overflow
+PASS  browser_layout[uk]                 15 page x width checks, 0 overflow
+PASS  browser_link_apply                 2 Apply button(s) -> https://bit.ly/GJ_Ad_HEAPD; want https://bit.ly/GJ_Ad_HEAPD; on-page forms 0
+PASS  redirects[ie]                      20/20 ok
+PASS  redirects[uk]                      20/20 ok
+PASS  export_auth                        anon 401, token 200
+
+smoke production (read_only): PASS
