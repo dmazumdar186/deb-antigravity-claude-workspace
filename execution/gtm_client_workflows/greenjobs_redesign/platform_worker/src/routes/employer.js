@@ -36,20 +36,24 @@ import { verifyAccessJwt } from '../auth.js';
 import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
-import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
+import { closeJob, editJob, moreSectors, parseJobId, publicUrl, readJson, SQL_AUDIT, SQL_EXTRAS_UPSERT, titleQuery, TITLE_MATCH, validateExtras } from './admin.js';
+import { listAttachments, mediaUrl, removeAttachment, removeLogo, uploadAttachment, uploadLogo } from './media.js';
+import { COMPANIES_JS, logoSection } from './companies.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
-import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
+import { consoleFacets, facetsStmt, splitRegions, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
 import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
+import { recordDaily } from '../clicks.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
 const PROMOTE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/promote$/;
 // B3 D1: the posting page reuses the staff console, which always sends workplace, featured, sites and region_by_site.
-const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
+// B5.5: reference + keywords (job_extras); confirm_new_employer is accepted and ignored (an employer posts as its own row)
+const CREATABLE = new Set(['reference', 'keywords', 'confirm_new_employer', 'title', 'employer', 'employer_id', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function employerPostingEnabled(env) {
   return env.EMPLOYER_POSTING_ENABLED === '1';
@@ -94,6 +98,24 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
   return { ok: true, email: r.email, staff: false, employers: ap.employers };
 }
 
+const ATT_PATH = /^\/api\/employer\/jobs\/([^/]+)\/attachments$/;
+const ATT_REMOVE = /^\/api\/employer\/jobs\/([^/]+)\/attachments\/([^/]+)\/remove$/;
+
+/** B5.5: the employer row a logo request is about: one of the caller's own (?employer= picks among several), or any
+ * row of this board for staff. {ok, id} or {ok:false, res}. */
+async function ownEmployer(env, site, who, raw) {
+  const id = raw == null || raw === '' ? (!who.staff && who.employers.length === 1 ? who.employers[0].employer_id : null) : String(raw);
+  if (!id) return { ok: false, res: json({ error: 'invalid_input', fields: ['employer'] }, 400) };
+  const p = safeParam(id, /^(ie|uk):[a-z]{1,12}:[A-Za-z0-9-]{1,64}$/);
+  if (!p.ok) return { ok: false, res: err('invalid_id', 400) };
+  if (who.staff) {
+    const row = await env.DB.prepare('SELECT id FROM employers WHERE id = ?1 AND site = ?2').bind(p.value, site).first();
+    return row ? { ok: true, id: row.id } : { ok: false, res: err('not_found', 404) };
+  }
+  if (!who.employers.some((e) => e.employer_id === p.value)) return { ok: false, res: err('forbidden', 403) };
+  return { ok: true, id: p.value };
+}
+
 async function jobInScope(db, site, id, who) {
   const row = await db.prepare('SELECT id, employer_id FROM jobs WHERE id = ?1 AND site = ?2').bind(id, site).first();
   if (!row) return { ok: false, res: err('not_found', 404) };
@@ -125,6 +147,7 @@ export async function recordJobView(env, site, jobId, now, { searches = 0, views
     await env.DB.prepare(`INSERT INTO job_counters (job_id, site, views, searches, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
       ON CONFLICT (job_id) DO UPDATE SET views = job_counters.views + excluded.views, searches = job_counters.searches + excluded.searches,
       updated_at = excluded.updated_at`).bind(jobId, site, views, searches, nowIso(now)).run();
+    if (views > 0) await recordDaily(env, site, 'view', jobId, now); // B5.5: the dated series the client report reads
     return true;
   } catch {
     console.error('employer: job_counter_failed'); // advice only: a missed count never breaks a job page
@@ -213,8 +236,10 @@ async function createOwn(ctx, who) {
   if (rbs !== undefined && (rbs === null || typeof rbs !== 'object' || Array.isArray(rbs) || Object.keys(rbs).some((k) => k !== site))) {
     return json({ error: 'invalid_input', fields: ['region_by_site'] }, 400);
   }
-  const input = { ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}) };
-  for (const k of ['employer_id', 'sites', 'region_by_site', 'featured', 'workplace']) delete input[k];
+  const input = splitRegions({ ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}) });
+  for (const k of ['employer_id', 'sites', 'region_by_site', 'featured', 'workplace', 'confirm_new_employer']) delete input[k];
+  const ex = validateExtras(body);
+  if (!ex.ok) return json({ error: 'invalid_input', fields: ex.errors }, 400);
   const v = validateJob(input, { site, today: todayUtc(now) });
   const consoleShaped = body.workplace !== undefined || rbs !== undefined;
   const pk = consoleShaped ? validatePicks({ ...input, workplace: body.workplace }, site) : null;
@@ -242,6 +267,7 @@ async function createOwn(ctx, who) {
       JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags, job_credit: charged })),
     // workplace + taxonomy picks, stored like the staff console (a replay re-writes the same row)
     ...(pk ? [facetsStmt(db, id, consoleFacets(site, j, pk.value), 'console', ts)] : []),
+    ...(ex.value.reference || ex.value.keywords || j.sectors.length > 3 ? [db.prepare(SQL_EXTRAS_UPSERT).bind(id, site, ex.value.reference, ex.value.keywords, moreSectors(j.sectors), ts)] : []),
   ]);
   } catch (e) {
     if (charged) await refund(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, now });
@@ -323,19 +349,37 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
       const note = await noCreditsNote(env.DB, site, who);
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
+        .replace('<body ', '<body data-employer-console="1" ').replace(/<p data-staff-only><a href="\/admin\/companies">.*?<\/p>/, '')
         .replace('<th>Closing</th><th></th>', '<th>Closing</th><th>Views</th><th>Applications</th><th></th>')
         .replace('<input type="checkbox" name="featured" value="1">', '<input type="checkbox" name="featured" value="1" disabled>') // B3 D2: Featured is bought on the tools page
         .replace(`<input type="checkbox" name="site_${site === 'ie' ? 'uk' : 'ie'}"`, `<input type="checkbox" disabled name="site_${site === 'ie' ? 'uk' : 'ie'}"`) // B3 D1: own site only
+        .replace('</main>', () => (who.staff || !who.employers.length ? '</main>' : `${logoSection('employer', who.employers)}</main><script src="/employer/companies.js" defer></script>`))
         .replace('</header>', () => `${note}<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>`);
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
       const a = consoleAsset('console.js');
-      const js = consoleCountsJs((await a.text()).replaceAll('/api/admin/jobs', '/api/employer/jobs'));
+      const js = consoleCountsJs((await a.text()).replaceAll('/api/admin/jobs', '/api/employer/jobs')
+        .replace("const EMP_API = '/api/admin/employers?q=';", 'const EMP_API = null;')); // B5.5: no staff employer picker here
       return new Response(js, { status: 200, headers: a.headers });
     }
     if (path === '/employer/console.css') return consoleAsset('console.css');
+    if (path === '/employer/companies.js') return new Response(COMPANIES_JS, { status: 200, headers: { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store', 'Content-Type': 'text/javascript; charset=utf-8' } });
     if (path === '/api/employer/jobs') return listOwn(ctx, who);
+    if (path === '/api/employer/logo') {
+      const own = await ownEmployer(env, site, who, new URL(request.url).searchParams.get('employer'));
+      if (!own.ok) return own.res;
+      const row = await env.DB.prepare('SELECT logo_key FROM employers WHERE id = ?1 AND site = ?2').bind(own.id, site).first();
+      return json({ employer_id: own.id, url: mediaUrl(row && row.logo_key) });
+    }
+    const al = ATT_PATH.exec(path);
+    if (al) {
+      const pj = parseJobId(al[1], site);
+      if (!pj.ok) return pj.res;
+      const sc = await jobInScope(env.DB, site, pj.id, who);
+      if (!sc.ok) return sc.res;
+      return json({ attachments: await listAttachments(env, pj.id) });
+    }
     const extra = await extrasGet(ctx, who, path, new URL(request.url));
     if (extra) return extra;
     const apps = await employerApplicationsRoute({ ...ctx, path }, who, path, new URL(request.url));
@@ -346,10 +390,27 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   }
   if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
   if (request.headers.get('Origin') !== new URL(request.url).origin) return err('csrf', 403);
-  if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
+  // B5.5: uploads (logo, job documents) are raw bytes; everything else stays JSON
+  const upload = method === 'POST' && (path === '/api/employer/logo' || ATT_PATH.test(path));
+  if (!upload && !(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
   const idemKey = request.headers.get('Idempotency-Key') || '';
   if (!UUID_RE.test(idemKey)) return err('idempotency_key_required', 400);
   ctx.idemKey = idemKey.toLowerCase();
+  // B5.5 item 2: an employer sets / removes the logo of its OWN employer rows only (staff: any row of the board)
+  if (method === 'POST' && (path === '/api/employer/logo' || path === '/api/employer/logo/remove')) {
+    const own = await ownEmployer(env, site, who, new URL(request.url).searchParams.get('employer'));
+    if (!own.ok) return own.res;
+    return path === '/api/employer/logo' ? uploadLogo(ctx, own.id) : removeLogo(ctx, own.id);
+  }
+  // B5.5 item E: documents on its OWN jobs only
+  const att = method === 'POST' ? ATT_PATH.exec(path) || ATT_REMOVE.exec(path) : null;
+  if (att) {
+    const pj = parseJobId(att[1], site);
+    if (!pj.ok) return pj.res;
+    const sc = await jobInScope(env.DB, site, pj.id, who);
+    if (!sc.ok) return sc.res;
+    return att[2] ? removeAttachment(ctx, pj.id, decodeURIComponent(att[2])) : uploadAttachment(ctx, pj.id);
+  }
 
   if (method === 'POST' && path === '/api/employer/jobs') return createOwn(ctx, who);
   const fw = await foldersWrite(ctx, who, method, path);

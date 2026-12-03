@@ -5,8 +5,9 @@
 // SQL statements are the canonical shapes from build/d1/upserts.sql, always with bound params.
 
 import { err, json, nowIso, todayUtc, uuidFromSeed } from '../util.js';
-import { safeParam, validateJob } from '../validate.js';
-import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
+import { cleanText, safeParam, validateJob } from '../validate.js';
+import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, splitRegions, validatePicks } from '../facets.js';
+import { mediaUrl } from './media.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
 import { boardOrigin } from '../formpage.js';
@@ -61,9 +62,11 @@ export const SQL_AUDIT = `INSERT OR IGNORE INTO audit_log (at, actor, action, en
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
 
 const PICKS = ['sectors', 'region', 'job_type', 'workplace'];
-const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+// B5.5: employer_id (the employer picker), confirm_new_employer (the near-match warning was seen), reference, keywords.
+const B55_FIELDS = ['employer_id', 'confirm_new_employer', 'reference', 'keywords'];
+const EDITABLE = new Set([...B55_FIELDS, 'featured', 'title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version']);
-const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const CREATABLE = new Set([...B55_FIELDS, 'featured', 'title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function nameNorm(name) {
@@ -131,20 +134,24 @@ function jobView(r, env) {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
     region: facets ? facets.region : r.region, job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
-    sectors: facets ? facets.sectors : parseArr(r.sectors_json),
+    sectors: facets ? [...facets.sectors, ...parseArr(r.x_more)] : parseArr(r.sectors_json),
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
     apply_url: r.apply_url, status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '', source: r.source, version: r.version, updated_at: r.updated_at,
     facets_set: Boolean(facets), url: publicUrl(env, r.id), featured: r.fl_featured === 1,
     // B4: the boards this post is on (its own, plus the cross-posted twin's), so the console's Copy re-ticks them
     sites: r.twin_id ? [r.site, String(r.twin_id).split(':')[0]].sort() : [r.site],
+    // B5.5: every region the job is listed under (the first is `region`), the employer row, reference and keywords
+    regions: facets ? parseArr(r.f_regions) : (r.region ? [r.region] : []), employer_id: r.employer_id || null,
+    reference: r.x_reference || '', keywords: r.x_keywords || '',
   };
 }
 
 const SELECT_JOB = `SELECT j.*, e.name AS employer, f.job_id AS f_job_id, f.sectors_json AS f_sectors, f.regions_json AS f_regions,
-  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured, t.id AS twin_id
+  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured, t.id AS twin_id,
+  x.reference AS x_reference, x.keywords AS x_keywords, x.more_sectors_json AS x_more
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id
+  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_extras x ON x.job_id = j.id
   LEFT JOIN jobs t ON t.id = (CASE WHEN substr(j.id, 1, 6) = 'ie:gj:' THEN 'uk:' || substr(j.id, 4)
     WHEN substr(j.id, 1, 6) = 'uk:gj:' THEN 'ie:' || substr(j.id, 4) END)`;
 
@@ -168,7 +175,9 @@ export function titleQuery(params) {
   if (raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return false;
   return raw.toLowerCase();
 }
-export const TITLE_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(${a}.title), ${p}) > 0)`;
+// B5.5 (item F): the same box also finds a job by its reference (job_extras, migration 0015).
+export const TITLE_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(${a}.title), ${p}) > 0
+  OR instr(lower(COALESCE((SELECT xr.reference FROM job_extras xr WHERE xr.job_id = ${a}.id), '')), ${p}) > 0)`;
 
 export async function listAdminJobs(ctx) {
   const { env, site, request } = ctx;
@@ -194,6 +203,115 @@ export async function getAdminJob(ctx, rawId) {
   const r = await loadJob(ctx.env.DB, ctx.site, p.id);
   return r ? json(jobView(r, ctx.env)) : err('not_found', 404);
 }
+
+// ---- B5.5 item 1: duplicate employers. The console picks an existing employer (typeahead, GET /api/admin/employers)
+// and a NEW name that is close to an existing one ("Rail Safety and Standards Board" vs "... (RSSB)") is refused once
+// with the near matches (409 employer_near_match) until staff pick one or confirm the new employer.
+const NEAR_STOP = new Set(['the', 'and', 'of', 'co', 'company', 'group', 'for', 'in', 'a', 'an', 'ireland', 'uk']);
+const nearTokens = (norm) => String(norm || '').split(' ').filter((t) => t && !NEAR_STOP.has(t));
+function lev(a, b, cap) {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let best = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < best) best = cur[j];
+    }
+    if (best > cap) return cap + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+/** Two employer names (raw) are close but not the same normalised name. Pure; tested in b55_release.test.mjs. */
+export function isNearMatch(rawA, rawB) {
+  const a = nameNorm(rawA);
+  const b = nameNorm(rawB);
+  if (!a || !b || a === b) return false;
+  const ta = nearTokens(a);
+  const tb = nearTokens(b);
+  if (!ta.length || !tb.length) return false;
+  const sa = new Set(ta);
+  const sb = new Set(tb);
+  const inter = [...sa].filter((t) => sb.has(t)).length;
+  const small = Math.min(sa.size, sb.size);
+  const smallLen = (sa.size <= sb.size ? ta : tb).join('').length;
+  if (inter === small && (small >= 2 || smallLen >= 4)) return true; // every word of one name is in the other
+  const initials = (t) => t.map((x) => x[0]).join('');
+  const all = (n) => n.split(' ').filter(Boolean);
+  if (sa.size === 1 && ta[0].length >= 3 && (ta[0] === initials(tb) || ta[0] === initials(all(b)))) return true; // RSSB
+  if (sb.size === 1 && tb[0].length >= 3 && (tb[0] === initials(ta) || tb[0] === initials(all(a)))) return true;
+  if (inter / new Set([...ta, ...tb]).size >= 0.6) return true;
+  const ca = ta.join('');
+  const cb = tb.join('');
+  return Math.min(ca.length, cb.length) >= 6 && lev(ca, cb, 2) <= 2; // a typo
+}
+
+/** Employers of a site whose name is near `name` (not the same normalised name), at most 8. */
+export async function nearEmployers(db, site, name) {
+  const { results } = await db.prepare('SELECT id, name FROM employers WHERE site = ?1 ORDER BY id LIMIT 5000').bind(site).all();
+  return (results || []).filter((r) => isNearMatch(name, r.name)).slice(0, 8).map((r) => ({ id: r.id, name: r.name }));
+}
+
+export const EMPLOYER_ID_RE = /^(ie|uk):[a-z]{1,12}:[A-Za-z0-9-]{1,64}$/;
+
+/** GET /api/admin/employers?q=: the employer picker (typeahead). Name contains q, this board only, at most 20; with
+ * near=1 also the near matches of q. Each with its live job count and logo. Bound params; q 0..100 chars. */
+export async function searchEmployers(ctx) {
+  const { env, site, now } = ctx;
+  const q = new URL(ctx.request.url).searchParams;
+  const raw = (q.get('q') || '').trim();
+  if (raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return err('invalid_q', 400);
+  const norm = nameNorm(raw);
+  const { results } = await env.DB.prepare(
+    `SELECT e.id, e.name, e.source, e.logo_key, (SELECT COUNT(*) FROM jobs j WHERE j.employer_id = e.id AND j.status = 'live'
+       AND (j.closing_at IS NULL OR j.closing_at > ?3)) AS live_jobs
+     FROM employers e WHERE e.site = ?1 AND (?2 = '' OR instr(e.name_norm, ?2) > 0 OR instr(lower(e.name), ?4) > 0)
+     ORDER BY live_jobs DESC, e.name LIMIT 20`,
+  ).bind(site, norm, nowIso(now), raw.toLowerCase()).all();
+  const view = (r) => ({ id: r.id, name: r.name, source: r.source, live_jobs: Number(r.live_jobs || 0), logo_url: mediaUrl(r.logo_key) });
+  const out = { employers: (results || []).map(view) };
+  if (q.get('near') === '1' && raw) out.near = await nearEmployers(env.DB, site, raw);
+  return json(out);
+}
+
+/** The employer of a create / edit on site `s`: the picked employer_id (this site's row), else the exact normalised
+ * name, else a new row, refused with the near matches unless confirmNew. {id, name, stmt|null} | {near, site} | {bad}. */
+async function resolveEmployer(db, s, name, employerId, confirmNew, ts) {
+  if (employerId && employerId.startsWith(`${s}:`)) {
+    const row = await db.prepare('SELECT id, name FROM employers WHERE id = ?1 AND site = ?2').bind(employerId, s).first();
+    if (row) return { id: row.id, name: row.name, stmt: null };
+    return { bad: true };
+  }
+  const emp = await employerFor(db, s, name, ts);
+  if (emp.stmt && !confirmNew) {
+    const near = await nearEmployers(db, s, name);
+    if (near.length) return { near, site: s };
+  }
+  return { ...emp, name };
+}
+
+/** B5.5 items 9 + B: reference and keywords (job_extras). {ok, value:{reference, keywords}, errors}. */
+export function validateExtras(body) {
+  const errors = [];
+  const ref = cleanText(body.reference, { max: 60, required: false });
+  if (!ref.ok) errors.push('reference');
+  const kw = cleanText(body.keywords, { max: 300, required: false });
+  if (!kw.ok) errors.push('keywords');
+  return { ok: !errors.length, errors, value: { reference: ref.ok ? ref.value : null, keywords: kw.ok ? kw.value : null } };
+}
+// ?5 = the job's 4th/5th sector (JSON list); job_facets keeps the first 3 (its CHECK, migration 0002)
+export const SQL_EXTRAS_UPSERT = `INSERT INTO job_extras (job_id, site, reference, keywords, more_sectors_json, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+ON CONFLICT (job_id) DO UPDATE SET reference = excluded.reference, keywords = excluded.keywords, more_sectors_json = excluded.more_sectors_json,
+  updated_at = excluded.updated_at`;
+// guarded on the version a console edit's UPDATE produced (a stale edit writes no extras either)
+const SQL_EXTRAS_GUARDED = `INSERT INTO job_extras (job_id, site, reference, keywords, more_sectors_json, updated_at) SELECT ?1, ?2, ?3, ?4, ?5, ?6
+WHERE (SELECT version FROM jobs WHERE id = ?1) = ?7
+ON CONFLICT (job_id) DO UPDATE SET reference = excluded.reference, keywords = excluded.keywords, more_sectors_json = excluded.more_sectors_json,
+  updated_at = excluded.updated_at`;
+/** The 4th and 5th sector of a pick list, as stored in job_extras. */
+export const moreSectors = (sectors) => JSON.stringify((sectors || []).slice(3, 5));
 
 /** Find the employer row by normalised name on a site, or a statement creating it. Returns {id, stmt|null}. */
 async function employerFor(db, site, name, ts) {
@@ -235,8 +353,17 @@ export async function createJob(ctx) {
   const today = todayUtc(now);
   const plans = [];
   const errors = new Set();
+  const ex = validateExtras(body);
+  for (const e of ex.errors) errors.add(e);
+  let pickedId = null;
+  if (body.employer_id !== undefined && body.employer_id !== null && body.employer_id !== '') {
+    const pe = safeParam(body.employer_id, EMPLOYER_ID_RE);
+    if (!pe.ok || !sites.includes(pe.value.split(':')[0])) errors.add('employer_id');
+    else pickedId = pe.value;
+  }
+  if (body.confirm_new_employer !== undefined && typeof body.confirm_new_employer !== 'boolean') errors.add('confirm_new_employer');
   for (const s of sites) {
-    const input = { ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region };
+    const input = splitRegions({ ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region });
     delete input.sites;
     delete input.region_by_site;
     const v = validateJob(input, { site: s, today });
@@ -247,6 +374,13 @@ export async function createJob(ctx) {
   }
   if (body.featured !== undefined && typeof body.featured !== 'boolean') errors.add('featured');
   if (errors.size) return json({ error: 'invalid_input', fields: [...errors] }, 400);
+  const emps = {};
+  for (const { s, job } of plans) {
+    const r = await resolveEmployer(db, s, job.employer, pickedId, body.confirm_new_employer === true, nowIso(now));
+    if (r.bad) return json({ error: 'invalid_input', fields: ['employer_id'] }, 400);
+    if (r.near) return json({ error: 'employer_near_match', site: r.site, matches: r.near }, 409);
+    emps[s] = r;
+  }
 
   const ts = nowIso(now);
   const stmts = [];
@@ -256,7 +390,7 @@ export async function createJob(ctx) {
   for (const { s, job, picks, flags } of plans) {
     const id = `${s}:gj:${uuid}`;
     ids.push(id);
-    const emp = await employerFor(db, s, job.employer, ts);
+    const emp = emps[s];
     if (emp.stmt) stmts.push(emp.stmt);
     stmts.push(
       db.prepare(SQL_JOB_UPSERT).bind(
@@ -266,6 +400,7 @@ export async function createJob(ctx) {
       ),
     );
     stmts.push(facetsStmt(db, id, consoleFacets(s, job, picks), 'console', ts));
+    if (ex.value.reference || ex.value.keywords || job.sectors.length > 3) stmts.push(db.prepare(SQL_EXTRAS_UPSERT).bind(id, s, ex.value.reference, ex.value.keywords, moreSectors(job.sectors), ts));
     if (body.featured !== undefined) stmts.push(db.prepare(JOB_FLAGS_UPSERT).bind(id, body.featured ? 1 : 0, 'console', ts));
     stmts.push(auditStmt(db, { now, actor, action: 'job.create', entityId: id, requestId: idemKey, detail: { fields: Object.keys(body).sort(), flags, sites } }));
   }
@@ -291,6 +426,8 @@ export async function editJob(ctx, rawId, opts = {}) {
   if (opts.employer) {
     delete body.featured;
     delete body.employer;
+    delete body.employer_id;
+    delete body.confirm_new_employer;
   }
   const bad = Object.keys(body).filter((k) => !EDITABLE.has(k));
   if (bad.length) return json({ error: 'field_not_editable', fields: bad.slice(0, 20).map((k) => String(k).slice(0, 40)) }, 400);
@@ -298,8 +435,11 @@ export async function editJob(ctx, rawId, opts = {}) {
   if (body.version !== current.version) return json({ error: 'stale_version', version: current.version }, 409);
 
   const base = jobView(current, env);
+  const sentList = Array.isArray(body.region);
+  splitRegions(body);
   const merged = { ...base, ...body };
   delete merged.version;
+  if (Object.prototype.hasOwnProperty.call(body, 'region') && !sentList) delete merged.regions; // one region sent: just that one
   const provided = new Set(Object.keys(body));
   const allowStatus = current.status === 'closed' && !provided.has('status') ? ['closed'] : ['draft', 'live'];
   const today = todayUtc(now);
@@ -313,6 +453,16 @@ export async function editJob(ctx, rawId, opts = {}) {
   // Reopening a role whose closing date has passed would leave it invisible: ask for a new date.
   if (v.ok && current.status === 'closed' && j.status === 'live' && j.closing && j.closing < today && !provided.has('closing')) errors.push('closing');
   if (provided.has('featured') && typeof body.featured !== 'boolean') errors.push('featured');
+  const ex = validateExtras(merged);
+  errors.push(...ex.errors);
+  const touchExtras = provided.has('reference') || provided.has('keywords');
+  let pickedId = null;
+  if (provided.has('employer_id') && body.employer_id !== null && body.employer_id !== '') {
+    const pe = safeParam(body.employer_id, EMPLOYER_ID_RE);
+    if (!pe.ok || !pe.value.startsWith(`${site}:`)) errors.push('employer_id');
+    else pickedId = pe.value;
+  }
+  if (provided.has('confirm_new_employer') && typeof body.confirm_new_employer !== 'boolean') errors.push('confirm_new_employer');
   // B3 D3: the twin copy (staff cross-post) takes the shared fields the edit sends; region and location stay its own.
   const twinRow = opts.employer ? null : await (async () => {
     const tid = twinIdOf(p.id);
@@ -336,8 +486,10 @@ export async function editJob(ctx, rawId, opts = {}) {
   const ts = nowIso(now);
   const stmts = [];
   let employerId = current.employer_id;
-  if (provided.has('employer') && nameNorm(j.employer) !== nameNorm(current.employer || '')) {
-    const emp = await employerFor(db, site, j.employer, ts);
+  if ((pickedId && pickedId !== current.employer_id) || (!pickedId && provided.has('employer') && nameNorm(j.employer) !== nameNorm(current.employer || ''))) {
+    const emp = await resolveEmployer(db, site, j.employer, pickedId, body.confirm_new_employer === true, ts);
+    if (emp.bad) return json({ error: 'invalid_input', fields: ['employer_id'] }, 400);
+    if (emp.near) return json({ error: 'employer_near_match', site: emp.site, matches: emp.near }, 409);
     if (emp.stmt) stmts.push(emp.stmt);
     employerId = emp.id;
   }
@@ -363,6 +515,7 @@ export async function editJob(ctx, rawId, opts = {}) {
     stmts.push(db.prepare(JOB_FLAGS_UPSERT.replace('VALUES (?1, ?2, ?3, ?4)', 'SELECT ?1, ?2, ?3, ?4 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?5'))
       .bind(p.id, body.featured ? 1 : 0, 'console', ts, newVersion));
   }
+  if (touchExtras || picks || current.x_more) stmts.push(db.prepare(SQL_EXTRAS_GUARDED).bind(p.id, site, ex.value.reference, ex.value.keywords, moreSectors(sectors), ts, newVersion));
   let twinAt = -1;
   if (tw) {
     const tj = tw.j;
@@ -385,6 +538,7 @@ export async function editJob(ctx, rawId, opts = {}) {
         'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18 WHERE (SELECT version FROM jobs WHERE id = ?1) = ?19 AND (SELECT updated_at FROM jobs WHERE id = ?1) = ?14'))
         .bind(...params, tw.row.version + 1));
     }
+    if (touchExtras || tp || tw.row.x_more) stmts.push(db.prepare(SQL_EXTRAS_GUARDED).bind(tw.row.id, tw.site, ex.value.reference, ex.value.keywords, moreSectors(tSectors), ts, tw.row.version + 1));
   }
   const res = await db.batch(stmts);
   const upd = res[updAt];

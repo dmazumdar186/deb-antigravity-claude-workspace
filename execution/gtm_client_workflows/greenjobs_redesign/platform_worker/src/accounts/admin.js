@@ -17,9 +17,9 @@
 //        when the login was created now. Procedure: handover/RUNBOOK.md "Add a colleague to a recruiter account".
 // Writes carry index.js admin()'s CSRF (same-origin Origin), JSON body and Idempotency-Key.
 
-import { readJson, SQL_AUDIT } from '../routes/admin.js';
+import { nameNorm, nearEmployers, readJson, SQL_AUDIT } from '../routes/admin.js';
 import { err, json, nowIso, sha256Hex, SECURITY_HEADERS, CONSOLE_CSP, uuidFromSeed } from '../util.js';
-import { isValidEmail, normEmail } from '../validate.js';
+import { cleanText, isValidEmail, normEmail, validHttpsUrl } from '../validate.js';
 import { accountKey, accountOrigin, cvStore, issueToken, signInEmail } from './core.js';
 import * as Q from '../sql_0003.js';
 
@@ -196,6 +196,88 @@ export async function addColleague(ctx, mailer) {
     }
   }
   return json({ status: created ? 'added' : 'exists', dry_run: false, ...plan, mail }, created ? 201 : 200);
+}
+
+export const COMPANIES_PATH = '/api/admin/companies';
+// GreenJobs B5.5 item G (Keith Molony, 3 Dec): staff create a company and its login from the admin, then post for it in
+// the posting console (the employer picker finds it). POST /api/admin/companies {name, website?, email?, send_link?,
+// confirm_new_employer?, apply?} (staff only, never a service token). Preview unless apply === true (writes nothing).
+// The employer row is the console's own ('{site}:gj:<uuid from the normalised name>', the id a console post of that
+// name would make), so creating it twice is a no-op (status exists). A name close to an existing employer is refused
+// once (409 employer_near_match) until staff confirm. The login (optional): an accounts row + an active employer_accounts
+// row for the email, refused when the address belongs to another account (409 email_in_use). No job credits are set
+// (an employer without an allowance row posts unmetered, as staff decide in Allowances). send_link: the normal sign-in
+// link (DRY_RUN pins on staging: nothing is sent). Self-serve paid posting is NOT built (needs Gaia's payment account).
+export async function createCompany(ctx, mailer) {
+  const { env, now, actor, idemKey, site } = ctx;
+  const db = env.DB;
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  const b = rb.body;
+  const bad = [];
+  const unknown = Object.keys(b).filter((k) => !['name', 'website', 'email', 'send_link', 'confirm_new_employer', 'apply'].includes(k));
+  if (unknown.length) return json({ error: 'unknown_field', fields: unknown.slice(0, 10).map((k) => String(k).slice(0, 40)) }, 400);
+  const name = cleanText(b.name, { min: 2, max: 200 });
+  if (!name.ok) bad.push('name');
+  let website = null;
+  if (b.website !== undefined && b.website !== null && b.website !== '') {
+    const w = validHttpsUrl(String(b.website));
+    if (!w.ok) bad.push('website');
+    else website = w.value;
+  }
+  const email = b.email === undefined || b.email === null || b.email === '' ? null : b.email;
+  if (email !== null && (typeof email !== 'string' || !isValidEmail(email))) bad.push('email');
+  for (const k of ['send_link', 'confirm_new_employer', 'apply']) if (b[k] !== undefined && typeof b[k] !== 'boolean') bad.push(k);
+  if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+  const norm = nameNorm(name.value) || name.value.toLowerCase();
+  const exact = await db.prepare('SELECT id, name FROM employers WHERE site = ?1 AND name_norm = ?2 ORDER BY id LIMIT 1').bind(site, norm).first();
+  const empUuid = await uuidFromSeed(`employer|${site}|${norm}`);
+  const employerId = exact ? exact.id : `${site}:gj:${empUuid}`;
+  if (!exact && b.confirm_new_employer !== true) {
+    const near = await nearEmployers(db, site, name.value);
+    if (near.length) return json({ error: 'employer_near_match', site, matches: near }, 409);
+  }
+  const em = email ? normEmail(email) : null;
+  let accountId = null;
+  if (em) {
+    accountId = await acctIdFor(em);
+    const holder = await db.prepare('SELECT id FROM accounts WHERE email_norm = ?1 OR id = ?2').bind(em, accountId).first();
+    const login = holder ? await db.prepare("SELECT status FROM employer_accounts WHERE email_norm = ?1 AND employer_id = ?2").bind(em, employerId).first() : null;
+    if (holder && !login) return err('email_in_use', 409); // another account (candidate, other employer) holds this address
+    if (login && login.status !== 'active') return err('login_disabled', 409);
+  }
+  const plan = { employer_id: employerId, name: exact ? exact.name : name.value, account_id: accountId, send_link: b.send_link === true };
+  if (b.apply !== true) return json({ status: exact ? 'exists' : 'would_create', dry_run: true, ...plan, mail: null }, 200);
+  const t = nowIso(now);
+  const stmts = [];
+  if (!exact) {
+    stmts.push(db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, website, contact_email, created_at, updated_at)
+      VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, ?8, ?8) ON CONFLICT DO NOTHING`).bind(employerId, site, empUuid, name.value, norm, website, em, t));
+  }
+  if (em) {
+    stmts.push(db.prepare(`INSERT INTO accounts (id, email_norm, status, origin, created_at, updated_at)
+      VALUES (?1, ?2, 'active', 'signup', ?3, ?3) ON CONFLICT DO NOTHING`).bind(accountId, em, t));
+    stmts.push(db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
+      SELECT ?1, ?2, 'active', NULL, ?3, ?4, ?4 WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?5 AND email_norm = ?1)
+      ON CONFLICT (email_norm, employer_id) DO NOTHING`).bind(em, employerId, actor, t, accountId));
+  }
+  stmts.push(db.prepare(SQL_AUDIT).bind(t, actor, 'employer.create', 'employer', employerId, idemKey,
+    JSON.stringify({ created: !exact, login: Boolean(em), email_hash: em ? (await sha256Hex(em)).slice(0, 12) : null })));
+  const res = await db.batch(stmts);
+  const loginCreated = em ? (res[exact ? 1 : 2].meta?.changes ?? 0) > 0 : false;
+  let mail = null;
+  if (loginCreated && b.send_link === true) {
+    if (!accountKey(env)) mail = 'auth_unavailable';
+    else {
+      const tk = await issueToken(env, { email: em, accountId, site, now });
+      if (tk.throttled) mail = 'throttled';
+      else {
+        const link = `${accountOrigin(env, site, new URL(ctx.request.url))}/${site}/account/verify?t=${encodeURIComponent(tk.token)}`;
+        mail = (await mailer.deliver(env, db, signInEmail(env, { to: em, link }), { idempotencyKey: `acct-company:${employerId}|${accountId}`, now })).status;
+      }
+    }
+  }
+  return json({ status: exact ? 'exists' : 'created', dry_run: false, ...plan, login_created: loginCreated, mail }, exact ? 200 : 201);
 }
 
 export async function cvManifest(ctx) {

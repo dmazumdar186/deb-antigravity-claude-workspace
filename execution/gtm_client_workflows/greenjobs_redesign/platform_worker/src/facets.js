@@ -25,18 +25,36 @@ export function regionChoices(site) {
   return [...ed.regions, ed.none, ed.elsewhere];
 }
 
-/** Validate the taxonomy picks. Returns {ok, value:{sectors, region, job_type, workplace}, errors}. */
+// B5.5 (Keith Molony 3 Dec, item B): up to 5 sectors per job (was 3). Item H: up to 5 regions per job; the job is
+// found under each in the Region filter (job_facets.regions_json holds them all; the first is the primary region).
+export const MAX_SECTORS = 5;
+export const MAX_REGIONS = 5;
+
+/** B5.5: a console body may send `region` as one name or a list; the list goes to `regions`, `region` keeps the first. */
+export function splitRegions(input) {
+  if (input && Array.isArray(input.region)) {
+    input.regions = input.region;
+    input.region = input.region.length ? input.region[0] : '';
+  }
+  return input;
+}
+
+/** Validate the taxonomy picks. Returns {ok, value:{sectors, region, regions, job_type, workplace}, errors}. */
 export function validatePicks(input, site) {
   const errors = [];
   const sectors = input.sectors ?? [];
-  if (!Array.isArray(sectors) || sectors.length < 1 || sectors.length > 3 || new Set(sectors).size !== sectors.length || !sectors.every((s) => SECTOR_NAMES.has(s))) errors.push('sectors');
-  const region = input.region === undefined || input.region === null || input.region === '' ? edition(site).none : input.region;
-  if (!regionChoices(site).includes(region)) errors.push('region');
+  if (!Array.isArray(sectors) || sectors.length < 1 || sectors.length > MAX_SECTORS || new Set(sectors).size !== sectors.length || !sectors.every((s) => SECTOR_NAMES.has(s))) errors.push('sectors');
+  const blank = (r) => r === undefined || r === null || r === '';
+  const raw = Array.isArray(input.regions) ? input.regions : [input.region];
+  const regions = raw.map((r) => (blank(r) ? edition(site).none : r));
+  const choices = regionChoices(site);
+  if (!regions.length || regions.length > MAX_REGIONS || new Set(regions).size !== regions.length || !regions.every((r) => typeof r === 'string' && choices.includes(r))) errors.push('region');
+  const region = regions[0] ?? edition(site).none;
   const jobType = input.job_type === undefined || input.job_type === null || input.job_type === '' ? null : input.job_type;
   if (jobType !== null && !CONSOLE_TYPES.includes(jobType)) errors.push('job_type');
   const workplace = input.workplace === undefined || input.workplace === null || input.workplace === '' ? (jobType === 'Home Based' ? 'remote' : 'unspecified') : input.workplace;
   if (!WORKPLACES.includes(workplace)) errors.push('workplace');
-  return { ok: errors.length === 0, value: { sectors, region, job_type: jobType, workplace }, errors };
+  return { ok: errors.length === 0, value: { sectors, region, regions, job_type: jobType, workplace }, errors };
 }
 
 /** loc_class from the staff region pick: a mapped region is the site's own country (NI on the UK board),
@@ -54,7 +72,7 @@ export function consoleFacets(site, job, picks) {
   const contract = picks.job_type && TYPE_TO_CONTRACT[picks.job_type] ? [TYPE_TO_CONTRACT[picks.job_type]] : [];
   const sal = salaryLabel({ sal_min: job.sal_min, sal_max: job.sal_max, cur: job.currency, period: job.period, sal_text: job.sal_text }, edition(site).currency);
   return {
-    sectors: picks.sectors, regions: [picks.region], job_type: picks.job_type, workplace: picks.workplace, contract,
+    sectors: picks.sectors.slice(0, 3), regions: picks.regions && picks.regions.length ? picks.regions : [picks.region], job_type: picks.job_type, workplace: picks.workplace, contract,
     loc_class: locClassFor(site, picks.region, picks.workplace), level: levelOf(job.title), is_agency: isAgency(job.employer) ? 1 : 0,
     salary_display: sal || null,
     search_text: stripTags(descriptionHtml(job.description, 'https://greenjobs.invalid/', renderDescription)).slice(0, 1500),

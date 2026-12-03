@@ -275,6 +275,8 @@ export function tallies(jobs, site) {
 // ---- card / page fragments
 export const FEATURED_TAG = '<span class="tag tag--feat">Featured</span>'; // GAP 7: live's featuredJob card (build_site.FEATURED_TAG)
 export function logoImg(j, root, cls = 'role__logo') {
+  // B5.5: an uploaded logo (logo_url, served by the Worker from R2) before the captured static file
+  if (j.logo_url) return `<img class="${cls}" src="${esc(j.logo_url)}" alt="${esc(j.employer || 'Employer logo')}" width="${j.lw || 200}" height="${j.lh || 80}" loading="lazy" decoding="async">`;
   if (j.logo) return `<img class="${cls}" src="${root}assets/logos/${esc(j.logo)}" alt="${esc(j.employer || 'Employer logo')}" width="${j.lw || 200}" height="${j.lh || 80}" loading="lazy" decoding="async">`;
   return `<div class="${cls} role__logo--t" aria-hidden="true">${esc((j.employer || '?').slice(0, 1))}</div>`;
 }

@@ -5,7 +5,8 @@
 // version, status Live, closing date empty and required, the original's site(s) ticked. No inline script or style: the JS is a same-origin static file so the
 // strict CSP (default-src 'self') holds. Auth (Access JWT + allow-list) and the version lock are upstream.
 
-import { CONSOLE_TYPES, WORKPLACES, regionChoices } from '../facets.js';
+import { CONSOLE_TYPES, MAX_REGIONS, MAX_SECTORS, WORKPLACES, regionChoices } from '../facets.js';
+import { DOC_MAX_BYTES } from './media.js';
 import { TAXONOMY } from '../render/lib.js';
 import { CONSOLE_CSP, SECURITY_HEADERS } from '../util.js';
 import { escapeHtml } from '../validate.js';
@@ -102,13 +103,19 @@ const opt =(v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(labe
 
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
-  const regionSelect = (s) => `<label data-region-for="${s}">Region (${s.toUpperCase()}) <select name="region_${s}">${regionChoices(s).map((r) => opt(r)).join('')}</select></label>`;
+  // B5.5 item H: a primary region plus up to MAX_REGIONS - 1 more (the job is found under each in the Region filter)
+  const regionSelect = (s) => `<label data-region-for="${s}">Region (${s.toUpperCase()}) <select name="region_${s}">${regionChoices(s).map((r) => opt(r)).join('')}</select></label>`
+    + `<label data-region-for="${s}">Also list under (${s.toUpperCase()}, optional, up to ${MAX_REGIONS - 1} more; Ctrl/Cmd-click to pick several) <select name="regions_more_${s}" multiple size="4">${regionChoices(s).map((r) => opt(r)).join('')}</select></label>`;
+  // B5.5 item B: up to MAX_SECTORS sectors
+  const sectorSelects = Array.from({ length: MAX_SECTORS }, (_, i) => (i === 0
+    ? `<label>Sector <select name="sector1" required><option value="">Choose a sector</option>${sectorOpts}</select></label>`
+    : `<label>Sector ${i + 1} (optional) <select name="sector${i + 1}"><option value="">None</option>${sectorOpts}</select></label>`)).join('\n');
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GreenJobs posting console (${escapeHtml(site)})</title>
 <link rel="stylesheet" href="/admin/console.css"></head>
 <body data-site="${escapeHtml(site)}" data-staff="${escapeHtml(staffAddress(site))}" data-taxonomy-version="${TAXONOMY.version}">
-<header><h1>GreenJobs posting console</h1><p>Site <strong>${escapeHtml(site)}</strong> &middot; signed in as ${escapeHtml(email)}</p></header>
+<header><h1>GreenJobs posting console</h1><p>Site <strong>${escapeHtml(site)}</strong> &middot; signed in as ${escapeHtml(email)}</p><p data-staff-only><a href="/admin/companies">Companies (create a company + login, logos)</a> &middot; <a href="/admin/report">Client report</a></p></header>
 <main>
 <section><h2 id="form-title">Post a job</h2>
 <form id="job-form" autocomplete="off">
@@ -118,13 +125,16 @@ export function consoleHtml(site, email) {
 <label class="inline"><input type="checkbox" name="site_uk" value="uk"${site === 'uk' ? ' checked' : ''}> greenjobs.co.uk</label>
 </fieldset>
 <label>Title <input name="title" required minlength="3" maxlength="160"></label>
-<label>Employer <input name="employer" required maxlength="200" list="employers"></label><datalist id="employers"></datalist>
+<label>Employer <input name="employer" required maxlength="200" list="employers" aria-describedby="emp-hint"></label><datalist id="employers"></datalist>
+<input type="hidden" name="employer_id"><p id="emp-hint" class="hint" data-staff-only>Pick an existing employer from the list below as you type, so its jobs stay together.</p>
+<ul id="emp-picks" class="picks" data-staff-only></ul>
+<div id="emp-near" class="near" hidden><p>Similar employers already exist. Use one of them, or create a new employer:</p><ul id="emp-near-list" class="picks"></ul><button type="button" id="emp-near-new">Create the new employer anyway and Save</button></div>
+<label>Job reference (optional, shown on the job, searchable here) <input name="reference" maxlength="60"></label>
 <label>Location (as shown) <input name="location" required maxlength="120" placeholder="e.g. Cork"></label>
 ${regionSelect('ie')}
 ${regionSelect('uk')}
-<label>Sector <select name="sector1" required><option value="">Choose a sector</option>${sectorOpts}</select></label>
-<label>Second sector (optional) <select name="sector2"><option value="">None</option>${sectorOpts}</select></label>
-<label>Third sector (optional) <select name="sector3"><option value="">None</option>${sectorOpts}</select></label>
+${sectorSelects}
+<label>Keywords (optional, comma separated; used by the board search) <input name="keywords" maxlength="300" placeholder="e.g. BREEAM, heat pumps, LEED"></label>
 <label>Job type <select name="job_type"><option value="">Not stated</option>${CONSOLE_TYPES.map((t) => opt(t)).join('')}</select></label>
 <label>Workplace <select name="workplace">${WORKPLACES.map((k) => opt(k, TAXONOMY.workplace[k])).join('')}</select></label>
 <label>Salary text <input name="sal_text" maxlength="120" placeholder="e.g. EUR 55,000 - 65,000"></label>
@@ -142,6 +152,10 @@ ${regionSelect('uk')}
 <label data-apply-for="link" hidden>Apply URL (https only) <input name="apply_url" type="url" maxlength="2000" pattern="https://.+"></label>
 <label>Status <select name="status"><option value="live">Live</option><option value="draft">Draft</option></select></label>
 <label class="inline"><input type="checkbox" name="featured" value="1"> Featured advert (listed first, with a Featured tag)</label>
+<fieldset id="docs" hidden><legend>Documents on this job (PDF, DOC or DOCX, up to ${DOC_MAX_BYTES / 1048576} MB each, at most 5)</legend>
+<ul id="doc-list"></ul><label>Add a document <input type="file" id="doc-file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"></label>
+<button type="button" id="doc-upload">Upload document</button> <span id="doc-msg" role="status"></span></fieldset>
+<p id="docs-later" class="hint">Documents can be added after the job is saved (Edit the job).</p>
 <button type="submit">Save</button> <button type="button" id="new-job">New job</button>
 <p id="msg" role="status"></p>
 <p id="view" hidden></p>
@@ -165,7 +179,9 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;
 button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
 .desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
 .tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible{outline:2px solid #14301f;outline-offset:2px}
-.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}`;
+.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}
+.picks{list-style:none;padding:0;margin:.2rem 0;max-width:42rem}.picks li{margin:.15rem 0}.picks button{width:100%;text-align:left}
+.near{border:1px solid #c98a00;padding:.5rem;max-width:42rem;margin:.4rem 0}`;
 
 const CONSOLE_JS = `'use strict';
 (function () {
@@ -178,6 +194,11 @@ const CONSOLE_JS = `'use strict';
   const SITE = document.body.getAttribute('data-site');
   const STAFF = document.body.getAttribute('data-staff') || '';
   let all = [];
+  // B5.5: the employer picker and the Companies / report links are staff-only (the employer page marks its body)
+  const STAFF_CONSOLE = document.body.getAttribute('data-employer-console') === null;
+  const EMP_API = '/api/admin/employers?q=';
+  if (!STAFF_CONSOLE && typeof document.querySelectorAll === 'function') for (const el of document.querySelectorAll('[data-staff-only]')) el.hidden = true;
+  let confirmNew = false;
   let copying = null; // B4: the job a Copy was taken from (the closing date must be set again before Save)
   const say = (t) => { msg.textContent = t; };
   async function api(method, path, body) {
@@ -310,35 +331,121 @@ const CONSOLE_JS = `'use strict';
   function fill(j) {
     copying = null; form.elements.closing.required = false;
     for (const el of form.elements) {
-      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..)$/.test(el.name)) continue;
+      if (!el.name || el.type === 'checkbox' || /^(sector[1-5]|region_..|regions_more_..)$/.test(el.name)) continue;
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
     form.elements.job_id.value = j.id;
-    const secs = j.sectors || [];
-    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    setSectors(j.sectors || []);
     const site = j.id.split(':')[0];
     if (j.region) form.elements['region_' + site].value = j.region;
+    setMore(site, (j.regions || []).slice(1));
+    hideNear();
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
     form.elements.featured.checked = Boolean(j.featured);
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
+    loadDocs();
   }
+  // ---- B5.5 helpers: sectors 1-5, extra regions, employer picker + near-match warning, documents
+  function setSectors(secs) { for (let i = 1; i <= 5; i++) if (form.elements['sector' + i]) form.elements['sector' + i].value = secs[i - 1] || ''; }
+  function getSectors() { const out = []; for (let i = 1; i <= 5; i++) { const el = form.elements['sector' + i]; if (el && el.value && out.indexOf(el.value) < 0) out.push(el.value); } return out; }
+  function setMore(site, list) {
+    const sel = form.elements['regions_more_' + site];
+    if (!sel || !sel.options) return;
+    for (const o of Array.from(sel.options)) if (o && typeof o === 'object') o.selected = list.indexOf(o.value) >= 0;
+  }
+  function regionsFor(site) {
+    const first = form.elements['region_' + site].value;
+    const sel = form.elements['regions_more_' + site];
+    const more = sel && sel.selectedOptions ? Array.from(sel.selectedOptions).map((o) => o.value).filter((v) => v !== first) : [];
+    return more.length ? [first].concat(more).slice(0, 5) : first;
+  }
+  const picks = document.getElementById('emp-picks');
+  const near = document.getElementById('emp-near');
+  function hideNear() { if (near) near.hidden = true; confirmNew = false; }
+  function pickEmployer(e) { form.elements.employer.value = e.name; form.elements.employer_id.value = e.id; if (picks) picks.replaceChildren(); hideNear(); }
+  function pickButton(e, label) {
+    const li = document.createElement('li'); const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+    b.addEventListener('click', () => pickEmployer(e)); li.appendChild(b); return li;
+  }
+  let empTimer = null;
+  form.elements.employer.addEventListener('input', () => {
+    form.elements.employer_id.value = ''; hideNear();
+    if (!STAFF_CONSOLE || !picks) return;
+    clearTimeout(empTimer);
+    const q = form.elements.employer.value.trim().slice(0, 100);
+    if (q.length < 2) { picks.replaceChildren(); return; }
+    empTimer = setTimeout(async () => {
+      if (!EMP_API) return;
+      const r = await api('GET', EMP_API + encodeURIComponent(q));
+      picks.replaceChildren();
+      for (const e of (r.data.employers || []).slice(0, 8)) picks.appendChild(pickButton(e, 'Use ' + e.name + ' (' + e.live_jobs + ' live)'));
+    }, 250);
+  });
+  function showNear(matches) {
+    const ul = document.getElementById('emp-near-list');
+    if (!ul || !near) return;
+    ul.replaceChildren();
+    for (const m of matches || []) ul.appendChild(pickButton(m, 'Use ' + m.name));
+    near.hidden = false;
+  }
+  const nearNew = document.getElementById('emp-near-new');
+  if (nearNew) nearNew.addEventListener('click', () => {
+    confirmNew = true; if (near) near.hidden = true;
+    if (typeof form.requestSubmit === 'function') form.requestSubmit(); else say('Press Save to create the new employer.');
+  });
+  const docs = document.getElementById('docs');
+  const docsLater = document.getElementById('docs-later');
+  const docMsgEl = document.getElementById('doc-msg');
+  const docMsg = { set textContent(t) { if (docMsgEl) docMsgEl.textContent = t; else say(t); } };
+  const jobsBase = '/api/admin/jobs/';
+  async function loadDocs() {
+    const id = form.elements.job_id.value;
+    if (docs) docs.hidden = !id;
+    if (docsLater) docsLater.hidden = Boolean(id);
+    const ul = document.getElementById('doc-list');
+    if (!ul || !id) return;
+    ul.replaceChildren();
+    const r = await api('GET', jobsBase + encodeURIComponent(id) + '/attachments');
+    for (const a of (r.data.attachments || [])) {
+      const li = document.createElement('li');
+      const link = document.createElement('a'); link.href = a.url; link.textContent = a.filename; link.target = '_blank'; link.rel = 'noopener';
+      li.append(link, ' ', button('Remove', async () => {
+        if (!window.confirm('Remove "' + a.filename + '" from this job?')) return;
+        const x = await api('POST', jobsBase + encodeURIComponent(id) + '/attachments/' + encodeURIComponent(a.id) + '/remove', {});
+        docMsg.textContent = x.status === 200 ? 'Removed.' : 'Not removed: ' + (x.data.error || x.status);
+        loadDocs();
+      }));
+      ul.appendChild(li);
+    }
+  }
+  const docUp = document.getElementById('doc-upload');
+  if (docUp) docUp.addEventListener('click', async () => {
+    const id = form.elements.job_id.value; const file = document.getElementById('doc-file').files[0];
+    if (!id || !file) { docMsg.textContent = 'Choose a file first.'; return; }
+    const res = await fetch(jobsBase + encodeURIComponent(id) + '/attachments?filename=' + encodeURIComponent(file.name.slice(0, 120)),
+      { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/octet-stream', 'Idempotency-Key': crypto.randomUUID() }, body: file });
+    let d = {}; try { d = await res.json(); } catch (e) { d = {}; }
+    docMsg.textContent = res.ok ? 'Uploaded: ' + d.filename : 'Not uploaded: ' + (d.error === 'invalid_file_type' ? 'use a PDF, DOC or DOCX file' : d.error === 'file_too_large' ? 'the file is too large' : d.error === 'too_many_documents' ? 'at most 5 documents per job' : (d.error || res.status));
+    document.getElementById('doc-file').value = '';
+    loadDocs();
+  });
   // B4: Copy = a NEW job with the original's content. The original is never touched: job_id/version stay empty, so
   // Save POSTs a create; the closing date is left empty and required (staff set a new one).
   function copyJob(j) {
     document.getElementById('new-job').click();
     for (const el of form.elements) {
-      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..|job_id|version|closing|status)$/.test(el.name)) continue;
+      if (!el.name || el.type === 'checkbox' || /^(sector[1-5]|region_..|regions_more_..|job_id|version|closing|status)$/.test(el.name)) continue;
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
-    const secs = j.sectors || [];
-    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    setSectors(j.sectors || []);
     const own = String(j.id).split(':')[0];
     const sites = j.sites && j.sites.length ? j.sites : [own];
     for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
     if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
+    setMore(own, (j.regions || []).slice(1));
     form.elements.status.value = 'live';
     form.elements.closing.value = ''; form.elements.closing.required = true;
     form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
@@ -351,8 +458,9 @@ const CONSOLE_JS = `'use strict';
   document.getElementById('new-job').addEventListener('click', () => {
     copying = null; form.elements.closing.required = false;
     HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
+    form.elements.employer_id.value = ''; hideNear(); if (picks) picks.replaceChildren();
     form.elements['site_' + SITE].checked = true;
-    syncMode(); syncSites(); showView([]);
+    syncMode(); syncSites(); showView([]); loadDocs();
     document.getElementById('form-title').textContent = 'Post a job';
   });
   form.addEventListener('submit', async (ev) => {
@@ -364,7 +472,11 @@ const CONSOLE_JS = `'use strict';
       if (f[k].value !== '') body[k] = f[k].value;
     }
     for (const k of ['sal_min', 'sal_max']) body[k] = f[k].value === '' ? null : Number(f[k].value);
-    body.sectors = [f.sector1.value, f.sector2.value, f.sector3.value].filter(Boolean);
+    body.sectors = getSectors();
+    body.reference = f.reference.value;
+    body.keywords = f.keywords.value;
+    if (STAFF_CONSOLE && f.employer_id.value) body.employer_id = f.employer_id.value;
+    if (confirmNew) body.confirm_new_employer = true;
     // Always sent, blank included, so switching mode on an edit clears the old target.
     body.apply_email = f.apply_email.value;
     body.apply_url = f.apply_url.value;
@@ -372,7 +484,7 @@ const CONSOLE_JS = `'use strict';
     let r;
     if (f.job_id.value) {
       const site = f.job_id.value.split(':')[0];
-      body.region = f['region_' + site].value;
+      body.region = regionsFor(site);
       for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
       r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
@@ -380,9 +492,15 @@ const CONSOLE_JS = `'use strict';
       body.sites = ['ie', 'uk'].filter((s) => f['site_' + s].checked);
       if (!body.sites.length) { say('Choose at least one site to post to.'); return; }
       body.region_by_site = {};
-      for (const s of body.sites) body.region_by_site[s] = f['region_' + s].value;
+      for (const s of body.sites) body.region_by_site[s] = regionsFor(s);
       r = await api('POST', '/api/admin/jobs', body);
     }
+    if (r.status === 409 && r.data && r.data.error === 'employer_near_match') {
+      say('Not saved yet: a similar employer already exists. Use it, or create the new employer.');
+      showNear(r.data.matches);
+      return;
+    }
+    confirmNew = false;
     if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
       say('Saved. It is on the public board within 5 minutes.');

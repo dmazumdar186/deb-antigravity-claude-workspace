@@ -139,9 +139,16 @@ const APPLY_FORM = (id, action = '/api/apply') => `<form class="job__apply-form"
 export function applyCtx(j, domain) {
   if (j.apply_mode === 'link') {
     const h = (() => { try { return new URL(j.apply_url).hostname; } catch { return ''; } })();
-    return { apply_url: esc(j.apply_url), apply_rel: 'noopener nofollow', apply_label: `Apply on ${esc(h)}`, apply_form: '', apply_ev: ' data-ev="apply_click"' };
+    // B5.5 item 3: through the counted redirect (/go/job/<slug> -> the employer's URL); the GA4 event stays
+    const href = j.slug ? `/go/job/${encodeURIComponent(j.slug)}` : j.apply_url;
+    return { apply_url: esc(href), apply_rel: 'noopener nofollow', apply_label: `Apply on ${esc(h)}`, apply_form: '', apply_ev: ' data-ev="apply_click"' };
   }
   return { apply_url: '#apply-form', apply_rel: 'noopener', apply_label: 'Apply now', apply_form: APPLY_FORM(esc(j.id)), apply_ev: '' };
+}
+
+function docSize(n) {
+  const b = Number(n) || 0;
+  return b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`;
 }
 
 /** build_site.source_line (eye review r2 N9): a link-apply role is published on its own site, not "on greenjobs.ie". */
@@ -177,9 +184,12 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   const salaryCell = (j.sal_text || sal || 'Not disclosed') + (note && sal.includes('about ') ? ` (${note.toLowerCase()}, about ${sal.split('about ').slice(1).join('about ').replace(/\)+$/, '')})` : '');
   const rows = [['Location', locRow], ['Workplace', j.workplace !== 'unspecified' ? WORKPLACE_LABEL[j.workplace] : ''], ['Contract', contractRow(j)], ['Level', j.level],
     ['Salary', salaryCell], ['Salary source', salarySourceLine(j)], ['Advertised by', j.agency ? 'Recruitment agency' : 'Direct employer'],
-    ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')]];
+    ['Posted', j.posted ? dateLong(j.posted) : ''], ['Closes', j.closing ? dateLong(j.closing) : ''], ['Sector', j.sectors.join(', ')],
+    ['Region', (j.regions || []).length > 1 ? j.regions.join(', ') : ''], ['Job reference', j.reference || '']];
   const dl = rows.filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
-  const bodyHtml = j.description_html || `<p>${esc(j.summary)}</p>`;
+  // B5.5 item E: the job's documents, as downloads under the description
+  const docs = (j.attachments || []).filter((a) => a.url).map((a) => `<li><a href="${esc(a.url)}" download rel="nofollow">${esc(a.filename)}</a> <span class="muted">(${esc(docSize(a.bytes))})</span></li>`).join('');
+  const bodyHtml = (j.description_html || `<p>${esc(j.summary)}</p>`) + (docs ? `<section class="job__docs" aria-label="Documents"><h2>Documents</h2><ul>${docs}</ul></section>` : '');
   const salCaveat = sal && isUnverified(j) ? `<p class="job__sal-caveat muted" data-sal-caveat>${esc(UNVERIFIED_NOTE)}.</p>` : '';
   const closedChip = `<span class="tag tag--closed" data-closed-chip${isClosed(j, today) ? '' : ' hidden'}>Closed</span>`;
   const sector = j.sectors[0] || '';
@@ -218,6 +228,7 @@ export function slim(j, { publicId = false, text = true } = {}) {
   const out = {};
   for (const k of ['id', 'title', 'employer', 'location', 'regions', 'type', 'sal_min', 'sal_max', 'cur', 'period', 'sal_text', 'sectors', 'color', 'posted', 'closing', 'summary', 'logo', 'lw', 'lh', 'href',
     'loc_class', 'workplace', 'level', 'contract', 'agency']) out[k] = j[k];
+  if (j.logo_url) out.logo_url = j.logo_url; // B5.5: an uploaded logo (jobs.js shows it before the static file)
   if (j.currency_source === UNVERIFIED_SOURCE) out.unverified_cur = true;
   if (j.featured) out.featured = true; // GAP 7: jobs.js tags the card and sorts it first
   if (publicId) out.id = j.slug; // the static build's id (Strategies id for imports): saved roles and hrefs line up
@@ -321,11 +332,12 @@ export function profileParagraphs(text) {
   return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
     .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
 }
-export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null }) {
+export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null, logo = null }) {
   const ed = edition(site);
   const n = jobs.length;
   const rows = jobs.map((j) => listRow(j, today, ed.currency)).join('');
-  const content = `<div class="wrap pagehead"><h1>${esc(name)}</h1>`
+  const logoTag = logo && logo.url ? `<img class="emp-profile__logo" src="${esc(logo.url)}" alt="${esc(name)} logo" width="${logo.dims[0] || 200}" height="${logo.dims[1] || 80}" style="max-width:200px;height:auto">` : '';
+  const content = `<div class="wrap pagehead">${logoTag}<h1>${esc(name)}</h1>`
     + `<p class="lede">${n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`}</p></div>`
     + `<div class="wrap doc emp-profile" style="padding-bottom:var(--pad-y)">`
     + (profile ? `<section class="emp-profile__about" aria-label="About ${esc(name)}">${profileParagraphs(profile)}</section>` : '')

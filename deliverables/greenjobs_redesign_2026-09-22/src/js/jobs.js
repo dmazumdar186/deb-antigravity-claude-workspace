@@ -35,6 +35,10 @@
   (data.regions || []).forEach(function (r) { ON_MAP[r.name] = true; });
 
   function logo(j) {
+    // B5.5: an uploaded logo (live API rows carry logo_url = /api/media/logo/..., served by the Worker on this host)
+    if (j.logo_url && /^\/api\/media\/logo\/(ie|uk)\/[a-z0-9.-]+$/.test(j.logo_url)) {
+      return '<img class="role__logo" src="' + G.esc(j.logo_url) + '" alt="' + G.esc(j.employer || 'Employer logo') + '" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">';
+    }
     return j.logo ? '<img class="role__logo" src="' + ROOT + 'assets/logos/' + G.esc(j.logo) + '" alt="' + G.esc(j.employer || 'Employer logo') + '" width="' + (j.lw || 200) + '" height="' + (j.lh || 80) + '" loading="lazy">'
       : '<div class="role__logo role__logo--t" aria-hidden="true">' + G.esc((j.employer || '?').charAt(0)) + '</div>';
   }

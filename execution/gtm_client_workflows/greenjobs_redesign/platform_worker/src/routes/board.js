@@ -21,6 +21,7 @@ import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { logoFor } from '../render/brand.js';
+import { listAttachments, logoDims, mediaUrl } from './media.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
@@ -51,9 +52,10 @@ const SELECT = `SELECT j.id, j.site, j.title, j.location, j.sal_min, j.sal_max, 
   j.apply_mode, j.apply_url, j.status, j.posted_at, j.closing_at, j.created_at, j.updated_at, e.name AS employer, e.name_norm AS employer_norm, e.logo_key,
   COALESCE(fl.featured, 0) AS featured, COALESCE(pr.hide_contact, 0) AS hide_contact,
   f.sectors_json AS f_sectors, f.regions_json AS f_regions, f.job_type AS f_type, f.workplace AS f_workplace, f.contract_json AS f_contract,
-  f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, f.search_text AS f_text
+  f.loc_class AS f_loc, f.level AS f_level, f.is_agency AS f_agency, f.unverified_cur AS f_unverified, f.search_text AS f_text,
+  x.reference AS x_reference, x.keywords AS x_keywords, x.more_sectors_json AS x_more
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id`;
+  LEFT JOIN job_flags fl ON fl.job_id = j.id LEFT JOIN job_promotions pr ON pr.job_id = j.id LEFT JOIN job_extras x ON x.job_id = j.id`;
 
 // Per-isolate memo of sanitised descriptions, keyed on id + updated_at (an edit changes the key). Bounded.
 const MEMO = new Map();
@@ -86,8 +88,12 @@ export function toJob(r, site, origin) {
   const d = derived(r, origin);
   const hide = r.hide_contact === 1 || r.hide_contact === true;
   const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
-  const sectors = parseList(r.f_sectors);
-  const lg = logoFor(site, slug, r.employer_norm, r.employer);
+  const sectors = [...parseList(r.f_sectors), ...parseList(r.x_more)].filter((s, i, a) => a.indexOf(s) === i); // B5.5: sectors 4-5 (job_extras)
+  // B5.5 item 2: an uploaded logo (employers.logo_key, R2) wins; the captured static map (brand.js) is the fallback
+  const up = mediaUrl(r.logo_key);
+  const [uw, uh] = logoDims(r.logo_key);
+  const lg = up ? { logo: '', lw: uw, lh: uh, logo_url: up } : logoFor(site, slug, r.employer_norm, r.employer);
+  const keywords = (r.x_keywords || '').trim();
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
@@ -96,7 +102,9 @@ export function toJob(r, site, origin) {
     period: r.period || null, sal_text: (r.sal_text || '').trim(), sectors, color: sectors[0] ? sectorColor(sectors[0]) : '',
     // The source's own posted date (Strategies LiveDate/CreateDate, Gaia date_gmt); never the import time.
     posted: (r.posted_at || '').slice(0, 10), closing: r.closing_at ? r.closing_at.slice(0, 10) : '',
-    summary: (hide ? redactContacts((r.summary || '').trim()) : (r.summary || '').trim()) || text.slice(0, 180), text: text.slice(0, 1500),
+    summary: (hide ? redactContacts((r.summary || '').trim()) : (r.summary || '').trim()) || text.slice(0, 180),
+    // B5.5 item B: the free keywords are searched with the text (server filters and the board's client search)
+    text: (keywords ? `${keywords} ${text}` : text).slice(0, 1500), keywords, reference: (r.x_reference || '').trim(),
     // Sanitised on demand: a page renders one description, not the whole board's (Workers CPU budget).
     get description_html() { return d.html(); },
     // GAP 4: the live boards' logo (Pages assets/logos/, captured by capture_live_brand.py) by Strategies job id,
@@ -128,7 +136,7 @@ export function applyFilters(jobs, f) {
   const typ = norm(f.type);
   return jobs.filter((j) => {
     if (words.length) {
-      const hay = norm([j.title, j.employer, j.location, j.summary, j.sectors.join(' '), j.type, j.text].join(' '));
+      const hay = norm([j.title, j.employer, j.location, j.summary, j.sectors.join(' '), j.type, j.keywords || '', j.text].join(' '));
       if (!words.every((w) => hay.includes(w))) return false;
     }
     if (loc && !(norm(j.location).includes(loc) || j.regions.some((r) => norm(r) === loc))) return false;
@@ -207,6 +215,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
     const id = idOfSlug(site, slug);
     const hit = id && jobs.find((j) => j.id === id);
     if (hit) {
+      hit.attachments = await listAttachments(env, hit.id).catch(() => []); // B5.5 item E: the job's documents
       const res = htmlResponse(jobPage(hit, jobs, { site, today, canonical: hit.url, indexable, reqHost: url.hostname, edOrigins: edOrigins(env) }), 200);
       await countView(request, env, site, hit.id, now, ctx);
       return res;
@@ -251,17 +260,19 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, edOrigins: eo, jobs }), 404);
   if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
   const { results } = await env.DB.prepare(
-    `SELECT e.id, e.name, e.website, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
+    `SELECT e.id, e.name, e.website, e.logo_key, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
      WHERE e.site = ?1 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 5000`,
   ).bind(site).all();
   const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
   if (!rows.length) return notFound();
   const name = rows[0].name;
   const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
+  // B5.5 item A: the company page is the D1 live set (never a stale copy); an employer with no live role and no
+  // profile still has its page (a banner advert lands here), noindex, saying so truthfully.
   const own = jobs.filter((j) => employerSlug(j.employer) === slug);
-  if (!own.length && !profile) return notFound();
   const canonical = `${origin}/${site}/employers/${slug}/`;
-  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
+  const logoKey = (rows.find((r) => r.logo_key) || {}).logo_key || '';
+  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable: indexable && Boolean(own.length || profile), reqHost, edOrigins: eo, logo: mediaUrl(logoKey) ? { url: mediaUrl(logoKey), dims: logoDims(logoKey) } : null }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards

@@ -129,7 +129,7 @@ test('board: expired, draft, unknown and cross-site jobs; link mode; escaping an
   const main = html.slice(html.indexOf('<main'), html.indexOf('</main>'));
   assert.doesNotMatch(main, /<script>alert|onerror|onclick|javascript:/);
   assert.match(main, /Ecologist &lt;script&gt;alert\(1\)&lt;\/script&gt;/);
-  assert.match(main, /<a class="btn btn--lime" href="https:\/\/ats\.example\.com\/9003" rel="noopener nofollow"/);
+  assert.match(main, /<a class="btn btn--lime" href="\/go\/job\/9003" rel="noopener nofollow"/);
   assert.doesNotMatch(main, /action="\/api\/apply"/, 'link mode has no on-site form');
   assert.match(html, /<meta name="robots" content="noindex,nofollow">/, 'demo shell stays noindex until ROBOTS_INDEX=1');
   const w2 = await makeWorld({ ROBOTS_INDEX: '1', CANONICAL_ORIGIN_IE: 'https://www.greenjobs.ie', CANONICAL_ORIGIN_UK: 'https://www.greenjobs.co.uk' });
@@ -180,7 +180,7 @@ test('console: taxonomy dropdowns, site checkboxes, confirm on close, reopen; AP
   };
   await bad({ sectors: ['Solar'] }, ['sectors']);
   await bad({ sectors: [] }, ['sectors']);
-  await bad({ sectors: ['Solar energy', 'Wind energy', 'Water & flood', 'Climate & carbon'] }, ['sectors']);
+  await bad({ sectors: ['Solar energy', 'Wind energy', 'Water & flood', 'Climate & carbon', 'Wind energy', 'Solar energy'] }, ['sectors']);
   await bad({ region: 'Atlantis' }, ['region']);
   await bad({ sites: ['ie', 'fr'] }, ['sites']);
   await bad({ sites: [] }, ['sites']);

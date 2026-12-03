@@ -12,7 +12,12 @@ import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
-import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
+import { closeJob, createJob, EMPLOYER_ID_RE, editJob, getAdminJob, listAdminJobs, parseJobId, searchEmployers } from './routes/admin.js';
+import { listAttachments, mediaGet, removeAttachment, removeLogo, uploadAttachment, uploadLogo } from './routes/media.js';
+import { reportHtml, reportJs, reportRoute } from './routes/report.js';
+import { companiesHtml, companiesJs } from './routes/companies.js';
+import { goRoute } from './clicks.js';
+import { safeParam } from './validate.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
@@ -29,7 +34,7 @@ import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
 import { REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
-import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
+import { COMPANIES_PATH, createCompany, ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
@@ -39,7 +44,13 @@ const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
 const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
 // Cron retry lease: a row a tick claimed is not picked again for 5 min (> 25 rows x 10 s send timeout).
 const RETRY_LEASE_MS = 5 * 60 * 1000;
-const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
+// B5.5 item A: /{site}/employers/* is Worker-routed too (company pages from D1); the static overview goes back to Pages.
+const STATIC_UNDER_ROUTE = /^\/(ie|uk)\/(sectors|employers)\/(index\.html)?$/;
+// B5.5 media writes (routes/media.js): raw bytes (application/octet-stream), not JSON
+const ADMIN_LOGO_PATH = /^\/api\/admin\/employers\/([^/]+)\/logo$/;
+const ADMIN_LOGO_REMOVE = /^\/api\/admin\/employers\/([^/]+)\/logo\/remove$/;
+const ADMIN_ATT_PATH = /^\/api\/admin\/jobs\/([^/]+)\/attachments$/;
+const ADMIN_ATT_REMOVE = /^\/api\/admin\/jobs\/([^/]+)\/attachments\/([^/]+)\/remove$/;
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
@@ -178,6 +189,21 @@ export function createHandler(deps = {}) {
       if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
       if (path === '/admin/entitlements.js') return staffEntitlementsJs();
       if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
+      // B5.5: client report, companies (create + logos), the employer picker, a job's documents: staff only
+      const b55 = ['/admin/report', '/admin/companies', '/api/admin/report', '/api/admin/employers'].includes(path) || ADMIN_ATT_PATH.test(path);
+      if (b55 && auth.kind !== 'staff') return err('forbidden', 403);
+      if (path === '/admin/report') return reportHtml(site, auth.email);
+      if (path === '/admin/report.js') return reportJs();
+      if (path === '/admin/companies') return companiesHtml(site, auth.email);
+      if (path === '/admin/companies.js') return companiesJs();
+      if (path === '/api/admin/report') return reportRoute(ctx);
+      if (path === '/api/admin/employers') return searchEmployers(ctx);
+      const al = ADMIN_ATT_PATH.exec(path);
+      if (al) {
+        const pj = parseJobId(al[1], site);
+        if (!pj.ok) return pj.res;
+        return json({ attachments: await listAttachments(env, pj.id) });
+      }
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
       const m = ADMIN_JOB_PATH.exec(path);
@@ -186,12 +212,29 @@ export function createHandler(deps = {}) {
     }
     if (method !== 'POST' && method !== 'PUT') return err('method_not_allowed', 405);
 
-    // CSRF: same-origin Origin header and a JSON body are both required on every write.
+    // CSRF: same-origin Origin header and a JSON body are both required on every write (B5.5: an upload is raw bytes,
+    // application/octet-stream, which a cross-site form cannot send either).
     if (request.headers.get('Origin') !== new URL(request.url).origin) return err('csrf', 403);
-    if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
+    const upLogo = method === 'POST' ? ADMIN_LOGO_PATH.exec(path) : null;
+    const upAtt = method === 'POST' ? ADMIN_ATT_PATH.exec(path) : null;
+    if (!(upLogo || upAtt) && !(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) return err('unsupported_media_type', 415);
     const idemKey = request.headers.get('Idempotency-Key') || '';
     if (!UUID_RE.test(idemKey)) return err('idempotency_key_required', 400);
     ctx.idemKey = idemKey.toLowerCase();
+    const rmLogo = method === 'POST' ? ADMIN_LOGO_REMOVE.exec(path) : null;
+    const rmAtt = method === 'POST' ? ADMIN_ATT_REMOVE.exec(path) : null;
+    if (upLogo || upAtt || rmLogo || rmAtt || (method === 'POST' && path === COMPANIES_PATH)) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person, never a service token
+      if (path === COMPANIES_PATH) return createCompany(ctx, mailer);
+      if (upLogo || rmLogo) {
+        const pe = safeParam((upLogo || rmLogo)[1], EMPLOYER_ID_RE);
+        if (!pe.ok || !pe.value.startsWith(`${site}:`)) return err('invalid_id', 400);
+        return upLogo ? uploadLogo(ctx, pe.value) : removeLogo(ctx, pe.value);
+      }
+      const pj = parseJobId((upAtt || rmAtt)[1], site);
+      if (!pj.ok) return pj.res;
+      return upAtt ? uploadAttachment(ctx, pj.id) : removeAttachment(ctx, pj.id, decodeURIComponent(rmAtt[2]));
+    }
 
     if (method === 'POST' && path === '/api/admin/jobs') return createJob(ctx);
     if (method === 'POST' && path === '/api/admin/accounts/recover') return accountRecover(ctx, mailer);
@@ -244,6 +287,12 @@ export function createHandler(deps = {}) {
     }
     // Provider webhooks (bounces, complaints) are server to server and signed (mail_events.js): before CORS.
     if (isMailEventsPath(path)) return mailEventsRoute({ request, env, path, now });
+    // B5.5: public media (logos, live jobs' documents) and the counted /go/ redirects (apply links, adverts)
+    if (path.startsWith('/api/media/')) return mediaGet(request, env, now);
+    if (path.startsWith('/go/')) {
+      const g = await goRoute(request, env, site, now, ctx);
+      if (g) return g;
+    }
     if (path === '/employer' || path.startsWith('/employer/') || path.startsWith('/api/employer/')) {
       return employerRoute({ request, env, site, path, now, getKey, rate });
     }
