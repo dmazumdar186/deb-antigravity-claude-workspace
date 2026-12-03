@@ -1,0 +1,5 @@
+checked 2026-12-03T15:05Z (release a774da13)
+www.greenjobs.ie live jobs 173 | locations containing ||: 0 | example multi: Cork, Carlow or Dublin
+www.greenjobs.co.uk live jobs 100 | locations containing ||: 0 | example multi: Cork, Carlow or Dublin
+job page /ie/jobs/11519644/ location text: Dublin, Louth, Cork, Limerick
+staging console toolbar buttons (tb.js, Playwright): B, I, • List, 1. List, Link; Bold on 'hello' -> <p><b>hello</b> world</p>; no page errors (ie + uk)
