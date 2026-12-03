@@ -58,6 +58,9 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 1. Employer posting never run in a browser (needs a mailed link): row 12 covers it live.
 1b. Imported-account sign-in never tested before today (HANDOFF_2026-12-02_evening item 1): row 12's recovery + sign-in on
    both boards is the first run, on production, by the operator before 14:00. It is the release proof for existing account holders.
+   Row 12 uses an imported CANDIDATE only. Add one imported EMPLOYER (recruiter) account, same recovery route
+   (`/admin/accounts`, ticket `golive-signin-test-employer`, pick it by a read-only D1 query: imported, never signed in),
+   sign in by link on both boards and reach the employer console, then re-attach it to its original address.
 1c. Strategies' CV export is due the afternoon of Thu 3 Dec (CLIENT_ASKS_MINIMISED K5); the operator confirms receipt (K15), we import. On arrival, put the files under
    `$GJ_RUN_DIR/cvs/<site>/` (runbook rows 5-6 note, line ~335), import them and reconcile CV counts source vs target; none by Fri
    morning -> ask Keith via the morning note (client text via /redteam).
