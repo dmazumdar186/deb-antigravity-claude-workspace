@@ -50,3 +50,13 @@ operator's explicit word.
    privacy tests pass; re-run test_build.py once before staging. Text export `.tmp/redteam/drafts/privacy_b52.txt`.
 2. R2 rule `d1-backups-expire-45d` live on greenjobs-backups prefix `d1/` only (commit f15ddadf, evidence backup_lifecycle_45d.txt).
    D1 Time Travel 30 days. Offsite S3 copy is off (DPA approval false); when built it needs its own 45-day rule.
+
+## Update ~16:45 UTC (B5.3 worker done: greenjobs/commit-b53 head 713ab4a9, tests 3128/472/79 pass)
+1. S1 LIVE: Strategies salaries are stored x100 and "competitive" as 0/0, so job pages show e.g. "€5000k–7500k" and "€0",
+   and the salary summary counts 0. Real: ~41 of 106 ie and ~40 of 84 uk disclose (medians ~€70k / ~£49k).
+   Importer fixed on b53 (`strategies_salary()`); data fix `ops/d1_salary_minor_units_fix_2026-12-03.sql` (idempotent) NOT run:
+   needs the operator's word, back up affected rows to R2 first (as prod_close_nonlive_before.json), then purge/wait 5 min (edge cache 300 s).
+2. Staff Q&A email answer 12 ("Only 5 of the 106 ... give a salary figure") is WRONG if not yet sent; if sent, a short correction is owed.
+3. Stats 176 vs 106 was the 300 s edge cache; no code bug. live.js day-compare is intentional (no change).
+4. b53 also has: B Corp hero link (bcorporation.net), Keith's "Why GreenJobs" text, ticker above "Latest roles".
+   Merge b52 + b53 into one release, one combined review, stage, ask "promote".
