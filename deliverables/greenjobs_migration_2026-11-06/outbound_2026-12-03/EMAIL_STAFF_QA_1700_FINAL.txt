@@ -1,0 +1,65 @@
+To: Diana Lupu <accounts@gaiatalent.com>
+Cc: rashieda.ely@greenjobs.ie, keith@gaiatalent.com
+Subject: GreenJobs: answers to today's questions
+
+Hi Diana, Rashieda and Keith,
+
+Here are answers to every question from today, grouped by who asked.
+
+Diana
+
+1. Which jobs appear on the sector websites?
+Each of the eight sector websites (for example conservationjobsuk.com) opens the greenjobs.co.uk jobs list filtered to one sector. A job shows there when it is live on greenjobs.co.uk and one of its sectors matches. A job posted only to greenjobs.ie does not appear on the sector websites.
+
+2. How do we create new clients (company accounts)?
+A company registers itself with "Register your company" on the account sign-in page of either website. Staff then approve or reject it under "Pending companies" on the admin Accounts page and set its job credits. A company cannot post until it is approved and has credits. Staff cannot create a company login directly from the admin page; see question G at the end.
+
+3. The company page has gone.
+The company pages on the websites today are an out-of-date copy from the old site and can list closed jobs (for example, Ofwat). That is our defect. Please see question A at the end.
+
+4. Featured logos must stay on GreenJobs.
+Done: every logo under "Featured employers" now opens that company's jobs on GreenJobs. The wide banner adverts still go to the advertiser's own website, for example Thomson Environmental Consultants on greenjobs.co.uk. Click statistics for adverts are not available. For now, each company's own account shows views and applicants per job.
+
+5. Can we still choose multiple locations?
+Yes, as text: type several places in the Location box, for example "Dublin, Cork, Limerick". Each job also has one Region per website, which is what the search filter uses. So a job covering several regions appears under only one of them in the Region filter; please see question H. Choosing several regions for one job is not available. Jobs brought over from the old websites now show their locations as a plain list.
+
+6. Why does greenjobs.ie have 168 live jobs when this morning it was under 90?
+When jobs were brought over from the old system, 70 jobs on greenjobs.ie (and 19 on greenjobs.co.uk) that had already been deleted or had expired there were made live by a mistake in our import. They have been taken down: greenjobs.ie now lists 106 live jobs, the 90 from the old system plus 16 posted on the new one. No candidate applied to any of those 89 jobs after this morning's switch. The title that search engines and link previews read still says 168 (92 on greenjobs.co.uk, which has 84); we are correcting that.
+
+Rashieda
+
+7. Job reference numbers.
+There is no reference field on the job form. For now, add the client's reference to the description.
+
+8. Sectors: three is very few, and is there a Conservation option?
+A job can have up to three of the 15 sectors. There is no separate Conservation sector: conservation work sits under "Ecology, nature recovery & biodiversity", and conservationjobsuk.com shows those jobs. Please see question B at the end.
+
+9. How do I add bullet points, bold, italics and links to a description?
+Select the text, then use the buttons above the Description box: B (bold), I (italic), bulleted list, numbered list and Link. Ctrl+B and Ctrl+I also work. Links must start with https://, http:// or mailto:.
+
+10. How do we attach documents such as a person specification?
+Attachments are not available. If the document is already online, add a link to it in the description.
+
+11. How do I edit a job after it is posted?
+In the admin page, click Edit next to the job, change the fields and click Save. A job you posted to both websites at once is updated on both, except Region and Location, which are set separately for each website. Jobs brought over from the old websites are separate on each website, so edit each copy. A closed job can be reopened by setting a new closing date and saving. To post a similar job, use Copy.
+
+Keith
+
+12. Why do salary insights show zero on all jobs?
+Only 5 of the 106 live greenjobs.ie jobs give a salary figure, and the salary summary wrongly counts none of those 5. We are correcting the summary; the fix is not on the live site yet.
+
+13. Can the B Corp logo link to the B Corp website on the home page?
+14. Change the "Why GreenJobs" text to your wording.
+15. Move the advertisers' ticker above the "Latest Roles" heading.
+We are making all three changes. None is on the live site yet: the logo is not a link, the home page shows the current text and the ticker is in its current place.
+
+Questions for you
+
+A. Until company pages list each company's live jobs, should we take the current pages down so they stop showing closed jobs?
+B. Do you want more than three sectors per job, or a sector named "Conservation"?
+C. Should the wide banner adverts also stay on GreenJobs instead of going to the advertiser's website?
+D. Do you want click statistics for adverts?
+E. Do you want documents attached to jobs?
+F. Do you want a job reference field on the job form?
+G. Do you want staff to be able to create a company and its login from the admin page?
+H. Should one job be findable under several regions?
