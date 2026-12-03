@@ -47,8 +47,8 @@ FORBIDDEN = [
 ]
 EXEMPT_RE = re.compile(r"^(?:ie|uk)/for-keith/index\.html$")
 CSS_BUDGET = (
-    84 * 1024
-)  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7)
+    85 * 1024
+)  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7); 2026-12-03 B5.4 +1 KB: the hero B Corp link is an unshrinkable 44px flex item (the mark was squeezed to 12px)
 JS_BUDGET = (
     137 * 1024
 )  # 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2); 2026-12-03 B5 +1 KB: saved roles sync with the signed-in account, live <title> count (panel items 9-10)
