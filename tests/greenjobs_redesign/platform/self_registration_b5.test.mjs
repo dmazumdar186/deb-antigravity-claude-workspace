@@ -460,3 +460,10 @@ test('company: replaying a verify link creates nothing twice', async () => {
   assert.equal((await again.json()).reason, 'used');
   assert.equal(w.db.q("SELECT COUNT(*) AS n FROM employers WHERE source = 'console'")[0].n, 1);
 });
+
+test('B5.1: new-company staff notification goes to every address in REGISTRATION_NOTIFY_EMAIL (invalid ones dropped)', async () => {
+  const w = await world({ REGISTRATION_NOTIFY_EMAIL: 'diana@greenjobs.ie, rashieda@greenjobs.ie,not-an-email,debanjan@prodcraft.fyi' });
+  const s = await registerCompany(w, { sites: 'ie' });
+  assert.equal(s.staffMail.length, 1);
+  assert.deepEqual(s.staffMail[0].payload.to, ['diana@greenjobs.ie', 'rashieda@greenjobs.ie', 'debanjan@prodcraft.fyi']);
+});

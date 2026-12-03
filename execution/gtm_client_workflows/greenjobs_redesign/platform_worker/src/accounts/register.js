@@ -354,15 +354,16 @@ export async function registerVerify(c) {
  */
 async function notifyStaff(c, p, employerIds, now) {
   const { env } = c;
-  const to = String(env.REGISTRATION_NOTIFY_EMAIL || env.OPS_ALERT_EMAIL || '').trim();
-  if (!to || !isValidEmail(to)) {
+  // a comma-separated list: the GreenJobs staff who approve new companies (+ ops), each address validated
+  const to = String(env.REGISTRATION_NOTIFY_EMAIL || env.OPS_ALERT_EMAIL || '').split(',').map((s) => s.trim()).filter((s) => s && isValidEmail(s));
+  if (!to.length) {
     console.error('accounts: no staff address for new company registrations (REGISTRATION_NOTIFY_EMAIL / OPS_ALERT_EMAIL)');
     return;
   }
   const one = (v) => String(v || '').replace(/[\r\n]+/g, ' ').slice(0, 200);
   const boards = employerIds.map((id) => (id.startsWith('uk:') ? 'greenjobs.co.uk' : 'greenjobs.ie')).join(' and ');
   const msg = {
-    from: headerSafe(mailFromFor(env, c.site)), to: [headerSafe(to, 254)],
+    from: headerSafe(mailFromFor(env, c.site)), to: to.map((a) => headerSafe(a, 254)),
     subject: headerSafe(`GreenJobs: new company waiting for approval (${one(p.company).slice(0, 80)})`),
     text: [
       `A company registered itself and confirmed its email address. It cannot post until staff approve it.`, '',
