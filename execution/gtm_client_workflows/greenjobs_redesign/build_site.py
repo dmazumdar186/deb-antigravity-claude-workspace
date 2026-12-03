@@ -2366,6 +2366,7 @@ BRIEF_FACTS = [
 # B Corp: brief.md section 3 supports only the mark with its alt text. The
 # explainer (Keith A3) describes what certification means; no date or score.
 BCORP_ALT = "Certified B Corporation"
+BCORP_URL = "https://www.bcorporation.net/"
 BCORP_NOTE = "B Corps are businesses independently certified for social and environmental performance, accountability and transparency."
 
 
@@ -3171,7 +3172,10 @@ def hero_bcorp(brief: dict[str, Any], root: str) -> str:
     if not (brief and brief.get("b_corp") and brief.get("bcorp_size")):
         return ""
     w, h = brief["bcorp_size"]
-    return f'<img class="hero__bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}">'
+    # B5.3: the old boards linked the mark to their own B Lab page (UK: 404 on 2026-09-22, brief.md section 3);
+    # the new board links B Lab's own site, in a new tab.
+    return (f'<a class="hero__bcorp-link" href="{BCORP_URL}" target="_blank" rel="noopener" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
+            f'<img class="hero__bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}"></a>')
 
 
 GA_ID_RE = re.compile(r"^G-[A-Z0-9]{6,14}$")
