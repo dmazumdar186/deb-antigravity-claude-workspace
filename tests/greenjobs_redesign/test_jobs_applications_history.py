@@ -119,6 +119,7 @@ def job(
         "NoSearches": "40",
         "LastChange": "02/10/2026",
         "EditedBy": "poster@employer.example",
+        "JobStatus": "LIVE",  # S1 2026-12-03: live needs the Strategies status LIVE too
         **kw,
     }
 
@@ -792,11 +793,11 @@ def test_full_export_bad_file_is_unverified_not_uploaded(capsys, tmp_path):
 def test_sql_dump_mssql_and_mysql(capsys, tmp_path):
     mssql = """
     CREATE TABLE [dbo].[Jobs] ([JobPK] int NOT NULL, [ClientFK] int, [JobTitle] nvarchar(200), [JobDescription] ntext,
-      [sVicinityDesc] nvarchar(80), [LiveDate] datetime, [ExpiryDate] datetime, CONSTRAINT [PK_Jobs] PRIMARY KEY ([JobPK]));
+      [sVicinityDesc] nvarchar(80), [LiveDate] datetime, [ExpiryDate] datetime, [JobStatus] nvarchar(40), CONSTRAINT [PK_Jobs] PRIMARY KEY ([JobPK]));
     GO
-    INSERT INTO [dbo].[Jobs] ([JobPK], [ClientFK], [JobTitle], [JobDescription], [sVicinityDesc], [LiveDate], [ExpiryDate])
-    VALUES (9001, 501, N'Ecologist', N'O''Brien & Co: lead habitat surveys across the region, all year.', N'Cork', '2026-10-01', '2026-12-30'),
-           (9002, NULL, 'Old Role', 'A long expired advert from 2012 with enough text in it.', 'Galway', '2012-03-01', '2012-04-30');
+    INSERT INTO [dbo].[Jobs] ([JobPK], [ClientFK], [JobTitle], [JobDescription], [sVicinityDesc], [LiveDate], [ExpiryDate], [JobStatus])
+    VALUES (9001, 501, N'Ecologist', N'O''Brien & Co: lead habitat surveys across the region, all year.', N'Cork', '2026-10-01', '2026-12-30', 'LIVE'),
+           (9002, NULL, 'Old Role', 'A long expired advert from 2012 with enough text in it.', 'Galway', '2012-03-01', '2012-04-30', 'EXPIRED');
     GO
     CREATE TABLE [dbo].[Applications] ([ApplicationPK] int, [JobPk] int, [ApplicationDate] datetime, [Name] nvarchar(120), [CandEmail] nvarchar(254));
     INSERT INTO [Applications] VALUES (1, 9001, '2026-10-10', N'Seán Ó Test', 'sean@example.com');

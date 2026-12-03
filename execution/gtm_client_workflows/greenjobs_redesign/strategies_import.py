@@ -950,7 +950,10 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
             cur = text_currency(v.get("sal_text")) or SITE_CURRENCY[site]
         period = PERIOD_MAP.get(re.sub(r"[^a-z]", "", (v.get("period") or "").lower()))
         closing = v.get("closing")
-        status = "live" if closing and closing[:10] >= ctx.as_of.isoformat() else "closed"
+        # S1 2026-12-03: live only when Strategies itself says LIVE and the full closing timestamp is after the
+        # import instant; DELETED / EXPIRED / blank / any other JobStatus is closed (66 IE + 4 IE + 19 UK went live)
+        src_live = (v.get("job_status") or "").strip().upper() == "LIVE"
+        status = "live" if src_live and closing and closing > import_instant(ctx.as_of) else "closed"
         emp = v.get("employer_id")
         loc = job_location(v)
         if not loc:
@@ -1056,6 +1059,12 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         # identical (job, email, date, id) = the same application in two overlapping batches; anything else is kept
         rec["_key"], rec["_key2"] = f"{dk}|{act}|{app_sid or ''}", app_sid
     return rec
+
+
+def import_instant(as_of: date) -> str:
+    """The instant a job's closing timestamp is compared with: now (UTC) for today's import, else midnight of as_of."""
+    now = datetime.now(timezone.utc)
+    return now.strftime("%Y-%m-%dT%H:%M:%SZ") if as_of == now.date() else f"{as_of.isoformat()}T00:00:00Z"
 
 
 def stub_job(site: str, job_sid: str, v: dict, ctx: Ctx) -> dict:

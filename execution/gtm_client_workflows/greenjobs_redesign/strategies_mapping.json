@@ -618,7 +618,7 @@
           "type": "text",
           "max_len": 40,
           "on_too_long": "truncate",
-          "note": "values unseen; status comes from ExpiryDate",
+          "note": "LIVE / DELETED / EXPIRED (D1 job_strategies_meta.source_status); jobs.status is live only when this is LIVE and ExpiryDate is after the import instant (S1 2026-12-03)",
           "aliases": [
             "JobStatus"
           ]

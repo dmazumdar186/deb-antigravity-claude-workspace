@@ -856,3 +856,53 @@ def test_one_strategies_import_module_per_process():
     import reconcile_accounts as ra
 
     assert sys.modules["strategies_import"] is si is ai.si is ra.si
+
+
+# --------------------------------------------------------------------------- S1 2026-12-03: JobStatus drives live
+
+STATUS_HEADER = ["JobPK", "JobTitle", "sVicinityDesc", "JobDescription", "Email", "ExpiryDate", "JobStatus"]
+
+
+def _status_jobs(capsys, monkeypatch, tmp_path, rows):
+    """rows: (pk, closing, job_status or None for a blank cell). Imported as of today, so 'now' is the instant."""
+    today = si.datetime.now(si.timezone.utc).date().isoformat()
+    p = write_csv(tmp_path / "status_jobs.csv", STATUS_HEADER,
+                  [[pk, f"Status Test Role {pk}", "Cork", DESC, "jobs@example.com", closing, st or ""]
+                   for pk, closing, st in rows])
+    code, d = run_records(capsys, monkeypatch, "--site", "ie", "--report", "jobs", "--as-of", today, "--csv", p)
+    assert code == 0 and d["reject_reasons"] == {}, d
+    return {pk: r["status"] for pk, r in _jobs(d).items()}
+
+
+def test_job_status_live_requires_source_live_and_future_closing(capsys, monkeypatch, tmp_path):
+    now = si.datetime.now(si.timezone.utc)
+    future = (now + si.timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+    past = (now - si.timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+    earlier_today = now.strftime("%Y-%m-%d") + " 00:00:00"   # passed at import time (a date-only cut kept it live)
+    st = _status_jobs(capsys, monkeypatch, tmp_path, [
+        ("9101", future, "LIVE"),
+        ("9102", future, " live "),          # case-insensitive, stripped
+        ("9103", future, "DELETED"),         # 66 IE went live this way
+        ("9104", past, "EXPIRED"),
+        ("9105", future, "EXPIRED"),         # Strategies expired it early: still closed
+        ("9106", earlier_today, "LIVE"),
+        ("9107", future, None),              # missing JobStatus: closed (fail closed)
+        ("9108", past, "LIVE"),
+    ])
+    assert st == {"9101": "live", "9102": "live", "9103": "closed", "9104": "closed", "9105": "closed",
+                  "9106": "closed", "9107": "closed", "9108": "closed"}
+
+
+def test_job_status_reimport_converges(capsys, monkeypatch, tmp_path):
+    future = (si.datetime.now(si.timezone.utc) + si.timedelta(days=30)).strftime("%Y-%m-%d %H:%M:%S")
+    rows = [("9201", future, "LIVE"), ("9202", future, "DELETED")]
+    first = _status_jobs(capsys, monkeypatch, tmp_path, rows)
+    assert first == _status_jobs(capsys, monkeypatch, tmp_path, rows) == {"9201": "live", "9202": "closed"}
+
+
+def test_import_instant():
+    today = si.datetime.now(si.timezone.utc).date()
+    assert si.import_instant(si.date(2026, 11, 7)) == "2026-11-07T00:00:00Z"
+    before = si.datetime.now(si.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    inst = si.import_instant(today)  # today's import compares against now, not midnight
+    assert before <= inst <= si.datetime.now(si.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
