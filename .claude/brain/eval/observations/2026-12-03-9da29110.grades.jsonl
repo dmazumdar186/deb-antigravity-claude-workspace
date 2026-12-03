@@ -5,3 +5,5 @@
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-13-replay-evaluation-through-exact-live-call": 1, "2026-11-20-gate-commits-test-exit-code-never": 0}, "sid": "9da29110", "turn": "93f2e30c945f-17", "v": 1}
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-11-no-internal-notes-in-deliverables": 1}, "sid": "9da29110", "turn": "2d9fbdcdd96b-24", "v": 1}
 {"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-09-13-recount-after-gate-change": 0, "2026-11-10-keep-prior-site-version-restorable": 0}, "sid": "9da29110", "turn": "912f885d8d95-25", "v": 1}
+{"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-30-operator-works-claude-code-cloud-sessions": 1}, "sid": "9da29110", "turn": "eea63926ae19-27", "v": 1}
+{"date": "2026-12-03", "grader": "claude-sonnet-5-5", "relevance_indep": {"2026-11-24-red-team-creative-concept-claim-objection-resolution": 0, "2026-12-01-calling-candidates-matched-build-requirement-by-candidate-matrix": 0}, "sid": "9da29110", "turn": "c71084b7cc0b-29", "v": 1}

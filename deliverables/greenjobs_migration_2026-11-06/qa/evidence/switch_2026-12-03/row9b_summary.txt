@@ -1,0 +1,22 @@
+wrote ie_profiles.csv: 5 rows in, 5 kept
+wrote uk_profiles.csv: 10 rows in, 10 kept
+wrote ie_alerts_cu.csv: 18 rows in, 18 kept
+wrote ie_applications_cu.csv: 21 rows in, 21 kept
+wrote ie_registration_cu.csv: 30188 rows in, 18 kept (+ ie_registration_cu_full.csv)
+wrote ie_jobs_cu.csv: 19471 rows in, 115 kept (+ ie_jobs_cu_full.csv)
+wrote ie_recruiters_cu.csv: 419 rows in, 6 kept (+ ie_recruiters_cu_full.csv)
+wrote uk_alerts_cu.csv: 90 rows in, 90 kept
+wrote uk_applications_cu.csv: 35 rows in, 35 kept
+wrote uk_registration_cu.csv: 147846 rows in, 76 kept (+ uk_registration_cu_full.csv)
+wrote uk_jobs_cu.csv: 53652 rows in, 105 kept (+ uk_jobs_cu_full.csv)
+wrote uk_recruiters_cu.csv: 1621 rows in, 13 kept (+ uk_recruiters_cu_full.csv)
+🚣 Executed 159 queries in 60.99ms (1082 rows read, 77 rows written)
+🚣 Executed 584 queries in 175.29ms (3856 rows read, 220 rows written)
+🚣 Executed 10 queries in 6.70ms (19 rows read, 11 rows written)
+🚣 Executed 47 queries in 22.27ms (92 rows read, 50 rows written)
+🚣 Executed 921 queries in 425.67ms (1986 rows read, 748 rows written)
+🚣 Executed 841 queries in 383.38ms (1822 rows read, 695 rows written)
+🚣 Executed 64 queries in 42.75ms (107 rows read, 0 rows written)
+🚣 Executed 106 queries in 65.67ms (182 rows read, 2 rows written)
+9b: applied; its export + reconciles run in row9c after 17:00 (panel 2 Dec: a D1 export blocks the live DB, so none on launch morning)
+ROW9B rc=0
