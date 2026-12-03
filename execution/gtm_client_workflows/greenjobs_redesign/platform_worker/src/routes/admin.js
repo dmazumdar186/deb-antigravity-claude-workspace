@@ -170,22 +170,50 @@ export function titleQuery(params) {
 }
 export const TITLE_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(${a}.title), ${p}) > 0)`;
 
+/** B5.4.1 (Diana, admin staff with no company account): ?employer= narrows the admin list to one company: a
+ * case-insensitive substring of the employer name, same bounds as ?q= (1..100 chars, bound, blank = no filter). */
+export function employerQuery(params) {
+  return titleQuery(new URLSearchParams({ q: params.get('employer') || '' }));
+}
+export const EMPLOYER_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(COALESCE(${a}.name, '')), ${p}) > 0)`;
+
+/** B5.4.1 S2: one page per request (default 50, max 200) with the match total, so the console never walks every
+ * page (19,498 ie jobs used ~50 requests of RATE_ADMIN_PER_MIN=60 and the next search was rate_limited). */
 export async function listAdminJobs(ctx) {
   const { env, site, request } = ctx;
   const q = new URL(request.url).searchParams;
-  const limit = Math.min(200, Math.max(1, Number.parseInt(q.get('limit') || '100', 10) || 100));
+  const limit = Math.min(200, Math.max(1, Number.parseInt(q.get('limit') || '50', 10) || 50));
   const offset = Math.min(1_000_000, Math.max(0, Number.parseInt(q.get('offset') || '0', 10) || 0));
   const status = q.get('status');
   if (status && !['draft', 'live', 'closed'].includes(status)) return err('invalid_status', 400);
   const title = titleQuery(q);
   if (title === false) return err('invalid_q', 400);
-  const { results } = await env.DB.prepare(
-    `${SELECT_JOB} WHERE j.site = ?1 AND (?2 IS NULL OR j.status = ?2) AND ${TITLE_MATCH('j', '?5')} ORDER BY j.updated_at DESC, j.id LIMIT ?3 OFFSET ?4`,
-  )
-    .bind(site, status || null, limit + 1, offset, title)
-    .all();
+  const employer = employerQuery(q);
+  if (employer === false) return err('invalid_employer', 400);
+  const where = `j.site = ?1 AND (?2 IS NULL OR j.status = ?2) AND ${TITLE_MATCH('j', '?3')} AND ${EMPLOYER_MATCH('e', '?4')}`;
+  const [{ results }, count] = await Promise.all([
+    env.DB.prepare(`${SELECT_JOB} WHERE ${where} ORDER BY j.updated_at DESC, j.id LIMIT ?5 OFFSET ?6`)
+      .bind(site, status || null, title, employer, limit + 1, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id WHERE ${where}`)
+      .bind(site, status || null, title, employer).first(),
+  ]);
   const more = results.length > limit;
-  return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null });
+  return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null, offset, limit, total: count ? count.n : null });
+}
+
+/** B5.4.1: the Company box's typeahead: up to 20 distinct employer names on this site that have at least one job and
+ * contain ?q= (case-insensitive, bound, 1..100 chars). Blank q = no suggestions. */
+export async function listAdminEmployers(ctx) {
+  const { env, site, request } = ctx;
+  const q = titleQuery(new URL(request.url).searchParams);
+  if (q === false) return err('invalid_q', 400);
+  if (q === null) return json({ employers: [] });
+  const { results } = await env.DB.prepare(
+    `SELECT e.name AS name, COUNT(*) AS jobs FROM employers e JOIN jobs j ON j.employer_id = e.id
+      WHERE e.site = ?1 AND j.site = ?1 AND instr(lower(e.name), ?2) > 0
+      GROUP BY e.name ORDER BY (instr(lower(e.name), ?2) = 1) DESC, COUNT(*) DESC, e.name LIMIT 20`,
+  ).bind(site, q).all();
+  return json({ employers: results.map((r) => ({ name: r.name, jobs: r.jobs })) });
 }
 
 export async function getAdminJob(ctx, rawId) {

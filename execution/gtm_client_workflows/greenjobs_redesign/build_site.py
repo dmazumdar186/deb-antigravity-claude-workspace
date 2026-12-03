@@ -3883,15 +3883,146 @@ def waterfall(perf: dict[str, Any], home_html: str) -> str:
 
 # ------------------------------------------------------------------ build plumbing
 
-_BLOCK_COMMENT = re.compile(r"/\*.*?\*/", re.S)
+# B5.4.1 (S1): the old `re.sub(r"/\*.*?\*/", "", text)` opened a "block comment" at the `/*` of `/api/*` written
+# inside a `//` comment in live.js and deleted init() down to the next `*/`, so the built page never called
+# /api/stats. strip_comments() scans strings, template literals, regex literals and line comments, so only real
+# `/* ... */` comments are removed.
+_REGEX_PREV_WORDS = frozenset(
+    {
+        "return",
+        "typeof",
+        "instanceof",
+        "in",
+        "of",
+        "new",
+        "delete",
+        "void",
+        "throw",
+        "case",
+        "do",
+        "else",
+        "yield",
+        "await",
+    }
+)
+
+
+def _regex_allowed(out: list[str]) -> bool:
+    """True when a '/' here starts a regex literal rather than a division, judged from the code emitted so far."""
+    tail = "".join(out[-64:]).rstrip()
+    if not tail:
+        return True
+    ch = tail[-1]
+    if ch.isalnum() or ch in "_$":
+        m = re.search(r"[A-Za-z0-9_$]+$", tail)
+        return bool(m) and m.group(0) in _REGEX_PREV_WORDS
+    return ch not in ")]}\"'`"
+
+
+def strip_comments(text: str, css: bool = False) -> tuple[str, set[int]]:
+    """Remove real block comments only (never inside a string, template, regex or // comment). In JS a block
+    comment becomes one space, or a newline when it spanned lines (ASI unchanged); in CSS it becomes nothing.
+    // comments are kept here (publish_text drops whole-line ones). Returns (text, protected) where protected holds
+    the 0-based output line numbers that begin inside a multi-line template literal (kept verbatim).
+    """
+    out: list[str] = []
+    protected: set[int] = set()
+    newlines = 0
+    i, n = 0, len(text)
+    braces: list[int] = (
+        []
+    )  # open-brace depth inside each active ${ ... } of a template literal
+
+    def push(s: str, in_template: bool = False) -> None:
+        nonlocal newlines
+        out.append(s)
+        for _ in range(s.count("\n")):
+            newlines += 1
+            if in_template:
+                protected.add(newlines)
+
+    def template(i: int) -> int:
+        while i < n:
+            c = text[i]
+            if c == "\\":
+                push(text[i : i + 2], True)
+                i += 2
+            elif c == "`":
+                push(c)
+                return i + 1
+            elif c == "$" and text[i + 1 : i + 2] == "{":
+                push("${")
+                braces.append(0)
+                return i + 2
+            else:
+                push(c, True)
+                i += 1
+        return i
+
+    while i < n:
+        c, nxt = text[i], text[i + 1 : i + 2]
+        if c == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            if not css:
+                push("\n" if "\n" in text[i:end] else " ")
+            i = end
+        elif not css and c == "/" and nxt == "/":
+            end = text.find("\n", i)
+            end = n if end < 0 else end
+            push(text[i:end])
+            i = end
+        elif c in "\"'":
+            j = i + 1
+            while j < n and text[j] not in (c, "\n"):
+                j += 2 if text[j] == "\\" else 1
+            push(text[i : j + 1])
+            i = j + 1
+        elif not css and c == "`":
+            push(c)
+            i = template(i + 1)
+        elif not css and c == "/" and _regex_allowed(out):
+            j, in_class = i + 1, False
+            while j < n and text[j] != "\n":
+                if text[j] == "\\":
+                    j += 2
+                    continue
+                if text[j] == "[":
+                    in_class = True
+                elif text[j] == "]":
+                    in_class = False
+                elif text[j] == "/" and not in_class:
+                    break
+                j += 1
+            push(text[i : j + 1])
+            i = j + 1
+        elif not css and braces and c == "}" and braces[-1] == 0:
+            braces.pop()
+            push(c)
+            i = template(i + 1)
+        else:
+            if not css and braces and c in "{}":
+                braces[-1] += 1 if c == "{" else -1
+            push(c)
+            i += 1
+    return "".join(out), protected
 
 
 def publish_text(text: str, css: bool = False) -> str:
-    """Strip block comments, whole-line // comments and indentation from CSS/JS;
-    CSS also loses the line breaks after '{', '}', ';' and ',' (they carry no meaning there)."""
-    out = _BLOCK_COMMENT.sub("", text)
+    """Strip real block comments, whole-line // comments and indentation from CSS/JS (a line inside a multi-line
+    template literal stays verbatim); CSS also loses the line breaks after '{', '}', ';' and ',' (no meaning there).
+    """
+    out, protected = strip_comments(text, css=css)
     kept = []
-    for line in out.split("\n"):
+    for k, line in enumerate(out.split("\n")):
+        if k in protected:
+            kept.append(line)
+            continue
+        if (
+            k + 1
+        ) in protected:  # this line's newline sits inside a template literal: keep the line and its tail
+            kept.append(line.lstrip())
+            continue
         bare = line.strip()
         if not bare or bare.startswith("//"):
             continue

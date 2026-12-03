@@ -138,6 +138,8 @@ async function listOwn(ctx, who) {
   // every imported job, closed ones included (zero data loss, 2026-11-22): paged so a long history is never cut off
   const params = new URL(ctx.request.url).searchParams;
   const offset = Math.max(0, Math.min(1e6, Number.parseInt(params.get('offset') || '0', 10) || 0));
+  // B5.4.1: the console asks for one page of 50 (?limit=); without it a caller keeps the old 200-row page
+  const page = Math.max(1, Math.min(LIST_PAGE, Number.parseInt(params.get('limit') || String(LIST_PAGE), 10) || LIST_PAGE));
   // B5.3 (Diana Lupu, 3 Dec: "no filter on the names of the jobs"): ?q= title search and ?status= filter, server-side
   const status = params.get('status') || null;
   if (status && !['draft', 'live', 'closed'].includes(status)) return err('invalid_status', 400);
@@ -158,13 +160,13 @@ async function listOwn(ctx, who) {
        LEFT JOIN job_facets fc ON fc.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
         AND (?4 IS NULL OR j.status = ?4) AND ${TITLE_MATCH('j', '?5')}
-      ORDER BY j.updated_at DESC, j.id LIMIT ${LIST_PAGE + 1} OFFSET ?3`,
+      ORDER BY j.updated_at DESC, j.id LIMIT ?6 OFFSET ?3`,
   )
-    .bind(site, ids, offset, status, title)
+    .bind(site, ids, offset, status, title, page + 1)
     .all();
-  const results = rows.slice(0, LIST_PAGE);
+  const results = rows.slice(0, page);
   return json({
-    next_offset: rows.length > LIST_PAGE ? offset + LIST_PAGE : null,
+    next_offset: rows.length > page ? offset + page : null, offset, limit: page,
     jobs: results.map((r) => ({
       id: r.id, title: r.title, employer: r.employer || '', location: r.location, status: r.status, version: r.version,
       closing: r.closing_at ? r.closing_at.slice(0, 10) : '', apply_mode: r.apply_mode, apply_url: r.apply_url,
@@ -324,6 +326,8 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
         .replace('<th>Closing</th><th></th>', '<th>Closing</th><th>Views</th><th>Applications</th><th></th>')
+        .replace(/<label id="company-box">[\s\S]*?<\/label>/, '') // B5.4.1: the Company filter is staff-only (own jobs here)
+        .replace('<option value="live" selected>Live</option>', '<option value="live">Live</option>') // employer default stays All
         .replace('<input type="checkbox" name="featured" value="1">', '<input type="checkbox" name="featured" value="1" disabled>') // B3 D2: Featured is bought on the tools page
         .replace(`<input type="checkbox" name="site_${site === 'ie' ? 'uk' : 'ie'}"`, `<input type="checkbox" disabled name="site_${site === 'ie' ? 'uk' : 'ie'}"`) // B3 D1: own site only
         .replace('</header>', () => `${note}<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>`);

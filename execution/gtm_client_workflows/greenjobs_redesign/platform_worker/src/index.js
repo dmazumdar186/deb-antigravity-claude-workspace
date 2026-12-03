@@ -12,7 +12,7 @@ import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
-import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
+import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
@@ -180,6 +180,7 @@ export function createHandler(deps = {}) {
       if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
+      if (path === '/api/admin/employers') return listAdminEmployers(ctx);
       const m = ADMIN_JOB_PATH.exec(path);
       if (m) return getAdminJob(ctx, m[1]);
       return err('not_found', 404);

@@ -147,10 +147,12 @@ ${regionSelect('uk')}
 <p id="view" hidden></p>
 </form></section>
 <section><h2>Jobs</h2>
+<label id="company-box">Company <input id="company-filter" type="search" maxlength="100" list="company-names" autocomplete="off" placeholder="Part of a company name, e.g. Gaia Talent"><datalist id="company-names"></datalist></label>
 <label>Search job titles <input id="search" type="search" maxlength="100" placeholder="Part of a job title, e.g. engineer"></label>
-<label>Status <select id="status-filter"><option value="">All</option><option value="live">Live</option><option value="draft">Draft</option><option value="closed">Closed</option></select></label>
+<label>Status <select id="status-filter"><option value="">All</option><option value="live" selected>Live</option><option value="draft">Draft</option><option value="closed">Closed</option></select></label>
 <p><label class="inline"><input type="checkbox" id="select-all"> Select every open job shown</label> <button type="button" id="bulk-close">Close selected</button> <span id="count" role="status"></span></p>
-<table><thead><tr><th>Title</th><th>Employer</th><th>Status</th><th>Closing</th><th></th></tr></thead><tbody id="jobs"></tbody></table></section>
+<table class="jobs"><thead><tr><th>Title</th><th>Employer</th><th>Status</th><th>Closing</th><th></th></tr></thead><tbody id="jobs"></tbody></table>
+<p id="pager"><button type="button" id="prev-page">Previous</button> <span id="page-info"></span> <button type="button" id="next-page">Next</button></p></section>
 </main>
 <script src="/admin/console.js" defer></script>
 </body></html>`;
@@ -165,7 +167,13 @@ table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;
 button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
 .desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
 .tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible{outline:2px solid #14301f;outline-offset:2px}
-.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}`;
+.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}
+header,td{overflow-wrap:anywhere}input,select,textarea,fieldset{box-sizing:border-box;max-width:100%}#pager button:disabled{opacity:.5;cursor:default}
+@media (max-width:640px){body{padding:.6rem}table.jobs,table.jobs tbody,table.jobs tr,table.jobs td{display:block;width:auto}
+table.jobs thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+table.jobs tr{border:1px solid #d5e3d9;border-radius:6px;margin:.5rem 0;padding:.3rem .5rem}
+table.jobs td{border:0;padding:.15rem 0}table.jobs td[data-label]:not([data-label=""])::before{content:attr(data-label) ": ";font-weight:600}
+table.jobs td button{margin:.15rem 0}}`;
 
 const CONSOLE_JS = `'use strict';
 (function () {
@@ -175,6 +183,7 @@ const CONSOLE_JS = `'use strict';
   const tbody = document.getElementById('jobs');
   const search = document.getElementById('search');
   const statusFilter = document.getElementById('status-filter');
+  const company = document.getElementById('company-filter'); // staff page only (the employer page has no Company box)
   const SITE = document.body.getAttribute('data-site');
   const STAFF = document.body.getAttribute('data-staff') || '';
   let all = [];
@@ -203,6 +212,7 @@ const CONSOLE_JS = `'use strict';
   const countEl = document.getElementById('count');
   const selectAll = document.getElementById('select-all');
   const picked = new Set();
+  const labels = document.querySelectorAll ? Array.from(document.querySelectorAll('table.jobs thead th')).map((th) => th.textContent) : [];
   function render() {
     tbody.replaceChildren();
     for (const id of Array.from(picked)) if (!all.some((j) => j.id === id && j.status !== 'closed')) picked.delete(id);
@@ -211,7 +221,7 @@ const CONSOLE_JS = `'use strict';
       tr.append(cell(j.title), cell(j.employer), cell(j.status), cell(j.closing));
       const td = document.createElement('td');
       if (j.status !== 'closed') { // B5.4: tick to close several at once (Close selected)
-        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pick'; cb.checked = picked.has(j.id);
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pick'; cb.checked = picked.has(j.id); cb.setAttribute('data-id', j.id);
         cb.setAttribute('aria-label', 'Select ' + j.title);
         cb.addEventListener('change', () => { if (cb.checked) picked.add(j.id); else picked.delete(j.id); });
         td.append(cb, ' ');
@@ -238,6 +248,7 @@ const CONSOLE_JS = `'use strict';
         }));
       }
       tr.append(td);
+      Array.from(tr.children).forEach((c, i) => c.setAttribute('data-label', labels[i] || '')); // 390px card layout
       tbody.append(tr);
     }
     const dl = document.getElementById('employers');
@@ -246,33 +257,71 @@ const CONSOLE_JS = `'use strict';
       const o = document.createElement('option'); o.value = name; dl.append(o);
     }
   }
+  // B5.4.1 S2: ONE server page per request (PAGE rows; Previous / Next), never every page: walking 19,498 jobs at 200 a
+  // page used most of RATE_ADMIN_PER_MIN and the next search answered rate_limited. Search, Status and Company all
+  // filter server-side (?q= ?status= ?employer=), combined.
+  const PAGE = 50;
+  const prevBtn = document.getElementById('prev-page');
+  const nextBtn = document.getElementById('next-page');
+  const pageInfo = document.getElementById('page-info');
+  let offset = 0;
+  let nextOffset = null;
   let loadSeq = 0;
   async function load() {
     const seq = ++loadSeq;
-    const qs = '&q=' + encodeURIComponent(search.value.trim().slice(0, 100)) + '&status=' + encodeURIComponent(statusFilter.value);
-    const got = [];
-    let offset = 0;
-    for (let page = 0; page < 50 && offset !== null; page++) { // every page (200 each), so no job is cut off
-      const r = await api('GET', '/api/admin/jobs?limit=200&offset=' + offset + qs);
-      if (seq !== loadSeq) return; // a newer search started
-      if (r.status !== 200) { say('Could not load jobs: ' + (r.data.error || r.status)); break; }
-      got.push(...(r.data.jobs || []));
-      offset = r.data.next_offset ?? null;
-    }
-    all = got;
-    if (countEl) countEl.textContent = all.length + (all.length === 1 ? ' job' : ' jobs') + (search.value.trim() || statusFilter.value ? ' match' : '');
+    const qs = '&q=' + encodeURIComponent(search.value.trim().slice(0, 100)) + '&status=' + encodeURIComponent(statusFilter.value)
+      + (company ? '&employer=' + encodeURIComponent(company.value.trim().slice(0, 100)) : '');
+    const r = await api('GET', '/api/admin/jobs?limit=' + PAGE + '&offset=' + offset + qs);
+    if (seq !== loadSeq) return; // a newer search started
+    if (r.status !== 200) { say(r.status === 429 ? 'Too many requests: wait a minute, then search again.' : 'Could not load jobs: ' + (r.data.error || r.status)); return; }
+    all = r.data.jobs || [];
+    nextOffset = r.data.next_offset ?? null;
+    const total = typeof r.data.total === 'number' ? r.data.total : null;
+    const filtered = Boolean(search.value.trim() || statusFilter.value || (company && company.value.trim()));
+    const range = all.length ? (offset + 1) + '-' + (offset + all.length) : '0';
+    if (countEl) countEl.textContent = total === null ? all.length + (all.length === 1 ? ' job' : ' jobs') + ' on this page' : total + (total === 1 ? ' job' : ' jobs') + (filtered ? ' match' : '');
+    if (pageInfo) pageInfo.textContent = 'Showing ' + range + (total === null ? '' : ' of ' + total);
+    if (prevBtn) prevBtn.disabled = offset === 0;
+    if (nextBtn) nextBtn.disabled = nextOffset === null;
+    if (selectAll) selectAll.checked = false;
     render();
   }
+  function reload() { offset = 0; picked.clear(); load(); } // a new filter starts at page 1 with nothing ticked
+  if (prevBtn) prevBtn.addEventListener('click', () => { offset = Math.max(0, offset - PAGE); picked.clear(); load(); });
+  if (nextBtn) nextBtn.addEventListener('click', () => { if (nextOffset !== null) { offset = nextOffset; picked.clear(); load(); } });
   let typing = null;
-  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(load, 300); });
-  statusFilter.addEventListener('change', load);
+  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reload, 350); });
+  statusFilter.addEventListener('change', reload);
+  if (company) {
+    const names = document.getElementById('company-names');
+    let suggesting = null;
+    let lastSuggest = '';
+    company.addEventListener('input', () => {
+      clearTimeout(suggesting);
+      suggesting = setTimeout(async () => {
+        reload();
+        const v = company.value.trim().slice(0, 100);
+        if (v.length < 2 || v === lastSuggest) return;
+        lastSuggest = v;
+        const r = await api('GET', '/api/admin/jobs'.replace(/jobs$/, 'employers') + '?q=' + encodeURIComponent(v)); // staff page only
+        if (r.status !== 200 || !names) return;
+        names.replaceChildren();
+        for (const e of r.data.employers || []) { const o = document.createElement('option'); o.value = e.name; names.append(o); }
+      }, 350);
+    });
+  }
   if (selectAll) selectAll.addEventListener('change', () => {
     for (const j of all) if (j.status !== 'closed') { if (selectAll.checked) picked.add(j.id); else picked.delete(j.id); }
     render();
   });
   const bulk = document.getElementById('bulk-close');
   if (bulk) bulk.addEventListener('click', async () => {
-    const ids = all.filter((j) => picked.has(j.id) && j.status !== 'closed');
+    // B5.4.1: only the ticked rows on the page shown (the checkboxes in the table), never a job off-screen
+    const shown = new Set();
+    for (const tr of Array.from(tbody.children)) for (const td of Array.from(tr.children)) for (const x of Array.from(td.children || [])) {
+      if (x.className === 'pick' && x.checked) shown.add(x.getAttribute('data-id'));
+    }
+    const ids = all.filter((j) => picked.has(j.id) && shown.has(j.id) && j.status !== 'closed');
     if (!ids.length) { say('Tick the jobs to close first.'); return; }
     if (!window.confirm('Close ' + ids.length + (ids.length === 1 ? ' job' : ' jobs') + '? They leave the public board. You can reopen each one later.')) return;
     let ok = 0; const failed = [];

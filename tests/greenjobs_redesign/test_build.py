@@ -128,6 +128,137 @@ def test_publish_text():
     check(css == '.a {x: 1;}.b::after { content: ";" }.c,.d { y: 2 }', f"publish_text(css=True): joins after {{ }} ; , only, keeps quoted ';' intact ({css!r})")
 
 
+_ACORN_TOKENS = r"""
+const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+const pairs = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const toks = (s) => { const out = []; for (const t of acorn.tokenizer(s, { ecmaVersion: 'latest', sourceType: 'script' })) out.push(t.type.label + '\u0001' + (t.value === undefined ? '' : String(t.value))); return out; };
+const bad = [];
+for (const [name, a, b] of pairs) {
+  try { const x = toks(a), y = toks(b); if (x.length !== y.length || x.some((v, i) => v !== y[i])) { let i = 0; while (x[i] === y[i]) i++; bad.push(name + ' differs at token ' + i + ': ' + JSON.stringify(x[i]) + ' vs ' + JSON.stringify(y[i])); } }
+  catch (e) { bad.push(name + ': ' + e.message); }
+}
+process.stdout.write(JSON.stringify(bad));
+"""
+
+
+def _token_diffs(pairs: list[tuple[str, str, str]]) -> list[str] | None:
+    """Compare JS token streams (node's bundled acorn, comments excluded); None when node/acorn cannot run."""
+    try:
+        proc = subprocess.run(
+            ["node", "--expose-internals", "-e", _ACORN_TOKENS],
+            input=json.dumps(pairs),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return json.loads(proc.stdout)
+
+
+def test_b541_publish_text_comment_scanner():
+    """B5.4.1 S1: a '/*' inside a // comment, a string or a regex must not open a block comment."""
+    src = (
+        "function init() {\n  // answers /api/* on this host\n  fetch(base + '/api/stats?site=' + ed)\n"
+        "    .catch(function () { /* offline */ });\n  var s = \"/*\", t = '*/';\n  var re = /\\/*x/g;\n"
+        "  return a /* gap */ + b; // keep /* this\n}\nvar u = `x /* y */ ${ {a: 1}.a } z`;\n"
+    )
+    out = build_site.publish_text(src)
+    check(
+        "fetch(base + '/api/stats?site=' + ed)" in out,
+        "b541 S1: a '/api/*' inside a // comment does not swallow the next lines",
+    )
+    check(
+        "/* offline */" not in out and "/* gap */" not in out,
+        "b541 S1: real block comments are still stripped",
+    )
+    check(
+        '"/*"' in out and "'*/'" in out and "/\\/*x/g" in out,
+        "b541 S1: '/*' in strings and regex literals survives",
+    )
+    check(
+        "`x /* y */ ${ {a: 1}.a } z`" in out,
+        "b541 S1: '/*' inside a template literal survives",
+    )
+    check(
+        "a   + b" in out or "a + b" in out or "a  + b" in out,
+        "b541 S1: an inline block comment leaves whitespace, not glued tokens",
+    )
+    tmpl = build_site.publish_text("var h = `\n    <p>\n// not a comment\n    </p>`;\n")
+    check(
+        tmpl == "var h = `\n    <p>\n// not a comment\n    </p>`;\n",
+        f"b541 S1: multi-line template literal kept verbatim ({tmpl!r})",
+    )
+    diffs = _token_diffs(
+        [
+            ("synthetic", src, out),
+            ("template", "var h = `\n    <p>\n// not a comment\n    </p>`;\n", tmpl),
+        ]
+    )
+    if diffs is None:
+        skip("b541 S1: node --expose-internals acorn unavailable (token comparison)")
+    else:
+        check(
+            diffs == [],
+            f"b541 S1: synthetic sources keep every JS token after publish_text ({diffs})",
+        )
+
+
+def test_b541_built_js_tokens_identical(tmp_root: Path):
+    """B5.4.1 S1: every shipped JS file has the same token stream as its source (only comments/whitespace go), every
+    built JS file parses, and the built live.js still fetches /api/stats."""
+    pairs = []
+    for path in sorted((SRC / "js").glob("*.js")):
+        if path.name.endswith(".test.js"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        pairs.append((path.name, text, build_site.publish_text(text)))
+    diffs = _token_diffs(pairs)
+    if diffs is None:
+        skip(
+            "b541 S1: node --expose-internals acorn unavailable (built JS token comparison)"
+        )
+    else:
+        check(
+            diffs == [] and len(pairs) >= 10,
+            f"b541 S1: all {len(pairs)} src/js files publish with an identical token stream ({diffs[:3]})",
+        )
+    out = tmp_root / "site_b541"
+    rc = build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE)
+    check(rc == 0, "b541 S1: fixture build succeeds")
+    if rc != 0:
+        return
+    live = _read(out / "js" / "live.js")
+    check(
+        "fetch(base + '/api/stats?site=' + ed" in live
+        and "function init()" in live
+        and "apply(document, s)" in live,
+        "b541 S1: built js/live.js still calls /api/stats and applies the answer",
+    )
+    built = [
+        (
+            p.name,
+            (SRC / "js" / p.name).read_text(encoding="utf-8"),
+            p.read_text(encoding="utf-8"),
+        )
+        for p in sorted((out / "js").glob("*.js"))
+    ]
+    diffs = _token_diffs(built)
+    if diffs is not None:
+        check(
+            diffs == [],
+            f"b541 S1: every built js/*.js has its source's exact token stream ({diffs[:3]})",
+        )
+    check(
+        build_site.check_built_js(out) == [],
+        "b541 S1: every built js/*.js parses (node --check) and starts 'use strict'",
+    )
+
+
 def test_guard_output(tmp_root: Path):
     check(bool(build_site.guard_output(SRC, SRC)), "guard_output: refuses --out == --src")
     check(bool(build_site.guard_output(SRC, Path("/etc"))), "guard_output: refuses an --out outside the allowed areas")
