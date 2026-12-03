@@ -38,6 +38,7 @@ import argparse
 import calendar
 import csv
 import hashlib
+import html
 import io
 import json
 import os
@@ -762,7 +763,8 @@ def fit(text: str, limit: int, marker: str = "\u2026") -> str:
 
 
 def rescue_title(v: dict, ctx: Ctx, fallback: str) -> str:
-    t = re.sub(r"\s+", " ", str(v.get("title") or "")).strip()
+    # 3 Dec switch: Strategies exports titles HTML-escaped ("Building &amp; Infrastructure"); a title is plain text
+    t = re.sub(r"\s+", " ", html.unescape(str(v.get("title") or ""))).strip()
     company = str(v.get("company_name") or v.get("job_company") or "").strip()
     if not t:
         t = str(v.get("job_ref") or "").strip() or fallback
