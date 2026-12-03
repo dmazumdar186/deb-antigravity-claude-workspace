@@ -72,3 +72,12 @@ operator's explicit word.
 3. Operator said "promote B5.3" (13:xx not yet done): b53 head 713ab4a9 is NOT staged and not reviewed. Do: merge b52
    (8ceb57bf) into b53 if wanted, stage.sh, staging smoke, one combined review, then promote per afternoon handoff s4
    (incl. Pages rebuild with --stats-json, production smoke, record-smoke). The operator's "promote B5.3" covers B5.3 only.
+
+## Support-ticket CSV (decided earlier 3 Dec; recovered from the old window's transcript)
+Operator asked: is a 3-month export of GreenJobs customer tickets enough? Answer (independent peer review, pipeline-auditor):
+good but not alone: 3 months is old-platform incidents only, biased to the old UI. Ask GreenJobs for:
+1. the last 12 months of tickets (seasonality: yearly posting/renewal cycles and rare issues a quarter misses);
+2. the info@ and Rashieda (rashieda.ely@) mailbox exports, including auto-replies;
+3. a short UAT session with staff on the top journeys.
+And on our side: run the real top-10 journeys as a daily canary; mine our own D1 audit_log and mail failures from week 1
+for the new platform's incident shape. Not yet requested from the client (goes in the next client email, via review).
