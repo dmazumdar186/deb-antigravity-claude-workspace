@@ -871,3 +871,38 @@ def test_r3_1_browser_smoke_script_attaches_the_pdf(tmp_path):
         assert b'filename="smoke-cv.pdf"' in seen[0]
     finally:
         srv.shutdown()
+
+
+class _R:
+    def __init__(self, status, body):
+        self.status, self._body, self.headers = status, body, {}
+
+    def json(self):
+        return self._body
+
+
+def test_live_api_board_job_ids_come_from_the_paginated_jobs_api(cfg):
+    """3 Dec switch: with live_api the board serves D1's LIVE jobs, so a legacy URL of a job closed since the
+    static snapshot must be expected to go to the list (snapshot jobs.json still listed 11493410)."""
+    s = smoke.Smoke(cfg, "staging", "full", SHA)
+    s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
+    calls = []
+
+    def get(url, headers=None):
+        calls.append(url)
+        if "/data/jobs.json" in url:
+            return _R(200, {"jobs": [{"id": "11493410"}]})  # stale snapshot: must NOT be used
+        if "after=p2" in url:
+            return _R(200, {"jobs": [{"id": "ie:strat:3"}], "next": None})
+        return _R(200, {"jobs": [{"id": "ie:strat:1"}, {"id": "ie:strat:2"}], "next": "p2"})
+
+    s.get = get
+    assert s.board_job_ids("ie") == {"1", "2", "3"}
+    assert not any("/data/jobs.json" in u for u in calls) and len(calls) == 2
+
+
+def test_live_api_board_job_ids_unreadable_api_is_none(cfg):
+    s = smoke.Smoke(cfg, "staging", "full", SHA)
+    s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
+    s.get = lambda url, headers=None: _R(503, None)
+    assert s.board_job_ids("ie") is None

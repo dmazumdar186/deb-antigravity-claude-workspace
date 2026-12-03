@@ -7,7 +7,7 @@
   {
    "redirect": {
     "source_url": "conservationjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -18,7 +18,7 @@
   {
    "redirect": {
     "source_url": "ecologyjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/ecology-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,
@@ -14142,7 +14142,7 @@
   {
    "redirect": {
     "source_url": "renewableenergyjobsuk.com/",
-    "target_url": "https://www.greenjobs.co.uk/uk/renewable-energy-jobs-uk/",
+    "target_url": "https://www.greenjobs.co.uk/uk/jobs/?sector=Renewable%20energy%20%26%20storage",
     "status_code": 301,
     "include_subdomains": true,
     "subpath_matching": true,

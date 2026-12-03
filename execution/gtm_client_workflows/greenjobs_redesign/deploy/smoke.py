@@ -710,11 +710,40 @@ class Smoke:
         base = dict(self.sites("board_urls")).get(site)
         if not base:
             return None
+        if self.ec.get("live_api") and self.ec.get("redirect_ids_from_live_api"):
+            # opt-in (environments.json `redirect_ids_from_live_api`): with live_api the Worker serves job pages from D1, so the board serves exactly the LIVE
+            # jobs; the static jobs.json is a build-time snapshot that keeps jobs closed since (3 Dec switch:
+            # /jobs/11493410/... closed in D1 -> list, correctly; the snapshot still listed it)
+            return self.live_job_ids(site)
         r = self.get(f"{base}/{site}/data/jobs.json")
         body = r.json() if r.status == 200 else None
         if not isinstance(body, dict) or not isinstance(body.get("jobs"), list):
             return None
         return {str(j.get("id")) for j in body["jobs"] if isinstance(j, dict)}
+
+    def live_job_ids(self, site: str) -> set[str] | None:
+        """Live job ids (numeric part of '<site>:strat:<id>') from the Worker's paginated jobs API; None if unreadable."""
+        base = dict(self.sites("worker_urls")).get(site)
+        origin = dict(self.sites("board_urls")).get(site)
+        if not base:
+            return None
+        ids: set[str] = set()
+        after = None
+        for _ in range(50):  # ceiling: 50 x 1000 rows, as list_all_jobs
+            q = f"?site={site}&limit=1000" + (f"&after={after}" if after else "")
+            r = self.get(base + self.p("jobs_api") + q, {"Origin": origin})
+            body = r.json() if r.status == 200 else None
+            if not isinstance(body, dict) or not isinstance(body.get("jobs"), list):
+                return None
+            ids |= {
+                str(j.get("id")).rsplit(":", 1)[-1]
+                for j in body["jobs"]
+                if isinstance(j, dict)
+            }
+            after = body.get("next")
+            if not after:
+                return ids
+        return None
 
     def redirect_sample(self, site: str) -> list[tuple[str, str]]:
         entries = self.redirect_rules(site)

@@ -117,9 +117,10 @@ SECTOR_LANDING = {
 
 
 def sector_forward_path(domain: str) -> str:
-    """Edition-prefixed path (+ query) a sector domain forwards to on CANONICAL["uk"]."""
-    if domain in SECTOR_LANDING:
-        return f"/uk/{SECTOR_LANDING[domain]}/"
+    """Edition-prefixed path (+ query) a sector domain forwards to on CANONICAL["uk"]: the LIVE board filtered by
+    the domain's sector. 3 Dec switch: the landing pages (SECTOR_LANDING) are a build-time snapshot, so a job
+    posted in the console never appeared on them; the board's single-sector filter is live (verified in a browser:
+    ecology 16 roles, renewable energy & storage 7)."""
     return "/uk/jobs/?" + urllib.parse.urlencode({"sector": SECTOR_DOMAINS[domain]}, quote_via=urllib.parse.quote)
 
 
