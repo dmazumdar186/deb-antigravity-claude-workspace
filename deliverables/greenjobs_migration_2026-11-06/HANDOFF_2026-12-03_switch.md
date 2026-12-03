@@ -33,7 +33,7 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 2. Alerts GO at the switch, consented only. Strategies' job-alert emails stop ONLY after ours are proven (row 12b).
 3. Resend plan: as Diana stated (26 Nov "Resend done"). No further ask.
 4. No go/no-go; a red reconcile does not stop the flip. The operator cannot do technical fixes: we do them.
-5. DMARC: `_dmarc.greenjobs.ie` TXT `v=DMARC1; p=none;` added 2 Dec 22:05 UTC (matches .co.uk).
+5. DMARC: `_dmarc.greenjobs.ie` TXT `v=DMARC1; p=none;` added 2 Dec 18:52 UTC (matches .co.uk; commit db8ecc1, `ops/dns_parity_exclusions.json`).
 
 ## 5. Scheduled after the 14:00 stop
 1. Row 15 at 16:00: task `trig_01HBSQT5LSRms29cb9tfoB39` (fresh session, read-only, Telegram line).
@@ -56,8 +56,13 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 
 ## 7. Known open (medium/low, not blockers)
 1. Employer posting never run in a browser (needs a mailed link): row 12 covers it live.
+1b. Imported-account sign-in never tested before today (HANDOFF_2026-12-02_evening item 1): row 12's recovery + sign-in on
+   both boards is the first run, on production, by the operator before 14:00. It is the release proof for existing account holders.
+1c. Strategies' CV export is due the afternoon of Thu 3 Dec (CLIENT_ASKS_MINIMISED K5); the operator confirms receipt (K15), we import. On arrival, put the files under
+   `$GJ_RUN_DIR/cvs/<site>/` (runbook rows 5-6 note, line ~335), import them and reconcile CV counts source vs target; none by Fri
+   morning -> ask Keith via the morning note (client text via /redteam).
 2. Privacy page still the old text (passwords, "no CV database"): fix in Friday's release.
-3. Continuity gate fails (all 8 GreenJobs functions): build the register after the switch.
+3. Continuity gate fails for all 8 GreenJobs functions (some only partly: `ci_release` lacks 1 workaround): build the register after the switch.
 4. Alert/reminder mail has no send interval (60 subscribers); CV search scans the newest 2,000 CVs; apply refused when
    the browser clock runs fast; some legacy URLs 404; no alert on Worker 5xx; description-length error text unclear;
    3 failures in `smoke/test_release_first_deploy.py` pin pre-flip dry mail values (fix after the switch).
