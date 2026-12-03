@@ -57,6 +57,10 @@ UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 DRY = "<dry-run>"
 
 
+# Pages builds abort when an edition's live /api/stats count is below this (prod 3 Dec: ie 106, uk 84).
+LIVE_JOBS_FLOOR = 50
+
+
 class GateError(RuntimeError):
     """A release gate refused to continue (exit 3)."""
 
@@ -1306,6 +1310,11 @@ class Release:
             if not (isinstance(stats, dict) and stats.get("site") == site and isinstance(stats.get("live_jobs"), int)
                     and isinstance(stats.get("kpis"), dict) and isinstance(stats.get("salary"), dict)):
                 raise StepError(f"/api/stats?site={site} answered HTTP {status} without a usable stats body")
+            # B5.4 review (3 Dec): a 0 / tiny count would be baked into the static <title> ("0 live"). Floor it.
+            floor = int(self.ec.get("live_jobs_floor", LIVE_JOBS_FLOOR))
+            live = stats["live_jobs"]
+            if isinstance(live, bool) or live < floor:
+                raise GateError(f"/api/stats?site={site} live_jobs={live!r} is below the floor {floor}: board build aborted")
             f.write_text(json.dumps(stats, ensure_ascii=False), encoding="utf-8")
         return files
 

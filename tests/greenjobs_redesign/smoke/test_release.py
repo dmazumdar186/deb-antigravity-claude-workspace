@@ -44,6 +44,7 @@ class FakeCF:
         self.api_calls: list[tuple[str, str]] = []
         self.gets: list[str] = []
         self.stats_status = 200
+        self.live_jobs = 106
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
             fail_on,
@@ -138,7 +139,9 @@ class FakeCF:
         """The deployed Worker's public /api/stats (release.fetch_board_stats); offline."""
         self.gets.append(url)
         site = url.rsplit("site=", 1)[-1]
-        body = {"site": site, "live_jobs": 2, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        body = {"site": site, "live_jobs": self.live_jobs, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        if self.live_jobs is None:
+            del body["live_jobs"]
         return self.stats_status, json.dumps(body).encode()
 
     def api(self, method, path, token, account, body=None):
@@ -727,6 +730,18 @@ def test_stage_stops_when_stats_are_unusable(cfg, tmp_path, no_toml_placeholders
     with pytest.raises(release.StepError):
         rel.stage()
     assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
+
+
+@pytest.mark.parametrize("live", [0, 49, None])
+def test_stage_stops_when_live_jobs_is_below_floor_or_missing(cfg, tmp_path, no_toml_placeholders, live):
+    # B5.4 review: a 0 / missing count must never be published as "0 live" in the static <title>.
+    fake = FakeCF()
+    fake.live_jobs = live
+    rel, fake = mk(resolved(cfg), "staging", tmp_path, fake)
+    with pytest.raises((release.GateError, release.StepError)):
+        rel.stage()
+    assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
+    assert not any("build_site.py" in " ".join(c) for c in fake.calls)
 
 
 def test_production_builds_boards_from_live_www_stats_and_deploys_no_extra_workers(cfg, tmp_path, no_toml_placeholders):
