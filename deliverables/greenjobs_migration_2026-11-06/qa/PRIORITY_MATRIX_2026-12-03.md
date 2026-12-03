@@ -48,6 +48,11 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | 30 | GDPR housekeeping: retention for applications/CVs/tokens, data-subject request path, consent records for imported alerts | GJ | S2 | P2 | peer review | M | 0 |
 | 31 | Accessibility and performance baselines (none recorded for production) | Cand | S3 | P3 | peer review | M | 0 |
 
+| 32 | Multiple locations: console has one free-text location + one region per board; 75 of 167 live .ie jobs show imported multi-locations as "Dublin|| Louth|| Cork|| Limerick" (raw "||" on job pages) | GJ, Cand | S2 | P1 (display) / P2 (multi-region) | live API + job page 3 Dec 14:3x; console.js:87,104 at fb108b21; Diana 14:00 question | S (display) / M (multi-region) | 0 |
+| 33 | Saved jobs: a job unsaved on one device comes back from another device | Cand | S2 | P1 | `b5_prod_e2e.md` journey 4; fix in B5.1 | S | 0 |
+| 34 | Employer with 0 credits sees "Someone else edited this job" (false); pending/rejected company sees raw JSON at /employer/ (dead end) | Emp | S2 | P1 | `b5_prod_e2e.md` minors; fix in B5.1 | S | 0 |
+| 35 | Banner (leaderboard) ads link off-site (Facebook, Thomson, CV-Writers): Diana asked about Featured logos (fixed); banners are paid ads (client decision: keep or track) | GJ | S3 | P2 | `b5_prod_e2e.md` journey 6 | S | 0 |
+
 ## B. Fixed today (verified)
 1. Job titles showing "&amp;": 0 left (D1 count after the 9b re-fix); importer decodes entities (c8d8ef49).
 2. Strategies' "jvjhhb" test job: closed, 410.
