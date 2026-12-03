@@ -1,0 +1,192 @@
+{
+  "_doc": "Single source of truth for GreenJobs release environments. Read by release.py and smoke.py; ENVIRONMENTS.md explains it. REPLACE_* values are unknown until the accounts exist; release.py refuses to --execute while a URL it needs still holds REPLACE_.",
+  "worker_dir": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker",
+  "schema": "deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql",
+  "migrations_dir": "deliverables/greenjobs_migration_2026-11-06/build/d1/migrations",
+  "seed_sources": {
+    "ie": "deliverables/greenjobs_redesign_2026-09-22/src/data/ie.json",
+    "uk": "deliverables/greenjobs_redesign_2026-09-22/src/data/uk.json"
+  },
+  "redirect_map": "deliverables/greenjobs_migration_2026-11-06/build/live_snapshot_2026-11-20/redirect_map.json",
+  "redirect_source": "execution/gtm_client_workflows/greenjobs_redesign/ops/generated/bulk_redirects.json",
+  "envs": {
+    "staging": {
+      "wrangler_env": "staging",
+      "worker": "greenjobs-platform-staging",
+      "extra_workers": [
+        {
+          "wrangler_env": "staging-uk",
+          "worker": "greenjobs-platform-staging-uk",
+          "site": "uk"
+        }
+      ],
+      "_extra_workers_note": "A workers.dev host is per script, so UK gets a second deployment of the same Worker (wrangler [env.staging-uk]: same D1, HOST_SITE_MAP -> uk, no cron, no Access app). release.py deploys it right after the primary; check-config pins it. Staging only.",
+      "d1": "greenjobs-staging",
+      "r2": "",
+      "_r2_note": "R2 is not enabled on our account yet (API code 10042): staging runs without CV storage. CVs are not stored anywhere (eye r3 R3-1): the Worker validates the CV and attaches it to the application mail (CV_STORAGE=attach, the default in every env); DRY_RUN logs its metadata only. Storing CVs in R2 needs CV_STORAGE=r2 plus a bucket here and the wrangler binding.",
+      "backup_bucket": "",
+      "pages": {
+        "ie": "greenjobs-stg-ie",
+        "uk": "greenjobs-stg-uk"
+      },
+      "board_urls": {
+        "ie": "https://greenjobs-stg-ie.pages.dev",
+        "uk": "https://greenjobs-stg-uk.pages.dev"
+      },
+      "worker_urls": {
+        "ie": "https://greenjobs-platform-staging.debanjan186.workers.dev",
+        "uk": "https://greenjobs-platform-staging-uk.debanjan186.workers.dev"
+      },
+      "board_proxy": {
+        "ie": "greenjobs-platform-staging",
+        "uk": "greenjobs-platform-staging-uk"
+      },
+      "_board_proxy_note": "GAP 1 (USER_IMPACT_DIFF 2026-11-21 X2): each staging Pages project is bound (service binding GJ_WORKER) to its edition's staging Worker and gets deploy/pages_proxy/_worker.js + a _routes.json of exactly the [env.production] route paths, so the board host serves Worker/D1-rendered job lists, job pages, sectors and sitemap-jobs.xml as production will. The Worker maps the pages.dev host in HOST_SITE_MAP. Staging only (release.py refuses it elsewhere).",
+      "account_id_env": "CLOUDFLARE_ACCOUNT_ID",
+      "api_token_env": "CLOUDFLARE_API_TOKEN",
+      "require_dry_run": true,
+      "seed_public_jobs": true,
+      "robots_index": false,
+      "live_api": false,
+      "api_base": {
+        "ie": "https://greenjobs-platform-staging.debanjan186.workers.dev",
+        "uk": "https://greenjobs-platform-staging-uk.debanjan186.workers.dev"
+      },
+      "_api_base_note": "The static boards read live jobs / stats / sign-up flags from this Worker origin (CORS: the Worker's ALLOWED_ORIGINS). Each board reads its own edition's Worker host; the other edition on the same Pages project reads it with ?site= (both Workers share one D1).",
+      "analytics": "off",
+      "smoke_mode": "full",
+      "board_stats_from_api": true,
+      "_board_stats_note": "release.py GETs /api/stats per edition after the Worker deploy and passes it to build_site.py --stats-json, so the static figure slots (data-stat) carry D1's figures, as the live scripts show them; smoke stats_parity compares every marked figure with /api/stats.",
+      "kind": "staging",
+      "access": "prodcraft"
+    },
+    "staging-gj": {
+      "kind": "staging",
+      "_doc": "Staging in GreenJobs' OWN Cloudflare account (2026-11-30), so the switch-day promote needs nothing from ProdCraft's account. Same code, pins and seed as `staging`; workers.dev + pages.dev hosts only (no route, no custom domain, no DNS). Access: access=board_otp (see _access_note; was none until 2 Dec), the smoke runs full_no_access (admin write flow SKIPPED, admin fail-closed probes required) and promote accepts that record only with --accept-no-access-staging. ENVIRONMENTS.md 'Staging in GreenJobs' account'.",
+      "wrangler_env": "staging-gj",
+      "worker": "greenjobs-platform-staging",
+      "extra_workers": [
+        {
+          "wrangler_env": "staging-gj-uk",
+          "worker": "greenjobs-platform-staging-uk",
+          "site": "uk"
+        }
+      ],
+      "d1": "greenjobs-staging",
+      "r2": "",
+      "backup_bucket": "",
+      "pages": {
+        "ie": "greenjobs-gj-stg-ie",
+        "uk": "greenjobs-gj-stg-uk"
+      },
+      "board_urls": {
+        "ie": "https://greenjobs-gj-stg-ie.pages.dev",
+        "uk": "https://greenjobs-gj-stg-uk.pages.dev"
+      },
+      "worker_urls": {
+        "ie": "https://greenjobs-platform-staging.greenjobs.workers.dev",
+        "uk": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev"
+      },
+      "board_proxy": {
+        "ie": "greenjobs-platform-staging",
+        "uk": "greenjobs-platform-staging-uk"
+      },
+      "account_id": "6b0991735e0b119bf486ac8a99291402",
+      "_account_id_note": "GreenJobs' account (the one production uses): release.py --execute refuses unless the account env var equals this id; no name here collides with production's (Worker greenjobs-platform, D1 greenjobs, Pages greenjobs-ie/uk).",
+      "account_id_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID",
+      "api_token_env": "GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN",
+      "access": "board_otp",
+      "_access_note": "2 Dec 2026: staging-only Access app 'GreenJobs staff console STAGING-GJ (staging only)' (id e41ed8c2-2168-4feb-b476-99c37f7d604b, One-time PIN only, policy = the operator) on the two pages.dev board hosts' /admin and /api/admin paths; nothing in front of the workers.dev hosts, where the Worker's own JWT check refuses every admin request (the smoke's fail-closed probes run there). No service token on this account, so the smoke stays full_no_access. Production's Access app is separate and untouched.",
+      "require_dry_run": true,
+      "seed_public_jobs": true,
+      "robots_index": false,
+      "live_api": false,
+      "api_base": {
+        "ie": "https://greenjobs-platform-staging.greenjobs.workers.dev",
+        "uk": "https://greenjobs-platform-staging-uk.greenjobs.workers.dev"
+      },
+      "analytics": "off",
+      "smoke_mode": "full_no_access",
+      "board_stats_from_api": true
+    },
+    "production": {
+      "wrangler_env": "production",
+      "worker": "greenjobs-platform",
+      "d1": "greenjobs",
+      "r2": "greenjobs-cvs",
+      "backup_bucket": "greenjobs-backups",
+      "pages": {
+        "ie": "greenjobs-ie",
+        "uk": "greenjobs-uk"
+      },
+      "board_urls": {
+        "ie": "https://www.greenjobs.ie",
+        "uk": "https://www.greenjobs.co.uk"
+      },
+      "worker_urls": {
+        "ie": "https://www.greenjobs.ie",
+        "uk": "https://www.greenjobs.co.uk"
+      },
+      "account_id_env": "GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID",
+      "api_token_env": "GREENJOBS_PROD_CLOUDFLARE_API_TOKEN",
+      "require_dry_run": false,
+      "seed_public_jobs": false,
+      "robots_index": true,
+      "live_api": true,
+      "api_base": {
+        "ie": "",
+        "uk": ""
+      },
+      "analytics": "production",
+      "smoke_mode": "read_only",
+      "board_stats_from_api": false,
+      "kind": "production",
+      "redirect_ids_from_live_api": true
+    }
+  },
+  "smoke": {
+    "paths": {
+      "health": "/api/health",
+      "jobs_api": "/api/jobs",
+      "job_api": "/api/jobs/{id}",
+      "stats_api": "/api/stats",
+      "apply_api": "/api/apply",
+      "export_api": "/api/export/jobs?site=ie&limit=1",
+      "admin_jobs": "/api/admin/jobs",
+      "admin_job": "/api/admin/jobs/{id}",
+      "admin_close": "/api/admin/jobs/{id}/close",
+      "board_list": "/{ed}/jobs/",
+      "board_dashboard": "/{ed}/dashboard/",
+      "board_home": "/{ed}/",
+      "board_job": "/{ed}/jobs/{slug}/"
+    },
+    "closed_job_status": 410,
+    "job_visible_timeout_s": 900,
+    "job_visible_poll_s": 30,
+    "redirect_sample_size": 20,
+    "stats_live_key": "live_jobs",
+    "dashboard_stat_regex": "<([a-z0-9]+)\\b[^>]*\\bdata-stat=\"([a-z0-9_.]+)\"[^>]*>([^<]*)</\\1>",
+    "required_headers": {
+      "worker": [
+        "x-content-type-options",
+        "x-frame-options",
+        "referrer-policy"
+      ],
+      "board": [
+        "x-content-type-options",
+        "x-frame-options",
+        "referrer-policy"
+      ]
+    }
+  },
+  "staging": {
+    "access": {
+      "team_domain": "prodcraft.cloudflareaccess.com",
+      "app_id": "7c9cbbe2-d7a6-425f-98fd-a009ea6e3b67",
+      "aud": "c59a36fec660a72cfbedc801684805b84f8d88e9e66d5bab21359ebf5dde67f5",
+      "service_token_id": "e9aa8a71-fbd6-4acd-94b8-ea0237719196",
+      "service_token_client_id": "b132c1aeefca481be2dbe0947cef5702.access",
+      "created": "2026-11-20"
+    }
+  }
+}
