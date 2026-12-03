@@ -1,4 +1,4 @@
-# GreenJobs: severity x priority matrix with cost/effort (internal, 3 Dec 2026, live release B4 07ec63d6)
+# GreenJobs: severity x priority matrix with cost/effort (internal, 3 Dec 2026, live release B4 07ec63d6; revised after independent peer review)
 
 Every row cites its evidence (paths under `qa/evidence/switch_2026-12-03/` unless stated). "Verified" = re-checked by an
 independent auditor or by a live read today. Nothing here is sent to the client as is.
@@ -19,28 +19,34 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | # | Item | Who | Sev | Pri | Status / evidence | Effort | Running cost |
 |---|---|---|---|---|---|---|---|
 | 1 | New candidates cannot create an account; sign-in for an unknown address says "we've emailed you" but sends nothing (false message) | Cand | S1 | P1 | B4 prod E2E journey 5 (`b4_prod_e2e.md`); panel (`panel_b5.md`); fixed in B5 09728b99, fix pass in progress; needs real-mail prod test | done in B5 (L, spent) | 0 (Resend 50k plan) |
-| 2 | New companies cannot register; staff cannot create a company login | Emp, GJ | S1 | P1 | auditor C2; B5 self-registration + staff approval; staff-direct creation not built | B5 done; staff-direct M | 0 |
+| 2 | New companies cannot register; staff cannot create a company login | Emp, GJ | S1 | P1 | `staff_questions_audit.md` C2; B5 self-registration + staff approval; staff-direct creation not built | B5 done; staff-direct M | 0 |
 | 3 | Applications in Strategies' admin counter but not in its downloads (ie 224, uk 1,211 on 27 Nov) may be lost on Sun 6 Dec | GJ, Emp | S1 | P1 | P16 diagnosis (commit 30eea53d, `HANDOFF_2026-12-03_switch.md` 1f); to check ourselves via the admin before Sun | M | 0 |
-| 4 | Sector sites may hold their own sign-ups/CVs/alerts not in our archive | GJ, Cand | S1 (if any) | P1 | `site_tags_2026-12-03.json` (no sector tag in exports); check ourselves via Strategies origin + admin before Sun | S | 0 |
-| 5 | Members' profile changes since 08:15 today | Cand | S2 | P1 | runbook row 9c, scheduled 18:05 UTC today | S (run) | 0 |
-| 6 | Featured logo tiles send visitors to the company's own site (lost tracking) | GJ, Emp | S2 | P1 | auditor C4 (Power NI, Meath, EirGrid, Veolia live); fix in B5 fix pass | S | 0 |
-| 7 | No ad-click counter / staff stats for advertisers | GJ, Emp | S2 | P2 | auditor C4: no ad event; GA4 only after consent; per-job views/applicants exist for employers | M | 0 |
-| 8 | No job reference field (console, job page, application email) | GJ, Emp, Cand | S2 | P1 | auditor C5; old pages showed "Job Ref:" | M | 0 |
-| 9 | Company profile pages are a stale snapshot / missing | Emp, Cand | S2 | P2 | auditor C3 | M | 0 |
-| 10 | Job description formatting needs typed tags (no toolbar) | GJ, Emp | S3 | P1 | auditor C7 (tags render once typed); toolbar in B5 fix pass | S | 0 |
+| 4 | Sector sites may hold their own sign-ups/CVs/alerts not in our archive | GJ, Cand | S1 (if any) | P1 | `qa/evidence/site_tags_2026-12-03.json` (no sector tag in exports); check ourselves via Strategies origin + admin before Sun | S | 0 |
+| 6 | Featured logo tiles send visitors to the company's own site (lost tracking) | GJ, Emp | S2 | P1 | `staff_questions_audit.md` C4 (Power NI, Meath, EirGrid, Veolia live); fix in B5 fix pass | S | 0 |
+| 7 | No ad-click counter / staff stats for advertisers (client decision: confirm wanted) | GJ, Emp | S2 | P2 | `staff_questions_audit.md` C4: no ad event; GA4 loads only after cookie consent, so GA4 stats can never be complete; a first-party click counter can be | M | 0 |
+| 8 | No job reference field (console, job page, application email) | GJ, Emp, Cand | S2 | P1 | `staff_questions_audit.md` C5; old pages showed "Job Ref:" | M | 0 |
+| 9 | Company profile pages are a stale snapshot / missing | Emp, Cand | S2 | P2 | `staff_questions_audit.md` C3 | M | 0 |
+| 10 | Job description formatting needs typed tags (no toolbar) | GJ, Emp | S3 | P1 (S effort, already in B5; else P2) | `staff_questions_audit.md` C7 (tags render once typed); toolbar in B5 fix pass | S | 0 |
 | 11 | Saved jobs stay on one device; home page promised "any device" (false) | Cand | S2 | P1 | panel item 4; sync built in B5, broken per gate (`b5_gate.md` MAJOR 1); fix pass | S | 0 |
 | 12 | Account mails can be used to email any address (abuse, mail budget) | GJ | S2 | P1 | `b5_gate.md` MAJOR 2; fix pass | S | 0 |
-| 13 | "Approved" company mail says "reply" from a no-reply sender; consent box promises alerts but only subscribes to the newsletter | Emp, Cand | S2 | P1 | `b5_gate.md` MAJOR 3-4; fix pass | S | 0 |
-| 14 | Job attachments (person spec, forms) | GJ, Emp | S3 | P2 | auditor C8: old platform had a job-documents slot; none used in captured jobs; workaround: link in description | M-L | ~0 (R2 free tier at expected size; not measured) |
-| 15 | Sectors: max 3 per job; no "Conservation" label | GJ | S3 | P2 | auditor C6 (15 sectors, cap 3 enforced; conservation under Ecology); client decision on cap/label | S (cap) / M (label) | 0 |
-| 16 | Imported jobs on both boards are separate copies (edit one at a time) | GJ | S3 | P3 | auditor C9 | M | 0 |
+| 13 | "Approved" company mail says "reply" from a no-reply sender; consent box promises alerts but only subscribes to the newsletter (false statement, consent/GDPR exposure) | Emp, Cand | S1 | P1 | `b5_gate.md` MAJOR 3-4; fix pass | S | 0 |
+| 14 | Job attachments (person spec, forms) | GJ, Emp | S3 | P2 | `staff_questions_audit.md` C8: old platform had a job-documents slot; none used in captured jobs; workaround: link in description | M-L | ~0 (R2 free tier at expected size; not measured) |
+| 15 | Sectors: max 3 per job; no "Conservation" label | GJ | S3 | P2 | `staff_questions_audit.md` C6 (15 sectors, cap 3 enforced; conservation under Ecology); client decision on cap/label | S (cap) / M (label) | 0 |
+| 16 | Imported jobs on both boards are separate copies (edit one at a time) | GJ | S3 | P3 | `staff_questions_audit.md` C9 | M | 0 |
 | 17 | Alert management in the account (frequency, edit, add) | Cand | S2 | P2 | panel item 5 (API supports frequency; no UI) | M | 0 |
 | 18 | Imported alerts without recorded consent get nothing (per operator decision 2 Dec) and members are not told | Cand | S2 | P2 | `qa/evidence/decision_switch_day_approvals_2026-12-02.md`; panel item 5; client decision: re-confirm mail on/off | S (switch) | 0 |
-| 19 | Imported alert frequency weekly vs daily on the old site | Cand | unverified | - | panel claim, NOT verified; verify before rating | S (check) | 0 |
-| 20 | Old feature links (jobsbyemail, membership-cancellation, jobWishList, clientLogin) land on the sign-in page | Cand, Emp | S3 | P2 | panel item 6; B5 sign-in page links registration | S | 0 |
+| 20 | Old feature links (jobsbyemail, membership-cancellation, jobWishList, clientLogin, candregisteredit) land on the sign-in page | Cand, Emp | S3 | P2 | panel item 6; B5 sign-in page links registration | S | 0 |
 | 21 | Employers cannot add their own colleagues (staff only) | Emp | S3 | P3 | panel minor | M | 0 |
 | 22 | CV search shown but not part of most employers' accounts | Emp | S3 | P3 | panel minor | S (copy) | 0 |
 | 23 | Members who don't know their email on file: manual recovery only | Cand | S3 | P2 | panel item 8; B5 "used GreenJobs before?" route | S | 0 |
+| 24 | Privacy page still describes the old site (mentions passwords and "no CV database"): false and a GDPR exposure | All | S1 | P1 | live GET 3 Dec: /ie/privacy/ and /uk/privacy/ 200, "password" x4 and "CV database" x4 each; text must be rewritten (via /redteam + legal lens) | M | 0 |
+| 25 | Restore drill on the post-cutover database (last drill 28 Nov, pre-migration data); no rollback to Strategies after Sun 6 Dec | GJ | S1 | P1 | peer review; `.claude/rules/continuity.md` | M | 0 |
+| 26 | Monitoring gaps: account-mail failures only logged (fixed in B5); no Worker 5xx alert; no daily journey canary; Resend is a single provider | GJ | S2 | P1 | peer review; panel item 10; uptime + ops checks are ON (`UPTIME_ENABLED`/`OPS_CHECKS_ENABLED` = "1" at 07ec63d6) | M | 0 |
+| 27 | Mail deliverability: confirm SPF/DKIM/DMARC pass on real mail from send./alerts. subdomains; bounce handling | GJ, Emp, Cand | S2 | P1 | Resend domains verified 3 Dec (resend_worker_keys --check); DMARC added 2 Dec; header check of a delivered mail not yet recorded | S | 0 |
+| 28 | Support route: sign-in pages send members to rashieda@greenjobs.ie / info@greenjobs.co.uk; confirm both mailboxes exist and who reads them | Cand, Emp | S2 | P1 | peer review (round-2 note R10); to verify | S | 0 |
+| 29 | Static home/landing snapshot: crawlers and no-JS visitors see 22 Sept job links (mostly 410) | Cand, GJ (SEO) | S3 | P2 | `b4_prod_e2e.md` FAIL 1; B5 fixes counts, not the snapshot job list | M | 0 |
+| 30 | GDPR housekeeping: retention for applications/CVs/tokens, data-subject request path, consent records for imported alerts | GJ | S2 | P2 | peer review | M | 0 |
+| 31 | Accessibility and performance baselines (none recorded for production) | Cand | S3 | P3 | peer review | M | 0 |
 
 ## B. Fixed today (verified)
 1. Job titles showing "&amp;": 0 left (D1 count after the 9b re-fix); importer decodes entities (c8d8ef49).
@@ -48,11 +54,12 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 3. Job-alert confirmation 403: fixed in B4, real-mail confirm PASS on production (`b4_prod_e2e.md` journey 5).
 4. Copy a previous job: B4, PASS on production (journey 1).
 5. Old staff admin bookmark /jobboard/admin/: 301 to /admin/ (B4).
-6. Sector domains open the live board (all 8, 16 hosts).
+6. Sector domains open the live board: 16/16 hosts OK (`sector_forwards_check_*.txt`).
+7. Imported alert frequency: all 113 imported subscriptions are `daily` (D1 GROUP BY 3 Dec: ie 7 active + 10 pending, uk 54 active + 40 pending + 2 unsubscribed); the panel's "weekly" claim (from the 21 Nov inventory E39) is refuted.
 
 ## C. Release plan (proposed)
 1. **B5** (today, after the fix pass, gate round 2, staging, your word): rows 1, 2 (self-registration), 6, 10, 11, 12, 13, 20 (partly), 23.
-2. **Before Sun 6 Dec** (ours, no release): rows 3, 4, 5.
+2. **Before Sun 6 Dec** (ours, no release; data-loss checks first): rows 3, 4, then 24, 25, 26; tonight runbook row 9c (profile changes since 08:15, 18:05 UTC).
 3. **B6** (week of 7 Dec): rows 7, 8, 9, 14, 17, 2 (staff-direct), and 15/18 per client decision.
 4. **Backlog** (dated with the client): rows 16, 21, 22.
 
