@@ -9,6 +9,7 @@ import { CONSOLE_TYPES, WORKPLACES, regionChoices } from '../facets.js';
 import { TAXONOMY } from '../render/lib.js';
 import { CONSOLE_CSP, SECURITY_HEADERS } from '../util.js';
 import { escapeHtml } from '../validate.js';
+import { staffAddress } from '../accounts/core.js';
 
 const CONSOLE_HEADERS = {
   ...SECURITY_HEADERS,
@@ -80,7 +81,24 @@ export function formatDesc(value, start, end, action, url) {
   return { error: 'unknown action' };
 }
 
-const opt = (v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
+/**
+ * Pure (B5.1, prod E2E 3 Dec): the console line for a refused save, from the API's status and error code. Each code
+ * gets a true message; only the real version clash (stale_version) says someone else edited the job. `staff` is the
+ * board's staff address (body data-staff). Runs in the browser (embedded in console.js) and in the tests.
+ */
+export function saveErrorText(status, data, staff) {
+  const code = data && typeof data.error === 'string' ? data.error : '';
+  const to = staff || 'GreenJobs staff';
+  if (code === 'stale_version') return 'Someone else edited this job. Reload and try again.';
+  if (code === 'no_job_credits' || code === 'no_credits') return 'Not saved: no job credits left. GreenJobs staff add credits: email ' + to + '.';
+  if (code === 'pending_approval') return 'Not saved: your company is waiting for approval by GreenJobs staff. You will get an email when it is approved.';
+  if (code === 'forbidden') return 'Not saved: this account cannot post jobs here (GreenJobs did not approve the company registration, or its posting access has ended). If you think this is a mistake, email ' + to + '.';
+  if (code === 'unauthenticated' || status === 401) return 'Not saved: you are signed out. Sign in again in another tab, then Save.';
+  if (code === 'rate_limited' || status === 429) return 'Not saved: too many requests. Wait a minute and Save again.';
+  return 'Not saved: ' + (code || status) + (data && Array.isArray(data.fields) ? ' (' + data.fields.join(', ') + ')' : '');
+}
+
+const opt =(v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
 
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
@@ -89,7 +107,7 @@ export function consoleHtml(site, email) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GreenJobs posting console (${escapeHtml(site)})</title>
 <link rel="stylesheet" href="/admin/console.css"></head>
-<body data-site="${escapeHtml(site)}" data-taxonomy-version="${TAXONOMY.version}">
+<body data-site="${escapeHtml(site)}" data-staff="${escapeHtml(staffAddress(site))}" data-taxonomy-version="${TAXONOMY.version}">
 <header><h1>GreenJobs posting console</h1><p>Site <strong>${escapeHtml(site)}</strong> &middot; signed in as ${escapeHtml(email)}</p></header>
 <main>
 <section><h2 id="form-title">Post a job</h2>
@@ -157,6 +175,7 @@ const CONSOLE_JS = `'use strict';
   const search = document.getElementById('search');
   const statusFilter = document.getElementById('status-filter');
   const SITE = document.body.getAttribute('data-site');
+  const STAFF = document.body.getAttribute('data-staff') || '';
   let all = [];
   let copying = null; // B4: the job a Copy was taken from (the closing date must be set again before Save)
   const say = (t) => { msg.textContent = t; };
@@ -324,8 +343,7 @@ const CONSOLE_JS = `'use strict';
       for (const s of body.sites) body.region_by_site[s] = f['region_' + s].value;
       r = await api('POST', '/api/admin/jobs', body);
     }
-    if (r.status === 409) say('Someone else edited this job. Reload and try again.');
-    else if (r.status >= 400) say('Not saved: ' + (r.data.error || r.status) + (r.data.fields ? ' (' + r.data.fields.join(', ') + ')' : ''));
+    if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
       say('Saved. It is on the public board within 5 minutes.');
       const urls = r.data.urls || (r.data.url ? [r.data.url] : []);
@@ -338,6 +356,7 @@ const CONSOLE_JS = `'use strict';
   // the bundler wraps named functions in __name(...) (esbuild keepNames); define it so the embedded copy runs in the browser
   var __name = (f) => f;
   const formatDesc = ${formatDesc.toString()};
+  const saveErrorText = ${saveErrorText.toString()};
   const desc = document.getElementById('desc');
   const tools = document.getElementById('desc-tools');
   function applyFmt(action) {

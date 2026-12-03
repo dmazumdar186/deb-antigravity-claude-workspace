@@ -40,7 +40,8 @@ import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT } from '.
 import { boardOrigin, wantsHtml } from '../formpage.js';
 import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
-import { accountsEnabled, currentSession } from '../accounts/core.js';
+import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
+import { htmlPage } from '../accounts/routes.js';
 import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
 
@@ -73,9 +74,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
     const sess = accountsEnabled(env) ? await currentSession(request, env, new Date(nowMs)) : null;
     if (!sess) return { ok: false, status: 401, code: 'unauthenticated' };
     const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(sess.account.email_norm, nowIso(new Date(nowMs)), site).all();
-    if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+    if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: sess.account.email_norm };
     const ap = await approvedOnly(env.DB, results);
-    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: sess.account.email_norm };
     return { ok: true, email: sess.account.email_norm, staff: false, employers: ap.employers, via: 'account' };
   }
   const r = await verifyAccessJwt(token, env, { getKey, nowMs });
@@ -87,9 +88,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
   const staff = csvList(env.STAFF_EMAILS).map((e) => e.toLowerCase()).includes(r.email);
   if (staff) return { ok: true, email: r.email, staff: true, employers: [] };
   const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(r.email, nowIso(new Date(nowMs)), site).all();
-  if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+  if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: r.email };
   const ap = await approvedOnly(env.DB, results);
-  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: r.email };
   return { ok: true, email: r.email, staff: false, employers: ap.employers };
 }
 
@@ -244,6 +245,48 @@ async function createOwn(ctx, who) {
   return json({ id, version: 1, employer_id: emp.employer_id, url, urls: [url], replayed: !created }, created ? 201 : 200);
 }
 
+/**
+ * B5.1: the page a signed-in person gets on an employer page they may not use (GET, browser). The text follows the
+ * state truthfully: pending (waiting for staff approval, an email follows), rejected (where to write) or no approved
+ * company on this board. Every value is escaped; the account-page shell gives it the same look.
+ */
+export async function refusedPage(env, site, request, now, who) {
+  const help = staffAddress(site);
+  const mail = `<a href="mailto:${esc(help)}">${esc(help)}</a>`;
+  let reg = null;
+  if (who.email) {
+    reg = await env.DB.prepare(`SELECT status, company_name FROM employer_registrations WHERE email_norm = ?1 AND site = ?2
+      ORDER BY created_at DESC, employer_id LIMIT 1`).bind(who.email, site).first();
+  }
+  const co = reg ? `<strong>${esc(reg.company_name)}</strong>` : 'Your company';
+  let title;
+  let body;
+  if (who.code === 'pending_approval') {
+    title = 'Waiting for approval';
+    body = `<p class="lede" role="status">${co} is waiting for approval by GreenJobs staff. GreenJobs staff review every new company; you will get an email when it is approved.</p>
+<p>Posting a job also needs job credits: a new company starts with 0, and GreenJobs staff add credits with your advertising package. Questions? Email ${mail}.</p>`;
+  } else if (reg && reg.status === 'rejected') {
+    title = 'Registration not approved';
+    body = `<p class="lede" role="status">GreenJobs could not approve the registration of ${co}, so this account cannot post jobs. If you think this is a mistake, email ${mail}.</p>`;
+  } else {
+    title = 'No company to post for';
+    body = `<p class="lede" role="status">This account (${esc(who.email || 'not known')}) is not linked to an approved company on this board, so it cannot post jobs here.</p>
+<p>Hiring? <a href="/${site}/account/register-company">Register your company</a>. Already advertise with GreenJobs under another email address? Sign in with that address, or email ${mail}.</p>`;
+  }
+  return htmlPage(env, site, new URL(request.url), now, title, `<h1>${title}</h1>${body}<p><a class="btn" href="/${site}/account/">Back to your account</a></p>`, 403);
+}
+
+/** B5.1: an approved company whose every employer row has 0 job credits (metered) is told so on its console page. */
+async function noCreditsNote(db, site, who) {
+  if (who.staff || !who.employers.length) return '';
+  const ids = JSON.stringify(who.employers.map((e) => e.employer_id));
+  const { results } = await db.prepare('SELECT employer_id, job_credits FROM employer_entitlements WHERE employer_id IN (SELECT value FROM json_each(?1))').bind(ids).all();
+  const zero = new Set(results.filter((r) => r.job_credits === 0).map((r) => r.employer_id));
+  if (!who.employers.every((e) => zero.has(e.employer_id))) return '';
+  const help = staffAddress(site);
+  return `<p id="credits-note" role="status"><strong>Your company is approved, but has no job credits left</strong>, so a new job cannot be posted until GreenJobs staff add credits: email <a href="mailto:${esc(help)}">${esc(help)}</a>. You can still edit and close your jobs.</p>`;
+}
+
 export async function employerRoute({ request, env, site, path, now, getKey, rate }) {
   if (!employerPostingEnabled(env)) return err('not_found', 404);
   const allowed = await rate(env, {
@@ -257,6 +300,10 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     if (who.status === 401 && (request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/') && wantsHtml(request)) {
       return new Response(null, { status: 302, headers: { Location: `${boardOrigin(env, site) || ''}/${site}/account/`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
     }
+    // B5.1 (prod E2E 3 Dec): a person (pending or rejected company, or no company) gets a page that says why, not JSON.
+    if (who.status === 403 && (request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/') && wantsHtml(request)) {
+      return refusedPage(env, site, request, now, who);
+    }
     return err(who.code, who.status);
   }
   const method = request.method;
@@ -266,12 +313,13 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     if (path === '/employer') return new Response(null, { status: 301, headers: { Location: '/employer/' } });
     if (path === '/employer/') {
       const page = await consoleHtml(site, who.email).text();
+      const note = await noCreditsNote(env.DB, site, who);
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
         .replace('<th>Closing</th><th></th>', '<th>Closing</th><th>Views</th><th>Applications</th><th></th>')
         .replace('<input type="checkbox" name="featured" value="1">', '<input type="checkbox" name="featured" value="1" disabled>') // B3 D2: Featured is bought on the tools page
         .replace(`<input type="checkbox" name="site_${site === 'ie' ? 'uk' : 'ie'}"`, `<input type="checkbox" disabled name="site_${site === 'ie' ? 'uk' : 'ie'}"`) // B3 D1: own site only
-        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>');
+        .replace('</header>', () => `${note}<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>`);
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
