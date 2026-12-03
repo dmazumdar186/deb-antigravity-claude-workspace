@@ -1,0 +1,47 @@
+GreenJobs D1 backup expiry: 45 days (operator decision 3 Dec 2026: "the database backups we need to keep for 45 days")
+Bucket: greenjobs-backups (account 6b0991735e0b119bf486ac8a99291402). Backup writer: ops/d1_backup.py -> d1/<YYYY-MM-DD>.sql (daily, .github/workflows/greenjobs_backup.yml 02:23 UTC)
+Run at: 2026-12-03T16:10:01Z
+
+== Object key prefixes in bucket before change (CF API list) ==
+      5 d1/
+      1 monitor/
+     22 release/
+d1/ holds only *.sql backups: true
+
+== BEFORE: wrangler r2 bucket lifecycle list greenjobs-backups ==
+Listing lifecycle rules for bucket 'greenjobs-backups'...
+name:     Default Multipart Abort Rule
+enabled:  Yes
+prefix:   (all prefixes)
+action:   Abort incomplete multipart uploads after 7 days
+== BEFORE (API JSON) ==
+{"rules":[{"id":"Default Multipart Abort Rule","enabled":true,"conditions":{},"abortMultipartUploadsTransition":{"condition":{"type":"Age","maxAge":604800}}}]}
+
+== ADD: wrangler r2 bucket lifecycle add greenjobs-backups d1-backups-expire-45d d1/ --expire-days 45 --force ==
+Adding lifecycle rule 'd1-backups-expire-45d' to bucket 'greenjobs-backups'...
+✨ Added lifecycle rule 'd1-backups-expire-45d' to bucket 'greenjobs-backups'.
+
+== AFTER: wrangler r2 bucket lifecycle list greenjobs-backups ==
+Listing lifecycle rules for bucket 'greenjobs-backups'...
+name:     Default Multipart Abort Rule
+enabled:  Yes
+prefix:   (all prefixes)
+action:   Abort incomplete multipart uploads after 7 days
+
+name:     d1-backups-expire-45d
+enabled:  Yes
+prefix:   d1/
+action:   Expire objects after 45 days
+== AFTER (API JSON) ==
+{"rules":[{"id":"Default Multipart Abort Rule","enabled":true,"conditions":{},"abortMultipartUploadsTransition":{"condition":{"type":"Age","maxAge":604800}}},{"id":"d1-backups-expire-45d","enabled":true,"conditions":{"prefix":"d1/"},"deleteObjectsTransition":{"condition":{"type":"Age","maxAge":3888000}}}]}
+
+== Every place a GreenJobs database backup lands (checked 3 Dec 2026) ==
+1. R2 greenjobs-backups/d1/<date>.sql (ops/d1_backup.py, daily): now expires after 45 days (rule d1-backups-expire-45d, prefix d1/ only).
+   Not touched: release/ (release ledger), monitor/ (monitor state). The Default Multipart Abort Rule is unchanged.
+2. D1 Time Travel (Cloudflare built-in point-in-time recovery): 30 days, fixed by Cloudflare (S/uptime.js:7). Within 45.
+3. AWS S3 greenjobs-d1-offsite-eu (ops/d1_backup.py offsite_copy): production copies are gated OFF
+   (ops/dpa_offsite_approval.json approved=false), so no production dump goes there today; continuity register marks it
+   "missing". The session's AWS keys are rejected (InvalidAccessKeyId), so the bucket's contents and lifecycle could not be
+   read. NO retention configured in code: when the offsite copy is built, it needs its own 45-day lifecycle rule.
+4. GitHub Actions: greenjobs_backup.yml uploads no artifact (the dump lives in a dpa_guard RunDir deleted on every exit).
+5. Not a database backup, not changed: greenjobs-archive (strategies_export/ migration archive of the old site).
