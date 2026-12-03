@@ -335,6 +335,8 @@ const CONSOLE_JS = `'use strict';
     load();
   });
   // Description formatting toolbar (formatDesc above, embedded verbatim)
+  // the bundler wraps named functions in __name(...) (esbuild keepNames); define it so the embedded copy runs in the browser
+  var __name = (f) => f;
   const formatDesc = ${formatDesc.toString()};
   const desc = document.getElementById('desc');
   const tools = document.getElementById('desc-tools');
