@@ -17,6 +17,69 @@ const CONSOLE_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
+// Description formatting toolbar (operator 3 Dec 2026): buttons insert only tags the board's sanitiser keeps
+// (render/sanitise.js KEEP: b, i, ul, ol, li, p, br, a with an http(s)/mailto href). No library; native buttons, so
+// Tab / Enter / Space work; Ctrl+B / Ctrl+I in the textarea.
+const DESC_TOOLS = [['b', '<b>B</b>', 'Bold'], ['i', '<i>I</i>', 'Italic'], ['ul', '&bull; List', 'Bulleted list'],
+  ['ol', '1. List', 'Numbered list'], ['a', 'Link', 'Link']];
+
+/**
+ * Pure: apply one toolbar action to the textarea value and selection. Returns {value, start, end} (the new
+ * selection) or {error}. A plain-text description (no tags yet) is first turned into the paragraphs the board would
+ * show for it (blank line = new paragraph, newline = <br>, & < > escaped), so adding one tag never loses its line
+ * breaks; the selection is carried across. Runs in the browser (embedded in console.js) and in the tests.
+ */
+export function formatDesc(value, start, end, action, url) {
+  let v = String(value == null ? '' : value).replace(/\r\n?/g, '\n');
+  let s = Math.max(0, Math.min(Number(start) || 0, v.length));
+  let e = Math.max(s, Math.min(Number(end) || 0, v.length));
+  const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (!/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(v)) {
+    let out = '<p>';
+    let ns = -1;
+    let ne = -1;
+    for (let i = 0; i <= v.length; i++) {
+      if (i === s && ns < 0) ns = out.length;
+      if (i === e && ne < 0) ne = out.length;
+      if (i === v.length) break;
+      if (v[i] === '\n') {
+        let j = i;
+        while (j < v.length && v[j] === '\n') j++;
+        const rep = j - i > 1 ? '</p>\n<p>' : '<br>\n';
+        for (let k = i + 1; k < j; k++) {
+          if (k === s && ns < 0) ns = out.length + rep.length;
+          if (k === e && ne < 0) ne = out.length + rep.length;
+        }
+        out += rep;
+        i = j - 1;
+      } else out += escText(v[i]);
+    }
+    v = out + '</p>';
+    s = ns;
+    e = ne;
+  }
+  const before = v.slice(0, s);
+  const sel = v.slice(s, e);
+  const after = v.slice(e);
+  const put = (open, inner, close) => ({ value: before + open + inner + close + after, start: s + open.length, end: s + open.length + inner.length });
+  if (action === 'b' || action === 'i') return put('<' + action + '>', sel, '</' + action + '>');
+  if (action === 'a') {
+    const u = String(url == null ? '' : url).trim();
+    if (!/^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>@]+@[^\s"'<>@]+\.[^\s"'<>]+)$/i.test(u)) return { error: 'A link must start with https://, http:// or mailto: and be a full address.' };
+    return put('<a href="' + u.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">', sel || escText(u.replace(/^mailto:/i, '')), '</a>');
+  }
+  if (action === 'ul' || action === 'ol') {
+    const lines = sel.split(/<br\s*\/?>|<\/?p>|\n/i).map((x) => x.trim()).filter(Boolean);
+    const items = (lines.length ? lines : ['']).map((x) => '<li>' + x + '</li>').join('\n');
+    const low = v.toLowerCase();
+    const inP = (at) => low.lastIndexOf('<p>', at - 1) > low.lastIndexOf('</p>', at - 1);
+    const open = (inP(s) ? '</p>\n' : '') + '<' + action + '>\n';
+    const close = '\n</' + action + '>' + (inP(e) ? '\n<p>' : '');
+    return put(open, items, close);
+  }
+  return { error: 'unknown action' };
+}
+
 const opt = (v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
 
 export function consoleHtml(site, email) {
@@ -51,7 +114,10 @@ ${regionSelect('uk')}
 <label>Salary to <input name="sal_max" type="number" min="0" step="1"></label>
 <label>Salary per <select name="period"><option value="">year</option><option value="month">month</option><option value="day">day</option><option value="hour">hour</option></select></label>
 <label>Summary <input name="summary" maxlength="300"></label>
-<label>Description <textarea name="description" required minlength="20" maxlength="20000" rows="10"></textarea></label>
+<div class="desc"><label for="desc">Description</label>
+<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc">${DESC_TOOLS.map(([k, label, title]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}">${label}</button>`).join('')}</div>
+<textarea id="desc" name="description" required minlength="20" maxlength="20000" rows="10" aria-describedby="desc-hint"></textarea>
+<p id="desc-hint" class="hint">Select text, then use a button (Ctrl+B bold, Ctrl+I italic). Links: https://, http:// or mailto: only.</p></div>
 <label>Closing date <input name="closing" type="date"></label>
 <label>Apply via <select name="apply_mode"><option value="email">Email (on-site form)</option><option value="link">External link (ATS)</option></select></label>
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
@@ -77,7 +143,10 @@ label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100
 label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}
 fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}
-button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}`;
+button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
+.desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
+.tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible{outline:2px solid #14301f;outline-offset:2px}
+.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}`;
 
 const CONSOLE_JS = `'use strict';
 (function () {
@@ -265,6 +334,30 @@ const CONSOLE_JS = `'use strict';
     }
     load();
   });
+  // Description formatting toolbar (formatDesc above, embedded verbatim)
+  const formatDesc = ${formatDesc.toString()};
+  const desc = document.getElementById('desc');
+  const tools = document.getElementById('desc-tools');
+  function applyFmt(action) {
+    if (!desc) return;
+    const url = action === 'a' ? window.prompt('Link address (https://... or mailto:...)', 'https://') : '';
+    if (action === 'a' && url == null) { desc.focus(); return; }
+    const r = formatDesc(desc.value, desc.selectionStart, desc.selectionEnd, action, url);
+    if (r.error) { say(r.error); desc.focus(); return; }
+    desc.value = r.value;
+    desc.focus();
+    desc.setSelectionRange(r.start, r.end);
+  }
+  if (tools && tools.querySelectorAll) {
+    for (const b of tools.querySelectorAll('button[data-fmt]')) b.addEventListener('click', () => applyFmt(b.getAttribute('data-fmt')));
+  }
+  if (desc) {
+    desc.addEventListener('keydown', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+      const k = String(ev.key || '').toLowerCase();
+      if (k === 'b' || k === 'i') { ev.preventDefault(); applyFmt(k); }
+    });
+  }
   syncSites();
   load();
 })();

@@ -166,8 +166,11 @@ test('R5-3: every banner and tile lands on roles or on the advertiser\'s own sit
           const r = await text(w, HOST[site], a.href);
           assert.equal(r.status, 200, a.href);
           const n = Number(/<b>(\d+)<\/b> roles/.exec(r.body)?.[1] || 0);
-          assert.ok(n > 0 || !a.href.includes('?q='), `${site} ${a.alt}: ${a.href} lands on 0 roles`);
+          // a leaderboard search link only while it has roles; a Featured Employers tile always stays on the board
+          // (operator 3 Dec 2026), so its search may show 0 roles
+          assert.ok(n > 0 || !a.href.includes('?q=') || a.cls === 'ad--fea', `${site} ${a.alt}: ${a.href} lands on 0 roles`);
         } else {
+          assert.notEqual(a.cls, 'ad--fea', `${a.alt}: a Featured Employers tile links off-site (${a.href})`);
           assert.match(a.href, /^https:\/\//, `${a.alt}: external`);
           assert.doesNotMatch(a.href, /greenjobs\.(ie|co\.uk)\/(browse-jobs|jobboard)|\.asp\b/i, `${a.alt}: never the retired board`);
         }
@@ -182,13 +185,18 @@ test('R5-3: every banner and tile lands on roles or on the advertiser\'s own sit
 test('R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)', async () => {
   const w = await makeWorld();
   seedJob(w, { site: 'uk', title: 'Unrelated Ecologist', employer: 'Someone Else' });
-  const thomson = (page) => adLinks(page).filter((a) => a.alt === 'Thomson Environmental Consultants').map((a) => a.href);
-  let hrefs = thomson((await text(w, HOST.uk, '/uk/jobs/')).body);
-  assert.ok(hrefs.length >= 2, 'Thomson leaderboard + tile');
-  assert.ok(hrefs.every((h) => h === 'https://www.thomsonec.com/'), hrefs.join(' '));
+  const all = (page) => adLinks(page).filter((a) => a.alt === 'Thomson Environmental Consultants');
+  const thomson = (page) => all(page).map((a) => a.href);
+  const SEARCH = '/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants';
+  let links = all((await text(w, HOST.uk, '/uk/jobs/')).body);
+  assert.ok(links.some((a) => a.cls === 'ad--ban') && links.some((a) => a.cls === 'ad--fea'), 'Thomson leaderboard + tile');
+  // no live roles: the leaderboard goes to the advertiser's site; the tile stays on GreenJobs (operator 3 Dec 2026)
+  assert.ok(links.filter((a) => a.cls === 'ad--ban').every((a) => a.href === 'https://www.thomsonec.com/'), links.map((a) => a.href).join(' '));
+  assert.ok(links.filter((a) => a.cls === 'ad--fea').every((a) => a.href === SEARCH), links.map((a) => a.href).join(' '));
+  let hrefs;
   seedJob(w, { site: 'uk', title: 'Senior Ecologist', employer: 'Thomson Environmental Consultants Ltd' });
   hrefs = thomson((await text(w, HOST.uk, '/uk/jobs/')).body);
-  assert.ok(hrefs.every((h) => h === '/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants'), hrefs.join(' '));
+  assert.ok(hrefs.every((h) => h === SEARCH), hrefs.join(' '));
   const r = await text(w, HOST.uk, hrefs[0]);
   assert.match(r.body, /<b>1<\/b> roles/);
   // the gone page uses the same live set

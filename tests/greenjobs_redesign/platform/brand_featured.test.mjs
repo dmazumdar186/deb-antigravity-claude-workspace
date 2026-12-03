@@ -83,7 +83,9 @@ test('GAP 5: every captured banner slot renders with its image, link and rel="sp
           const href = /href="([^"]+)"/.exec(a)[1].replace(/&amp;/g, '&');
           // eye r5 R5-3: no advertiser has a live role in this world, so each ad goes to the advertiser's own site
           const own = (BRAND.advertisers?.[site] || {})[b.alt.toLowerCase()]?.website;
-          if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
+          // operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search)
+          if (slot === 'featured') assert.equal(href, `/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`, `${b.id}: tile stays on the board`);
+          else if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
           else assert.equal(href, b.href.replace(/^http:\/\//, 'https://'), `${b.id}: same target as live (https)`);
           assert.doesNotMatch(href, /adredirect|\/browse-jobs\/|jobboard/i, 'never a link into the retired platform');
         }

@@ -182,8 +182,13 @@ def test_every_banner_slot_renders_with_its_link(site):
                         ed,
                         "",
                     )
+                    # operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search),
+                    # live roles or not; never the employer's own site
+                    if slot == "featured":
+                        assert href.endswith(f"{ed}/jobs/index.html?q=" + bs.quote(b["alt"])), (b["alt"], href)
+                        assert not href.startswith(("https://", "http://")), href
                     # eye r5 R5-3: the employer's search only while it has live roles, else the advertiser's own site
-                    if (
+                    elif (
                         b["href_rule"] == "employer_search"
                         and bs.name_norm(b["alt"]) in live
                     ):
@@ -295,3 +300,20 @@ def test_banner_shows_before_its_end_date_and_hides_after():
     phases = bs.banner_phases(brand, "ie", "/")
     assert [p["until"] for p in phases] == ["2028-01-01T00:00:00Z", ""]
     assert img in phases[0]["banner_top"] and img not in phases[1]["banner_top"]
+
+
+def test_featured_tile_never_off_site():
+    """Operator 3 Dec 2026: a Featured Employers tile with no live roles links to the board's employer search, not the
+    employer's own website; the leaderboards keep the advertiser's site (paid ads)."""
+    brand = {
+        "sites": {"ie": {"banners": {
+            "top": [{"id": "t1", "file": "x.png", "alt": "Acme Energy", "website": "https://acme.example/"}],
+            "featured": [{"id": "f1", "file": "x.png", "alt": "Acme Energy", "website": "https://acme.example/", "href_rule": "employer_search"},
+                         {"id": "f2", "file": "x.png", "alt": "Beta & Co", "website": "https://beta.example/"}],
+        }}},
+        "files": {"assets/banners/x.png": {"w": 120, "h": 60}},
+    }
+    out = bs.banner_slots(brand, "ie", "/", live_norms=frozenset())
+    tiles = re.findall(r'<a class="ad ad--fea" href="([^"]+)"', out["banner_fea"])
+    assert [unescape(h) for h in tiles] == ["/ie/jobs/index.html?q=Acme%20Energy", "/ie/jobs/index.html?q=Beta%20%26%20Co"]
+    assert 'href="https://acme.example/"' in out["banner_top"]

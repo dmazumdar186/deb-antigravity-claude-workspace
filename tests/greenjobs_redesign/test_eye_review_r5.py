@@ -105,8 +105,13 @@ def test_banner_target_rule():
     ).group(
         1
     )  # noqa: E731
-    assert a(html_none) == "https://www.thomsonec.com/"
-    assert a(html_some) == "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
+    search = "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
+    # operator 3 Dec 2026: the Featured Employers tile stays on GreenJobs (the board's search), live roles or not
+    assert a(none["banner_fea"]) == search
+    assert a(some["banner_fea"]) == search
+    # the leaderboards keep R5-3: the advertiser's own site while it has no live roles, else its search
+    tops = re.findall(r'href="([^"]+)"[^>]*><img src="/assets/banners/[^"]+" alt="Thomson Environmental Consultants"', none["banner_top"] + none["banner_fea"].split("ads__tiles")[0])
+    assert tops and all(h == "https://www.thomsonec.com/" for h in tops), tops
     for h in (html_none, html_some):
         assert "__GJ_AD_HREF_" not in h and 'href="http://' not in h
         assert '<p class="ads__lbl">Advertisement</p>' in h

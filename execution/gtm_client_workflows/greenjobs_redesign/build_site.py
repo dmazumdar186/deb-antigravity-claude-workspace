@@ -1607,6 +1607,15 @@ def banner_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
     }
 
 
+def tile_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
+    """A Featured Employers tile's click-throughs (operator 3 Dec 2026: the tiles stay on GreenJobs). Both targets are
+    on this board: the employer's search on the board (live roles or not), so a tile never sends a visitor off-site.
+    An unnamed tile falls back to this edition's employers page. Leaderboards keep banner_targets (paid ads)."""
+    alt = str(b.get("alt") or "").strip()
+    onsite = f"{root}{ed_key}/jobs/index.html?q={quote(alt)}" if alt else f"{root}{ed_key}/employers/index.html"
+    return {"norm": name_norm(alt) if alt else "", "search": onsite, "away": onsite}
+
+
 def banner_href(
     b: dict[str, Any],
     ed_key: str,
@@ -1667,7 +1676,8 @@ def banner_slot_parts(
         )
         alt = esc(b.get("alt") or "Advertiser")
         key = AD_HREF.format(len(ads))
-        ads.append({"key": key, **banner_targets(b, ed_key, root)})
+        targets = tile_targets(b, ed_key, root) if cls == "ad--fea" else banner_targets(b, ed_key, root)
+        ads.append({"key": key, **targets})
         return (
             f'<a class="ad {cls}" href="{key}" rel="sponsored noopener" data-ad="{esc(b.get("id") or "")}"'
             f'{" hidden" if hidden else ""}><img src="{root}assets/banners/{esc(b["file"])}" alt="{alt}" width="{w}" height="{h}" loading="lazy"></a>'
