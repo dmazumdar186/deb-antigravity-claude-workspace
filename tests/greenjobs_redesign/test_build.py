@@ -477,7 +477,7 @@ def test_keith_pages_and_copy(tmp_root: Path):
     check("Advertise once. Reach candidates across the GreenJobs specialist network." in ie, "keith E5: network line in the home employer section")
     why_text = ("<b>We are the longest running specialist jobsboard and network for the Environmental, Sustainability and Renewables sectors.</b> "
                 "Since 2008, we have successfully connected employers and jobseekers helping fill 1000's of jobs across the environmental, "
-                "sustainability and renewable energy sectors. GreenJobs is also proud to be a <b>Certified B Corporation</b>.")
+                "sustainability and renewable energy sectors. GreenJobs is also proud to be a <b>Certified B Corporation.</b>")
     for ed_key, page in (("ie", ie), ("uk", uk)):
         why = page.split('id="h-why"')[1].split("</section>")[0]
         check(why_text in why and 'class="facts' not in why, f"B5.3 C: {ed_key} Why GreenJobs carries the client's wording verbatim")
@@ -1256,7 +1256,7 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
         # "<b>Certified B Corporation.</b>" beside the mark (client request); that one use is allowed too.
         # B5.3 (3 Dec): the client's own "Why GreenJobs" wording claims it ("proud to be a Certified B Corporation");
         # that sentence and the hero link's aria-label (names the mark it wraps) are allowed too.
-        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>|proud to be a <b>Certified B Corporation</b>\.'
+        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>|proud to be a <b>Certified B Corporation\.</b>'
                           r'|aria-label="Certified B Corporation \(opens', "", t)
         if "Certified B Corporation" in stripped:
             bad.append(str(p.relative_to(out)))
@@ -1781,7 +1781,7 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     popups = _read(SRC / "js" / "popups.js"); fit_js = _read(SRC / "js" / "fit.js"); compass = _read(SRC / "js" / "compass.js")
     # A. honesty: the words "Certified B Corporation" survive only as the mark's alt; hero + footer carry the generic line
     for label, page in (("ie home", home), ("uk home", uk_home)):
-        stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation</b>\.|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
+        stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation\.</b>|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
         check("Certified B Corporation" not in stripped and "Certified B Corp" not in stripped, f"r4b A: {label} makes no 'Certified B Corp' text claim outside the alt")
         hero = page.split('class="hero__trust"')[1].split("</div>")[0]
         check('class="hero__bcorp"' in hero and "B Corps are businesses independently certified" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
