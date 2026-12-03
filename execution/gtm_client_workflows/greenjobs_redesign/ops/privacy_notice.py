@@ -21,13 +21,16 @@ import sys
 UPDATED = "3 December 2026"
 SOURCE_LABEL = "ops/privacy_notice.py (new platform, B5.2)"
 
-# PENDING OPERATOR DECISIONS (B5.2): each is a one-line change here; the defaults are the safer variants.
+# OPERATOR DECISIONS (B5.2, decided 3 Dec 2026): each is a one-line change here.
 # CV_SEARCH_IMPORTED: "off" = the page does not describe employer CV search of imported members (ship only with that
 #   search switched off in the worker); "legitimate_interests" = the "Employer CV search" section is shown and the
 #   legitimate-interests basis names it.
-CV_SEARCH_IMPORTED = "off"
+# Decided 3 Dec 2026 (operator: "there is definitely a legal basis" for employer CV search of imported members).
+CV_SEARCH_IMPORTED = "legitimate_interests"
 # BACKUP_RETENTION_DAYS: None = backup copies named without a period; an int N = "... for up to N days".
-BACKUP_RETENTION_DAYS: int | None = None
+# Decided 3 Dec 2026 (operator: "the database backups we need to keep for 45 days"); enforced by R2 lifecycle rule
+#   d1-backups-expire-45d on greenjobs-backups, prefix d1/ (backup_lifecycle_45d.txt).
+BACKUP_RETENTION_DAYS: int | None = 45
 
 CV_SEARCH_VARIANTS = ("off", "legitimate_interests")
 
@@ -353,7 +356,7 @@ _RAW: list[tuple[str, ...]] = [
     (
         "li",
         "Legitimate interests: to keep the websites and your data secure, for example by limiting requests from one connection[[LI_CV]].",
-        "OLD#80, OLD#82; CV search clause only when CV_SEARCH_IMPORTED = \"legitimate_interests\" (S/accounts/entitlements.js:171-194)",
+        "OLD#80, OLD#82; CV search clause: legal basis = operator decision 3 Dec 2026 (\"there is definitely a legal basis\"), CV_SEARCH_IMPORTED = \"legitimate_interests\" (S/accounts/entitlements.js:171-194)",
     ),
     ("li", "Legal obligation: where the law requires us to process data.", "OLD#84"),
     (
@@ -364,7 +367,7 @@ _RAW: list[tuple[str, ...]] = [
     (
         "p",
         "We share your data with an employer when you apply for one of its jobs[[DISCLOSE_CV]].",
-        "OLD#87; S/routes/apply.js:61-75; CV search clause only when CV_SEARCH_IMPORTED = \"legitimate_interests\" (S/accounts/entitlements.js:171-178)",
+        "OLD#87; S/routes/apply.js:61-75; CV search clause shown: CV_SEARCH_IMPORTED = \"legitimate_interests\", operator decision 3 Dec 2026 (S/accounts/entitlements.js:171-178)",
     ),
     (
         "p",
@@ -490,7 +493,7 @@ _RAW: list[tuple[str, ...]] = [
     (
         "p",
         "Deleted data can remain in the database's recovery points for up to 30 days, and in backup copies of the database[[BACKUP]].",
-        "S/uptime.js:7 (D1 Time Travel 30 days); E/ops/d1_backup.py:1-5 (daily backup to R2); DPA:73; period only when BACKUP_RETENTION_DAYS is set (pending operator decision)",
+        "S/uptime.js:7 (D1 Time Travel 30 days); E/ops/d1_backup.py:1-5 (daily backup to R2); DPA:73; 45 days = operator decision 3 Dec 2026, enforced by R2 lifecycle rule d1-backups-expire-45d (greenjobs-backups, prefix d1/, expire after 45 days; M/qa/evidence/switch_2026-12-03/backup_lifecycle_45d.txt)",
     ),
     ("h3", "Your rights as a data subject", "OLD#127 (heading kept)"),
     ("p", "You have the following rights:", "OLD#128; DPA:54"),

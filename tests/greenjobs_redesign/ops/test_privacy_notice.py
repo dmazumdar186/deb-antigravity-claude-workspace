@@ -110,7 +110,14 @@ def test_no_personal_mailbox_and_variants_switch_with_one_constant():
     for ed in ("ie", "uk"):
         assert "rashieda" not in PN.plain_text(ed).lower()
     assert "rashieda" not in PN.sources_markdown().lower()
-    assert PN.CV_SEARCH_IMPORTED == "off" and PN.BACKUP_RETENTION_DAYS is None
+    assert PN.CV_SEARCH_IMPORTED == "legitimate_interests" and PN.BACKUP_RETENTION_DAYS == 45  # operator, 3 Dec 2026
+    for ed in ("ie", "uk"):  # the shipped page names employer CV search and the 45-day backup period
+        txt = PN.plain_text(ed)
+        assert "### Employer CV search" in txt
+        assert "Employers whose GreenJobs account includes CV search access" in txt
+        assert "to let employers with CV search access find them." in txt
+        assert "through employer CV search as described above." in txt
+        assert "and in backup copies of the database for up to 45 days." in txt
     li = [x for _t, x, _s in PN.build_blocks("legitimate_interests", None) if x.startswith("Legitimate interests")]
     assert li and li[0].endswith(
         ", and, for members of the old website who have not hidden their profile, to let employers with CV search access find them."
