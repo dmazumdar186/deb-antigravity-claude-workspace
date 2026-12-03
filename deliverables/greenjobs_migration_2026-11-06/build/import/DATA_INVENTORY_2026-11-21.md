@@ -141,7 +141,7 @@ keeps it but puts nothing in front of a customer.
 | E51 | Blog | — | `http://blog.greenjobs.co.uk` already redirects to `https://www.greenjobs.co.uk/` (L:, 2026-11-21) | — | — | Already gone before the switch | ARCHIVE |
 | E52 | Redirects / old URLs | — | `redirect_map.json` IE 616 / UK 590 entries (SNAP:27) | Pages `_redirects` + Worker | `redirect_coverage.json` (UID O4) | www routing and prefix defects (UID X1, X3, J14) | BUILD (UID fixes) |
 | E53 | RSS feed / widgets | — | Live feed 144 IE / 83 UK items (UID J16; scratch copies) | None | None | Feed ends | BUILD (UID J16) |
-| E54 | 8 sector network sites: their own members, alerts, jobs | Unknown: `SiteTag` / `SiteFK` exist in every report (RH:7,39,133) but their values are unseen (IM:39-41) | None | `--expect-site-tag` off by default (IM:39-41) | None | If the network sites' members are separate sites in the same database, the greenjobs exports may miss them, or mix them in | NEED (list of all sites/SiteTags with row counts) |
+| E54 | 8 sector network sites: their own members, alerts, jobs | Unknown: `SiteTag` / `SiteFK` exist in every report (RH:7,39,133) but their values are unseen (IM:39-41) | None | `--expect-site-tag` off by default (IM:39-41) | None | If the network sites' members are separate sites in the same database, the greenjobs exports may miss them, or mix them in | DONE 3 Dec: counted from R2, qa/evidence/site_tags_2026-12-03.json (GRJ2, 5104, GJUK, 5105 only; all imported, 0 dropped) |
 
 ### 2.6 Tally
 
