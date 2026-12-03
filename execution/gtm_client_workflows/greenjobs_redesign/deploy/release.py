@@ -367,8 +367,12 @@ def check_wrangler_toml(
         problems.append(f"env.{env}.d1_databases[0].migrations_dir is missing")
     r2 = sec.get("r2_buckets") or []
     want_r2 = [ec["r2"]] if ec.get("r2") else []  # "" = no CV bucket (staging until R2 is enabled on the account)
-    if [b.get("bucket_name") for b in r2] != want_r2:
-        problems.append(f"env.{env}.r2_buckets must be exactly {want_r2!r}")
+    if [b.get("bucket_name") for b in r2 if b.get("binding") != "MEDIA"] != want_r2:
+        problems.append(f"env.{env}.r2_buckets (CVS) must be exactly {want_r2!r}")
+    # B5.5: MEDIA = logos and job documents (routes/media.js); production shares the CV bucket under media/
+    want_media = [ec["media_r2"]] if ec.get("media_r2") else []
+    if [b.get("bucket_name") for b in r2 if b.get("binding") == "MEDIA"] != want_media:
+        problems.append(f"env.{env}.r2_buckets MEDIA must be exactly {want_media!r}")
     vars_ = sec.get("vars") or {}
     if ec.get("require_dry_run") and (
         vars_.get("DRY_RUN") != "1" or vars_.get("LIVE_CONFIRM")
@@ -501,7 +505,9 @@ def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
     return {
         "version": 1,
         "include": inc,
-        "exclude": [f"/{site}/sectors/", f"/{site}/sectors/index.html"],
+        # B5.5: the employers overview (the advertising page) is static too; company pages /{site}/employers/<slug>/
+        # are the Worker's
+        "exclude": [f"/{site}/sectors/", f"/{site}/sectors/index.html", f"/{site}/employers/", f"/{site}/employers/index.html"],
     }
 
 
@@ -1375,6 +1381,9 @@ class Release:
         if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
             raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
+        # B5.5 item 12: every build drops roles closed by the build instant on the Worker's rule (live.js isLive, full
+        # timestamp), not only by the dataset's calendar day, so jobs.json never lists a job the Worker 301s away
+        seed_args += ["--live-at", "now"]
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"

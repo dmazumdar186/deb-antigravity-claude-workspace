@@ -147,7 +147,7 @@ test('GAP 1: the staging Pages _routes.json is exactly the production route path
   for (const [ed, zone] of [['ie', 'greenjobs.ie'], ['uk', 'greenjobs.co.uk']]) {
     const want = [...new Set(productionRoutes().filter((r) => r.zone === zone && !r.pattern.endsWith(`${zone}/*`)).map((r) => r.pattern.slice(r.pattern.indexOf('/'))))];
     assert.deepEqual([...got[ed].include].sort(), want.sort(), ed);
-    assert.deepEqual(got[ed].exclude, [`/${ed}/sectors/`, `/${ed}/sectors/index.html`]);
+    assert.deepEqual(got[ed].exclude, [`/${ed}/sectors/`, `/${ed}/sectors/index.html`, `/${ed}/employers/`, `/${ed}/employers/index.html`]);
     assert.ok(!got[ed].include.includes('/*'), 'never the catch-all: the board home stays on Pages');
   }
 });

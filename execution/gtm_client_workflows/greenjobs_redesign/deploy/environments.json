@@ -74,6 +74,7 @@
       ],
       "d1": "greenjobs-staging",
       "r2": "",
+      "media_r2": "greenjobs-media-staging",
       "backup_bucket": "",
       "pages": {
         "ie": "greenjobs-gj-stg-ie",
@@ -114,6 +115,7 @@
       "worker": "greenjobs-platform",
       "d1": "greenjobs",
       "r2": "greenjobs-cvs",
+      "media_r2": "greenjobs-cvs",
       "backup_bucket": "greenjobs-backups",
       "pages": {
         "ie": "greenjobs-ie",

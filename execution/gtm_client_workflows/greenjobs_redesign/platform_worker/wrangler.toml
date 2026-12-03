@@ -418,6 +418,11 @@ new_sqlite_classes = ["RateCounter"]
 # binding = "CVS"
 # bucket_name = "greenjobs-cvs-staging"
 
+# B5.5: employer logos and job documents (routes/media.js), keys under media/ (environments.json media_r2)
+[[env.staging-gj.r2_buckets]]
+binding = "MEDIA"
+bucket_name = "greenjobs-media-staging"
+
 # Second staging Worker: the same code and the same D1 on its own workers.dev host, mapped to the UK site, so
 # every host-scoped path (job pages, /api/jobs without ?site=, sitemaps) is testable for UK on staging
 # (deploy/ENVIRONMENTS.md "UK Worker"). A workers.dev host is per script, hence a second script rather than a
@@ -506,6 +511,10 @@ migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/
 
 # Shared rate-limit counter (QA 2026-11-22 Q-RL): its own Durable Object class instance per (scope, key) so the apply / sign-in /
 # password / alert / admin windows hold across isolates (src/rate_counter.js). release.py check-config requires it.
+[[env.staging-gj-uk.r2_buckets]]   # B5.5: the same media bucket as the IE staging Worker
+binding = "MEDIA"
+bucket_name = "greenjobs-media-staging"
+
 [[env.staging-gj-uk.durable_objects.bindings]]
 name = "RATE_COUNTER"
 class_name = "RateCounter"
@@ -530,6 +539,8 @@ routes = [
   { pattern = "www.greenjobs.ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
+  { pattern = "www.greenjobs.ie/ie/employers*", zone_name = "greenjobs.ie" },
+  { pattern = "www.greenjobs.ie/go/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
@@ -539,6 +550,8 @@ routes = [
   { pattern = "www.greenjobs.co.uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
+  { pattern = "www.greenjobs.co.uk/uk/employers*", zone_name = "greenjobs.co.uk" },
+  { pattern = "www.greenjobs.co.uk/go/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
@@ -550,6 +563,8 @@ routes = [
   { pattern = "greenjobs.ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/jobs*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/sectors/*", zone_name = "greenjobs.ie" },
+  { pattern = "greenjobs.ie/ie/employers*", zone_name = "greenjobs.ie" },
+  { pattern = "greenjobs.ie/go/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
@@ -559,6 +574,8 @@ routes = [
   { pattern = "greenjobs.co.uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/jobs*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/sectors/*", zone_name = "greenjobs.co.uk" },
+  { pattern = "greenjobs.co.uk/uk/employers*", zone_name = "greenjobs.co.uk" },
+  { pattern = "greenjobs.co.uk/go/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
@@ -691,6 +708,12 @@ migrations_dir = "../../../../deliverables/greenjobs_migration_2026-11-06/build/
 
 [[env.production.r2_buckets]]
 binding = "CVS"
+bucket_name = "greenjobs-cvs"
+
+# B5.5: logos and job documents share the CV bucket under media/ (no new production resource); media.js only
+# writes and serves keys under media/, the CV code never lists or reads them
+[[env.production.r2_buckets]]
+binding = "MEDIA"
 bucket_name = "greenjobs-cvs"
 
 # Shared rate-limit counter (QA 2026-11-22 Q-RL): one Durable Object per (scope, key) so the apply / sign-in /

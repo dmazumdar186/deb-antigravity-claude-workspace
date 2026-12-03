@@ -834,6 +834,7 @@ def test_stage_seeds_from_gaia_and_staging_seed_then_builds_with_the_same_data(
     for b in builds:
         assert b[b.index("--today") + 1] == "2026-11-20"
         assert b[b.index("--data-dir") + 1].endswith("staging_seed/data")
+        assert b[b.index("--live-at") + 1] == "now"  # B5.5 item 12: the Worker's live rule at build time
     assert rec["seed"]["seed_date"] == "2026-11-20"
     assert not any(
         "seed_staging.sql" in c for c in order
