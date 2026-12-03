@@ -1,7 +1,8 @@
 // Staff console: one form that posts to IE, UK or both; sector / region / type / workplace are dropdowns
 // from the frozen taxonomy.json (rendered server-side, so no inline data or script); every field stays
 // editable after posting; Close asks for confirmation; a closed job can be reopened; after Save the
-// console links to the live page. No inline script or style: the JS is a same-origin static file so the
+// console links to the live page. Copy (B4) loads any job (live or closed) as a NEW post: same content, no id or
+// version, status Live, closing date empty and required, the original's site(s) ticked. No inline script or style: the JS is a same-origin static file so the
 // strict CSP (default-src 'self') holds. Auth (Access JWT + allow-list) and the version lock are upstream.
 
 import { CONSOLE_TYPES, WORKPLACES, regionChoices } from '../facets.js';
@@ -88,6 +89,7 @@ const CONSOLE_JS = `'use strict';
   const statusFilter = document.getElementById('status-filter');
   const SITE = document.body.getAttribute('data-site');
   let all = [];
+  let copying = null; // B4: the job a Copy was taken from (the closing date must be set again before Save)
   const say = (t) => { msg.textContent = t; };
   async function api(method, path, body) {
     const headers = { 'Content-Type': 'application/json' };
@@ -117,7 +119,7 @@ const CONSOLE_JS = `'use strict';
       const tr = document.createElement('tr');
       tr.append(cell(j.title), cell(j.employer), cell(j.status), cell(j.closing));
       const td = document.createElement('td');
-      td.append(button('Edit', () => fill(j)));
+      td.append(button('Edit', () => fill(j)), ' ', button('Copy', () => copyJob(j)));
       if (j.status === 'live') {
         const a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View';
         td.append(' ', a);
@@ -178,6 +180,7 @@ const CONSOLE_JS = `'use strict';
   form.elements.site_ie.addEventListener('change', syncSites);
   form.elements.site_uk.addEventListener('change', syncSites);
   function fill(j) {
+    copying = null; form.elements.closing.required = false;
     for (const el of form.elements) {
       if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..)$/.test(el.name)) continue;
       const v = j[el.name];
@@ -193,8 +196,32 @@ const CONSOLE_JS = `'use strict';
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
   }
+  // B4: Copy = a NEW job with the original's content. The original is never touched: job_id/version stay empty, so
+  // Save POSTs a create; the closing date is left empty and required (staff set a new one).
+  function copyJob(j) {
+    document.getElementById('new-job').click();
+    for (const el of form.elements) {
+      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..|job_id|version|closing|status)$/.test(el.name)) continue;
+      const v = j[el.name];
+      el.value = v == null ? '' : String(v);
+    }
+    const secs = j.sectors || [];
+    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    const own = String(j.id).split(':')[0];
+    const sites = j.sites && j.sites.length ? j.sites : [own];
+    for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
+    if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
+    form.elements.status.value = 'live';
+    form.elements.closing.value = ''; form.elements.closing.required = true;
+    form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
+    copying = j.id;
+    syncMode(); syncSites(); showView([]);
+    document.getElementById('form-title').textContent = 'New job (copied from "' + j.title + '")';
+    say('Copied. Set a new closing date, check the details, then Save to post it as a new job.');
+  }
   // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)
   document.getElementById('new-job').addEventListener('click', () => {
+    copying = null; form.elements.closing.required = false;
     HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
     syncMode(); syncSites(); showView([]);
@@ -203,6 +230,7 @@ const CONSOLE_JS = `'use strict';
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = form.elements;
+    if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: invalid_input (closing). A copied job needs a new closing date.'); return; }
     const body = {};
     for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;

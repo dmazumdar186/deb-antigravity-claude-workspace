@@ -136,13 +136,17 @@ function jobView(r, env) {
     apply_url: r.apply_url, status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : '',
     closing: r.closing_at ? r.closing_at.slice(0, 10) : '', source: r.source, version: r.version, updated_at: r.updated_at,
     facets_set: Boolean(facets), url: publicUrl(env, r.id), featured: r.fl_featured === 1,
+    // B4: the boards this post is on (its own, plus the cross-posted twin's), so the console's Copy re-ticks them
+    sites: r.twin_id ? [r.site, String(r.twin_id).split(':')[0]].sort() : [r.site],
   };
 }
 
 const SELECT_JOB = `SELECT j.*, e.name AS employer, f.job_id AS f_job_id, f.sectors_json AS f_sectors, f.regions_json AS f_regions,
-  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured
+  f.job_type AS f_type, f.workplace AS f_workplace, fl.featured AS fl_featured, t.id AS twin_id
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
-  LEFT JOIN job_flags fl ON fl.job_id = j.id`;
+  LEFT JOIN job_flags fl ON fl.job_id = j.id
+  LEFT JOIN jobs t ON t.id = (CASE WHEN substr(j.id, 1, 6) = 'ie:gj:' THEN 'uk:' || substr(j.id, 4)
+    WHEN substr(j.id, 1, 6) = 'uk:gj:' THEN 'ie:' || substr(j.id, 4) END)`;
 
 async function loadJob(db, site, id) {
   return db.prepare(`${SELECT_JOB} WHERE j.id = ?1 AND j.site = ?2`).bind(id, site).first();
