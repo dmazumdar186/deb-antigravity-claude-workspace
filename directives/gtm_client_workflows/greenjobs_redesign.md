@@ -486,6 +486,12 @@ page flow (URLs, field names, option labels): `strategies_export_config.json` ne
   24,321, UK 254,206 vs 255,417 (open: what the admin counter counts that the JA report omits; ask Strategies);
   applications whose JobPk is not in jobs: IE 1 (was 431), UK 0 (was 2,084). Offline `--reconcile` reads only a
   local `--out`; to reconcile from R2, stage into a scratch dir, never the checkout (it downloads every CSV).
+- P16 diagnosis (2026-12-03, offline from R2, counts only): applications equal Jobs.NoApplications job by job, so the
+  admin "Site Applications" counter's extra IE 224 / UK 1,211 are applications whose job is not in the Jobs report
+  (deleted jobs; no Download Report returns them). Fixes: rows without an id column count the n-th identical copy
+  within one file as its own record (UK had 2 identical applications; whole-row dedupe said 1), overlap still
+  collapses; admin counters are read from the landing menu too (`total_regex` on applications: "Site Applications
+  (n)"); `max_window_months {"uk": 3}` on jobs lets ONE live invocation with `--months 12` cover all 12 lines.
 - Header check is order-free (2026-11-27): live "Members profile" (IE, UK) has the client sheet's 64 names in a
   different order; the check compares names as a multiset, so a missing, extra, renamed or duplicated name still fails.
 - Header check compares named columns only (2026-11-27): the live IE "Members registration details" export has one

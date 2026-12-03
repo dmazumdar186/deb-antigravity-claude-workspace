@@ -44,6 +44,37 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
 3. Monitors: the live monitor session was told (2 Dec 23:00) to start the uptime probe only from 10:30 UTC and only once
    www.greenjobs.ie/api/health is the new platform; DNS changes 09:00-12:00 are the planned flip; no DNS changes from
    the inbox check this week.
+4. P16 evening pull, ~19:00 UTC, actor **Us** (this session: the login code comes by Gmail). Start only after 18:00
+   (profiles) AND after row 9c printed `9c: both exit 0`, so no two Strategies logins overlap. Diagnosis (3 Dec,
+   offline from R2 `strategies_export/`, counts only, bot fixed at this commit): rows ie/uk recruiters 419/1,621,
+   members 30,175/147,808, profiles 15,558/75,196, jobs 19,456/53,642, applications 24,097/254,206, alerts 17/92.
+   Applications equal Jobs.NoApplications job by job (0 jobs short); the admin "Site Applications" counter is
+   224 (IE) / 1,211 (UK) higher = applications whose job is no longer in the Jobs report (deleted jobs), which no
+   Download Report returns. UK members +3 = the admin figure was read before 3 sign-ups. Recruiters, profiles, jobs
+   and alerts have no admin counter seen yet. In ONE new `python3 $GJ/dpa_guard.py run -- bash` in `$DATA` with the
+   §2 shell, the DPA marker line (runbook §2 Prepared item 3) and the Strategies login as env only:
+   ```
+   python3 $GJ/strategies_export_bot.py --live --discover --via-origin --sites ie,uk --out $GJ_RUN_DIR/disc
+   grep -ho '"text": "[^"]*([0-9,]*)"' $GJ_RUN_DIR/disc/discover_ie.json $GJ_RUN_DIR/disc/discover_uk.json
+   # type each counter that names a report into {"ie": {"candidates": n, ...}, "uk": {...}}; applications is read
+   # by the bot itself (total_regex "Site Applications (n)"); a report with no counter stays out of the file
+   printf '%s' '{"ie": {}, "uk": {}}' > $GJ_RUN_DIR/typed.json   # edit with the counters above
+   python3 $GJ/strategies_export_bot.py --live --via-origin --r2 --sites ie,uk \
+     --reports recruiters,candidates,profiles,jobs,applications,alerts --since 2005-01-01 --until 2026-12-03 --months 12 \
+     --refresh recruiters,candidates,profiles,jobs,applications --pull-id p16_2026-12-03 \
+     --admin-totals $GJ_RUN_DIR/typed.json \
+     --evidence $MAIN/deliverables/greenjobs_migration_2026-11-06/qa/evidence/export_reconciliation.json
+   ```
+   Never `--accept-no-total` here (P16 refuses it). Default prefix `strategies_export/` (the archive); UK jobs stay in
+   quarters (config `max_window_months`), so windows are 22 per line, UK jobs 88. Runtime ~3 h 15 min (sites one after
+   the other: jobs ~83 min per site, the rest ~15 min per site, reconcile ~5 min), done by ~22:30 UTC; must not run
+   into 08:45 Fri (profiles). Exit 6 = a new login code: put it in the code file, re-run the same command (same pull
+   id resumes). Expected: exit 4, candidates MATCH (Strategies is frozen since the flip, so counters and rows agree),
+   applications MISMATCH (-224 / -1,211), jobs FLOOR_PASS, recruiters, profiles and alerts UNMEASURED, unless the discover shows a counter. Then
+   `python3 $GJ/ops/acceptance_score.py` and commit the evidence. P16 PASS needs Strategies' counts (one question to Keith for Strategies,
+   client text via /redteam): "Please send, per site, how many recruiters, jobs, members with profile
+   data and Jobs By Email alerts are in your database, and confirm whether the 224 (IE) / 1,211 (UK) applications
+   counted under Site Applications but missing from the Job Applications report belong to deleted jobs."
 
 ## 6. Owed to the client today (text only via /redteam; the operator sends; never draft or send)
 1. Diana: "ready" reply in her login thread once the production admin page is checked (row 12). Include, in plain words:

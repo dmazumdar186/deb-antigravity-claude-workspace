@@ -76,13 +76,17 @@
       "header_sheet": "Jobs (All",
       "dated": true,
       "id_column": "JobPK",
-      "option_value": "J"
+      "option_value": "J",
+      "max_window_months": {
+        "uk": 3
+      }
     },
     "applications": {
       "option_label": "Job Applications",
       "header_sheet": "Job Applications",
       "dated": true,
-      "option_value": "JA"
+      "option_value": "JA",
+      "total_regex": "Site Applications\\s*\\(\\s*([\\d,]+)\\s*\\)"
     },
     "alerts": {
       "option_label": "Jobs By Email",
