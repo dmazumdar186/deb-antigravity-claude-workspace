@@ -440,7 +440,7 @@ def worker_table(routes: dict[str, C.Routes]) -> dict[str, Any]:
         "live_ids": {ed: sorted(r.live_ids) for ed, r in routes.items()},
         "regions": {ed: region_names(ed) for ed in C.BOARDS},
         "rules": [
-            "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes)",
+            "every target carries the edition prefix: <canonical>/<ed>/... (the Pages tree and the Worker routes), except the staff console /admin/",
             "jobresults.asp?lstRegion|lstVicinity=<r> -> /<ed>/jobs/?loc=<region name> when <r> is a region or alias, else /<ed>/jobs/",
             "jobresults.asp (any other query) -> /<ed>/jobs/",
             "jobview.asp?v=<id> and /jobs/<id>/<slug>.asp -> /<ed>/jobs/<id>/ when live, else /<ed>/jobs/",
@@ -448,6 +448,7 @@ def worker_table(routes: dict[str, C.Routes]) -> dict[str, Any]:
             "/browse-jobs/<slug>/ already canonical (bulk missed) -> /<ed>/jobs/",
             "old account / contact / report-a-concern URLs (pages) -> the new page, any case, any query",
             "any other *.asp -> /<ed>/",
+            "/jobboard/admin and anything under /jobboard/admin/ (old staff admin bookmarks) -> <canonical>/admin/ (the staff console: no edition prefix)",
         ],
     }
 
