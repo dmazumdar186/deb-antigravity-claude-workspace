@@ -36,3 +36,9 @@ W = execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src (read 
 - "Being prepared / next update" for Keith's four items and for salary (no commit or branch found).
 - 66 deleted + 4 expired split (only the 70 total is in a source).
 - "The import fix cannot recur" (fix not verified as deployed to the scheduled import).
+
+## Questions and addresses (added in the fix pass; read from the connected inbox 3 Dec 16:0x UTC)
+1. Gmail thread 1a237af6e268d1c0 ("GreenJobs: Thursday's switch, email sending, and one request on backups"): Diana Lupu <accounts@gaiatalent.com> 14:33Z "Why GJ.ie have 168 live jobs? In the morning it was under 90?"; 12:59Z "can we still choose multiple locations?"; rashieda.ely@greenjobs.ie 12:15Z (signature "Email: rashieda.ely@greenjobs.ie"): job reference numbers, sectors 3 / conservation, bullet points+bold/italics+links, attach documents, edit jobs after posting; Keith Molony <keith@gaiatalent.com> 15:38Z "Why does it say zero for salary insights on all jobs? ... can be have the BCorp logo actually connect to the BCorp site on opening page".
+2. Gmail thread 1a23c92db644daff ("Small changes"), Keith Molony <keith@gaiatalent.com> 15:42Z: change the "Why GreenJobs" text.
+3. Keith Molony 16:57 (UK time) email to the team, pasted into the session by the operator: move the advertisers' ticker above the "Latest Roles" heading.
+4. Diana's earlier questions (sector-site criteria, create new clients, company page gone, featured logos stay on GreenJobs): qa/evidence/switch_2026-12-03/staff_questions_facts.md and staff_questions_audit.md (from the same thread).
