@@ -20,6 +20,8 @@
 --   0012_mail_events.sql (2026-11-24) mail_events: provider bounces + complaints per mail stream (fix 11; also below)
 --   0014_self_registration.sql (2026-12-03) account_signups, account_registrations, employer_registrations: self-registration
 --                                      of candidates and companies (B5; also below)
+--   0015_clicks_job_extras_attachments.sql (2026-12-03) daily_counts, job_extras, job_attachments: click tracking,
+--                                      job reference + keywords, job documents (B5.5; also below)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -566,3 +568,44 @@ CREATE TABLE IF NOT EXISTS employer_registrations (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS employer_registrations_status ON employer_registrations (site, status, created_at);
 CREATE INDEX IF NOT EXISTS employer_registrations_account ON employer_registrations (account_id);
+
+-- B5.5 (migration 0015_clicks_job_extras_attachments.sql holds the same statements; comments there).
+CREATE TABLE IF NOT EXISTS daily_counts (
+  day    TEXT NOT NULL CHECK (day GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'),
+  site   TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  kind   TEXT NOT NULL CHECK (kind IN ('view','apply_click','ad_click')),
+  ref    TEXT NOT NULL CHECK (length(ref) BETWEEN 1 AND 200),
+  tag    TEXT NOT NULL DEFAULT '' CHECK (length(tag) <= 120),
+  n      INTEGER NOT NULL DEFAULT 0 CHECK (n >= 0),
+  PRIMARY KEY (day, site, kind, ref)
+) STRICT;
+CREATE INDEX IF NOT EXISTS daily_counts_ref ON daily_counts (kind, ref, day);
+CREATE INDEX IF NOT EXISTS daily_counts_tag ON daily_counts (kind, tag, day);
+
+CREATE TABLE IF NOT EXISTS job_extras (
+  job_id      TEXT PRIMARY KEY,
+  site        TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  reference   TEXT CHECK (reference IS NULL OR length(reference) BETWEEN 1 AND 60),
+  keywords    TEXT CHECK (keywords IS NULL OR length(keywords) BETWEEN 1 AND 300),
+  more_sectors_json TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(more_sectors_json) AND json_type(more_sectors_json) = 'array'
+                AND json_array_length(more_sectors_json) <= 2),
+  updated_at  TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS job_extras_reference ON job_extras (site, reference);
+
+CREATE TABLE IF NOT EXISTS job_attachments (
+  id            TEXT PRIMARY KEY,                     -- '{site}:att:{24 hex}'
+  job_id        TEXT NOT NULL,
+  site          TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  r2_key        TEXT NOT NULL UNIQUE CHECK (r2_key GLOB 'media/att/*' AND length(r2_key) <= 200),
+  filename      TEXT NOT NULL CHECK (length(filename) BETWEEN 1 AND 120),
+  content_type  TEXT NOT NULL CHECK (content_type IN ('application/pdf','application/msword',
+                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document')),
+  bytes         INTEGER NOT NULL CHECK (bytes BETWEEN 1 AND 5242880),
+  sha256        TEXT NOT NULL CHECK (length(sha256) = 64),
+  status        TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','removed')),
+  created_by    TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS job_attachments_job ON job_attachments (job_id, status);
