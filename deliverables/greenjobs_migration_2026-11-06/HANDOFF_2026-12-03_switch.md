@@ -61,6 +61,11 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
    Row 12 uses an imported CANDIDATE only. Add one imported EMPLOYER (recruiter) account, same recovery route
    (`/admin/accounts`, ticket `golive-signin-test-employer`, pick it by a read-only D1 query: imported, never signed in),
    sign in by link on both boards and reach the employer console, then re-attach it to its original address.
+1d. Acceptance score (operator floor 97%): offline re-score 3 Dec = 254/262 = 96.9% excluding 51 blocked (online URL checks),
+   NOT MET on P16 (export archive in R2, w5: passes only once today's cutoff export + 9b catch-up reconcile MATCH) and E54
+   (8 sector sites, w3: needs a disposition per SiteTag value, DATA_INVENTORY_2026-11-21.md:229). Re-score online after
+   row 6 and again after 9b (`--bar 97`); record it in the evidence. Not a go/no-go (decision 4), but report the number.
+   Re-verified 3 Dec at 1d5fd927: node tests 425/425, `release.py check-config --golive` ok (exit 0).
 1c. Strategies' CV export is due the afternoon of Thu 3 Dec (CLIENT_ASKS_MINIMISED K5); the operator confirms receipt (K15), we import. On arrival, put the files under
    `$GJ_RUN_DIR/cvs/<site>/` (runbook rows 5-6 note, line ~335), import them and reconcile CV counts source vs target; none by Fri
    morning -> ask Keith via the morning note (client text via /redteam).
