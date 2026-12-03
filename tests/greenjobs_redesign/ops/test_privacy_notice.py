@@ -86,9 +86,10 @@ def test_built_privacy_pages_describe_the_new_platform():
             for h in re.findall(r"<h[23]>([^<]+)</h[23]>", page.split('class="wrap doc"', 1)[1]):
                 words = h.replace("CV", "cv").split()
                 assert all(w[:1].islower() or i == 0 for i, w in enumerate(words[1:], 1)), (ed, h)
-            # default (safer) variants: no CV-search sentence, no backup period
-            assert "CV search" not in text, ed
-            assert "backup copies of the database." in text, ed
+            # operator decisions 3 Dec 2026: employer CV search disclosed, backups kept 45 days
+            assert "<h3>Employer CV search</h3>" in page, ed
+            assert "to let employers with CV search access find them." in text, ed
+            assert "backup copies of the database for up to 45 days." in text, ed
     finally:
         shutil.rmtree(root, ignore_errors=True)
 
