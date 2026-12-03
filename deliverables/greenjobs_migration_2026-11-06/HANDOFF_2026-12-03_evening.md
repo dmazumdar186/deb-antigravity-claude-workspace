@@ -60,3 +60,15 @@ operator's explicit word.
 3. Stats 176 vs 106 was the 300 s edge cache; no code bug. live.js day-compare is intentional (no change).
 4. b53 also has: B Corp hero link (bcorporation.net), Keith's "Why GreenJobs" text, ticker above "Latest roles".
    Merge b52 + b53 into one release, one combined review, stage, ask "promote".
+
+## Update ~16:55 UTC (old window stopped here by operator)
+1. Staff Q&A email WAS SENT (answer 12 "Only 5 of the 106" is wrong): a short correction to Diana/Rashieda/Keith is owed,
+   via one combined review, "SEND THIS TO".
+2. Salary data fix APPLIED on production (operator: "fix the salaries"): before-rows (67,893 strat rows matching) in R2
+   `greenjobs-backups/release/prod_salary_fix_before.json`; ran b53 ops/d1_salary_minor_units_fix_2026-12-03.sql (wrangler
+   printed a spurious "Not currently importing anything" after the file run). Post-check D1 live rows: ie 106 live / 42
+   disclose a salary, uk 84 / 40; 0 rows > 400k; 0 zeros. Still to do: check a job page (e.g. ie:strat:11519522 should show
+   €50k–75k) and /api/stats after the 300 s edge cache.
+3. Operator said "promote B5.3" (13:xx not yet done): b53 head 713ab4a9 is NOT staged and not reviewed. Do: merge b52
+   (8ceb57bf) into b53 if wanted, stage.sh, staging smoke, one combined review, then promote per afternoon handoff s4
+   (incl. Pages rebuild with --stats-json, production smoke, record-smoke). The operator's "promote B5.3" covers B5.3 only.
