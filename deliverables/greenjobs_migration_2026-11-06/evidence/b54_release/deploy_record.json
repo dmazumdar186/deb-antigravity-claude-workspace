@@ -1,0 +1,57 @@
+{
+  "backup": {
+    "bookmark": "00000091-0000141b-00005136-465db736c3ac58fe74f9d9d2e66234f2",
+    "kind": "d1_time_travel_bookmark",
+    "verified": true
+  },
+  "d1_migration_level": "0014_self_registration.sql",
+  "destructive_migrations": [],
+  "env": "production",
+  "executed": true,
+  "finished_at": "2026-12-03T17:22:33Z",
+  "pages_deployments": {
+    "ie": "1ab467fa-909b-4c54-93d7-ba46b043dad8",
+    "uk": "b40a57e1-698e-418d-8f18-fd2ad66ba17b"
+  },
+  "pending_migrations": [],
+  "previous": {
+    "d1_bookmark": "00000091-0000141b-00005136-465db736c3ac58fe74f9d9d2e66234f2",
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "b3f42d98-fdad-4a9e-9755-b600ba83d6a1",
+      "uk": "5eab12cd-73e3-4f34-ad7d-e7d58c66701d"
+    },
+    "worker_version_id": "a9da46b7-bf28-4c2d-81d1-365c7da745d5"
+  },
+  "rollback": {
+    "d1_manual_restore": "npx --no-install --prefix=execution/gtm_client_workflows/greenjobs_redesign/platform_worker wrangler d1 time-travel restore greenjobs --bookmark 00000091-0000141b-00005136-465db736c3ac58fe74f9d9d2e66234f2 --config execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml --env production",
+    "done": [
+      "worker",
+      "pages:ie",
+      "pages:uk"
+    ],
+    "status": "planned"
+  },
+  "run_url": "",
+  "sha": "67a8d4356c1805a96b8ab43a12906aa8a3fa0a54",
+  "smoke": {
+    "at": "2026-12-03T17:22:32Z",
+    "failed": [
+      "redirects[ie]",
+      "redirects[uk]"
+    ],
+    "mode": "read_only",
+    "skipped": [
+      "export_auth"
+    ],
+    "status": "fail"
+  },
+  "staging": {
+    "admin_checks": "skipped_no_access",
+    "env": "staging-gj",
+    "smoke_mode": "full_no_access"
+  },
+  "started_at": "2026-12-03T17:14:06Z",
+  "status": "rollback_planned",
+  "worker_version_id": "a82a1ff7-e5ef-4df2-84e9-51738067650f"
+}
