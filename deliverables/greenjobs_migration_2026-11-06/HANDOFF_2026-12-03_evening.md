@@ -1,0 +1,46 @@
+# GreenJobs handoff, Thu 3 Dec 2026 ~16:15 UTC (supersedes HANDOFF_2026-12-03_afternoon.md)
+
+TOKEN RULE (operator): 75% of the weekly limit used, must last to Sun 6 Dec. Minimal tokens: no polling, read
+narrowly, one worker per job (never 4 lenses + panel separately: one combined reviewer per text, the 11-panel only
+for client-bound text), short replies. Rules in force: evidence for every claim; nothing assigned to the operator;
+client text only as "SEND THIS TO <recipient>" in chat (never Gmail drafts/sends); promotes/prod changes need the
+operator's explicit word.
+
+## Live now
+1. Release B5.1 `a774da13` (branch greenjobs/commit-b5) on both boards. Switch done 10:10Z.
+2. 16:00Z: 89 dead imported jobs closed (Strategies DELETED/EXPIRED shown live: 70 ie, 19 uk). Before-rows in R2
+   `greenjobs-backups/release/prod_close_nonlive_before.json`; audit rows request_id `fix-close-nonlive-strategies-2026-12-03`.
+   ie list/api 106 live. 0 applications to those jobs after 10:10Z.
+3. Importer fix (live iff JobStatus LIVE and closing_at > import instant): `b15c78fc` on work branch
+   `claude/fervent-galileo-nmmm0j` (worktree `.tmp/gj_branch`). Run any import (row 9c 18:05Z, profiles only) from that tree.
+
+## Sent / handed to operator today
+1. Keith CV-links note (all lenses PASS). When links arrive: download both CV files, check they open, import via
+   dpa_guard (runbook rows 5-6), reconcile counts, confirm to Keith (he replies to Paul; Strategies delete in 1 week).
+   Password: scratchpad `cv_export.env` (0600; lost if container is lost: it is in Keith's 13:54 forward, Gmail 1a23c2fc5a1a57f7).
+2. Staff Q&A email (final: `outbound_2026-12-03/EMAIL_STAFF_QA_1700_FINAL.txt`, sources `SOURCES_staff_qa_1700.md`).
+   It commits us to: page title count fix, salary summary fix, Keith's B Corp link + "Why GreenJobs" text + ticker above
+   "Latest Roles". Client questions A-H at its end await answers.
+
+## In progress (workers may have finished; check branch heads, do not redo)
+1. B5.3 `greenjobs/commit-b53` (worktree `.tmp/gj_b53`, from a774da13): salary summary 0-disclosed bug; /api/stats vs list
+   live predicate; static title count (raw HTML says 168/92: rebuild Pages with `--stats-json` from live /api/stats after
+   any deploy, see afternoon handoff s4 step 3); B Corp link; Keith "Why GreenJobs" text verbatim; ticker above "Latest Roles";
+   maybe live.js full-timestamp closing compare. Next: tests, one combined review, stage, ask "promote B5.3".
+2. B5.2 privacy page `greenjobs/commit-b52` (worktree `.claude/worktrees/agent-a7106d3cf7ca03e2a`, head 59ac8f21+):
+   operator decided: CV search of imported members on legitimate interests; backups kept 45 days. Worker applying both +
+   adding an R2 lifecycle rule (45 days, backup prefix only; evidence `qa/evidence/switch_2026-12-03/backup_lifecycle_45d.txt`).
+   Next: one combined review of the diff (round 2; round 1 findings all applied in 59ac8f21), stage, ask "promote B5.2".
+   Better: merge B5.2 + B5.3 into ONE release to save a promote/smoke/review cycle.
+
+## Before Sun 6 Dec (Strategies off)
+1. 1,435 applications (ie 224, uk 1,211) in Strategies' counter but not downloads: check via admin ourselves.
+2. Sector-site own data check via admin. 3. Restore drill on post-cutover DB. 4. Deliverability header check on a real
+   mail. 5. Support mailboxes exist (info@greenjobs.co.uk; Rashieda is rashieda.ely@, not rashieda@).
+6. Test-data cleanup awaits operator "delete the test data" (3 debanjan+ accounts, 4 console TEST employers, 15 closed
+   TEST jobs, 5 test subscriptions; ids in afternoon session notes / PRIORITY_MATRIX).
+
+## Matrix additions (qa/PRIORITY_MATRIX_2026-12-03.md, not yet written)
+1. S1 fixed: dead imported jobs live (rows closed, importer fixed). 2. S2: sign-in links (one-time code in URL) recorded
+   by Cloudflare Workers Logs; next release. 3. S3: live.js date-only closing compare (job visible until midnight).
+4. S2: company pages stale (client question A). 5. Banner ads off-site (question C).
