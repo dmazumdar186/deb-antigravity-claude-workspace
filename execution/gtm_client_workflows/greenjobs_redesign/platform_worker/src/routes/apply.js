@@ -147,7 +147,7 @@ export async function apply(ctx) {
   const [emailKey, dkey] = await Promise.all([sha256Hex(v.value.email), dedupeKey(site, jid.value, v.value.email)]);
   const [job, emailOk, dup] = await Promise.all([
     env.DB.prepare(SQL_APPLY_JOB)
-      .bind(jid.value, site, todayUtc(now))
+      .bind(jid.value, site, nowIso(now))
       .first(),
     rate(env, { scope: 'apply-email', key: emailKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
     env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first(),

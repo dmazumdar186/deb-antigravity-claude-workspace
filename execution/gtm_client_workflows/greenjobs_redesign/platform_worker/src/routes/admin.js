@@ -159,6 +159,17 @@ export function parseJobId(raw, site) {
   return { ok: true, id: r.value };
 }
 
+/** B5.3 (Diana Lupu, 3 Dec): ?q= job-title search for the admin and employer job lists. Case-insensitive
+ * substring (instr on lower(): no LIKE wildcards to escape), bound, 1..100 chars; blank = no filter (null);
+ * false = refused (too long or control characters). */
+export function titleQuery(params) {
+  const raw = (params.get('q') || '').trim();
+  if (!raw) return null;
+  if (raw.length > 100 || /[\u0000-\u001f\u007f]/.test(raw)) return false;
+  return raw.toLowerCase();
+}
+export const TITLE_MATCH = (a, p) => `(${p} IS NULL OR instr(lower(${a}.title), ${p}) > 0)`;
+
 export async function listAdminJobs(ctx) {
   const { env, site, request } = ctx;
   const q = new URL(request.url).searchParams;
@@ -166,10 +177,12 @@ export async function listAdminJobs(ctx) {
   const offset = Math.min(1_000_000, Math.max(0, Number.parseInt(q.get('offset') || '0', 10) || 0));
   const status = q.get('status');
   if (status && !['draft', 'live', 'closed'].includes(status)) return err('invalid_status', 400);
+  const title = titleQuery(q);
+  if (title === false) return err('invalid_q', 400);
   const { results } = await env.DB.prepare(
-    `${SELECT_JOB} WHERE j.site = ?1 AND (?2 IS NULL OR j.status = ?2) ORDER BY j.updated_at DESC, j.id LIMIT ?3 OFFSET ?4`,
+    `${SELECT_JOB} WHERE j.site = ?1 AND (?2 IS NULL OR j.status = ?2) AND ${TITLE_MATCH('j', '?5')} ORDER BY j.updated_at DESC, j.id LIMIT ?3 OFFSET ?4`,
   )
-    .bind(site, status || null, limit + 1, offset)
+    .bind(site, status || null, limit + 1, offset, title)
     .all();
   const more = results.length > limit;
   return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null });

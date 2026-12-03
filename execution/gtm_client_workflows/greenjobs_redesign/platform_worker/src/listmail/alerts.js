@@ -379,7 +379,7 @@ async function liveJobs(db, site, since, now) {
     FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
     WHERE j.site = ?1 AND ${liveWhere('j', '?4')}
       AND COALESCE(j.posted_at, j.created_at) > ?2 AND COALESCE(j.posted_at, j.created_at) <= ?3
-    ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now).slice(0, 10)).all();
+    ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now)).all();
   return results;
 }
 

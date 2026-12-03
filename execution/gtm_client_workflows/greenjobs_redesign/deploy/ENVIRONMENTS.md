@@ -195,8 +195,9 @@ uk=...`; the build writes those values into every `data-stat` slot and the dashb
 (after validation, before `_headers`, so the CSP hashes cover the final HTML). The no-JS page then shows what
 the live scripts show, and smoke `stats_parity` re-checks every marked figure. A figure that changes after the
 deploy (a job closes, the date rolls over) fails the next smoke until the next deploy: the static fallback is
-stale then, which is what the check is for. Production keeps `board_stats_from_api: false` (no behaviour
-change); decide at go-live whether its boards take the same step.
+stale then, which is what the check is for. Production takes the same step since B5.3 (3 Dec 2026: the raw
+HTML title said 168 / 92 live while the list showed 106 / 84): `board_stats_from_api: true` with `stats_base`
+= the www origins, read right after the Worker deploy.
 
 ## Retired staging Pages projects (2026-11-21)
 

@@ -1285,7 +1285,10 @@ class Release:
         self.workdir.mkdir(parents=True, exist_ok=True)
         files: dict[str, Path] = {}
         for site in sorted(self.ec["pages"]):
-            base = ((self.ec.get("api_base") or {}).get(site) or self.ec["worker_urls"].get(site) or "").rstrip("/")
+            # B5.3: production reads its own public origin (stats_base: www, where /api/* is routed to the Worker),
+            # so the static <title> and figure slots never keep a build-time count (raw HTML said 168 live, list 106).
+            base = ((self.ec.get("stats_base") or {}).get(site) or (self.ec.get("api_base") or {}).get(site)
+                    or self.ec["worker_urls"].get(site) or "").rstrip("/")
             if not base.startswith("https://"):
                 raise GateError(f"board_stats_from_api: no https Worker origin for {site}")
             url = f"{base}/api/stats?site={site}"

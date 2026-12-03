@@ -29,7 +29,7 @@ async function boardSet(w, site, host = IE) {
   return out;
 }
 
-test('B1: one live definition across every reader (UTC calendar days, closing day itself live)', async () => {
+test('B1: one live definition across every reader (full closing timestamp since B5.3; a date-only closing keeps its day)', async () => {
   const { isLive, liveWhere } = await workerModule('live.js');
   const w = await makeWorld(); // clock 2026-11-07T10:00Z
   const mk = (title, o) => seedJob(w, { title, sectors: ['Wind energy'], ...o });
@@ -39,12 +39,14 @@ test('B1: one live definition across every reader (UTC calendar days, closing da
   const open = mk('No Closing Date Engineer', { closing_at: null });
   const closed = mk('Status Closed Engineer', { status: 'closed' });
   const draft = mk('Draft Engineer', { status: 'draft' });
-  const liveIds = [todayDate, todayTs, open].sort();
+  const tonight = mk('Closes Tonight Engineer', { closing_at: '2026-11-07T23:59:59Z' });
+  const liveIds = [todayDate, tonight, open].sort(); // B5.3 S3: T00:00:00Z today closed at 00:00 (clock 10:00)
 
   // the JS rule and the SQL predicate agree row by row
   const rows = w.db.q('SELECT id, status, closing_at FROM jobs');
-  const bySql = w.db.q(`SELECT id FROM jobs WHERE ${liveWhere('', '?1')}`, '2026-11-07').map((r) => r.id).sort();
-  assert.deepEqual(rows.filter((r) => isLive(r, '2026-11-07')).map((r) => r.id).sort(), bySql);
+  const AT = '2026-11-07T10:00:00Z';
+  const bySql = w.db.q(`SELECT id FROM jobs WHERE ${liveWhere('', '?1')}`, AT).map((r) => r.id).sort();
+  assert.deepEqual(rows.filter((r) => isLive(r, AT)).map((r) => r.id).sort(), bySql);
   assert.deepEqual(bySql, liveIds);
 
   const list = await body(await w.fetch(get(IE, '/ie/jobs/')));
@@ -54,7 +56,7 @@ test('B1: one live definition across every reader (UTC calendar days, closing da
   const pub = (await jsonOf(await w.fetch(get(IE, '/api/jobs')))).jobs.map((j) => j.id).sort();
   const stats = await jsonOf(await w.fetch(get(IE, '/api/stats')));
   const { slugOf } = await workerModule('routes/board.js');
-  for (const [id, title, live] of [[yesterday, 'Closed Yesterday', false], [todayDate, 'Closes Today Date', true], [todayTs, 'Closes Today Midnight', true],
+  for (const [id, title, live] of [[yesterday, 'Closed Yesterday', false], [todayDate, 'Closes Today Date', true], [todayTs, 'Closes Today Midnight', false], [tonight, 'Closes Tonight', true],
     [open, 'No Closing Date', true], [closed, 'Status Closed', false], [draft, 'Draft Engineer', false]]) {
     assert.equal(list.includes(title), live, `list: ${title}`);
     assert.equal(sector.includes(title), live, `sector page: ${title}`);

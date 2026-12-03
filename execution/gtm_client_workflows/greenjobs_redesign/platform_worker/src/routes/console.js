@@ -147,8 +147,9 @@ ${regionSelect('uk')}
 <p id="view" hidden></p>
 </form></section>
 <section><h2>Jobs</h2>
-<label>Search <input id="search" type="search" placeholder="Title or employer"></label>
+<label>Search job titles <input id="search" type="search" maxlength="100" placeholder="Part of a job title, e.g. engineer"></label>
 <label>Status <select id="status-filter"><option value="">All</option><option value="live">Live</option><option value="draft">Draft</option><option value="closed">Closed</option></select></label>
+<p><label class="inline"><input type="checkbox" id="select-all"> Select every open job shown</label> <button type="button" id="bulk-close">Close selected</button> <span id="count" role="status"></span></p>
 <table><thead><tr><th>Title</th><th>Employer</th><th>Status</th><th>Closing</th><th></th></tr></thead><tbody id="jobs"></tbody></table></section>
 </main>
 <script src="/admin/console.js" defer></script>
@@ -197,16 +198,24 @@ const CONSOLE_JS = `'use strict';
     }
     view.hidden = !(urls && urls.length);
   }
+  // B5.3 (Diana, 3 Dec): the title search and status filter run server-side (?q=, ?status=) over every page,
+  // so an employer with hundreds of jobs finds similar titles; ticked open jobs close together (Close selected).
+  const countEl = document.getElementById('count');
+  const selectAll = document.getElementById('select-all');
+  const picked = new Set();
   function render() {
-    const q = search.value.trim().toLowerCase();
-    const st = statusFilter.value;
     tbody.replaceChildren();
+    for (const id of Array.from(picked)) if (!all.some((j) => j.id === id && j.status !== 'closed')) picked.delete(id);
     for (const j of all) {
-      if (st && j.status !== st) continue;
-      if (q && (j.title + ' ' + j.employer).toLowerCase().indexOf(q) < 0) continue;
       const tr = document.createElement('tr');
       tr.append(cell(j.title), cell(j.employer), cell(j.status), cell(j.closing));
       const td = document.createElement('td');
+      if (j.status !== 'closed') { // B5.4: tick to close several at once (Close selected)
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pick'; cb.checked = picked.has(j.id);
+        cb.setAttribute('aria-label', 'Select ' + j.title);
+        cb.addEventListener('change', () => { if (cb.checked) picked.add(j.id); else picked.delete(j.id); });
+        td.append(cb, ' ');
+      }
       td.append(button('Edit', () => fill(j)), ' ', button('Copy', () => copyJob(j)));
       if (j.status === 'live') {
         const a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View';
@@ -237,13 +246,44 @@ const CONSOLE_JS = `'use strict';
       const o = document.createElement('option'); o.value = name; dl.append(o);
     }
   }
+  let loadSeq = 0;
   async function load() {
-    const r = await api('GET', '/api/admin/jobs?limit=200');
-    all = r.data.jobs || [];
+    const seq = ++loadSeq;
+    const qs = '&q=' + encodeURIComponent(search.value.trim().slice(0, 100)) + '&status=' + encodeURIComponent(statusFilter.value);
+    const got = [];
+    let offset = 0;
+    for (let page = 0; page < 50 && offset !== null; page++) { // every page (200 each), so no job is cut off
+      const r = await api('GET', '/api/admin/jobs?limit=200&offset=' + offset + qs);
+      if (seq !== loadSeq) return; // a newer search started
+      if (r.status !== 200) { say('Could not load jobs: ' + (r.data.error || r.status)); break; }
+      got.push(...(r.data.jobs || []));
+      offset = r.data.next_offset ?? null;
+    }
+    all = got;
+    if (countEl) countEl.textContent = all.length + (all.length === 1 ? ' job' : ' jobs') + (search.value.trim() || statusFilter.value ? ' match' : '');
     render();
   }
-  search.addEventListener('input', render);
-  statusFilter.addEventListener('change', render);
+  let typing = null;
+  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(load, 300); });
+  statusFilter.addEventListener('change', load);
+  if (selectAll) selectAll.addEventListener('change', () => {
+    for (const j of all) if (j.status !== 'closed') { if (selectAll.checked) picked.add(j.id); else picked.delete(j.id); }
+    render();
+  });
+  const bulk = document.getElementById('bulk-close');
+  if (bulk) bulk.addEventListener('click', async () => {
+    const ids = all.filter((j) => picked.has(j.id) && j.status !== 'closed');
+    if (!ids.length) { say('Tick the jobs to close first.'); return; }
+    if (!window.confirm('Close ' + ids.length + (ids.length === 1 ? ' job' : ' jobs') + '? They leave the public board. You can reopen each one later.')) return;
+    let ok = 0; const failed = [];
+    for (const j of ids) {
+      const c = await api('POST', '/api/admin/jobs/' + encodeURIComponent(j.id) + '/close');
+      if (c.status === 200) { ok++; picked.delete(j.id); } else failed.push(j.title);
+    }
+    say('Closed ' + ok + (failed.length ? '. Not closed: ' + failed.join('; ') : '.'));
+    if (selectAll) selectAll.checked = false;
+    load();
+  });
   // Exactly one apply target per mode: show the matching field, clear the other so the API never sees both.
   function syncMode() {
     const mode = form.elements.apply_mode.value;

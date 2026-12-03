@@ -18,7 +18,7 @@
 import { accountOrigin, currentSession, cvStore } from '../accounts/core.js';
 import { esc } from '../render/lib.js';
 import { shellCtx, shellPage } from '../render/pages.js';
-import { CONSOLE_CSP, err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { CONSOLE_CSP, err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { isLive } from '../live.js';
 import { slugOf } from './board.js';
 
@@ -138,10 +138,10 @@ async function jobsPage(ctx, who, url) {
   const today = todayUtc(now);
   if (wantsJson(ctx.request)) {
     return json({ page: p, next_page: more ? p + 1 : null, jobs: rows.map((r) => ({ id: r.id, title: r.title, employer: r.employer || '', job_ref: r.job_ref || null,
-      live: isLive(r, today), status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : null, closing: r.closing_at ? r.closing_at.slice(0, 10) : null, applications: r.n })) });
+      live: isLive(r, nowIso(now)), status: r.status, posted: r.posted_at ? r.posted_at.slice(0, 10) : null, closing: r.closing_at ? r.closing_at.slice(0, 10) : null, applications: r.n })) });
   }
   const tr = rows.map((r) => `<tr><td>${esc(r.title)}</td><td>${esc(r.employer || '')}</td><td>${esc(r.job_ref || '')}</td>
-<td>${isLive(r, today) ? 'Live' : 'Closed'}</td><td>${esc(r.posted_at ? r.posted_at.slice(0, 10) : '')}</td><td>${esc(r.closing_at ? r.closing_at.slice(0, 10) : '')}</td>
+<td>${isLive(r, nowIso(now)) ? 'Live' : 'Closed'}</td><td>${esc(r.posted_at ? r.posted_at.slice(0, 10) : '')}</td><td>${esc(r.closing_at ? r.closing_at.slice(0, 10) : '')}</td>
 <td>${r.n ? `<a href="/employer/applications/?job=${encodeURIComponent(r.id)}">${r.n} applicant${r.n === 1 ? '' : 's'}</a>` : '0'}</td></tr>`).join('');
   const nav = `${p > 1 ? `<a href="/employer/applications/?page=${p - 1}">Newer jobs</a> ` : ''}${more ? `<a href="/employer/applications/?page=${p + 1}">Older jobs</a>` : ''}`;
   return page(site, who.email, 'Your jobs and applicants', `<table><thead><tr><th>Job</th><th>Employer</th><th>Reference</th><th>Status</th><th>Posted</th><th>Closing</th><th>Applicants</th></tr></thead>
@@ -254,7 +254,7 @@ export async function candidateApplications(c) {
   }
   const today = todayUtc(now);
   const rows = (await applicationsForAccount(env.DB, sess.account)).map((r) => ({ id: r.id, site: r.site, job_id: r.job_id,
-    title: r.title || null, employer: r.employer || null, date: r.submitted_at, live: isLive(r, today) }));
+    title: r.title || null, employer: r.employer || null, date: r.submitted_at, live: isLive(r, nowIso(now)) }));
   if (wantsJson(request)) return json({ applications: rows, total: rows.length });
   const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
 ${r.employer ? ` &middot; ${esc(r.employer)}` : ''} &middot; applied ${esc((r.date || '').slice(0, 10))}${r.site !== site ? ` (${esc(String(r.site).toUpperCase())})` : ''}</li>`).join('');

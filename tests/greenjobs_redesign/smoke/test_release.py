@@ -729,11 +729,18 @@ def test_stage_stops_when_stats_are_unusable(cfg, tmp_path, no_toml_placeholders
     assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
 
 
-def test_production_does_not_fetch_stats_or_deploy_extra_workers(cfg, tmp_path, no_toml_placeholders):
+def test_production_builds_boards_from_live_www_stats_and_deploys_no_extra_workers(cfg, tmp_path, no_toml_placeholders):
+    # B5.4 (3 Dec 2026): the prod raw-HTML <title> said 168 / 92 live while the list showed 106 / 84, because
+    # production built its boards without --stats-json. Production now reads its own www /api/stats.
     rel, fake = mk(resolved(cfg), "production", tmp_path, execute=False)
     rel.deploy_worker()
     rel.deploy_boards()
-    assert fake.gets == [] and not any("--stats-json" in l or "staging-uk" in l for l in rel.log)
+    assert "GET https://www.greenjobs.ie/api/stats?site=ie" in rel.log
+    assert "GET https://www.greenjobs.co.uk/api/stats?site=uk" in rel.log
+    assert fake.gets == []  # dry run: nothing fetched
+    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    assert all([b[i + 1].split("=")[0] for i, a in enumerate(b) if a == "--stats-json"] == ["ie", "uk"] for b in builds)
+    assert not any("staging-uk" in l for l in rel.log)
 
 
 @pytest.mark.parametrize(

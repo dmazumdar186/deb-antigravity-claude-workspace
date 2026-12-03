@@ -36,7 +36,7 @@ import { verifyAccessJwt } from '../auth.js';
 import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
-import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT } from './admin.js';
+import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
 import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
@@ -136,7 +136,13 @@ async function listOwn(ctx, who) {
   const { env, site } = ctx;
   const ids = who.staff ? null : JSON.stringify(who.employers.map((e) => e.employer_id));
   // every imported job, closed ones included (zero data loss, 2026-11-22): paged so a long history is never cut off
-  const offset = Math.max(0, Math.min(1e6, Number.parseInt(new URL(ctx.request.url).searchParams.get('offset') || '0', 10) || 0));
+  const params = new URL(ctx.request.url).searchParams;
+  const offset = Math.max(0, Math.min(1e6, Number.parseInt(params.get('offset') || '0', 10) || 0));
+  // B5.3 (Diana Lupu, 3 Dec: "no filter on the names of the jobs"): ?q= title search and ?status= filter, server-side
+  const status = params.get('status') || null;
+  if (status && !['draft', 'live', 'closed'].includes(status)) return err('invalid_status', 400);
+  const title = titleQuery(params);
+  if (title === false) return err('invalid_q', 400);
   const { results: rows } = await env.DB.prepare(
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
             j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
@@ -151,9 +157,10 @@ async function listOwn(ctx, who) {
        LEFT JOIN job_strategies_meta m ON m.job_id = j.id LEFT JOIN job_counters c ON c.job_id = j.id
        LEFT JOIN job_facets fc ON fc.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
+        AND (?4 IS NULL OR j.status = ?4) AND ${TITLE_MATCH('j', '?5')}
       ORDER BY j.updated_at DESC, j.id LIMIT ${LIST_PAGE + 1} OFFSET ?3`,
   )
-    .bind(site, ids, offset)
+    .bind(site, ids, offset, status, title)
     .all();
   const results = rows.slice(0, LIST_PAGE);
   return json({
