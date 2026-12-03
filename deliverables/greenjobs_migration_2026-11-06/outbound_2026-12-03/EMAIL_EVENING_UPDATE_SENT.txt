@@ -1,0 +1,31 @@
+# Sent by the operator 3 Dec 2026 evening, reply on 'Re: GreenJobs: answers to today's questions' to accounts@gaiatalent.com, keith@gaiatalent.com, rashieda.ely@greenjobs.ie. Point 9 trimmed by the operator to the ticket CSV only.
+
+Hi Diana, Keith and Rashieda,
+
+Here is where things stand this evening.
+
+1. Correction to my answer 12 earlier today. I wrote that only 5 of the 106 live greenjobs.ie jobs give a salary figure. That was wrong. Salaries brought over from the old system had been stored 100 times too large, which is why the salary summary counted none of them. The summary is now corrected. It shows a salary for 41 of the 106 live greenjobs.ie jobs (39%, median €70k) and for 38 of the 82 live greenjobs.co.uk jobs (46%, median £49k). For example, the Senior Energy Engineer job on greenjobs.ie now shows €50k–75k.
+
+2. Diana, the 168 was an out-of-date count on both home pages. Both home pages now show the live count, in the page text and in the title that search engines and link previews read: "GreenJobs IE — 106 live green roles across Ireland" and "GreenJobs UK — 82 live green roles across the UK".
+
+3. Diana, the job title filter is live. In the admin posting console, the Jobs list below the "Post a job" form now has a "Search job titles" box, a Status filter (All, Live, Draft, Closed) and a "Close selected" button: tick several jobs, then click it to close them together. Each company's own account has the same controls on its Jobs list.
+
+4. Why Gaia Talent shows over 100 jobs. Gaia Talent has 86 live jobs on greenjobs.ie and 41 on greenjobs.co.uk. Of these, 16 and 14 were posted on the new system today; the rest came from the old system. Many share a title: the 86 have 77 different titles and the 41 have 30. Gaia Talent's Jobs list also shows its closed jobs from the old system (3,005 on greenjobs.ie and 3,715 on greenjobs.co.uk); choose Live in the Status filter to see only live jobs. To close any that should not be live, search the title, tick them and click "Close selected".
+
+5. The missing RSSB logo. The Emissions Analyst job on greenjobs.co.uk had been posted under a new company record, "Rail Safety and Standards Board", instead of RSSB's existing account, "Rail Safety and Standards Board (RSSB)", which holds the logo. I moved the job to the existing account and the logo now shows. In the next update, staff will choose an existing company when posting a job and will be able to upload a logo.
+
+6. Views and clicks for clients. Each company's own account already shows Views and Applications for each job in its Jobs list. Clicks on links to external application pages are not yet recorded. The next update adds click counts and a report per client for staff, with a download.
+
+7. Keith, thank you for your answers. These go on the build list for the next updates:
+A. Company pages rebuilt to list each company's live jobs, so nothing needs to be taken down in the meantime. Rashieda, I will go through this with you tomorrow, as Keith asked.
+B. More than three sectors per job, so each job carries more key words.
+C. The wide banner adverts stay on GreenJobs instead of going to the advertiser's website.
+D. Click statistics for adverts.
+E. Documents attached to jobs.
+F. A job reference field on the job form.
+G. Staff create a company, its sign-in email and its jobs from the admin page, and companies post and pay for jobs themselves.
+H. A job listed under each region chosen for it, and no others.
+
+8. One question for G: does Gaia already take card payments online, and with which provider, so that payments go to Gaia when companies post and pay themselves? The provider's name is all I need; please do not send account numbers or passwords by email.
+
+9. To fix first the problems your customers run into most, the thing that would help the most: A CSV of the last 12 months of customer support tickets, with only the date, subject and category of each, and no names. A full year also catches the rarer problems a shorter period misses.
