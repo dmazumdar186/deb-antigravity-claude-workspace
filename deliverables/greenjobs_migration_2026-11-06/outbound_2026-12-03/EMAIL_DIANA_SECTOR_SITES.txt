@@ -1,0 +1,5 @@
+Hi Diana,
+
+1. Yes, the sector decides it. Each sector website now opens the jobs on greenjobs.co.uk for its sector: windjobsuk.com shows the Wind energy jobs, waterjobsuk.com the Water & flood jobs, and so on.
+2. A job posted to greenjobs.co.uk with that sector and Status set to Live appears there within 5 minutes. Under "Post to", tick greenjobs.co.uk or both; a job posted to greenjobs.ie only does not appear on the sector websites.
+3. If a job fits two or three sectors, choose each one and it appears on each matching sector website.
