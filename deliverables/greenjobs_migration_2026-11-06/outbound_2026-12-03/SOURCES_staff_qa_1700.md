@@ -42,3 +42,4 @@ W = execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src (read 
 2. Gmail thread 1a23c92db644daff ("Small changes"), Keith Molony <keith@gaiatalent.com> 15:42Z: change the "Why GreenJobs" text.
 3. Keith Molony 16:57 (UK time) email to the team, pasted into the session by the operator: move the advertisers' ticker above the "Latest Roles" heading.
 4. Diana's earlier questions (sector-site criteria, create new clients, company page gone, featured logos stay on GreenJobs): qa/evidence/switch_2026-12-03/staff_questions_facts.md and staff_questions_audit.md (from the same thread).
+5. "We are making all three changes" / "We are correcting the summary" (round-2 fix pass, 16:2x UTC): the work is under way on release branch greenjobs/commit-b53 (worktree .tmp/gj_b53, created 3 Dec from the live release a774da13; brief covers salary summary, B Corp link, "Why GreenJobs" text, ticker above "Latest roles"). Not live; no date given.
