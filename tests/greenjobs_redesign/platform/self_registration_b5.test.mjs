@@ -482,10 +482,10 @@ test('company: replaying a verify link creates nothing twice', async () => {
 });
 
 test('B5.1: new-company staff notification goes to every address in REGISTRATION_NOTIFY_EMAIL (invalid ones dropped)', async () => {
-  const w = await world({ REGISTRATION_NOTIFY_EMAIL: 'diana@greenjobs.ie, rashieda@greenjobs.ie,not-an-email,debanjan@prodcraft.fyi' });
+  const w = await world({ REGISTRATION_NOTIFY_EMAIL: 'diana@greenjobs.ie, rashieda.ely@greenjobs.ie,not-an-email,debanjan@prodcraft.fyi' });
   const s = await registerCompany(w, { sites: 'ie' });
   assert.equal(s.staffMail.length, 1);
-  assert.deepEqual(s.staffMail[0].payload.to, ['diana@greenjobs.ie', 'rashieda@greenjobs.ie', 'debanjan@prodcraft.fyi']);
+  assert.deepEqual(s.staffMail[0].payload.to, ['diana@greenjobs.ie', 'rashieda.ely@greenjobs.ie', 'debanjan@prodcraft.fyi']);
 });
 
 // ---------- B5 fix pass (gate 3 Dec: MAJOR 1-4, MINOR 1-10) ----------

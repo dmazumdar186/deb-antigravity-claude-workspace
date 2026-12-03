@@ -573,12 +573,12 @@ LIVE_CONFIRM = "send-applications"
 HOST_SITE_MAP = '{"greenjobs.ie":"ie","www.greenjobs.ie":"ie","greenjobs.co.uk":"uk","www.greenjobs.co.uk":"uk"}'
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"  # GreenJobs Zero Trust (Free), access_setup.py 30 Nov
 ACCESS_AUD = "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5"
-STAFF_EMAILS = "debanjan@prodcraft.fyi,diana@greenjobs.ie,rashieda@greenjobs.ie,keith@gaiatalent.com,accounts@gaiatalent.com"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
-REGISTRATION_NOTIFY_EMAIL = "diana@greenjobs.ie,rashieda@greenjobs.ie,debanjan@prodcraft.fyi"   # B5: new company registrations waiting for approval
+STAFF_EMAILS = "debanjan@prodcraft.fyi,diana@greenjobs.ie,rashieda.ely@greenjobs.ie,keith@gaiatalent.com,accounts@gaiatalent.com"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
+REGISTRATION_NOTIFY_EMAIL = "diana@greenjobs.ie,rashieda.ely@greenjobs.ie,debanjan@prodcraft.fyi"   # B5: new company registrations waiting for approval
 ACCESS_SERVICE_TOKEN_IDS = ""
 APPLY_ROUTING = "inbox"
-APPLY_INBOX_IE = "rashieda@greenjobs.ie"   # last resort only: job apply_email -> company-profile email (Diana 26 Nov) -> this inbox
-APPLY_INBOX_UK = "rashieda@greenjobs.ie"   # same; no greenjobs.co.uk mailboxes exist
+APPLY_INBOX_IE = "rashieda.ely@greenjobs.ie"   # last resort only: job apply_email -> company-profile email (Diana 26 Nov) -> this inbox
+APPLY_INBOX_UK = "rashieda.ely@greenjobs.ie"   # same (3 Dec: rashieda@ is not a mailbox; Diana 25 Nov list has rashieda.ely@ and info@greenjobs.co.uk)
 # Switch-day flip (CUTOVER_RUNBOOK §2, one committed change + `release.py promote`, never a dashboard edit):
 #   MAIL_PROVIDER = "resend", DRY_RUN = "0", LIVE_CONFIRM = "send-applications"; `release.py check-config --golive` must exit 0 first.
 MAIL_PROVIDER = "resend"
