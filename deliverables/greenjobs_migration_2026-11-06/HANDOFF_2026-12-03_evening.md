@@ -44,3 +44,9 @@ operator's explicit word.
 1. S1 fixed: dead imported jobs live (rows closed, importer fixed). 2. S2: sign-in links (one-time code in URL) recorded
    by Cloudflare Workers Logs; next release. 3. S3: live.js date-only closing compare (job visible until midnight).
 4. S2: company pages stale (client question A). 5. Banner ads off-site (question C).
+
+## Update 16:3x UTC (privacy worker done)
+1. B5.2 privacy decisions applied: greenjobs/commit-b52 head 8ceb57bf (CV search on legitimate interests, backups 45 days);
+   privacy tests pass; re-run test_build.py once before staging. Text export `.tmp/redteam/drafts/privacy_b52.txt`.
+2. R2 rule `d1-backups-expire-45d` live on greenjobs-backups prefix `d1/` only (commit f15ddadf, evidence backup_lifecycle_45d.txt).
+   D1 Time Travel 30 days. Offsite S3 copy is off (DPA approval false); when built it needs its own 45-day rule.
