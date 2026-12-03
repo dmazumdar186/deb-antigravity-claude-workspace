@@ -41,7 +41,7 @@ import subprocess
 import sys
 import unicodedata
 from collections import Counter
-from datetime import date
+from datetime import date, datetime, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 from typing import Any
@@ -977,6 +977,50 @@ def is_live(j: dict[str, Any], today: date) -> bool:
     return str(j.get("status") or "live") == "live" and not is_closed(j, today)
 
 
+# B5.5 item 12: the static export's live instant (release.py passes --live-at now for every non-seed build). A
+# board built from an older snapshot (fetched date) otherwise kept jobs that closed since then in jobs.json.
+LIVE_AT = ""
+LIVE_AT_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+
+
+def closing_instant(raw: Any) -> str:
+    """The closing value as live.js compares it: a timestamped ISO value -> YYYY-MM-DDTHH:MM:SSZ (UTC as given, a
+    missing Z/offset read as UTC); anything else -> the calendar day parse_date gives ('' when unknown)."""
+    s = str(raw or "").strip()
+    m = re.match(r"^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$", s)
+    if not m:
+        return parse_date(s)
+    day, hh, mm, ss, tz = m.groups()
+    try:
+        dt = datetime.fromisoformat(f"{day}T{hh}:{mm}:{ss or '00'}" + ("+00:00" if not tz or tz == "Z" else tz))
+    except ValueError:
+        return parse_date(s)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def is_live_at(status: Any, closing: str, at: str) -> bool:
+    """platform_worker/src/live.js isLive() on the full instant: a date-only closing keeps its whole day; a
+    timestamped one is live while it is after `at`."""
+    if str(status or "live") != "live":
+        return False
+    if not closing:
+        return True
+    if len(closing) <= 10 or len(at) <= 10:
+        return closing[:10] >= at[:10]
+    return closing > at
+
+
+def resolve_live_at(value: str) -> str:
+    """--live-at: 'now' (UTC wall clock) or YYYY-MM-DDTHH:MM:SSZ; '' = off."""
+    if not value:
+        return ""
+    if value == "now":
+        return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not LIVE_AT_RE.match(value):
+        raise ValueError(f"--live-at takes 'now' or YYYY-MM-DDTHH:MM:SSZ, got {value!r}")
+    return value
+
+
 def closing_within(j: dict[str, Any], today: date, n: int = 7) -> bool:
     """Closing date within the next n days: 0..n inclusive (today counts)."""
     d = days_until(j.get("closing") or "", today)
@@ -1073,7 +1117,9 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
              "salary_text": repair_pounds(str(j.get("salary_text") or "")), "title": tidy_text(repair_pounds(str(j.get("title") or ""))),
              "location": tidy_text(j.get("location") or "")}
         closing = parse_date(j.get("closing"))
-        if not is_live({"status": j.get("status"), "closing": closing}, today):
+        if not is_live({"status": j.get("status"), "closing": closing}, today) or (
+            LIVE_AT and not is_live_at(j.get("status"), closing_instant(j.get("closing")), LIVE_AT)
+        ):
             closed.append({"id": jid, "title": str(j["title"]).strip(), "closing": closing})
             continue
         sectors = assign_sectors(j)
@@ -1584,27 +1630,28 @@ def https_href(href: str) -> str:
     return "https://" + href[len("http://") :] if href.startswith("http://") else href
 
 
+AD_ID_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")  # = platform_worker/src/clicks.js AD_ID_RE
+
+
+def go_ad(b: dict[str, Any], path: str, root: str = "/") -> str:
+    """B5.5 item 3: an advert click goes through the Worker's /go/ad/<id>?to=<path> (one daily_counts ad_click, then a
+    302 to `path`, which clicks.js adTarget only accepts on this board's jobs or company pages). An ad without a
+    safe id links straight to the path (still on-site, just not counted). `root` keeps static pages relative ("../"
+    on Pages, "/" in the Worker); `to` is always the absolute board path the Worker checks."""
+    ad_id = str(b.get("id") or "")
+    return f"{root}go/ad/{ad_id}?to={quote(path, safe='')}" if AD_ID_RE.match(ad_id) else root + path.lstrip("/")
+
+
 def banner_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
-    """A banner's two possible click-throughs (eye r5 R5-3, decided at render time by resolve_ad_hrefs):
-    norm   = the advertiser's normalised employer name when the live ad pointed at its employer page, else "";
-    search = this board's search for that employer (used only while it has live roles);
-    away   = the advertiser's own site: brand_live "website", else the ad's external href (never the retired
-             platform), else this edition's home. Never an empty result page."""
-    alt = str(b.get("alt") or "")
-    href = str(b.get("href") or "")
-    site = str(b.get("website") or "")
-    if site.startswith(("https://", "http://")) and not is_old_platform_url(site):
-        away = https_href(site)
-    elif href.startswith(("https://", "http://")) and not is_old_platform_url(href):
-        away = https_href(href)
-    else:
-        away = f"{root}{ed_key}/index.html"
-    employer = b.get("href_rule") == "employer_search"
-    return {
-        "norm": name_norm(alt) if employer else "",
-        "search": f"{root}{ed_key}/jobs/index.html?q={quote(alt)}" if employer else "",
-        "away": away,
-    }
+    """A wide banner's click-through (Keith 3 Dec 2026, decision C: a paid banner links to the advertiser's GreenJobs
+    company page or the jobs, never off-site; supersedes eye r5 R5-3's "advertiser's own site"). An employer's ad goes
+    to its company page /{ed}/employers/<slug>/ (live roles from D1, or its no-live-roles page; /go/ad falls back to
+    the jobs list when no employer has that slug); any other ad (the boards' own social banner, a partner) to this
+    edition's jobs. Both go through /go/ad (item 3)."""
+    alt = str(b.get("alt") or "").strip()
+    employer = b.get("href_rule") == "employer_search" and alt
+    target = go_ad(b, f"/{ed_key}/employers/{slugify(alt)}/" if employer else f"/{ed_key}/jobs/", root)
+    return {"norm": "", "search": target, "away": target}
 
 
 def tile_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
@@ -1612,8 +1659,9 @@ def tile_targets(b: dict[str, Any], ed_key: str, root: str) -> dict[str, str]:
     on this board: the employer's search on the board (live roles or not), so a tile never sends a visitor off-site.
     An unnamed tile falls back to this edition's employers page. Leaderboards keep banner_targets (paid ads)."""
     alt = str(b.get("alt") or "").strip()
-    onsite = f"{root}{ed_key}/jobs/index.html?q={quote(alt)}" if alt else f"{root}{ed_key}/employers/index.html"
-    return {"norm": name_norm(alt) if alt else "", "search": onsite, "away": onsite}
+    # B5.5 item 3: counted through /go/ad (to = the board's search for the employer, or the jobs list when unnamed)
+    onsite = go_ad(b, f"/{ed_key}/jobs/index.html?q={quote(alt)}" if alt else f"/{ed_key}/jobs/", root)
+    return {"norm": "", "search": onsite, "away": onsite}
 
 
 def banner_href(
@@ -1849,7 +1897,9 @@ JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 def check_dataset(data: dict[str, Any]) -> list[str]:
     problems: list[str] = []
-    if not data["jobs"]:
+    # B5.5 item 12: under --live-at an all-closed snapshot is a true empty live set (the Worker serves the jobs from
+    # D1); without it an empty set still means a broken dataset
+    if not data["jobs"] and not (LIVE_AT and data.get("closed")):
         problems.append("no usable jobs after normalisation")
     for j in data["jobs"]:
         if not JOB_ID_RE.match(j["id"]):
@@ -4455,6 +4505,9 @@ def main() -> int:
                              "output, so the static fallback equals the seeded D1 live set; pass --today with it)")
     parser.add_argument("--site-base", default="", help="absolute base URL for sitemap/canonical (overrides config.json)")
     parser.add_argument("--today", type=date.fromisoformat, default=None, help="build date YYYY-MM-DD (default: the dataset's fetched date); closed roles are dropped relative to it")
+    parser.add_argument("--live-at", default="",
+                        help="drop roles closed at this UTC instant ('now' or YYYY-MM-DDTHH:MM:SSZ), the Worker's live rule "
+                             "(live.js); release.py passes 'now' so the static jobs.json matches the D1 live set")
     parser.add_argument("--moved-notice", action="store_true",
                         help="show the site-wide 'GreenJobs has a new website' sign-in notice (default off; or config.json moved_notice: true)")
     parser.add_argument("--live-api", action="store_true",
@@ -4483,7 +4536,11 @@ def main() -> int:
             parser.error(f"--stats-json {ed_key}: {type(e).__name__}")
         if not isinstance(stats[ed_key], dict):
             parser.error(f"--stats-json {ed_key}: not a JSON object")
-    global LIVE_API, API_BASE
+    global LIVE_API, API_BASE, LIVE_AT
+    try:
+        LIVE_AT = resolve_live_at(args.live_at)
+    except ValueError as e:
+        parser.error(str(e))
     for item in args.edition_origin:
         ed_key, _, url = item.partition("=")
         url = url.rstrip("/")

@@ -152,7 +152,9 @@ test('R5-2: featured roles from the seed are pinned first and tagged on the Work
 const adLinks = (page) => [...page.matchAll(/<a class="ad (ad--ban|ad--fea)" href="([^"]+)"[^>]*><img src="[^"]+" alt="([^"]*)"/g)]
   .map((m) => ({ cls: m[1], href: unesc(m[2]), alt: unesc(m[3]) }));
 
-test('R5-3: every banner and tile lands on roles or on the advertiser\'s own site, never an empty result (staging seed)', async () => {
+// B5.5 (Keith 3 Dec, decision C) supersedes R5-3's "advertiser's own site": every ad stays on GreenJobs, counted through
+// the Worker's /go/ad redirect, which only lands on this board's jobs or company pages.
+test('R5-3 / B5.5 C: every banner and tile goes through /go/ad and lands on a GreenJobs page (staging seed)', async () => {
   const { w } = await seededWorld();
   for (const site of ['ie', 'uk']) {
     for (const path of [`/${site}/jobs/`, `/${site}/jobs/${w.db.q('SELECT id FROM jobs WHERE site = ?1 AND status = \'live\' LIMIT 1', site)[0].id.split(':')[2]}/`]) {
@@ -161,45 +163,36 @@ test('R5-3: every banner and tile lands on roles or on the advertiser\'s own sit
       assert.ok(ads.length >= 3, `${site} ${path}: ads`);
       for (const a of ads) {
         assert.doesNotMatch(a.href, /__GJ_AD_HREF_/, 'placeholder resolved');
-        assert.ok(!a.href.startsWith('http://'), `${a.alt}: plain-http ad link (R5-8)`);
-        if (a.href.startsWith('/')) {
-          const r = await text(w, HOST[site], a.href);
-          assert.equal(r.status, 200, a.href);
-          const n = Number(/<b>(\d+)<\/b> roles/.exec(r.body)?.[1] || 0);
-          // a leaderboard search link only while it has roles; a Featured Employers tile always stays on the board
-          // (operator 3 Dec 2026), so its search may show 0 roles
-          assert.ok(n > 0 || !a.href.includes('?q=') || a.cls === 'ad--fea', `${site} ${a.alt}: ${a.href} lands on 0 roles`);
-        } else {
-          assert.notEqual(a.cls, 'ad--fea', `${a.alt}: a Featured Employers tile links off-site (${a.href})`);
-          assert.match(a.href, /^https:\/\//, `${a.alt}: external`);
-          assert.doesNotMatch(a.href, /greenjobs\.(ie|co\.uk)\/(browse-jobs|jobboard)|\.asp\b/i, `${a.alt}: never the retired board`);
-        }
+        assert.match(a.href, /^\/go\/ad\/[A-Za-z0-9_.-]+\?to=/, `${a.alt}: counted, on-site`);
+        const r = await w.fetch(get(HOST[site], a.href));
+        assert.equal(r.status, 302, a.href);
+        const to = r.headers.get('Location');
+        assert.match(to, new RegExp(`^/${site}/(jobs|employers)/`), `${a.alt}: ${to}`);
+        assert.equal((await text(w, HOST[site], to)).status, 200, to);
       }
-      // R5-4: a visible label on the leaderboards; tiles are employers only
       assert.match(page, /<aside class="ads ads--top"[^>]*><div class="wrap"><p class="ads__lbl">Advertisement<\/p>/);
       for (const a of ads.filter((x) => x.cls === 'ad--fea')) assert.doesNotMatch(a.alt, /^(Facebook|X|LinkedIn|CV Writers)$/, `${a.alt} is not an employer`);
     }
   }
 });
 
-test('R5-3: the target follows live data per request (no roles -> own site; a live role -> its search)', async () => {
+test('R5-3 / B5.5 C: an employer leaderboard goes to its company page, live roles or not; the tile to its search', async () => {
   const w = await makeWorld();
   seedJob(w, { site: 'uk', title: 'Unrelated Ecologist', employer: 'Someone Else' });
   const all = (page) => adLinks(page).filter((a) => a.alt === 'Thomson Environmental Consultants');
-  const thomson = (page) => all(page).map((a) => a.href);
+  const COMPANY = '/uk/employers/thomson-environmental-consultants/';
   const SEARCH = '/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants';
-  let links = all((await text(w, HOST.uk, '/uk/jobs/')).body);
-  assert.ok(links.some((a) => a.cls === 'ad--ban') && links.some((a) => a.cls === 'ad--fea'), 'Thomson leaderboard + tile');
-  // no live roles: the leaderboard goes to the advertiser's site; the tile stays on GreenJobs (operator 3 Dec 2026)
-  assert.ok(links.filter((a) => a.cls === 'ad--ban').every((a) => a.href === 'https://www.thomsonec.com/'), links.map((a) => a.href).join(' '));
-  assert.ok(links.filter((a) => a.cls === 'ad--fea').every((a) => a.href === SEARCH), links.map((a) => a.href).join(' '));
-  let hrefs;
-  seedJob(w, { site: 'uk', title: 'Senior Ecologist', employer: 'Thomson Environmental Consultants Ltd' });
-  hrefs = thomson((await text(w, HOST.uk, '/uk/jobs/')).body);
-  assert.ok(hrefs.every((h) => h === SEARCH), hrefs.join(' '));
-  const r = await text(w, HOST.uk, hrefs[0]);
-  assert.match(r.body, /<b>1<\/b> roles/);
-  // the gone page uses the same live set
-  const gone = (await text(w, HOST.uk, '/uk/jobs/99999999/')).body;
-  assert.ok(thomson(gone).every((h) => h.startsWith('/uk/jobs/index.html?q=')));
+  for (const withRole of [false, true]) {
+    if (withRole) seedJob(w, { site: 'uk', title: 'Senior Ecologist', employer: 'Thomson Environmental Consultants' });
+    const links = all((await text(w, HOST.uk, '/uk/jobs/')).body);
+    assert.ok(links.some((a) => a.cls === 'ad--ban') && links.some((a) => a.cls === 'ad--fea'), 'Thomson leaderboard + tile');
+    for (const a of links) {
+      const to = decodeURIComponent(a.href.split('?to=')[1]);
+      assert.equal(to, a.cls === 'ad--ban' ? COMPANY : SEARCH, `${withRole} ${a.cls}`);
+    }
+  }
+  // the company page lists the live role (from D1)
+  const r = await text(w, HOST.uk, COMPANY);
+  assert.equal(r.status, 200);
+  assert.match(r.body, /Senior Ecologist/);
 });

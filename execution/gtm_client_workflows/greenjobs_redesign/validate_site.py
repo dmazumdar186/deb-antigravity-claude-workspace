@@ -361,6 +361,10 @@ def validate(site: Path, jobs_by_edition: dict[str, list[dict[str, Any]]], data_
             target = page.resolve() if not path_part else (page.parent / path_part).resolve()
             if not _inside(target, site):
                 fails.append(f"{rel}: {attr}=\"{stripped}\" escapes the site root")
+            elif target.relative_to(site.resolve()).parts[:1] == ("go",) and tag == "a":
+                # B5.5 item 3: /go/ad/<id>?to=... is the Worker's counted advert redirect (a production route, proxied
+                # on staging); there is no file behind it by design
+                continue
             elif not target.exists():
                 fails.append(f"{rel}: {attr}=\"{stripped}\" does not resolve to a file")
         for img in doc.images:

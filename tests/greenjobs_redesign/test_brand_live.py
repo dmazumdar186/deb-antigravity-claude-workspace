@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from urllib.parse import quote
 import shutil
 import sqlite3
 import sys
@@ -315,5 +316,7 @@ def test_featured_tile_never_off_site():
     }
     out = bs.banner_slots(brand, "ie", "/", live_norms=frozenset())
     tiles = re.findall(r'<a class="ad ad--fea" href="([^"]+)"', out["banner_fea"])
-    assert [unescape(h) for h in tiles] == ["/ie/jobs/index.html?q=Acme%20Energy", "/ie/jobs/index.html?q=Beta%20%26%20Co"]
-    assert 'href="https://acme.example/"' in out["banner_top"]
+    go = lambda ad, to: f"/go/ad/{ad}?to=" + quote(to, safe="")  # noqa: E731  (B5.5 item 3: counted redirect)
+    assert [unescape(h) for h in tiles] == [go("f1", "/ie/jobs/index.html?q=Acme%20Energy"), go("f2", "/ie/jobs/index.html?q=Beta%20%26%20Co")]
+    # B5.5 decision C: a leaderboard never links off-site; a non-employer ad goes to the edition's jobs
+    assert "acme.example" not in out["banner_top"] and go("t1", "/ie/jobs/") == unescape(re.search(r'href="([^"]+)"', out["banner_top"]).group(1))

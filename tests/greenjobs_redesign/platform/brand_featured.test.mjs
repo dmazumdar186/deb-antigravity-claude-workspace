@@ -81,12 +81,14 @@ test('GAP 5: every captured banner slot renders with its image, link and rel="sp
           const a = page.slice(page.lastIndexOf('<a ', page.indexOf(img)), page.indexOf(img));
           assert.match(a, /rel="sponsored noopener"/, `${b.id}: rel`);
           const href = /href="([^"]+)"/.exec(a)[1].replace(/&amp;/g, '&');
-          // eye r5 R5-3: no advertiser has a live role in this world, so each ad goes to the advertiser's own site
-          const own = (BRAND.advertisers?.[site] || {})[b.alt.toLowerCase()]?.website;
-          // operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search)
-          if (slot === 'featured') assert.equal(href, `/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`, `${b.id}: tile stays on the board`);
-          else if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
-          else assert.equal(href, b.href.replace(/^http:\/\//, 'https://'), `${b.id}: same target as live (https)`);
+          // B5.5: every ad is counted through /go/ad and stays on GreenJobs (Keith 3 Dec, decision C): a Featured
+          // Employers tile -> the board's employer search; an employer's leaderboard -> its company page; any other
+          // leaderboard (the boards' social banner, a partner) -> the edition's jobs
+          const go = (to) => `/go/ad/${b.id}?to=${encodeURIComponent(to)}`;
+          const slug = b.alt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+          if (slot === 'featured') assert.equal(href, go(`/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`), `${b.id}: tile stays on the board`);
+          else if (b.href_rule === 'employer_search') assert.equal(href, go(`/${site}/employers/${slug}/`), `${b.id}: company page`);
+          else assert.equal(href, go(`/${site}/jobs/`), `${b.id}: the edition's jobs`);
           assert.doesNotMatch(href, /adredirect|\/browse-jobs\/|jobboard/i, 'never a link into the retired platform');
         }
       }

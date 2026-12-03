@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import json
 import re
+from html import unescape
+from urllib.parse import quote
 import shutil
 import sqlite3
 import sys
@@ -105,13 +107,15 @@ def test_banner_target_rule():
     ).group(
         1
     )  # noqa: E731
-    search = "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
-    # operator 3 Dec 2026: the Featured Employers tile stays on GreenJobs (the board's search), live roles or not
-    assert a(none["banner_fea"]) == search
-    assert a(some["banner_fea"]) == search
-    # the leaderboards keep R5-3: the advertiser's own site while it has no live roles, else its search
+    q = "/uk/jobs/index.html?q=Thomson%20Environmental%20Consultants"
+    search = f"/go/ad/{b['id']}?to=" + quote(q, safe="")
+    # operator 3 Dec 2026: the Featured Employers tile stays on GreenJobs (the board's search), live roles or not;
+    # B5.5 item 3: counted through the Worker's /go/ad redirect
+    assert unescape(a(none["banner_fea"])) == search
+    assert unescape(a(some["banner_fea"])) == search
+    # B5.5 decision C (Keith 3 Dec): the leaderboards link to the advertiser's GreenJobs company page, never off-site
     tops = re.findall(r'href="([^"]+)"[^>]*><img src="/assets/banners/[^"]+" alt="Thomson Environmental Consultants"', none["banner_top"] + none["banner_fea"].split("ads__tiles")[0])
-    assert tops and all(h == "https://www.thomsonec.com/" for h in tops), tops
+    assert tops and all(unescape(h).endswith("?to=" + quote("/uk/employers/thomson-environmental-consultants/", safe="")) for h in tops), tops
     for h in (html_none, html_some):
         assert "__GJ_AD_HREF_" not in h and 'href="http://' not in h
         assert '<p class="ads__lbl">Advertisement</p>' in h
