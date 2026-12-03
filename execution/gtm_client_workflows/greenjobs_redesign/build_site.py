@@ -3000,6 +3000,23 @@ def overlay_kpis(stats_by_ed: dict[str, dict[str, Any]] | None) -> Any:
     return kpis
 
 
+STAT_TEXT_RE = re.compile(r'data-stat="([a-z0-9_.]+)"[^>]*>([^<]*)<')
+_HEAD_COUNT_ATTR = re.compile(r'(<meta (?:name|property)="(?:description|og:title|og:description|twitter:title|twitter:description)" content=")([^"]*)(")')
+
+
+def retitle_counts(html_text: str, built_n: str | None, stats: dict[str, Any]) -> str:
+    """B5 (panel 3 Dec): the <title> and the description / social meta print the live-role count as plain text (no
+    data-stat slot fits there). A --stats-json build rewrites "<built count> live" to the API's salary.n_jobs, so a
+    page never says 88 live roles in its title and 164 in its body. Only the exact build-time figure is replaced."""
+    ok, v = stat_lookup(stats, "salary.n_jobs")
+    if not built_n or not ok or v is None or not str(built_n).strip().isdigit():
+        return html_text
+    pat = re.compile(r"(?<![\d.,])" + re.escape(str(built_n).strip()) + r"(?= live\b)")
+    swap = lambda s: pat.sub(str(v), s)  # noqa: E731
+    html_text = re.sub(r"(<title>)([^<]*)(</title>)", lambda m: m.group(1) + swap(m.group(2)) + m.group(3), html_text, count=1)
+    return _HEAD_COUNT_ATTR.sub(lambda m: m.group(1) + swap(m.group(2)) + m.group(3), html_text)
+
+
 def apply_stats_overlay(out: Path, stats_by_ed: dict[str, dict[str, Any]]) -> list[str]:
     """--stats-json: write the deployed Worker's figures into every data-stat slot of each edition, and its KPI
     payload into the dashboard's gj-dash block (the charts and CSV), after validation (which checks the build's
@@ -3014,7 +3031,9 @@ def apply_stats_overlay(out: Path, stats_by_ed: dict[str, dict[str, Any]]) -> li
             raw = f.read_text(encoding="utf-8")
             if "data-stat=" not in raw:
                 continue
+            built_n = next((t for k, t in STAT_TEXT_RE.findall(raw) if k == "salary.n_jobs"), None)
             new, n, unknown = fill_stat_markers(raw, stats)
+            new = retitle_counts(new, built_n, stats)
             problems += [f"{f.relative_to(out)}: data-stat={k!r} is not a figure of /api/stats" for k in sorted(set(unknown))]
             if f.parent.name == "dashboard" and isinstance(stats.get("kpis"), dict):
                 m = re.search(r'(<script type="application/json" id="gj-dash">)(.*?)(</script>)', new, re.S)
@@ -3414,7 +3433,8 @@ def build_edition(
         path.write_text(html_text, encoding="utf-8")
 
     # "live": GET /api/stats replaces the build-time figures ([data-live]) once jobs come from the platform Worker.
-    SCRIPTS = {"home": ["landscape", "live"], "jobs": ["jobs", "fit"], "sectors": ["charts", "explore"], "insights": ["charts", "explore", "live"], "guide_salary": ["live"], "compass": ["compass"], "employers": ["adbuilder"]}
+    # B5 (panel 3 Dec): every page that prints the live-role count refreshes it (and its <title>) from /api/stats
+    SCRIPTS = {"home": ["landscape", "live"], "jobs": ["jobs", "fit"], "sectors": ["charts", "explore", "live"], "insights": ["charts", "explore", "live"], "guide_salary": ["live"], "guides": ["live"], "compass": ["compass"], "employers": ["adbuilder", "live"]}
 
     def page(name: str, depth: int, page_key: str, title: str, desc: str, body: dict[str, str], **kw: Any) -> str:
         ctx = shell_ctx(data, depth, page_key, title, desc, brief=brief, site_base=site_base, **kw)
@@ -3606,7 +3626,7 @@ def build_edition(
                                     same_path="guides/index.html"))
     # GAP J12/J17: candidate-account, contact and report-a-concern pages (ops/redirects.py points the old URLs here)
     for name, (rel, title, desc, body) in legacy_pages.bodies(ed_key, ed["short"]).items():
-        write(rel, page(name, 2, "info", title, desc, body, same_path=rel))
+        write(rel, page(name, rel.count("/") + 1, "info", title, desc, body, same_path=rel))  # B5: account/register/ is one level deeper
     # D-49 / E49: the live boards' CMS pages (about, testimonials, privacy, terms, cookies), linked in every footer
     for _slug, (rel, title, desc, body) in cms_pages.bodies(ed_key, ed["short"]).items():
         write(rel, page("cms", 2, "info", title, desc, body, same_path=rel))

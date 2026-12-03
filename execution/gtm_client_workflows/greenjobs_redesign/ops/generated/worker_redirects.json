@@ -15,29 +15,31 @@
    "/contact-us.cms.asp": "https://www.greenjobs.ie/ie/contact/",
    "/grievance-form.asp": "https://www.greenjobs.ie/ie/report-a-concern/",
    "/jobboard/cands/candlogin.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/candregister.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.ie/ie/account/",
-   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.ie/ie/account/",
+   "/jobboard/cands/candregister.asp": "https://www.greenjobs.ie/ie/account/register/",
+   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.ie/ie/account/register/",
+   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.ie/ie/account/register/",
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.ie/ie/account/",
    "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.ie/ie/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.ie/ie/account/",
-   "/our-grievance-policy.cms.asp": "https://www.greenjobs.ie/ie/report-a-concern/"
+   "/our-grievance-policy.cms.asp": "https://www.greenjobs.ie/ie/report-a-concern/",
+   "/recruiter-zone-advertising-form.asp": "https://www.greenjobs.ie/ie/employers/"
   },
   "uk": {
    "/contact-us.cms.asp": "https://www.greenjobs.co.uk/uk/contact/",
    "/grievance-form.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/",
    "/jobboard/cands/candlogin.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/candregister.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.co.uk/uk/account/",
+   "/jobboard/cands/candregister.asp": "https://www.greenjobs.co.uk/uk/account/register/",
+   "/jobboard/cands/candregisteredit.asp": "https://www.greenjobs.co.uk/uk/account/register/",
+   "/jobboard/cands/fastcandregister.asp": "https://www.greenjobs.co.uk/uk/account/register/",
    "/jobboard/cands/jobwishlist.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/jobsbyemail.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/cands/searchcriteria.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/jobboard/clients/clientlogin.asp": "https://www.greenjobs.co.uk/uk/account/",
    "/membership-cancellation.asp": "https://www.greenjobs.co.uk/uk/account/",
-   "/our-grievance-policy.cms.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/"
+   "/our-grievance-policy.cms.asp": "https://www.greenjobs.co.uk/uk/report-a-concern/",
+   "/recruiter-zone-advertising-form.asp": "https://www.greenjobs.co.uk/uk/employers/"
   }
  },
  "canonical": {

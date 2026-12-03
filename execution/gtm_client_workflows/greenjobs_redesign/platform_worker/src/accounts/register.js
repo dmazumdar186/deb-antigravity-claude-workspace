@@ -1,0 +1,450 @@
+// Self-registration (migration 0014, operator 3 Dec 2026: the old Strategies sites let new candidates and new
+// companies register; the new boards must too). Board host, under /{site}/account/ (accounts/routes.js dispatches):
+//   GET  /{site}/account/register            "Create an account" (candidate): name, email, job alerts / newsletter
+//                                            consent (OFF by default), privacy notice acknowledgement
+//   GET  /{site}/account/register-company    "Register your company": company, contact name, email, phone, website,
+//                                            board (ie | uk | both), privacy notice acknowledgement
+//   POST /{site}/account/register            one answer whatever the address (no enumeration). Always ONE mail:
+//   POST /{site}/account/register-company      new address -> "finish creating your account" / "confirm your company
+//                                            registration" link; candidate with an active account -> "you already have
+//                                            an account" + a normal sign-in link; account needing staff help -> where
+//                                            to write. Throttled (3 links per address per hour, shared with sign-in):
+//                                            nothing is mailed and the answer says so (the same for every address).
+//   GET  /{site}/account/register/verify?t=  a button page (a mail scanner's GET never spends the link)
+//   POST /{site}/account/register/verify     {t}: signature, expiry, single-use claim (UPDATE ... WHERE used_at IS NULL);
+//                                            candidate -> account (active, origin 'signup') + account_registrations
+//                                            (site of origin, consent + timestamp) + session; consent ticked -> an
+//                                            active newsletter subscription (the address is proven by the link) unless
+//                                            suppressed. Employer -> account + one employer row per board (source
+//                                            'console', '{site}:gj:{uuid}') + employer_entitlements (pending = 1,
+//                                            job_credits = 0) + employer_accounts + employer_registrations 'pending';
+//                                            audit-logged; session. Pending or rejected companies cannot post
+//                                            (routes/employer.js authenticateEmployer: pending -> 403 pending_approval;
+//                                            rejected -> employer_accounts 'disabled' -> 403).
+// Staff (index.js admin(): Cloudflare Access, same-origin Origin, JSON, Idempotency-Key; people only, never a service
+// token):
+//   GET  /api/admin/registrations[?status=pending|approved|rejected]   this site's company registrations
+//   POST /api/admin/registrations/:employer_id/approve {job_credits?}   pending = 0 (+ job credits, default 0: staff
+//        assign credits; a ledger 'adjust' row when > 0), "approved" mail; audit
+//   POST /api/admin/registrations/:employer_id/reject                   login disabled, stays pending; audit
+//   Both only from 'pending' (a second decision answers 409 already_decided and changes nothing).
+// Tokens: signLink(ACCOUNT_SIGNING_KEY, ['rg', nonce, exp]); only sha256(token) is stored (account_signups); the
+// typed details (payload_json) are cleared when the link is used, and on expiry by the next registration.
+
+import { headerSafe } from '../mail.js';
+import {
+  accountHelpEmail, accountKey, accountOrigin, mailFromFor, companyApprovedEmail, createSession, emailHash, existingAccountEmail,
+  issueToken, randomToken, recipientCapped, registerEmail, TOKEN_TTL_MIN,
+} from './core.js';
+import { signLink, verifyLink, isSuppressed } from '../listmail/core.js';
+import { clientIp, err, intVar, json, nowIso, sha256Hex, uuidFromSeed } from '../util.js';
+import { cleanText, isValidEmail, normEmail, validHttpsUrl } from '../validate.js';
+import { esc } from '../render/lib.js';
+import { nameNorm, readJson, SQL_AUDIT } from '../routes/admin.js';
+import { done, fail, htmlPage, readBody, SIGNIN_HELP, str, wantsJson } from './routes.js';
+
+const SITES = new Set(['ie', 'uk', 'both']);
+const PHONE_RE = /^[+()0-9 .\-/]{5,40}$/;
+const NAME_BAD = /[\u0000-\u001f\u007f<>]/;
+const EMP_ID_RE = /^(ie|uk):gj:[0-9a-f-]{36}$/;
+export const NEW_EMPLOYER_JOB_CREDITS = 0; // no system default exists for a new employer: staff assign credits
+
+const boardOriginFor = (env, site, url) => accountOrigin(env, site, url);
+const linkFor = (c, path, token) => `${accountOrigin(c.env, c.site, c.url)}/${c.site}/account/${path}?t=${encodeURIComponent(token)}`;
+
+/** One "finish registering" link, under the shared per-address cap. {token, throttled}. */
+async function issueSignup(env, { email, kind, site, payload, now }) {
+  const eh = await emailHash(email);
+  const throttled = await recipientCapped(env, eh, now);
+  const exp = new Date(now.getTime() + TOKEN_TTL_MIN * 60 * 1000);
+  const token = await signLink(accountKey(env), ['rg', randomToken(18), Math.floor(exp.getTime() / 1000)]);
+  if (!throttled) {
+    const t = nowIso(now);
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO account_signups (token_hash, email_hash, kind, site, payload_json, expires_at, created_at)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`).bind(await sha256Hex(token), eh, kind, site, JSON.stringify(payload), nowIso(exp), t),
+      // data minimisation: what an unused, expired link's requester typed is not kept
+      env.DB.prepare("UPDATE account_signups SET payload_json = '{}' WHERE used_at IS NULL AND expires_at < ?1 AND payload_json <> '{}'").bind(t),
+    ]);
+  }
+  return { token, throttled };
+}
+
+/**
+ * Mail outcome -> the one on-screen answer. 'sent' / 'dry_run' / a known-bounced address ('suppressed', which the
+ * sign-in answer has always treated as sent) -> msgKey; throttled -> 'throttled'; any other failure -> an honest
+ * "could not send" (never "we have emailed you" when nothing went). The same for every address: no enumeration.
+ */
+export function mailAnswer(c, { throttled, status, reason }, msgKey) {
+  if (throttled) return done(c, 'throttled', {}, 200);
+  if (status === 'failed' && reason !== 'suppressed') {
+    console.error('accounts: mail failed', reason);
+    return fail(c, 'mail_failed', 503, 'We could not send the email just now. Please try again in a few minutes.');
+  }
+  return done(c, msgKey, {}, 200);
+}
+
+// ---------- forms ----------
+
+const privacyField = (site, id) => `<label class="check" for="${id}"><input type="checkbox" id="${id}" name="privacy" value="yes" required> I have read the <a href="/${site}/privacy/index.html">privacy notice</a></label>`;
+
+export function candidateFormHtml(site) {
+  return `<form method="post" action="/${site}/account/register" class="account__form">
+<div class="field"><label for="rg-name">Your name</label><input class="in" id="rg-name" name="name" type="text" required maxlength="120" autocomplete="name"></div>
+<div class="field"><label for="rg-email">Email address</label><input class="in" id="rg-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+<label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"> Email me job alerts and the GreenJobs newsletter (optional; you can stop them at any time)</label>
+${privacyField(site, 'rg-privacy')}
+<button class="btn btn--lime" type="submit">Create my account</button>
+</form>`;
+}
+
+function candidatePage(c) {
+  return htmlPage(c.env, c.site, c.url, c.now, 'Create an account', `<h1>Create an account</h1>
+<p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
+${candidateFormHtml(c.site)}
+<p class="note">Already have an account? <a href="/${c.site}/account/">Sign in</a>. Hiring? <a href="/${c.site}/account/register-company">Register your company</a>.</p>
+<h2>Used GreenJobs before?</h2>
+<p>If you registered on the old GreenJobs site, you probably already have an account under the email address you used there: <a href="/${c.site}/account/">sign in</a> with that address instead of creating a new account. No longer use that address? Email <a href="mailto:${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}">${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}</a> from the address you use now, with your name, and staff will move your account to it.</p>`);
+}
+
+function companyPage(c) {
+  const s = c.site;
+  return htmlPage(c.env, c.site, c.url, c.now, 'Register your company', `<h1>Register your company</h1>
+<p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
+<p class="note">You can post on the board or boards you choose below. A new company starts with 0 job credits: GreenJobs adds credits with your advertising package (rates from the team).</p>
+<form method="post" action="/${s}/account/register-company" class="account__form">
+<div class="field"><label for="rc-company">Company name</label><input class="in" id="rc-company" name="company_name" type="text" required maxlength="200" autocomplete="organization"></div>
+<div class="field"><label for="rc-contact">Contact name</label><input class="in" id="rc-contact" name="contact_name" type="text" required maxlength="120" autocomplete="name"></div>
+<div class="field"><label for="rc-email">Work email address</label><input class="in" id="rc-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+<div class="field"><label for="rc-phone">Phone</label><input class="in" id="rc-phone" name="phone" type="tel" required maxlength="40" autocomplete="tel"></div>
+<div class="field"><label for="rc-web">Website (optional)</label><input class="in" id="rc-web" name="website" type="text" maxlength="200" autocomplete="url" placeholder="https://"></div>
+<div class="field"><label for="rc-sites">Advertise on</label><select class="in" id="rc-sites" name="sites"><option value="${s}" selected>${s === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}</option><option value="${s === 'uk' ? 'ie' : 'uk'}">${s === 'uk' ? 'greenjobs.ie' : 'greenjobs.co.uk'}</option><option value="both">Both boards</option></select></div>
+${privacyField(s, 'rc-privacy')}
+<button class="btn btn--lime" type="submit">Register my company</button>
+</form>
+<p class="note">Already registered? <a href="/${s}/account/">Sign in</a>. Rather talk to us? Email <a href="mailto:${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}">${esc(s === 'uk' ? 'info@greenjobs.co.uk' : 'info@greenjobs.ie')}</a>.</p>`);
+}
+
+export function registerPage(c, which) {
+  return which === 'company' ? companyPage(c) : candidatePage(c);
+}
+
+// ---------- requests ----------
+
+function badInput(c, fields, text) {
+  if (wantsJson(c.request)) return json({ error: 'invalid_input', fields }, 400);
+  return fail(c, 'invalid_input', 400, text);
+}
+
+async function gate(c) {
+  const { env, request, now, rate } = c;
+  if (!accountKey(env)) return { res: fail(c, 'auth_unavailable', 503, 'Registration is not available right now. Please try again later.') };
+  const ipKey = await sha256Hex(clientIp(request));
+  if (!(await rate(env, { scope: 'register-ip', key: ipKey, limit: intVar(env, 'RATE_REGISTER_PER_10MIN', 5), windowSec: 600, nowMs: now.getTime() }))) {
+    return { res: fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.') };
+  }
+  const b = await readBody(request);
+  if (!b.ok) return { res: fail(c, 'invalid_form', b.status) };
+  return { b };
+}
+
+function personName(raw) {
+  const v = cleanText(typeof raw === 'string' ? raw : '', { min: 1, max: 120, header: true });
+  if (!v.ok || NAME_BAD.test(v.value)) return null;
+  const [first, ...rest] = v.value.split(' ');
+  const last = rest.join(' ');
+  if (first.length > 60 || last.length > 60) return null;
+  return { full: v.value, first, last: last || null };
+}
+
+/** The one mail for a registration request, by the address's state. */
+async function sendFor(c, { email, kind, payload }) {
+  const { env, site, now } = c;
+  const acct = await env.DB.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(email).first();
+  if (acct && acct.status !== 'active') {
+    const t = await issueToken(env, { email, accountId: null, site, now }); // the same work and cap; never usable
+    if (t.throttled) return { throttled: true };
+    const r = await c.mailer.deliver(env, env.DB, accountHelpEmail(env, { to: email, site, help: SIGNIN_HELP[site] }), { idempotencyKey: `acct-help:${await sha256Hex(t.token)}`, now });
+    return r;
+  }
+  if (acct && kind === 'candidate') {
+    const t = await issueToken(env, { email, accountId: acct.id, site, now });
+    if (t.throttled) return { throttled: true };
+    const msg = existingAccountEmail(env, { to: email, site, link: linkFor(c, 'verify', t.token) });
+    return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-reg-existing:${await sha256Hex(t.token)}`, now });
+  }
+  // a new address (or, for a company, an existing account adding a company: the link proves the address first)
+  const t = await issueSignup(env, { email, kind, site, payload, now });
+  if (t.throttled) return { throttled: true };
+  const msg = registerEmail(env, { to: email, site, kind, link: linkFor(c, 'register/verify', t.token) });
+  return c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `acct-register:${await sha256Hex(t.token)}`, now });
+}
+
+export async function registerCandidate(c) {
+  const g = await gate(c);
+  if (g.res) return g.res;
+  const b = g.b;
+  const bad = [];
+  const raw = str(b.get('email'), 300);
+  if (!isValidEmail(raw)) bad.push('email');
+  const name = personName(b.get('name'));
+  if (!name) bad.push('name');
+  const consent = str(b.get('consent'), 10);
+  if (consent !== '' && consent !== 'yes') bad.push('consent');
+  if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
+  if (bad.length) return badInput(c, bad, 'Please give your name and a valid email address, and tick the box to say you have read the privacy notice.');
+  const email = normEmail(raw);
+  const r = await sendFor(c, { email, kind: 'candidate', payload: { email, first: name.first, last: name.last, consent: consent === 'yes' } });
+  return mailAnswer(c, r, 'register_sent');
+}
+
+export async function registerCompany(c) {
+  const g = await gate(c);
+  if (g.res) return g.res;
+  const b = g.b;
+  const bad = [];
+  const raw = str(b.get('email'), 300);
+  if (!isValidEmail(raw)) bad.push('email');
+  const company = cleanText(typeof b.get('company_name') === 'string' ? b.get('company_name') : '', { min: 2, max: 200, header: true });
+  if (!company.ok || NAME_BAD.test(company.value)) bad.push('company_name');
+  const contact = personName(b.get('contact_name'));
+  if (!contact) bad.push('contact_name');
+  const phone = cleanText(typeof b.get('phone') === 'string' ? b.get('phone') : '', { min: 5, max: 40, header: true });
+  if (!phone.ok || !PHONE_RE.test(phone.value)) bad.push('phone');
+  let website = null;
+  const w = str(b.get('website'), 250);
+  if (w) {
+    const u = validHttpsUrl(/^https?:\/\//i.test(w) ? w.replace(/^http:/i, 'https:') : `https://${w}`);
+    if (!u.ok || u.value.length > 200) bad.push('website');
+    else website = u.value;
+  }
+  const sites = str(b.get('sites'), 10) || c.site;
+  if (!SITES.has(sites)) bad.push('sites');
+  if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
+  if (bad.length) return badInput(c, bad, 'Some details were missing or not valid. Please go back, check the form and tick the privacy notice box.');
+  const email = normEmail(raw);
+  const payload = { email, company: company.value, contact: contact.full, first: contact.first, last: contact.last, phone: phone.value, website, sites };
+  const r = await sendFor(c, { email, kind: 'employer', payload });
+  return mailAnswer(c, r, 'company_sent');
+}
+
+export function registerVerifyPage(c) {
+  const tok = str(c.url.searchParams.get('t') || '', 600);
+  return htmlPage(c.env, c.site, c.url, c.now, 'Confirm your email address', `<h1>Confirm your email address</h1><p class="lede">Press the button to finish registering.</p>
+<form method="post" action="/${c.site}/account/register/verify"><input type="hidden" name="t" value="${esc(tok)}"><button class="btn btn--lime" type="submit">Finish registering</button></form>`);
+}
+
+const LINK_INVALID = 'That link is not valid, has expired or was already used. You can register again, or sign in if you already finished.';
+
+function linkInvalid(c, reason) {
+  if (wantsJson(c.request)) return json({ error: 'link_invalid', reason }, 400);
+  return htmlPage(c.env, c.site, c.url, c.now, 'Link not valid', `<h1>Link not valid</h1><p class="lede" role="alert">${esc(LINK_INVALID)}</p>
+<p><a class="btn" href="/${c.site}/account/">Sign in</a> <a class="btn" href="/${c.site}/account/register">Create an account</a></p>`, 400);
+}
+
+/** Single-use claim of a registration link: {ok, row, payload} or {ok:false, reason}. */
+async function consumeSignup(env, token, now) {
+  const parts = await verifyLink(accountKey(env), token);
+  if (!parts || parts[0] !== 'rg' || parts.length !== 3) return { ok: false, reason: 'invalid' };
+  if (Number(parts[2]) * 1000 < now.getTime()) return { ok: false, reason: 'expired' };
+  const th = await sha256Hex(token);
+  const row = await env.DB.prepare('SELECT kind, site, payload_json, expires_at, used_at FROM account_signups WHERE token_hash = ?1').bind(th).first();
+  if (!row) return { ok: false, reason: 'invalid' };
+  if (row.used_at) return { ok: false, reason: 'used' };
+  if (row.expires_at < nowIso(now)) return { ok: false, reason: 'expired' };
+  const res = await env.DB.prepare("UPDATE account_signups SET used_at = ?2, payload_json = '{}' WHERE token_hash = ?1 AND used_at IS NULL").bind(th, nowIso(now)).run();
+  if (!res.meta || res.meta.changes !== 1) return { ok: false, reason: 'used' };
+  let p = {};
+  try { p = JSON.parse(row.payload_json); } catch { p = {}; }
+  if (!p || !isValidEmail(p.email || '')) return { ok: false, reason: 'invalid' };
+  return { ok: true, kind: row.kind, site: row.site, payload: p, tokenHash: th };
+}
+
+/** Same id seed as accounts_import.py acct_id("email|<email>") and admin.js addColleague (a re-import converges). */
+const acctIdFor = async (email) => `acct:${(await sha256Hex(`email|${email}`)).slice(0, 24)}`;
+
+/**
+ * The account for a verified address: the existing active one, or a new one (a deleted account's row with the same id
+ * is re-used, empty). {ok, id, created} or {ok:false} (the address's account needs staff help).
+ */
+async function accountFor(env, p, kind, site, now, consent) {
+  const db = env.DB;
+  const existing = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(p.email).first();
+  if (existing) return existing.status === 'active' ? { ok: true, id: existing.id, created: false } : { ok: false };
+  const id = await acctIdFor(p.email);
+  const clash = await db.prepare('SELECT status FROM accounts WHERE id = ?1').bind(id).first();
+  if (clash && clash.status !== 'deleted') return { ok: false };
+  const t = nowIso(now);
+  await db.batch([
+    db.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, origin, created_at, updated_at)
+      VALUES (?1, ?2, 'active', ?3, ?4, 'signup', ?5, ?5)
+      ON CONFLICT (id) DO UPDATE SET email_norm = excluded.email_norm, status = 'active', first_name = excluded.first_name,
+        last_name = excluded.last_name, sectors_json = '[]', recovery_reason = NULL, deleted_at = NULL, updated_at = excluded.updated_at
+      WHERE accounts.status = 'deleted'`).bind(id, p.email, p.first || null, p.last || null, t),
+    db.prepare(`INSERT INTO account_registrations (account_id, site, kind, marketing_consent, consent_at, privacy_ack_at, created_at, updated_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, ?5)
+      ON CONFLICT (account_id) DO UPDATE SET site = excluded.site, kind = excluded.kind, marketing_consent = excluded.marketing_consent,
+        consent_at = excluded.consent_at, privacy_ack_at = excluded.privacy_ack_at, updated_at = excluded.updated_at`).bind(id, site, kind, consent ? 1 : 0, t),
+  ]);
+  return { ok: true, id, created: true };
+}
+
+export async function registerVerify(c) {
+  const { env, request, now, rate } = c;
+  if (!accountKey(env)) return fail(c, 'auth_unavailable', 503);
+  const ipKey = await sha256Hex(clientIp(request));
+  if (!(await rate(env, { scope: 'verify-ip', key: ipKey, limit: 20, windowSec: 600, nowMs: now.getTime() }))) return fail(c, 'rate_limited', 429);
+  const b = await readBody(request);
+  if (!b.ok) return fail(c, 'invalid_form', b.status);
+  const r = await consumeSignup(env, str(b.get('t'), 600), now);
+  if (!r.ok) return linkInvalid(c, r.reason);
+  const p = r.payload;
+  const site = r.site; // the board the registration was made on (site of origin)
+  const consent = r.kind === 'candidate' && p.consent === true;
+  const a = await accountFor(env, p, r.kind, site, now, consent);
+  if (!a.ok) return fail(c, 'account_needs_help', 409, `This address needs a quick check by GreenJobs staff. Please email ${SIGNIN_HELP[site]}.`);
+  const db = env.DB;
+  const t = nowIso(now);
+  const rid = `register:${r.tokenHash.slice(0, 32)}`;
+  const stmts = [];
+  const created = [];
+  if (r.kind === 'candidate') {
+    if (a.created && consent && !(await isSuppressed(db, site, p.email, ['newsletter_unsubscribed']))) {
+      const nl = `${site}:nl:${(await sha256Hex(`${site}|${p.email}`)).slice(0, 24)}`;
+      stmts.push(db.prepare(`INSERT INTO newsletter_subscribers (id, site, email_norm, status, consent_at, created_at, updated_at)
+        VALUES (?1, ?2, ?3, 'active', ?4, ?4, ?4)
+        ON CONFLICT (id) DO UPDATE SET status = 'active', consent_at = excluded.consent_at, confirm_token_hash = NULL, confirm_expires_at = NULL,
+          updated_at = excluded.updated_at WHERE newsletter_subscribers.status = 'pending'`).bind(nl, site, p.email, t));
+    }
+    stmts.push(db.prepare(SQL_AUDIT).bind(t, 'account', 'account.register', 'account', a.id, rid,
+      JSON.stringify({ site, kind: 'candidate', created: a.created, marketing_consent: a.created ? consent : null })));
+  } else {
+    const boards = p.sites === 'both' ? ['ie', 'uk'] : [p.sites === 'uk' ? 'uk' : 'ie'];
+    for (const s of boards) {
+      const uuid = await uuidFromSeed(`employer.register|${s}|${r.tokenHash}`);
+      const eid = `${s}:gj:${uuid}`;
+      created.push(eid);
+      stmts.push(
+        db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_name, contact_email, phone, website, created_at, updated_at)
+          VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10) ON CONFLICT DO NOTHING`)
+          .bind(eid, s, `reg-${uuid}`, p.company, nameNorm(p.company) || p.company.toLowerCase(), p.contact, p.email, p.phone, p.website || null, t),
+        db.prepare(`INSERT INTO employer_entitlements (employer_id, site, job_credits, pending, source, created_at, updated_at)
+          VALUES (?1, ?2, ?3, 1, 'console', ?4, ?4) ON CONFLICT DO NOTHING`).bind(eid, s, NEW_EMPLOYER_JOB_CREDITS, t),
+        db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
+          VALUES (?1, ?2, 'active', NULL, 'self-registration', ?3, ?3) ON CONFLICT DO NOTHING`).bind(p.email, eid, t),
+        db.prepare(`INSERT INTO employer_registrations (employer_id, site, account_id, email_norm, company_name, contact_name, phone, website,
+          sites_requested, status, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'pending', ?10, ?10) ON CONFLICT DO NOTHING`)
+          .bind(eid, s, a.id, p.email, p.company, p.contact, p.phone, p.website || null, p.sites, t),
+        db.prepare(SQL_AUDIT).bind(t, 'account', 'employer.register', 'employer', eid, rid,
+          JSON.stringify({ account_id: a.id, site_of_origin: site, sites: p.sites, status: 'pending' })),
+      );
+    }
+  }
+  await db.batch(stmts);
+  if (r.kind === 'employer') await notifyStaff(c, p, created, now);
+  const s = await createSession(env, a.id, c.site, now);
+  return done(c, r.kind === 'candidate' ? (a.created ? 'registered' : 'signed_in') : 'company_registered',
+    r.kind === 'candidate' ? { created: a.created } : { employers: created, status: 'pending' }, 200, { 'Set-Cookie': s.cookie });
+}
+
+/**
+ * Every new pending company is mailed to staff (REGISTRATION_NOTIFY_EMAIL, else OPS_ALERT_EMAIL, the address the
+ * delivery-failure alerts use). One mail per registration (idempotency key = the employer rows); a failed send is
+ * alerted by mailer.deliver like every other failed mail. Staff decide in /admin/accounts (Pending companies).
+ */
+async function notifyStaff(c, p, employerIds, now) {
+  const { env } = c;
+  const to = String(env.REGISTRATION_NOTIFY_EMAIL || env.OPS_ALERT_EMAIL || '').trim();
+  if (!to || !isValidEmail(to)) {
+    console.error('accounts: no staff address for new company registrations (REGISTRATION_NOTIFY_EMAIL / OPS_ALERT_EMAIL)');
+    return;
+  }
+  const one = (v) => String(v || '').replace(/[\r\n]+/g, ' ').slice(0, 200);
+  const boards = employerIds.map((id) => (id.startsWith('uk:') ? 'greenjobs.co.uk' : 'greenjobs.ie')).join(' and ');
+  const msg = {
+    from: headerSafe(mailFromFor(env, c.site)), to: [headerSafe(to, 254)],
+    subject: headerSafe(`GreenJobs: new company waiting for approval (${one(p.company).slice(0, 80)})`),
+    text: [
+      `A company registered itself and confirmed its email address. It cannot post until staff approve it.`, '',
+      `Company: ${one(p.company)}`, `Contact: ${one(p.contact)}`, `Email: ${one(p.email)}`, `Phone: ${one(p.phone)}`,
+      `Website: ${one(p.website) || '-'}`, `Boards: ${boards}`, '',
+      'Approve or reject (with the job credits to give) in the staff console:',
+      ...employerIds.map((id) => `${boardOriginFor(env, id.slice(0, 2), c.url)}/admin/accounts#pending-companies (${id})`),
+    ].join('\n'),
+  };
+  const r = await c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `emp-pending:${employerIds.join('|')}`, now });
+  if (r.status === 'failed') console.error('accounts: staff registration mail failed', r.reason);
+}
+
+/** The signed-in account's company registrations (any board), for the account page. */
+export async function registrationsOf(db, accountId) {
+  const { results } = await db.prepare(`SELECT employer_id, site, company_name, status FROM employer_registrations WHERE account_id = ?1
+    ORDER BY created_at, employer_id LIMIT 20`).bind(accountId).all();
+  return results.map((x) => ({ employer_id: x.employer_id, site: x.site, company: x.company_name, status: x.status }));
+}
+
+// ---------- staff: Pending companies ----------
+
+export const REGISTRATIONS_PATH = '/api/admin/registrations';
+export const REGISTRATION_DECIDE = /^\/api\/admin\/registrations\/([^/]+)\/(approve|reject)$/;
+
+export async function staffListRegistrations(ctx) {
+  const status = new URL(ctx.request.url).searchParams.get('status') || 'pending';
+  if (!['pending', 'approved', 'rejected'].includes(status)) return json({ error: 'invalid_input', fields: ['status'] }, 400);
+  const { results } = await ctx.env.DB.prepare(`SELECT employer_id, site, email_norm, company_name, contact_name, phone, website, sites_requested,
+    status, decided_by, decided_at, created_at FROM employer_registrations WHERE site = ?1 AND status = ?2 ORDER BY created_at, employer_id LIMIT 200`)
+    .bind(ctx.site, status).all();
+  return json({ registrations: results });
+}
+
+export async function staffDecideRegistration(ctx, rawId, action, mailer) {
+  const { env, site, now, actor, idemKey } = ctx;
+  const db = env.DB;
+  const id = String(rawId || '');
+  if (!EMP_ID_RE.test(id) || !id.startsWith(`${site}:`)) return err('not_found', 404);
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  let credits = NEW_EMPLOYER_JOB_CREDITS;
+  if (action === 'approve' && rb.body.job_credits !== undefined) {
+    const n = rb.body.job_credits;
+    if (!Number.isInteger(n) || n < 0 || n > 1000) return json({ error: 'invalid_input', fields: ['job_credits'] }, 400);
+    credits = n;
+  }
+  const reg = await db.prepare('SELECT employer_id, email_norm, company_name, status FROM employer_registrations WHERE employer_id = ?1 AND site = ?2').bind(id, site).first();
+  if (!reg) return err('not_found', 404);
+  if (reg.status !== 'pending') return json({ error: 'already_decided', status: reg.status }, 409);
+  const t = nowIso(now);
+  const next = action === 'approve' ? 'approved' : 'rejected';
+  const stmts = [
+    db.prepare(`UPDATE employer_registrations SET status = ?2, decided_by = ?3, decided_at = ?4, updated_at = ?4
+      WHERE employer_id = ?1 AND status = 'pending'`).bind(id, next, actor, t),
+  ];
+  // every later write runs only if THIS request moved the row out of 'pending' (a concurrent decision changes nothing)
+  const mine = `EXISTS (SELECT 1 FROM employer_registrations WHERE employer_id = ?1 AND status = '${next}' AND decided_at = ?2 AND decided_by = ?3)`;
+  if (action === 'approve') {
+    stmts.push(
+      db.prepare(`UPDATE employer_entitlements SET pending = 0, job_credits = ?4, source = 'console', version = version + 1, updated_at = ?2
+        WHERE employer_id = ?1 AND ${mine}`).bind(id, t, actor, credits),
+    ); // the company's login was created active at registration; only the pending hold is lifted
+    if (credits > 0) {
+      stmts.push(db.prepare(`INSERT INTO employer_entitlement_ledger (employer_id, kind, ref, delta, actor, created_at)
+        SELECT ?1, 'adjust', ?4, ?5, ?3, ?2 WHERE ${mine} ON CONFLICT (employer_id, kind, ref) DO NOTHING`).bind(id, t, actor, idemKey, credits));
+    }
+  } else {
+    stmts.push(db.prepare(`UPDATE employer_accounts SET status = 'disabled', updated_at = ?2 WHERE employer_id = ?1 AND ${mine}`).bind(id, t, actor));
+  }
+  stmts.push(db.prepare(SQL_AUDIT).bind(t, actor, `employer.registration_${action}`, 'employer', id, idemKey, JSON.stringify(action === 'approve' ? { job_credits: credits } : {})));
+  const res = await db.batch(stmts);
+  if ((res[0].meta?.changes ?? 0) !== 1) {
+    const cur = await db.prepare('SELECT status FROM employer_registrations WHERE employer_id = ?1').bind(id).first();
+    return json({ error: 'already_decided', status: cur ? cur.status : null }, 409);
+  }
+  let mail = null;
+  if (action === 'approve') {
+    const origin = accountOrigin(env, site, new URL(ctx.request.url));
+    const r = await mailer.deliver(env, db, companyApprovedEmail(env, { to: reg.email_norm, site, origin, company: reg.company_name }), { idempotencyKey: `emp-approved:${id}`, now });
+    mail = r.status;
+    if (r.status === 'failed') console.error('accounts: approved mail failed', r.reason);
+  }
+  return json({ employer_id: id, status: next, job_credits: action === 'approve' ? credits : null, mail }, 200);
+}

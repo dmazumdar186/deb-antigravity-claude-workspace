@@ -1,0 +1,16 @@
+<div class="wrap pagehead">
+  <h1>Register your company</h1>
+  <p class="lede">Post and manage your own jobs on GreenJobs. We email you a link to confirm your address; GreenJobs staff then review every new company and email you when yours is approved.</p>
+  <p class="note">You can post on the board or boards you choose below. A new company starts with 0 job credits: GreenJobs adds credits with your advertising package (rates from the team).</p>
+  <form method="post" action="../register-company" class="account__form">
+    <div class="field"><label for="rc-company">Company name</label><input class="in" id="rc-company" name="company_name" type="text" required maxlength="200" autocomplete="organization"></div>
+    <div class="field"><label for="rc-contact">Contact name</label><input class="in" id="rc-contact" name="contact_name" type="text" required maxlength="120" autocomplete="name"></div>
+    <div class="field"><label for="rc-email">Work email address</label><input class="in" id="rc-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+    <div class="field"><label for="rc-phone">Phone</label><input class="in" id="rc-phone" name="phone" type="tel" required maxlength="40" autocomplete="tel"></div>
+    <div class="field"><label for="rc-web">Website (optional)</label><input class="in" id="rc-web" name="website" type="text" maxlength="200" autocomplete="url" placeholder="https://"></div>
+    <div class="field"><label for="rc-sites">Advertise on</label><select class="in" id="rc-sites" name="sites"><option value="ie">greenjobs.ie</option><option value="uk">greenjobs.co.uk</option><option value="both">Both boards</option></select></div>
+    <label class="check" for="rc-privacy"><input type="checkbox" id="rc-privacy" name="privacy" value="yes" required> I have read the <a href="{{home}}privacy/index.html">privacy notice</a></label>
+    <button class="btn btn--lime" type="submit">Register my company</button>
+  </form>
+  <p class="note">Already registered? <a href="{{home}}account/index.html">Sign in</a>. Rather talk to us? Email <a href="mailto:{{lp_email}}">{{lp_email}}</a>.</p>
+</div>

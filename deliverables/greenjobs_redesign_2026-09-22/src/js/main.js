@@ -103,11 +103,26 @@
     var id = b.getAttribute('data-save'), ids = saved(), i = ids.indexOf(id);
     if (i >= 0) ids.splice(i, 1); else ids.push(id);
     store(SKEY, JSON.stringify(ids));
+    acctSave(id, i >= 0 ? 'remove' : 'save');
     paintSaves();
     say(i >= 0 ? 'Removed from saved roles' : 'Saved — find it under Saved on the jobs page');
     if (i < 0) track('save_role', { job_id: id, src_page: window.location.pathname });
     doc.dispatchEvent(new CustomEvent('gj:saved', { detail: ids }));
   });
+  /* B5: saves sync with the signed-in account */
+  var acct, AU = '/' + ED + '/account/', H = { Accept: 'application/json' };
+  function slugOf(id) { var m = /^..:([a-z]+):(.+)$/.exec(id); return !m ? id : m[1] == 'strat' ? m[2] : m[1] + '-' + m[2]; }
+  function acctSave(id, a) {
+    acct && fetch(AU + 'saved-jobs', { method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams({ csrf: acct, action: a, job_id: id }) }).catch(Object);
+  }
+  if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
+    if (!a.signed_in) return;
+    acct = a.csrf;
+    var mine = saved(), have = a.saved_jobs.map(function (j) { return slugOf(j.job_id); });
+    mine.forEach(function (id) { have.indexOf(id) < 0 && acctSave(id, 'save'); });
+    have.forEach(function (id, i) { a.saved_jobs[i].site == ED && mine.indexOf(id) < 0 && mine.push(id); });
+    store(SKEY, JSON.stringify(mine)); paintSaves();
+  }).catch(Object);
   paintSaves();
   window.GJSaved = { list: saved, paint: paintSaves };
 

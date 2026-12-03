@@ -1264,7 +1264,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     emp_ie = _read(out / "ie" / "employers" / "index.html")
     check(" from " not in emp_ie.split('class="lede"')[1].split("</p>")[0] and "employers are on" not in emp_ie, "panel B6: IE employers lede has no employer count")
     check("Request rates and post" not in emp_uk and emp_uk.count("Request advertising rates") >= 3, "panel B6: one CTA label everywhere")
-    check("Send us the job description and logo; we post it and email you when it is live." in emp_uk and "account management" in emp_uk, "panel B6: done-for-you line from brief.md")
+    # B5 (operator 3 Dec): "Posting is done for you" gave way to self-registration; the done-for-you email stays as the secondary route
+    check("Posting is done for you" not in emp_uk and 'account/register-company/index.html"' in emp_uk and "Register your company" in emp_uk
+          and re.search(r'note--dfy">.*Register your company</a>.*href="mailto:[^"]+@[^"]+">', emp_uk) is not None and "account management" in emp_uk,
+          "B5: register-your-company entry point first, info@ email as the secondary route")
     rows = re.findall(r"<tr><th scope=\"row\">(.*?)</th>(.*?)</tr>", emp_uk)
     member_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.rsplit("<td", 1)[1].startswith(">Included")]
     premium_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.split("<td", 2)[1].startswith(">Included")]

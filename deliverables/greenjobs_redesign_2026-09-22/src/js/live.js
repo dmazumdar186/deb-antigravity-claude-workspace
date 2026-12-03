@@ -18,10 +18,15 @@
   function sectorCaption(sec) {
     return (sec.n === 1 ? 'role' : 'roles') + ' · ' + sec.stat;
   }
+  function retitle(t, b, n) {
+    return /^\d+$/.test(b) && /^\d+$/.test(n) ? String(t).replace(new RegExp('(^|[^\\d.,])' + b + '(?= live\\b)', 'g'), '$1' + n) : t;
+  }
   function apply(doc, s) {
     var v = liveValues(s);
     if (!v) return 0;
     var n = 0;
+    var f = doc.querySelector && doc.querySelector('[data-live="n_jobs"]');
+    if (f) doc.title = retitle(doc.title, f.textContent.trim(), v.n_jobs);
     Array.prototype.forEach.call(doc.querySelectorAll('[data-live]'), function (el) {
       var key = el.getAttribute('data-live');
       if (!Object.prototype.hasOwnProperty.call(v, key)) return;
@@ -56,5 +61,5 @@
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
-  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply };
+  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle };
 });

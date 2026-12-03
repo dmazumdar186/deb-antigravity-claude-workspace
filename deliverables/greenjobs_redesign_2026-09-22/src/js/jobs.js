@@ -114,7 +114,7 @@
     paintChips();
     if (view === 'saved') {
       var sv = G.sortJobs(jobs.filter(function (j) { return ids.indexOf(j.id) >= 0; }), st.sort, CUR);
-      list.innerHTML = sv.length ? sv.map(function (j) { return row(j, ''); }).join('') : '<div class="empty"><h3>Nothing saved yet</h3><p>Tap the bookmark on any role and it will wait for you here, on this device.</p></div>';
+      list.innerHTML = sv.length ? sv.map(function (j) { return row(j, ''); }).join('') : '<div class="empty"><h3>Nothing saved yet</h3><p>Tap the bookmark on any role and it will wait for you here, on this device and, signed in, in your account.</p></div>';
       count.innerHTML = '<b>' + sv.length + '</b> saved <small>on this device</small>';
       list.hidden = false; if (mapWrap) mapWrap.hidden = true;
     } else if (view === 'map' && mapSvg) {

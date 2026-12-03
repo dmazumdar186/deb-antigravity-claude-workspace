@@ -65,3 +65,19 @@ test('dashboard fetchStats falls back to null without fetch, for a wrong site, o
     global.fetch = saved;
   }
 });
+
+test('B5: the <title> follows the API count ("88 live" -> "164 live"), nothing else changes', () => {
+  assert.equal(L.retitle('GreenJobs IE — 88 live green roles across Ireland', '88', '164'), 'GreenJobs IE — 164 live green roles across Ireland');
+  assert.equal(L.retitle('search 188 live roles, 88 live, 88 employers', '88', '5'), 'search 188 live roles, 5 live, 88 employers');
+  assert.equal(L.retitle('x 88 live', 'abc', '5'), 'x 88 live');
+  const n = { textContent: '88', getAttribute: (k) => (k === 'data-live' ? 'n_jobs' : null), hasAttribute: () => false, setAttribute() {} };
+  const meta = { c: 'Jobs: 88 live roles from 9 employers.', getAttribute() { return this.c; }, setAttribute(k, v) { this.c = v; } };
+  const doc = {
+    title: 'Advertise | 88 live roles',
+    querySelector: (q) => (q === '[data-live="n_jobs"]' ? n : null),
+    querySelectorAll: (q) => (q.startsWith('meta') ? [meta] : q === '[data-live]' ? [n] : []),
+  };
+  L.apply(doc, { ...STATS, salary: { ...STATS.salary, n_jobs: 164 } });
+  assert.equal(doc.title, 'Advertise | 164 live roles');
+  assert.equal(n.textContent, '164');
+});

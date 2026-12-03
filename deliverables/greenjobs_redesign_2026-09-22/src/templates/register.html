@@ -1,0 +1,16 @@
+<div class="wrap pagehead">
+  <h1>Create an account</h1>
+  <p class="lede">Save jobs, set up job alerts, store your CV and apply in one click. We email you a link to finish creating your account.</p>
+  <form method="post" action="../register" class="account__form">
+    <div class="field"><label for="rg-name">Your name</label><input class="in" id="rg-name" name="name" type="text" required maxlength="120" autocomplete="name"></div>
+    <div class="field"><label for="rg-email">Email address</label><input class="in" id="rg-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
+    <label class="check" for="rg-consent"><input type="checkbox" id="rg-consent" name="consent" value="yes"> Email me job alerts and the GreenJobs newsletter (optional; you can stop them at any time)</label>
+    <label class="check" for="rg-privacy"><input type="checkbox" id="rg-privacy" name="privacy" value="yes" required> I have read the <a href="{{home}}privacy/index.html">privacy notice</a></label>
+    <button class="btn btn--lime" type="submit">Create my account</button>
+  </form>
+  <p class="note">Already have an account? <a href="{{home}}account/index.html">Sign in</a>. Hiring? <a href="{{home}}account/register-company/index.html">Register your company</a>.</p>
+</div>
+<div class="wrap doc" style="padding-bottom:var(--pad-y)">
+  <h2>Used GreenJobs before?</h2>
+  <p>If you registered on the old GreenJobs site, you probably already have an account under the email address you used there: <a href="{{home}}account/index.html">sign in</a> with that address instead of creating a new account. No longer use that address? Email <a href="mailto:{{lp_email}}">{{lp_email}}</a> from the address you use now, with your name, and staff will move your account to it.</p>
+</div>

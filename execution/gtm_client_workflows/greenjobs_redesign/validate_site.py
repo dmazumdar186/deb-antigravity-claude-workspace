@@ -50,8 +50,8 @@ CSS_BUDGET = (
     84 * 1024
 )  # 2026-11-20 r2: +2 KB for the labelled apply form, phone tap targets and the chart scroller (eye review r2 N2/m2/N7)
 JS_BUDGET = (
-    136 * 1024
-)  # 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2)
+    137 * 1024
+)  # 2026-11-20: +7 KB for api.js (live job set + alert/newsletter sign-ups) and analytics.js (production builds); r2 +4 KB: the apply form client (eye review r2 N1/N2); 2026-12-03 B5 +1 KB: saved roles sync with the signed-in account, live <title> count (panel items 9-10)
 HERO_BUDGET_FILE = 2 * 1024 * 1024  # per hero file (mp4, portrait mp4, poster)
 HERO_BUDGET_TOTAL = 6 * 1024 * 1024  # every hero file together
 HERO_REQUIRED = ("{ed}.mp4", "{ed}-m.mp4")  # plus a poster: {ed}-poster.webp|jpg

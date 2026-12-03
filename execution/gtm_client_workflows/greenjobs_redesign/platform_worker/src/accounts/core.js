@@ -20,6 +20,7 @@ export const TOKEN_TTL_MIN = 15;
 export const SESSION_DAYS = 30;
 export const COOKIE = '__Host-gj_acct';
 export const PER_EMAIL_PER_HOUR = 3;
+export const PER_EMAIL_PER_DAY = 6;
 const enc = new TextEncoder();
 
 export function accountsEnabled(env) {
@@ -53,16 +54,30 @@ async function hmacHex(secret, text) {
 // ---------- one-time links ----------
 
 /**
+ * Per-RECIPIENT cap on every account mail (panel 3 Dec): sign-in / recovery links (account_login_tokens) plus
+ * registration links (account_signups, migration 0014), PER_EMAIL_PER_HOUR an hour and PER_EMAIL_PER_DAY a day,
+ * whatever the kind of link and whether or not the address has an account. True = send nothing.
+ */
+export async function recipientCapped(env, eh, now) {
+  const hour = nowIso(new Date(now.getTime() - 3600 * 1000));
+  const day = nowIso(new Date(now.getTime() - 86400 * 1000));
+  const r = await env.DB.prepare(`SELECT
+      (SELECT COUNT(*) FROM account_login_tokens WHERE email_hash = ?1 AND created_at >= ?2)
+    + (SELECT COUNT(*) FROM account_signups WHERE email_hash = ?1 AND created_at >= ?2) AS h,
+      (SELECT COUNT(*) FROM account_login_tokens WHERE email_hash = ?1 AND created_at >= ?3)
+    + (SELECT COUNT(*) FROM account_signups WHERE email_hash = ?1 AND created_at >= ?3) AS d`).bind(eh, hour, day).first();
+  return (r?.h || 0) >= PER_EMAIL_PER_HOUR || (r?.d || 0) >= PER_EMAIL_PER_DAY;
+}
+
+/**
  * Issue a sign-in (or recovery) token for `email`. Always writes one row (account_id NULL when there is no active
  * account), so a known and an unknown address cost the same. Returns {token, accountId, throttled}.
- * throttled = more than PER_EMAIL_PER_HOUR links for this address in the last hour (nothing is mailed then).
+ * throttled = the address reached its link cap (recipientCapped: 3 an hour, 6 a day; nothing is mailed then).
  */
 export async function issueToken(env, { email, accountId, site, now, purpose = 'sign_in', recoveryId = null }) {
   const key = accountKey(env);
   const eh = await emailHash(email);
-  const since = nowIso(new Date(now.getTime() - 3600 * 1000));
-  const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM account_login_tokens WHERE email_hash = ?1 AND created_at >= ?2').bind(eh, since).first();
-  const throttled = (n?.n || 0) >= PER_EMAIL_PER_HOUR;
+  const throttled = await recipientCapped(env, eh, now);
   const exp = new Date(now.getTime() + TOKEN_TTL_MIN * 60 * 1000);
   const token = await signLink(key, [purpose === 'recover' ? 'rc' : 'si', randomToken(18), Math.floor(exp.getTime() / 1000)]);
   if (!throttled) {
@@ -236,4 +251,70 @@ export function signInEmail(env, { to, link, recover, site }) {
     subject: recover ? 'Confirm your new GreenJobs sign-in address' : 'Your GreenJobs sign-in link',
     text: lines.join('\n'),
   };
+}
+
+// ---------- self-registration mail (migration 0014, accounts/register.js) ----------
+// Operator 3 Dec: the page never says "we have emailed you" unless a mail really goes. Every sign-in or registration
+// request therefore mails the address whatever its state (a sign-in link, a "create an account" invitation, a
+// "finish creating your account" link or a "you already have an account" sign-in link). The screen answer stays
+// the same for every address (no enumeration): only the holder of the mailbox learns which case it was.
+
+function mailOf(env, site, to, subject, lines) {
+  return { from: headerSafe(mailFromFor(env, site)), to: [headerSafe(to, 254)], subject, text: lines.join('\n') };
+}
+
+/** Sign-in asked for an address with no GreenJobs account: tell them, with both registration entry points. */
+export function noAccountEmail(env, { to, site, origin }) {
+  return mailOf(env, site, to, 'Create your GreenJobs account', [
+    'Someone (we hope you) asked to sign in to GreenJobs with this email address, but no GreenJobs account uses it yet.', '',
+    'Looking for work? Create a candidate account here:', `${origin}/${site}/account/register`, '',
+    'Hiring? Register your company here:', `${origin}/${site}/account/register-company`, '',
+    'Used the old GreenJobs site with another email address? Sign in with that address instead.',
+    'If you did not ask for this, ignore this email: nothing has been created.',
+  ]);
+}
+
+/** Sign-in or registration for an address whose account needs staff help (needs_recovery): where to write. */
+export function accountHelpEmail(env, { to, site, help }) {
+  return mailOf(env, site, to, 'Your GreenJobs account', [
+    'Someone (we hope you) asked to sign in to or register with GreenJobs with this email address.', '',
+    `The account for this address needs a quick check by GreenJobs staff before it can be used. Please email ${help}`,
+    'from this address, with your name (and company, for employers), and staff will sort it out.', '',
+    'If you did not ask for this, ignore this email: nothing changes.',
+  ]);
+}
+
+/** Candidate registration for an address that already has an account: no second account, a sign-in link instead. */
+export function existingAccountEmail(env, { to, site, link }) {
+  return mailOf(env, site, to, 'You already have a GreenJobs account', [
+    'Someone (we hope you) asked to create a GreenJobs account with this email address. You already have an account,',
+    'so nothing new was created.', '',
+    'Here is your sign-in link. It works once, for 15 minutes:', link, '',
+    'If you did not ask for this, ignore this email: nobody can sign in without it.',
+  ]);
+}
+
+/** "Finish creating your account" (candidate) or "confirm your company registration" (employer). */
+export function registerEmail(env, { to, site, link, kind }) {
+  return kind === 'employer'
+    ? mailOf(env, site, to, 'Confirm your GreenJobs company registration', [
+      'Thank you for registering your company with GreenJobs.', '',
+      'Open this link within 15 minutes to confirm your email address. It works once:', link, '',
+      'GreenJobs staff then check the registration; we email you as soon as you can post jobs.',
+      'If you did not ask for this, ignore this email: nothing is created without it.',
+    ])
+    : mailOf(env, site, to, 'Finish creating your GreenJobs account', [
+      'Thank you for joining GreenJobs.', '',
+      'Open this link within 15 minutes to finish creating your account. It works once:', link, '',
+      'If you did not ask for this, ignore this email: nothing is created without it.',
+    ]);
+}
+
+/** Staff approved a company registration: the company can post now. */
+export function companyApprovedEmail(env, { to, site, origin, company }) {
+  return mailOf(env, site, to, 'Your GreenJobs company account is approved', [
+    `Good news: GreenJobs has approved ${String(company).replace(/[\r\n]+/g, ' ').slice(0, 200)} on ${site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}.`, '',
+    'Sign in with your email address to post and manage your jobs:', `${origin}/${site}/account/`, '',
+    'Questions about job credits or advertising rates? Reply to this email or contact us through the site.',
+  ]);
 }
