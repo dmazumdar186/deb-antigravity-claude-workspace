@@ -6,6 +6,7 @@
 
 import TAXONOMY from '../taxonomy.json' with { type: 'json' };
 import { NATIONS } from '../site_assets.gen.js';
+import { displayLocations } from '../util.js';
 
 export { TAXONOMY };
 export const UNVERIFIED_SOURCE = 'greenjobs.ie listing (UK-located role)';
@@ -366,8 +367,9 @@ export function placeNation(name) {
   return null;
 }
 export function displayLocation(loc) {
-  const parts = String(loc || '').split(',').map((p) => p.trim()).filter(Boolean);
-  if (parts.length < 2) return parts.length ? (LOC_RENAME[parts[0].toLowerCase()] || parts[0]) : String(loc || '').trim();
+  loc = displayLocations(loc); // B5.1: old-platform "A|| B|| C" reads as "A, B, C" before the comma rules below
+  const parts = loc.split(',').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return parts.length ? (LOC_RENAME[parts[0].toLowerCase()] || parts[0]) : loc;
   const bare = (p) => p.replace(/\s*\(nationwide\)$/i, '').trim();
   const names = [];
   for (const p of parts) {
@@ -456,6 +458,19 @@ export function employmentType(j) {
   return out.length ? (out.length === 1 ? out[0] : out) : 'OTHER';
 }
 
+// B5.1: Google's JobPosting guidance allows a job in several places as an ARRAY of jobLocation Places, one
+// PostalAddress each; a comma list inside one addressLocality is not a locality and is not what Google parses.
+// So a multi-place display location (old-platform "||" lists, already ", "-joined by displayLocation) emits one
+// Place per named place; "anywhere in <nation>" ticks are applicant reach, not a place, and are left out unless
+// nothing else is named. One place keeps the single-object shape the static build (build_site.py) writes.
+function jobLocations(loc, country) {
+  const place = (l) => ({ '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: l, addressCountry: country } });
+  const parts = displayLocations(loc).split(/\s*,\s*/).filter(Boolean);
+  const named = parts.filter((p) => !/^anywhere in /i.test(p));
+  const use = named.length ? named : parts;
+  return use.length > 1 ? use.map(place) : place(use[0] || displayLocations(loc));
+}
+
 /** job_jsonld_payload(): schema.org JobPosting with the same keys as the static page. */
 export function jobJsonLdPayload(j, site) {
   const lc = j.loc_class || '';
@@ -463,7 +478,7 @@ export function jobJsonLdPayload(j, site) {
   const p = {
     '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: j.description_html || `<p>${esc(j.summary)}</p>`,
     hiringOrganization: { '@type': 'Organization', name: j.employer },
-    jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: j.location, addressCountry: country } },
+    jobLocation: jobLocations(j.location, country),
     url: j.url, directApply: j.apply_mode === 'email',
   };
   if (j.posted) p.datePosted = j.posted;

@@ -19,7 +19,7 @@
 //      period = UTC day. frequency 'weekly' (rows created before): from Monday LIST_DIGEST_HOUR_UTC, period = ISO week.
 // Up to MAX_ALERTS_PER_EMAIL (10, as live: "create up to 10 Job Alerts by Email") alerts per address per board.
 
-import { intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
+import { displayLocations, intVar, nowIso, sha256Hex, todayUtc, err, json } from '../util.js';
 import { liveWhere } from '../live.js';
 import { isValidEmail, normEmail } from '../validate.js';
 import {
@@ -137,10 +137,10 @@ export async function confirmEmail(secret, b, { to, subId, token, queries, recon
 export async function digestEmail(secret, b, { to, subId, query, jobs }) {
   const label = describeQuery(query);
   const subject = `${jobs.length} new job${jobs.length === 1 ? '' : 's'} for "${label}" on ${b.name}`;
-  const lines = jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${j.location})\n  ${b.jobUrl(j.id)}`);
+  const lines = jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${displayLocations(j.location)})\n  ${b.jobUrl(j.id)}`);
   const text = [`New jobs matching your alert "${label}":`, '', ...lines].join('\n');
   const html = `<p>New jobs matching your alert <strong>${esc(label)}</strong>:</p><ul>${jobs
-    .map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(j.location)})</li>`)
+    .map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(displayLocations(j.location))})</li>`)
     .join('')}</ul>`;
   return listEmail(b, { to, subject, text, html, unsubUrl: await unsubUrl(secret, b, subId) });
 }

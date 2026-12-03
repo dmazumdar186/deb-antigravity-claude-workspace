@@ -2102,7 +2102,8 @@ def place_nation(name: str) -> str | None:
 
 
 def _named_parts(loc: str) -> tuple[list[str], list[str]]:
-    parts = [p.strip() for p in str(loc or "").split(",") if p.strip()]
+    # B5.1: old-platform multi-selects are stored "Dublin|| Louth"; "||" splits like "," (Worker displayLocations).
+    parts = [p.strip() for p in re.split(r",|\|\|", str(loc or "")) if p.strip()]
 
     def bare(p: str) -> str:
         return re.sub(r"\s*\(nationwide\)$", "", p, flags=re.I).strip()
@@ -2511,6 +2512,19 @@ def jobs_jsonld(data: dict[str, Any], site_base: str) -> str:
     return f'<script type="application/ld+json">{json_ld({"@context": "https://schema.org", "@type": "ItemList", "itemListElement": items})}</script>'
 
 
+def _job_locations(loc: str, country: str) -> Any:
+    """B5.1, same as the Worker's render/lib.js jobLocations: Google's JobPosting guidance takes a job in several
+    places as an array of jobLocation Places (one PostalAddress each), not a comma list in one addressLocality.
+    "anywhere in <nation>" ticks are reach, not a place; one place keeps the single-object shape."""
+    def place(l: str) -> dict[str, Any]:
+        return {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": l, "addressCountry": country}}
+    norm = ", ".join(dict.fromkeys(p.strip() for p in re.split(r"\s*\|\|\s*", str(loc or "")) if p.strip()))
+    parts = [p for p in re.split(r"\s*,\s*", norm) if p]
+    named = [p for p in parts if not re.match(r"anywhere in ", p, re.I)]
+    use = named or parts
+    return [place(p) for p in use] if len(use) > 1 else place(use[0] if use else norm)
+
+
 def job_jsonld_payload(j: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
     """schema.org JobPosting (G1). baseSalary only with numeric values AND the
     job's own currency code; validThrough from the closing date; TELECOMMUTE
@@ -2520,7 +2534,7 @@ def job_jsonld_payload(j: dict[str, Any], data: dict[str, Any]) -> dict[str, Any
     payload: dict[str, Any] = {
         "@context": "https://schema.org", "@type": "JobPosting", "title": j["title"], "description": j["text"][:1000] or j["summary"],
         "hiringOrganization": {"@type": "Organization", "name": j["employer"]},
-        "jobLocation": {"@type": "Place", "address": {"@type": "PostalAddress", "addressLocality": j["location"], "addressCountry": country}},
+        "jobLocation": _job_locations(j["location"], country),
         "url": j["url"], "directApply": j.get("apply_mode") == "email",
     }
     if is_old_platform_url(j["url"]):

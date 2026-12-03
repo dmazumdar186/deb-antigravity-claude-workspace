@@ -21,6 +21,21 @@ export function err(code, status, extra = {}) {
   return json({ error: code }, status, extra);
 }
 
+// B5.1 (live 2026-12-03): jobs imported from the old platform store a multi-select location as one string joined
+// by "||" ("Dublin|| Louth|| Cork"). Stored values and matching (alerts jobMatches: lc(location).includes(r)) keep
+// the raw string; every place a location is SHOWN or EMITTED goes through this one normaliser: split on "||", trim,
+// drop empties and case-insensitive duplicates, join with ", ". A plain location only loses outer whitespace;
+// null/undefined read as ''. Idempotent. ", " keeps includes() true for any single place in the list.
+export function displayLocations(loc) {
+  if (loc == null) return '';
+  const out = [];
+  for (const p of String(loc).split(/\s*\|\|\s*/)) {
+    const t = p.trim();
+    if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
+  }
+  return out.join(', ');
+}
+
 export function nowIso(date) {
   return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 }

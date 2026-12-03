@@ -1,6 +1,6 @@
 // Public job reads (site from Host) and the bearer-authenticated export for the static rebuild.
 
-import { err, json, safeEqual, todayUtc } from '../util.js';
+import { displayLocations, err, json, safeEqual, todayUtc } from '../util.js';
 import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
@@ -56,7 +56,7 @@ export function toJobsJson(r) {
     id: r.id,
     title: r.title,
     employer: r.employer || '',
-    location: r.location,
+    location: displayLocations(r.location), // B5.1: old-platform "||" lists read "A, B"; D1 keeps the raw value
     type: r.job_type || '',
     sal_text: r.sal_text || '',
     sectors: parseSectors(r.sectors_json),

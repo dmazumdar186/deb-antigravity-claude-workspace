@@ -128,7 +128,7 @@ export function twinIdOf(id) {
 function jobView(r, env) {
   const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
-    id: r.id, title: r.title, employer: r.employer || '', location: r.location,
+    id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
     region: facets ? facets.region : r.region, job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
     sectors: facets ? facets.sectors : parseArr(r.sectors_json),

@@ -16,7 +16,7 @@
 // Cron (runNewsletter): sends queued newsletters to active subscribers who consented before queueing, under the
 // shared run/day caps; one ledger row per (subscriber, newsletter) so a re-run never double-sends.
 
-import { CONSOLE_CSP, SECURITY_HEADERS, err, intVar, json, nowIso, sha256Hex, todayUtc, uuidFromSeed } from '../util.js';
+import { CONSOLE_CSP, SECURITY_HEADERS, displayLocations, err, intVar, json, nowIso, sha256Hex, todayUtc, uuidFromSeed } from '../util.js';
 import { escapeHtml, isValidEmail, normEmail } from '../validate.js';
 import {
   CONFIRM_TTL_DAYS, DONE_SQL, addDays, board, channelLive, esc, isSuppressed, ledgerMark, listEmail, newRun, page,
@@ -196,12 +196,12 @@ export async function renderNewsletter(env, db, secret, nl, { to, subId }) {
   const paras = nl.intro.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
   const text = [
     ...paras.flatMap((p) => [p, '']),
-    ...(jobs.length ? ['Featured jobs:', ...jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${j.location})\n  ${b.jobUrl(j.id)}`), ''] : []),
+    ...(jobs.length ? ['Featured jobs:', ...jobs.map((j) => `- ${j.title}${j.employer ? `, ${j.employer}` : ''} (${displayLocations(j.location)})\n  ${b.jobUrl(j.id)}`), ''] : []),
     ...(advertisers.length ? ['Featured employers:', ...advertisers.map((a) => `- ${a.name}${a.website && /^https:\/\//.test(a.website) ? ` ${a.website}` : ''}`)] : []),
   ].join('\n').trim();
   const html = [
     ...paras.map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`),
-    jobs.length ? `<h2 style="font-size:18px">Featured jobs</h2><ul>${jobs.map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(j.location)})</li>`).join('')}</ul>` : '',
+    jobs.length ? `<h2 style="font-size:18px">Featured jobs</h2><ul>${jobs.map((j) => `<li><a href="${esc(b.jobUrl(j.id))}">${esc(j.title)}</a>${j.employer ? `, ${esc(j.employer)}` : ''} (${esc(displayLocations(j.location))})</li>`).join('')}</ul>` : '',
     advertisers.length ? `<h2 style="font-size:18px">Featured employers</h2><ul>${advertisers.map((a) => `<li>${a.website && /^https:\/\//.test(a.website) ? `<a href="${esc(a.website)}">${esc(a.name)}</a>` : esc(a.name)}</li>`).join('')}</ul>` : '',
   ].join('');
   return listEmail(b, { to, subject: nl.subject, text, html, unsubUrl: await unsubUrl(secret, b, subId) });
