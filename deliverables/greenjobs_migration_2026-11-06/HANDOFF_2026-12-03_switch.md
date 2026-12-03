@@ -100,6 +100,11 @@ UTC = Irish time. Hard stop 14:00 for every promote / DNS / key row (overrun rul
    not in our archive. Keith said sector posting "goes to another site automatically" (REVIEW_2026-11-16 row 1), i.e. they
    show GreenJobs data, so none is expected. Confirm before Strategies closes on 6 Dec: one question in Keith's 12:00 note
    (via /redteam): do the 8 sector sites hold any sign-ups, CVs or job alerts of their own, separate from the two boards?
+1f. P16 needs Strategies' own counts (the bot cannot read them): in the same 12:00 note, ask Keith to get from Strategies, per
+   site, the number of recruiters, jobs, members with profile data and Jobs By Email alerts, and an export (or confirmation
+   they belong to deleted jobs) of the 224 (IE) / 1,211 (UK) applications counted under "Site Applications" but absent
+   from the Job Applications report. Their answer goes in `--admin-totals`; tonight's pull (§5 item 4) then re-grades.
+   Until then P16 stays FAIL honestly (no --accept-no-total).
    Re-verified 3 Dec at 1d5fd927: node tests 425/425, `release.py check-config --golive` ok (exit 0).
 1c. Strategies' CV export is due the afternoon of Thu 3 Dec (CLIENT_ASKS_MINIMISED K5); the operator confirms receipt (K15), we import. On arrival, put the files under
    `$GJ_RUN_DIR/cvs/<site>/` (runbook rows 5-6 note, line ~335), import them and reconcile CV counts source vs target; none by Fri
