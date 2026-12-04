@@ -1,0 +1,74 @@
+{
+  "result": [
+    {
+      "id": "b6ce61e6-3b13-4ce3-86f5-dbe5824d1d99",
+      "type": "onetimepin",
+      "uid": "b6ce61e6-3b13-4ce3-86f5-dbe5824d1d99",
+      "name": "",
+      "version": "881698067a1f9d3bc801b14ed56692df",
+      "config": {
+        "redirect_url": "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback"
+      },
+      "scim_config": {
+        "enabled": false,
+        "user_deprovision": false,
+        "seat_deprovision": false,
+        "group_member_deprovision": false
+      }
+    },
+    {
+      "id": "6458c713-308b-4c7e-9c67-a0c0d4c66d67",
+      "type": "cloudflare",
+      "uid": "6458c713-308b-4c7e-9c67-a0c0d4c66d67",
+      "name": "",
+      "version": "35b2c7da763faec48130be63f4f36a99",
+      "config": {
+        "redirect_url": "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+        "restrict_to_account_members": true
+      },
+      "scim_config": {
+        "enabled": false,
+        "user_deprovision": false,
+        "seat_deprovision": false,
+        "group_member_deprovision": false
+      }
+    },
+    {
+      "id": "fefccece-9fc5-4641-b8b1-f973e1347e03",
+      "type": "oidc",
+      "uid": "fefccece-9fc5-4641-b8b1-f973e1347e03",
+      "name": "GreenJobs email code",
+      "version": "0d013f23dfbe49e93868cb119ff03fd0",
+      "config": {
+        "auth_url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/authorize",
+        "certs_url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/jwks",
+        "client_id": "cloudflare-access-staging-gj",
+        "email_claim_name": "email",
+        "pkce_enabled": true,
+        "redirect_url": "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+        "scopes": [
+          "openid",
+          "email",
+          "profile"
+        ],
+        "token_url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/token"
+      },
+      "scim_config": {
+        "enabled": false,
+        "user_deprovision": false,
+        "seat_deprovision": false,
+        "group_member_deprovision": false
+      }
+    }
+  ],
+  "success": true,
+  "errors": [],
+  "messages": [],
+  "result_info": {
+    "page": 1,
+    "per_page": 200,
+    "count": 3,
+    "total_count": 3,
+    "total_pages": 1
+  }
+}
