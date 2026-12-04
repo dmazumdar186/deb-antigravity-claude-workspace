@@ -142,3 +142,25 @@ A staff address counts as proven only after steps 1 to 5 succeed in its own inbo
 4. Workaround 2: staff send the change to the operator, who makes it in the console (signs in with his own route).
 5. Fallback 1: if Resend fails, codes fail loud (`idp.mail_failed` audit row) and staff use One-time PIN.
 6. Fallback 2: `STAFF_IDP_ENABLED="0"` removes the route in one deploy; Access falls back to One-time PIN only.
+
+## 9. Third route: Google sign-in (operator ask, 4 Dec 2026)
+
+Checked 4 Dec (read-only): the GreenJobs Cloudflare account has only two Access IdPs (One-time PIN `b6ce61e6`,
+Cloudflare `6458c713`); no Google / Google Workspace IdP, and no Google OAuth client id/secret in any environment
+variable. Nothing was created. Google sign-in covers the four Google Workspace addresses (`gaiatalent.com`,
+`prodcraft.fyi`); the two `greenjobs.ie` addresses (webhostingireland mail) can use it only if each has a Google
+account on that address. The operator does, once, in Google Cloud console (any project he owns, e.g. a new
+"greenjobs-access"):
+
+1. APIs & Services > OAuth consent screen: User type **External**, app name "GreenJobs staff sign-in", support and
+   developer email his own; scopes `openid`, `email`, `profile` only; Publishing status **In production** (no
+   sensitive scopes, so no Google review; "Testing" would cap it at listed test users and expire tokens in 7 days).
+2. APIs & Services > Credentials > Create credentials > OAuth client ID: type **Web application**, name
+   "Cloudflare Access (GreenJobs)", Authorized JavaScript origin `https://misty-sea-a24f.cloudflareaccess.com`,
+   Authorized redirect URI exactly `https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback`.
+3. Copy the Client ID and Client secret into the session's environment as `GREENJOBS_GOOGLE_OAUTH_CLIENT_ID` and
+   `GREENJOBS_GOOGLE_OAUTH_CLIENT_SECRET` (never into chat or a file).
+4. Then (agent, ~5 min): `POST /accounts/$CLOUDFLARE_ACCOUNT_ID/access/identity_providers` with
+   `{"name":"Google","type":"google","config":{"client_id":...,"client_secret":...}}`, dashboard "Test", add its id
+   to staging app `e41ed8c2` `allowed_idps`, prove one Google sign-in on staging, then (operator's word) production
+   app `52d1469f`. Access still applies the staff email policy, so a Google account outside the six is refused.

@@ -1,0 +1,109 @@
+{
+  "result": {
+    "id": "52d1469f-75f3-4574-b5e4-f5409c6b4470",
+    "uid": "52d1469f-75f3-4574-b5e4-f5409c6b4470",
+    "type": "self_hosted",
+    "name": "GreenJobs staff console",
+    "aud": "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5",
+    "created_at": "2026-11-30T18:06:07Z",
+    "updated_at": "2026-11-30T18:06:07Z",
+    "domain": "greenjobs.ie/admin",
+    "self_hosted_domains": [
+      "greenjobs.ie/admin",
+      "greenjobs.ie/api/admin",
+      "www.greenjobs.ie/admin",
+      "www.greenjobs.ie/api/admin",
+      "greenjobs.co.uk/admin",
+      "greenjobs.co.uk/api/admin",
+      "www.greenjobs.co.uk/admin",
+      "www.greenjobs.co.uk/api/admin"
+    ],
+    "destinations": [
+      {
+        "type": "public",
+        "uri": "greenjobs.ie/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs.ie/api/admin"
+      },
+      {
+        "type": "public",
+        "uri": "www.greenjobs.ie/admin"
+      },
+      {
+        "type": "public",
+        "uri": "www.greenjobs.ie/api/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs.co.uk/admin"
+      },
+      {
+        "type": "public",
+        "uri": "greenjobs.co.uk/api/admin"
+      },
+      {
+        "type": "public",
+        "uri": "www.greenjobs.co.uk/admin"
+      },
+      {
+        "type": "public",
+        "uri": "www.greenjobs.co.uk/api/admin"
+      }
+    ],
+    "app_launcher_visible": false,
+    "allowed_idps": [],
+    "tags": [],
+    "auto_redirect_to_identity": false,
+    "policies": [
+      {
+        "created_at": "2026-11-30T18:06:06Z",
+        "decision": "allow",
+        "exclude": [],
+        "id": "e71223d0-3e07-4de6-9bc9-6c2840783643",
+        "include": [
+          {
+            "email": {
+              "email": "accounts@gaiatalent.com"
+            }
+          },
+          {
+            "email": {
+              "email": "debanjan@prodcraft.fyi"
+            }
+          },
+          {
+            "email": {
+              "email": "diana@greenjobs.ie"
+            }
+          },
+          {
+            "email": {
+              "email": "keith@gaiatalent.com"
+            }
+          },
+          {
+            "email": {
+              "email": "rashieda.ely@greenjobs.ie"
+            }
+          }
+        ],
+        "name": "GreenJobs staff",
+        "require": [],
+        "uid": "e71223d0-3e07-4de6-9bc9-6c2840783643",
+        "updated_at": "2026-12-03T13:10:38Z",
+        "reusable": true,
+        "precedence": 1
+      }
+    ],
+    "session_duration": "24h",
+    "enable_binding_cookie": false,
+    "http_only_cookie_attribute": true,
+    "options_preflight_bypass": false,
+    "eager_redirect_cookie_setting": true
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}
