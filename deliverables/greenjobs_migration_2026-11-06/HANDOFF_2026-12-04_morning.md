@@ -36,3 +36,10 @@ Branch with this file: claude/wonderful-dirac-f887yk. Weekly tokens: 83% used, r
 3. Tests as code (Playwright + API) in repo + CI job (release gate + daily prod run; staff real-inbox check via a scheduled cloud session reading Gmail). Blind combined audit (senior full-stack + senior QA + 11-panel) of matrix and results; round 2 = 0.
 4. B5.4.1 promote on word. 5. B5.5 fixes, then promote on word (may wait for Sunday reset).
 Metrics to report: cases enumerated / executed / passed (target 100%/100%), unmatched prod roles = 0, each with evidence path.
+
+## 5. Client email ledger (qa/CLIENT_EMAIL_LEDGER_2026-12-04.md, ff3f1873): 35 questions, 29 answered; open items
+1. Rashieda's 20:55 email: answered (operator confirmed sent 3 Dec night; the ledger could not see the prodcraft.fyi Sent folder).
+2. UNANSWERED: Keith 2 Dec 16:55Z "AWS Yes": the AWS guide for Diana that we promised was never sent. Build it (verified steps), review, hand over.
+3. UNANSWERED, time-bound: Keith 3 Dec 13:54Z Strategies CV-export forward (password in Gmail 1a23c2fc5a1a57f7). Strategies deletes the exports ~10 Dec: download both, check they open, import via dpa_guard (runbook rows 5-6), reconcile counts, confirm to Keith BEFORE then.
+4. Wrong address: our 16:13Z and ~18:21Z emails Cc'd rashieda@ (not a mailbox) and missed rashieda.ely@; the 2 Dec email told her to sign in as rashieda@ (a likely cause of her missing code: Access sends nothing to an address that isn't on the list). Always use rashieda.ely@greenjobs.ie.
+5. Open commitments: home-page changes (B Corp link, Why GreenJobs, ticker) are LIVE in B5.4 (verified 3 Dec); company picker + logo upload, click counts + reports, A-H build list = B5.5; the conversation with Rashieda today (Keith asked; we said "tomorrow").
