@@ -220,3 +220,16 @@ def test_dist_scan_catches_a_closed_job(tmp_path):
     assert (
         len(bs.closed_jobs_in_tree(tmp_path, TODAY)) == 3
     )  # the closing day itself is live
+
+
+ECIU = ["Energy & Climate Intelligence Unit", "Energy and Climate Intelligence Unit", "ECIU", "Energy & Climate Intelligence Unit (ECIU)"]
+
+
+@pytest.mark.parametrize("ed", ["ie", "uk"])
+@pytest.mark.parametrize("name", ECIU)
+def test_eciu_staff_posted_job_gets_the_client_logo_in_the_build(ed, name):
+    """Client logo (Rashieda Ely, 4 Dec): a live D1 row typed in admin "Post a job" with this employer resolves to
+    Logo_eciu.jpg on the static board too (same map as the Worker: name_norm)."""
+    row = d1_rows(ed, 1, 0)[0] | {"id": f"{ed}:gj:00000000-0000-4000-8000-000000000000", "employer": name}
+    raw = bs.d1_row_to_raw(row, ed)
+    assert bs.logo_lookup(bs.logo_maps(SRC, ed), raw["id"], raw["employer"])[0] == "Logo_eciu.jpg"

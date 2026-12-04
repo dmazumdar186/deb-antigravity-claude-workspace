@@ -55,6 +55,8 @@ class FakeCF:
         self.stats_status = 200
         self.live_jobs = 106
         self.d1_rows = None  # rows the live D1 read returns per site (None: live_jobs)
+        self.canonical: dict[str, str] = {}  # Pages project -> serving deployment id
+        self.rollback_ignored = False  # True: the rollback POST answers success but the domain keeps serving the old one
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
             fail_on,
@@ -173,9 +175,14 @@ class FakeCF:
             body is not None
         ):  # GAP 1: staging Pages project bound to its Worker (board proxy)
             self.api_bodies = [*getattr(self, "api_bodies", []), (path, body)]
+        proj = path.split("/")[3] if path.startswith("/pages/projects/") else ""
+        if method == "GET" and path == f"/pages/projects/{proj}":
+            # the SERVING deployment (canonical_deployment); the newest one may differ after a rollback
+            return {"success": True, "result": {"canonical_deployment": {"id": self.canonical.get(proj, f"dep-{proj}-latest")}}}
         if method == "GET":
-            proj = path.split("/")[3]
-            return {"success": True, "result": [{"id": f"dep-{proj}-latest"}]}
+            return {"success": True, "result": [{"id": f"dep-{proj}-newest-not-serving"}]}
+        if method == "POST" and path.endswith("/rollback") and not self.rollback_ignored:
+            self.canonical[proj] = path.split("/")[5]
         return {"success": True, "result": {"id": "rolled"}}
 
 
@@ -995,3 +1002,34 @@ def test_rule_a_parse_d1_rows_skips_wrangler_ansi_warning():
     assert sql.startswith("SELECT ") and "j.id > 'ie:gj:x''y'" in sql and "apply_email" not in sql
     with pytest.raises(release.GateError):
         release.live_jobs_sql("xx", "2026-12-04", None)
+
+
+def test_p0_rollback_target_is_the_serving_deployment_not_the_newest(cfg, tmp_path, no_toml_placeholders):
+    """P0 4 Dec: after an earlier rollback the newest Pages deployment is NOT the one the domain serves; the promote
+    records the serving (canonical) deployment, and a rollback puts exactly that one back and checks it serves."""
+    fake = FakeCF()
+    fake.canonical = {"greenjobs-ie": "1ab467fa-serving", "greenjobs-uk": "b40a57e1-serving"}
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.record_previous()
+    assert rel.record["previous"]["pages_deployments"] == {"ie": "1ab467fa-serving", "uk": "b40a57e1-serving"}
+    assert not any(v.endswith("newest-not-serving") for v in rel.record["previous"]["pages_deployments"].values())
+    record = json.loads(json.dumps(rel.record))
+    fake.canonical = {"greenjobs-ie": "new-ie", "greenjobs-uk": "new-uk"}  # the bad release is serving
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake)
+    out = rel2.rollback(record)
+    assert out["status"] == "rolled_back"
+    assert fake.canonical == {"greenjobs-ie": "1ab467fa-serving", "greenjobs-uk": "b40a57e1-serving"}
+
+
+def test_p0_rollback_fails_loud_when_the_domain_does_not_serve_the_target(cfg, tmp_path, no_toml_placeholders):
+    fake = FakeCF()
+    fake.canonical = {"greenjobs-ie": "old-ie", "greenjobs-uk": "old-uk"}
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.record_previous()
+    record = json.loads(json.dumps(rel.record))
+    fake.canonical = {"greenjobs-ie": "new-ie", "greenjobs-uk": "new-uk"}
+    fake.rollback_ignored = True
+    rel2, _ = mk(resolved(cfg), "production", tmp_path, fake)
+    with pytest.raises(release.StepError):
+        rel2.rollback(record)
+    assert record["rollback"]["status"] == "partial"

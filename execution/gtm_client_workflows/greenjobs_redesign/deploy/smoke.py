@@ -738,16 +738,23 @@ class Smoke:
             return None
         return {str(j.get("id")) for j in body["jobs"] if isinstance(j, dict)}
 
-    def closed_job_to_list(self, site: str, base: str, target: str, got: str) -> bool:
-        """True when `target` is /{site}/jobs/<id>/, the redirect went to /{site}/jobs/ instead, and that job is
-        closed: its closing date (board jobs.json) is before today (UTC), or its page answers 410."""
-        m = re.fullmatch(rf"/{site}/jobs/([A-Za-z0-9_-]+)/", urlsplit(target).path)
-        if not m or got != f"/{site}/jobs/":
-            return False
-        closing = self.board_closing(site).get(m.group(1), "")
-        if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
-            return True
-        return self.get(f"{base}{urlsplit(target).path}").status == 410
+    def job_redirect_problem(self, site: str, base: str, jid: str, status: int, got: str) -> str:
+        """Operator 4 Dec: a legacy job URL passes when it 301s to the job's own /{site}/jobs/<id>/ page and that page
+        answers 200 (job live), or to /{site}/jobs/ when the job is not live (its page answers 410, or 404 = no such
+        job, or its closing date in the board's jobs.json has passed). Anything else fails. '' = pass."""
+        page = f"/{site}/jobs/{jid}/"
+        if status != 301:
+            return f"want 301, got {status}"
+        if got == page:
+            st = self.get(base + page).status
+            return "" if st == 200 else f"job page answers {st}, want 200"
+        if got == f"/{site}/jobs/":
+            closing = self.board_closing(site).get(jid, "")
+            if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
+                return ""
+            st = self.get(base + page).status
+            return "" if st in (404, 410) else f"job page answers {st}: a live job sent to the list"
+        return f"target {got} is neither {page} nor /{site}/jobs/"
 
     def board_closing(self, site: str) -> dict[str, str]:
         cache = self.__dict__.setdefault("_closing", {})
@@ -775,9 +782,13 @@ class Smoke:
                 r = self.get(base + old)
                 loc = r.headers.get("location", "")
                 got = urlsplit(urljoin(base + old, loc)).path
-                if r.status == 301 and got != urlsplit(target).path and self.closed_job_to_list(site, base, target, got):
-                    pass  # operator 4 Dec: a closed job's legacy URL lands on the board list (rule A), not its page
-                elif r.status != 301 or got != urlsplit(target).path:
+                jm = re.match(r"^/jobs/(\d+)/", old)
+                if jm:  # a legacy job URL is judged by the job's live state, not by a frozen redirect list
+                    why = self.job_redirect_problem(site, base, jm.group(1), r.status, got)
+                    if why:
+                        bad.append(f"{old} -> {r.status} {loc or '-'} ({why})")
+                    continue
+                if r.status != 301 or got != urlsplit(target).path:
                     bad.append(f"{old} -> {r.status} {loc or '-'}")
                     continue
                 t = self.get(urljoin(base + old, loc))

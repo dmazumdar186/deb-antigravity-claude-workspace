@@ -1192,14 +1192,14 @@ class Release:
     def wrangler_envs(self) -> list[str]:
         return [self.ec["wrangler_env"], *(x["wrangler_env"] for x in self.ec.get("extra_workers") or [])]
 
-    def latest_pages_deployment(self, project: str) -> str | None:
-        res = self.call_api(
-            f"latest production deployment of {project}",
-            "GET",
-            f"/pages/projects/{project}/deployments?env=production&per_page=1",
-        )
-        items = res.get("result") or []
-        return items[0].get("id") if items else None
+    def serving_pages_deployment(self, project: str) -> str | None:
+        """The deployment the production domain SERVES (the project's canonical_deployment). P0 4 Dec: after a
+        rollback the newest deployment is not the serving one, so a rollback target is never read from the newest."""
+        res = self.call_api(f"serving (canonical) deployment of {project}", "GET", f"/pages/projects/{project}")
+        if not self.execute:
+            return DRY
+        dep = (res.get("result") or {}).get("canonical_deployment") or {}
+        return dep.get("id") if isinstance(dep, dict) else None
 
     # -- steps
     def apply_schema_and_migrations(self) -> None:
@@ -1541,9 +1541,7 @@ class Release:
                 f"Pages deploy {site} -> {project}",
                 ["bash", deploy, rel, project, *([_rel(overlay)] if overlay else [])],
             )
-            self.record["pages_deployments"][site] = self.latest_pages_deployment(
-                project
-            )
+            self.record["pages_deployments"][site] = self.serving_pages_deployment(project)
 
     def record_previous(self) -> None:
         prev, first = self.previous_version("record previous Worker version")
@@ -1558,7 +1556,7 @@ class Release:
             self.record["previous"].setdefault("extra_worker_versions", {})[xw["worker"]] = xv
         for site, project in sorted(self.ec["pages"].items()):
             self.record["previous"]["pages_deployments"][site] = (
-                self.latest_pages_deployment(project)
+                self.serving_pages_deployment(project)
             )
         out = self.run(
             "record D1 Time Travel bookmark",
@@ -1736,6 +1734,10 @@ class Release:
                     f"/pages/projects/{self.ec['pages'][site]}/deployments/{dep}/rollback",
                 )
                 done.append(f"pages:{site}")
+            for site, dep in sorted(pages.items()):
+                serving = self.serving_pages_deployment(self.ec["pages"][site])
+                if self.execute and serving != dep:  # the domain must now serve exactly the recorded deployment
+                    raise StepError(f"Pages {site}: serving {serving} after rollback, recorded target {dep}")
         except (StepError, GateError):
             record["rollback"] = {"status": "partial", "done": done}
             self.finish("rollback", "rollback_failed")

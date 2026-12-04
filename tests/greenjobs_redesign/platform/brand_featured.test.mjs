@@ -30,7 +30,9 @@ test('brand capture: every manifest file exists with its recorded sha256; both s
     const bytes = readFileSync(resolve(SRC, rel));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), meta.sha256, rel);
     // captured from the live boards, or (4 Dec, Strategies host unreachable) from the employer's own site, page recorded
-    if (meta.page) assert.match(meta.source, /^https:\/\//, rel);
+    // or (4 Dec, client logo sent by email) the client email it came in, with the original file's sha256 kept
+    if (/^client email, /.test(meta.source)) assert.match(meta.original.sha256, /^[0-9a-f]{64}$/, rel);
+    else if (meta.page) assert.match(meta.source, /^https:\/\//, rel);
     else assert.match(meta.source, /^https:\/\/www\.greenjobs\.(ie|co\.uk)\/jobboard\/public\/510[45]\//, rel);
   }
   for (const site of ['ie', 'uk']) {

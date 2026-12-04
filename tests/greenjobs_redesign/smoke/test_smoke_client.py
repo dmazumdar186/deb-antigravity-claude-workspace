@@ -212,6 +212,8 @@ class MockGreenJobs:
             jm and jm.group(2) in self.jobs
         ):  # production: the Worker route on the board host (staging: the board proxy)
             return self.job_page(jm.group(2))
+        if jm and path not in redirects.values():  # no such job: the Worker answers 404 (production, 4 Dec)
+            return self.r(404, "<html>404</html>")
         if path.startswith(("/ie/", "/uk/")):
             return self.r(200, "<html><body>board</body></html>")
         return self.r(404, "<html>404</html>")
@@ -909,21 +911,27 @@ def test_r3_1_browser_smoke_script_attaches_the_pdf(tmp_path):
         srv.shutdown()
 
 
-def test_closed_job_legacy_redirect_to_board_list_passes(cfg):
-    """Operator 4 Dec: a legacy job URL whose job is closed (closing date passed, or page 410) may 301 to /{site}/jobs/."""
-    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}, {"id": "333", "closing": ""}]}
+def test_legacy_job_redirect_rules(cfg):
+    """Operator 4 Dec: a legacy job URL passes on 301 -> its own page answering 200, or 301 -> /{site}/jobs/ when the
+    job is not live (page 410 / 404, or closing date passed). Anything else fails."""
+    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}]}
+    pages = {"111": 200, "222": 200, "333": 410, "444": 404, "555": 200}
 
     def answer(u):
         if u.endswith("/ie/data/jobs.json"):
             return smoke.Resp(200, {}, json.dumps(jobs).encode())
-        if u.endswith("/ie/jobs/333/"):
-            return smoke.Resp(410, {})
-        return smoke.Resp(200, {})
+        m = re.search(r"/ie/jobs/(\d+)/$", u)
+        return smoke.Resp(pages[m.group(1)] if m else 200, {})
 
     s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
     base = "https://www.greenjobs.ie"
-    assert s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/jobs/")  # closing date passed
-    assert s.closed_job_to_list("ie", base, "/ie/jobs/333/", "/ie/jobs/")  # page 410
-    assert not s.closed_job_to_list("ie", base, "/ie/jobs/222/", "/ie/jobs/")  # open job: must reach its page
-    assert not s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/")  # only the board list is accepted
-    assert not s.closed_job_to_list("ie", base, "/ie/about/", "/ie/jobs/")  # non-job targets unchanged
+    p = lambda jid, got, st=301: s.job_redirect_problem("ie", base, jid, st, got)  # noqa: E731
+    assert p("222", "/ie/jobs/222/") == ""            # live job -> its own page, 200
+    assert p("555", "/ie/jobs/555/") == ""
+    assert p("111", "/ie/jobs/") == ""                # closing date passed -> list
+    assert p("333", "/ie/jobs/") == ""                # page 410 -> list
+    assert p("444", "/ie/jobs/") == ""                # no such job (404) -> list
+    assert "live job sent to the list" in p("222", "/ie/jobs/")
+    assert "want 200" in p("333", "/ie/jobs/333/")    # own page but closed (410)
+    assert "want 301" in p("222", "/ie/jobs/222/", 302)
+    assert "neither" in p("222", "/ie/")

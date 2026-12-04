@@ -338,6 +338,23 @@
    "page": "https://www.aether-uk.com/ (theme header logo; the page shows the white aether-logo-inverse.png on a dark band, this is its colour sibling in the same theme folder)",
    "fetched": "2026-12-04",
    "note": "employer site (old Strategies host unreachable)"
+  },
+  "assets/logos/Logo_eciu.jpg": {
+   "source": "client email, Rashieda Ely, 4 Dec 2026",
+   "sha256": "52b894dea24a341359acf2a63c240e944c9f212922425b506ef02632c2827148",
+   "bytes": 15702,
+   "w": 600,
+   "h": 210,
+   "original": {
+    "file": "eciu_logo.jpg",
+    "bytes": 123763,
+    "sha256": "c938f75768c123dce717c7955e88e615aa7db406c975d9763352f0136dc29653",
+    "w": 1948,
+    "h": 681
+   },
+   "page": "https://eciu.net/ (client: Energy & Climate Intelligence Unit)",
+   "fetched": "2026-12-04",
+   "note": "resized to 600px wide, aspect kept, JPEG q85"
   }
  },
  "sites": {
@@ -1387,6 +1404,30 @@
      "logo": "Logo_81237.png",
      "company": "department-of-housing-local-government-and-heritage-dhlgh",
      "source": "employer site 2026-12-04"
+    },
+    "energy climate intelligence unit": {
+     "name": "Energy & Climate Intelligence Unit",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "energy and climate intelligence unit": {
+     "name": "Energy and Climate Intelligence Unit",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "eciu": {
+     "name": "ECIU",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "energy climate intelligence unit eciu": {
+     "name": "Energy & Climate Intelligence Unit (ECIU)",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
     }
    },
    "banners": {
@@ -2295,6 +2336,30 @@
      "logo": "Logo_79953.png",
      "company": "aether",
      "source": "employer site 2026-12-04"
+    },
+    "energy climate intelligence unit": {
+     "name": "Energy & Climate Intelligence Unit",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "energy and climate intelligence unit": {
+     "name": "Energy and Climate Intelligence Unit",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "eciu": {
+     "name": "ECIU",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "energy climate intelligence unit eciu": {
+     "name": "Energy & Climate Intelligence Unit (ECIU)",
+     "logo": "Logo_eciu.jpg",
+     "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
     }
    },
    "banners": {
