@@ -355,6 +355,23 @@
    "page": "https://eciu.net/ (client: Energy & Climate Intelligence Unit)",
    "fetched": "2026-12-04",
    "note": "resized to 600px wide, aspect kept, JPEG q85"
+  },
+  "assets/logos/Logo_elves.jpg": {
+   "source": "client email, Rashieda Ely, 4 Dec 2026",
+   "sha256": "adc99aac1950bf001ff432dabb10ca42cfd466e315d25fb5e7cae751ac53ba09",
+   "bytes": 21336,
+   "w": 600,
+   "h": 330,
+   "original": {
+    "file": "elves_logo.jpg",
+    "bytes": 21336,
+    "sha256": "adc99aac1950bf001ff432dabb10ca42cfd466e315d25fb5e7cae751ac53ba09",
+    "w": 600,
+    "h": 330
+   },
+   "page": "https://www.elves.ie/en (client: ELVES)",
+   "fetched": "2026-12-04",
+   "note": "already 600px wide and 21 KB: shipped as sent"
   }
  },
  "sites": {
@@ -1427,6 +1444,12 @@
      "name": "Energy & Climate Intelligence Unit (ECIU)",
      "logo": "Logo_eciu.jpg",
      "company": "energy-climate-intelligence-unit",
+     "source": "client email, Rashieda Ely, 4 Dec 2026"
+    },
+    "elves": {
+     "name": "Elves",
+     "logo": "Logo_elves.jpg",
+     "company": "elves",
      "source": "client email, Rashieda Ely, 4 Dec 2026"
     }
    },
