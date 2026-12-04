@@ -6,3 +6,6 @@
 4. CV becomes a required field on the application form (promised to Rashieda, 4 Dec). Not built yet; tell her when live.
 5. Gold Tap Training logo: ask Rashieda for the file; adding it is a prod change on the operator's word.
 6. No client reply while a P0/P1 bug it touches is open. Rashieda reply waits until CV storage and logos are fixed, live and verified as the reader; the reply then reports them fixed.
+7. Promote release candidate e008869a (B5.4.1 + CV storage + CV required + 5 logos + Latest roles live-only + staff IdP code, prod IdP disabled) approved 4 Dec after blind review GO.
+8. CV retention: ask Keith first; release ships without auto-delete; question goes in the next client email.
+9. Live new-client test approved (ZZ Test - GreenJobs QA, debanjan@prodcraft.fyi); staff notification to Diana and Rashieda accepted.
