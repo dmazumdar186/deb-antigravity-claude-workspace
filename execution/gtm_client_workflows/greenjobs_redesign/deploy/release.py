@@ -953,7 +953,7 @@ def parse_d1_rows(output: str) -> list[dict[str, Any]] | None:
     """Rows of a `wrangler d1 execute --json` run (a list of {results, success}); None when unreadable."""
     m = re.search(r"^\[", output, re.M)  # the JSON array starts a line; wrangler ANSI warning lines start with ESC
     try:
-        data = json.loads(output[m.start():]) if m else None
+        data = json.JSONDecoder().raw_decode(output[m.start():])[0] if m else None  # stderr may follow the array
     except ValueError:
         return None
     if not isinstance(data, list) or not data or not all(isinstance(x, dict) and x.get("success") is not False for x in data):

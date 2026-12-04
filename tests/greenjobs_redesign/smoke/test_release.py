@@ -988,6 +988,7 @@ def test_r3_board_builds_pass_each_editions_own_board_origin(cfg, tmp_path, no_t
 def test_rule_a_parse_d1_rows_skips_wrangler_ansi_warning():
     out = "\x1b[33m▲ \x1b[43;33m[\x1b[43;30mWARNING\x1b[43;33m]\x1b[0m Proxy environment variables detected.\n\n\n[\n  {\"results\": [{\"id\": \"ie:gj:1\"}], \"success\": true}\n]\n"
     assert release.parse_d1_rows(out) == [{"id": "ie:gj:1"}]
+    assert release.parse_d1_rows(out.split("\n\n\n", 1)[1] + out.split("\n\n\n", 1)[0]) == [{"id": "ie:gj:1"}]  # stderr after
     assert release.parse_d1_rows("no json") is None
     assert release.parse_d1_rows('[\n{"results": [], "success": false}\n]') is None
     sql = release.live_jobs_sql("ie", "2026-12-04T12:00:00Z", "ie:gj:x'y")

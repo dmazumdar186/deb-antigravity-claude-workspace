@@ -2248,7 +2248,10 @@ LIVE_META_KEYS = ("site", "base_url", "employers", "about", "about_source", "con
 
 
 def d1_description_html(text: str) -> str:
-    """D1 description is plain text / limited markdown, escaped on render (schema.sql): paragraphs on blank lines."""
+    """D1 description: imported adverts keep the employer's HTML (normalise() sanitises it, as the Worker's job page
+    does); console-written ones are plain text -> escaped paragraphs on blank lines."""
+    if re.search(r"<(p|div|br|ul|ol|li|strong|b|em|i|h[1-6]|a|span|table)\b", str(text or ""), re.I):
+        return str(text)
     paras = [p.strip() for p in re.split(r"\n\s*\n", str(text or "").replace("\r\n", "\n")) if p.strip()]
     return "".join("<p>" + html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
 

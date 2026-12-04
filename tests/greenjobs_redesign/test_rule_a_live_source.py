@@ -113,6 +113,7 @@ def test_d1_row_mapping_uses_only_live_fields():
     )
     assert raw["location"] == "Cork, Dublin" and raw["hide_contact"] == 1
     assert raw["description_html"] == "<p>Line one</p><p>Line &lt;two&gt;</p>"
+    assert bs.d1_row_to_raw(r | {"description": "<div>Imported <strong>HTML</strong></div>"}, "ie")["description_html"].startswith("<div>")
     assert raw["url"] == f"https://{bs.EDITIONS['ie']['domain']}/ie/jobs/{raw['id']}/"
     ds = bs.d1_dataset(
         [r],
