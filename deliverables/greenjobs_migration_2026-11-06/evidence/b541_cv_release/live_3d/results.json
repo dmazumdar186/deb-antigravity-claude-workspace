@@ -1,0 +1,20 @@
+{
+  "run": "live_3d CV end-to-end on www.greenjobs.co.uk",
+  "release": "8c2112cd",
+  "date": "2026-12-04",
+  "verdict": "FAIL",
+  "failed_step": "1 staff sign-in (Cloudflare Access one-time PIN)",
+  "steps": {
+    "1_staff_signin": {"result": "FAIL", "code_requests_utc": ["2026-12-04T15:17:24Z", "2026-12-04T15:19:12Z"],
+      "access_page_text": "A code has been emailed to debanjan@prodcraft.fyi. It expires in 10 minutes.",
+      "gmail_searches": ["in:anywhere from:noreply@notify.cloudflare.com newer_than:1h", "in:anywhere cloudflare newer_than:1h", "in:spam from:cloudflare", "in:anywhere from:cloudflare newer_than:1d"],
+      "gmail_result": "0 matches up to 2026-12-04T15:26:31Z (9 min after first request); the connector returns nothing for in:spam, so a code filed as spam cannot be read",
+      "last_cloudflare_mail_seen": "thread 1a237f2961394e41, 2026-12-02T18:09:30Z, staging host, INBOX"},
+    "2_post_job": {"result": "NOT RUN"},
+    "3_apply_with_cv": {"result": "NOT RUN", "prepared_pdf": {"name": "GreenJobs_QA_CV.pdf", "bytes": 618, "sha256": "495271334b88f90ec8657f19e5d7e6c3e2dcdaa42ea17a6299c2cb8b053e51f7"}},
+    "4_verify": {"result": "NOT RUN"},
+    "5_cleanup": {"result": "NOT NEEDED", "note": "no job was created"}
+  },
+  "left_in_prod": "nothing new: no job, no application, no email sent by this run except the 2 Cloudflare Access PIN emails",
+  "unblock_options": ["operator reads the PIN from the prodcraft.fyi mailbox / Gmail spam folder in real time", "enable the GreenJobs email code staff IdP on production (qa/STAFF_SIGNIN_FALLBACK.md, blocked on API token scope)", "Cloudflare (dash) login option on the Access page, operator-held"]
+}
