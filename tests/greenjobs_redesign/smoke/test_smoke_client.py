@@ -907,3 +907,23 @@ def test_r3_1_browser_smoke_script_attaches_the_pdf(tmp_path):
         assert b'filename="smoke-cv.pdf"' in seen[0]
     finally:
         srv.shutdown()
+
+
+def test_closed_job_legacy_redirect_to_board_list_passes(cfg):
+    """Operator 4 Dec: a legacy job URL whose job is closed (closing date passed, or page 410) may 301 to /{site}/jobs/."""
+    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}, {"id": "333", "closing": ""}]}
+
+    def answer(u):
+        if u.endswith("/ie/data/jobs.json"):
+            return smoke.Resp(200, {}, json.dumps(jobs).encode())
+        if u.endswith("/ie/jobs/333/"):
+            return smoke.Resp(410, {})
+        return smoke.Resp(200, {})
+
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    base = "https://www.greenjobs.ie"
+    assert s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/jobs/")  # closing date passed
+    assert s.closed_job_to_list("ie", base, "/ie/jobs/333/", "/ie/jobs/")  # page 410
+    assert not s.closed_job_to_list("ie", base, "/ie/jobs/222/", "/ie/jobs/")  # open job: must reach its page
+    assert not s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/")  # only the board list is accepted
+    assert not s.closed_job_to_list("ie", base, "/ie/about/", "/ie/jobs/")  # non-job targets unchanged

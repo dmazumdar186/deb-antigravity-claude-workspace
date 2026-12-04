@@ -738,6 +738,27 @@ class Smoke:
             return None
         return {str(j.get("id")) for j in body["jobs"] if isinstance(j, dict)}
 
+    def closed_job_to_list(self, site: str, base: str, target: str, got: str) -> bool:
+        """True when `target` is /{site}/jobs/<id>/, the redirect went to /{site}/jobs/ instead, and that job is
+        closed: its closing date (board jobs.json) is before today (UTC), or its page answers 410."""
+        m = re.fullmatch(rf"/{site}/jobs/([A-Za-z0-9_-]+)/", urlsplit(target).path)
+        if not m or got != f"/{site}/jobs/":
+            return False
+        closing = self.board_closing(site).get(m.group(1), "")
+        if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
+            return True
+        return self.get(f"{base}{urlsplit(target).path}").status == 410
+
+    def board_closing(self, site: str) -> dict[str, str]:
+        cache = self.__dict__.setdefault("_closing", {})
+        if site not in cache:
+            base = dict(self.sites("board_urls")).get(site, "")
+            r = self.get(f"{base}/{site}/data/jobs.json") if base else Resp(0, {})
+            body = r.json() if r.status == 200 else None
+            jobs = body.get("jobs") if isinstance(body, dict) else None
+            cache[site] = {str(j.get("id")): str(j.get("closing") or "") for j in jobs or [] if isinstance(j, dict)}
+        return cache[site]
+
     def redirect_sample(self, site: str) -> list[tuple[str, str]]:
         entries = self.redirect_rules(site)
         rng = random.Random(
@@ -753,10 +774,10 @@ class Smoke:
             for old, target in sample:
                 r = self.get(base + old)
                 loc = r.headers.get("location", "")
-                if (
-                    r.status != 301
-                    or urlsplit(urljoin(base + old, loc)).path != urlsplit(target).path
-                ):
+                got = urlsplit(urljoin(base + old, loc)).path
+                if r.status == 301 and got != urlsplit(target).path and self.closed_job_to_list(site, base, target, got):
+                    pass  # operator 4 Dec: a closed job's legacy URL lands on the board list (rule A), not its page
+                elif r.status != 301 or got != urlsplit(target).path:
                     bad.append(f"{old} -> {r.status} {loc or '-'}")
                     continue
                 t = self.get(urljoin(base + old, loc))
