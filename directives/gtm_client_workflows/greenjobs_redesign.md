@@ -235,9 +235,19 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   one "done, checked" email to Diana into the LOCAL outbox only (`dns-done:<domain>`, never twice). MX/SPF drift → a
   local operator-alert draft per distinct drift and exit 2; 6 failed lookups in a row → alert draft. A failed lookup is
   never "moved". An approved mail change goes in `--baseline`, not by editing the inventory.
+- **Post-cutover baseline (4 Dec 2026).** The parity baseline is `build/dns/LIVE_BASELINE_2026-12-04.json`, written by
+  `dns_watcher.py --write-baseline <out> --reason "<why>"` (Cloudflare GET only; metadata: cutover 3 Dec, the deliberate
+  `_dmarc.greenjobs.ie` p=none TXT of 2 Dec 18:52 UTC, commit db8ecc1c). Before writing it, MX/SPF/DKIM/DMARC were checked
+  live against the 26 Nov file (unchanged except that DMARC record). The 26 Nov file stays as the rollback restore source
+  (`BASELINE_PRE_CUTOVER`), never compared. Comparing against it after the switch made the monitors send a daily
+  "all 10 domains differ" reminder. Proxied records: live must answer A with Cloudflare edge IPs only (`CF_EDGE_V4`); an apex
+  CNAME is flattened (apex MX/TXT still checked); an SRV whose target is proxied answers `_dc-srv.<hex>.<name>`
+  (accepted). Note: greenjobs.ie `_caldav/_carddav(s)` SRV still target the apex (cPanel ports 2079/2080), which now serves
+  Pages, so CalDAV/CardDAV discovery on greenjobs.ie no longer reaches cPanel (not mail; flag to the operator).
+  After any later approved DNS change: rerun `--write-baseline`, then `--parity` must exit 0, then commit.
 - **Migration parity guard** `dns_watcher.py --parity` (`dns_parity.py`; run it on the 10-minute schedule during the
   move; needs `GREENJOBS_CF_TOKEN`, Cloudflare GET only, a non-GET raises): every name/type in
-  `build/dns/LIVE_BASELINE_2026-11-26.json` plus every Cloudflare record, live on dns.google AND cloudflare-dns.com, vs
+  `build/dns/LIVE_BASELINE_2026-12-04.json` (post-cutover; see below) plus every Cloudflare record, live on dns.google AND cloudflare-dns.com, vs
   the Cloudflare record set, and the Cloudflare set vs the baseline (both directions). Normalised: TXT strings joined
   (case-sensitive: DKIM/ACME), hosts lowercased without dots, MX `prio host`, SRV from Cloudflare's `data`; a CNAME
   name skips its other types; `*.zone` answers only names with no explicit record (a baseline name the wildcard now

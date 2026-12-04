@@ -11,13 +11,15 @@ description: Each run reads NS, MX and TXT for the 10 domains over public
   again), and an unchanged run rewrites nothing but the timestamps.
   --parity (the migration guard, dns_parity.py): every baseline name/type and every
   Cloudflare record, live on dns.google AND cloudflare-dns.com, vs the Cloudflare zone and
-  LIVE_BASELINE_2026-11-26.json; delegation, zone status, www 200, MX + SPF. Read-only
+  LIVE_BASELINE_2026-12-04.json (post-cutover); delegation, zone status, www 200, MX + SPF. Read-only
   (Cloudflare GET only). --self-test runs the offline fixtures (wrong MX, missing record,
   TXT split, wildcard, exclusion, extra record, mixed NS, www streak) and exits 1 on any miss.
+  --write-baseline OUT --reason TEXT: write a fresh parity baseline from the Cloudflare zones
+  (GET only) after an approved change (e.g. the 3 Dec cutover); run --parity right after.
   --send is REFUSED (exit 3): operator rule 2026-11-26, nothing is ever sent by code;
   drafts stay in the local outbox and the operator reports in chat.
 inputs: [--state-dir DIR] [--baseline JSON] [--domains d1,d2] [--parity [--guard-dir DIR]
-  [--exclusions JSON]] [--self-test]; env GREENJOBS_CF_TOKEN (--parity only, never printed)
+  [--exclusions JSON]] [--write-baseline OUT --reason TEXT] [--self-test]; env GREENJOBS_CF_TOKEN (--parity only, never printed)
 outputs: <state>/dns_state.json, <state>/outbox.jsonl (local drafts only);
   --parity: .tmp/greenjobs_guard/parity_state.json; stdout one line per domain (OK / DRIFT);
   exit 0 ok, 2 drift (mail drift, parity drift or persistent lookup failure), 3 --send refused
@@ -243,6 +245,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--parity", action="store_true", help="run the read-only migration parity guard")
     ap.add_argument("--guard-dir", type=Path, help="parity state dir (default .tmp/greenjobs_guard)")
     ap.add_argument("--exclusions", type=Path, help="parity exclusions JSON (default ops/dns_parity_exclusions.json)")
+    ap.add_argument("--write-baseline", type=Path, help="write a fresh parity baseline from Cloudflare to this path")
+    ap.add_argument("--reason", help="why the baseline is refreshed (required with --write-baseline)")
     ap.add_argument("--self-test", action="store_true", help="offline parity fixtures; exit 1 on any miss")
     ap.add_argument(
         "--baseline",
@@ -263,6 +267,17 @@ def main(argv: list[str] | None = None) -> int:
 
         with tempfile.TemporaryDirectory() as td:
             return P.self_test(Path(td))
+    if a.write_baseline:
+        if not a.reason:
+            print("--write-baseline needs --reason (recorded in the baseline)", file=sys.stderr)
+            return 3
+        import dns_parity as P
+
+        token = C.cf_token(("GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"))
+        snap = P.snapshot_baseline(P.load_cf_zones(token, doms), C.http_get, a.reason, doms)
+        C.write_json(a.write_baseline, snap)
+        print(f"baseline written: {a.write_baseline} ({sum(len(d['answers']) for d in snap['domains'].values())} name/types)")
+        return 0
     if a.parity:
         return parity_main(doms, a.guard_dir, a.exclusions, a.baseline)
     base = C.read_json(a.baseline) if a.baseline else None
