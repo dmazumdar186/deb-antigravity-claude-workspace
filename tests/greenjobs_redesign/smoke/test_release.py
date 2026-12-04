@@ -30,6 +30,15 @@ def cfg():
     return release.load_config()
 
 
+def live_row(site, i):
+    """One D1 row in the Worker's LIVE_SQL shape (rule A live dataset)."""
+    return {"id": f"{site}:strat:{9000 + i}", "title": f"Ecologist {i}", "employer": "Acme", "location": "Dublin" if site == "ie" else "Leeds",
+            "region": "", "job_type": "Permanent", "sal_min": None, "sal_max": None, "currency": None, "period": None, "sal_text": "",
+            "sectors_json": "[]", "posted_at": "2026-12-01", "closing_at": "2099-01-01", "created_at": "2026-12-01T00:00:00Z",
+            "summary": "Surveys.", "description": "Bird and bat surveys across the region.", "apply_mode": "email", "apply_url": None,
+            "hide_contact": 0}
+
+
 class FakeCF:
     """Records every command; answers wrangler / API calls with canned output."""
 
@@ -45,6 +54,7 @@ class FakeCF:
         self.gets: list[str] = []
         self.stats_status = 200
         self.live_jobs = 106
+        self.d1_rows = None  # rows the live D1 read returns per site (None: live_jobs)
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
             fail_on,
@@ -107,6 +117,14 @@ class FakeCF:
             return 0, "ok"
         if self.fail_on and self.fail_on in line:
             return 1, "boom"
+        if "d1 execute" in line and "--command" in line:
+            # rule A: the live D1 read (release.fetch_live_dataset), one page of read-only SELECT rows
+            sql = argv[argv.index("--command") + 1]
+            assert sql.startswith("SELECT ") and ";" not in sql
+            site = "uk" if "j.site = 'uk'" in sql else "ie"
+            n = self.live_jobs if self.d1_rows is None else self.d1_rows
+            rows = [live_row(site, i) for i in range(n)]
+            return 0, json.dumps([{"results": rows, "success": True, "meta": {}}])
         if " deploy " in f" {line} " and "wrangler" in line and "pages" not in line:
             return 0, f"Uploaded greenjobs-platform\nCurrent Version ID: {V_NEW}\n"
         if "deployments status" in line:
@@ -838,12 +856,16 @@ def test_stage_seeds_from_gaia_and_staging_seed_then_builds_with_the_same_data(
         for i, c in enumerate(order)
         if "d1 execute" in c and "staging_seed/seed.sql" in c
     )
+    i_live = next(i for i, c in enumerate(order) if "d1 execute" in c and "--command SELECT" in c)
     i_build = next(i for i, c in enumerate(order) if "build_site.py" in c)
-    assert i_feed < i_seed < i_d1 < i_build
+    assert i_feed < i_seed < i_d1 < i_live < i_build
     builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
     for b in builds:
-        assert b[b.index("--today") + 1] == "2026-11-20"
-        assert b[b.index("--data-dir") + 1].endswith("staging_seed/data")
+        # rule A (operator 4 Dec): the board is built from the live D1 rows (the seed is in D1), dated today (UTC)
+        assert b[b.index("--today") + 1] == release.utc_now()[:10]
+        assert b[b.index("--data-dir") + 1].endswith("live_data")
+    live = json.loads((tmp_path / "work" / "staging" / "live_data" / "ie.json").read_text(encoding="utf-8"))
+    assert live["live_source"] == "d1" and len(live["jobs"]) == fake.live_jobs
     assert rec["seed"]["seed_date"] == "2026-11-20"
     assert not any(
         "seed_staging.sql" in c for c in order
@@ -918,8 +940,10 @@ def test_production_never_gets_seed_data(cfg, tmp_path, no_toml_placeholders):
     rel.seed()  # seed_public_jobs is false: a no-op
     assert not any("staging_seed" in l or "gaia_feed_sync" in l for l in rel.log)
     rel.seed_data_dir, rel.seed_date = tmp_path / "data", "2026-11-20"
-    with pytest.raises(release.GateError):
-        rel.deploy_boards()
+    rel.deploy_boards()  # dry run: the build is planned from the live D1 read, never the seed / snapshot
+    builds = [l for l in rel.log if "build_site.py" in l]
+    assert builds and all("live_data" in l and str(tmp_path / "data") not in l for l in builds)
+    assert any("d1 execute greenjobs --remote --json --command" in l for l in rel.log)
     assert cfg["envs"]["production"]["seed_public_jobs"] is False
 
 

@@ -922,6 +922,55 @@ def verify_promotable(
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 
+# rule A: the Worker's LIVE_SQL columns (platform_worker/src/routes/public.js) and liveWhere (src/live.js), read-only
+LIVE_PAGE = 500
+LIVE_MAX_PAGES = 40
+LIVE_COLUMNS = (
+    "j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, "
+    "j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary, j.description, j.apply_mode, "
+    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact"
+)
+
+
+def live_jobs_sql(site: str, at: str, after: str | None) -> str:
+    """One page of the live set for `site` at instant `at` (ISO), ids after `after`. SELECT only."""
+    if site not in ("ie", "uk"):
+        raise GateError(f"live_jobs_sql: bad site {site!r}")
+    p = _q(at)
+    live = (
+        f"j.status = 'live' AND (j.closing_at IS NULL OR CASE WHEN length(j.closing_at) <= 10 OR length({p}) <= 10 "
+        f"THEN substr(j.closing_at, 1, 10) >= substr({p}, 1, 10) ELSE j.closing_at > {p} END)"
+    )
+    return (
+        f"SELECT {LIVE_COLUMNS} FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id "
+        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
+        + (f" AND j.id > {_q(after)}" if after else "")
+        + f" ORDER BY j.id LIMIT {LIVE_PAGE}"
+    )
+
+
+def parse_d1_rows(output: str) -> list[dict[str, Any]] | None:
+    """Rows of a `wrangler d1 execute --json` run (a list of {results, success}); None when unreadable."""
+    i = output.find("[")
+    try:
+        data = json.loads(output[i:]) if i >= 0 else None
+    except ValueError:
+        return None
+    if not isinstance(data, list) or not data or not all(isinstance(x, dict) and x.get("success") is not False for x in data):
+        return None
+    rows = [r for x in data for r in (x.get("results") or []) if isinstance(r, dict)]
+    return rows
+
+
+def _build_site_module() -> Any:
+    pkg = str(Path(__file__).resolve().parents[1])
+    if pkg not in sys.path:
+        sys.path.insert(0, pkg)
+    import build_site  # noqa: PLC0415  (rule A dataset conversion, one code path with the build)
+
+    return build_site
+
+
 def subprocess_runner(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     p = subprocess.run(
         argv,
@@ -1349,6 +1398,52 @@ class Release:
             f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         return files
 
+    def fetch_live_dataset(self, stats: dict[str, Path]) -> Path:
+        """Rule A (operator 4 Dec): the board build's ONLY job source is the live D1 set the Worker serves. Read-only
+        SELECT with the Worker's LIVE_SQL columns and live predicate (routes/public.js, live.js liveWhere), keyset-paged
+        by id (LIVE_PAGE rows, ceiling LIVE_MAX_PAGES). Writes {workdir}/live_data/{ie,uk}.json (build_site.d1_dataset:
+        live rows + the snapshot's non-job metadata). Fails loud on a failed read, 0 rows or < 50% of /api/stats."""
+        bs = _build_site_module()
+        out_dir = self.workdir / "live_data"
+        self.live_today = utc_now()[:10]
+        at = utc_now()
+        for site in ("ie", "uk"):
+            rows: list[dict[str, Any]] = []
+            after: str | None = None
+            for _page in range(LIVE_MAX_PAGES):
+                sql = live_jobs_sql(site, at, after)
+                code, out = self.run_status(
+                    f"live D1 jobs for {site} (read-only SELECT, page {_page + 1})",
+                    self.wr("d1", "execute", self.ec["d1"], "--remote", "--json", "--command", sql),
+                )
+                if not self.execute:
+                    break
+                if code != 0:
+                    raise StepError(f"live D1 read for {site} failed (exit {code})")
+                batch = parse_d1_rows(out)
+                if batch is None:
+                    raise StepError(f"live D1 read for {site}: unreadable wrangler output")
+                rows += batch
+                if len(batch) < LIVE_PAGE:
+                    break
+                after = str(batch[-1]["id"])
+            else:
+                raise StepError(f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)")
+            if not self.execute:
+                continue
+            st = json.loads(stats[site].read_text(encoding="utf-8")) if site in stats else None
+            problem = bs.live_floor_problem(site, len(rows), st)
+            if problem:
+                raise StepError(problem)
+            meta = json.loads((ROOT / "deliverables" / bs.PROJECT / "src" / "data" / f"{site}.json").read_text(encoding="utf-8"))
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{site}.json").write_text(
+                json.dumps(bs.d1_dataset(rows, site, meta, self.live_today), ensure_ascii=False), encoding="utf-8"
+            )
+            self.record.setdefault("live_jobs", {})[site] = len(rows)
+            print(f"[{self.env}] live D1 jobs {site}: {len(rows)}")
+        return out_dir
+
     def board_proxy_overlay(self, site: str, project: str) -> Path | None:
         """Staging only (environments.json board_proxy, GAP 1): bind the Pages project to the edition's staging Worker
         (service binding GJ_WORKER; idempotent PATCH, it applies from the next deployment) and write the overlay that
@@ -1403,10 +1498,9 @@ class Release:
         )
         stats = self.fetch_board_stats()
         latest = self.fetch_board_latest()
-        data_dir = getattr(self, "seed_data_dir", None)
-        if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
-            raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
-        seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
+        # rule A (operator 4 Dec): jobs come only from the live D1 set; the seed / snapshot is never a board job source
+        data_dir = self.fetch_live_dataset(stats)
+        seed_args = ["--data-dir", _rel(data_dir), "--today", self.live_today]
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         for site, project in sorted(self.ec["pages"].items()):

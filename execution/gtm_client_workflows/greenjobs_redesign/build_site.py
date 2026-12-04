@@ -1077,7 +1077,9 @@ def normalise(raw: dict[str, Any], ed_key: str, src: Path, logos_dir: Path, toda
         if not is_live({"status": j.get("status"), "closing": closing}, today):
             closed.append({"id": jid, "title": str(j["title"]).strip(), "closing": closing})
             continue
-        sectors = assign_sectors(j)
+        tax_names = {n for n, _, _, _ in TAXONOMY}
+        live_sec = [x for x in (j.get("sectors") or []) if x in tax_names] if j.get("live_sectors") else []
+        sectors = live_sec[:3] or assign_sectors(j)  # D1 sectors_json (the Worker's own) when they are canonical
         color = next(c for n, c, _, _ in TAXONOMY if n == sectors[0])
         # ONE matcher over ONE data set with the Worker (render/brand.js logoFor over export_site_assets' BRAND maps):
         # the job's own logo by public id, else the employer's by normalised name (eye r5 R5-1).
@@ -2233,6 +2235,115 @@ def slug_of(job_id: str) -> str:
 def is_open(closing: Any, today: date) -> bool:
     """Open on `today`: no closing date, or a closing date (YYYY-MM-DD[...]) on or after today."""
     return not closing or str(closing)[:10] >= today.isoformat()
+
+
+# ---------------------------------------------------------------- rule A: the live D1 set is the only job source
+# Operator 4 Dec 2026: a board build (staging or production) takes its jobs ONLY from the live D1 rows the Worker
+# serves (release.py fetch_live_dataset: read-only SELECT with the Worker's LIVE_SQL columns, keyset-paginated).
+# The September snapshot (src/data/{ie,uk}.json) is never a job source of a board build: build() refuses a
+# --board-site build whose datasets are not marked live_source = "d1". The snapshot stays a test fixture and the
+# source of non-job metadata (about, contact, network sites, employer directory).
+LIVE_SOURCE = "d1"
+LIVE_META_KEYS = ("site", "base_url", "employers", "about", "about_source", "contact", "network_sites")
+
+
+def d1_description_html(text: str) -> str:
+    """D1 description is plain text / limited markdown, escaped on render (schema.sql): paragraphs on blank lines."""
+    paras = [p.strip() for p in re.split(r"\n\s*\n", str(text or "").replace("\r\n", "\n")) if p.strip()]
+    return "".join("<p>" + html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
+
+
+def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
+    """One D1 row (LIVE_SQL columns) -> the dataset job normalise() reads. Field mapping (each D1 column is the
+    closest live field; nothing is invented):
+      id <- slug_of(jobs.id) (the public slug the Worker routes, /{ed}/jobs/<slug>/)
+      url <- https://{edition domain}/{ed}/jobs/<slug>/ (D1 keeps no source URL for a public job; apply never uses it:
+             apply_mode is always email|link in D1)
+      description_html <- description (escaped, paragraphs); salary_min/max <- sal_min/max; currency, period;
+      salary_text <- sal_text; type <- job_type; posted <- posted_at (else created_at); closing <- closing_at;
+      region, location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
+      featured <- the live brand capture (normalise: brand_featured); regions / loc_class / level / contract <- derived
+      by normalise from region + location + title, exactly as for every other dataset row."""
+    slug = slug_of(str(r.get("id") or ""))
+    try:
+        sectors = json.loads(r.get("sectors_json") or "[]")
+    except ValueError:
+        sectors = []
+    loc = " ".join(str(r.get("location") or "").split())
+    return {
+        "id": slug, "slug": slug, "title": str(r.get("title") or ""), "employer": str(r.get("employer") or ""),
+        "location": ", ".join(x.strip() for x in loc.split("||") if x.strip()) if "||" in loc else loc,
+        "region": str(r.get("region") or ""), "type": str(r.get("job_type") or ""),
+        "salary_min": r.get("sal_min"), "salary_max": r.get("sal_max"), "currency": r.get("currency") or None,
+        "period": r.get("period") or None, "salary_text": str(r.get("sal_text") or ""),
+        "sectors": [x for x in sectors if isinstance(x, str)], "live_sectors": True,
+        "posted": str(r.get("posted_at") or r.get("created_at") or "")[:10], "closing": str(r.get("closing_at") or "")[:10],
+        "status": "live", "summary": str(r.get("summary") or ""), "description_html": d1_description_html(r.get("description") or ""),
+        "url": f"https://{EDITIONS[ed_key]['domain']}/{ed_key}/jobs/{slug}/",
+        "apply_mode": str(r.get("apply_mode") or "email"), "apply_url": str(r.get("apply_url") or ""),
+        "hide_contact": 1 if r.get("hide_contact") in (1, True, "1") else 0,
+    }
+
+
+def d1_dataset(rows: list[dict[str, Any]], ed_key: str, meta: dict[str, Any], today_iso: str) -> dict[str, Any]:
+    """The board dataset for one edition: the live D1 rows as jobs + the snapshot's non-job metadata only."""
+    if not rows:
+        raise ValueError(f"{ed_key}: the live D1 source returned 0 jobs; a board build never falls back to the snapshot")
+    out = {k: meta[k] for k in LIVE_META_KEYS if k in meta}
+    out.update({"fetched": today_iso[:10], "live_source": LIVE_SOURCE, "jobs": [d1_row_to_raw(r, ed_key) for r in rows]})
+    return out
+
+
+def live_floor_problem(ed_key: str, n_rows: int, stats: dict[str, Any] | None) -> str:
+    """Floor: 0 live rows, or fewer than half of /api/stats live_jobs, fails the build (a partial read)."""
+    if n_rows <= 0:
+        return f"{ed_key}: the live job source returned 0 jobs"
+    want = (stats or {}).get("live_jobs")
+    if isinstance(want, int) and want > 0 and n_rows * 2 < want:
+        return f"{ed_key}: the live job source returned {n_rows} jobs, under 50% of /api/stats live_jobs {want}"
+    return ""
+
+
+_CLOSING_KEYS = ("closing", "closing_at")
+
+
+def closed_jobs_in_tree(out: Path, today: date) -> list[str]:
+    """Rule A build-time assertion: every shipped .json file and every JSON block / data-closing attribute in every
+    shipped .html file holds 0 jobs whose closing date is before `today`. Returns 'file: id closing' lines."""
+    t = today.isoformat()
+    found: list[str] = []
+
+    def walk(node: Any, where: str) -> None:
+        if isinstance(node, dict):
+            c = next((str(node[k])[:10] for k in _CLOSING_KEYS if node.get(k)), "")
+            if c and "title" in node and re.fullmatch(r"\d{4}-\d{2}-\d{2}", c) and c < t:
+                found.append(f"{where}: {node.get('id')} closing {c}")
+            for v in node.values():
+                walk(v, where)
+        elif isinstance(node, list):
+            for v in node:
+                walk(v, where)
+
+    for f in sorted(out.rglob("*")):
+        if not f.is_file() or f.suffix not in (".json", ".html"):
+            continue
+        rel = str(f.relative_to(out))
+        text = f.read_text(encoding="utf-8", errors="replace")
+        if f.suffix == ".json":
+            try:
+                walk(json.loads(text), rel)
+            except ValueError:
+                continue
+            continue
+        for m in re.finditer(r'<script type="application/(?:ld\+)?json"[^>]*>(.*?)</script>', text, re.S):
+            try:
+                walk(json.loads(m.group(1)), rel)
+            except ValueError:
+                continue
+        for m in re.finditer(r'data-closing="(\d{4}-\d{2}-\d{2})"', text):
+            if m.group(1) < t:
+                found.append(f"{rel}: data-closing {m.group(1)}")
+    return found
 
 
 def latest_jobs(src: Path, ed_key: str, jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
@@ -4214,6 +4325,16 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
             # staging_seed.py flags re-based September jobs as test data: they never reach a production build
             print(f"FAIL  {path} is flagged test_data (staging seed only); refusing a production build", file=sys.stderr)
             return 2
+        if board_site and raw.get("live_source") != LIVE_SOURCE:
+            # rule A (operator 4 Dec): a board build takes jobs only from the live D1 set, never the snapshot
+            print(f"FAIL  {path} is not the live D1 dataset (live_source={raw.get('live_source')!r}); a board build "
+                  "(--board-site) needs release.py's live dataset (--data-dir), never the snapshot", file=sys.stderr)
+            return 2
+        if raw.get("live_source") == LIVE_SOURCE:
+            floor = live_floor_problem(ed_key, len(raw.get("jobs") or []), (stats or {}).get(ed_key))
+            if floor:
+                print(f"FAIL  {floor}", file=sys.stderr)
+                return 2
         today = build_today(raw, today)  # first dataset's fetched date unless --today was given
         data = normalise(raw, ed_key, src, logos_dir, today, data_dir)
         problems = check_dataset(data)
@@ -4403,6 +4524,10 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         rec = {"data_dir": dataset_ref(data_dir), "today": today.isoformat() if today else None,
                "sha256": {k: hashlib.sha256((data_dir / f"{k}.json").read_bytes()).hexdigest() for k in sorted(data_by_ed)}}
         (out / DATASET_RECORD).write_text(json.dumps(rec, sort_keys=True) + "\n", encoding="utf-8")
+    closed_left = closed_jobs_in_tree(out, today)
+    if closed_left:  # rule A build-time assertion: the shipped tree holds no job closed before the build date
+        print(f"FAIL  {len(closed_left)} closed job(s) in the built output (rule A): " + "; ".join(closed_left[:5]), file=sys.stderr)
+        return 1
     (out / OK_MARKER).write_text(site_tree_sha(out) + "\n", encoding="utf-8")
     print("PASS  all checks green")
     print(f"      {sum(len(d['jobs']) for d in data_by_ed.values())} roles · {pages} pages · css {css / 1024:.1f} KB (budget {validate_site.CSS_BUDGET // 1024}) · js {js / 1024:.1f} KB (budget {validate_site.JS_BUDGET // 1024})")
