@@ -408,6 +408,18 @@ test('state and nonce: state required and echoed exactly; bad state / response_t
   assert.equal(c2.nonce, undefined);
 });
 
+test('Access-sized state (P0 4 Dec): a 1,385-char state like Cloudflare Access sends is accepted and echoed; over 4,096 refused', async () => {
+  const w = await idpWorld();
+  const big = 'f4a7345f'.repeat(173) + 'a';
+  assert.equal(big.length, 1385);
+  // Access also asks for "profile" and adds a "domain" parameter: both must be tolerated
+  const { claims } = await signIn(w, 'keith@gaiatalent.com', { state: big, scope: 'openid email profile', domain: CLIENT_ID });
+  assert.equal(claims.email, 'keith@gaiatalent.com');
+  const w2 = await idpWorld();
+  const tooBig = await w2.fetch(new Request(`${ISSUER}/authorize?${authQuery({ state: 'x'.repeat(4097) })}`));
+  assert.equal(new URL(tooBig.headers.get('Location')).searchParams.get('error'), 'invalid_request');
+});
+
 test('hostile input: HTML/script in params is escaped, header injection in email refused, oversize and wrong content type refused', async () => {
   const w = await idpWorld();
   const evil = '"><script>alert(1)</script>';
