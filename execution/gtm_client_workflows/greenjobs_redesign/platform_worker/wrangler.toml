@@ -442,9 +442,11 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
-# [[env.staging-gj.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE r2 degrades to attach until a CVS binding exists)
-# binding = "CVS"
-# bucket_name = "greenjobs-cvs-staging"
+# Application CVs (CV_STORAGE r2, 4 Dec P0): a PRIVATE staging-only bucket in GreenJobs' account (no r2.dev, no custom
+# domain); the Worker is its only reader. The UK staging Worker binds the same bucket (release.py: extra workers match).
+[[env.staging-gj.r2_buckets]]
+binding = "CVS"
+bucket_name = "greenjobs-cvs-staging"
 
 # Second staging Worker: the same code and the same D1 on its own workers.dev host, mapped to the UK site, so
 # every host-scoped path (job pages, /api/jobs without ?site=, sitemaps) is testable for UK on staging
@@ -548,6 +550,10 @@ class_name = "RateCounter"
 [[env.staging-gj-uk.migrations]]
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
+
+[[env.staging-gj-uk.r2_buckets]]   # same private staging CV bucket as [env.staging-gj] (shared D1, shared CV keys)
+binding = "CVS"
+bucket_name = "greenjobs-cvs-staging"
 
 [env.production]
 name = "greenjobs-platform"

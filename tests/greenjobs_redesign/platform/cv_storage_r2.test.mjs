@@ -90,3 +90,27 @@ test('config: every env (production + staging) sets CV_STORAGE = "r2"; productio
   assert.deepEqual([...new Set(vals)], ['r2']);
   assert.match(toml, /\[\[env\.production\.r2_buckets\]\]\nbinding = "CVS"\nbucket_name = "greenjobs-cvs"/);
 });
+
+test('staging shape: ACCOUNT_CV_STORE "d1" + CVS bound -> the apply-form CV is still read from CVS (owner 200, rival 404)', async () => {
+  // 4 Dec staging proof: the applicants list said "Download CV" but the download looked in the D1 account store.
+  const w = await world({ ACCOUNT_CV_STORE: 'd1' });
+  assert.equal((await w.fetch(applyRequest({ job_id: 'ie:strat:7001' }, { cv: PDF_BYTES }))).status, 201);
+  const app = w.db.q("SELECT id FROM applications WHERE source = 'apply'")[0];
+  const path = `/api/employer/applications/${encodeURIComponent(app.id)}/files/0`;
+  const dl = await get(w, path, 'owner@owner.example');
+  assert.equal(dl.status, 200);
+  assert.deepEqual(new Uint8Array(await dl.arrayBuffer()), PDF_BYTES);
+  assert.equal((await get(w, path, 'rival@other.example')).status, 404);
+  const body = await (await get(w, `/api/employer/jobs/${encodeURIComponent('ie:strat:7001')}/applications`, 'owner@owner.example')).json();
+  assert.ok(!('apply_cv' in body.applications[0].files[0]), 'internal store flag never leaves the server');
+});
+
+test('config: staging-gj and staging-gj-uk bind CVS to the private staging bucket greenjobs-cvs-staging', () => {
+  const toml = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
+  for (const env of ['staging-gj', 'staging-gj-uk']) {
+    assert.match(toml, new RegExp(`\\[\\[env\\.${env.replace('-', '\\-').replace('-uk', '\\-uk')}\\.r2_buckets\\]\\][^\\n]*\\nbinding = "CVS"\\nbucket_name = "greenjobs-cvs-staging"`));
+  }
+  const envs = JSON.parse(readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/deploy/environments.json'), 'utf8')).envs;
+  assert.equal(envs['staging-gj'].r2, 'greenjobs-cvs-staging');
+  assert.notEqual(envs.production.r2, envs['staging-gj'].r2, 'staging never shares the production CV bucket');
+});

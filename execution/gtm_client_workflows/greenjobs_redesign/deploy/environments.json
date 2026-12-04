@@ -73,7 +73,7 @@
         }
       ],
       "d1": "greenjobs-staging",
-      "r2": "",
+      "r2": "greenjobs-cvs-staging",
       "backup_bucket": "",
       "pages": {
         "ie": "greenjobs-gj-stg-ie",

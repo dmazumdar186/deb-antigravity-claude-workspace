@@ -60,7 +60,9 @@ function fileList(rows, app) {
   const out = rows.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
   if (app.cv_key) {
     const ext = (app.cv_key.match(/\.(pdf|docx?)$/) || [])[1];
-    out.push({ kind: 'cv', name: ext ? `cv.${ext}` : 'cv', store_key: app.cv_key, bytes: null, content_type: CV_TYPES[ext] || null });
+    // apply_cv: this key was written to R2 (CVS) by the apply form / one-click apply (CV_STORAGE r2), never to the
+    // account CV store, so it is read from CVS even where ACCOUNT_CV_STORE is "d1" (staging).
+    out.push({ kind: 'cv', name: ext ? `cv.${ext}` : 'cv', store_key: app.cv_key, bytes: null, content_type: CV_TYPES[ext] || null, apply_cv: true });
   }
   return out.map((f, n) => ({ n, ...f, available: Boolean(f.store_key) }));
 }
@@ -98,20 +100,22 @@ export async function applicationsForJob(db, job) {
   const out = [];
   for (const a of results) {
     const answers = (answersBy.get(a.id) || []).map((r) => ({ question: r.question, answer: r.answer }));
-    const files = fileList(filesBy.get(a.id) || [], a).map(({ store_key: _k, ...f }) => f);
+    const files = fileList(filesBy.get(a.id) || [], a).map(({ store_key: _k, apply_cv: _a, ...f }) => f);
     out.push({ id: a.id, name: a.applicant_name, email: a.applicant_email, phone: a.phone || null, cover_note: a.cover_note || null,
       date: a.submitted_at, source: a.source, files, answers });
   }
   return out;
 }
 
+function r2Store(env) {
+  if (!env.CVS || typeof env.CVS.get !== 'function') return null;
+  return { kind: 'r2', async get(key) { const o = await env.CVS.get(key); return o ? new Uint8Array(await o.arrayBuffer()) : null; } };
+}
+
 function storeOf(env) {
   const s = cvStore(env);
   if (s) return s;
-  if (env.CVS && typeof env.CVS.get === 'function') {
-    return { kind: 'r2', async get(key) { const o = await env.CVS.get(key); return o ? new Uint8Array(await o.arrayBuffer()) : null; } };
-  }
-  return null;
+  return r2Store(env);
 }
 
 async function sha256Bytes(bytes) {
@@ -176,7 +180,7 @@ async function download(ctx, who, appId, n) {
   if (!app || !(await scopedJob(env.DB, site, who, app.job_id))) return err('not_found', 404);
   const f = (await filesOf(env.DB, app))[n];
   if (!f || !f.available) return err('not_found', 404);
-  const store = storeOf(env);
+  const store = f.apply_cv ? r2Store(env) : storeOf(env);
   if (!store) return err('store_unavailable', 503);
   const bytes = await store.get(f.store_key);
   if (!bytes) return err('not_found', 404);
