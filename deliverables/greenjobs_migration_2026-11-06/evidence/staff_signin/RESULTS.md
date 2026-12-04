@@ -34,3 +34,19 @@ session, or the Access edit scope on CLOUDFLARE_API_TOKEN.
 Production note: rashieda.ely@greenjobs.ie wrote at 10:48 on 4 Dec that she signed in this morning and edited the RSSB
 job: production evidence that the Cloudflare One-time PIN route reached her.
 Proof tool: `ops/staff_signin_proof.mjs` (committed `63d4e773`; modes idp | pin | negative).
+
+## Run 2 (4 Dec, 11:54-12:01 UTC), staging-gj, cv-storage-fix with staff-signin-fallback merged
+
+Deployed `e05de1d9` (smoke full_no_access PASS). Code mail only to debanjan@prodcraft.fyi; codes read from Gmail (read-only).
+
+| # | Case | Result | Evidence |
+|---|---|---|---|
+| 7a-1 | After cf8ec928 (state 4096, deployed bbc89d3d): Access sends the 1,385-char state; IdP form and code page reached; code sent (Resend `01a240e7-d21c-7d44-bc6c-268f4460e5df`, delivered 11:54:24Z) and received in Gmail; code accepted; Access redeemed it at /token (D1 flow `redeemed`) | PARTIAL | run2/signin_idp_attempt1.json, attempt2.json |
+| 7a-cause | The browser stopped on the last redirect (net::ERR_ABORTED): `/verify` answered 302, and CSP `form-action` on the code form applies to every redirect of that POST, so Access's redirect to `greenjobs-gj-stg-ie.pages.dev` was blocked | ROOT CAUSE 2 | navigations in run2/signin_idp.json |
+| 7a-fix | `/verify` now answers a 200 page that moves on by meta refresh (fresh navigation, outside form-action); tests 24/24; platform suite 520/520 | COMMITTED + DEPLOYED | `e05de1d9` |
+| 7a | debanjan@prodcraft.fyi via "GreenJobs email code": code requested 12:00:09.953Z, Resend `01a240ed-18bd-74fd-92f8-aff647644aea` created 12:00:10.102Z, last_event `delivered`; Gmail thread 1a240ed2a4cbe7f5 from no-reply@send.greenjobs.ie; chain 200 /verify -> 302 Access callback -> 302 /cdn-cgi/access/authorized (uk, ie) -> 200 `/admin/`; `/api/admin/jobs` 200; `/admin/` 200 with the session | **PASS** | run2/signin_idp.json, run2/resend_debanjan.json |
+| 7b | Unlisted gj-stg-not-staff@example.com: the same neutral "If this address is on the GreenJobs staff list..." page; Resend has no mail to it; D1 holds only a decoy flow with email NULL | **PASS** | run2/signin_negative.json, run2/resend_unlisted.json (`[]`) |
+| 7c | The used code (149169) posted again to /verify: HTTP 400 "Sign-in did not work", no redirect | **PASS** | run2/signin_idp.json `reuse_code` |
+| 7d | Operator saw the run-2 code mail arrive in the real inbox ("Your GreenJobs staff sign-in code is 134610", pasted to the coordinator 4 Dec ~11:55; that code was already used from Gmail at 11:54) | NOTED | coordinator relay |
+
+DRY_RUN=1 on staging did not block the codes: STAFF_IDP_MAIL_PROVIDER=resend is the separate switch, and member mail stayed off.
