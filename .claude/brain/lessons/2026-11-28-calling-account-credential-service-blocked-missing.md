@@ -5,7 +5,7 @@ scope: all
 strength: 5
 status: active
 created: 2026-11-28
-confirmed: 2026-11-30
+confirmed: 2026-12-04
 source: 6c9cd44 (deliverables/greenjobs_migration_2026-11-06/STATUS_2026-11-28.md rows 5 and 7, the corrections)
 supersedes: 2026-11-17-saying-key-tool-missing-search-env
 ---
