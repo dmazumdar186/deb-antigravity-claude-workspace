@@ -5,3 +5,4 @@
 3. GREENJOBS_CF_TOKEN_B authorised for Access changes. Both tokens lack "Access: Organizations, Identity Providers, and Groups: Edit"; operator to add it via Claude in Chrome.
 4. CV becomes a required field on the application form (promised to Rashieda, 4 Dec). Not built yet; tell her when live.
 5. Gold Tap Training logo: ask Rashieda for the file; adding it is a prod change on the operator's word.
+6. No client reply while a P0/P1 bug it touches is open. Rashieda reply waits until CV storage and logos are fixed, live and verified as the reader; the reply then reports them fixed.
