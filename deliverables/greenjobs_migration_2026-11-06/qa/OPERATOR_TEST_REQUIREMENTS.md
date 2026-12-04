@@ -46,3 +46,6 @@ Quantitative: cases enumerated, cases executed, cases passed, each with stored e
    1. Register, confirmation or sign-in link arrives, create profile, upload CV (types and size limits), apply, receive alerts.
    2. Negative: bad email, oversized or wrong file type, double apply, hostile input.
 6. Cross-cutting on every journey: every outbound email delivered (Resend and Cloudflare logs or real inbox), performance (page and API timings under load), security (auth, data isolation, headers, encryption in transit, storage access, no secrets in code or logs), usability (labels exactly as told to clients, phone layout), smoke, sanity and regression (re-run on every release and daily).
+
+## Staff allowlist (operator decision, 4 Dec 2026)
+Keep all 5 staff addresses, exactly: accounts@gaiatalent.com, debanjan@prodcraft.fyi, diana@greenjobs.ie, keith@gaiatalent.com, rashieda.ely@greenjobs.ie. Never rashieda@greenjobs.ie (not a mailbox). Every staff list (Access policy, Worker, fallback sign-in) must match this set; a test pins it.
