@@ -1,0 +1,169 @@
+{
+  "env": "production",
+  "mode": "read_only",
+  "sha": "95dafe795d6ab23c92a90986204fcf6cc39002b3",
+  "status": "fail",
+  "canary": false,
+  "checks": [
+    {
+      "name": "health[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "health[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[ie]",
+      "status": "fail",
+      "detail": "HTTP 301"
+    },
+    {
+      "name": "dashboard[ie]",
+      "status": "fail",
+      "detail": "HTTP 301"
+    },
+    {
+      "name": "board_list[uk]",
+      "status": "fail",
+      "detail": "HTTP 301"
+    },
+    {
+      "name": "dashboard[uk]",
+      "status": "fail",
+      "detail": "HTTP 301"
+    },
+    {
+      "name": "security_headers[board:ie]",
+      "status": "fail",
+      "detail": "HTTP 301; missing: none"
+    },
+    {
+      "name": "security_headers[board:uk]",
+      "status": "fail",
+      "detail": "HTTP 301; missing: none"
+    },
+    {
+      "name": "security_headers[worker:ie]",
+      "status": "fail",
+      "detail": "HTTP 301; missing: none"
+    },
+    {
+      "name": "security_headers[worker:uk]",
+      "status": "fail",
+      "detail": "HTTP 301; missing: none"
+    },
+    {
+      "name": "html_cache[ie]",
+      "status": "fail",
+      "detail": "greenjobs.ie/ie/ HTTP 301 s-maxage=0 max-age=3600; greenjobs.ie/ie/jobs/ HTTP 301 s-maxage=0 max-age=3600; greenjobs.ie/ie/dashboard/ HTTP 301 s-maxage=0 max-age=3600; worker job page: no job slug to probe"
+    },
+    {
+      "name": "internal_pages_404[ie]",
+      "status": "fail",
+      "detail": "/for-keith/ -> 301, /ie/for-keith/ -> 301"
+    },
+    {
+      "name": "asset_cache[ie]",
+      "status": "fail",
+      "detail": "no css/js asset referenced on the home page"
+    },
+    {
+      "name": "html_cache[uk]",
+      "status": "fail",
+      "detail": "greenjobs.co.uk/uk/ HTTP 301 s-maxage=0 max-age=3600; greenjobs.co.uk/uk/jobs/ HTTP 301 s-maxage=0 max-age=3600; greenjobs.co.uk/uk/dashboard/ HTTP 301 s-maxage=0 max-age=3600; worker job page: no job slug to probe"
+    },
+    {
+      "name": "internal_pages_404[uk]",
+      "status": "fail",
+      "detail": "/for-keith/ -> 301, /uk/for-keith/ -> 301"
+    },
+    {
+      "name": "asset_cache[uk]",
+      "status": "fail",
+      "detail": "no css/js asset referenced on the home page"
+    },
+    {
+      "name": "jobs_api[ie]",
+      "status": "fail",
+      "detail": "HTTP 301 on page 1"
+    },
+    {
+      "name": "stats_parity[ie]",
+      "status": "fail",
+      "detail": "stats HTTP 301, live_jobs=None, list=None"
+    },
+    {
+      "name": "jobs_api[uk]",
+      "status": "fail",
+      "detail": "HTTP 301 on page 1"
+    },
+    {
+      "name": "stats_parity[uk]",
+      "status": "fail",
+      "detail": "stats HTTP 301, live_jobs=None, list=None"
+    },
+    {
+      "name": "job_page[ie]",
+      "status": "fail",
+      "detail": "board list HTTP 301, no job slug"
+    },
+    {
+      "name": "job_page[uk]",
+      "status": "fail",
+      "detail": "board list HTTP 301, no job slug"
+    },
+    {
+      "name": "live_wiring[ie]",
+      "status": "fail",
+      "detail": "config HTTP 301, CORS ok"
+    },
+    {
+      "name": "live_wiring[uk]",
+      "status": "fail",
+      "detail": "config HTTP 301, CORS ok"
+    },
+    {
+      "name": "no_old_platform_links[ie]",
+      "status": "fail",
+      "detail": "0/6 pages scanned (0 job pages); old-platform links: 0; /ie/ HTTP 301"
+    },
+    {
+      "name": "no_old_platform_links[uk]",
+      "status": "fail",
+      "detail": "0/6 pages scanned (0 job pages); old-platform links: 0; /uk/ HTTP 301"
+    },
+    {
+      "name": "browser_link_apply",
+      "status": "fail",
+      "detail": "no link-apply job found on any board"
+    },
+    {
+      "name": "browser_layout[ie]",
+      "status": "pass",
+      "detail": "5 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_layout[uk]",
+      "status": "pass",
+      "detail": "5 page x width checks, 0 overflow"
+    },
+    {
+      "name": "redirects[ie]",
+      "status": "fail",
+      "detail": "0/20 ok; first bad: /browse-jobs/Meath/ -> 301 https://www.greenjobs.ie/browse-jobs/Meath/"
+    },
+    {
+      "name": "redirects[uk]",
+      "status": "fail",
+      "detail": "0/20 ok; first bad: /browse-jobs/product-development/ -> 301 https://www.greenjobs.co.uk/browse-jobs/product-development/"
+    },
+    {
+      "name": "export_auth",
+      "status": "skip",
+      "detail": "anon HTTP 301; GREENJOBS_SMOKE_BUILD_TOKEN not set"
+    }
+  ]
+}

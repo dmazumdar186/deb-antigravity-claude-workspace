@@ -1,0 +1,76 @@
+{
+  "backup": {
+    "bookmark": "00000097-00001ab2-00005137-b6f15be835b5b2cf16c27ec4458ef526",
+    "kind": "d1_time_travel_bookmark",
+    "verified": true
+  },
+  "d1_migration_level": "0015_staff_idp.sql",
+  "destructive_migrations": [],
+  "env": "production",
+  "executed": true,
+  "finished_at": "2026-12-04T12:16:23Z",
+  "pages_deployments": {
+    "ie": "999d60fb-ea1a-4a4b-a20b-3cf82b050b7c",
+    "uk": "9d6bbe7b-6499-4532-bd64-2c33869dc54c"
+  },
+  "pending_migrations": [
+    "0015_staff_idp.sql"
+  ],
+  "previous": {
+    "d1_bookmark": "00000097-00001ab2-00005137-b6f15be835b5b2cf16c27ec4458ef526",
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "1ab467fa-909b-4c54-93d7-ba46b043dad8",
+      "uk": "b40a57e1-698e-418d-8f18-fd2ad66ba17b"
+    },
+    "worker_version_id": "a82a1ff7-e5ef-4df2-84e9-51738067650f"
+  },
+  "rollback": null,
+  "run_url": "",
+  "sha": "95dafe795d6ab23c92a90986204fcf6cc39002b3",
+  "smoke": {
+    "at": "2026-12-04T12:16:52Z",
+    "failed": [
+      "board_list[ie]",
+      "dashboard[ie]",
+      "board_list[uk]",
+      "dashboard[uk]",
+      "security_headers[board:ie]",
+      "security_headers[board:uk]",
+      "security_headers[worker:ie]",
+      "security_headers[worker:uk]",
+      "html_cache[ie]",
+      "internal_pages_404[ie]",
+      "asset_cache[ie]",
+      "html_cache[uk]",
+      "internal_pages_404[uk]",
+      "asset_cache[uk]",
+      "jobs_api[ie]",
+      "stats_parity[ie]",
+      "jobs_api[uk]",
+      "stats_parity[uk]",
+      "job_page[ie]",
+      "job_page[uk]",
+      "live_wiring[ie]",
+      "live_wiring[uk]",
+      "no_old_platform_links[ie]",
+      "no_old_platform_links[uk]",
+      "browser_link_apply",
+      "redirects[ie]",
+      "redirects[uk]"
+    ],
+    "mode": "read_only",
+    "skipped": [
+      "export_auth"
+    ],
+    "status": "fail"
+  },
+  "staging": {
+    "admin_checks": "skipped_no_access",
+    "env": "staging-gj",
+    "smoke_mode": "full_no_access"
+  },
+  "started_at": "2026-12-04T12:15:08Z",
+  "status": "deployed",
+  "worker_version_id": "cc0656fd-65a4-4c67-b452-68cc71765c98"
+}
