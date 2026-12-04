@@ -1,0 +1,38 @@
+{
+  "steps": [
+    {
+      "k": "link_requested",
+      "at": "2026-12-04T16:54:15.024Z",
+      "text": "Sign in to your account New here? Create an account. Registering a company? Register your company. GreenJobs has moved to a new site. Used the old site? Your candidate or employer account moved with you. Enter the email address of your account (not a username) and we will email you a sign-in link. I"
+    },
+    {
+      "k": "link_opened",
+      "at": "2026-12-04T16:54:30.389Z",
+      "url": "https://www.greenjobs.co.uk/uk/account/verify",
+      "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Sign in Press the button to finish signing in. Sign in to GreenJobs We use essential storage, and with your OK Google Analytics to see which pages help. Nothing analytics-related lo"
+    },
+    {
+      "k": "confirmed",
+      "at": "2026-12-04T16:54:36.684Z",
+      "url": "https://www.greenjobs.co.uk/uk/account/"
+    },
+    {
+      "k": "apps_list",
+      "at": "2026-12-04T16:54:38.584Z",
+      "url": "https://www.greenjobs.co.uk/employer/applications/",
+      "text": "Your jobs and applicants Site uk · signed in as debanjan@prodcraft.fyi · Post and manage jobs · Applicants Job Employer Reference Status Posted Closing Applicants ZZ TEST – please ignore ZZ Test – GreenJobs QA Live 2026-12-04 2026-12-05 1 applicant ZZ TEST staff-posted – please ignore ZZ Test – GreenJobs QA Closed 2026-12-04 2026-12-05 0 ZZ TEST – please ignore ZZ Test – GreenJobs QA Closed 2026-12-04 2026-12-05 0"
+    },
+    {
+      "k": "job_apps",
+      "at": "2026-12-04T16:54:40.302Z",
+      "url": "https://www.greenjobs.co.uk/employer/applications/?job=uk%3Agj%3Afd3183f2-4c6a-4020-a817-e3f71153b9d5",
+      "text": "ZZ Test – GreenJobs QA · 1 applicant Name Email Applied Files Cover note and answers GreenJobs QA debanjan@prodcraft.fyi 2026-12-04 Download CV All your jobs"
+    },
+    {
+      "k": "downloaded",
+      "at": "2026-12-04T16:54:41.361Z",
+      "name": "cv.pdf",
+      "href": "/api/employer/applications/uk%3Aapply%3Adb9b8a73-6b49-4105-aeae-3ad213dc4b5d/files/0"
+    }
+  ]
+}
