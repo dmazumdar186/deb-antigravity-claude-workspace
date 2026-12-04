@@ -198,6 +198,9 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 - **Resend email status** `ops/resend_email_status.py [--id ID ...] [--to ADDR] [--limit N] [--out PATH]`: read-only
   GET of sent emails (id, created_at, last_event, to); never prints subject/body (sign-in codes live in the subject).
   Used as the delivery proof for staff sign-in codes (`qa/STAFF_SIGNIN_FALLBACK.md` §7).
+- **Staff sign-in proof** `ops/staff_signin_proof.mjs --email ADDR --mode idp|pin|negative --out DIR --code-file PATH`:
+  real browser sign-in to staging `/admin/` through Access (IdP "GreenJobs email code" or One-time PIN); the code is
+  written to `--code-file` by whoever reads the inbox; only debanjan@prodcraft.fyi among staff without `--allow-staff`.
   Dry run by default; never re-creates a domain. Key: `GREENJOBS_RESEND_TOKEN`, else `RESEND_API_KEY` (cloud: proxy).
   2026-11-26: both `send.` domains created, status not_started until their records are in the zones.
 - **Continuity check** `ops/continuity_check.py [--json] [--warn-days 30] [--ie-expiry YYYY-MM-DD] [--only ...]`: read-only
