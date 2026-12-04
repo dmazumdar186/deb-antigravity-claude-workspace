@@ -1318,6 +1318,37 @@ class Release:
             f.write_text(json.dumps(stats, ensure_ascii=False), encoding="utf-8")
         return files
 
+    def fetch_board_latest(self) -> dict[str, Path]:
+        """Rule A (client 3 Dec: a closed job never shows): GET each edition's /api/jobs?site=ED&limit=8 (the live
+        export, newest first) from the same origin as the stats, so the home "Latest roles" are live jobs, never the
+        board's snapshot. Fails loud (no usable body = no board build). {} when the env does not opt in."""
+        if not self.ec.get("board_stats_from_api"):
+            return {}
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        files: dict[str, Path] = {}
+        for site in sorted(self.ec["pages"]):
+            base = ((self.ec.get("stats_base") or {}).get(site) or (self.ec.get("api_base") or {}).get(site)
+                    or self.ec["worker_urls"].get(site) or "").rstrip("/")
+            if not base.startswith("https://"):
+                raise GateError(f"board_latest_from_api: no https Worker origin for {site}")
+            url = f"{base}/api/jobs?site={site}&limit=8"
+            f = self.workdir / f"latest-{site}.json"
+            print(f"[{self.env}] live latest roles for the {site} home\n  $ GET {url} -> {f.name}")
+            self.log.append(f"GET {url}")
+            files[site] = f
+            if not self.execute:
+                continue
+            status, body = self.http_get(url)
+            try:
+                data = json.loads(body.decode("utf-8")) if status == 200 else None
+            except ValueError:
+                data = None
+            jobs = data.get("jobs") if isinstance(data, dict) else None
+            if not (isinstance(jobs, list) and jobs and all(isinstance(j, dict) and str(j.get("id", "")).startswith(f"{site}:") for j in jobs)):
+                raise StepError(f"/api/jobs?site={site}&limit=8 answered HTTP {status} without a usable jobs list")
+            f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        return files
+
     def board_proxy_overlay(self, site: str, project: str) -> Path | None:
         """Staging only (environments.json board_proxy, GAP 1): bind the Pages project to the edition's staging Worker
         (service binding GJ_WORKER; idempotent PATCH, it applies from the next deployment) and write the overlay that
@@ -1371,11 +1402,13 @@ class Release:
             "execution/gtm_client_workflows/greenjobs_redesign/deploy_cloudflare.sh"
         )
         stats = self.fetch_board_stats()
+        latest = self.fetch_board_latest()
         data_dir = getattr(self, "seed_data_dir", None)
         if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
             raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
+        stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"
             rel = (

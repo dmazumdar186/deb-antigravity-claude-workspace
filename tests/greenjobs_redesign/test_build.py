@@ -2063,6 +2063,45 @@ def test_r2_defects(tmp_root: Path):
     check('style="max-width:760px"' in _read(SRC / "templates" / "compass.html") and ".fit .sec-head h2{margin-bottom:12px}" in css, "r2 #16: compass intro shares the quiz width; fit heading gap")
 
 
+def test_home_latest_from_live_export(tmp_root: Path):
+    """Rule A (client 3 Dec): the home "Latest roles" come from the live export (release.py --latest-json = the
+    deployed Worker's /api/jobs, newest first), never the snapshot; a job whose closing date has passed never shows,
+    and every row links the Worker's /{ed}/jobs/<slug>/ page."""
+    from datetime import date as _date
+    today = _date(2026, 12, 4)
+    live = {"ie": [
+        {"id": "ie:strat:11519144", "title": "Senior Planner", "employer": "Department of Housing, Local Government and Heritage (DHLGH)",
+         "location": "Dublin", "type": "Permanent", "sal_text": "€70,000", "sectors": ["Policy, planning & advisory"], "posted": "2026-12-03", "closing": "2026-12-17"},
+        {"id": "ie:gaia:9360", "title": "Ecologist", "employer": "Gaia Talent", "location": "Cork", "type": "Contract", "sal_text": "",
+         "sectors": [], "posted": "2026-12-02", "closing": None},
+        {"id": "ie:strat:1", "title": "Closed Yesterday", "employer": "X", "location": "Galway", "type": "Permanent", "sal_text": "",
+         "sectors": [], "posted": "2026-12-01", "closing": "2026-12-03"}]}
+    saved = dict(build_site.LATEST_JOBS)
+    try:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(live)
+        out = tmp_root / "site_latest"
+        check(build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE, today=today) == 0, "rule A: fixture build with --latest-json")
+        home = (out / "ie" / "index.html").read_text(encoding="utf-8")
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)">([^<]+)</a>', home)
+        check([h for h, _ in rows] == ["../ie/jobs/11519144/", "../ie/jobs/gaia-9360/"],
+              f"rule A: ie home Latest roles are exactly the live export's open jobs, newest first, as /ie/jobs/<slug>/ (got {rows})")
+        check("Closed Yesterday" not in home and 'data-closing="2026-12-17"' in home and "Logo_81237.png" in home,
+              "rule A: the closed export row is dropped; rows carry data-closing (live.js) and the employer logo")
+        uk = (out / "uk" / "index.html").read_text(encoding="utf-8")
+        uk_rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', uk)
+        check(all(re.fullmatch(r"\.\./uk/jobs/[A-Za-z0-9-]+/", h) for h in uk_rows), "rule A: uk (no export given) keeps /uk/jobs/<id>/ links")
+        build_site.LATEST_JOBS.clear()
+        out2 = tmp_root / "site_latest_fallback"
+        check(build_site.build(SRC, out2, editions=["ie", "uk"], fixture=FIXTURE, today=_date(2099, 1, 1)) == 0, "rule A: fallback build far in the future")
+        fb = (out2 / "ie" / "index.html").read_text(encoding="utf-8")
+        closings = re.findall(r'data-closing="([0-9-]+)"', fb)
+        check(all(c >= "2099-01-01" for c in closings), f"rule A: without an export no closed job is listed (closings {closings[:3]})")
+    finally:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(saved)
+
+
 # Last, so script mode (build/run_tests.sh) also runs every test defined above, test_r2_defects included
 # (it sat after this block and only ran under pytest until 2026-11-23).
 if __name__ == "__main__":

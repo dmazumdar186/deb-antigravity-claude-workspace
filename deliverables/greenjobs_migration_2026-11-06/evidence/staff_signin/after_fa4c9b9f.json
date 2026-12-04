@@ -1,0 +1,44 @@
+{
+ "created_at": "2026-12-02T17:56:18Z",
+ "decision": "allow",
+ "exclude": [],
+ "id": "fa4c9b9f-8109-49ff-b7a7-961a231eb9b1",
+ "include": [
+  {
+   "email": {
+    "email": "accounts@gaiatalent.com"
+   }
+  },
+  {
+   "email": {
+    "email": "debanjan@prodcraft.fyi"
+   }
+  },
+  {
+   "email": {
+    "email": "diana@greenjobs.ie"
+   }
+  },
+  {
+   "email": {
+    "email": "keith@gaiatalent.com"
+   }
+  },
+  {
+   "email": {
+    "email": "rashieda.ely@greenjobs.ie"
+   }
+  },
+  {
+   "email": {
+    "email": "rashieda@greenjobs.ie"
+   }
+  }
+ ],
+ "name": "staging-gj staff (operator only)",
+ "require": [],
+ "uid": "fa4c9b9f-8109-49ff-b7a7-961a231eb9b1",
+ "updated_at": "2026-12-04T11:15:34Z",
+ "reusable": false,
+ "precedence": 1
+}

@@ -132,16 +132,20 @@ def test_banner_target_rule():
 
 
 def test_home_latest_newest_first_and_hero_pill():
+    from datetime import date  # noqa: PLC0415
+
     out = REPO / ".tmp" / "test_eye_r5_site"
-    assert bs.build(SRC, out, editions=["ie", "uk"]) == 0
+    today = date(2026, 9, 22)  # the snapshot day: its roles are open, so the list is the real newest-first set
+    assert bs.build(SRC, out, editions=["ie", "uk"], today=today) == 0
     home = (out / "uk" / "index.html").read_text(encoding="utf-8")
     raw = json.loads((SRC / "data" / "uk.json").read_text(encoding="utf-8"))
-    jobs = bs.normalise(raw, "uk", SRC, SRC / "assets" / "logos")["jobs"]
-    newest = sorted(jobs, key=lambda j: (j["posted"], j["title"]), reverse=True)[:8]
+    jobs = bs.normalise(raw, "uk", SRC, SRC / "assets" / "logos", today=today)["jobs"]
+    # rule A (3 Dec): only roles still open; links are the Worker's /uk/jobs/<id>/ pages
+    newest = sorted([j for j in jobs if bs.is_open(j.get("closing"), today)], key=lambda j: (j["posted"], j["title"]), reverse=True)[:8]
     hrefs = re.findall(
-        r'href="jobs/([^/"]+)/index\.html"', home[home.index("latest") :]
+        r'href="\.\./uk/jobs/([^/"]+)/"', home[home.index("latest") :]
     )
-    assert [j["id"] for j in newest] == list(dict.fromkeys(hrefs))[:8]
+    assert newest and [j["id"] for j in newest] == list(dict.fromkeys(hrefs))[:8]
     assert re.search(
         r'<p class="hero__eyebrow"><i class="dot" aria-hidden="true"></i><span class="hero__eyebrow-t"><span data-live="n_jobs"',
         home,

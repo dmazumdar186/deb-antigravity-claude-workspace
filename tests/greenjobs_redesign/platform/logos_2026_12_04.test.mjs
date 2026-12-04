@@ -21,10 +21,10 @@ const FIVE = [
 test('the 5 employers missing from the 21 Nov logo map resolve to their own logo (by job id and by name)', () => {
   const brand = JSON.parse(readFileSync(resolve(SRC, 'data/brand_live.json'), 'utf8'));
   for (const [site, slug, name, file] of FIVE) {
-    const byJob = logoFor(site, slug, '', '');
-    assert.equal(byJob.logo, file, `${name}: by job id`);
-    assert.ok(byJob.lw >= 200 || byJob.lh >= 60, `${name}: real size ${byJob.lw}x${byJob.lh}`);
-    assert.equal(logoFor(site, 'unknown-job', pyNameNorm(name), name).logo, file, `${name}: by employer name`);
+    // by employer name (D1 employers.name_norm, as the Worker passes it): the 21 Nov job capture stays as captured
+    const got = logoFor(site, slug, pyNameNorm(name), name);
+    assert.equal(got.logo, file, `${name}: job ${slug} by employer name`);
+    assert.ok(got.lw >= 200 || got.lh >= 60, `${name}: real size ${got.lw}x${got.lh}`);
     const meta = brand.files[`assets/logos/${file}`];
     assert.match(meta.source, /^https:\/\//, `${name}: manifest source`);
     assert.doesNotMatch(meta.source, /strategies|greenjobs\.(ie|co\.uk)\/jobboard/i, `${name}: from the employer, not the old host`);

@@ -52,10 +52,11 @@ def test_manifest_complete_and_hash_true():
         data = (SRC / rel).read_bytes()
         assert hashlib.sha256(data).hexdigest() == meta["sha256"], rel
         assert meta["w"] > 0 and meta["h"] > 0, rel
+        # captured from the live boards, or (4 Dec, the Strategies host unreachable) from the employer's own site
         assert re.match(
             r"^https://www\.greenjobs\.(ie|co\.uk)/jobboard/public/510[45]/(clientlogos|banners)/",
             meta["source"],
-        ), rel
+        ) or (meta.get("page") and meta["source"].startswith("https://") and rel.startswith("assets/logos/Logo_")), rel
     for ed in ("ie", "uk"):
         s = BRAND["sites"][ed]
         assert len(s["jobs"]) == s["live_jobs"], f"{ed}: every live job captured"

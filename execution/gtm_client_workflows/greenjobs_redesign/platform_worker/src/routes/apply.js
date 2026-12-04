@@ -122,12 +122,16 @@ export async function apply(ctx) {
   const limit = intVar(env, 'RATE_APPLY_PER_10MIN', 5);
   const nowMs = now.getTime();
   const ipKey = await sha256Hex(clientIp(request));
-  const [ipOk, form] = await Promise.all([
-    rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }),
-    request.formData().catch(() => null),
-  ]);
-  if (!ipOk) return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
+  const form = await request.formData().catch(() => null);
   if (!form) return err('invalid_form', 400, cors);
+  // CV required (operator 4 Dec): a form with no CV file is refused before the rate counters, so a candidate who
+  // forgot the file is not locked out of the retry by the 5 / 10 min limit.
+  const cvPart = form.get('cv');
+  const hasCv = cvPart && typeof cvPart === 'object' && typeof cvPart.arrayBuffer === 'function' && (cvPart.size > 0 || cvPart.name);
+  if (!hasCv) return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
+  if (!(await rate(env, { scope: 'apply-ip', key: ipKey, limit, windowSec: 600, nowMs, binding: env.APPLY_LIMITER }))) {
+    return err('rate_limited', 429, { ...cors, 'Retry-After': '600' });
+  }
   if ((field(form, 'website') || '') !== '') return err('rejected', 400, cors);
   const ts = checkRenderTs(field(form, 'ts'), nowMs);
   if (!ts.ok) return err(ts.error, 400, cors);

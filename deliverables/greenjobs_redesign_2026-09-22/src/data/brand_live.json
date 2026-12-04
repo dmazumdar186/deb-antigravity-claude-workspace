@@ -1354,13 +1354,6 @@
      "featured": false,
      "score": 0,
      "company": "mattinson-partnership"
-    },
-    "11519144": {
-     "employer": "Department of Housing, Local Government and Heritage (DHLGH)",
-     "logo": "Logo_81237.png",
-     "featured": false,
-     "score": 0,
-     "company": "department-of-housing-local-government-and-heritage-dhlgh"
     }
    },
    "employers": {
@@ -2205,34 +2198,6 @@
      "featured": true,
      "score": 1,
      "company": "the-environment-partnership"
-    },
-    "11517430": {
-     "employer": "Gold Tap Training",
-     "logo": "Logo_83526.png",
-     "featured": false,
-     "score": 0,
-     "company": "gold-tap-training"
-    },
-    "11517723": {
-     "employer": "Raise: Cumbria Community Forest",
-     "logo": "Logo_83527.png",
-     "featured": false,
-     "score": 0,
-     "company": "raise-cumbria-community-forest"
-    },
-    "11518256": {
-     "employer": "Praeter",
-     "logo": "Logo_83441.png",
-     "featured": false,
-     "score": 0,
-     "company": "praeter"
-    },
-    "11518978": {
-     "employer": "Aether",
-     "logo": "Logo_79953.png",
-     "featured": false,
-     "score": 0,
-     "company": "aether"
     }
    },
    "employers": {

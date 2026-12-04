@@ -2219,10 +2219,55 @@ def level_of(title: str) -> str:
     return "Mid-level"
 
 
+LATEST_JOBS: dict[str, list[dict[str, Any]]] = {}  # set by --latest-json ED=PATH: the live export's newest jobs per edition
+LATEST_N = 8
+
+
+def slug_of(job_id: str) -> str:
+    """D1 id -> public slug (routes/board.js slugOf): ie:strat:115 -> 115, ie:gaia:93 -> gaia-93."""
+    _, source, ref = (str(job_id).split(":", 2) + ["", "", ""])[:3]
+    return ref if source == "strat" else f"{source}-{ref}"
+
+
+def is_open(closing: Any, today: date) -> bool:
+    """Open on `today`: no closing date, or a closing date (YYYY-MM-DD[...]) on or after today."""
+    return not closing or str(closing)[:10] >= today.isoformat()
+
+
+def latest_jobs(src: Path, ed_key: str, jobs: list[dict[str, Any]], today: date) -> list[dict[str, Any]]:
+    """The home "Latest roles": the live export's rows (LATEST_JOBS, from the deployed Worker's /api/jobs) when the
+    build has them, else this build's jobs; either way only jobs still open today, newest first, at most LATEST_N."""
+    if ed_key not in LATEST_JOBS:
+        open_jobs = [j for j in jobs if is_open(j.get("closing"), today)]
+        return sorted(open_jobs, key=lambda x: (x["posted"], x["title"]), reverse=True)[:LATEST_N]
+    lmaps = logo_maps(src, ed_key)
+    brand = load_brand(src)
+    out: list[dict[str, Any]] = []
+    for r in LATEST_JOBS[ed_key]:
+        slug = slug_of(r.get("id") or "")
+        if not SLUG_PUBLIC_RE.match(slug) or not is_open(r.get("closing"), today):
+            continue
+        sectors = [s for s in (r.get("sectors") or []) if isinstance(s, str)]
+        color = next((c for n, c, _, _ in TAXONOMY if sectors and n == sectors[0]), "")
+        employer = str(r.get("employer") or "Confidential employer").strip()
+        logo, lw, lh = logo_lookup(lmaps, slug, employer)
+        out.append({"id": slug, "href": f"{slug}/index.html", "title": str(r.get("title") or "").strip(), "employer": employer,
+                    "location": display_location(str(r.get("location") or EDITIONS[ed_key]["none"]).strip()),
+                    "type": canon_type(r.get("type")), "posted": str(r.get("posted") or "")[:10], "closing": str(r.get("closing") or "")[:10] or None,
+                    "sectors": sectors, "color": color, "sal_label": str(r.get("sal_text") or "").strip()[:60],
+                    "logo": logo, "lw": lw, "lh": lh, "featured": bool(brand_featured(brand, ed_key, slug))})
+        if len(out) == LATEST_N:
+            break
+    return out
+
+
+SLUG_PUBLIC_RE = re.compile(r"^(?:\d{1,20}|(gj|gaia|broadbean|idibu|logicmelon)-[A-Za-z0-9-]{1,64})$")  # routes/board.js SLUG_RE
+
+
 def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: str = "") -> str:
     """The jobs-page row (jobs.js row()) rendered at build time for the home
     listing, plus a career-level chip and the location badge (B3)."""
-    sal = salary_label(j, ed_cur)
+    sal = salary_label(j, ed_cur) or str(j.get("sal_label") or "")  # live-export rows carry only the advertised text
     lvl = level_of(j["title"])
     # same chip as jobs.js row(): the label sits in .tag__t so a long sector wraps inside the pill at two lines,
     # not as a bare text node squeezed to three beside the Featured/level/location chips (layout R2 at 390px)
@@ -2233,7 +2278,9 @@ def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: s
     )
     salc = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + loc_badge(j)
     return (
-        f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}">{logo_img(j, root)}'
+        f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}"'
+        + (f' data-closing="{esc(j["closing"])}"' if j.get("closing") else "")  # live.js drops a row once its date passes
+        + f'>{logo_img(j, root)}'
         # the job's own page as the Worker serves it, /{ed}/jobs/<id>/ (live test 4 Dec: ".../jobs/<n>/index.html" 410'd)
         f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"].removesuffix("index.html"))}">{esc(j["title"])}</a></h3>'
         f'<div class="row__meta"><span>{esc(j["employer"])}</span><span aria-hidden="true">·</span><span>{esc(j["location"])}</span>'
@@ -3510,11 +3557,11 @@ def build_edition(
             "colors": esc(colors),
             "sector_tiles": sector_tiles(data, "jobs/index.html", today, ed["sym"]),
             # "The newest vacancies on the board" (eye r5 R5-6): newest first, featured or not (each keeps its tag)
+            # rule A (client 3 Dec): a closed job never shows. From the live export (release.py --latest-json: the
+            # deployed Worker's GET /api/jobs, newest first) when given, else this build's own jobs still open today.
             "latest_rows": "".join(
                 home_row(j, "../", f"../{ed_key}/jobs/", today, ed["currency"])
-                for j in sorted(
-                    jobs, key=lambda x: (x["posted"], x["title"]), reverse=True
-                )[:8]
+                for j in latest_jobs(src, ed_key, jobs, today)
             ),
             "hero_bcorp": hero_bcorp(brief, "../"),
             "hero_video": hero_video(src, ed_key, "../"),
@@ -4314,6 +4361,10 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     # ---- validate
     print("…  validating")
     failures = check_built_js(out)
+    # live-export Latest rows (rule A) link Worker-served job pages the static build need not contain
+    validate_site.WORKER_PAGES.clear()
+    validate_site.WORKER_PAGES.update((out / ed_key / "jobs" / slug_of(r.get("id") or "")).resolve()
+                                      for ed_key, rows in LATEST_JOBS.items() for r in rows)
     failures += validate_site.validate(out, {k: d["jobs"] for k, d in data_by_ed.items()}, data_by_ed, dashboard_kpis)
     if failures:
         print(f"FAIL  {len(failures)} validation problem(s):", file=sys.stderr)
@@ -4601,6 +4652,8 @@ def main() -> int:
     parser.add_argument("--edition-origin", action="append", default=[], metavar="ED=URL",
                         help="an edition's board origin (release.py: environments.json board_urls); the IE/UK switch and "
                              "that edition's canonical go there")
+    parser.add_argument("--latest-json", action="append", default=[], metavar="ED=PATH",
+                        help="an edition's GET /api/jobs?site=ED&limit=8 body (release.py): the home Latest roles are those live jobs")
     parser.add_argument("--stats-json", action="append", default=[], metavar="ED=PATH",
                         help="an edition's GET /api/stats body (release.py, staging): the data-stat figure slots carry its values")
     args = parser.parse_args()
@@ -4615,6 +4668,17 @@ def main() -> int:
             parser.error(f"--stats-json {ed_key}: {type(e).__name__}")
         if not isinstance(stats[ed_key], dict):
             parser.error(f"--stats-json {ed_key}: not a JSON object")
+    for item in args.latest_json:
+        ed_key, _, path = item.partition("=")
+        if ed_key not in ("ie", "uk") or not path:
+            parser.error(f"--latest-json takes ED=PATH with ED ie|uk, got {item!r}")
+        try:
+            body = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            parser.error(f"--latest-json {ed_key}: {type(e).__name__}")
+        if not isinstance(body, dict) or not isinstance(body.get("jobs"), list) or not body["jobs"]:
+            parser.error(f"--latest-json {ed_key}: no jobs list (GET /api/jobs body expected)")
+        LATEST_JOBS[ed_key] = [r for r in body["jobs"] if isinstance(r, dict)]
     global LIVE_API, API_BASE
     for item in args.edition_origin:
         ed_key, _, url = item.partition("=")

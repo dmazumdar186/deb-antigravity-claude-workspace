@@ -45,7 +45,17 @@
     });
     return n;
   }
+  /* Rule A (client 3 Dec): a closed job never shows. Home rows carry data-closing (YYYY-MM-DD); once that day has
+     passed (local date) the row goes, even on a page built before it closed. -> rows removed */
+  function dropClosed(doc, today) {
+    var n = 0;
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-closing]'), function (el) {
+      if (el.getAttribute('data-closing') < today && el.parentNode) { el.parentNode.removeChild(el); n++; }
+    });
+    return n;
+  }
   function init() {
+    dropClosed(document, new Date().toISOString().slice(0, 10)); /* rule A (3 Dec): a closed job never shows */
     var ed = document.body && document.body.getAttribute('data-edition');
     // Only where the platform Worker answers the /api/ routes on this host (build_site --live-api): a static host
     // (the demo, staging Pages) would log a 404 on every page.
@@ -61,5 +71,5 @@
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
-  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle };
+  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed };
 });

@@ -294,6 +294,8 @@ class MockGreenJobs:
             j = self.jobs[jid]
             if j["mode"] == "link":
                 return self.r(409, {"error": "apply_externally"})
+            if b'name="cv"; filename=' not in body:  # CV required (operator 4 Dec)
+                return self.r(400, {"error": "cv_required", "fields": ["cv"]})
             if jid in self.applications:
                 return self.r(200, {"ok": True, "status": "already_received"})
             self.applications.add(jid)
@@ -808,8 +810,10 @@ def test_r3_2_worker_job_page_must_redirect_to_the_board(cfg):
 def test_r3_1_browser_smoke_applies_once_with_a_pdf_cv(cfg, fake_browser):
     res, by, *_ = run(cfg)
     assert res["status"] == "pass", failed(res)
-    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv")]
+    # CV required (4 Dec): every browser apply attaches the PDF; the IE run keeps its own per-sha CV address
+    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv") and t["name"].startswith("browser_apply_cv")]
     assert [t["name"] for t in cv] == ["browser_apply_cv[ie]"]
+    assert all(t.get("cv") for t in fake_browser.specs[0]["tasks"] if t["kind"] == "apply")
     assert cv[0]["email"] == f"smoke-browser-cv-ie-{SHA[:12]}@example.com"
     assert cv[0]["expect_post"] == cfg["envs"]["staging"]["board_urls"]["ie"] + "/api/apply"
     assert by["browser_apply_cv[ie]"]["status"] == "pass"
