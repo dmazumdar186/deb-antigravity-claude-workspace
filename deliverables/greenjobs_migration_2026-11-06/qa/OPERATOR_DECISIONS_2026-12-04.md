@@ -13,3 +13,4 @@
 11. Promote 060cc0ef (release + rule A live-source fix) approved again 4 Dec after round-2 review GO.
 12. Reply to Rashieda (ECIU + ELVES logos loaded, how to post) sent by the operator 4 Dec afternoon. Release 8c2112cd live ~14:40Z. As of 15:14Z no ECIU/ELVES job found in live /api/jobs yet.
 13. Enable the GreenJobs staff email-code sign-in ("GreenJobs email code") on production, approved 4 Dec after live Cloudflare PIN codes for debanjan@prodcraft.fyi (15:17, 15:19 UTC) never arrived. Done 16:45Z: Worker cfb532f5 (sha 177d6b36), Access IdP 745a6768 on app 52d1469f next to PIN and Cloudflare; real sign-ins PASS on www.greenjobs.ie and www.greenjobs.co.uk (evidence/staff_signin/prod/RESULTS.md).
+14. Always Use HTTPS turned ON for all 10 zones 4 Dec ~18:00Z (engineering call; operator: should not wait for approval). Verified http->301 https on jobs, API, apex.
