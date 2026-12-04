@@ -195,6 +195,9 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 - **Resend domains** `ops/resend_domains.py [--live] [--with-alerts]`: lists the GreenJobs Resend team's domains, adds the
   missing `send.greenjobs.ie` / `send.greenjobs.co.uk` in eu-west-1 (`alerts.*` only with `--with-alerts`, after Keith's
   email-plan answer), writes every domain's DNS records to `.tmp/greenjobs_resend_dns.json` for the Cloudflare zones.
+- **Resend email status** `ops/resend_email_status.py [--id ID ...] [--to ADDR] [--limit N] [--out PATH]`: read-only
+  GET of sent emails (id, created_at, last_event, to); never prints subject/body (sign-in codes live in the subject).
+  Used as the delivery proof for staff sign-in codes (`qa/STAFF_SIGNIN_FALLBACK.md` §7).
   Dry run by default; never re-creates a domain. Key: `GREENJOBS_RESEND_TOKEN`, else `RESEND_API_KEY` (cloud: proxy).
   2026-11-26: both `send.` domains created, status not_started until their records are in the zones.
 - **Continuity check** `ops/continuity_check.py [--json] [--warn-days 30] [--ie-expiry YYYY-MM-DD] [--only ...]`: read-only
