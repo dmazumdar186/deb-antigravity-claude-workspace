@@ -89,10 +89,11 @@ try {
   const nav = [];
   p.on('response', (r) => { if (r.request().isNavigationRequest()) nav.push(`${r.status()} ${new URL(r.url()).host}${new URL(r.url()).pathname}`); });
   await p.locator('input[name=code], #code, input[autocomplete=one-time-code], input[inputmode=numeric]').first().fill(code);
-  await Promise.all([
-    p.waitForURL(/greenjobs-gj-stg-ie\.pages\.dev\/admin/, { timeout: 60000 }),
-    p.locator('button[type=submit], input[type=submit]').first().click(),
-  ]);
+  await p.locator('button[type=submit], input[type=submit]').first().click();
+  // The verify POST redirects through Access (callback -> app): an intermediate navigation can be aborted
+  // (net::ERR_ABORTED), so poll for the final /admin URL instead of waiting on one navigation (run 2, 4 Dec).
+  for (let i = 0; i < 120 && !/greenjobs-gj-stg-ie\.pages\.dev\/admin/.test(p.url()); i++) await p.waitForTimeout(500);
+  if (!/greenjobs-gj-stg-ie\.pages\.dev\/admin/.test(p.url())) throw new Error(`did not reach /admin (at ${p.url()})`);
   await p.waitForLoadState('networkidle').catch(() => {});
   await p.waitForTimeout(3000);
   log('admin', { url: p.url(), navigations: nav, text: await text(p), cookie_names: (await ctx.cookies()).map((c) => `${c.name}@${c.domain}`) });

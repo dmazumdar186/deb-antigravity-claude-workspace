@@ -84,6 +84,14 @@ async function start(w, email, q = {}, opts = {}) {
   const r = await w.fetch(form('/authorize', { ...Object.fromEntries(authQuery(q)), email }, opts));
   return { r, html: await r.text() };
 }
+/** The verified-code answer: a 200 page that moves on to redirect_uri by meta refresh (no 302: see staff_idp.js). */
+async function redirectOf(v) {
+  assert.equal(v.status, 200);
+  assert.equal(v.headers.get('Location'), null);
+  const m = (await v.clone().text()).match(/<meta http-equiv="refresh" content="0;url=([^"]+)">/);
+  assert.ok(m, 'meta refresh present');
+  return new URL(m[1].replace(/&amp;/g, '&'));
+}
 async function verifyCode(w, flow, code, opts = {}) {
   return w.fetch(form('/verify', { flow, code }, opts));
 }
@@ -114,8 +122,7 @@ async function signIn(w, email, q = {}) {
   assert.equal(r.status, 200);
   assert.equal(w.mail.calls.length, before + 1, `one code mailed to ${email}`);
   const v = await verifyCode(w, flowOf(html), codeOf(w));
-  assert.equal(v.status, 302);
-  const loc = new URL(v.headers.get('Location'));
+  const loc = await redirectOf(v);
   assert.equal(`${loc.origin}${loc.pathname}`, CALLBACK);
   assert.equal(loc.searchParams.get('state'), q.state || 'st-123');
   const t = await tokenReq(w, loc.searchParams.get('code'), q.verifier ? { code_verifier: q.verifier } : {});
@@ -216,7 +223,7 @@ test('positive: listed address gets one code; right code -> id_token with that e
 async function authCodeFor(w, email, q = {}) {
   const { html } = await start(w, email, q);
   const v = await verifyCode(w, flowOf(html), codeOf(w));
-  return new URL(v.headers.get('Location')).searchParams.get('code');
+  return (await redirectOf(v)).searchParams.get('code');
 }
 
 test('positive: client_secret_post works too, and PKCE S256 is enforced when Access sends a challenge', async () => {
@@ -307,7 +314,7 @@ test('wrong code: no redirect, tries count down, the right code still works with
   const r = await verifyCode(w, flow, bad);
   assert.equal(r.status, 200);
   assert.match(await r.text(), /4 tries left/);
-  assert.equal((await verifyCode(w, flow, good)).status, 302);
+  await redirectOf(await verifyCode(w, flow, good));
 });
 
 test('brute force: 5 wrong codes burn the flow; the right code is then refused', async () => {
@@ -347,7 +354,7 @@ test('expired code (10 min) and expired auth code (2 min) are refused', async ()
   assert.equal((await verifyCode(w, flowOf(html), codeOf(w))).status, 400);
   const s2 = await start(w, 'keith@gaiatalent.com');
   const v = await verifyCode(w, flowOf(s2.html), codeOf(w));
-  const code = new URL(v.headers.get('Location')).searchParams.get('code');
+  const code = (await redirectOf(v)).searchParams.get('code');
   w.advance(2 * 60 * 1000 + 1);
   assert.equal((await tokenReq(w, code)).status, 400);
 });
@@ -358,9 +365,8 @@ test('reuse: a code verifies once; an auth code redeems once', async () => {
   const flow = flowOf(html);
   const code = codeOf(w);
   const v = await verifyCode(w, flow, code);
-  assert.equal(v.status, 302);
+  const auth = (await redirectOf(v)).searchParams.get('code');
   assert.equal((await verifyCode(w, flow, code)).status, 400);
-  const auth = new URL(v.headers.get('Location')).searchParams.get('code');
   assert.equal((await tokenReq(w, auth)).status, 200);
   const again = await tokenReq(w, auth);
   assert.equal(again.status, 400);
@@ -384,7 +390,7 @@ test('client checks: unregistered redirect_uri / unknown client never redirect; 
   assert.equal(w.mail.calls.length, 0, 'no code for a bad client');
   const { html } = await start(w, 'keith@gaiatalent.com');
   const v = await verifyCode(w, flowOf(html), codeOf(w));
-  const code = new URL(v.headers.get('Location')).searchParams.get('code');
+  const code = (await redirectOf(v)).searchParams.get('code');
   assert.equal((await tokenReq(w, code, {}, { secret: 'wrong-secret-wrong-secret-wrong-secret' })).status, 401);
   assert.equal((await tokenReq(w, code, { redirect_uri: 'https://evil.example/cb' })).status, 400);
   assert.equal((await tokenReq(w, code, { grant_type: 'password' })).status, 400);
@@ -465,7 +471,7 @@ test('a staff address removed from STAFF_EMAILS after the code was sent gets no 
   const w = await idpWorld();
   const { html } = await start(w, 'keith@gaiatalent.com');
   const v = await verifyCode(w, flowOf(html), codeOf(w));
-  const code = new URL(v.headers.get('Location')).searchParams.get('code');
+  const code = (await redirectOf(v)).searchParams.get('code');
   w.env.STAFF_EMAILS = SIX.filter((e) => e !== 'keith@gaiatalent.com').join(',');
   assert.equal((await tokenReq(w, code)).status, 400);
 });

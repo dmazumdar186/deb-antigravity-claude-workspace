@@ -8,7 +8,7 @@
 //   GET  {issuer}/authorize      validate client_id + exact redirect_uri + state (+ nonce, PKCE S256) -> email form
 //   POST {issuer}/authorize      email on STAFF_EMAILS -> 6-digit code mailed; any other address gets the SAME page and
 //                                a decoy flow, nothing is sent and nothing about the address is stored
-//   POST {issuer}/verify         code (single use, 10 min, 5 tries per flow) -> 302 redirect_uri?code=&state=
+//   POST {issuer}/verify         code (single use, 10 min, 5 tries per flow) -> 200 page, meta refresh to redirect_uri?code=&state=
 //   POST {issuer}/token          client secret + one-time auth code (2 min) -> id_token (RS256, email claim)
 //   GET  {issuer}/.well-known/openid-configuration, {issuer}/jwks
 // Off unless STAFF_IDP_ENABLED = "1" (404 otherwise). The issuer is the fixed STAFF_IDP_ISSUER, so a request on any
@@ -365,7 +365,17 @@ async function verify(c, env, deps, request, now) {
   const to = new URL(row.redirect_uri);
   to.searchParams.set('code', authCode);
   to.searchParams.set('state', row.state);
-  return new Response(null, { status: 302, headers: { Location: to.toString(), 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  // Not a 302 (staging proof 4 Dec): the code form's CSP form-action covers every redirect the POST starts, and
+  // Access's callback then redirects on to the app's own host (not in form-action), so Chrome aborted the sign-in at
+  // the last hop (ERR_ABORTED) after Access had already redeemed the code. A page that moves on by meta refresh (plus
+  // a link) is a fresh navigation, outside form-action.
+  const href = escapeHtml(to.toString());
+  const doc = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="0;url=${href}"><title>Signing you in</title></head>
+<body style="font:16px/1.5 system-ui,sans-serif;max-width:26rem;margin:3rem auto;padding:0 1rem"><h1>Signing you in</h1>
+<p><a href="${href}" data-continue>Continue to the staff console</a></p></body></html>`;
+  return new Response(doc, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
+    'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'", 'Referrer-Policy': 'no-referrer' } });
 }
 
 function clientCreds(request, form) {
