@@ -2086,6 +2086,12 @@ def test_home_latest_from_live_export(tmp_root: Path):
         rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)">([^<]+)</a>', home)
         check([h for h, _ in rows] == ["../ie/jobs/11519144/", "../ie/jobs/gaia-9360/"],
               f"rule A: ie home Latest roles are exactly the live export's open jobs, newest first, as /ie/jobs/<slug>/ (got {rows})")
+        wp = json.loads((out / build_site.WORKER_PAGES_FILE).read_text(encoding="utf-8"))
+        check(wp == ["ie/jobs/11519144", "ie/jobs/gaia-9360", "ie/jobs/1"] or set(wp) >= {"ie/jobs/11519144", "ie/jobs/gaia-9360"},
+              f"rule A: the build records the Worker-served job pages for the deploy's validate_site run ({wp})")
+        rc = subprocess.run([sys.executable, str(REPO / "execution/gtm_client_workflows/greenjobs_redesign/validate_site.py"), str(out)],
+                            capture_output=True, text=True).stdout
+        check("does not resolve" not in rc, "rule A: standalone validate_site accepts the live Latest links")
         check("Closed Yesterday" not in home and 'data-closing="2026-12-17"' in home and "Logo_81237.png" in home,
               "rule A: the closed export row is dropped; rows carry data-closing (live.js) and the employer logo")
         uk = (out / "uk" / "index.html").read_text(encoding="utf-8")

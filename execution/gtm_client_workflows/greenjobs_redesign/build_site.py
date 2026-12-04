@@ -57,6 +57,7 @@ MARKER = ".greenjobs-build"
 OK_MARKER = ".greenjobs-build-ok"  # written only after validate passes; holds the sha256 of the site tree (deploy gate)
 PROJECT = "greenjobs_redesign_2026-09-22"
 DATASET_RECORD = ".greenjobs-dataset.json"  # --data-dir builds: which dataset + date the pages came from (validate_site re-reads it; never deployed)
+WORKER_PAGES_FILE = ".greenjobs-worker-pages.json"  # --latest-json builds: job pages the home links that the Worker serves
 STATS_OVERLAY = ".greenjobs-stats.json"  # --stats-json builds: the /api/stats bodies written into the data-stat slots
 
 EDITIONS = {
@@ -4362,9 +4363,12 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     print("…  validating")
     failures = check_built_js(out)
     # live-export Latest rows (rule A) link Worker-served job pages the static build need not contain
+    worker_pages = sorted({f"{ed_key}/jobs/{slug_of(r.get('id') or '')}" for ed_key, rows in LATEST_JOBS.items() for r in rows})
+    (out / WORKER_PAGES_FILE).unlink(missing_ok=True)
+    if worker_pages:  # the deploy's own validate_site run (deploy_cloudflare.sh) reads the same list back
+        (out / WORKER_PAGES_FILE).write_text(json.dumps(worker_pages) + "\n", encoding="utf-8")
     validate_site.WORKER_PAGES.clear()
-    validate_site.WORKER_PAGES.update((out / ed_key / "jobs" / slug_of(r.get("id") or "")).resolve()
-                                      for ed_key, rows in LATEST_JOBS.items() for r in rows)
+    validate_site.WORKER_PAGES.update((out / rel).resolve() for rel in worker_pages)
     failures += validate_site.validate(out, {k: d["jobs"] for k, d in data_by_ed.items()}, data_by_ed, dashboard_kpis)
     if failures:
         print(f"FAIL  {len(failures)} validation problem(s):", file=sys.stderr)

@@ -583,6 +583,11 @@ def main(argv: list[str] | None = None) -> int:
     overlay_file = site / build_site.STATS_OVERLAY
     overlay = json.loads(overlay_file.read_text(encoding="utf-8")) if overlay_file.is_file() else None
     kpis = build_site.overlay_kpis(overlay) if overlay else build_site.dashboard_kpis
+    wp_file = site / build_site.WORKER_PAGES_FILE  # rule A: Latest rows from the live export link Worker-served job pages
+    WORKER_PAGES.clear()
+    if wp_file.is_file():
+        WORKER_PAGES.update((site / rel).resolve() for rel in json.loads(wp_file.read_text(encoding="utf-8"))
+                            if isinstance(rel, str) and re.fullmatch(r"(ie|uk)/jobs/[A-Za-z0-9-]+", rel))
     fails = build_site.check_built_js(site) + validate(site, {k: d["jobs"] for k, d in data_by_ed.items()}, data_by_ed, kpis)
     for line in fails[:80]:
         print(f"  - {line}", file=sys.stderr)
