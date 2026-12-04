@@ -1,0 +1,11 @@
+Hi Rashieda,
+
+Thank you, and for the answer to A.
+
+1. Signing in to the admin. The sign-in code is sent by Cloudflare from noreply@notify.cloudflare.com to rashieda.ely@greenjobs.ie. Please enter that exact address on the sign-in page and click Send login code. If the code still does not arrive, your email provider's spam filter may be holding it before it reaches your spam folder: please ask whoever manages the greenjobs.ie mailboxes to release it and to allow noreply@notify.cloudflare.com. If you send me the changes you want on the Rail Safety and Standards Board job, I will make them for you in the meantime.
+
+2. CVs. Yes. When a job's applications go to the client's email address, each application arrives in that inbox as an email, with the candidate's CV attached when they upload one (the CV is optional). Replying to that email goes straight to the candidate.
+
+3. Aether. Aether is already registered, with recruit@aether-uk.com. To see their applications, they go to www.greenjobs.co.uk/uk/account/, enter recruit@aether-uk.com, and click the sign-in link that is emailed to them. There is no password. Their applications are then at www.greenjobs.co.uk/employer/applications/.
+
+4. Answer A. Noted: closed jobs will not show on the website.
