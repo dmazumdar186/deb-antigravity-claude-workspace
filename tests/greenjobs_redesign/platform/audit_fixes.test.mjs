@@ -176,7 +176,7 @@ test('#21 resendTransport passes an AbortSignal with the default 10 s timeout', 
 
 // ---------- #6 zero-byte CV ----------
 
-test('#6 a named zero-byte CV is 400 cv_empty; an unnamed empty part (no file chosen) is no CV', async () => {
+test('#6 a named zero-byte CV is 400 cv_empty; an unnamed empty part (no file chosen) is 400 cv_required (CV required, 4 Dec)', async () => {
   const w = await makeWorld();
   seedJob(w, { id: 'ie:strat:1' });
   const r = await w.fetch(applyRequest({ job_id: 'ie:strat:1' }, { cv: new Uint8Array(0), cvName: 'cv.pdf' }));
@@ -188,7 +188,8 @@ test('#6 a named zero-byte CV is 400 cv_empty; an unnamed empty part (no file ch
   for (const [k, v] of Object.entries({ job_id: 'ie:strat:1', name: 'Aoife Byrne', email: 'aoife@example.ie', consent: 'yes', website: '', ts: String(NOW.getTime() - 60_000) })) fd.append(k, v);
   fd.append('cv', new File([], '', { type: 'application/octet-stream' }));
   const blank = await w.fetch(new Request('https://greenjobs.ie/api/apply', { method: 'POST', body: fd, headers: { 'CF-Connecting-IP': '203.0.113.10' } }));
-  assert.equal(blank.status, 201, 'browser blank file input');
-  assert.equal(w.db.q('SELECT cv_key FROM applications')[0].cv_key, null);
+  assert.equal(blank.status, 400, 'browser blank file input: no CV');
+  assert.equal((await blank.json()).error, 'cv_required');
+  assert.equal(w.db.q('SELECT COUNT(*) AS n FROM applications')[0].n, 0);
   assert.ok(PDF_BYTES.length > 0);
 });

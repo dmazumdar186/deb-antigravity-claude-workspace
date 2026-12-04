@@ -274,7 +274,7 @@ test('dry run is the default: zero transport calls and zero ledger spend', async
 });
 
 test('live only with DRY_RUN=0 AND LIVE_CONFIRM=send-applications: one send, one ledger row, daily cap', async () => {
-  const w = await makeWorld({ DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_DAILY_CAP: '1' });
+  const w = await makeWorld({ DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', MAIL_DAILY_CAP: '1', CV_STORAGE: 'r2' });
   seedJob(w, { id: 'ie:strat:1', title: 'Wind\r\nBcc: evil@example.com' });
   seedJob(w, { id: 'ie:strat:2' });
   const r = await w.fetch(applyRequest({ job_id: 'ie:strat:1', cover_note: 'Hello' }, { cv: PDF_BYTES }));

@@ -316,7 +316,9 @@ export function applyRequest(fields = {}, o = {}) {
     ...fields,
   };
   for (const [k, v] of Object.entries(all)) if (v !== undefined) fd.append(k, v);
-  if (o.cv) fd.append('cv', new File([o.cv], o.cvName || 'cv.pdf', { type: o.cvType || 'application/pdf' }));
+  // The on-site form requires a CV (operator 4 Dec): every request carries PDF_BYTES unless the test passes cv: null.
+  const cv = o.cv === undefined ? PDF_BYTES : o.cv;
+  if (cv) fd.append('cv', new File([cv], o.cvName || 'cv.pdf', { type: o.cvType || 'application/pdf' }));
   const headers = new Headers({ 'CF-Connecting-IP': o.ip || '203.0.113.9' });
   if (o.origin) headers.set('Origin', o.origin);
   return new Request(`https://${host}/api/apply`, { method: 'POST', body: fd, headers });

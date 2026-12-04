@@ -177,6 +177,7 @@
     phone: 'Please enter a phone number using digits, spaces, brackets or +.',
     cover_note: 'Please keep the cover note under 5,000 characters.',
     consent: 'Please tick the box so we can send your application to the advertiser.',
+    cv: 'Please attach your CV (PDF or Word, up to 5 MB).',
   };
   function applyUrl(body, ed, action) {
     var base = apiBase(body);
@@ -195,6 +196,7 @@
     }
     if (e === 'delivery_failed') return { ok: false, text: 'We could not send your application just now. Please try again in a few minutes.' };
     if (e === 'mail_not_ready') return { ok: false, text: 'We\'re finishing an update. Please try again in a minute.' };
+    if (e === 'cv_required') return { ok: false, text: 'Please attach your CV.', fields: { cv: APPLY_FIELD.cv } };
     if (e === 'cv_too_large') return { ok: false, text: 'The CV is too large.', fields: { cv: 'Please choose a file under 5 MB.' } };
     if (e === 'cv_type' || e === 'cv_empty') return { ok: false, text: 'The CV could not be read.', fields: { cv: 'Please choose a PDF or Word file.' } };
     if (e === 'apply_externally') return { ok: false, text: 'This role takes applications on the employer\'s own site.' };
@@ -207,10 +209,11 @@
   /* Client-side checks before posting (same rules the Worker applies). -> {field: message} */
   function applyCheck(f) {
     var out = {}, v = function (n) { var el = f.querySelector('[name="' + n + '"]'); return el ? el : null; };
-    var name = v('name'), email = v('email'), consent = v('consent');
+    var name = v('name'), email = v('email'), consent = v('consent'), cv = v('cv');
     if (name && !String(name.value || '').trim()) out.name = APPLY_FIELD.name;
     if (email && (!String(email.value || '').trim() || (email.checkValidity && !email.checkValidity()))) out.email = APPLY_FIELD.email;
     if (consent && !consent.checked) out.consent = APPLY_FIELD.consent;
+    if (cv && !(cv.files && cv.files.length)) out.cv = APPLY_FIELD.cv;
     return out;
   }
   function initApply(doc, fetchFn, FD) {

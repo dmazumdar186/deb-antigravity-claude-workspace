@@ -1221,7 +1221,7 @@ APPLY_FORM = """<form class="job__apply-form" id="apply-form" method="post" acti
 <div class="field"><label for="ap-email">Email</label><input class="in" id="ap-email" name="email" type="email" required maxlength="254" autocomplete="email" aria-describedby="ap-email-err"><p class="field__err" id="ap-email-err" data-apply-err="email" hidden></p></div>
 <div class="field"><label for="ap-phone">Phone <span class="field__opt">(optional)</span></label><input class="in" id="ap-phone" name="phone" type="tel" maxlength="40" autocomplete="tel" aria-describedby="ap-phone-err"><p class="field__err" id="ap-phone-err" data-apply-err="phone" hidden></p></div>
 <div class="field"><label for="ap-cover">Cover note <span class="field__opt">(optional)</span></label><textarea class="in" id="ap-cover" name="cover_note" maxlength="5000" rows="4" aria-describedby="ap-cover-err"></textarea><p class="field__err" id="ap-cover-err" data-apply-err="cover_note" hidden></p></div>
-<div class="field"><label for="ap-cv">CV <span class="field__opt">(optional, PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
+<div class="field"><label for="ap-cv">CV <span class="field__opt">(PDF or Word, up to 5 MB)</span></label><input class="in in--file" id="ap-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required aria-describedby="ap-cv-err"><p class="field__err" id="ap-cv-err" data-apply-err="cv" hidden></p></div>
 <label class="check check--apply" for="ap-consent"><input id="ap-consent" type="checkbox" name="consent" value="yes" required aria-describedby="ap-consent-err"><span>Send my application to the advertiser of this job</span></label><p class="field__err" id="ap-consent-err" data-apply-err="consent" hidden></p>
 <button class="btn btn--lime" type="submit">Send application</button>
 <p class="note note--live" role="status" data-apply-status hidden></p>
@@ -2234,7 +2234,8 @@ def home_row(j: dict[str, Any], root: str, jobs_dir: str, today: date, ed_cur: s
     salc = (f'<span class="tag tag--sal">{esc(sal)}</span>' if sal else "") + loc_badge(j)
     return (
         f'<article class="row{" row--feat" if j.get("featured") else ""}" data-id="{esc(j["id"])}">{logo_img(j, root)}'
-        f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"])}">{esc(j["title"])}</a></h3>'
+        # the job's own page as the Worker serves it, /{ed}/jobs/<id>/ (live test 4 Dec: ".../jobs/<n>/index.html" 410'd)
+        f'<div class="row__body"><h3><a href="{jobs_dir}{esc(j["href"].removesuffix("index.html"))}">{esc(j["title"])}</a></h3>'
         f'<div class="row__meta"><span>{esc(j["employer"])}</span><span aria-hidden="true">·</span><span>{esc(j["location"])}</span>'
         + FEATURED_TAG * bool(j.get("featured"))
         + f'<span class="tag tag--lvl" title="Career level">{esc(lvl)}</span>'
@@ -3510,7 +3511,7 @@ def build_edition(
             "sector_tiles": sector_tiles(data, "jobs/index.html", today, ed["sym"]),
             # "The newest vacancies on the board" (eye r5 R5-6): newest first, featured or not (each keeps its tag)
             "latest_rows": "".join(
-                home_row(j, "../", "jobs/", today, ed["currency"])
+                home_row(j, "../", f"../{ed_key}/jobs/", today, ed["currency"])
                 for j in sorted(
                     jobs, key=lambda x: (x["posted"], x["title"]), reverse=True
                 )[:8]

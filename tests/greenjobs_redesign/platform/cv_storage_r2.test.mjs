@@ -67,12 +67,26 @@ test('r2: the owning employer sees and downloads the CV; another employer gets 4
   assert.equal((await get(w, path, 'keith@greenjobs.ie')).status, 200);
 });
 
-test('r2: no CV chosen -> nothing stored, the application still lists with no files', async () => {
+test('CV required (operator 4 Dec): no CV chosen -> 400 cv_required with a clear message, nothing stored or listed', async () => {
   const w = await world();
-  assert.equal((await w.fetch(applyRequest({ job_id: 'ie:strat:7001' }))).status, 201);
+  const r = await w.fetch(applyRequest({ job_id: 'ie:strat:7001' }, { cv: null }));
+  assert.equal(r.status, 400);
+  const b = await r.json();
+  assert.equal(b.error, 'cv_required');
+  assert.match(b.message, /attach your CV/);
+  assert.deepEqual(b.fields, ['cv']);
   assert.equal(w.r2.objects.size, 0);
-  const body = await (await get(w, `/api/employer/jobs/${encodeURIComponent('ie:strat:7001')}/applications`, 'owner@owner.example')).json();
-  assert.deepEqual(body.applications[0].files, []);
+  assert.equal(w.mail.calls.length, 0);
+  assert.equal(w.db.q('SELECT COUNT(*) AS n FROM applications')[0].n, 0);
+});
+
+test('CV required: the on-site form marks the CV input required and no longer says "optional"', () => {
+  for (const f of ['execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js', 'execution/gtm_client_workflows/greenjobs_redesign/build_site.py']) {
+    const src = readFileSync(resolve(REPO, f), 'utf8');
+    const cv = src.match(/<label for="ap-cv">[^\n]*?<input[^>]*id="ap-cv"[^>]*>/)[0];
+    assert.match(cv, /\srequired\s/, f);
+    assert.doesNotMatch(cv, /optional/, f);
+  }
 });
 
 test('r2 without a CVS binding degrades to attach (staging today): mail carries the CV, nothing stored', async () => {

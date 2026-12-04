@@ -389,6 +389,15 @@ def test_fixture_build(tmp_root: Path):
     uk_home = (out / "uk" / "index.html").read_text(encoding="utf-8")
     check("Senior Ecologist" not in uk_home and "Conservation Officer" in ie_home and "Conservation Officer" in uk_home,
           "integration: UK home/latest never lists an Ireland-only role; the NI role is on both editions")
+    # live test 4 Dec: the home "Latest roles" linked jobs/<n>/index.html (410 on the live board); every home job link is
+    # now the Worker's /{ed}/jobs/<id>/ page, and no home link anywhere targets jobs/<n>/index.html
+    for ed_key, home in (("ie", ie_home), ("uk", uk_home)):
+        hrefs = re.findall(r'href="([^"]*)"', home)
+        legacy = [h for h in hrefs if re.search(r"jobs/[^/\"?]+/index\.html", h)]
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', home)
+        check(not legacy and bool(rows) and all(re.fullmatch(rf"\.\./{ed_key}/jobs/[A-Za-z0-9-]+/", h) for h in rows)
+              and all((out / ed_key / "jobs" / h.split("/")[-2] / "index.html").exists() for h in rows),
+              f"home links: {ed_key} latest rows link ../{ed_key}/jobs/<id>/ (built pages), none to jobs/<n>/index.html (legacy {legacy[:2]}, rows {rows[:2]})")
     ie_jobs = json.loads((out / "ie" / "jobs" / "index.html").read_text(encoding="utf-8").split('id="gj-data">')[1].split("</script>")[0])["jobs"]
     check(len(ie_jobs) == 8 and "8 live" in ie_home and any(j["loc_class"] == "uk" for j in ie_jobs), f"integration: IE hero/dataset count 8 (every scraped role, the London one labelled UK), got {len(ie_jobs)}")
     check("0 roles excluded; 1 UK-only role shown with a UK label" in (out / "ie" / "for-keith" / "index.html").read_text(encoding="utf-8") and "5 Ireland-only roles kept off greenjobs.co.uk" in (out / "uk" / "for-keith" / "index.html").read_text(encoding="utf-8"),

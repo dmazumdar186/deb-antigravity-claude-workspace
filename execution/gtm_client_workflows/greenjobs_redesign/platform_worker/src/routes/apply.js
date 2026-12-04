@@ -89,6 +89,9 @@ export function isLinkMode(job) {
  * and lose the CV bytes. Both apply paths refuse with 503 mail_not_ready before anything is stored, rate-counted or
  * audited; the candidate keeps the filled form and tries again. Staging / DRY_RUN "1" is unchanged (dry_run accepted).
  */
+/** Operator 4 Dec: the on-site application form needs a CV (one-click apply already requires a stored one). */
+export const CV_REQUIRED_MESSAGE = 'Please attach your CV (PDF or Word, up to 5 MB).';
+
 export const MAIL_NOT_READY_MESSAGE = "We're finishing an update. Please try again in a minute.";
 
 export function mailNotReady(env) {
@@ -163,8 +166,8 @@ export async function apply(ctx) {
     return err('routing_not_configured', 503, cors);
   }
 
-  // CV: optional; validated (size, magic bytes) and ATTACHED to the application mail (eye r3 R3-1: CV storage is not
-  // required). Nothing is persisted unless CV_STORAGE="r2" AND an R2 binding (CVS) exists; then the key is built from
+  // CV: REQUIRED (operator 4 Dec): no file, or the browser's unnamed empty part, is refused with cv_required before
+  // anything is stored; validated (size, magic bytes) and ATTACHED to the application mail (eye r3 R3-1). Nothing is persisted unless CV_STORAGE="r2" AND an R2 binding (CVS) exists; then the key is built from
   // site/date/uuid only (never the client file name). Only metadata (type, size) is ever logged, never content.
   let cv = null;
   const file = form.get('cv');
@@ -172,6 +175,9 @@ export async function apply(ctx) {
   // is the unnamed empty part a browser sends for an optional file input left blank: that is genuinely no CV.
   if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size === 0 && file.name) {
     return err('cv_empty', 400, cors);
+  }
+  if (!file || typeof file !== 'object' || typeof file.arrayBuffer !== 'function' || file.size === 0) {
+    return json({ error: 'cv_required', message: CV_REQUIRED_MESSAGE, fields: ['cv'] }, 400, cors);
   }
   if (file && typeof file === 'object' && typeof file.arrayBuffer === 'function' && file.size > 0) {
     if (file.size > maxCv) return err('cv_too_large', 413, cors);

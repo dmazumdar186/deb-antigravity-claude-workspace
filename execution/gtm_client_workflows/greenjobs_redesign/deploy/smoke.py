@@ -514,7 +514,7 @@ class Smoke:
             post_base = board if self.proxied(site) else base
             if self.ec.get("require_dry_run"):
                 if email:
-                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"],
+                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"], "cv": True,
                                   "expect_post": f"{post_base}{self.p('apply_api')}", "email": BROWSER_APPLY_EMAIL.format(site=site)})
                 else:
                     self.rec(f"browser_apply[{site}]", False, "no email-apply job found on the board")
@@ -794,17 +794,19 @@ class Smoke:
                 return r, waited
             self.sleep(self.sc["job_visible_poll_s"])
 
-    def multipart(self, fields: dict[str, str]) -> tuple[bytes, str]:
+    def multipart(self, fields: dict[str, str], cv: bytes | None = None) -> tuple[bytes, str]:
         b = f"----greenjobs-smoke-{uuid.uuid5(NS, self.sha).hex}"
         parts = [
             f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
             for k, v in fields.items()
         ]
-        return (
-            "".join(parts) + f"--{b}--\r\n"
-        ).encode(), f"multipart/form-data; boundary={b}"
+        body = "".join(parts).encode()
+        if cv is not None:  # the on-site form requires a CV (operator 4 Dec)
+            body += (f'--{b}\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\n'
+                     "Content-Type: application/pdf\r\n\r\n").encode() + cv + b"\r\n"
+        return body + f"--{b}--\r\n".encode(), f"multipart/form-data; boundary={b}"
 
-    def apply(self, base: str, origin: str, job_id: str) -> Resp:
+    def apply(self, base: str, origin: str, job_id: str, cv: bool = True) -> Resp:
         body, ct = self.multipart(
             {
                 "job_id": job_id,
@@ -815,7 +817,8 @@ class Smoke:
                 # The real form stamps its render time (anti-bot); the Worker rejects
                 # submissions under 3 s old or without it (validate.js checkRenderTs).
                 "ts": str(int(time.time() * 1000) - 5000),
-            }
+            },
+            SMOKE_PDF if cv else None,
         )
         return self.send(
             "POST",
@@ -895,6 +898,9 @@ class Smoke:
                     )
                 else:
                     self.account_flow(site, base, jid)
+                    n = self.apply(base, origin, jid, cv=False)  # CV required (operator 4 Dec): refused, nothing stored
+                    self.rec("apply[no_cv]", n.status == 400 and (n.json() or {}).get("error") == "cv_required",
+                             f"HTTP {n.status}, error={(n.json() or {}).get('error')!r}")
                     a = self.apply(base, origin, jid)
                     body = a.json() or {}
                     ok = (a.status == 201 and body.get("delivery") == "dry_run") or (

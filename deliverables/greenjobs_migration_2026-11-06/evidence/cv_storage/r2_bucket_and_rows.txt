@@ -1,0 +1,21 @@
+# greenjobs-cvs-staging privacy (Cloudflare API, 2026-12-04T11:06:21Z)
+managed r2.dev domain: enabled= False
+custom domains: []
+objects:
+  cv/ie/2026/12/997a98cf-57b9-48bb-8097-a28a6b271b1a.pdf 611
+  cv/ie/2026/12/c93d4271-e61f-4742-87d4-f111f5374681.pdf 125
+D1 application rows (staging):
+[
+{
+"id": "ie:apply:a4cd94dd-0914-4c45-a8c9-9ea8418bb38f",
+"applicant_email": "gj-stg-cvtest-cand-withcv-1796382353750@example.com",
+"cv_key": "cv/ie/2026/12/997a98cf-57b9-48bb-8097-a28a6b271b1a.pdf",
+"delivery_status": "dry_run"
+},
+{
+"id": "ie:apply:005d4049-4c3d-4ce8-8574-9808942a8265",
+"applicant_email": "gj-stg-cvtest-cand-nocv-1796382353750@example.com",
+"cv_key": null,
+"delivery_status": "dry_run"
+}
+]
