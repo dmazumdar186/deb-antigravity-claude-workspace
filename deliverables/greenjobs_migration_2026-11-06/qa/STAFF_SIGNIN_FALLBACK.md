@@ -24,6 +24,19 @@ Cloudflare Access change below is a proposal; production steps wait for the oper
    `STAFF_EMAILS` (pinned by `tests/greenjobs_redesign/platform/staff_idp.test.mjs`). Note: the 4 Dec handoff §3 says
    `rashieda@greenjobs.ie` is not a mailbox; a code sent there will not arrive until that mailbox exists.
 
+6. Accepted trade-off (security review 4 Dec, LOW): the code is in the email Subject, so it is also visible in the
+   Resend dashboard's sent-mail log for 10 minutes of validity. Kept for deliverability and speed (staff read it from
+   the notification). Exposure is bounded: single use, 10 minutes, bound to the browser flow that requested it, and
+   Resend dashboard access is limited to the operator.
+7. Rate limits must be shared across isolates: the limiter (`src/ratelimit.js`) uses the `RATE_COUNTER` Durable Object,
+   else KV `RATE`, else per-isolate memory (best effort only). Checked 4 Dec: `wrangler.toml` binds `RATE_COUNTER`
+   (class `RateCounter`, migration `v1-rate-counter`) in `[env.staging]`, `[env.staging-uk]`, `[env.staging-gj]`,
+   `[env.staging-gj-uk]` and `[env.production]`, and `release.py check-config` refuses an env without it. No `RATE`
+   KV is bound (not needed). Staging and production must keep that binding; do not deploy the IdP to an env without it.
+8. Hardening (review round 1): a wrong `redirect_uri` or PKCE verifier at `/token` burns the auth code; the daily-cap
+   ledger row is reserved in the request before the send (a failed send releases it); a malformed
+   `STAFF_IDP_SIGNING_KEY` disables the IdP (404), never a 500.
+
 ## 2. Access as found (read-only API, 4 Dec 2026)
 
 | Item | Id | Facts |

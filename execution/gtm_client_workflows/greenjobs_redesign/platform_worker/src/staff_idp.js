@@ -16,7 +16,8 @@
 // Mail switch is separate from DRY_RUN (staging pins DRY_RUN = "1" + MAIL_PROVIDER = "none" for member mail): a code
 // leaves only when STAFF_IDP_MAIL_PROVIDER = "resend", a sender and the transactional key are set, and the address is
 // on STAFF_EMAILS, so this path can only ever mail the staff list. Daily cap STAFF_IDP_MAIL_DAILY_CAP; every send
-// writes an audit_log 'mail.send' row (cost ledger), every failure an 'idp.mail_failed' row (fail loud).
+// reserves its audit_log 'mail.send' row (cost ledger) before the send, so the cap holds under concurrency; every
+// failure writes an 'idp.mail_failed' row (fail loud) and releases the reservation.
 
 import { headerSafe, resendTransport, streamKey } from './mail.js';
 import { clientIp, csvList, intVar, nowIso, safeEqual, sha256Hex } from './util.js';
@@ -74,7 +75,15 @@ export function idpConfig(env) {
   const clientSecret = String(env.STAFF_IDP_CLIENT_SECRET || '');
   const hmacKey = String(env.STAFF_IDP_HMAC_KEY || '');
   const redirectUris = csvList(env.STAFF_IDP_REDIRECT_URIS).filter((u) => /^https:\/\/[^\s]+$/.test(u));
-  if (!clientId || clientSecret.length < 32 || hmacKey.length < 32 || !redirectUris.length || !env.STAFF_IDP_SIGNING_KEY) return null;
+  if (!clientId || clientSecret.length < 32 || hmacKey.length < 32 || !redirectUris.length) return null;
+  // A malformed signing key disables the IdP (404), never a 500 mid-sign-in.
+  let jwk;
+  try {
+    jwk = JSON.parse(String(env.STAFF_IDP_SIGNING_KEY || ''));
+  } catch {
+    return null;
+  }
+  if (!jwk || jwk.kty !== 'RSA' || typeof jwk.n !== 'string' || typeof jwk.e !== 'string' || typeof jwk.d !== 'string') return null;
   return {
     issuer: issuer.origin + issuer.pathname.replace(/\/+$/, ''),
     host: issuer.host,
@@ -200,29 +209,31 @@ export function idpMailLive(env) {
   return env.STAFF_IDP_MAIL_PROVIDER === 'resend' && !!String(env.STAFF_IDP_MAIL_FROM || env.MAIL_FROM || '').trim() && !!streamKey(env);
 }
 
-async function sentToday(db, now) {
-  const r = await db
-    .prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'mail.send' AND entity = 'staff_idp' AND at >= ?1")
-    .bind(`${nowIso(now).slice(0, 10)}T00:00:00.000Z`)
-    .first();
-  return Number((r && r.n) || 0);
-}
-
 const SQL_AUDIT = 'INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)';
 
+const idpAudit = (db, now, flowHash, action, detail) =>
+  db.prepare(SQL_AUDIT).bind(nowIso(now), 'system', action, 'staff_idp', flowHash.slice(0, 32), `idp:${flowHash}`, JSON.stringify(detail)).run();
+
+/** Reserve one send under STAFF_IDP_MAIL_DAILY_CAP in the request path: one conditional INSERT of the ledger row, so
+ *  concurrent starts can never exceed the cap. Returns true when this flow holds a reservation. */
+async function reserveSend(env, now, flowHash) {
+  const day = `${nowIso(now).slice(0, 10)}T00:00:00.000Z`;
+  const r = await env.DB.prepare(
+    `INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
+     SELECT ?1, 'system', 'mail.send', 'staff_idp', ?2, ?3, ?4
+     WHERE (SELECT COUNT(*) FROM audit_log WHERE action = 'mail.send' AND entity = 'staff_idp' AND at >= ?5) < ?6`,
+  )
+    .bind(nowIso(now), flowHash.slice(0, 32), `idp:${flowHash}`, JSON.stringify({ provider: 'resend', units: 1 }), day, intVar(env, 'STAFF_IDP_MAIL_DAILY_CAP', 50))
+    .run();
+  return !!(r && r.meta && r.meta.changes > 0);
+}
+
+/** Send a code whose ledger row reserveSend() already wrote; a failed send releases the reservation. Never throws. */
 async function sendCode(env, deps, now, email, code, flowHash) {
   const db = env.DB;
-  const audit = (action, detail) => db.prepare(SQL_AUDIT).bind(nowIso(now), 'system', action, 'staff_idp', flowHash.slice(0, 32), `idp:${flowHash}`, JSON.stringify(detail)).run();
+  const audit = (action, detail) => idpAudit(db, now, flowHash, action, detail);
+  const release = () => db.prepare("DELETE FROM audit_log WHERE action = 'mail.send' AND entity = 'staff_idp' AND request_id = ?1").bind(`idp:${flowHash}`).run();
   try {
-    if (!idpMailLive(env)) {
-      await audit('idp.mail_dry_run', { reason: 'mail_off' });
-      return 'dry_run';
-    }
-    if ((await sentToday(db, now)) >= intVar(env, 'STAFF_IDP_MAIL_DAILY_CAP', 50)) {
-      await audit('idp.mail_failed', { reason: 'daily_cap' });
-      console.error('staff_idp: daily cap reached');
-      return 'failed';
-    }
     const payload = {
       from: headerSafe(env.STAFF_IDP_MAIL_FROM || env.MAIL_FROM),
       to: [headerSafe(email, 254)],
@@ -236,15 +247,14 @@ async function sendCode(env, deps, now, email, code, flowHash) {
     };
     const transport = deps.mailTransport || resendTransport();
     const r = await transport(payload, env, `staff-idp-${flowHash.slice(0, 40)}`);
-    if (r && r.ok) {
-      await db.prepare(SQL_AUDIT).bind(nowIso(now), 'system', 'mail.send', 'staff_idp', flowHash.slice(0, 32), `idp:${flowHash}`, JSON.stringify({ provider: 'resend', units: 1 })).run();
-      return 'sent';
-    }
+    if (r && r.ok) return 'sent';
+    await release();
     await audit('idp.mail_failed', { reason: 'provider', status: r ? r.status : 0 });
     console.error('staff_idp: provider refused', r ? r.status : 0);
     return 'failed';
   } catch (e) {
     try {
+      await release();
       await audit('idp.mail_failed', { reason: e && e.name === 'TimeoutError' ? 'timeout' : 'transport' });
     } catch {
       /* the console line below still records it */
@@ -289,10 +299,17 @@ async function startFlow(c, env, deps, request, now, ctx) {
       )
       .bind(flowHash, email, codeHash, p.client_id, p.redirect_uri, p.state, p.nonce || null, p.code_challenge || null, nowIso(now), expires)
       .run();
-    // The send runs after the response where the runtime allows, so a listed and an unlisted address answer alike.
-    const job = sendCode(env, deps, now, email, code, flowHash);
-    if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
-    else await job;
+    if (!idpMailLive(env)) {
+      await idpAudit(db, now, flowHash, 'idp.mail_dry_run', { reason: 'mail_off' });
+    } else if (!(await reserveSend(env, now, flowHash))) {
+      await idpAudit(db, now, flowHash, 'idp.mail_failed', { reason: 'daily_cap' });
+      console.error('staff_idp: daily cap reached');
+    } else {
+      // The send runs after the response where the runtime allows, so a listed and an unlisted address answer alike.
+      const job = sendCode(env, deps, now, email, code, flowHash);
+      if (ctx && typeof ctx.waitUntil === 'function') ctx.waitUntil(job);
+      else await job;
+    }
   } else {
     // Decoy: same page, a flow id that can never verify; the typed address is not stored.
     await db
@@ -386,12 +403,17 @@ async function token(c, env, deps, request, now) {
   const db = env.DB;
   const row = await db.prepare("SELECT * FROM staff_idp_flows WHERE auth_code_hash = ?1").bind(authHash).first();
   if (!row || row.status !== 'verified' || !row.auth_expires_at || row.auth_expires_at <= nowIso(now) || !row.email) return oauthErr('invalid_grant');
-  if (row.client_id !== cred.id || form.get('redirect_uri') !== row.redirect_uri) return oauthErr('invalid_grant');
+  // RFC 6749 4.1.2 / 10.5: a redemption with the wrong redirect_uri or PKCE verifier burns the auth code.
+  const burn = async () => {
+    await db.prepare("UPDATE staff_idp_flows SET status = 'burned' WHERE id_hash = ?1 AND status = 'verified'").bind(row.id_hash).run();
+    return oauthErr('invalid_grant');
+  };
+  if (row.client_id !== cred.id || form.get('redirect_uri') !== row.redirect_uri) return burn();
   if (row.code_challenge) {
     const v = form.get('code_verifier') || '';
-    if (!PKCE_RE.test(v)) return oauthErr('invalid_grant');
+    if (!PKCE_RE.test(v)) return burn();
     const d = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(v))));
-    if (!(await safeEqual(d, row.code_challenge))) return oauthErr('invalid_grant');
+    if (!(await safeEqual(d, row.code_challenge))) return burn();
   }
   // Single use: only the request whose compare-and-set lands gets a token.
   const used = await db.prepare("UPDATE staff_idp_flows SET status = 'redeemed' WHERE id_hash = ?1 AND status = 'verified'").bind(row.id_hash).run();

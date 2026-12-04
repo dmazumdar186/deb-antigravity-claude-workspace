@@ -213,21 +213,70 @@ test('positive: listed address gets one code; right code -> id_token with that e
   assert.equal(row.status, 'redeemed');
 });
 
+async function authCodeFor(w, email, q = {}) {
+  const { html } = await start(w, email, q);
+  const v = await verifyCode(w, flowOf(html), codeOf(w));
+  return new URL(v.headers.get('Location')).searchParams.get('code');
+}
+
 test('positive: client_secret_post works too, and PKCE S256 is enforced when Access sends a challenge', async () => {
   const w = await idpWorld();
   const verifier = 'v'.repeat(43) + 'abcDEF_-123';
   const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   const q = { code_challenge: challenge, code_challenge_method: 'S256' };
-  // wrong verifier refused
-  const { html } = await start(w, 'keith@gaiatalent.com', q);
-  const v = await verifyCode(w, flowOf(html), codeOf(w));
-  const code = new URL(v.headers.get('Location')).searchParams.get('code');
-  assert.equal((await tokenReq(w, code, { code_verifier: 'x'.repeat(43) })).status, 400);
-  // a missing verifier also refused (and the auth code is still single-use-safe: right verifier now works once)
-  assert.equal((await tokenReq(w, code)).status, 400);
-  const ok = await tokenReq(w, code, { code_verifier: verifier }, { basic: false });
+  const ok = await tokenReq(w, await authCodeFor(w, 'keith@gaiatalent.com', q), { code_verifier: verifier }, { basic: false });
   assert.equal(ok.status, 200);
   assert.equal(decode((await ok.json()).id_token).claims.email, 'keith@gaiatalent.com');
+  // a wrong or missing verifier is refused AND burns the auth code: the right verifier afterwards gets nothing
+  for (const bad of [{ code_verifier: 'x'.repeat(43) }, {}]) {
+    const code = await authCodeFor(w, 'keith@gaiatalent.com', q);
+    assert.equal((await tokenReq(w, code, bad)).status, 400);
+    assert.equal((await tokenReq(w, code, { code_verifier: verifier })).status, 400, 'burned after a bad verifier');
+  }
+});
+
+test('a wrong redirect_uri at /token burns the auth code (RFC 6749 4.1.2)', async () => {
+  const w = await idpWorld();
+  const code = await authCodeFor(w, 'diana@greenjobs.ie');
+  assert.equal((await tokenReq(w, code, { redirect_uri: 'https://evil.example/cb' })).status, 400);
+  assert.equal(w.db.q('SELECT status FROM staff_idp_flows')[0].status, 'burned');
+  assert.equal((await tokenReq(w, code)).status, 400, 'the right redirect_uri afterwards gets nothing');
+});
+
+test('daily cap is reserved in the request path: concurrent starts with slow deferred sends never exceed it', async () => {
+  const w = await idpWorld({ STAFF_IDP_MAIL_DAILY_CAP: '2' });
+  const { createHandler } = await workerModule('index.js');
+  let open;
+  const gate = new Promise((r) => (open = r));
+  const sent = [];
+  // A provider that answers only after every start has been handled: the cap must already hold at that point.
+  const handler = createHandler({ mailTransport: async (payload) => { await gate; sent.push(payload.to[0]); return { ok: true, status: 200 }; }, now: () => new Date(w.clock.now) });
+  const jobs = [];
+  const ctx = { waitUntil: (p) => jobs.push(p) };
+  const rs = await Promise.all(SIX.map((email, i) => handler.fetch(form('/authorize', { ...Object.fromEntries(authQuery()), email }, { ip: `192.0.2.${i + 1}` }), w.env, ctx)));
+  assert.ok(rs.every((r) => r.status === 200));
+  open();
+  await Promise.all(jobs);
+  assert.equal(sent.length, 2);
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM audit_log WHERE action='mail.send' AND entity='staff_idp'")[0].n, 2);
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM audit_log WHERE action='idp.mail_failed'")[0].n, 4);
+});
+
+test('a malformed STAFF_IDP_SIGNING_KEY disables the IdP: 404 everywhere, never 500', async () => {
+  for (const key of ['not json', '{"kty":"EC","d":"x","n":"y","e":"z"}', '{"kty":"RSA","n":"x","e":"AQAB"}', '', 'null']) {
+    const w = await idpWorld({ STAFF_IDP_SIGNING_KEY: key });
+    for (const req of [
+      new Request(`${ISSUER}/.well-known/openid-configuration`),
+      new Request(`${ISSUER}/jwks`),
+      new Request(`${ISSUER}/authorize?${authQuery()}`),
+      form('/authorize', { ...Object.fromEntries(authQuery()), email: 'keith@gaiatalent.com' }),
+      form('/token', { grant_type: 'authorization_code', code: 'A'.repeat(43) }),
+    ]) {
+      const r = await w.fetch(req);
+      assert.equal(r.status, 404, `${key || '(empty)'} ${req.method} ${new URL(req.url).pathname}`);
+    }
+    assert.equal(w.mail.calls.length, 0);
+  }
 });
 
 // ---------- negatives ----------
@@ -393,6 +442,7 @@ test('mail off: STAFF_IDP_MAIL_PROVIDER none sends nothing (dry-run audit row); 
   const r = await start(f, 'keith@gaiatalent.com');
   assert.equal(r.r.status, 200, 'same neutral page');
   assert.equal(f.db.q("SELECT COUNT(*) n FROM audit_log WHERE action='idp.mail_failed'")[0].n, 1);
+  assert.equal(f.db.q("SELECT COUNT(*) n FROM audit_log WHERE action='mail.send'")[0].n, 0, 'failed send releases its ledger row');
   const capped = await idpWorld({ STAFF_IDP_MAIL_DAILY_CAP: '1' });
   await start(capped, 'keith@gaiatalent.com');
   await start(capped, 'diana@greenjobs.ie');
