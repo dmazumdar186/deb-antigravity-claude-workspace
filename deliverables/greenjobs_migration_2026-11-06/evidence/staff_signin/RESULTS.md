@@ -11,3 +11,10 @@
 | 7 | Real sign-in debanjan@prodcraft.fyi; negatives (unlisted address, reused code) | NOT RUN | blocked by case 5 |
 
 Prod Access app 52d1469f after this run lists only its 2 IdPs (after_52d1469f.json).
+
+Production note (coordinator, 4 Dec): rashieda.ely@greenjobs.ie wrote at 10:48 that she signed in this morning and
+edited the RSSB job: production evidence that the Cloudflare One-time PIN route reached her.
+
+Retry of case 5 with GREENJOBS_CF_TOKEN_B (relayed operator authorisation): refused again by the session's permission
+classifier before any request was sent; still nothing created. Needs a permission rule for that token in this
+session, or the Access edit scope on CLOUDFLARE_API_TOKEN.
