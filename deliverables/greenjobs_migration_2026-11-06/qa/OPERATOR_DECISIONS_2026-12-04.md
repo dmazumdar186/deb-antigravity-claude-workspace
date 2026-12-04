@@ -1,0 +1,7 @@
+# GreenJobs operator decisions, 4 Dec 2026
+
+1. Staff allowlist: 6 addresses (accounts@gaiatalent.com, debanjan@prodcraft.fyi, diana@greenjobs.ie, keith@gaiatalent.com, rashieda.ely@greenjobs.ie, rashieda@greenjobs.ie).
+2. Staff sign-in continuity: Cloudflare PIN + GreenJobs email code (Resend) + Google sign-in for Google-mail domains; prod Access app pinned to its current login methods (done 4 Dec).
+3. GREENJOBS_CF_TOKEN_B authorised for Access changes. Both tokens lack "Access: Organizations, Identity Providers, and Groups: Edit"; operator to add it via Claude in Chrome.
+4. CV becomes a required field on the application form (promised to Rashieda, 4 Dec). Not built yet; tell her when live.
+5. Gold Tap Training logo: ask Rashieda for the file; adding it is a prod change on the operator's word.
