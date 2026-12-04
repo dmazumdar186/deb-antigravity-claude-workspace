@@ -126,7 +126,7 @@ job (Access service token), poll until public (15 min ceiling, 30 s poll), apply
 - Access (enabled 2026-11-21): Zero Trust team `prodcraft.cloudflareaccess.com`, one Access app on the staging
   admin paths, staff by email OTP, and a smoke service token whose Client ID is on `ACCESS_SERVICE_TOKEN_IDS`.
   Token values live outside the repo; export `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` before `stage.sh --execute`.
-  CVs are attached to the application email by default (R2 storage only with `CV_STORAGE=r2`).
+  CVs are attached to the application email and, with `CV_STORAGE=r2` (every env since 4 Dec, old-site parity) and a CVS binding, also stored with the application so the employer's applicants page lists them; without a binding (staging today) attach only.
 - The staging BUILD_TOKEN secret is set on the Worker; its value is held outside the repo (pass it to smoke as
   `GREENJOBS_SMOKE_BUILD_TOKEN`).
 

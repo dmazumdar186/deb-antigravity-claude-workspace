@@ -24,11 +24,11 @@ import {
 } from './core.js';
 import { candidateFormHtml, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
-import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
+import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
 import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
-import { dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
+import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -660,17 +660,25 @@ async function applyStored(c) {
   if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);
   const appId = `${site}:apply:${crypto.randomUUID()}`;
   const t = nowIso(now);
+  // CV_STORAGE="r2": the application keeps its own copy of the CV (the account's versions are pruned/deletable), so the
+  // employer's applicants page lists it exactly as for the anonymous form (4 Dec P0, old-site parity).
+  const appCvKey = cvStorage(env) === 'r2' ? cvKey(site, now, crypto.randomUUID(), cvRow.ext) : null;
+  if (appCvKey) await env.CVS.put(appCvKey, cvRow.bytes, { httpMetadata: { contentType: cvRow.content_type } });
   const res = await env.DB.prepare(SQL_APP_INSERT).bind(appId, site, 'apply', null, job.id, null, v.value.name, v.value.email, v.value.phone, v.value.cover_note,
-    null, route.to, 'pending', dkey, t, t).run();
-  if (!res.meta || res.meta.changes === 0) return done(c, 'already_applied', { status: 'already_received' });
+    appCvKey, route.to, 'pending', dkey, t, t).run();
+  if (!res.meta || res.meta.changes === 0) {
+    if (appCvKey) await env.CVS.delete(appCvKey);
+    return done(c, 'already_applied', { status: 'already_received' });
+  }
   const audits = [env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))];
   // Same route_fallback row as POST /api/apply, in the same batch (no extra round trip).
   if (route.fallback) audits.push(env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.route_fallback', 'application', appId, appId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
   await env.DB.batch(audits);
-  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: null };
+  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: appCvKey };
   const status = await deliverApplication(env, c.mailer, appId, job, cv, now);
   if (status === 'failed') {
     await env.DB.prepare('DELETE FROM applications WHERE id = ?1').bind(appId).run();
+    if (appCvKey) await env.CVS.delete(appCvKey);
     return fail(c, 'delivery_failed', 502, 'The application could not be sent. Please try again.');
   }
   return done(c, 'applied', { status: 'received', delivery: status, application_id: appId }, wantsJson(request) ? 201 : 200);

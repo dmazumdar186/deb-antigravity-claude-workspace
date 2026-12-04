@@ -54,10 +54,14 @@ async function scopedJob(db, site, who, id) {
 }
 
 /** Files of one application, in a fixed order (n = index): imported files, then a CV stored by the new apply form. */
+const CV_TYPES = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 const FILE_ORDER = "CASE kind WHEN 'cv' THEN 0 WHEN 'cover' THEN 1 ELSE 2 END, source_path";
 function fileList(rows, app) {
   const out = rows.map((f) => ({ kind: f.kind, name: f.file_name || f.kind, store_key: f.store_key, bytes: f.bytes, content_type: f.content_type }));
-  if (app.cv_key) out.push({ kind: 'cv', name: 'cv', store_key: app.cv_key, bytes: null, content_type: null });
+  if (app.cv_key) {
+    const ext = (app.cv_key.match(/\.(pdf|docx?)$/) || [])[1];
+    out.push({ kind: 'cv', name: ext ? `cv.${ext}` : 'cv', store_key: app.cv_key, bytes: null, content_type: CV_TYPES[ext] || null });
+  }
   return out.map((f, n) => ({ n, ...f, available: Boolean(f.store_key) }));
 }
 

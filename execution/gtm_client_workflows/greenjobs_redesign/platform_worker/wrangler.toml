@@ -64,7 +64,7 @@ UPTIME_TARGETS = ""        # comma list of https URLs, e.g. "https://www.greenjo
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ROBOTS_INDEX = "0"         # "1" at go-live: job pages drop the demo shell's noindex so Google indexes JobPosting
 CANONICAL_ORIGIN_IE = ""   # e.g. "https://www.greenjobs.ie"; empty = the request's own origin
 CANONICAL_ORIGIN_UK = ""   # e.g. "https://www.greenjobs.co.uk"
@@ -177,7 +177,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -235,7 +235,7 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
-# [[env.staging.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
+# [[env.staging.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE r2 degrades to attach until a CVS binding exists)
 # binding = "CVS"
 # bucket_name = "greenjobs-cvs-staging"
 
@@ -284,7 +284,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -384,7 +384,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -442,7 +442,7 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
-# [[env.staging-gj.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
+# [[env.staging-gj.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE r2 degrades to attach until a CVS binding exists)
 # binding = "CVS"
 # bucket_name = "greenjobs-cvs-staging"
 
@@ -491,7 +491,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -671,7 +671,7 @@ UPTIME_TARGETS = "https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts WITH recorded consent are active; without it they are held 'pending' and unmailed (accounts_import --alert-policy hold) until Keith sets the policy; needs secret LIST_MAIL_SIGNING_KEY
 NEWSLETTER_ENABLED = "1"   # ON at the switch: the live boards advertise a weekly newsletter (+ newsletter sponsorship); staff compose + queue it weekly in /admin/newsletter; double opt-in; needs LIST_MAIL_SIGNING_KEY
 ROBOTS_INDEX = "1"         # production is indexed (go-live)

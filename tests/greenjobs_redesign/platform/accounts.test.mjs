@@ -495,3 +495,24 @@ test('legacy URL: /ie/account (no slash) 301s to the sign-in page', async () => 
 });
 
 void signToken;
+
+test('one-click apply with CV_STORAGE r2: the application keeps its own CV copy (listed for the employer), mail still attaches it', async () => {
+  const w = await world({ CV_STORAGE: 'r2' });
+  const s = await signIn(w, 'old.timer@example.org');
+  await w.fetch(req('POST', '/ie/account/cv', { cookie: s.cookie, form: cvForm(s, PDF_BYTES) }));
+  const n = w.mail.calls.length;
+  const r = await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s);
+  assert.equal(r.status, 201);
+  const { application_id: id } = await r.json();
+  const key = w.db.q('SELECT cv_key FROM applications WHERE id = ?1', id)[0].cv_key;
+  assert.match(key, /^cv\/ie\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/);
+  assert.deepEqual(w.r2.objects.get(key).bytes, PDF_BYTES);
+  assert.equal(w.mail.calls[n].payload.attachments[0].filename, 'cv.pdf');
+  // the account's CV can be deleted without losing the application's copy
+  const accountKeys = w.db.q("SELECT store_key FROM account_cvs WHERE status = 'current'").map((x) => x.store_key);
+  assert.ok(!accountKeys.includes(key));
+  // a duplicate stores nothing new
+  const before = w.r2.objects.size;
+  assert.equal((await (await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s)).json()).status, 'already_received');
+  assert.equal(w.r2.objects.size, before);
+});
