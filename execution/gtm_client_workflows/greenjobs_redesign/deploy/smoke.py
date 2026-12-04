@@ -172,6 +172,10 @@ def urllib_transport(
         )
 
 
+STATS_PARITY_ATTEMPTS = 3  # operator 4 Dec: stats_parity retried, 20 s apart (edge propagation after a Pages deploy)
+STATS_PARITY_WAIT_S = 20
+
+
 @dataclass
 class Smoke:
     cfg: dict[str, Any]
@@ -306,30 +310,39 @@ class Smoke:
                 continue
             n, detail = self.list_all_jobs(base, boards[site])
             self.rec(f"jobs_api[{site}]", n is not None, detail)
-            r = self.get(base + self.p("stats_api"), {"Origin": boards[site]})
-            stats = r.json() if r.status == 200 else None
-            live = (
-                stats.get(self.sc["stats_live_key"])
-                if isinstance(stats, dict)
-                else None
-            )
-            if n is None or not isinstance(live, int):
-                self.rec(
-                    f"stats_parity[{site}]",
-                    False,
-                    f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}",
-                )
-                continue
-            ok, detail = live == n, f"stats {live} vs list {n}"
-            compared, bad = self.compare_figures(boards[site], site, stats)
-            if bad:
-                ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
-            if not compared:
-                ok = False
-                detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
-            else:
-                detail += f"; figures compared: {compared} ({len(bad)} differ)"
-            self.rec(f"stats_parity[{site}]", ok, detail)
+            # operator 4 Dec: an edge still serving the previous build right after a deploy is retried, not failed at
+            # once: up to STATS_PARITY_ATTEMPTS reads, STATS_PARITY_WAIT_S apart, each attempt logged in the detail
+            attempts: list[str] = []
+            for i in range(STATS_PARITY_ATTEMPTS):
+                ok, detail = self.stats_parity_once(base, boards[site], site, n)
+                attempts.append(f"attempt {i + 1}: {'pass' if ok else 'differs'}")
+                print(f"  stats_parity[{site}] attempt {i + 1}/{STATS_PARITY_ATTEMPTS}: {'pass' if ok else 'differs'}")
+                if ok or i == STATS_PARITY_ATTEMPTS - 1:
+                    break
+                self.sleep(STATS_PARITY_WAIT_S)
+            self.rec(f"stats_parity[{site}]", ok, (detail if len(attempts) == 1 else ", ".join(attempts) + f"; {detail}"))
+
+    def stats_parity_once(self, base: str, board: str, site: str, n: int | None) -> tuple[bool, str]:
+        """One read of /api/stats against the job list count and every data-stat figure on the board pages."""
+        r = self.get(base + self.p("stats_api"), {"Origin": board})
+        stats = r.json() if r.status == 200 else None
+        live = (
+            stats.get(self.sc["stats_live_key"])
+            if isinstance(stats, dict)
+            else None
+        )
+        if n is None or not isinstance(live, int):
+            return False, f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}"
+        ok, detail = live == n, f"stats {live} vs list {n}"
+        compared, bad = self.compare_figures(board, site, stats)
+        if bad:
+            ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
+        if not compared:
+            ok = False
+            detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
+        else:
+            detail += f"; figures compared: {compared} ({len(bad)} differ)"
+        return ok, detail
 
     def compare_figures(self, board: str, site: str, stats: dict[str, Any]) -> tuple[int, list[str]]:
         """Every data-stat figure slot on the board's home page, KPI dashboard and jobs page against /api/stats: the key is a
@@ -1112,6 +1125,12 @@ class Smoke:
 
     # -- run
     def run(self) -> dict[str, Any]:
+        if self.mode in ("full", "full_no_access") and self.kind == "production":
+            raise ValueError(f"{self.mode} mode never runs against production")
+        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
+            raise ValueError(
+                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
+            )
         self.check_health()
         self.check_apex_redirect()
         self.check_boards()
@@ -1125,12 +1144,6 @@ class Smoke:
         self.check_browser()  # before write_flow: the per-IP apply limit (5 / 10 min) covers 2 browser + 1 CV + 2 API applies
         self.check_redirects()
         self.check_export()
-        if self.mode in ("full", "full_no_access") and self.kind == "production":
-            raise ValueError(f"{self.mode} mode never runs against production")
-        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
-            raise ValueError(
-                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
-            )
         if self.mode == "full":
             self.write_flow()
         elif self.mode == "full_no_access":

@@ -54,6 +54,8 @@ from ops import legacy_pages  # noqa: E402  (account / contact / report-a-concer
 from ops import cms_pages  # noqa: E402  (about / testimonials / privacy / terms / cookies text from the live boards, D-49)
 
 MARKER = ".greenjobs-build"
+BUILD_ID_FILE = "gj-build.txt"  # served at /gj-build.txt: the build id release.py waits for after a Pages deploy
+BUILD_ID_RE = re.compile(r"[A-Za-z0-9._-]{8,96}")
 OK_MARKER = ".greenjobs-build-ok"  # written only after validate passes; holds the sha256 of the site tree (deploy gate)
 PROJECT = "greenjobs_redesign_2026-09-22"
 DATASET_RECORD = ".greenjobs-dataset.json"  # --data-dir builds: which dataset + date the pages came from (validate_site re-reads it; never deployed)
@@ -4295,7 +4297,7 @@ def demo_note() -> str:
 
 def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = None, site_base: str = "", today: date | None = None,
           board_site: str | None = None, robots_index: bool = False, analytics: str = "off", data_dir: Path | None = None,
-          stats: dict[str, dict[str, Any]] | None = None, moved_notice: bool = False) -> int:
+          stats: dict[str, dict[str, Any]] | None = None, moved_notice: bool = False, build_id: str = "") -> int:
     global BOARD_BUILD, MOVED_NOTICE
     BOARD_BUILD = bool(board_site)  # eye review r2 m1/N6: a client board build is not the demo
     if not src.is_dir():
@@ -4484,6 +4486,13 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
         (out / ed_key / "for-keith" / "index.html").write_text(with_head_extra(render(tpl["_shell"], ctx), tpl["_shell"], ctx["head_extra"]), encoding="utf-8")
 
     # ---- validate
+    if build_id:
+        # served build marker (operator 4 Dec): release.py waits until the production domain serves THIS file's id
+        # before the smoke runs, so an edge still serving the previous build is never mistaken for this one
+        if not BUILD_ID_RE.fullmatch(build_id):
+            print(f"FAIL  --build-id must match {BUILD_ID_RE.pattern}", file=sys.stderr)
+            return 2
+        (out / BUILD_ID_FILE).write_text(build_id + "\n", encoding="utf-8")
     print("…  validating")
     failures = check_built_js(out)
     # live-export Latest rows (rule A) link Worker-served job pages the static build need not contain
@@ -4784,6 +4793,7 @@ def main() -> int:
     parser.add_argument("--edition-origin", action="append", default=[], metavar="ED=URL",
                         help="an edition's board origin (release.py: environments.json board_urls); the IE/UK switch and "
                              "that edition's canonical go there")
+    parser.add_argument("--build-id", default="", help="served build marker written to /gj-build.txt (release.py)")
     parser.add_argument("--latest-json", action="append", default=[], metavar="ED=PATH",
                         help="an edition's GET /api/jobs?site=ED&limit=8 body (release.py): the home Latest roles are those live jobs")
     parser.add_argument("--stats-json", action="append", default=[], metavar="ED=PATH",
@@ -4826,7 +4836,7 @@ def main() -> int:
     return build(args.src.resolve(), args.out.resolve(), editions=editions, fixture=args.data_fixture.resolve() if args.data_fixture else None, site_base=args.site_base, today=args.today,
                  board_site=args.board_site, robots_index=args.robots_index, analytics=args.analytics,
                  data_dir=args.data_dir.resolve() if args.data_dir else None, stats=stats or None,
-                 moved_notice=args.moved_notice)
+                 moved_notice=args.moved_notice, build_id=args.build_id)
 
 
 if __name__ == "__main__":

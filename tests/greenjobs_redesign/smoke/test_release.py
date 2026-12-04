@@ -56,6 +56,9 @@ class FakeCF:
         self.live_jobs = 106
         self.d1_rows = None  # rows the live D1 read returns per site (None: live_jobs)
         self.canonical: dict[str, str] = {}  # Pages project -> serving deployment id
+        self.build_polls: dict[str, int] = {}  # build id -> reads of /gj-build.txt
+        self.stale_polls: int | None = 0  # reads that still see the old build (None: never the new one)
+        self.slept: list[float] = []
         self.rollback_ignored = False  # True: the rollback POST answers success but the domain keeps serving the old one
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
@@ -158,6 +161,13 @@ class FakeCF:
     def http_get(self, url):
         """The deployed Worker's public /api/stats (release.fetch_board_stats); offline."""
         self.gets.append(url)
+        if "/gj-build.txt?b=" in url:
+            # the served build marker: the edge serves the OLD build for `stale_polls` reads, then the new one
+            want = url.split("?b=", 1)[1]
+            n = self.build_polls[want] = self.build_polls.get(want, 0) + 1
+            if self.stale_polls is None or n <= self.stale_polls:
+                return 200, b"old-build-id\n"
+            return 200, (want + "\n").encode()
         if "/api/jobs?" in url:  # release.fetch_board_latest: the live export's newest jobs (rule A)
             site = url.split("site=", 1)[1].split("&", 1)[0]
             jobs = [{"id": f"{site}:strat:{100 + i}", "title": f"Role {i}", "closing": "2099-01-01"} for i in range(8)]
@@ -204,6 +214,7 @@ def mk(cfg, env, tmp_path, fake=None, execute=True):
         workdir=tmp_path / "work" / env,
         environ=environ,
     )
+    rel.sleep = fake.slept.append  # wait_served polls on a fake clock
     return rel, fake
 
 
@@ -738,7 +749,7 @@ def test_stage_deploys_the_uk_worker_after_the_primary(cfg, tmp_path, no_toml_pl
 def test_stage_builds_boards_with_live_stats_for_both_editions(cfg, tmp_path, no_toml_placeholders):
     rel, fake = mk(resolved(cfg), "staging", tmp_path)
     rel.stage()
-    assert fake.gets == [
+    assert [u for u in fake.gets if "/gj-build.txt" not in u] == [  # + the served-build waits (one per board)
         "https://greenjobs-platform-staging.debanjan186.workers.dev/api/stats?site=ie",
         "https://greenjobs-platform-staging-uk.debanjan186.workers.dev/api/stats?site=uk",
         "https://greenjobs-platform-staging.debanjan186.workers.dev/api/jobs?site=ie&limit=8",
@@ -1033,3 +1044,29 @@ def test_p0_rollback_fails_loud_when_the_domain_does_not_serve_the_target(cfg, t
     with pytest.raises(release.StepError):
         rel2.rollback(record)
     assert record["rollback"]["status"] == "partial"
+
+
+def test_wait_served_waits_for_the_new_build_before_the_smoke(cfg, tmp_path, no_toml_placeholders):
+    """Operator 4 Dec race: right after a Pages deploy the domain still serves the old build; the release waits until
+    /gj-build.txt answers this build's id (old first, then new) before it returns (and the smoke runs)."""
+    fake = FakeCF()
+    fake.stale_polls = 3
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    rel.deploy_boards()
+    ids = rel.record["build_ids"]
+    assert set(ids) == {"ie", "uk"} and all(v.startswith(SHA[:12]) and v.endswith(k) for k, v in ids.items())
+    for site, bid in ids.items():
+        assert fake.build_polls[bid] == 4  # 3 old reads, then the new id
+        assert rel.record["served_after_s"][site] == 3 * release.SERVE_POLL_S
+        assert any(u.startswith(f"https://www.greenjobs.{'ie' if site == 'ie' else 'co.uk'}/gj-build.txt?b=") for u in fake.gets)
+    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    assert all(c[c.index("--build-id") + 1] in ids.values() for c in builds)
+
+
+def test_wait_served_fails_after_180s_when_the_old_build_stays(cfg, tmp_path, no_toml_placeholders):
+    fake = FakeCF()
+    fake.stale_polls = None
+    rel, fake = mk(resolved(cfg), "production", tmp_path, fake)
+    with pytest.raises(release.StepError, match="after 180s"):
+        rel.deploy_boards()
+    assert sum(fake.slept) == release.SERVE_WAIT_S

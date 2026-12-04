@@ -30,6 +30,7 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable
@@ -922,6 +923,10 @@ def verify_promotable(
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
 
 
+BUILD_ID_FILE = "gj-build.txt"  # build_site.BUILD_ID_FILE
+SERVE_WAIT_S = 180
+SERVE_POLL_S = 5
+
 # rule A: the Worker's LIVE_SQL columns (platform_worker/src/routes/public.js) and liveWhere (src/live.js), read-only
 LIVE_PAGE = 500
 LIVE_MAX_PAGES = 40
@@ -1077,6 +1082,7 @@ class Release:
         self.environ = dict(os.environ) if environ is None else dict(environ)
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []
+        self.sleep: Callable[[float], None] = time.sleep  # tests inject a fake clock (wait_served)
 
     # -- plumbing
     def _child_env(self) -> dict[str, str]:
@@ -1444,6 +1450,35 @@ class Release:
             print(f"[{self.env}] live D1 jobs {site}: {len(rows)}")
         return out_dir
 
+    def served_origin(self, site: str) -> str:
+        """The origin visitors reach for this board (production: www, smoke_origins; else board_urls)."""
+        so = ((self.ec.get("smoke_origins") or {}).get("board_urls") or {}).get(site)
+        return str(so or self.ec["board_urls"][site]).rstrip("/")
+
+    def wait_served(self, site: str, build_id: str) -> None:
+        """Operator 4 Dec: after a Pages deploy, wait (up to SERVE_WAIT_S) until the domain serves THIS build's
+        /gj-build.txt id before anything (the smoke) reads it; still the old build after that = a failed step."""
+        url = f"{self.served_origin(site)}/{BUILD_ID_FILE}"
+        print(f"[{self.env}] wait until {url} serves {build_id} (up to {SERVE_WAIT_S}s)")
+        self.log.append(f"WAIT {url} == {build_id}")
+        if not self.execute:
+            return
+        waited, seen = 0, ""
+        while True:
+            try:
+                status, body = self.http_get(f"{url}?b={build_id}")
+                seen = body.decode("utf-8", "replace").strip()[:120] if status == 200 else f"HTTP {status}"
+            except StepError as e:
+                seen = str(e)
+            if seen == build_id:
+                print(f"[{self.env}] {site}: new build served after {waited}s")
+                self.record.setdefault("served_after_s", {})[site] = waited
+                return
+            if waited >= SERVE_WAIT_S:
+                raise StepError(f"{site}: {url} still serves {seen!r} after {SERVE_WAIT_S}s, not {build_id}")
+            self.sleep(SERVE_POLL_S)
+            waited += SERVE_POLL_S
+
     def board_proxy_overlay(self, site: str, project: str) -> Path | None:
         """Staging only (environments.json board_proxy, GAP 1): bind the Pages project to the edition's staging Worker
         (service binding GJ_WORKER; idempotent PATCH, it applies from the next deployment) and write the overlay that
@@ -1503,8 +1538,10 @@ class Release:
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.live_today]
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
+        build_tag = f"{self.sha[:12]}-{utc_now().replace(':', '').replace('-', '')}"
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"
+            build_id = f"{build_tag}-{site}"
             rel = (
                 str(out_dir.relative_to(ROOT))
                 if out_dir.is_relative_to(ROOT)
@@ -1534,6 +1571,8 @@ class Release:
                     "production" if self.ec.get("analytics") == "production" else "off",
                     *stat_args,
                     *seed_args,
+                    "--build-id",
+                    build_id,
                 ],
             )
             overlay = self.board_proxy_overlay(site, project)
@@ -1542,6 +1581,8 @@ class Release:
                 ["bash", deploy, rel, project, *([_rel(overlay)] if overlay else [])],
             )
             self.record["pages_deployments"][site] = self.serving_pages_deployment(project)
+            self.record.setdefault("build_ids", {})[site] = build_id
+            self.wait_served(site, build_id)
 
     def record_previous(self) -> None:
         prev, first = self.previous_version("record previous Worker version")

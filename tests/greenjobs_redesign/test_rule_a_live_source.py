@@ -25,6 +25,7 @@ sys.path.insert(0, str(CODE))
 import build_site as bs  # noqa: E402
 
 TODAY = date(2026, 12, 4)
+BUILD_ID = "0123456789ab-20261204T000000Z-ie"
 
 
 def d1_rows(ed: str, n: int = 40, closed: int = 3) -> list[dict]:
@@ -91,6 +92,7 @@ def live_board():
             data_dir=data,
             today=TODAY,
             board_site="ie",
+            build_id=BUILD_ID,
         )
         == 0
     )
@@ -233,3 +235,8 @@ def test_eciu_staff_posted_job_gets_the_client_logo_in_the_build(ed, name):
     row = d1_rows(ed, 1, 0)[0] | {"id": f"{ed}:gj:00000000-0000-4000-8000-000000000000", "employer": name}
     raw = bs.d1_row_to_raw(row, ed)
     assert bs.logo_lookup(bs.logo_maps(SRC, ed), raw["id"], raw["employer"])[0] == "Logo_eciu.jpg"
+
+
+def test_board_serves_its_build_id_marker(live_board):
+    """Operator 4 Dec race fix: /gj-build.txt carries the id release.py waits for after the Pages deploy."""
+    assert (live_board / bs.BUILD_ID_FILE).read_text(encoding="utf-8").strip() == BUILD_ID

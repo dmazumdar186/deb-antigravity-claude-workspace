@@ -935,3 +935,40 @@ def test_legacy_job_redirect_rules(cfg):
     assert "want 200" in p("333", "/ie/jobs/333/")    # own page but closed (410)
     assert "want 301" in p("222", "/ie/jobs/222/", 302)
     assert "neither" in p("222", "/ie/")
+
+
+def _edge(cfg, old_reads):
+    """A fake edge that serves the OLD build's dashboard (one extra live job) for `old_reads` reads, then the new one."""
+    clock = Clock()
+    mock = MockGreenJobs(cfg, clock)
+    seen = {"n": 0}
+
+    def transport(method, url, headers, body):
+        resp = mock(method, url, headers, body)
+        if method == "GET" and urlsplit(url).path == "/api/stats":
+            seen["stats"] = True  # stats_parity reads /api/stats, then the pages: count only its dashboard reads
+        if method == "GET" and urlsplit(url).path == "/ie/dashboard/" and seen.get("stats"):
+            seen["n"] += 1
+            if old_reads is None or seen["n"] <= old_reads:
+                n = len(mock.live_ids())
+                resp = smoke.Resp(200, resp.headers, resp.body.replace(f'data-stat="kpis.live">{n}<'.encode(), f'data-stat="kpis.live">{n + 1}<'.encode()))
+        return resp
+
+    s = smoke.Smoke(cfg, "staging", "full", SHA, transport=transport, secrets=dict(SECRETS), sleep=clock.sleep, clock=clock.now)
+    res = s.run()
+    return {c["name"]: c for c in res["checks"]}, clock
+
+
+def test_stats_parity_retries_while_the_edge_still_serves_the_old_build(cfg):
+    by, clock = _edge(cfg, old_reads=2)  # stats_parity attempts 1-2 see the old build, attempt 3 the new one
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "pass", c
+    assert c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: pass;"), c
+
+
+def test_stats_parity_fails_after_3_attempts_on_a_stale_edge(cfg):
+    by, _ = _edge(cfg, old_reads=None)
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "fail" and c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: differs;"), c
+    assert "kpis.live" in c["detail"]
+    assert smoke.STATS_PARITY_ATTEMPTS == 3 and smoke.STATS_PARITY_WAIT_S == 20
