@@ -144,7 +144,17 @@
         "ie": "https://www.greenjobs.ie",
         "uk": "https://www.greenjobs.co.uk"
       },
-      "kind": "production"
+      "kind": "production",
+      "smoke_origins": {
+        "board_urls": {
+          "ie": "https://www.greenjobs.ie",
+          "uk": "https://www.greenjobs.co.uk"
+        },
+        "worker_urls": {
+          "ie": "https://www.greenjobs.ie",
+          "uk": "https://www.greenjobs.co.uk"
+        }
+      }
     }
   },
   "smoke": {

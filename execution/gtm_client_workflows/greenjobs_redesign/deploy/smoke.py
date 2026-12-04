@@ -226,7 +226,29 @@ class Smoke:
         return self.paths[key].format(**kw)
 
     def sites(self, group: str) -> list[tuple[str, str]]:
-        return [(s, u.rstrip("/")) for s, u in sorted(self.ec[group].items())]
+        # smoke_origins (production, 4 Dec): the apex hosts 301 to www since the cutover, so the smoke probes the
+        # origins users land on; board_urls / worker_urls stay the build's canonical config (release.py)
+        urls = (self.ec.get("smoke_origins") or {}).get(group) or self.ec[group]
+        return [(s, u.rstrip("/")) for s, u in sorted(urls.items())]
+
+    def check_apex_redirect(self) -> None:
+        """With smoke_origins: every configured board/worker origin that differs from its smoke origin must answer
+        301 to the smoke origin, path kept (apex -> www stays tested, not dropped)."""
+        so = self.ec.get("smoke_origins") or {}
+        for group in ("board_urls", "worker_urls"):
+            for site, cfg_url in sorted((self.ec.get(group) or {}).items()):
+                want = ((so.get(group) or {}).get(site) or "").rstrip("/")
+                base = cfg_url.rstrip("/")
+                if not want or want == base:
+                    continue
+                path = f"/{site}/"
+                r = self.get(base + path)
+                loc = r.headers.get("location", "")
+                self.rec(
+                    f"apex_redirect[{group}:{site}]",
+                    r.status == 301 and loc == want + path,
+                    f"{base}{path} -> {r.status} {loc or '(no location)'}; want 301 {want}{path}",
+                )
 
     def access_headers(self) -> dict[str, str] | None:
         cid, sec = self.secrets.get("access_client_id"), self.secrets.get(
@@ -1059,6 +1081,7 @@ class Smoke:
     # -- run
     def run(self) -> dict[str, Any]:
         self.check_health()
+        self.check_apex_redirect()
         self.check_boards()
         self.check_headers()
         self.check_cache_policy()

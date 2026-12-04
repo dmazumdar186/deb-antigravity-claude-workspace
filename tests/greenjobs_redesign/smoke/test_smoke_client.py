@@ -525,6 +525,7 @@ def test_staging_full_without_access_token_fails(cfg):
 
 
 def test_production_read_only_writes_nothing(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", secrets={})
     assert not any(m != "GET" for m, _ in mock.requests)
     assert by["export_auth"]["status"] == "skip"
@@ -533,12 +534,43 @@ def test_production_read_only_writes_nothing(cfg):
 
 
 def test_production_canary_is_hidden_and_closed(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", canary=True)
     assert res["status"] == "pass", failed(res)
     canary = [j for k, j in mock.jobs.items() if k.startswith("ie:smoke-")]
     assert len(canary) == 1 and canary[0]["status"] == "closed"
     assert by["canary_hidden"]["status"] == "pass"
     assert not any(m == "POST" and "/api/apply" in u for m, u in mock.requests)
+
+
+def _apex_smoke(cfg, answer):
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    s.check_apex_redirect()
+    return {c["name"]: c for c in s.checks}
+
+
+def test_production_smoke_probes_www_and_keeps_the_apex_301_tested(cfg):
+    pr = cfg["envs"]["production"]
+    assert pr["board_urls"]["ie"] == "https://greenjobs.ie"  # build canonical unchanged
+    s = smoke.Smoke(cfg, "production", "read_only", SHA)
+    assert dict(s.sites("board_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+    assert dict(s.sites("worker_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+
+    def good(u):
+        host, path = u.split("/", 3)[2], "/" + u.split("/", 3)[3]
+        return smoke.Resp(301, {"location": f"https://www.{host}{path}"})
+
+    by = _apex_smoke(cfg, good)
+    assert len(by) == 4 and all(c["status"] == "pass" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(200, {}))
+    assert all(c["status"] == "fail" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(301, {"location": "https://www.greenjobs.ie/"}))
+    assert by["apex_redirect[board_urls:ie]"]["status"] == "fail"  # path dropped
+
+
+def test_apex_check_is_silent_without_smoke_origins(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)
+    assert _apex_smoke(cfg, lambda u: smoke.Resp(200, {})) == {}
 
 
 def test_full_mode_never_runs_on_production(cfg):
