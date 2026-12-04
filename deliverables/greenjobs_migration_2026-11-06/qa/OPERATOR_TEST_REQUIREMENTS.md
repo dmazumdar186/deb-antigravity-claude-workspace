@@ -49,3 +49,6 @@ Quantitative: cases enumerated, cases executed, cases passed, each with stored e
 
 ## Staff allowlist (operator decision, 4 Dec 2026)
 Keep these 6 staff addresses, exactly: accounts@gaiatalent.com, debanjan@prodcraft.fyi, diana@greenjobs.ie, keith@gaiatalent.com, rashieda.ely@greenjobs.ie, rashieda@greenjobs.ie (operator added rashieda@ on 4 Dec although it was reported as not a mailbox; codes sent there may never arrive, so her proof sign-in uses rashieda.ely@). Every staff list (Access policy, Worker, fallback sign-in) must match this set; a test pins it.
+
+## Staff sign-in continuity (operator decision, 4 Dec 2026)
+No single route may lock staff out. Routes: (A) Cloudflare one-time PIN; (B) GreenJobs email code via Resend (branch greenjobs/staff-signin-fallback); (C) Google sign-in for Google-mail domains (gaiatalent.com, prodcraft.fyi); last resort: operator acts for them. Operator approved 4 Dec: pin the prod Access app to its current login methods, widen staging Access to the 6 staff addresses, deploy B to staging, add C. Diana away until Wed 9 Dec: her real sign-in case stays open until then. 100% is not claimed: final delivery depends on recipient mail filters.
