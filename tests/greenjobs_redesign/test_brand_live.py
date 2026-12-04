@@ -56,7 +56,10 @@ def test_manifest_complete_and_hash_true():
         assert re.match(
             r"^https://www\.greenjobs\.(ie|co\.uk)/jobboard/public/510[45]/(clientlogos|banners)/",
             meta["source"],
-        ) or (meta.get("page") and meta["source"].startswith("https://") and rel.startswith("assets/logos/Logo_")), rel
+        ) or (meta.get("page") and meta["source"].startswith("https://") and rel.startswith("assets/logos/Logo_")) or (
+            # 4 Dec: a client logo sent by email (Rashieda Ely), the original file's sha256 kept
+            meta["source"].startswith("client email, ") and re.fullmatch(r"[0-9a-f]{64}", meta["original"]["sha256"])
+        ), rel
     for ed in ("ie", "uk"):
         s = BRAND["sites"][ed]
         assert len(s["jobs"]) == s["live_jobs"], f"{ed}: every live job captured"
