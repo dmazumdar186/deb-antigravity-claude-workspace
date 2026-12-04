@@ -9,3 +9,4 @@
 7. Promote release candidate e008869a (B5.4.1 + CV storage + CV required + 5 logos + Latest roles live-only + staff IdP code, prod IdP disabled) approved 4 Dec after blind review GO.
 8. CV retention: ask Keith first; release ships without auto-delete; question goes in the next client email.
 9. Live new-client test approved (ZZ Test - GreenJobs QA, debanjan@prodcraft.fyi); staff notification to Diana and Rashieda accepted.
+10. Reply to Rashieda (new client steps) sent by the operator 4 Dec ~13:00 Dublin. ZZ Test pending row rejected on live admin 12:59Z (POST /api/admin/registrations/uk:gj:afd2c50a.../reject 200; Pending companies now empty). Remaining test data: approved ZZ Test company (0 credits) and 2 closed test jobs; await "delete the test data".
