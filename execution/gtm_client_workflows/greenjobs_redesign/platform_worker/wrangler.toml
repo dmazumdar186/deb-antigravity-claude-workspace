@@ -617,11 +617,11 @@ ACCESS_AUD = "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5"
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
 REGISTRATION_NOTIFY_EMAIL = "diana@greenjobs.ie,rashieda.ely@greenjobs.ie,debanjan@prodcraft.fyi"   # B5: new company registrations waiting for approval
 ACCESS_SERVICE_TOKEN_IDS = ""
-STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
-STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
-STAFF_IDP_CLIENT_ID = ""
-STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
-STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_ENABLED = "1"          # operator 4 Dec (decision 13): Cloudflare PIN mail not arriving; codes via Resend (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = "cloudflare-access-production"
+STAFF_IDP_REDIRECT_URIS = "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback"
+STAFF_IDP_MAIL_PROVIDER = "resend"   # sign-in codes to STAFF_EMAILS only (sender MAIL_FROM, send.greenjobs.ie)
 STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
 STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
