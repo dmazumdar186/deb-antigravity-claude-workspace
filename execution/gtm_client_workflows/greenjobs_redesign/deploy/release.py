@@ -951,9 +951,9 @@ def live_jobs_sql(site: str, at: str, after: str | None) -> str:
 
 def parse_d1_rows(output: str) -> list[dict[str, Any]] | None:
     """Rows of a `wrangler d1 execute --json` run (a list of {results, success}); None when unreadable."""
-    i = output.find("[")
+    m = re.search(r"^\[", output, re.M)  # the JSON array starts a line; wrangler ANSI warning lines start with ESC
     try:
-        data = json.loads(output[i:]) if i >= 0 else None
+        data = json.loads(output[m.start():]) if m else None
     except ValueError:
         return None
     if not isinstance(data, list) or not data or not all(isinstance(x, dict) and x.get("success") is not False for x in data):
