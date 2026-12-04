@@ -1,0 +1,70 @@
+{
+ "steps": [
+  {
+   "k": "code_requested",
+   "at": "2026-12-04T13:47:29.761Z",
+   "host": "greenjobs-platform-staging.greenjobs.workers.dev"
+  },
+  {
+   "k": "admin_open",
+   "at": "2026-12-04T13:48:03.231Z",
+   "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/"
+  },
+  {
+   "k": "post_a_job",
+   "at": "2026-12-04T13:48:03.430Z",
+   "status": 201,
+   "body": {
+    "id": "ie:gj:23c429d0-dba1-4f12-9f94-0546fd2a6e25",
+    "ids": [
+     "ie:gj:23c429d0-dba1-4f12-9f94-0546fd2a6e25"
+    ],
+    "urls": [
+     "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/gj-23c429d0-dba1-4f12-9f94-0546fd2a6e25/"
+    ],
+    "version": 1
+   }
+  },
+  {
+   "k": "job_page",
+   "at": "2026-12-04T13:48:04.221Z",
+   "url": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/gj-23c429d0-dba1-4f12-9f94-0546fd2a6e25/",
+   "status": 200,
+   "logo_imgs": [
+    "https://greenjobs-gj-stg-ie.pages.dev/assets/logos/Logo_eciu.jpg"
+   ],
+   "logo_status": 200,
+   "shows_employer": true
+  },
+  {
+   "k": "list",
+   "at": "2026-12-04T13:48:09.318Z",
+   "rows": [
+    {
+     "imgs": [
+      "https://greenjobs-gj-stg-ie.pages.dev/assets/logos/Logo_eciu.jpg"
+     ],
+     "text": "ZZ TEST – please ignore\nEnergy & Climate Intelligence Unit · Dublin\nIreland\nPolicy, planning & advisory\nMid-level\nToday"
+    }
+   ],
+   "logo": "https://greenjobs-gj-stg-ie.pages.dev/assets/logos/Logo_eciu.jpg",
+   "logo_status": 200
+  },
+  {
+   "k": "close",
+   "at": "2026-12-04T13:48:09.553Z",
+   "status": 200,
+   "body": {
+    "id": "ie:gj:23c429d0-dba1-4f12-9f94-0546fd2a6e25",
+    "status": "closed",
+    "version": 2,
+    "already_closed": false
+   }
+  },
+  {
+   "k": "after_close_api",
+   "at": "2026-12-04T13:48:09.629Z",
+   "status": 410
+  }
+ ]
+}
