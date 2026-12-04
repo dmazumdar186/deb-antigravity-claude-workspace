@@ -20,6 +20,7 @@
 --   0012_mail_events.sql (2026-11-24) mail_events: provider bounces + complaints per mail stream (fix 11; also below)
 --   0014_self_registration.sql (2026-12-03) account_signups, account_registrations, employer_registrations: self-registration
 --                                      of candidates and companies (B5; also below)
+--   0015_staff_idp.sql (2026-12-04) staff_idp_flows: staff sign-in fallback IdP (hashes only; down file in ../migrations_down/)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -566,3 +567,23 @@ CREATE TABLE IF NOT EXISTS employer_registrations (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS employer_registrations_status ON employer_registrations (site, status, created_at);
 CREATE INDEX IF NOT EXISTS employer_registrations_account ON employer_registrations (account_id);
+
+-- 0015 (migrations/0015_staff_idp.sql): staff sign-in fallback IdP attempts, hashes only.
+CREATE TABLE IF NOT EXISTS staff_idp_flows (
+  id_hash TEXT PRIMARY KEY,
+  email TEXT,
+  code_hash TEXT,
+  client_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  state TEXT NOT NULL,
+  nonce TEXT,
+  code_challenge TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'redeemed', 'burned')),
+  auth_code_hash TEXT,
+  auth_expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS staff_idp_flows_auth ON staff_idp_flows (auth_code_hash);
+CREATE INDEX IF NOT EXISTS staff_idp_flows_expires ON staff_idp_flows (expires_at);

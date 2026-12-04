@@ -12,6 +12,7 @@ import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
+import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
 import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
@@ -224,6 +225,8 @@ export function createHandler(deps = {}) {
   async function route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return health(request, env, clock());
+    // Staff sign-in fallback IdP (src/staff_idp.js): off unless STAFF_IDP_ENABLED = "1"; only on STAFF_IDP_ISSUER's host + path.
+    if (isStaffIdpPath(env, url)) return staffIdpRoute({ request, env, now: clock(), deps: { rate, mailTransport: deps.mailTransport }, ctx });
     const site = siteForHost(env, url.hostname);
     if (!site) return err('unknown_host', 404);
     const path = url.pathname;
