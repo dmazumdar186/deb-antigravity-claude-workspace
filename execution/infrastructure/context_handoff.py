@@ -1,0 +1,287 @@
+"""Context handoff: start a fresh context window before the old one gets expensive.
+
+description: Detect a context window at the handoff threshold and open a new session seeded with the handoff.
+inputs: hook JSON on stdin (check); env HANDOFF_PCT (default 30), CONTEXT_WINDOW_TOKENS (default 200000); --go/--force/--os (launch)
+outputs: hook text on stdout; .tmp/context_handoff/ markers and launch ledger; a new terminal window running claude (launch --go)
+
+Directive: directives/infrastructure/context_handoff.md
+
+Subcommands
+  check   UserPromptSubmit hook. Reads the hook JSON on stdin, measures how full the
+          context is from the transcript's last usage record, and once it crosses
+          HANDOFF_PCT (default 30, under the 35% auto-compact) prints an instruction
+          for Claude to write the handoff and open a new session. Once per session per
+          5-point band. Fails open: always exit 0, prints nothing on any error.
+  path    Print the handoff file path for the current git branch.
+  prompt  Print the opening prompt for the new session (handoff text embedded).
+  launch  Open a new local Claude Code window seeded with the handoff.
+          Windows: Windows Terminal tab (falls back to a cmd window).
+          macOS:   Terminal.app window via osascript.
+          Default is a dry run that prints the command; --go runs it.
+          Once per handoff version (ledger), --force to repeat.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import platform
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+STATE_DIR = ROOT / ".tmp" / "context_handoff"
+HANDOFF_DIR = ROOT / ".tmp" / "handoff"
+MAX_EMBED_CHARS = 12000
+DEFAULT_WINDOW = 200_000
+BAND = 5
+
+
+def _branch() -> str:
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=5,
+        ).stdout.strip()
+    except (OSError, subprocess.SubprocessError) as e:  # no git: branch name is cosmetic
+        print(f"context_handoff: git branch lookup failed: {e}", file=sys.stderr)
+        out = ""
+    return out or "detached"
+
+
+def handoff_path(branch: str | None = None) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", branch or _branch())
+    return HANDOFF_DIR / f"{safe}.md"
+
+
+# ---------- measuring ----------
+
+
+def last_usage_tokens(transcript: Path, tail_bytes: int = 400_000) -> int | None:
+    """Context size of the latest assistant turn = input + cache read + cache write."""
+    try:
+        size = transcript.stat().st_size
+        with transcript.open("rb") as f:
+            f.seek(max(0, size - tail_bytes))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return None
+    for line in reversed(lines):
+        if '"usage"' not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if rec.get("isSidechain"):
+            continue
+        usage = (rec.get("message") or {}).get("usage") or rec.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        total = sum(
+            int(usage.get(k) or 0)
+            for k in (
+                "input_tokens",
+                "cache_read_input_tokens",
+                "cache_creation_input_tokens",
+            )
+        )
+        if total > 0:
+            return total
+    return None
+
+
+def window_tokens(transcript_model: str = "") -> int:
+    env = os.environ.get("CONTEXT_WINDOW_TOKENS", "").strip()
+    if env.isdigit() and int(env) > 0:
+        return int(env)
+    if "[1m]" in transcript_model.lower():
+        return 1_000_000
+    return DEFAULT_WINDOW
+
+
+def _threshold() -> int:
+    raw = os.environ.get("HANDOFF_PCT", "30").strip()
+    val = int(raw) if raw.isdigit() else 30
+    return min(max(val, 5), 95)  # floor and ceiling
+
+
+def check(stdin_text: str) -> str:
+    """Return the hook text to print ('' when below threshold or already told)."""
+    try:
+        data = json.loads(stdin_text or "{}")
+    except ValueError:
+        return ""
+    tpath = data.get("transcript_path")
+    session = str(data.get("session_id") or "unknown")
+    if not tpath:
+        return ""
+    used = last_usage_tokens(Path(tpath))
+    if not used:
+        return ""
+    pct = 100.0 * used / window_tokens(str(data.get("model") or ""))
+    limit = _threshold()
+    if pct < limit:
+        return ""
+    band = int(pct // BAND) * BAND
+    marker = STATE_DIR / f"told_{re.sub(r'[^A-Za-z0-9_-]', '_', session)}.json"
+    try:
+        seen = json.loads(marker.read_text(encoding="utf-8")) if marker.exists() else {}
+    except (OSError, ValueError):
+        seen = {}
+    if seen.get("band", -1) >= band:
+        return ""
+    try:
+        STATE_DIR.mkdir(parents=True, exist_ok=True)
+        marker.write_text(
+            json.dumps({"band": band, "pct": round(pct, 1)}), encoding="utf-8"
+        )
+    except OSError:
+        pass
+    rel = handoff_path().relative_to(ROOT).as_posix()
+    return (
+        f"[context-handoff] Context is {pct:.0f}% full (handoff at {limit}%, auto-compact at 35%). "
+        "Finish the current atomic step, commit and push, then hand off now:\n"
+        f"1. Write {rel}: goal, done so far (with commit shas), exact next step, open questions, "
+        "files in play. Under 12,000 chars.\n"
+        "2. Open the new context with that handoff as its first prompt "
+        "(`python3 execution/infrastructure/context_handoff.py prompt` prints it):\n"
+        "   - cloud session: mcp__claude-code-remote__create_session(prompt=<that text>, title=<task>)\n"
+        "   - Claude desktop app: mcp__ccd_session__start_session(title=<task>, prompt=<that text>, "
+        'initiation="own_initiative"); it shows as a card the operator starts with one click\n'
+        "   - terminal CLI on Windows/macOS: `python3 execution/infrastructure/context_handoff.py launch --go`\n"
+        "3. Tell the operator in one line that the work continues in the new session, then stop here."
+    )
+
+
+# ---------- prompt / launch ----------
+
+
+def build_prompt(path: Path, embed: bool = True) -> str:
+    rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+    head = (
+        f"Continue the work handed off from a previous context window "
+        f"(branch {_branch()}). "
+    )
+    if not embed:
+        return head + f"Read {rel} first, then do its next step."
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        text = ""
+    if not text:
+        raise SystemExit(f"handoff file missing or empty: {rel}")
+    if len(text) > MAX_EMBED_CHARS:
+        text = text[:MAX_EMBED_CHARS] + f"\n[truncated; full file at {rel}]"
+    return head + "Handoff:\n\n" + text + "\n\nStart with its next step."
+
+
+def launch_command(system: str, prompt: str, cwd: Path) -> list[str] | None:
+    if system == "Windows":
+        if shutil.which("wt") or shutil.which("wt.exe"):
+            return ["wt", "-w", "new", "new-tab", "-d", str(cwd), "claude", prompt]
+        return ["cmd", "/c", "start", "", "/D", str(cwd), "cmd", "/k", "claude", prompt]
+    if system == "Darwin":
+        inner = f"cd {shlex.quote(str(cwd))} && claude {shlex.quote(prompt)}"
+        esc = inner.replace("\\", "\\\\").replace('"', '\\"')
+        return [
+            "osascript",
+            "-e",
+            f'tell application "Terminal" to do script "{esc}"',
+            "-e",
+            'tell application "Terminal" to activate',
+        ]
+    return None
+
+
+def launch(go: bool, force: bool, system: str | None = None) -> int:
+    path = handoff_path()
+    prompt = build_prompt(path, embed=False)  # same machine: point at the file
+    build_prompt(path)  # fail loud if the handoff is missing or empty
+    system = system or platform.system()
+    cmd = launch_command(system, prompt, ROOT)
+    if cmd is None:
+        print(
+            "No local terminal here (cloud/Linux). Use mcp__claude-code-remote__create_session "
+            "with the output of `context_handoff.py prompt`."
+        )
+        return 2
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+    ledger = STATE_DIR / "launched.json"
+    try:
+        done = json.loads(ledger.read_text(encoding="utf-8")) if ledger.exists() else {}
+    except (OSError, ValueError):
+        done = {}
+    if done.get(digest) and not force:
+        print(
+            f"Already launched for this handoff ({done[digest]}); --force to open another."
+        )
+        return 0
+    if not go:
+        print(
+            "DRY RUN (add --go):",
+            (
+                subprocess.list2cmdline(cmd)
+                if system == "Windows"
+                else " ".join(shlex.quote(c) for c in cmd)
+            ),
+        )
+        return 0
+    try:
+        subprocess.Popen(cmd, cwd=str(ROOT))
+    except OSError as e:
+        print(
+            f'LAUNCH FAILED: {e}. Fallback: open a terminal in {ROOT} and run: claude "{prompt}"',
+            file=sys.stderr,
+        )
+        return 1
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    done[digest] = str(path.relative_to(ROOT).as_posix())
+    ledger.write_text(json.dumps(done, indent=1), encoding="utf-8")
+    print(f"Launched a new Claude Code window seeded with {done[digest]}.")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check")
+    sub.add_parser("path")
+    sub.add_parser("prompt")
+    lp = sub.add_parser("launch")
+    lp.add_argument("--go", action="store_true", help="actually open the window")
+    lp.add_argument(
+        "--force", action="store_true", help="launch even if already launched"
+    )
+    lp.add_argument("--os", dest="system", choices=["Windows", "Darwin", "Linux"])
+    a = ap.parse_args(argv)
+    if a.cmd == "check":
+        try:
+            out = check(sys.stdin.read())
+        except Exception as e:  # hook must fail open; never block the prompt
+            print(f"context_handoff check failed: {e}", file=sys.stderr)
+            out = ""
+        if out:
+            print(out)
+        return 0
+    if a.cmd == "path":
+        print(handoff_path().relative_to(ROOT).as_posix())
+        return 0
+    if a.cmd == "prompt":
+        print(build_prompt(handoff_path()))
+        return 0
+    return launch(a.go, a.force, a.system)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

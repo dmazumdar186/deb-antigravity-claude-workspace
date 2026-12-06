@@ -50,7 +50,7 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 
 - **Decompose, then fan out.** Every task starts as a dependency list; independent units run as parallel sub-agents in one batch (disjoint files, worktrees for writers), fully briefed, ≤ 300-word returns. Main session plans, judges, merges; never grinds. Inline only for ≤ 3 tool calls.
 - **Token thrift (non-negotiable):** least cost, most efficacy, every context. Background long jobs, never sleep-poll.
-- **35% context cap (2026-12-06):** auto-compact fires at 35% (`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE`); before it, update `HANDOFF.md`; new task = new chat.
+- **35% context cap (2026-12-06):** at 30% a hook hands off to a new session (`directives/infrastructure/context_handoff.md`); auto-compact at 35%.
 - Tiers `.claude/rules/sub-agent-delegation.md`; workflows `.claude/workflows/README.md`; Agent Teams off.
 
 ## Files, secrets, outward identity

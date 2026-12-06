@@ -360,6 +360,15 @@
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/greenjobs-context.sh\""
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context-handoff.sh\"",
+            "timeout": 8
+          }
+        ]
       }
     ]
   },
