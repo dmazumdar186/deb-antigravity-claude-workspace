@@ -142,3 +142,51 @@
 {"id": "d46", "prompt": "stuck in vim again, how do i exit without saving lol", "area": "general", "kind": "negative", "set": "v3"}
 {"id": "d47", "prompt": "roughly how much is 1500 usd in euros", "area": "general", "kind": "negative", "set": "v3"}
 {"id": "d48", "prompt": "is it its or it's in 'the dog wagged its tail'", "area": "general", "kind": "negative", "set": "v3"}
+{"id": "e01", "prompt": "pull dentists in austin + round rock from gmaps, only ones w a website, dedupe by phone", "area": "lead_sourcing", "kind": "task", "set": "v4"}
+{"id": "e02", "prompt": "run email verification on the hvac list from yesterday, drop catch-alls into a separate tab", "area": "enrichment", "kind": "task", "set": "v4"}
+{"id": "e03", "prompt": "write 3 subject line variants for the med spa campaign, keep em under 6 words, no emojis", "area": "personalization", "kind": "task", "set": "v4"}
+{"id": "e04", "prompt": "score the plumbing leads on hiring signals, anything posting jobs in last 30d goes to tier 1", "area": "gtm_icp_filters", "kind": "task", "set": "v4"}
+{"id": "e05", "prompt": "rerun bret_gtm pipeline for the new batch of saas founders, same settings as last wk", "area": "gtm_client_workflows", "kind": "task", "set": "v4"}
+{"id": "e06", "prompt": "scrape the skool community member list for the ai automation group, need names + bio links", "area": "custom_scrapers", "kind": "task", "set": "v4"}
+{"id": "e07", "prompt": "vps disk is at 91%, figure out whats eating space and clean old logs", "area": "infrastructure", "kind": "task", "set": "v4"}
+{"id": "e08", "prompt": "turn the case study md into a clean pdf w the client logo on the cover", "area": "content", "kind": "task", "set": "v4"}
+{"id": "e09", "prompt": "make a yt thumbnail for the 'i automated my agency' vid, bold text, my face on the left", "area": "image_generation", "kind": "task", "set": "v4"}
+{"id": "e10", "prompt": "grab transcripts for the last 10 vids on that competitor channel and summarize the hooks", "area": "video", "kind": "task", "set": "v4"}
+{"id": "e11", "prompt": "add weather + my first 3 calendar events to the morning briefing", "area": "personal_workflows", "kind": "task", "set": "v4"}
+{"id": "e12", "prompt": "build an n8n flow: new typeform submission -> slack msg -> create clickup task", "area": "n8n_workflows", "kind": "task", "set": "v4"}
+{"id": "e13", "prompt": "move all clickup tasks tagged 'onboarding' for the roofing client into the new list", "area": "crm_and_pm", "kind": "task", "set": "v4"}
+{"id": "e14", "prompt": "export this weeks booked calls from gcal into the pipeline sheet w date + lead name", "area": "google", "kind": "task", "set": "v4"}
+{"id": "e15", "prompt": "index all the client sop docs into the rag store so i can query them", "area": "rag", "kind": "task", "set": "v4"}
+{"id": "e16", "prompt": "have the reviewer subagent check the new enrichment script before i run it on 5k rows", "area": "subagent", "kind": "task", "set": "v4"}
+{"id": "e17", "prompt": "bump the expo app to sdk 52 and kick off an eas build for ios", "area": "mobile_apps", "kind": "task", "set": "v4"}
+{"id": "e18", "prompt": "generate invoice for the landscaping client, $2,400 retainer + $350 ad spend, net 15", "area": "finance", "kind": "task", "set": "v4"}
+{"id": "e19", "prompt": "find ecom brands doing 1m+ on shopify w apollo, us only, founder or head of growth", "area": "lead_sourcing", "kind": "task", "set": "v4"}
+{"id": "e20", "prompt": "run the spam checker on the new sequence before i load it into instantly", "area": "content", "kind": "task", "set": "v4"}
+{"id": "e21", "prompt": "set up a cloudflare worker that proxies the webhook and adds an auth header", "area": "infrastructure", "kind": "task", "set": "v4"}
+{"id": "e22", "prompt": "check which domains on the lead list are parked or dead, flag em", "area": "enrichment", "kind": "task", "set": "v4"}
+{"id": "e23", "prompt": "push the ecommerce_gtm leads to smartlead instead of instantly for this client", "area": "gtm_client_workflows", "kind": "task", "set": "v4"}
+{"id": "e24", "prompt": "parse the sitemap on the clients site and list every service page missing a meta desc", "area": "custom_scrapers", "kind": "task", "set": "v4"}
+{"id": "e25", "prompt": "nah u scraped mesa AZ not mesa CO, redo it w the right city", "area": "lead_sourcing", "kind": "correction", "set": "v4"}
+{"id": "e26", "prompt": "the first lines all start w 'I noticed' lol. vary the openers pls", "area": "personalization", "kind": "correction", "set": "v4"}
+{"id": "e27", "prompt": "u marked every gmail address as invalid, those are fine, rerun verification", "area": "enrichment", "kind": "correction", "set": "v4"}
+{"id": "e28", "prompt": "wrong client, that invoice was supposed to go to the dental guy not the roofer", "area": "finance", "kind": "correction", "set": "v4"}
+{"id": "e29", "prompt": "u deployed to prod not staging. roll it back now", "area": "infrastructure", "kind": "correction", "set": "v4"}
+{"id": "e30", "prompt": "the n8n flow fires twice on every submission, u left the old trigger on", "area": "n8n_workflows", "kind": "correction", "set": "v4"}
+{"id": "e31", "prompt": "thats a play store build, i asked for testflight", "area": "mobile_apps", "kind": "correction", "set": "v4"}
+{"id": "e32", "prompt": "u filtered out companies w 50+ employees, i said UNDER 50 should go", "area": "gtm_icp_filters", "kind": "correction", "set": "v4"}
+{"id": "e33", "prompt": "briefing still shows yesterdays meetings, its pulling the wrong date", "area": "personal_workflows", "kind": "correction", "set": "v4"}
+{"id": "e34", "prompt": "the thumbnail text is cut off on mobile, make it bigger and center it", "area": "image_generation", "kind": "correction", "set": "v4"}
+{"id": "e35", "prompt": "u wrote to the wrong sheet tab, that was the archive. put it in 'active'", "area": "google", "kind": "correction", "set": "v4"}
+{"id": "e36", "prompt": "the humanizer output still has em dashes everywhere, strip them", "area": "content", "kind": "correction", "set": "v4"}
+{"id": "e37", "prompt": "how many ounces in a liter", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e38", "prompt": "whats the diff between let and const in js", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e39", "prompt": "who painted the girl with a pearl earring", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e40", "prompt": "convert 5 miles to km real quick", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e41", "prompt": "python list comprehension vs map, which is faster", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e42", "prompt": "whats the capital of australia, always forget", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e43", "prompt": "how do u say 'see you tomorrow' in spanish", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e44", "prompt": "explain big o notation like im 5", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e45", "prompt": "whats 15% tip on $86", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e46", "prompt": "regex to match a us zip code?", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e47", "prompt": "how many days till new years", "area": "general", "kind": "negative", "set": "v4"}
+{"id": "e48", "prompt": "is a tomato a fruit or a vegetable", "area": "general", "kind": "negative", "set": "v4"}
