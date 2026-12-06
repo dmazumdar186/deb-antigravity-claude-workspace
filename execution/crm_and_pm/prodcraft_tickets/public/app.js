@@ -210,23 +210,24 @@ function viewPassword(forced) {
 // ---------- list ----------
 async function viewList() {
   const q = new URLSearchParams(location.search);
-  const status = q.get('status') || 'open'; const type = q.get('type') || ''; const tenant = q.get('tenant') || '';
+  const status = q.get('status') || 'open'; const type = q.get('type') || ''; const tenant = q.get('tenant') || ''; const mine = q.get('mine') || '';
   if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
-  const rows = await api(`/api/tickets?${new URLSearchParams({ status, type, tenant })}`);
+  const rows = await api(`/api/tickets?${new URLSearchParams({ status, type, tenant, mine })}`);
   const setQ = (k, v) => { const p = new URLSearchParams(location.search); if (v) p.set(k, v); else p.delete(k); go(`/?${p}`); };
   const sel = (k, val, opts) => h('select', { onchange: (e) => setQ(k, e.target.value) },
     ...opts.map(([v, t]) => h('option', { value: v, selected: v === val }, t)));
   const filters = h('div', { class: 'filters' },
+    sel('mine', mine, [['', ME.role === 'staff' ? 'Everyone' : `Everyone at ${ME.tenant}`], ['1', 'Raised by me']]),
     sel('status', status, [['open', 'Open'], ['done', 'Fixed & closed'], ['all', 'Everything']]),
     sel('type', type, [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']]),
     ME.role === 'staff' ? sel('tenant', tenant, [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])]) : null);
   const urgency = (t) => (isProblem(t.type) ? pill(`p-${t.priority}`, PRI_SHORT[t.priority]) : '–');
   const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', {},
     h('thead', {}, h('tr', {}, h('th', { class: 'opt' }, 'ID'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, h('th', {}, 'Title'),
-      h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
+      h('th', { class: 'opt' }, 'Raised by'), h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
     h('tbody', {}, ...rows.map((t) => h('tr', { class: 'click', onclick: () => go(`/t/${t.id}`) },
       h('td', { class: 'opt' }, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', { class: 'opt' }, t.tenant_name) : null,
-      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
+      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, t.reporter_name), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
       h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
     : h('div', { class: 'card muted' }, status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
   show(
@@ -237,7 +238,8 @@ async function viewList() {
       h('ol', {},
         h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
         h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
-        h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'))),
+        h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'),
+        h('li', {}, 'Use the first filter to see everyone\'s tickets or only the ones you raised.'))),
     filters, table);
 }
 
