@@ -70,3 +70,24 @@ CREATE TABLE IF NOT EXISTS comments (
   created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 CREATE INDEX IF NOT EXISTS idx_comments_ticket ON comments(ticket_id);
+
+-- Attachments (screenshots, videos, logs). Stored in D1 as 1 MiB chunks because R2 is not enabled
+-- on the account. status: uploading -> ready (or deleted; abandoned uploads are purged after a day).
+CREATE TABLE IF NOT EXISTS attachments (
+  id INTEGER PRIMARY KEY,
+  ticket_id INTEGER NOT NULL REFERENCES tickets(id),
+  user_id INTEGER NOT NULL REFERENCES users(id),
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  chunks INTEGER NOT NULL,
+  status TEXT NOT NULL DEFAULT 'uploading' CHECK (status IN ('uploading','ready','deleted')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_attachments_ticket ON attachments(ticket_id, status);
+CREATE TABLE IF NOT EXISTS attachment_chunks (
+  attachment_id INTEGER NOT NULL REFERENCES attachments(id),
+  idx INTEGER NOT NULL,
+  data BLOB NOT NULL,
+  PRIMARY KEY (attachment_id, idx)
+);
