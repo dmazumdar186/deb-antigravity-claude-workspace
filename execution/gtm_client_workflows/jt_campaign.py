@@ -4,17 +4,22 @@ description: Parses the partner-approved batch email (N sections of Email 1 + fi
              verifies each prospect's address (JT campaigns -> LeadOcean -> Reoon), gates every domain against
              Instantly's send log and blocklist, picks 2 warm idle inboxes, then creates/updates a PAUSED campaign
              and upserts leads with custom variables. Dry run by default; nothing writes to Instantly without --live.
-inputs: subcommand plan, seed, seed-pass, apply, activate or holiday; plan: --input (Instantly thread JSON),
-        --email-id, --domains JSON, --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean,
-        --max-leadocean-rows; seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
-        apply: --plan FILE --live (refused until seed-pass PASS for that plan); activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
+inputs: subcommand plan, seed, seed-pass, apply, activate, status or holiday; plan: --input (Instantly thread JSON)
+        or --input-text (plain-text batch), --email-id, --sequence v1|v2, --sectors JSON, --domains JSON,
+        --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean, --max-leadocean-rows;
+        seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
+        apply: --plan FILE --live (refused until seed-pass PASS for that plan) [v2: --confirm-go, --skip-new,
+        --no-reactivate]; activate: --live --confirm-go "<partner's go>"; status (read-only); env INSTANTLY_API_KEY,
         LEADOCEAN_API_KEY (optional), REOON_API_KEY/REOON_TOKEN (--verify), GMAIL_SMTP_USER (seed lead).
 outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledger.jsonl (spend rows) and
-         .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate). --live: POST/PATCH /api/v2/campaigns,
-         /custom-tags, /custom-tags/toggle-resource, /leads; /campaigns/{id}/activate|pause.
+         .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate, v2 apply). --live: POST/PATCH
+         /api/v2/campaigns, /custom-tags, /custom-tags/toggle-resource, /leads, PATCH /leads/{id};
+         /campaigns/{id}/activate|pause.
 
 Usage:
     python3 execution/gtm_client_workflows/jt_campaign.py plan [--input F] [--verify] [--domains '{"6":"x.com"}']
+    python3 execution/gtm_client_workflows/jt_campaign.py plan --sequence v2 --input-text batch.txt [--verify]
+    python3 execution/gtm_client_workflows/jt_campaign.py status                 # live sequence + lead stepIDs
     python3 execution/gtm_client_workflows/jt_campaign.py seed --plan P --live --activate   # seed-only 24/7 twin
     python3 execution/gtm_client_workflows/jt_campaign.py seed-pass --plan P --received received_body.txt
     python3 execution/gtm_client_workflows/jt_campaign.py apply --plan .tmp/jt_campaign/plan_2026-11-30.json --live
