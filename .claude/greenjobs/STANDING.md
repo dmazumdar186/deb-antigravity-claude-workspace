@@ -11,7 +11,8 @@ same commit as any evidence). Mistakes ledger: deliverables/greenjobs_migration_
    = GREENJOBS_STAGING_BUILD_TOKEN). Staging target is staging-gj, run from the workspace checkout at the CI-green sha.
 2. Never say "fixed", "green", "done" or "works" without a check run THIS turn, and say where (code / staging / live).
    Staging is NOT a replica of prod (3 accounts vs 171k; no Access; mail dry run): staging green proves code only.
-3. After every prod release: real staff sign-in on IE AND UK at the same moment + /api/admin/jobs 200, a real apply
+3. Operator rule 6 Dec: NOTHING goes to prod, and no promote approval is asked, unless staging ran the FULL smoke
+   (0 SKIP, admin write flow included). A SKIP is a failed staging run; fix staging, never skip. After every prod release: real staff sign-in on IE AND UK at the same moment + /api/admin/jobs 200, a real apply
    with CV, mail in inbox. Any failure: roll back first (release.py rollback --execute), investigate second.
 4. Client mail: before any session ends, sweep Gmail since the last sweep (to/from greenjobs.ie, greenjobs.co.uk,
    gaiatalent.com, strategies.co.uk) and log every ask, link and promise in the tracker with its message id.
