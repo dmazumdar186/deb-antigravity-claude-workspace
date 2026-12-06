@@ -1,12 +1,12 @@
 {
-  "frozen": "2026-11-25",
-  "prompts": 144,
+  "frozen": "2026-12-06",
+  "prompts": 192,
   "kinds": {
-    "task": 72,
-    "correction": 36,
-    "negative": 36
+    "task": 96,
+    "correction": 48,
+    "negative": 48
   },
-  "written_by": "v1 + v2 + v3, all blind; v3 is the held-out set for lessons written up to 2026-11-25; v1 and v2 stay in benchmark.jsonl unchanged (archived by set tag, never deleted)",
+  "written_by": "v1 + v2 + v3 + v4, all blind; v4 is the held-out set for lessons written up to 2026-12-06; v1, v2 and v3 stay in benchmark.jsonl unchanged (archived by set tag, never deleted)",
   "sets": {
     "v1": {
       "frozen": "2026-11-12",
@@ -22,6 +22,11 @@
       "frozen": "2026-11-25",
       "prompts": 48,
       "written_by": "a fresh claude -p process (claude-opus-5-5) with no tools, no MCP, no setting sources, run outside the repo; its brief held only directives/README.md, top-level folder names, 3 v2 example rows, kind counts and a list of work types to cover; it never had access to .claude/brain, brain*.py, notes, memory, tests or git history"
+    },
+    "v4": {
+      "frozen": "2026-12-06",
+      "prompts": 48,
+      "written_by": "a fresh claude -p process (claude-opus-5-5) with no tools (--tools \"\"), no MCP (--strict-mcp-config, empty --mcp-config), no setting sources, no slash commands, no session persistence, run outside the repo; its brief held only directives/README.md, top-level folder names, 3 v3 example rows (d01, d25, d37), kind counts and the row schema; no work-type list; it never had access to .claude/brain, brain*.py, notes, memory, tests or git history"
     }
   }
 }
