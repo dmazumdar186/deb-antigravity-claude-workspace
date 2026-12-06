@@ -30,3 +30,4 @@ no exposed or long-lived links | 10 security: TLS, headers, Access, encryption, 
 the Jungle parity | 12 metrics, evals, monitoring live | 13 regression run before every prod change | 14 tests
 actually run in CI on every change | 15 CI/CD actually gates prod.
 Last evidence answers: deliverables/greenjobs_migration_2026-11-06/qa/evidence_answers_2026-12-06/.
+Latest handoff: deliverables/greenjobs_migration_2026-11-06/HANDOFF_2026-12-06_evening.md (read it first).
