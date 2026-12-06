@@ -1285,6 +1285,63 @@ def cmd_seed_pass(a: argparse.Namespace) -> dict:
     return rec
 
 
+PROGRESS_KEYS = (
+    "status",
+    "lt_interest_status",
+    "email_reply_count",
+    "timestamp_last_contact",
+    "last_step_from",
+    "last_step_id",
+    "last_step_timestamp_executed",
+    "status_summary",
+)
+
+
+def cmd_status(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    """Read-only: the live sequence (step/variant keys, delays, body heads) and each lead's progress fields.
+    Prints the lead's domain only, never the address."""
+    api = api or _client(live=False)
+    camp = api.campaign_by_name(a.campaign)
+    if not camp:
+        raise SystemExit(f"no campaign named {a.campaign!r}")
+    camp = api.req("GET", f"/campaigns/{camp['id']}")
+    steps = [
+        {
+            "i": i,
+            "keys": sorted(s),
+            "id": s.get("id"),
+            "delay": s.get("delay"),
+            "variants": [
+                {
+                    "keys": sorted(v),
+                    "id": v.get("id"),
+                    "subject": v.get("subject"),
+                    "body_head": (v.get("body") or "")[:60],
+                }
+                for v in s.get("variants", [])
+            ],
+        }
+        for i, s in enumerate((camp.get("sequences") or [{}])[0].get("steps") or [])
+    ]
+    leads = [
+        {
+            "domain": (lead.get("email") or "").split("@")[-1],
+            "keys": sorted(lead),
+            **{k: lead.get(k) for k in PROGRESS_KEYS},
+            "vars": sorted(lead.get("payload") or {}),
+        }
+        for lead in api.leads(camp["id"])
+    ]
+    out = {
+        "campaign_id": camp["id"],
+        "status": camp.get("status"),
+        "steps": steps,
+        "leads": leads,
+    }
+    print(json.dumps(out, indent=1, default=str))
+    return out
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="DM_Jacob Tyler campaign: plan, seed, apply, activate"
@@ -1341,6 +1398,8 @@ def build_parser() -> argparse.ArgumentParser:
     ac = sub.add_parser("activate")
     ac.add_argument("--live", action="store_true")
     ac.add_argument("--confirm-go", default="")
+    st = sub.add_parser("status")
+    st.add_argument("--campaign", default=CAMPAIGN)
     ho = sub.add_parser("holiday")
     ho.add_argument("--live", action="store_true")
     return p
@@ -1360,6 +1419,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_apply(a)
     elif a.cmd == "activate":
         cmd_activate(a)
+    elif a.cmd == "status":
+        cmd_status(a)
     else:
         cmd_holiday(a)
     return 0
