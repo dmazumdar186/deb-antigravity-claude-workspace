@@ -1,0 +1,206 @@
+{
+ "ie": {
+  "total": 106,
+  "fetched": 106,
+  "pages_at_100": 2,
+  "keys": [
+   "id",
+   "title",
+   "employer",
+   "location",
+   "regions",
+   "type",
+   "sal_min",
+   "sal_max",
+   "cur",
+   "period",
+   "sal_text",
+   "sectors",
+   "color",
+   "posted",
+   "closing",
+   "summary",
+   "logo",
+   "lw",
+   "lh",
+   "href",
+   "loc_class",
+   "workplace",
+   "level",
+   "contract",
+   "agency",
+   "featured",
+   "text"
+  ],
+  "today": "2026-12-06",
+  "solar": {
+   "any_field": 5,
+   "title_or_employer": 0,
+   "sample": [
+    [
+     "Senior / Principal Civil Engineer \u2013 Renewables",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior Civil Engineer \u2013 Energy & Renewables",
+     "2026-12-31",
+     null
+    ],
+    [
+     "PMO Program Manager",
+     "2027-11-27",
+     null
+    ]
+   ]
+  },
+  "engineer": {
+   "any_field": 66,
+   "title_or_employer": 29,
+   "sample": [
+    [
+     "Senior Structural Engineer \u2013 Building & Infrastructure",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior Quantity Surveyor \u2013 Building & Infrastructure",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior Engineer / Team Lead \u2013 Design & Build (Water & Utilities)",
+     "2027-03-01",
+     null
+    ]
+   ]
+  },
+  "ecology": {
+   "any_field": 12,
+   "title_or_employer": 0,
+   "sample": [
+    [
+     "Senior EIAR Project Manager \u2013 Environment & Planning",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Principal Ecologist",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior Biodiversity Net Gain ( BNG ) Consultant",
+     "2026-12-30",
+     null
+    ]
+   ]
+  },
+  "min_closing": "2026-12-07",
+  "statuses": [
+   "None"
+  ]
+ },
+ "uk": {
+  "total": 81,
+  "fetched": 81,
+  "pages_at_100": 1,
+  "keys": [
+   "id",
+   "title",
+   "employer",
+   "location",
+   "regions",
+   "type",
+   "sal_min",
+   "sal_max",
+   "cur",
+   "period",
+   "sal_text",
+   "sectors",
+   "color",
+   "posted",
+   "closing",
+   "summary",
+   "logo",
+   "lw",
+   "lh",
+   "href",
+   "loc_class",
+   "workplace",
+   "level",
+   "contract",
+   "agency",
+   "featured",
+   "text"
+  ],
+  "today": "2026-12-06",
+  "solar": {
+   "any_field": 5,
+   "title_or_employer": 0,
+   "sample": [
+    [
+     "Senior / Principal Civil Engineer \u2013 Renewables",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Energy Project Manager",
+     "2027-01-07",
+     null
+    ],
+    [
+     "Energy Practice Lead \u2013 Water & Utilities",
+     "2026-12-31",
+     null
+    ]
+   ]
+  },
+  "engineer": {
+   "any_field": 43,
+   "title_or_employer": 20,
+   "sample": [
+    [
+     "Senior Structural Engineer \u2013 Building & Infrastructure",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior EIAR Project Manager \u2013 Environment & Planning",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Senior Civil Engineer \u2013 Building & Infrastructure",
+     "2027-03-01",
+     null
+    ]
+   ]
+  },
+  "ecology": {
+   "any_field": 15,
+   "title_or_employer": 0,
+   "sample": [
+    [
+     "Senior EIAR Project Manager \u2013 Environment & Planning",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Principal Ecologist",
+     "2027-03-01",
+     null
+    ],
+    [
+     "Water Quality Environment Officer",
+     "2026-12-13",
+     null
+    ]
+   ]
+  },
+  "min_closing": "2026-12-07",
+  "statuses": [
+   "None"
+  ]
+ }
+}

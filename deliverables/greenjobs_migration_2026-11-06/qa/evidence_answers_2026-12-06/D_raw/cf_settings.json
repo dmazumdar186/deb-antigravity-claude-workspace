@@ -1,0 +1,80 @@
+{
+ "greenjobs.ie": {
+  "min_tls_version": "1.0",
+  "tls_1_3": "on",
+  "ssl": "full",
+  "always_use_https": "on",
+  "automatic_https_rewrites": "on"
+ },
+ "greenjobs.co.uk": {
+  "min_tls_version": "1.0",
+  "tls_1_3": "on",
+  "ssl": "full",
+  "always_use_https": "on",
+  "automatic_https_rewrites": "on"
+ },
+ "r2:greenjobs-cvs": {
+  "managed_domain": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "enabled": false,
+    "bucketId": "d284037830554d24a7c4a3135043b4a4",
+    "domain": "pub-d284037830554d24a7c4a3135043b4a4.r2.dev"
+   }
+  },
+  "custom_domains": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "domains": []
+   }
+  },
+  "bucket": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "name": "greenjobs-cvs",
+    "creation_date": "2026-11-26T15:17:50.857Z",
+    "location": "WEUR",
+    "storage_class": "Standard",
+    "jurisdiction": "default"
+   }
+  }
+ },
+ "r2:greenjobs-cvs-staging": {
+  "managed_domain": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "enabled": false,
+    "bucketId": "70777c005ffa45a299a828e6779496b5",
+    "domain": "pub-70777c005ffa45a299a828e6779496b5.r2.dev"
+   }
+  },
+  "custom_domains": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "domains": []
+   }
+  },
+  "bucket": {
+   "success": true,
+   "errors": [],
+   "messages": [],
+   "result": {
+    "name": "greenjobs-cvs-staging",
+    "creation_date": "2026-12-04T11:01:48.772Z",
+    "location": "ENAM",
+    "storage_class": "Standard",
+    "jurisdiction": "default"
+   }
+  }
+ }
+}
