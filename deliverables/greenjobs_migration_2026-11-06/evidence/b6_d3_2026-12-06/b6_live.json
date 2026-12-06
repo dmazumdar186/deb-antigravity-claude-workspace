@@ -1,0 +1,202 @@
+{
+  "started": "2026-12-06T10:18:45.229Z",
+  "signin": {
+    "requested_at": "2026-12-06T10:18:47.185Z",
+    "signed_in": true
+  },
+  "authed": [
+    {
+      "k": "other_uk1_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A3fafbaff-d50a-49dc-9846-1176b7b0555e/files/0",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_uk2_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3Ad1cd596e-d528-4503-8c7b-73d5d5d1c893/files/0",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_uk1_job_apps_json",
+      "path": "/api/employer/jobs/uk%3Astrat%3A11513839/applications",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_uk2_job_apps_json",
+      "path": "/api/employer/jobs/uk%3Agj%3A4198458a-03f1-45ba-8c7a-aaa7a22d1642/applications",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_uk1_job_apps_html",
+      "path": "/employer/applications/?job=uk%3Astrat%3A11513839",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_ie_cv_on_uk_host",
+      "path": "/api/employer/applications/ie%3Aapply%3A067ff1c6-d8b3-4256-ab2c-d98d49a189eb/files/0",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "other_ie_job_apps_on_uk_host",
+      "path": "/api/employer/jobs/ie%3Astrat%3A11519621/applications",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "guessed_id_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A00000000-0000-0000-0000-000000000000/files/0",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "invalid_id_cv",
+      "path": "/api/employer/applications/x'%20OR%201%3D1--/files/0",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "own_invalid_file_n",
+      "path": "/api/employer/applications/uk%3Aapply%3A4e186f34-f2b0-4625-96a5-95ecfcf0220f/files/7",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cl": "21",
+      "cd": null,
+      "body_bytes": 21,
+      "pdf_magic": false,
+      "err": "{\"error\":\"not_found\"}"
+    },
+    {
+      "k": "own_job_apps_json",
+      "path": "/api/employer/jobs/uk%3Agj%3A35072729-2b1b-4526-b79c-ac826984ed2c/applications",
+      "status": 200,
+      "ct": "application/json; charset=utf-8",
+      "cl": null,
+      "cd": null,
+      "body_bytes": 529,
+      "pdf_magic": false,
+      "err": "{\"job\":{\"id\":\"uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c\",\"title\":\"ZZ TEST – ple"
+    },
+    {
+      "k": "own_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A4e186f34-f2b0-4625-96a5-95ecfcf0220f/files/0",
+      "status": 200,
+      "ct": "application/msword",
+      "cl": "18432",
+      "cd": "attachment (present)",
+      "body_bytes": "not read (headers only)"
+    },
+    {
+      "k": "ie_host_other_ie_cv_with_uk_session_ctx",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27
+    }
+  ],
+  "unauth": [
+    {
+      "host": "www.greenjobs.co.uk",
+      "k": "other_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A3fafbaff-d50a-49dc-9846-1176b7b0555e/files/0",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    },
+    {
+      "host": "www.greenjobs.co.uk",
+      "k": "own_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A4e186f34-f2b0-4625-96a5-95ecfcf0220f/files/0",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    },
+    {
+      "host": "www.greenjobs.co.uk",
+      "k": "job_apps_json",
+      "path": "/api/employer/jobs/uk%3Astrat%3A11513839/applications",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    },
+    {
+      "host": "www.greenjobs.ie",
+      "k": "other_cv",
+      "path": "/api/employer/applications/ie%3Aapply%3A067ff1c6-d8b3-4256-ab2c-d98d49a189eb/files/0",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    },
+    {
+      "host": "www.greenjobs.ie",
+      "k": "own_cv",
+      "path": "/api/employer/applications/uk%3Aapply%3A4e186f34-f2b0-4625-96a5-95ecfcf0220f/files/0",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    },
+    {
+      "host": "www.greenjobs.ie",
+      "k": "job_apps_json",
+      "path": "/api/employer/jobs/uk%3Astrat%3A11513839/applications",
+      "status": 401,
+      "ct": "application/json; charset=utf-8",
+      "body_bytes": 27,
+      "pdf_magic": false
+    }
+  ],
+  "finished": "2026-12-06T10:19:08.180Z"
+}
