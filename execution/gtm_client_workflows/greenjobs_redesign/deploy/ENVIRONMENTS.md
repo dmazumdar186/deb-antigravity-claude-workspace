@@ -186,29 +186,28 @@ IE + UK x5 all at once straight against D1: 10/10 ok, burst 0.95 s, page 204 row
 55 PASS / 2 SKIP (`write_flow`, `admin_list_concurrency`: both need the service token) / 0 FAIL; public boards
 unchanged by the synthetic rows (stats 133 IE / 81 UK = list).
 
-**Console-list load check (code done, BLOCKED live).** `smoke.py` `admin_list_concurrency`: GET
-`/api/admin/jobs?limit=50&offset=0&q=&status=&employer=` on the IE and UK board hosts (Access-fronted, Worker
-through the Pages binding) all at once x5 (`smoke.admin_list_concurrency`: rounds 5, budget 15 s) with the service
-token; every answer 200 with a jobs array inside the budget, else FAIL. The Worker's service scope now admits
-`GET /api/admin/jobs` (read-only; production's ACCESS_SERVICE_TOKEN_IDS is empty). In `full_no_access` it is
-recorded `SKIP` (no token), never a pass.
+**Access with a service token (DONE 6 Dec, `access: board_service_token`, `smoke_mode: full`).** Access app
+`e41ed8c2…` (pages.dev `/admin`, `/api/admin` of both boards; staff OIDC IdP + PIN for people) has a Service Auth
+policy for the staging-only smoke service token `bf831f2c70d78d55467fdbed3c88cef8.access` (GreenJobs' account; its
+secret lives only in the staging smoke env, `.tmp/greenjobs_smoke/staging_gj_token.env` in the cloud session, and
+must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`). `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
+in `ACCESS_SERVICE_TOKEN_IDS` (the Worker still limits it to `SERVICE_SCOPES`: create / read / close a job, the
+console list, the smoke sign-in hook, the CV manifest; staff routes answer 403); `ACCOUNT_DEBUG_HOOK = "1"` on IE
+only (the account flow runs on the IE board; `debugHookOn` also needs DRY_RUN + MAIL_PROVIDER none). Production's
+`ACCESS_SERVICE_TOKEN_IDS` stays `""`. `release.py` check-config: `board_service_token` needs team domain, AUD,
+staff list and exactly one `<id>.access`, goes with `smoke_mode: full`, and is refused on a production-kind or
+live-mail environment. `smoke.py`: for that kind the write flow's admin calls and the account sign-in hook go
+through the board hosts (Access is there; workers.dev keeps refusing every admin request); public reads and API
+applies stay on workers.dev; ProdCraft staging is unchanged.
 
-**Access with a service token (BLOCKED).** GreenJobs' account has no Access service token (`/access/service_tokens`
-= []); `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` in the cloud env is ProdCraft's staging token
-(`b132c1ae….access` = `staging.access.service_token_client_id` here), so it cannot pass GreenJobs' Access. Creating a
-token on GreenJobs' account was refused by the session's permission classifier (credential creation), so staging-gj
-stays `access: board_otp` / `smoke_mode: full_no_access`. To finish (operator or a session with that permission):
-1. create service token `greenjobs-smoke staging-gj (staging only)` on account 6b0991…; store its id/secret as
-   the staging smoke's `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `_SECRET` (separate from ProdCraft's);
-2. add a `non_identity` policy (include: that service token) to Access app `e41ed8c2…` (pages.dev /admin, /api/admin
-   of both boards; staff OIDC IdP `fefccece…` + PIN already there, as prod);
-3. `[env.staging-gj]` + `[env.staging-gj-uk]`: `ACCESS_SERVICE_TOKEN_IDS = "<client id>"`, `ACCOUNT_DEBUG_HOOK = "1"`
-   (IE); environments.json staging-gj `access` -> a service-token kind, `smoke_mode` -> `full`; point
-   `write_flow` / `account_flow` at the board hosts (Access is there, not on workers.dev, where the Worker keeps
-   refusing every admin request);
-4. `stage.sh --execute` until `full` with 0 FAIL / 0 SKIP.
+**Smoke full (6 Dec, 20:08 CET).** `stage.sh --execute` at `8f248ab` (code `61124c5`): `smoke staging-gj (full):
+PASS`, 63 PASS / 0 SKIP / 0 FAIL, first run. `admin_list_concurrency` 10/10 200 (IE + UK x5), burst 0.7 s
+(budget 15 s); admin create/close (email + link), job visible after 0 s, account sign-in on the IE board host, save
+job, CV upload, stored-CV apply, sign-out all pass. Record `.tmp/greenjobs_release/staging-gj/deploy_record.json`
+(+ `smoke.json`). Promote no longer needs `--accept-no-access-staging` for a staging-gj record.
 
-**Mail (unchanged, gap).** DRY_RUN=1, MAIL_PROVIDER none. No test inbox the smoke can read exists (Resend's
+**Mail (unchanged, gap).** DRY_RUN=1, MAIL_PROVIDER none: `apply[email]` and `account_apply_stored_cv` pass on
+`delivery: dry_run` (recorded, never sent), so the full smoke proves no mail delivery. No test inbox the smoke can read exists (Resend's
 `delivered@resend.dev` sink accepts mail but proves no inbox placement), `debugHookOn` (smoke sign-in hook) requires
 MAIL_PROVIDER none, and the operator ruled on 2 Dec: no staging live-mail window. Real mail is first proven at the
 prod release checklist (STANDING.md rule 3).
