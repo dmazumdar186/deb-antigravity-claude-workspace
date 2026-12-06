@@ -167,3 +167,34 @@ def test_missing_handoff_fails_loud(tmp_path):
         assert "missing or empty" in str(e)
     else:
         raise AssertionError("expected SystemExit")
+
+
+def test_window_known_model_and_overflow(monkeypatch):
+    monkeypatch.delenv("CONTEXT_WINDOW_TOKENS", raising=False)
+    assert ch.window_tokens("claude-opus-5-5") == 1_000_000
+    assert ch.window_tokens("some-model", used=250_000) == 1_000_000
+    assert ch.window_tokens("some-model", used=50_000) == 200_000
+
+
+def test_stop_blocks_until_done(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
+    monkeypatch.setenv("HANDOFF_PCT", "30")
+    monkeypatch.delenv("CONTEXT_WINDOW_TOKENS", raising=False)
+    t = _transcript(tmp_path, 70_000)  # 35% of 200k
+    payload = {"transcript_path": str(t), "session_id": "s"}
+    out = json.loads(ch.stop(json.dumps(payload)))
+    assert out["decision"] == "block" and "create_session" in out["reason"]
+    assert ch.stop(json.dumps(dict(payload, stop_hook_active=True))) == ""  # no loop
+    ch.mark_done(str(t))
+    assert ch.stop(json.dumps(payload)) == "" and ch.check(json.dumps(payload)) == ""
+    other = tmp_path / "other.jsonl"
+    other.write_text(t.read_text(encoding="utf-8"), encoding="utf-8")
+    assert ch.stop(json.dumps({"transcript_path": str(other)}))  # a new session is still guarded
+
+
+def test_stop_silent_below_threshold_and_on_garbage(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
+    t = _transcript(tmp_path, 20_000)
+    assert ch.stop(json.dumps({"transcript_path": str(t)})) == ""
+    for bad in ["", "x", "[1]", json.dumps({"transcript_path": "/nope"})]:
+        assert ch.stop(bad) == ""
