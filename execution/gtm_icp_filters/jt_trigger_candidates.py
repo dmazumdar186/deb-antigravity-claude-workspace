@@ -676,7 +676,8 @@ def main(argv=None) -> int:
         ap.error("give --med-chunks and/or --con-chunks")
     if a.max_site_checks is None:
         a.max_site_checks = 600 if a.all_parties else 200
-    out_dir = a.out_dir or str(repo_root() / ".tmp" / "jt_candidates" / a.until)
+    # Absolute: the node helper runs with cwd=HERE, so a relative --out-dir broke (2026-12-06).
+    out_dir = os.path.abspath(a.out_dir or str(repo_root() / ".tmp" / "jt_candidates" / a.until))
     a.ledger = a.ledger or str(repo_root() / ".tmp" / "jt_candidates" / "ledger.jsonl")
     for name, path in (("--out-dir", out_dir), ("--ledger", a.ledger)):
         if not under_tmp(path):

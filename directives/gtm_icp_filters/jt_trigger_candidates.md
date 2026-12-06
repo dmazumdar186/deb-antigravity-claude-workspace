@@ -140,3 +140,8 @@ gate before any email. Nothing in `candidates.csv` is prospect-facing as it stan
 - 2026-11-29: USAspending rejects 3-digit NAICS codes ("only supported for codes with lengths of 2, 4, and 6"),
   so the script uses `23`. Without `date_type: new_awards_only`, old awards with new actions are returned
   (start dates as early as 2000).
+
+- 2026-12-06: a relative `--out-dir` failed with ENOENT on `resolve_input.json`, because the node helper runs with
+  `cwd` set to the script folder; `out_dir` is now made absolute. Leads exported from Instantly campaigns carry no
+  Title, Employees Count or city, so normal mode drops every row; use `--all-parties --max-parties 100000
+  --only-domains <comma list of lead domains>` to keep lead matches only, then pick the contact from the lead by hand.
