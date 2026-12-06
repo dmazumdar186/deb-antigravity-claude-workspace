@@ -1,6 +1,7 @@
 name = "prodcraft-tickets"
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 
 [assets]
@@ -16,4 +17,4 @@ database_id = "883d32f7-c7aa-47cd-8ea6-321b62c0a728"   # see directives/crm_and_
 [vars]
 NOTIFY_EMAIL = "debanjan@prodcraft.fyi"
 MAIL_FROM = "Prodcraft Tickets <tickets@prodcraft.fyi>"
-# Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, RESEND_API_KEY
+# Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, SMTP_USER, SMTP_PASS (Gmail app password); RESEND_API_KEY optional

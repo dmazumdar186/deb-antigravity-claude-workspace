@@ -2,6 +2,8 @@
 // Isolation rule: every client query is filtered by the tenant_id of the signed-in user's
 // session, never by anything the browser sends. Staff (Prodcraft) see all clients.
 
+import { WorkerMailer } from 'worker-mailer';
+
 const SESSION_DAYS = 14;
 const PBKDF2_ITERS = 100000;
 const TYPES = ['bug', 'defect', 'suggestion', 'feedback'];
@@ -470,12 +472,21 @@ async function notify(env, req, t, what, detail, me) {
   const text = `${head}\n${t.title}\n\n${String(detail).slice(0, 1500)}\n\nBy: ${me.name}\n${link}`;
   const errs = [];
   let emailed = false;
-  if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
+  const subject = `${t.priority === 'P0' ? '🚨 ' : ''}${head}`;
+  if (env.SMTP_USER && env.SMTP_PASS && env.NOTIFY_EMAIL) {
+    // Free path: the operator's own Gmail account over SMTP (app password), to the operator only.
+    try {
+      await WorkerMailer.send(
+        { host: 'smtp.gmail.com', port: 465, secure: true, authType: 'plain', credentials: { username: env.SMTP_USER, password: env.SMTP_PASS } },
+        { from: { name: 'Prodcraft Tickets', email: env.SMTP_USER }, to: { email: env.NOTIFY_EMAIL }, subject, text });
+      emailed = true;
+    } catch (e) { errs.push(`email ${e.message}`); }
+  } else if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
     try {
       const r = await fetch('https://api.resend.com/emails', {
         method: 'POST',
         headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ from: env.MAIL_FROM, to: [env.NOTIFY_EMAIL], subject: `${t.priority === 'P0' ? '🚨 ' : ''}${head}`, text }),
+        body: JSON.stringify({ from: env.MAIL_FROM, to: [env.NOTIFY_EMAIL], subject, text }),
       });
       if (r.ok) emailed = true; else errs.push(`email HTTP ${r.status}`);
     } catch (e) { errs.push(`email ${e.message}`); }
