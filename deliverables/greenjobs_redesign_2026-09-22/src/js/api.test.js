@@ -211,7 +211,7 @@ test('applyOutcome: received / duplicate are success; invalid_input marks fields
   assert.match(A.applyOutcome(400, { error: 'too_fast' }).text, /reload/);
 });
 
-function fakeApplyPage({ base = 'https://w.example', name = 'Ann', email = 'ann@example.com', valid = true, consent = true } = {}) {
+function fakeApplyPage({ base = 'https://w.example', name = 'Ann', email = 'ann@example.com', valid = true, consent = true, cvFiles = [{ name: 'cv.pdf', size: 10 }] } = {}) {
   const el = (extra = {}) => {
     const a = {};
     const cls = new Set();
@@ -219,7 +219,7 @@ function fakeApplyPage({ base = 'https://w.example', name = 'Ann', email = 'ann@
       setAttribute: (k, v) => { a[k] = String(v); }, getAttribute: (k) => (k in a ? a[k] : null), removeAttribute: (k) => { delete a[k]; },
       hasAttribute: (k) => k in a, focus() { this.focused = true; }, classList: { toggle: (c, on) => (on ? cls.add(c) : cls.delete(c)), has: (c) => cls.has(c) } }, extra);
   };
-  const fields = { name: el({ value: name }), email: el({ value: email, checkValidity: () => valid }), consent: el({ checked: consent }), phone: el(), cover_note: el(), cv: el() };
+  const fields = { name: el({ value: name }), email: el({ value: email, checkValidity: () => valid }), consent: el({ checked: consent }), phone: el(), cover_note: el(), cv: el({ files: cvFiles }) };
   const errs = {};
   for (const k of Object.keys(fields)) { errs[k] = el(); errs[k].setAttribute('data-apply-err', k); }
   const parts = { '[data-apply-status]': el(), '[type="submit"]': el() };
@@ -252,6 +252,16 @@ test('initApply: a valid form POSTs once to the Worker origin (not the Pages ori
   assert.equal(calls[0].init.referrerPolicy, 'strict-origin-when-cross-origin');
   assert.match(p.status.textContent, /^Application received/);
   assert.equal(p.status.classList.has('is-err'), false);
+});
+
+test('initApply: no CV attached (CV required, 4 Dec) marks the CV field and nothing is posted', async () => {
+  const p = fakeApplyPage({ cvFiles: [] });
+  const calls = [];
+  A.initApply(p.doc, async (url) => { calls.push(url); return { status: 201, json: async () => ({}) }; }, FD);
+  await p.submit();
+  assert.equal(calls.length, 0);
+  assert.equal(p.fields.cv.getAttribute('aria-invalid'), 'true');
+  assert.equal(p.errs.cv.hidden, false);
 });
 
 test('initApply: missing name / bad email / no consent are marked on their fields and nothing is posted', async () => {
