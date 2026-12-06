@@ -69,6 +69,11 @@ function str(v, field, min, max) {
   if (s.length > max) bad(`${field}: keep it under ${max} characters.`);
   return s;
 }
+async function readBody(req) {
+  const b = await req.json().catch(() => null);
+  if (!b || typeof b !== 'object' || Array.isArray(b)) bad('Bad request.');
+  return b;
+}
 function oneOf(v, list, field) { if (!list.includes(v)) bad(`${field} is required.`); return v; }
 
 function cookie(req, name) {
@@ -99,7 +104,7 @@ async function currentUser(req, env) {
 }
 
 async function login(req, env) {
-  const body = await req.json().catch(() => ({}));
+  const body = await readBody(req);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
   const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
@@ -143,10 +148,11 @@ async function logout(req, env) {
 }
 
 async function changePassword(req, env, me) {
-  const b = await req.json().catch(() => ({}));
+  const b = await readBody(req);
   const u = await env.DB.prepare('SELECT pw_hash, pw_salt FROM users WHERE id = ?').bind(me.id).first();
-  if (!safeEqual(await pbkdf2(String(b.current || ''), u.pw_salt), u.pw_hash)) bad('Your current password is not right.');
-  const np = String(b.next || '');
+  if (typeof b.current !== 'string' || typeof b.next !== 'string') bad('Please fill in both passwords.');
+  if (!safeEqual(await pbkdf2(b.current, u.pw_salt), u.pw_hash)) bad('Your current password is not right.');
+  const np = b.next;
   if (np.length < 10) bad('New password: at least 10 characters.');
   if (np.length > 200) bad('New password is too long.');
   const salt = randHex(16);
@@ -212,11 +218,12 @@ function validateTicket(b, isStaff) {
 }
 
 async function createTicket(req, env, me, ctx) {
-  const b = await req.json().catch(() => ({}));
+  const b = await readBody(req);
   const v = validateTicket(b, me.role === 'staff');
   let tenantId = me.tenant_id;
   if (me.role === 'staff') {
     tenantId = Number(b.tenant_id);
+    if (!Number.isInteger(tenantId)) bad('Choose a client.');
     const ok = await env.DB.prepare('SELECT id FROM tenants WHERE id = ?').bind(tenantId).first();
     if (!ok) bad('Choose a client.');
   }
@@ -264,7 +271,7 @@ async function getTicket(env, me, id) {
 
 async function addComment(req, env, me, id, ctx) {
   const t = await loadTicket(env, me, id);
-  const b = await req.json().catch(() => ({}));
+  const b = await readBody(req);
   const body = str(b.body, 'Comment', 1, 5000);
   const stmts = [
     env.DB.prepare('INSERT INTO comments (ticket_id, user_id, body) VALUES (?, ?, ?)').bind(t.id, me.id, body),
@@ -282,7 +289,7 @@ const LABEL = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progr
 
 async function updateTicket(req, env, me, id, ctx) {
   const t = await loadTicket(env, me, id);
-  const b = await req.json().catch(() => ({}));
+  const b = await readBody(req);
   const gates = JSON.parse(t.gates || '{}');
   const events = []; const sets = {}; const now = nowIso();
 
@@ -317,8 +324,9 @@ async function updateTicket(req, env, me, id, ctx) {
         if (missing.length) bad(`Cannot resolve yet. Gates not passed: ${missing.map((g) => g.replace('_', ' ')).join(', ')}.`);
         sets.resolved_at = now;
       }
+      if (b.status === 'closed' && t.status !== 'resolved') bad('Only a resolved ticket can be closed.');
       if (b.status === 'closed' && !gates.client_verified) bad('Cannot close until the client has verified (tick "client verified" once they confirm).');
-      if (b.status === 'closed') sets.closed_at = now;
+      if (b.status === 'closed' || b.status === 'wont_fix') sets.closed_at = now;
       if (OPEN_STATUSES.includes(b.status)) { sets.resolved_at = null; sets.closed_at = null; }
       sets.status = b.status;
       events.push(`Status: ${LABEL[t.status]} → ${LABEL[b.status]}.`);
@@ -405,7 +413,7 @@ async function admin(req, env, me, path) {
   if (path === '/api/tenants' && req.method === 'GET')
     return json((await env.DB.prepare('SELECT id, slug, name FROM tenants ORDER BY name').all()).results);
   if (path === '/api/tenants' && req.method === 'POST') {
-    const b = await req.json().catch(() => ({}));
+    const b = await readBody(req);
     const name = str(b.name, 'Client name', 2, 80);
     const slug = str(b.slug, 'Link name', 2, 30).toLowerCase();
     if (!/^[a-z0-9-]+$/.test(slug)) bad('Link name: lowercase letters, numbers and dashes only.');
@@ -417,7 +425,7 @@ async function admin(req, env, me, path) {
       `SELECT u.id, u.email, u.name, u.role, u.disabled, u.must_change_pw, t.name AS tenant_name, t.slug AS tenant_slug
        FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id ORDER BY u.role DESC, t.name, u.name`).all()).results);
   if (path === '/api/users' && req.method === 'POST') {
-    const b = await req.json().catch(() => ({}));
+    const b = await readBody(req);
     const name = str(b.name, 'Name', 2, 80);
     const email = str(b.email, 'Email', 5, 200).toLowerCase();
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) bad('Email looks wrong.');
@@ -425,6 +433,7 @@ async function admin(req, env, me, path) {
     let tenantId = null;
     if (role === 'client') {
       tenantId = Number(b.tenant_id);
+      if (!Number.isInteger(tenantId)) bad('Choose a client.');
       if (!(await env.DB.prepare('SELECT id FROM tenants WHERE id = ?').bind(tenantId).first())) bad('Choose a client.');
     }
     if (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()) bad('A user with that email already exists.');

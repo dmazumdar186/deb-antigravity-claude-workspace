@@ -79,6 +79,16 @@ x = await staff('/api/tickets?status=all'); ok([tA, tB].every((id) => x.d.some((
 x = await ann('/api/tickets', { body: bug(), headers: { 'x-pt': '0' } }); ok(x.s === 403, 'missing csrf header refused');
 x = await ann('/api/tickets', { body: bug(), headers: { origin: 'https://evil.example' } }); ok(x.s === 403, 'foreign origin refused');
 
+// Hostile bodies (audit round 1)
+let rr = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'x-pt': '1', 'content-type': 'application/json' }, body: 'null' });
+ok(rr.status === 400, 'null login body -> 400', rr.status);
+x = await ann('/api/password', { body: { current: 'ann-pass-123456', next: {} } }); ok(x.s === 400, 'object password rejected');
+x = await staff('/api/tickets', { body: bug() }); ok(x.s === 400 && /client/i.test(x.d.error), 'staff ticket without client -> 400', x.s);
+x = await staff('/api/users', { body: { name: 'No tenant', email: `nt${stamp}@x.test`, role: 'client' } }); ok(x.s === 400, 'client user without tenant -> 400', x.s);
+x = await staff(`/api/tickets/${tB}/update`, { body: { status: 'closed' } }); ok(x.s === 400, 'staff cannot close unresolved');
+x = await staff(`/api/tickets/${tB}/update`, { body: { status: 'wont_fix' } }); ok(x.s === 200, 'wont_fix');
+x = await staff(`/api/report?tenant=${B}`); ok(x.d[x.d.length - 1].open_at_week_end === 0, 'wont_fix not counted open', JSON.stringify(x.d[x.d.length - 1]));
+
 // Export: formula injection neutralised
 x = await ann('/api/export.csv', { raw: true }); ok(x.r.headers.get('content-type').includes('text/csv'), 'csv served');
 ok(x.text.includes("'=HYPERLINK") && !/,"?=HYPERLINK/.test(x.text), 'csv formula neutralised');
