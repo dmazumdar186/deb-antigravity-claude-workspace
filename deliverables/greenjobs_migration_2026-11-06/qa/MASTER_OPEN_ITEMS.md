@@ -79,3 +79,13 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 | F1 | Staging full smoke blocked: staging-gj Access app has no Service Auth policy; smoke token secret unavailable | P0 | BLOCKED | API rotate of service token 89e14512 refused by session permission classifier 6 Dec; needs operator: add Service Auth policy + allow rotate (or rotate in dashboard into env GREENJOBS_GJ_SMOKE_ACCESS_CLIENT_ID/_SECRET) |
 | F2 | 5104.zip site misfiled (IE content under uk/) | P1 | OPEN | see A1 |
 | F3 | Gmail sweep 6 Dec 18:40Z->18:50Z | - | DONE | 9 threads, all system mail + operator forward 1a24b905e7fbf78e (5104.zip, already A1); no new client asks |
+| F4 | Admin console returns 500 | P0 | OPEN | evening handoff 6 Dec §5 (A_tracker_matrix_stories.md); not re-checked this session |
+| F5 | Logo upload for employers/staff NOT BUILT | P1 | OPEN | same source; Q6 |
+| F6 | Monitoring never ran | P1 | OPEN | same source; Q12 |
+| F7 | DMARC p=none on sending domains | P1 | OPEN | same source; Q9 |
+| F8 | Cloudflare TLS min 1.0 and SSL mode "full" (not strict) | P1 | OPEN | same source; Q10 |
+| F9 | UK application mail sent from send.greenjobs.ie | P1 | OPEN | same source |
+| F10 | B8: no candidate confirmation email after apply | P1 | OPEN | same source; Q7 |
+| F11 | XXE risk in gaia_feed_sync.py:756 (XML parse) | P1 | OPEN | same source; Q10 |
+| F12 | A1 re-prefix uk/ -> ie/: per-file classify dry run, then copy, verify counts, delete source; plan reported before any delete | P1 | IN PROGRESS | dry-run worker started 6 Dec ~19:55 CET |
+| F13 | PRIORITY_MATRIX_2026-12-03.md stale since 3 Dec 16:40Z (40 rows); TEST_MATRIX 71/97 never run (26 P0) | P2 | OPEN | evening handoff §5 |
