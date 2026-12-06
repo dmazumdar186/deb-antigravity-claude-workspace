@@ -27,3 +27,4 @@ Observations (not P0):
 
 No codes or link tokens are recorded in these files beyond what the evidence needs (none). Scripts: apply_cv_live.mjs, cv_download_check.mjs.
 P0 findings: none.
+- The 595-byte synthetic test CV is not committed (repo CV guard); regenerate any one-page PDF to rerun.
