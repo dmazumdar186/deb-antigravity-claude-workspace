@@ -61,3 +61,10 @@ dl.fields dd { margin:2px 0 0; white-space:pre-wrap; overflow-wrap:anywhere; }
 details.help summary { cursor:pointer; font-weight:600; }
 .pw { font:600 18px ui-monospace,monospace; background:#fff8e1; padding:8px 12px; border-radius:8px; display:inline-block; user-select:all; }
 .filters { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px; } .filters select { width:auto; }
+.pwwrap { position:relative; } .pwwrap input { padding-right:44px; }
+.eye { position:absolute; right:4px; top:50%; transform:translateY(-50%); background:none; border:0; padding:6px; color:var(--muted); cursor:pointer; line-height:0; }
+.eye:hover, .eye:focus-visible { color:var(--ink); }
+.linkbtn { background:none; border:0; color:var(--brand); cursor:pointer; font:inherit; padding:8px 4px; text-decoration:underline; }
+.rules { list-style:none; padding:0; margin:6px 0 0; font-size:13px; }
+.rules .rule { color:var(--muted); } .rules .rule::before { content:attr(data-mark) " "; }
+.rules .rule.ok { color:var(--green); font-weight:600; }

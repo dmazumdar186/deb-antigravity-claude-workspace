@@ -153,6 +153,7 @@ async function changePassword(req, env, me) {
   if (typeof b.current !== 'string' || typeof b.next !== 'string') bad('Please fill in both passwords.');
   if (!safeEqual(await pbkdf2(b.current, u.pw_salt), u.pw_hash)) bad('Your current password is not right.');
   const np = b.next;
+  if (np === b.current) bad('Choose a new password that is different from the current one.');
   if (np.length < 10) bad('New password: at least 10 characters.');
   if (np.length > 200) bad('New password is too long.');
   const salt = randHex(16);
@@ -470,9 +471,13 @@ async function notify(env, req, t, what, detail, me) {
   const isProblem = t.type === 'bug' || t.type === 'defect';
   const head = `${what}: ${ticketKey(t)}${isProblem ? ` [${SEV_WORD[t.severity]} / ${PRI_WORD[t.priority]}]` : ''} from ${t.tenant_name}`;
   const text = `${head}\n${t.title}\n\n${String(detail).slice(0, 1500)}\n\nBy: ${me.name}\n${link}`;
+  await sendAlert(env, `${t.priority === 'P0' ? '🚨 ' : ''}${head}`, text, t.priority === 'P0' ? '🚨 ' : '🎫 ', ticketKey(t));
+}
+
+// Sends one alert to the operator by email and Telegram; each channel reports the other's failure.
+async function sendAlert(env, subject, text, icon, tag) {
   const errs = [];
   let emailed = false;
-  const subject = `${t.priority === 'P0' ? '🚨 ' : ''}${head}`;
   if (env.SMTP_USER && env.SMTP_PASS && env.NOTIFY_EMAIL) {
     // Free path: the operator's own Gmail account over SMTP (app password), to the operator only.
     try {
@@ -496,19 +501,41 @@ async function notify(env, req, t, what, detail, me) {
     try {
       const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: (t.priority === 'P0' ? '🚨 ' : '🎫 ') + text + (errs.length ? `\n\n⚠️ ${errs.join('; ')}` : ''), disable_web_page_preview: true }),
+        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: icon + text + (errs.length ? `\n\n⚠️ ${errs.join('; ')}` : ''), disable_web_page_preview: true }),
       });
       tg = r.ok; if (!r.ok) errs.push(`telegram HTTP ${r.status}`);
     } catch (e) { errs.push(`telegram ${e.message}`); }
   } else errs.push('telegram not configured');
-  if (!tg && !emailed) console.error('NOTIFY FAILED', ticketKey(t), errs.join('; '));
-  else console.log('NOTIFY', ticketKey(t), `email=${emailed} telegram=${tg}`, errs.join('; '));
+  if (!tg && !emailed) console.error('NOTIFY FAILED', tag, errs.join('; '));
+  else console.log('NOTIFY', tag, `email=${emailed} telegram=${tg}`, errs.join('; '));
+}
+
+// "Forgot password": alerts Prodcraft, who resets it in Clients & logins. Same reply whether or
+// not the email exists, so nobody can probe which emails have accounts.
+async function forgotPassword(req, env, ctx) {
+  const b = await readBody(req);
+  const email = typeof b.email === 'string' ? b.email.trim().toLowerCase().slice(0, 200) : '';
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  const n = await env.DB.prepare('SELECT COUNT(email) AS n FROM login_failures WHERE email = ? AND at > ?').bind('forgot:' + ip, since).first();
+  if ((n?.n || 0) >= 5) throw new HttpError(429, 'Too many requests. Please wait 15 minutes and try again.');
+  await env.DB.prepare('INSERT INTO login_failures (email) VALUES (?)').bind('forgot:' + ip).run();
+  const u = email ? await env.DB.prepare(
+    `SELECT u.name, u.email, t.name AS tenant FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id WHERE u.email = ? AND u.disabled = 0`).bind(email).first() : null;
+  if (u) {
+    const admin = `${new URL(req.url).origin}/admin`;
+    ctx.waitUntil(sendAlert(env, `Password reset request: ${u.name} (${u.tenant || 'Prodcraft team'})`,
+      `${u.name} <${u.email}> from ${u.tenant || 'the Prodcraft team'} asked to reset their password.\n\n` +
+      `Open Clients & logins, press "Reset password" next to their name, and send them the new temporary password.\n${admin}`, '🔑 ', 'forgot'));
+  }
+  return json({ ok: true });
 }
 
 // ---------- router ----------
 async function api(req, env, ctx, path) {
   if (path === '/api/login' && req.method === 'POST') return login(req, env);
   if (path === '/api/logout' && req.method === 'POST') return logout(req, env);
+  if (path === '/api/forgot' && req.method === 'POST') return forgotPassword(req, env, ctx);
   const me = await currentUser(req, env);
   if (!me) throw new HttpError(401, 'Please sign in.');
   if (path === '/api/me') return json({ name: me.name, email: me.email, role: me.role, tenant: me.tenant_name, tenant_slug: me.tenant_slug, must_change_pw: !!me.must_change_pw });
