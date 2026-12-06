@@ -262,7 +262,11 @@ async function getTicket(env, me, id) {
   const c = await env.DB.prepare(
     `SELECT c.id, c.kind, c.body, c.created_at, u.name AS author, u.role AS author_role
      FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.ticket_id = ? ORDER BY c.id`).bind(t.id).all();
-  return json({ ...t, key: ticketKey(t), gates: JSON.parse(t.gates || '{}'), comments: c.results });
+  const f = await env.DB.prepare(
+    `SELECT a.id, a.name, a.mime, a.size, a.created_at, a.user_id, u.name AS author FROM attachments a LEFT JOIN users u ON u.id = a.user_id
+     WHERE a.ticket_id = ? AND a.status = 'ready' ORDER BY a.id`).bind(t.id).all();
+  const files = f.results.map(({ user_id, ...r }) => ({ ...r, can_delete: me.role === 'staff' || user_id === me.id }));
+  return json({ ...t, key: ticketKey(t), gates: JSON.parse(t.gates || '{}'), comments: c.results, files });
 }
 
 async function addComment(req, env, me, id, ctx) {
@@ -277,6 +281,130 @@ async function addComment(req, env, me, id, ctx) {
     stmts.push(env.DB.prepare('UPDATE tickets SET first_response_at = ? WHERE id = ?').bind(nowIso(), t.id));
   await env.DB.batch(stmts);
   if (me.role === 'client') ctx.waitUntil(notify(env, req, t, 'New comment', body, me));
+  return json({ ok: true });
+}
+
+// ---------- attachments ----------
+// Kept in D1 as 1 MiB chunks (R2 is not enabled on the account; D1 rows max out near 2 MB).
+// The browser uploads chunk by chunk so every request stays small. Only people who can see the
+// ticket can see its files; anything that is not a plain image is served as a download.
+const CHUNK = 1024 * 1024;
+const MAX_FILE = 25 * 1024 * 1024;
+const MAX_FILES_PER_TICKET = 30;
+const STORE_CAP = 400 * 1024 * 1024; // the free D1 database holds 500 MB; leave room for tickets
+const INLINE_IMG = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+const mb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+function cleanName(v) {
+  let n = typeof v === 'string' ? v : '';
+  n = n.replace(/[\u0000-\u001f\u007f/\\]/g, '_').replace(/\s+/g, ' ').trim().slice(-120);
+  return n || 'file';
+}
+
+async function loadFile(env, me, aid) {
+  if (!/^\d{1,9}$/.test(String(aid))) throw new HttpError(404, 'File not found.');
+  const s = scope(me);
+  const a = await env.DB.prepare(
+    `SELECT a.* FROM attachments a JOIN tickets t ON t.id = a.ticket_id WHERE a.id = ? AND ${s.sql}`).bind(Number(aid), ...s.binds).first();
+  if (!a) throw new HttpError(404, 'File not found.');
+  return a;
+}
+
+async function startUpload(req, env, me, id, ctx) {
+  const t = await loadTicket(env, me, id);
+  const b = await readBody(req);
+  const name = cleanName(b.name);
+  const size = Number(b.size);
+  if (!Number.isInteger(size) || size < 1) bad(`"${name}" is empty.`);
+  if (size > MAX_FILE) bad(`"${name}" is ${mb(size)}; the limit is 25 MB. Please trim it, or share a link to it in a comment.`);
+  const mime = typeof b.mime === 'string' && /^[\w.+-]{1,40}\/[\w.+-]{1,60}$/.test(b.mime) ? b.mime.toLowerCase() : 'application/octet-stream';
+  // Purge uploads abandoned more than a day ago.
+  await env.DB.batch([
+    env.DB.prepare(`DELETE FROM attachment_chunks WHERE attachment_id IN (SELECT id FROM attachments WHERE status = 'uploading' AND created_at < datetime('now','-1 day'))`),
+    env.DB.prepare(`DELETE FROM attachments WHERE status = 'uploading' AND created_at < datetime('now','-1 day')`),
+  ]);
+  const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM attachments WHERE ticket_id = ? AND status != 'deleted'`).bind(t.id).first();
+  if (n.n >= MAX_FILES_PER_TICKET) bad(`This ticket already has ${MAX_FILES_PER_TICKET} files. Please put more on a new ticket.`);
+  const tot = await env.DB.prepare(`SELECT COALESCE(SUM(size),0) AS s FROM attachments WHERE status != 'deleted'`).first();
+  if (tot.s + size > STORE_CAP) {
+    ctx.waitUntil(sendAlert(env, 'Prodcraft Tickets: file storage is full',
+      `${me.name} could not attach "${name}" (${mb(size)}) to ${ticketKey(t)}: stored files total ${mb(tot.s)} of the ${mb(STORE_CAP)} cap. ` +
+      'Remove old files or move attachments to R2.', '⚠️ ', 'storage'));
+    bad('File storage is full right now. Prodcraft has been alerted; please email the file to Prodcraft for now.');
+  }
+  const chunks = Math.ceil(size / CHUNK);
+  const r = await env.DB.prepare(
+    `INSERT INTO attachments (ticket_id, user_id, name, mime, size, chunks) VALUES (?, ?, ?, ?, ?, ?) RETURNING id`)
+    .bind(t.id, me.id, name, mime, size, chunks).first();
+  return json({ id: r.id, chunk_size: CHUNK, chunks }, 201);
+}
+
+async function putChunk(req, env, me, aid, url) {
+  const a = await loadFile(env, me, aid);
+  if (a.user_id !== me.id || a.status !== 'uploading') bad('This upload is closed. Please add the file again.');
+  const i = Number(url.searchParams.get('i'));
+  if (!Number.isInteger(i) || i < 0 || i >= a.chunks) bad('Bad file part.');
+  const want = i < a.chunks - 1 ? CHUNK : a.size - CHUNK * (a.chunks - 1);
+  const len = Number(req.headers.get('content-length'));
+  if (len && len !== want) bad('File part has the wrong size. Please try again.');
+  const buf = await req.arrayBuffer();
+  if (buf.byteLength !== want) bad('File part has the wrong size. Please try again.');
+  await env.DB.prepare('INSERT OR REPLACE INTO attachment_chunks (attachment_id, idx, data) VALUES (?, ?, ?)').bind(a.id, i, buf).run();
+  return json({ ok: true });
+}
+
+async function finishUpload(req, env, me, aid, ctx) {
+  const a = await loadFile(env, me, aid);
+  if (a.user_id !== me.id) throw new HttpError(404, 'File not found.');
+  if (a.status === 'ready') return json({ ok: true });
+  if (a.status !== 'uploading') bad('This upload is closed. Please add the file again.');
+  const c = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(length(data)),0) AS s FROM attachment_chunks WHERE attachment_id = ?').bind(a.id).first();
+  if (c.n !== a.chunks || c.s !== a.size) bad(`"${a.name}" did not finish uploading. Please add it again.`);
+  const t = await loadTicket(env, me, a.ticket_id);
+  const ev = `${me.name} attached ${a.name} (${mb(a.size)}).`;
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE attachments SET status = 'ready' WHERE id = ?`).bind(a.id),
+    env.DB.prepare(`INSERT INTO comments (ticket_id, user_id, kind, body) VALUES (?, ?, 'event', ?)`).bind(t.id, me.id, ev),
+    env.DB.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?').bind(nowIso(), t.id),
+  ]);
+  if (me.role === 'client') ctx.waitUntil(notify(env, req, t, 'New file', ev, me));
+  return json({ ok: true });
+}
+
+async function downloadFile(env, me, aid, url, ctx) {
+  const a = await loadFile(env, me, aid);
+  if (a.status !== 'ready') throw new HttpError(404, 'File not found.');
+  const img = INLINE_IMG.includes(a.mime);
+  const inline = img && url.searchParams.get('dl') !== '1';
+  const { readable, writable } = new FixedLengthStream(a.size);
+  ctx.waitUntil((async () => {
+    const w = writable.getWriter();
+    try {
+      for (let i = 0; i < a.chunks; i++) {
+        const r = await env.DB.prepare('SELECT data FROM attachment_chunks WHERE attachment_id = ? AND idx = ?').bind(a.id, i).first();
+        if (!r) throw new Error(`missing part ${i} of file ${a.id}`);
+        await w.write(new Uint8Array(r.data));
+      }
+      await w.close();
+    } catch (e) { console.error('DOWNLOAD FAILED', e && e.message); await w.abort(e).catch(() => {}); }
+  })());
+  const ascii = a.name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return new Response(readable, { headers: {
+    'content-type': img ? a.mime : 'application/octet-stream',
+    'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.name)}`,
+    'cache-control': 'private, max-age=86400',
+  } });
+}
+
+async function deleteFile(env, me, aid) {
+  const a = await loadFile(env, me, aid);
+  if (a.status === 'deleted') return json({ ok: true });
+  if (me.role !== 'staff' && a.user_id !== me.id) throw new HttpError(403, 'Only the person who added a file, or Prodcraft, can remove it.');
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM attachment_chunks WHERE attachment_id = ?').bind(a.id),
+    env.DB.prepare(`UPDATE attachments SET status = 'deleted' WHERE id = ?`).bind(a.id),
+    ...(a.status === 'ready' ? [env.DB.prepare(`INSERT INTO comments (ticket_id, user_id, kind, body) VALUES (?, ?, 'event', ?)`).bind(a.ticket_id, me.id, `${me.name} removed ${a.name}.`)] : []),
+  ]);
   return json({ ok: true });
 }
 
@@ -547,6 +675,13 @@ async function api(req, env, ctx, path) {
   if (path === '/api/tickets' && req.method === 'POST') return createTicket(req, env, me, ctx);
   let m;
   if ((m = path.match(/^\/api\/tickets\/(\d+)$/)) && req.method === 'GET') return getTicket(env, me, m[1]);
+  if ((m = path.match(/^\/api\/tickets\/(\d+)\/files$/)) && req.method === 'POST') return startUpload(req, env, me, m[1], ctx);
+  if ((m = path.match(/^\/api\/files\/(\d+)$/)) && req.method === 'GET') return downloadFile(env, me, m[1], new URL(req.url), ctx);
+  if ((m = path.match(/^\/api\/files\/(\d+)\/(chunk|done|delete)$/)) && req.method === 'POST') {
+    if (m[2] === 'chunk') return putChunk(req, env, me, m[1], new URL(req.url));
+    if (m[2] === 'done') return finishUpload(req, env, me, m[1], ctx);
+    return deleteFile(env, me, m[1]);
+  }
   if ((m = path.match(/^\/api\/tickets\/(\d+)\/comments$/)) && req.method === 'POST') return addComment(req, env, me, m[1], ctx);
   if ((m = path.match(/^\/api\/tickets\/(\d+)\/update$/)) && req.method === 'POST') return updateTicket(req, env, me, m[1], ctx);
   if (path === '/api/export.csv') return exportCsv(req, env, me);

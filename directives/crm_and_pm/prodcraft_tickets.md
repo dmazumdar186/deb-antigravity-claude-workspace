@@ -29,6 +29,17 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
   email + Telegram alert to reset it in Clients & logins (same reply either way; 5 requests per IP per 15 min).
 - Ticket list: client users see every ticket of their own company (team view); the first filter switches to
   "Raised by me" (only tickets they reported). A "Raised by" column shows on wider screens.
+- Files (2026-12-06, operator ask): screenshots, videos, logs, any type, up to 25 MB each, 30 per ticket.
+  Add on the new-ticket form (queued, uploaded after the ticket is created) or on the ticket page ("Files"
+  card); button, drag and drop, or paste a screenshot. Stored in D1 tables `attachments` +
+  `attachment_chunks` as 1 MiB chunks (R2 is not enabled on the account: API says "Please enable R2 through
+  the Cloudflare Dashboard"; the token has no KV rights). Browser uploads part by part
+  (`POST /api/tickets/:id/files` → `/api/files/:aid/chunk?i=N` → `/done`); download `GET /api/files/:aid`
+  streams parts. PNG/JPEG/GIF/WebP show inline; everything else downloads as octet-stream (no HTML/SVG
+  inline). Same tenant scope as tickets (another client gets 404). Uploader or staff can remove; upload and
+  removal are logged in the ticket history; a client upload alerts Prodcraft. Total cap 400 MB (free D1
+  holds 500 MB): over it, the upload is refused and Prodcraft gets a "file storage is full" alert. Abandoned
+  uploads are purged after a day. Move to R2 (free 10 GB) once the operator enables it in the dashboard.
 - Password screen: show/hide eye on every password box; live rules under "New password" (10+ characters,
   different from the current one), enforced by the server too.
 
@@ -62,7 +73,9 @@ Operator rule (2026-12-06): keep it very simple, plain words, nothing that confu
   writes SQL (idempotent) and prints the staff temp password once; run with
   `npx wrangler d1 execute prodcraft-tickets --remote --file <sql> -y`.
 - Test: `tests/prodcraft_tickets_e2e.mjs` (56 checks: isolation, cross-link login, P0 guard, gates, CSRF,
-  CSV, rate limit). Run against `wrangler dev --local --persist-to <scratch>` only, never production.
+  CSV, rate limit) and `tests/prodcraft_tickets_files_e2e.mjs` (37 checks: part upload, byte-exact download,
+  isolation, remove rights, size limits, name cleaning, HTML never inline). Run against
+  `wrangler dev --local --persist-to <scratch>` only, never production.
 - Deploy: commit first (redteam gate refuses dirty dirs), then `npx wrangler deploy` in the app dir.
   Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (set), `RESEND_API_KEY` (pending a Prodcraft key with
   `prodcraft.fyi` verified; until then the Telegram alert says "email not configured").
