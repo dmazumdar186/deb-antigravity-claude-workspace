@@ -87,5 +87,5 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 | F9 | UK application mail sent from send.greenjobs.ie | P1 | OPEN | same source |
 | F10 | B8: no candidate confirmation email after apply | P1 | OPEN | same source; Q7 |
 | F11 | XXE risk in gaia_feed_sync.py:756 (XML parse) | P1 | OPEN | same source; Q10 |
-| F12 | A1 re-prefix uk/ -> ie/: per-file classify dry run, then copy, verify counts, delete source; plan reported before any delete | P1 | IN PROGRESS | dry-run worker started 6 Dec ~19:55 CET |
+| F12 | A1 re-prefix uk/ -> ie/: per-file classify dry run, then copy, verify counts, delete source; plan reported before any delete | P1 | IN PROGRESS | Dry run 6 Dec (cv_inbox_site_classify.py, read-only) over 4,044 objects: ie 2,186 / uk 697 / unclear 1,117 / unreadable 44. Fetch STILL RUNNING (4,343 objects, latest 18:51Z at recount; 35 duplicate ETags): re-run the dry run after the fetch ends, then hand-check ie/unclear samples (UK postcode regex can hit Eircodes) before --execute |
 | F13 | PRIORITY_MATRIX_2026-12-03.md stale since 3 Dec 16:40Z (40 rows); TEST_MATRIX 71/97 never run (26 P0) | P2 | OPEN | evening handoff §5 |
