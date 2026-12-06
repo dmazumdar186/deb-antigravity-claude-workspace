@@ -28,6 +28,10 @@
 - **Images never enter the main context.** Screenshots, PDFs-as-images and design mocks are Read by a
   worker that returns PASS or a defect list; the brain reads text only. One PNG costs ~1.5k tokens on
   every later call for the rest of the session (2026-10-05: twelve PNGs ≈ a quarter of a 70k prefix).
+- **35% context cap (2026-12-06, operator).** No context runs past 35% full: past that point every call re-sends a large prefix
+  and answer quality drops, so cost per useful answer climbs steeply. Enforced by `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=35` in
+  `.claude/settings.json` (auto-compact fires at 35%). At 30% the `context-handoff` hook has Claude write `.tmp/handoff/<branch>.md`
+  and open a new session from it (cloud, desktop app or Windows/macOS terminal): `directives/infrastructure/context_handoff.md`.
 - **Compact at every deploy, clear at every task switch.** `/compact <what to keep>` right after a push
   or deploy; `/clear` before an unrelated task (a skill build after a site build is unrelated).
 - **One worker per build, briefed once.** No sleep-and-check calls while it runs (every check re-sends

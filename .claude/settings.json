@@ -10,7 +10,8 @@
     "CLAUDE_MEM_TIER_SIMPLE_MODEL": "claude-sonnet-5-5",
     "CLAUDE_MEM_TIER_FAST_MODEL": "claude-sonnet-5-5",
     "CLAUDE_MEM_TIER_SMART_MODEL": "claude-sonnet-5-5",
-    "CLAUDE_MEM_WORK_VIEW_CLAUDE_MODEL": "claude-sonnet-5-5"
+    "CLAUDE_MEM_WORK_VIEW_CLAUDE_MODEL": "claude-sonnet-5-5",
+    "CLAUDE_AUTOCOMPACT_PCT_OVERRIDE": "35"
   },
   "autoMemoryEnabled": true,
   "extraKnownMarketplaces": {
@@ -357,6 +358,15 @@
           {
             "type": "command",
             "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/greenjobs-context.sh\""
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${CLAUDE_PROJECT_DIR}/.claude/hooks/context-handoff.sh\"",
+            "timeout": 8
           }
         ]
       }
