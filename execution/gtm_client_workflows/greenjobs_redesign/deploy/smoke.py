@@ -67,6 +67,9 @@ ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
 # environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
 # fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
 NO_ACCESS_KINDS = ("none", "board_otp")
+# access kinds whose service-token Access sits on the BOARD hosts only (release.py SERVICE_TOKEN_KINDS): the write flow's
+# admin calls go through the board host there; ProdCraft staging ("prodcraft") keeps them on its Worker host.
+BOARD_ACCESS_KINDS = ("board_service_token",)
 SMOKE_PDF = b"%PDF-1.4\n% GreenJobs staging smoke CV (synthetic)\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
 # real-browser checks (deploy/browser_smoke.mjs, eye review r2 N1): the on-page apply form per edition, a link-apply
 # button, phone-width overflow. Fixed applicant per edition: a re-run converges on one application row (DRY_RUN).
@@ -957,6 +960,9 @@ class Smoke:
             self.rec("write_flow", False, "no Worker host")
             return
         origin = dict(self.sites("board_urls"))[site]
+        # admin calls go where Access is: the board host for access = board_service_token (staging-gj), else the
+        # Worker host (ProdCraft staging: Access in front of workers.dev). Public reads and API applies stay on the Worker.
+        adm = self.admin_base(site, base)
         tag = self.sha[:12]
         common = {
             "employer": "GreenJobs Staging Smoke",
@@ -982,7 +988,7 @@ class Smoke:
         }
         ids: dict[str, str] = {}
         for mode, body in jobs.items():
-            r = self.admin("POST", base, self.p("admin_jobs"), body, f"create-{mode}")
+            r = self.admin("POST", adm, self.p("admin_jobs"), body, f"create-{mode}")
             jid = (r.json() or {}).get("id") if r.status in (200, 201) else None
             if self.rec(f"admin_create[{mode}]", bool(jid), f"HTTP {r.status}"):
                 ids[mode] = jid
@@ -1029,7 +1035,7 @@ class Smoke:
         finally:  # always close what this run opened, even after a failed check
             for mode, jid in ids.items():
                 r = self.admin(
-                    "POST", base, self.p("admin_close", id=jid), {}, f"close-{mode}"
+                    "POST", adm, self.p("admin_close", id=jid), {}, f"close-{mode}"
                 )
                 self.rec(
                     f"admin_close[{mode}]",
@@ -1051,7 +1057,7 @@ class Smoke:
         """Staging: sign in as the synthetic imported account through the staging-only hook (service token), then on
         the board host (Worker-rendered through the Pages proxy): read the account, save the smoke job, store a CV,
         one-click apply with it (DRY_RUN: recorded, never sent), sign out."""
-        r = self.admin("POST", base, ACCOUNT_SMOKE_LINK, {"email": ACCOUNT_SMOKE_EMAIL}, "account-link")
+        r = self.admin("POST", self.admin_base(site, base), ACCOUNT_SMOKE_LINK, {"email": ACCOUNT_SMOKE_EMAIL}, "account-link")
         token = (r.json() or {}).get("token") if r.status == 201 else None
         if not self.rec("account_sign_in_link", bool(token), f"HTTP {r.status}"):
             return
@@ -1091,11 +1097,19 @@ class Smoke:
         out = call("/sign-out", {"csrf": csrf}, cookie)
         self.rec("account_sign_out", out.status == 200, f"HTTP {out.status}")
 
+    def admin_base(self, site: str, worker_base: str, any_access: bool = False) -> str:
+        """Host for admin calls on `site`: the board host where it routes to the Worker and Access is there
+        (BOARD_ACCESS_KINDS, or any_access for the console-list check, which always reads where staff do), else the
+        Worker host."""
+        board = dict(self.sites("board_urls")).get(site)
+        on_board = any_access or self.ec.get("access") in BOARD_ACCESS_KINDS
+        return board if on_board and self.proxied(site) and board else worker_base
+
     def admin_list_targets(self) -> list[tuple[str, str]]:
         """(site, origin) for the console list: the board host where it routes to the Worker (staff use it), else the
         Worker host."""
         boards = dict(self.sites("board_urls"))
-        return [(s, boards[s] if self.proxied(s) and boards.get(s) else w) for s, w in self.sites("worker_urls") if w]
+        return [(s, self.admin_base(s, w, any_access=True)) for s, w in self.sites("worker_urls") if w]
 
     def check_admin_list_concurrency(self) -> None:
         """6 Dec P0 class (two consoles at once -> D1 queued -> /api/admin/jobs 500): the console's list query on every

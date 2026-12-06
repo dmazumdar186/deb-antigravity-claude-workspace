@@ -4,7 +4,10 @@
 // Worker carries that app's team domain + AUD and the operator as the only staff. This proves the Worker, run with
 // exactly the committed vars, still refuses every admin request that did not come through that app as the operator:
 // no JWT -> 401, a JWT with another issuer / AUD / key -> 401, a service token -> 403, a non-staff email -> 403; and
-// that a JWT that DID (right issuer + AUD + staff email) is accepted (positive control). No service token, no hook.
+// that a JWT that DID (right issuer + AUD + staff email) is accepted (positive control).
+// Since 6 Dec (access = "board_service_token") the same app also admits ONE staging smoke service token: the Worker lists
+// its client id in ACCESS_SERVICE_TOKEN_IDS and lets it reach only SERVICE_SCOPES (staff-only routes stay 403); the
+// smoke sign-in hook is on for IE only (debugHookOn also needs the dry-run pins). Another account's token stays 403.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -13,6 +16,7 @@ import { REPO, makeWorld, adminRequest, validJobBody } from './helpers.mjs';
 
 const GJ_TEAM = 'misty-sea-a24f.cloudflareaccess.com';
 const GJ_AUD = '7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55';
+const GJ_SMOKE_TOKEN = 'bf831f2c70d78d55467fdbed3c88cef8.access';
 
 const WRANGLER = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
 
@@ -33,12 +37,12 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
   const host = Object.keys(JSON.parse(v.HOST_SITE_MAP))[0];
   const ours = { aud: [GJ_AUD], iss: `https://${GJ_TEAM}`, email: 'debanjan@prodcraft.fyi' };
 
-  test(`${section}: board_otp vars (team, AUD, the six staff), no service token, smoke hook off`, () => {
+  test(`${section}: board_service_token vars (team, AUD, the six staff, the smoke token; hook IE only)`, () => {
     assert.equal(v.ACCESS_TEAM_DOMAIN, GJ_TEAM);
     assert.equal(v.ACCESS_AUD, GJ_AUD);
     assert.equal(v.STAFF_EMAILS, 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie'); // operator 4 Dec: the six staff addresses on every staff list
-    assert.equal(v.ACCESS_SERVICE_TOKEN_IDS, '');
-    assert.equal(v.ACCOUNT_DEBUG_HOOK, '0');
+    assert.equal(v.ACCESS_SERVICE_TOKEN_IDS, GJ_SMOKE_TOKEN);
+    assert.equal(v.ACCOUNT_DEBUG_HOOK, section === 'staging-gj' ? '1' : '0');
     assert.equal(v.DRY_RUN, '1');
     assert.equal(v.MAIL_PROVIDER, 'none');
     assert.ok(host.endsWith('.greenjobs.workers.dev'), host);
@@ -67,6 +71,11 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
     }
     const ok = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: ours }));
     assert.equal(ok.status, 200, 'the operator through the staging Access app is accepted');
+    const svc = { ...ours, email: undefined, common_name: GJ_SMOKE_TOKEN };
+    const list = await w.fetch(await adminRequest('GET', '/api/admin/jobs', { host, claims: svc }));
+    assert.equal(list.status, 200, 'the staging smoke service token reads the console list (SERVICE_SCOPES)');
+    const staffOnly = await w.fetch(await adminRequest('GET', '/admin/', { host, claims: svc }));
+    assert.equal(staffOnly.status, 403, 'the smoke service token never reaches the staff console');
     assert.ok(w.jwksFetches.every((h) => String(h).includes(GJ_TEAM)), 'JWKS only from the GreenJobs team');
     assert.equal(w.mail.calls.length, 0);
   });
