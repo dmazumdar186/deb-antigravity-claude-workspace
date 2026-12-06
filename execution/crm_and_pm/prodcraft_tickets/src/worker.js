@@ -521,7 +521,7 @@ export default {
       }
       // Static files; any app route (/, /c/<client>, /t/<id>, ...) gets the app shell.
       const isFile = /\.(js|css|png|ico|svg|txt)$/.test(path);
-      const asset = await env.ASSETS.fetch(isFile ? req : new Request(new URL('/index.html', url), req));
+      const asset = await env.ASSETS.fetch(isFile ? req : new Request(new URL('/', url), { headers: req.headers }));
       return withSecurityHeaders(asset);
     } catch (e) {
       if (e instanceof HttpError) return withSecurityHeaders(json({ error: e.message }, e.status));

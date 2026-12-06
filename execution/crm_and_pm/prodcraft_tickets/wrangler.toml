@@ -11,7 +11,7 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "prodcraft-tickets"
-database_id = "REPLACE_AT_DEPLOY"   # deploy.sh fills this from the Prodcraft account
+database_id = "883d32f7-c7aa-47cd-8ea6-321b62c0a728"   # see directives/crm_and_pm/prodcraft_tickets.md
 
 [vars]
 NOTIFY_EMAIL = "debanjan@prodcraft.fyi"
