@@ -17,7 +17,8 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
   ("Debanjan@prodcraft.fyi's Account"), pinned as `account_id` in wrangler.toml. Run wrangler with
   `CLOUDFLARE_API_TOKEN=$PRODCRAFT_CF_TOKEN` (the plain `CLOUDFLARE_API_TOKEN` env var is the GreenJobs account).
   Note: the env var `PRODCRAFT_CF_ACCOUNT_ID` holds `26e5b8…`, which this token cannot reach; ignore it.
-- Moved 2026-12-06 from the GreenJobs account (old Worker + D1 `883d32f7…` there; delete only on the operator's word).
+- Moved 2026-12-06 from the GreenJobs account; the old Worker and D1 `883d32f7…` there were deleted the same day
+  on the operator's word (old DB's last write 10:35 UTC preceded the 11:17 export that was imported here).
 - Alerts: Telegram + email via the operator's Gmail SMTP (secrets `SMTP_USER`, `SMTP_PASS`); each notify logs
   `NOTIFY <key> email=<bool> telegram=<bool>` (see `wrangler tail`).
 - Clients onboarded: GreenJobs (`/c/greenjobs`). Internal test client: `prodcraft-test` (smoke user
