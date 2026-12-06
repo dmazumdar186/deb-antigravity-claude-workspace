@@ -318,7 +318,9 @@ export function createHandler(deps = {}) {
       try {
         return await withSecurityHeaders(await route(request, env, ctx));
       } catch (e) {
-        console.error('worker: unhandled', e && e.name ? e.name : 'Error');
+        // P0 6 Dec: the name alone ("Error") hid a D1 failure; D1's own message carries no bound values, so it is logged.
+        const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
+        console.error('worker: unhandled', e && e.name ? e.name : 'Error', msg, new URL(request.url).pathname);
         return withSecurityHeaders(err('internal', 500));
       }
     },

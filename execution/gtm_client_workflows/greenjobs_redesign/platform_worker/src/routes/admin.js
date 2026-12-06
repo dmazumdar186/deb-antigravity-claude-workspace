@@ -190,12 +190,23 @@ export async function listAdminJobs(ctx) {
   if (title === false) return err('invalid_q', 400);
   const employer = employerQuery(q);
   if (employer === false) return err('invalid_employer', 400);
-  const where = `j.site = ?1 AND (?2 IS NULL OR j.status = ?2) AND ${TITLE_MATCH('j', '?3')} AND ${EMPLOYER_MATCH('e', '?4')}`;
+  // P0 6 Dec: only the active filters go into the SQL, so the page walks index jobs_site_updated (migration 0016) in
+  // order and stops after limit + 1 rows, and the unfiltered COUNT is a covering index count with no employers join.
+  // The old always-on "(?n IS NULL OR ...)" form scanned every job of the site with 4 joins per row plus a temp sort
+  // (~150k D1 rows per load on 19.5k ie jobs); two consoles at once overloaded D1 and the list answered 500.
+  const binds = [site];
+  const conds = ['j.site = ?1'];
+  const add = (sql, v) => { binds.push(v); conds.push(sql(`?${binds.length}`)); };
+  if (status) add((p) => `j.status = ${p}`, status);
+  if (title !== null) add((p) => `instr(lower(j.title), ${p}) > 0`, title);
+  if (employer !== null) add((p) => `instr(lower(COALESCE(e.name, '')), ${p}) > 0`, employer);
+  const where = conds.join(' AND ');
+  const n = binds.length;
   const [{ results }, count] = await Promise.all([
-    env.DB.prepare(`${SELECT_JOB} WHERE ${where} ORDER BY j.updated_at DESC, j.id LIMIT ?5 OFFSET ?6`)
-      .bind(site, status || null, title, employer, limit + 1, offset).all(),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id WHERE ${where}`)
-      .bind(site, status || null, title, employer).first(),
+    env.DB.prepare(`${SELECT_JOB} WHERE ${where} ORDER BY j.updated_at DESC, j.id LIMIT ?${n + 1} OFFSET ?${n + 2}`)
+      .bind(...binds, limit + 1, offset).all(),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM jobs j${employer !== null ? ' LEFT JOIN employers e ON e.id = j.employer_id' : ''} WHERE ${where}`)
+      .bind(...binds).first(),
   ]);
   const more = results.length > limit;
   return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null, offset, limit, total: count ? count.n : null });
