@@ -1,6 +1,6 @@
 ---
 id: 2026-09-22-wrangler-pages-create-force
-triggers: wrangler, cloudflare pages, pages project, new site
+triggers: wrangler, cloudflare pages, pages project
 scope: infra
 strength: 1
 status: active
