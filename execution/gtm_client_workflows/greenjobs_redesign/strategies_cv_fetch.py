@@ -195,7 +195,7 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
             one.parent.mkdir(parents=True)
             dl.rename(one)
             files, base = [one], d / "x"
-        matched = unmatched = size = 0
+        matched = unmatched = size = skipped = 0
         for f in files:
             parts = list(f.relative_to(base).parts)
             m = member_of(parts, a.site)
@@ -205,14 +205,20 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
                 else f"{a.site}/_unmatched/{hashlib.sha256('/'.join(parts).encode()).hexdigest()[:12]}{f.suffix.lower()}"
             )
             body = f.read_bytes()
+            digest = hashlib.sha256(body).hexdigest()
+            if (
+                r2.head_sha(rel) == digest
+            ):  # re-run: same bytes already stored, skip (idempotent)
+                skipped += 1
+                continue
             ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-            r2.put_file(rel, f, hashlib.sha256(body).hexdigest(), ctype)
+            r2.put_file(rel, f, digest, ctype)
             matched += bool(m)
             unmatched += not m
             size += len(body)
         out.say(
             f"{a.site}: {len(files)} CV file(s), {size} bytes uploaded to R2 {a.r2_prefix}/{a.site}/: "
-            f"{matched} keyed by member, {unmatched} under _unmatched/ (staff match them by hand)"
+            f"{matched} keyed by member, {unmatched} under _unmatched/ (staff match them by hand), {skipped} already in R2 (skipped)"
         )
     return EXIT_OK
 
