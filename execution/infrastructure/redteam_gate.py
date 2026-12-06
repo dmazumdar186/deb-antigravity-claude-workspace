@@ -1146,11 +1146,16 @@ def lesson_check(draft: Path) -> dict:
         r = subprocess.run([sys.executable, str(BRAIN_SCRIPT), "check-draft", "--draft", str(draft), "--json"],
                            cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=LESSONS_TIMEOUT_S, check=False)
+        if r.returncode not in (0, 1):
+            raise ValueError(f"check-draft exit {r.returncode}: {r.stderr.strip()[-160:]}")
         rec = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else empty
     except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as exc:
-        print(f"brain lessons skipped: {exc}", file=sys.stderr)  # advice fails open; the lenses still gate
-        return empty
-    return rec if isinstance(rec, dict) and isinstance(rec.get("lessons"), list) else empty
+        # Advice fails open for `ground`; `record` treats "error" as a refusal (lesson gates are deterministic).
+        print(f"brain lessons skipped: {exc}", file=sys.stderr)
+        return {**empty, "error": str(exc)[:200]}
+    if isinstance(rec, dict) and isinstance(rec.get("lessons"), list):
+        return rec
+    return {**empty, "error": "check-draft returned no lessons list"}
 
 
 def print_lessons(rec: dict) -> None:
@@ -1327,6 +1332,9 @@ def cmd_record(args: argparse.Namespace) -> int:
     reasons += project_check_reasons(Path(args.draft), args.subject, getattr(args, "project", None))
     lessons = lesson_check(Path(args.draft))
     print_lessons(lessons)
+    if lessons.get("error"):  # fail closed: a crashed or timed-out gate run must not pass as "no gates failed"
+        reasons.append(f"brain lesson gates did not run ({_cut(lessons['error'], 120)}). Fix and re-run record, "
+                       "or the operator waives this sha (REDTEAM_LESSONS=0 disables the check).")
     for r in lessons.get("lessons", []):
         if r.get("id") in (lessons.get("failed") or []):
             reasons.append(f"brain lesson gate failed: {r.get('ref')} ({_cut(r.get('gate'), 80)}): "

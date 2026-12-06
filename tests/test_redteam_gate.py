@@ -2894,3 +2894,30 @@ def test_lesson_check_fails_open(tmp_path, monkeypatch):
     monkeypatch.setenv("REDTEAM_LESSONS", "1")
     monkeypatch.setattr(rg, "BRAIN_SCRIPT", tmp_path / "missing.py")
     assert rg.lesson_check(tmp_path / "x.txt") == {"lessons": [], "failed": []}
+
+
+def test_record_fails_closed_when_brain_gate_run_errors(tmp_path, capsys, monkeypatch):
+    """Audit 2026-12-06: a crashed/timed-out check-draft must refuse record, not pass as 'no gate failed'."""
+    _brain_with_promised_gate(tmp_path, monkeypatch)
+    text = _jt_batch(10)
+    draft = _write(tmp_path / "batch.txt", text)
+    src = _write(tmp_path / "src" / "notes.md", text)
+    _run(["ground", "--draft", str(draft), "--sources", str(src)], capsys)
+    sha12 = rg.sha_of(text, False)[:12]
+    args = ["record", "--draft", str(draft), "--sources", str(src), "--verdicts", *_verdicts(tmp_path, sha12)]
+    monkeypatch.setattr(rg, "lesson_check", lambda d: {"lessons": [], "failed": [], "error": "check-draft exit 2: boom"})
+    rc, out = _run(args, capsys)
+    assert rc == rg.EXIT_REFUSED and "brain lesson gates did not run" in out
+    monkeypatch.setattr(rg, "lesson_check", lambda d: {"lessons": [], "failed": []})
+    rc, out = _run(args, capsys)
+    assert "brain lesson gates did not run" not in out
+
+
+def test_lesson_check_reports_error_on_nonzero_exit(tmp_path, monkeypatch):
+    class R:
+        returncode, stdout, stderr = 2, "", "Traceback: boom"
+    monkeypatch.setenv("REDTEAM_LESSONS", "1")
+    monkeypatch.setattr(rg, "BRAIN_SCRIPT", _write(tmp_path / "brain.py", "# stub"))
+    monkeypatch.setattr(rg.subprocess, "run", lambda *a, **k: R())
+    rec = rg.lesson_check(_write(tmp_path / "d.txt", "x"))
+    assert rec["error"].startswith("check-draft exit 2") and rec["lessons"] == []
