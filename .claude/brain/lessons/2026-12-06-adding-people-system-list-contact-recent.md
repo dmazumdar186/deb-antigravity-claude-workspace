@@ -1,6 +1,6 @@
 ---
 id: 2026-12-06-adding-people-system-list-contact-recent
-triggers: add logins, add users, client contacts, greenjobs, onboard people
+triggers: add logins, add users, client contacts, onboard people
 scope: all
 strength: 2
 status: active
@@ -11,4 +11,4 @@ supersedes:
 ---
 When adding a client's people to any system, list every contact on that client's recent email threads (to, cc, senders) and add or flag them all, not only the names the operator typed
 
-Why: 2026-12-06 ticket tool: added Keith and Rashieda as asked but missed Diana, who is on the same GreenJobs threads; operator: how can you miss that
+Why: 2026-12-06 ticket tool: added the two client contacts the operator named but missed a third on the same client threads; operator: how can you miss that
