@@ -37,24 +37,24 @@ document.addEventListener('click', (e) => {
   if (a && !e.metaKey && !e.ctrlKey) { e.preventDefault(); closeMenu(); go(a.getAttribute('href')); }
 });
 
-// ---------- labels ----------
-const TYPE = { bug: 'Bug', defect: 'Defect', suggestion: 'Suggestion', feedback: 'Feedback' };
-const STATUS = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progress', testing: 'In testing',
-  need_info: 'Needs info from you', resolved: 'Resolved – please verify', closed: 'Closed', wont_fix: "Won't fix" };
-const NEXT = { new: 'Prodcraft has been notified and will acknowledge it shortly.',
-  acknowledged: 'Prodcraft has seen it and will start work in priority order.',
-  in_progress: 'Prodcraft is working on it now.', testing: 'A fix is ready and being tested.',
-  need_info: 'Prodcraft needs more information from you. Please add a comment below.',
-  resolved: 'Prodcraft says this is fixed. Please check it and press "Confirm fixed" or "Reopen".',
-  closed: 'Done and verified.', wont_fix: 'Prodcraft will not change this. The reason is in the comments.' };
-const SEV = { S1: 'S1 – Showstopper: a core function is blocked (e.g. admin access blocked, site down, payments fail)',
-  S2: 'S2 – Major: an important feature is broken or wrong, but work can continue',
-  S3: 'S3 – Minor: small problem, limited effect', S4: 'S4 – Cosmetic: looks wrong, works fine' };
-const PRI = { P0: 'P0 – Drop everything (S1 only, no workaround)', P1: 'P1 – Fix within a day', P2: 'P2 – Fix this week', P3: 'P3 – When possible' };
-const AFF = { all: 'All users / the whole site', admins: 'The admin team', some: 'Some users', one: 'One user' };
-const WORK = { none: 'No workaround', partial: 'Partial / painful workaround', yes: 'Easy workaround' };
-const GATE = { root_cause: 'Root cause found', fix_deployed: 'Fix deployed', tested: 'Tested by Prodcraft',
-  acceptance_met: 'Acceptance criteria met', client_verified: 'Client verified' };
+// ---------- labels (plain words; the codes S1/P0 stay internal) ----------
+const isProblem = (t) => t === 'bug' || t === 'defect';
+const TYPE = (t) => (isProblem(t) ? 'Problem' : 'Suggestion');
+const STATUS = { new: 'New', in_progress: 'In progress', need_info: 'Needs your input',
+  resolved: 'Fixed – please check', closed: 'Closed', wont_fix: 'Not doing' };
+const NEXT = { new: 'Prodcraft has been alerted and will pick it up.',
+  in_progress: 'Prodcraft is working on it.',
+  need_info: 'Prodcraft needs more information. Please add a comment below.',
+  resolved: 'Prodcraft says this is fixed. Please check, then press "Yes, it\'s fixed" or "Still broken".',
+  closed: 'Done.', wont_fix: 'Prodcraft will not do this. The reason is in the comments.' };
+const SEV = { S1: 'Critical – stops work (e.g. admins can\'t log in, site down)', S2: 'High – something important is broken',
+  S3: 'Medium – annoying, but work continues', S4: 'Low – looks wrong, works fine' };
+const SEV_SHORT = { S1: 'Critical', S2: 'High', S3: 'Medium', S4: 'Low' };
+const PRI = { P0: 'Urgent – drop everything', P1: 'Today', P2: 'This week', P3: 'When possible' };
+const PRI_SHORT = { P0: 'Urgent', P1: 'Today', P2: 'This week', P3: 'When possible' };
+// Most urgent choice allowed for each seriousness (matches the server rule).
+const MAX_PRI = { S1: 0, S2: 1, S3: 2, S4: 3 };
+const GATE = { fix_deployed: 'Fixed', tested: 'Tested by Prodcraft', client_verified: 'Confirmed by you' };
 const fmt = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z').toLocaleString() : '');
 const pill = (cls, text) => h('span', { class: `pill ${cls}` }, text);
 
@@ -71,11 +71,11 @@ function renderChrome() {
   if (!ME) return;
   const link = (href, text) => h('a', { href, 'data-nav': '' }, text);
   $menu.replaceChildren(
-    link('/new', '+ Report a bug or defect'),
-    link('/new?type=suggestion', '💡 Suggestion or feedback'),
+    link('/new', '+ Report a problem'),
+    link('/new?type=suggestion', '💡 Make a suggestion'),
     link('/', 'All tickets'),
     link('/report', 'Weekly report'),
-    h('a', { href: '/api/export.csv', download: '' }, 'Export tickets (CSV)'),
+    h('a', { href: '/api/export.csv', download: '' }, 'Download tickets'),
     ME.role === 'staff' ? link('/admin', 'Clients & logins') : null,
     h('hr'),
     link('/password', 'Change password'),
@@ -167,140 +167,145 @@ async function viewList() {
   const sel = (k, val, opts) => h('select', { onchange: (e) => setQ(k, e.target.value) },
     ...opts.map(([v, t]) => h('option', { value: v, selected: v === val }, t)));
   const filters = h('div', { class: 'filters' },
-    sel('status', status, [['open', 'Open tickets'], ['done', 'Resolved & closed'], ['all', 'All tickets']]),
-    sel('type', type, [['', 'All types'], ...Object.entries(TYPE)]),
+    sel('status', status, [['open', 'Open'], ['done', 'Fixed & closed'], ['all', 'Everything']]),
+    sel('type', type, [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']]),
     ME.role === 'staff' ? sel('tenant', tenant, [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])]) : null);
+  const urgency = (t) => (isProblem(t.type) ? pill(`p-${t.priority}`, PRI_SHORT[t.priority]) : '–');
   const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'ID'), ME.role === 'staff' ? h('th', {}, 'Client') : null, h('th', {}, 'Title'),
-      h('th', {}, 'Type'), h('th', {}, 'Severity'), h('th', {}, 'Priority'), h('th', {}, 'Status'), h('th', {}, 'Updated'))),
+    h('thead', {}, h('tr', {}, h('th', { class: 'opt' }, 'ID'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, h('th', {}, 'Title'),
+      h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
     h('tbody', {}, ...rows.map((t) => h('tr', { class: 'click', onclick: () => go(`/t/${t.id}`) },
-      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', {}, t.tenant_name) : null,
-      h('td', {}, t.title), h('td', {}, TYPE[t.type]), h('td', {}, pill(`s-${t.severity}`, t.severity)),
-      h('td', {}, pill(`p-${t.priority}`, t.priority)), h('td', {}, pill(`st-${t.status}`, STATUS[t.status])), h('td', { class: 'small muted' }, fmt(t.updated_at)))))))
-    : h('div', { class: 'card muted' }, status === 'open' ? 'No open tickets. 🎉' : 'Nothing here yet.');
+      h('td', { class: 'opt' }, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', { class: 'opt' }, t.tenant_name) : null,
+      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
+      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
+    : h('div', { class: 'card muted' }, status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
   show(
-    h('div', { class: 'actions', style: null }, h('h1', { style: null }, 'Tickets'),
-      h('a', { class: 'primary', href: '/new', 'data-nav': '' }, '+ Report a bug or defect'),
-      h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Suggestion or feedback')),
-    h('details', { class: 'card help' }, h('summary', {}, 'How this works (1 minute read)'),
+    h('div', { class: 'actions' }, h('h1', {}, 'Tickets'),
+      h('a', { class: 'primary', href: '/new', 'data-nav': '' }, '+ Report a problem'),
+      h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Make a suggestion')),
+    h('details', { class: 'card help', open: !rows.length && status === 'open' }, h('summary', {}, 'How it works'),
       h('ol', {},
-        h('li', {}, 'Press "Report a bug or defect" (something broken) or "Suggestion or feedback" (an idea). Every field helps us fix it faster.'),
-        h('li', {}, 'Severity = how bad it is. Priority = how fast it must be fixed. P0 is only for showstoppers with no workaround.'),
-        h('li', {}, 'Prodcraft is alerted at once. You can follow the status here: New → Acknowledged → In progress → In testing → Resolved.'),
-        h('li', {}, 'When a ticket says "Resolved – please verify", check it and press "Confirm fixed", or "Reopen" with a reason.'),
-        h('li', {}, 'Use Menu → Export to download your tickets, and Menu → Weekly report for a summary.'))),
+        h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
+        h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
+        h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'))),
     filters, table);
 }
 
 // ---------- new ticket ----------
 async function viewNew(preset) {
   if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
-  let type = ['bug', 'defect', 'suggestion', 'feedback'].includes(preset) ? preset : 'bug';
-  const F = {};
-  const field = (name, label, hint, el) => { F[name] = el; return h('label', {}, label, hint ? h('span', { class: 'hint' }, hint) : null, el); };
-  const ta = (ph) => h('textarea', { placeholder: ph });
-  const select = (obj, ph) => h('select', {}, h('option', { value: '' }, ph), ...Object.entries(obj).map(([v, t]) => h('option', { value: v }, t)));
-  const body = h('div'); const msg = h('div');
-  const typeBtns = h('div', { class: 'types' });
-  const isIssue = () => type === 'bug' || type === 'defect';
-
-  function draw() {
-    for (const k of Object.keys(F)) delete F[k];
-    typeBtns.replaceChildren(...[
-      ['bug', 'Bug', 'Something is broken or errors out.'],
-      ['defect', 'Defect', 'It works, but not as agreed or specified.'],
-      ['suggestion', 'Suggestion', 'An idea or improvement.'],
-      ['feedback', 'Feedback', 'A comment on how things are going.'],
-    ].map(([v, t, d]) => h('button', { type: 'button', class: v === type ? 'on' : '', onclick: () => { type = v; draw(); } }, h('b', {}, t), h('span', { class: 'small muted' }, d))));
-    const parts = [
-      ME.role === 'staff' ? field('tenant_id', 'Client', null, h('select', {}, h('option', { value: '' }, 'Choose…'), ...TENANTS.map((t) => h('option', { value: t.id }, t.name)))) : null,
-      field('title', 'Title', 'One line. Example: "Admin login blocked for all admins"', h('input', { maxlength: '150' })),
-    ];
-    if (isIssue()) parts.push(
-      h('div', { class: 'row' },
-        field('severity', 'Severity – how bad?', null, select(SEV, 'Choose…')),
-        field('priority', 'Priority – how fast?', null, select(PRI, 'Choose…'))),
-      h('div', { class: 'row' },
-        field('affected', 'Who is affected?', null, select(AFF, 'Choose…')),
-        field('workaround', 'Is there a workaround?', null, select(WORK, 'Choose…'))),
-      field('impact', 'Business impact', 'What can people not do, and what does it cost you? Example: "Admins cannot log in, so no jobs can be approved."', ta('')),
-      field('steps', 'Steps to reproduce', 'Number each step: 1. Go to… 2. Click… 3. See…', ta('1. \n2. \n3. ')),
-      h('div', { class: 'row' },
-        field('expected', 'What should happen', null, ta('')),
-        field('actual', 'What happens instead', 'Include any error message.', ta(''))),
-      field('acceptance', 'Acceptance criteria', 'How will we both know it is fixed? Example: "All 3 admins can log in and approve a job."', ta('')),
+  const type = preset === 'suggestion' ? 'suggestion' : 'bug';
+  const F = {}; const ERR = {};
+  // Same minimums as the server, shown up front so nobody is surprised after pressing Send.
+  const MIN = { title: 5, impact: type === 'bug' ? 15 : 10, steps: 10, acceptance: 10, severity: 1, priority: 1, tenant_id: 1 };
+  const field = (name, label, hint, el) => {
+    F[name] = el; ERR[name] = h('span', { class: 'ferr', role: 'alert' });
+    const need = MIN[name] > 1 ? ` (at least ${MIN[name]} characters)` : '';
+    return h('label', {}, label, hint || need ? h('span', { class: 'hint' }, `${hint || ''}${need}`) : null, el, ERR[name]);
+  };
+  const ta = (ph) => h('textarea', { placeholder: ph || '' });
+  const parts = [ME.role === 'staff' ? field('tenant_id', 'Client', null, h('select', {}, h('option', { value: '' }, 'Choose…'), ...TENANTS.map((t) => h('option', { value: t.id }, t.name)))) : null];
+  if (type === 'bug') {
+    const sev = h('select', {}, h('option', { value: '' }, 'Choose…'), ...Object.entries(SEV).map(([v, t]) => h('option', { value: v }, t)));
+    const pri = h('select', { disabled: true }, h('option', { value: '' }, 'Choose how serious first'));
+    // Only offer urgencies the chosen seriousness allows.
+    sev.addEventListener('change', () => {
+      const max = MAX_PRI[sev.value];
+      if (max == null) { pri.replaceChildren(h('option', { value: '' }, 'Choose how serious first')); pri.disabled = true; return; }
+      pri.replaceChildren(h('option', { value: '' }, 'Choose…'),
+        ...Object.entries(PRI).filter(([v]) => Number(v[1]) >= max).map(([v, t]) => h('option', { value: v }, t)));
+      pri.disabled = false;
+    });
+    parts.push(
+      field('title', 'Title', 'One line, e.g. "Admins can\'t log in"', h('input', { maxlength: '150' })),
+      h('div', { class: 'row' }, field('severity', 'How serious?', null, sev), field('priority', 'How urgent?', null, pri)),
+      field('impact', 'Impact', 'What can\'t people do because of this?', ta()),
+      field('steps', 'Steps to see it', 'What you did, and what went wrong.', ta('1. \n2. \n3. ')),
+      field('acceptance', 'Done when', 'How we\'ll both know it\'s fixed, e.g. "All admins can log in."', ta()),
       field('page_url', 'Page link (optional)', null, h('input', { type: 'url', placeholder: 'https://' })));
-    else parts.push(
-      field('steps', type === 'suggestion' ? 'Your suggestion' : 'Your feedback', null, ta('')),
-      field('impact', 'Why it matters', 'Who benefits and how?', ta('')),
-      field('acceptance', 'What good looks like', 'How would we know it is done well?', ta('')),
+  } else {
+    parts.push(
+      field('title', 'Title', 'One line', h('input', { maxlength: '150' })),
+      field('steps', 'Your idea', null, ta()),
+      field('impact', 'Why it helps', null, ta()),
       field('page_url', 'Page link (optional)', null, h('input', { type: 'url', placeholder: 'https://' })));
-    body.replaceChildren(...parts.filter(Boolean));
   }
-  draw();
-  const btn = h('button', { class: 'primary', type: 'submit' }, 'Submit ticket');
+  const msg = h('div');
+  const btn = h('button', { class: 'primary', type: 'submit' }, 'Send');
   show(h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
-    e.preventDefault(); msg.replaceChildren(); btn.disabled = true;
+    e.preventDefault(); msg.replaceChildren();
     const data = { type }; for (const [k, el] of Object.entries(F)) data[k] = el.value;
+    let first = null;
+    for (const [k, el] of Object.entries(F)) {
+      const short = MIN[k] && data[k].trim().length < MIN[k];
+      el.classList.toggle('bad', !!short);
+      ERR[k].textContent = short ? (MIN[k] > 1 ? `Please write at least ${MIN[k]} characters.` : 'Please choose one.') : '';
+      if (short && !first) first = el;
+    }
+    if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    btn.disabled = true;
     try { const r = await api('/api/tickets', { body: data }); go(`/t/${r.id}`); }
     catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   } },
-  h('h1', {}, 'New ticket'), h('p', { class: 'muted' }, 'All fields are required unless marked optional.'),
-  typeBtns, body, msg, h('div', { class: 'actions' }, btn, h('a', { class: 'ghost', href: '/', 'data-nav': '' }, 'Cancel'))));
+  h('h1', {}, type === 'bug' ? 'Report a problem' : 'Make a suggestion'),
+  h('p', { class: 'muted' }, type === 'bug' ? 'Something broken or not working as agreed. All fields needed except the page link.' : 'An idea or feedback.'),
+  ...parts.filter(Boolean), msg,
+  h('div', { class: 'actions' }, btn, h('a', { class: 'ghost', href: '/', 'data-nav': '' }, 'Cancel'))));
 }
 
 // ---------- ticket detail ----------
 async function viewTicket(id) {
   const t = await api(`/api/tickets/${id}`);
-  const isIssue = t.type === 'bug' || t.type === 'defect';
+  const prob = isProblem(t.type);
   const dl = h('dl', { class: 'fields' });
   const add = (k, v) => { if (v) dl.append(h('dt', {}, k), h('dd', {}, v)); };
-  if (isIssue) {
-    add('Business impact', t.impact); add('Who is affected', AFF[t.affected]); add('Workaround', WORK[t.workaround]);
-    add('Steps to reproduce', t.steps); add('What should happen', t.expected); add('What happens instead', t.actual);
-  } else { add(t.type === 'suggestion' ? 'Suggestion' : 'Feedback', t.steps); add('Why it matters', t.impact); }
-  add(isIssue ? 'Acceptance criteria' : 'What good looks like', t.acceptance);
+  if (prob) { add('Impact', t.impact); add('Steps to see it', t.steps); add('What happens instead', t.actual); add('Done when', t.acceptance); }
+  else { add('Idea', t.steps); add('Why it helps', t.impact); add('Done when', t.acceptance); }
   if (t.page_url) dl.append(h('dt', {}, 'Page link'), h('dd', {}, /^https?:\/\//i.test(t.page_url) ? h('a', { href: t.page_url, target: '_blank', rel: 'noopener noreferrer' }, t.page_url) : t.page_url));
 
   const timeline = h('div', { class: 'timeline' }, ...(t.comments.length ? t.comments.map((c) => h('div', { class: `c ${c.kind === 'event' ? 'event' : ''} ${c.author_role === 'staff' ? 'staff' : ''}` },
     h('div', { class: 'meta' }, `${c.author || 'System'}${c.author_role === 'staff' ? ' (Prodcraft)' : ''} · ${fmt(c.created_at)}`), c.body)) : [h('p', { class: 'muted' }, 'No comments yet.')]));
-  const cbox = h('textarea', { placeholder: 'Add a comment or more detail…' });
+  const cbox = h('textarea', { placeholder: 'Add a comment…' });
   const msg = h('div');
   const run = async (fn) => { msg.replaceChildren(); try { await fn(); await viewTicket(id); } catch (e) { msg.replaceChildren(errBox(e.message)); } };
 
-  // Side panel: status, gates, controls
-  const side = h('div', { class: 'card' }, h('h2', {}, 'Status'), pill(`st-${t.status}`, STATUS[t.status]), h('p', { class: 'small muted' }, NEXT[t.status]));
+  const side = h('div', { class: 'card' }, h('h2', {}, 'Status'), pill(`st-${t.status}`, STATUS[t.status] || t.status), h('p', { class: 'small muted' }, NEXT[t.status] || ''));
   const gateBoxes = {};
-  side.append(h('h2', {}, 'Resolution gates'), h('div', { class: 'gates' }, ...Object.entries(GATE).map(([g, label]) => {
-    gateBoxes[g] = h('input', { type: 'checkbox', checked: !!t.gates[g], disabled: ME.role !== 'staff' });
-    return h('label', {}, gateBoxes[g], label);
+  side.append(h('h2', {}, 'Checklist'), h('div', { class: 'gates' }, ...Object.entries(GATE).map(([g, label]) => {
+    if (ME.role !== 'staff') return h('div', { class: t.gates[g] ? 'tick done' : 'tick' }, `${t.gates[g] ? '✓' : '○'} ${label}`);
+    gateBoxes[g] = h('input', { type: 'checkbox', checked: !!t.gates[g] });
+    return h('label', {}, gateBoxes[g], g === 'client_verified' ? 'Confirmed by client' : label);
   })));
   if (ME.role === 'staff') {
     const st = h('select', {}, ...Object.entries(STATUS).map(([v, l]) => h('option', { value: v, selected: v === t.status }, l)));
-    const sv = h('select', {}, ...Object.keys(SEV).map((v) => h('option', { value: v, selected: v === t.severity }, v)));
-    const pr = h('select', {}, ...Object.keys(PRI).map((v) => h('option', { value: v, selected: v === t.priority }, v)));
-    side.append(h('label', {}, 'Set status', st), h('div', { class: 'row' }, h('label', {}, 'Severity', sv), h('label', {}, 'Priority', pr)),
+    const sv = h('select', {}, ...Object.keys(SEV).map((v) => h('option', { value: v, selected: v === t.severity }, SEV_SHORT[v])));
+    const pr = h('select', {}, ...Object.keys(PRI).map((v) => h('option', { value: v, selected: v === t.priority }, PRI_SHORT[v])));
+    side.append(h('label', {}, 'Status', st),
+      prob ? h('div', { class: 'row' }, h('label', {}, 'How serious', sv), h('label', {}, 'How urgent', pr)) : null,
       h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => run(() => api(`/api/tickets/${id}/update`, { body: {
-        status: st.value, severity: sv.value, priority: pr.value, gates: Object.fromEntries(Object.entries(gateBoxes).map(([g, b]) => [g, b.checked])) } })) }, 'Save changes')));
+        status: st.value, ...(prob ? { severity: sv.value, priority: pr.value } : {}),
+        gates: Object.fromEntries(Object.entries(gateBoxes).map(([g, b]) => [g, b.checked])) } })) }, 'Save')));
   } else if (t.status === 'resolved' || t.status === 'closed') {
     const why = h('textarea', { placeholder: 'What is still wrong?' });
     side.append(
-      t.status === 'resolved' ? h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => run(() => api(`/api/tickets/${id}/update`, { body: { action: 'verify' } })) }, '✓ Confirm fixed')) : null,
-      h('details', {}, h('summary', {}, 'Not fixed? Reopen'), why,
-        h('div', { class: 'actions' }, h('button', { class: 'ghost', onclick: () => run(() => api(`/api/tickets/${id}/update`, { body: { action: 'reopen', reason: why.value } })) }, 'Reopen ticket'))));
+      t.status === 'resolved' ? h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => run(() => api(`/api/tickets/${id}/update`, { body: { action: 'verify' } })) }, '✓ Yes, it\'s fixed')) : null,
+      h('details', {}, h('summary', {}, 'Still broken?'), why,
+        h('div', { class: 'actions' }, h('button', { class: 'ghost', onclick: () => run(() => api(`/api/tickets/${id}/update`, { body: { action: 'reopen', reason: why.value } })) }, 'Reopen'))));
   }
   side.append(msg);
 
   show(
     h('p', {}, h('a', { href: '/', 'data-nav': '' }, '← All tickets')),
     h('div', { class: 'card' },
-      h('div', { class: 'small muted' }, `${t.key} · ${TYPE[t.type]}${ME.role === 'staff' ? ` · ${t.tenant_name}` : ''} · reported by ${t.reporter_name} · ${fmt(t.created_at)}`),
+      h('div', { class: 'small muted' }, `${t.key} · ${TYPE(t.type)}${ME.role === 'staff' ? ` · ${t.tenant_name}` : ''} · ${t.reporter_name} · ${fmt(t.created_at)}`),
       h('h1', {}, t.title),
-      h('div', { class: 'actions', style: null }, pill(`s-${t.severity}`, SEV[t.severity].split(':')[0]), pill(`p-${t.priority}`, PRI[t.priority].split(' (')[0]))),
+      h('div', { class: 'actions' }, pill(`st-${t.status}`, STATUS[t.status] || t.status),
+        prob ? pill(`s-${t.severity}`, `Serious: ${SEV_SHORT[t.severity]}`) : null, prob ? pill(`p-${t.priority}`, `Urgency: ${PRI_SHORT[t.priority]}`) : null),
+      h('p', { class: 'small muted' }, NEXT[t.status] || '')),
     h('div', { class: 'grid2' },
       h('div', {},
         h('div', { class: 'card' }, dl),
-        h('div', { class: 'card' }, h('h2', {}, 'Updates & comments'), timeline, cbox,
+        h('div', { class: 'card' }, h('h2', {}, 'Comments'), timeline, cbox,
           h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => run(() => api(`/api/tickets/${id}/comments`, { body: { body: cbox.value } })) }, 'Post comment')))),
       side));
 }
@@ -311,20 +316,21 @@ async function viewReport() {
   const tenant = new URLSearchParams(location.search).get('tenant') || '';
   const qs = tenant ? `?tenant=${encodeURIComponent(tenant)}` : '';
   const rows = await api(`/api/report${qs}`);
-  const cols = [['week_of', 'Week of'], ['opened', 'Opened'], ['urgent_opened', 'P0/P1 opened'], ['suggestions', 'Suggestions & feedback'],
-    ['resolved', 'Resolved'], ['open_at_week_end', 'Open at week end'], ['median_first_response_h', 'Median first response (hours)'], ['median_time_to_resolve_h', 'Median time to resolve (hours)']];
+  const cols = [['week_of', 'Week'], ['opened', 'New'], ['urgent_opened', 'Urgent*'], ['resolved', 'Fixed'],
+    ['open_at_week_end', 'Open'], ['median_first_response_h', 'Reply (h)'], ['median_time_to_resolve_h', 'Fix (h)']];
+  for (const r of rows) r.week_of = new Date(r.week_of + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const tot = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
   show(
-    h('div', { class: 'actions' }, h('h1', {}, 'Weekly report – last 12 weeks'),
-      ME.role === 'staff' ? h('select', { style: null, onchange: (e) => go(`/report${e.target.value ? `?tenant=${e.target.value}` : ''}`) },
+    h('div', { class: 'actions' }, h('h1', {}, 'Weekly report'),
+      ME.role === 'staff' ? h('select', { onchange: (e) => go(`/report${e.target.value ? `?tenant=${e.target.value}` : ''}`) },
         h('option', { value: '' }, 'All clients'), ...TENANTS.map((t) => h('option', { value: t.id, selected: String(t.id) === tenant }, t.name))) : null,
-      h('a', { class: 'ghost', href: `/api/report.csv${qs}`, download: '' }, 'Download CSV')),
-    h('div', { class: 'tablewrap' }, h('table', {},
+      h('a', { class: 'ghost', href: `/api/report.csv${qs}`, download: '' }, 'Download')),
+    h('div', { class: 'tablewrap' }, h('table', { class: 'compact' },
       h('thead', {}, h('tr', {}, ...cols.map(([, l]) => h('th', {}, l)))),
       h('tbody', {}, ...rows.slice().reverse().map((r) => h('tr', {}, ...cols.map(([k]) => h('td', {}, r[k] === '' ? '–' : r[k])))),
-        h('tr', {}, h('td', {}, h('b', {}, 'Total')), h('td', {}, h('b', {}, tot('opened'))), h('td', {}, h('b', {}, tot('urgent_opened'))),
-          h('td', {}, h('b', {}, tot('suggestions'))), h('td', {}, h('b', {}, tot('resolved'))), h('td', {}), h('td', {}), h('td', {}))))),
-    h('p', { class: 'muted small' }, 'Weeks start on Monday (UTC). First response = time until Prodcraft first replied or changed the ticket.'));
+        h('tr', {}, h('td', {}, h('b', {}, 'Last 12 weeks')), h('td', {}, h('b', {}, tot('opened'))), h('td', {}, h('b', {}, tot('urgent_opened'))),
+          h('td', {}, h('b', {}, tot('resolved'))), h('td', {}), h('td', {}), h('td', {}))))),
+    h('p', { class: 'muted small' }, 'Week = week starting Monday. Urgent* = tickets marked Urgent or Today. Reply (h) = typical hours until Prodcraft first replied. Fix (h) = typical hours to fix. Download gives the full table.'));
 }
 
 // ---------- admin ----------

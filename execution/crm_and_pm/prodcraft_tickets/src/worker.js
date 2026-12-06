@@ -6,14 +6,12 @@ import { WorkerMailer } from 'worker-mailer';
 
 const SESSION_DAYS = 14;
 const PBKDF2_ITERS = 100000;
-const TYPES = ['bug', 'defect', 'suggestion', 'feedback'];
 const SEVERITIES = ['S1', 'S2', 'S3', 'S4'];
 const PRIORITIES = ['P0', 'P1', 'P2', 'P3'];
-const STATUSES = ['new', 'acknowledged', 'in_progress', 'testing', 'need_info', 'resolved', 'closed', 'wont_fix'];
-const OPEN_STATUSES = ['new', 'acknowledged', 'in_progress', 'testing', 'need_info'];
-const GATES = ['root_cause', 'fix_deployed', 'tested', 'acceptance_met', 'client_verified'];
-const AFFECTED = ['all', 'admins', 'some', 'one'];
-const WORKAROUND = ['none', 'partial', 'yes'];
+const NEW_TYPES = ['bug', 'suggestion']; // older rows may still say defect / feedback
+const STATUSES = ['new', 'in_progress', 'need_info', 'resolved', 'closed', 'wont_fix'];
+const OPEN_STATUSES = ['new', 'in_progress', 'need_info'];
+const GATES = ['fix_deployed', 'tested', 'client_verified'];
 // Highest priority a client may pick for each severity (P0 is the most urgent).
 const MAX_PRIORITY = { S1: 0, S2: 1, S3: 2, S4: 3 };
 
@@ -186,35 +184,27 @@ async function loadTicket(env, me, id) {
   return t;
 }
 
+// Two kinds only: 'bug' (shown as "Problem") and 'suggestion' (ideas and feedback).
+const SEV_WORD = { S1: 'Critical', S2: 'High', S3: 'Medium', S4: 'Low' };
+const PRI_WORD = { P0: 'Urgent', P1: 'Today', P2: 'This week', P3: 'When possible' };
 function validateTicket(b, isStaff) {
-  const type = oneOf(b.type, TYPES, 'Type');
-  const out = { type, title: str(b.title, 'Title', 5, 150), page_url: str(b.page_url || '', 'Page link', 0, 500) };
-  if (type === 'bug' || type === 'defect') {
-    out.severity = oneOf(b.severity, SEVERITIES, 'Severity');
-    out.priority = oneOf(b.priority, PRIORITIES, 'Priority');
-    out.impact = str(b.impact, 'Business impact', 20, 3000);
-    out.affected = oneOf(b.affected, AFFECTED, 'Who is affected');
-    out.workaround = oneOf(b.workaround, WORKAROUND, 'Workaround');
-    out.steps = str(b.steps, 'Steps to reproduce', 10, 5000);
-    out.expected = str(b.expected, 'What should happen', 5, 3000);
-    out.actual = str(b.actual, 'What happens instead', 5, 3000);
-    out.acceptance = str(b.acceptance, 'Acceptance criteria', 10, 3000);
-    if (!isStaff) {
-      const p = PRIORITIES.indexOf(out.priority);
-      if (p < MAX_PRIORITY[out.severity])
-        bad(`Priority ${out.priority} is not allowed with severity ${out.severity}. ` +
-          `P0 needs S1 (showstopper), P1 needs S1 or S2, P2 needs S3 or higher.`);
-      if (out.priority === 'P0' && out.workaround !== 'none')
-        bad('P0 is only for issues with no workaround. Choose P1, or set Workaround to "No workaround".');
-      if (out.priority === 'P0' && !['all', 'admins'].includes(out.affected))
-        bad('P0 is only for issues that block all users or the admin team. Choose P1 or lower.');
-    }
+  const type = oneOf(b.type, NEW_TYPES, 'Type');
+  const out = { type, title: str(b.title, 'Title', 5, 150), page_url: str(b.page_url || '', 'Page link', 0, 500),
+    affected: '', workaround: '', expected: '', actual: '' };
+  if (type === 'bug') {
+    out.severity = oneOf(b.severity, SEVERITIES, 'How serious');
+    out.priority = oneOf(b.priority, PRIORITIES, 'How urgent');
+    out.impact = str(b.impact, 'Impact', 15, 3000);
+    out.steps = str(b.steps, 'Steps to see it', 10, 5000);
+    out.acceptance = str(b.acceptance, 'Done when', 10, 3000);
+    if (!isStaff && PRIORITIES.indexOf(out.priority) < MAX_PRIORITY[out.severity])
+      bad(`"${PRI_WORD[out.priority]}" is too urgent for a ${SEV_WORD[out.severity]} problem. ` +
+        'Urgent is only for Critical problems; Today needs Critical or High.');
   } else {
     out.severity = 'S4'; out.priority = 'P3';
-    out.impact = str(b.impact, 'Why it matters', 10, 3000);
-    out.steps = str(b.steps, 'Your suggestion', 10, 5000);
-    out.acceptance = str(b.acceptance, 'What good looks like', 10, 3000);
-    out.affected = 'all'; out.workaround = 'yes'; out.expected = ''; out.actual = '';
+    out.steps = str(b.steps, 'Your idea', 10, 5000);
+    out.impact = str(b.impact, 'Why it helps', 10, 3000);
+    out.acceptance = '';
   }
   return out;
 }
@@ -240,7 +230,7 @@ async function createTicket(req, env, me, ctx) {
     } catch (e) { if (attempt === 2 || !String(e).includes('UNIQUE')) throw e; }
   }
   const t = await loadTicket(env, me, res.id);
-  ctx.waitUntil(notify(env, req, t, `New ${t.type}`, `${t.impact}`, me));
+  ctx.waitUntil(notify(env, req, t, t.type === 'bug' ? 'New problem' : 'New suggestion', `${t.impact}`, me));
   return json({ id: t.id, key: ticketKey(t) }, 201);
 }
 
@@ -252,7 +242,8 @@ async function listTickets(req, env, me) {
   if (st === 'open') where.push(`t.status IN (${OPEN_STATUSES.map(() => '?').join(',')})`), binds.push(...OPEN_STATUSES);
   else if (st === 'done') where.push(`t.status IN ('resolved','closed','wont_fix')`);
   const ty = url.searchParams.get('type');
-  if (ty && TYPES.includes(ty)) where.push('t.type = ?'), binds.push(ty);
+  if (ty === 'bug') where.push(`t.type IN ('bug','defect')`);
+  else if (ty === 'suggestion') where.push(`t.type IN ('suggestion','feedback')`);
   const tn = url.searchParams.get('tenant');
   if (me.role === 'staff' && tn && /^\d+$/.test(tn)) where.push('t.tenant_id = ?'), binds.push(Number(tn));
   const rows = await env.DB.prepare(
@@ -286,8 +277,9 @@ async function addComment(req, env, me, id, ctx) {
   return json({ ok: true });
 }
 
-const LABEL = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progress', testing: 'In testing',
-  need_info: 'Needs info from you', resolved: 'Resolved - please verify', closed: 'Closed', wont_fix: "Won't fix" };
+const LABEL = { new: 'New', in_progress: 'In progress', need_info: 'Needs your input',
+  resolved: 'Fixed - please check', closed: 'Closed', wont_fix: 'Not doing' };
+const GATE_LABEL = { fix_deployed: 'Fixed', tested: 'Tested by Prodcraft', client_verified: 'Confirmed by you' };
 
 async function updateTicket(req, env, me, id, ctx) {
   const t = await loadTicket(env, me, id);
@@ -304,30 +296,29 @@ async function updateTicket(req, env, me, id, ctx) {
     } else if (b.action === 'reopen') {
       if (!['resolved', 'closed'].includes(t.status)) bad('Only a resolved or closed ticket can be reopened.');
       const why = str(b.reason, 'Reason for reopening', 5, 3000);
-      delete gates.client_verified; delete gates.acceptance_met; delete gates.tested;
-      sets.status = 'acknowledged'; sets.resolved_at = null; sets.closed_at = null;
+      delete gates.client_verified; delete gates.tested;
+      sets.status = 'in_progress'; sets.resolved_at = null; sets.closed_at = null;
       events.push(`${me.name} reopened the ticket: ${why}`);
     } else bad('Unknown action.');
   } else {
     if (b.gates && typeof b.gates === 'object') {
       for (const g of GATES) {
         const want = b.gates[g] ? 1 : 0; const had = gates[g] ? 1 : 0;
-        if (want !== had) { if (want) gates[g] = 1; else delete gates[g]; events.push(`Gate "${g.replace('_', ' ')}" ${want ? 'passed' : 'unticked'}.`); }
+        if (want !== had) { if (want) gates[g] = 1; else delete gates[g]; events.push(`${want ? '✓' : '✗'} ${GATE_LABEL[g]}`); }
       }
     }
     for (const [f, list] of [['severity', SEVERITIES], ['priority', PRIORITIES]]) {
-      if (b[f] && b[f] !== t[f]) { oneOf(b[f], list, f); sets[f] = b[f]; events.push(`Prodcraft re-triaged ${f} ${t[f]} → ${b[f]}.`); }
+      if (b[f] && b[f] !== t[f]) { oneOf(b[f], list, f); sets[f] = b[f]; const W = f === 'severity' ? SEV_WORD : PRI_WORD; events.push(`Prodcraft changed ${f === 'severity' ? 'how serious' : 'how urgent'}: ${W[t[f]]} → ${W[b[f]]}.`); }
     }
     if (b.status && b.status !== t.status) {
       oneOf(b.status, STATUSES, 'Status');
-      const need = (t.type === 'bug' || t.type === 'defect') ? ['root_cause', 'fix_deployed', 'tested', 'acceptance_met'] : ['acceptance_met'];
       if (b.status === 'resolved') {
-        const missing = need.filter((g) => !gates[g]);
-        if (missing.length) bad(`Cannot resolve yet. Gates not passed: ${missing.map((g) => g.replace('_', ' ')).join(', ')}.`);
+        const missing = ['fix_deployed', 'tested'].filter((g) => !gates[g]);
+        if (missing.length) bad(`Tick ${missing.map((g) => `"${GATE_LABEL[g]}"`).join(' and ')} first.`);
         sets.resolved_at = now;
       }
-      if (b.status === 'closed' && t.status !== 'resolved') bad('Only a resolved ticket can be closed.');
-      if (b.status === 'closed' && !gates.client_verified) bad('Cannot close until the client has verified (tick "client verified" once they confirm).');
+      if (b.status === 'closed' && t.status !== 'resolved') bad('Only a fixed ticket can be closed.');
+      if (b.status === 'closed' && !gates.client_verified) bad('Close needs the client to confirm (or tick "Confirmed by you" when they confirm by email).');
       if (b.status === 'closed' || b.status === 'wont_fix') sets.closed_at = now;
       if (OPEN_STATUSES.includes(b.status)) { sets.resolved_at = null; sets.closed_at = null; }
       sets.status = b.status;
@@ -371,9 +362,14 @@ async function scopedTickets(req, env, me) {
 }
 
 async function exportCsv(req, env, me) {
-  const rows = (await scopedTickets(req, env, me)).map((t) => ({ ...t, key: ticketKey(t), status: LABEL[t.status] || t.status }));
-  const cols = ['key', 'tenant_name', 'type', 'title', 'severity', 'priority', 'status', 'impact', 'affected', 'workaround',
-    'steps', 'expected', 'actual', 'acceptance', 'page_url', 'reporter_name', 'created_at', 'first_response_at', 'resolved_at', 'closed_at'];
+  const isProblem = (t) => t.type === 'bug' || t.type === 'defect';
+  const rows = (await scopedTickets(req, env, me)).map((t) => ({
+    ID: ticketKey(t), Client: t.tenant_name, Type: isProblem(t) ? 'Problem' : 'Suggestion', Title: t.title,
+    'How serious': isProblem(t) ? SEV_WORD[t.severity] : '', 'How urgent': isProblem(t) ? PRI_WORD[t.priority] : '',
+    Status: LABEL[t.status] || t.status, Impact: t.impact, 'Steps / idea': t.steps, 'Done when': t.acceptance,
+    'Page link': t.page_url, 'Reported by': t.reporter_name, Reported: t.created_at, 'First reply': t.first_response_at || '',
+    Fixed: t.resolved_at || '', Closed: t.closed_at || '' }));
+  const cols = rows.length ? Object.keys(rows[0]) : ['ID'];
   return csvResponse(csv(rows, cols), `prodcraft-tickets-${new Date().toISOString().slice(0, 10)}.csv`);
 }
 
@@ -398,14 +394,17 @@ async function weeklyReport(req, env, me) {
     return {
       week_of: s.toISOString().slice(0, 10), opened: opened.length,
       urgent_opened: opened.filter((t) => t.priority === 'P0' || t.priority === 'P1').length,
-      suggestions: opened.filter((t) => t.type === 'suggestion' || t.type === 'feedback').length,
       resolved: resolved.length, open_at_week_end: openAtEnd.length,
       median_first_response_h: r1(median(resp)), median_time_to_resolve_h: r1(median(fix)),
     };
   });
   const url = new URL(req.url);
-  if (url.pathname.endsWith('.csv'))
-    return csvResponse(csv(rows, Object.keys(rows[0])), `prodcraft-weekly-report-${new Date().toISOString().slice(0, 10)}.csv`);
+  if (url.pathname.endsWith('.csv')) {
+    const head = { week_of: 'Week of', opened: 'New tickets', urgent_opened: 'Urgent or Today', resolved: 'Fixed',
+      open_at_week_end: 'Still open', median_first_response_h: 'Typical first reply (hours)', median_time_to_resolve_h: 'Typical time to fix (hours)' };
+    const out = rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [head[k], v])));
+    return csvResponse(csv(out, Object.values(head)), `prodcraft-weekly-report-${new Date().toISOString().slice(0, 10)}.csv`);
+  }
   return json(rows);
 }
 
@@ -468,7 +467,8 @@ async function admin(req, env, me, path) {
 // ---------- notifications (fail loud: each channel reports the other's failure) ----------
 async function notify(env, req, t, what, detail, me) {
   const link = `${new URL(req.url).origin}/t/${t.id}`;
-  const head = `${what}: ${ticketKey(t)} [${t.severity}/${t.priority}] ${t.type} from ${t.tenant_name}`;
+  const isProblem = t.type === 'bug' || t.type === 'defect';
+  const head = `${what}: ${ticketKey(t)}${isProblem ? ` [${SEV_WORD[t.severity]} / ${PRI_WORD[t.priority]}]` : ''} from ${t.tenant_name}`;
   const text = `${head}\n${t.title}\n\n${String(detail).slice(0, 1500)}\n\nBy: ${me.name}\n${link}`;
   const errs = [];
   let emailed = false;
@@ -502,6 +502,7 @@ async function notify(env, req, t, what, detail, me) {
     } catch (e) { errs.push(`telegram ${e.message}`); }
   } else errs.push('telegram not configured');
   if (!tg && !emailed) console.error('NOTIFY FAILED', ticketKey(t), errs.join('; '));
+  else console.log('NOTIFY', ticketKey(t), `email=${emailed} telegram=${tg}`, errs.join('; '));
 }
 
 // ---------- router ----------
