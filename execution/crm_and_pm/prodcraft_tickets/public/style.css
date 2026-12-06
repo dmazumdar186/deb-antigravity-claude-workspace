@@ -33,6 +33,8 @@ th, td { text-align:left; padding:9px 10px; border-bottom:1px solid var(--line);
 th { font-size:13px; color:var(--muted); font-weight:600; background:#fafbfc; }
 tr.click { cursor:pointer; } tr.click:hover td { background:#f3f6fb; }
 .tablewrap { overflow-x:auto; border:1px solid var(--line); border-radius:12px; }
+.tablewrap table { min-width:680px; } td:first-child { white-space:nowrap; }
+@media (max-width:480px) { .banner { padding:8px 10px; gap:8px; } .client { font-size:12px; } .brand { font-size:16px; } }
 .pill { display:inline-block; padding:1px 8px; border-radius:99px; font-size:12px; font-weight:600; background:#eef1f5; white-space:nowrap; }
 .p-P0, .s-S1 { background:#fdecea; color:var(--red); } .p-P1, .s-S2 { background:#fff4e5; color:var(--amber); }
 .st-resolved, .st-closed { background:#e8f5e9; color:var(--green); } .st-need_info { background:#fff4e5; color:var(--amber); }

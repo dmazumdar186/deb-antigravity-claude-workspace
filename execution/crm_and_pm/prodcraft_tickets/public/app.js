@@ -25,7 +25,7 @@ async function api(path, opts = {}) {
   if (opts.body) { init.method = opts.method || 'POST'; init.headers['content-type'] = 'application/json'; init.body = JSON.stringify(opts.body); }
   const r = await fetch(path, init);
   const data = await r.json().catch(() => ({}));
-  if (r.status === 401 && path !== '/api/login') { ME = null; route(); throw new Error(data.error || 'Please sign in.'); }
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/me') { ME = null; route(); throw new Error(data.error || 'Please sign in.'); }
   if (!r.ok) throw new Error(data.error || `Error ${r.status}`);
   return data;
 }
@@ -99,6 +99,9 @@ async function route() {
   renderChrome();
   if (!ME) {
     const m = path.match(/^\/c\/([a-z0-9-]+)\/?$/);
+    // A client whose session expired on another page goes back to their own link.
+    const saved = localStorage.getItem('pt_slug');
+    if (!m && saved && /^[a-z0-9-]+$/.test(saved)) { history.replaceState({}, '', `/c/${saved}`); return viewLogin(saved); }
     return viewLogin(m ? m[1] : '');
   }
   if (ME.must_change_pw) return viewPassword(true);
@@ -123,6 +126,7 @@ function viewLogin(slug) {
     e.preventDefault(); btn.disabled = true; msg.replaceChildren();
     try {
       await api('/api/login', { body: { email: email.value, password: pw.value, slug } });
+      if (slug) localStorage.setItem('pt_slug', slug); else localStorage.removeItem('pt_slug');
       ME = null; history.replaceState({}, '', '/'); await route();
     } catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; }
   } },
@@ -231,7 +235,7 @@ async function viewNew(preset) {
       field('impact', 'Why it matters', 'Who benefits and how?', ta('')),
       field('acceptance', 'What good looks like', 'How would we know it is done well?', ta('')),
       field('page_url', 'Page link (optional)', null, h('input', { type: 'url', placeholder: 'https://' })));
-    body.replaceChildren(...parts);
+    body.replaceChildren(...parts.filter(Boolean));
   }
   draw();
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Submit ticket');
@@ -239,7 +243,7 @@ async function viewNew(preset) {
     e.preventDefault(); msg.replaceChildren(); btn.disabled = true;
     const data = { type }; for (const [k, el] of Object.entries(F)) data[k] = el.value;
     try { const r = await api('/api/tickets', { body: data }); go(`/t/${r.id}`); }
-    catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; }
+    catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   } },
   h('h1', {}, 'New ticket'), h('p', { class: 'muted' }, 'All fields are required unless marked optional.'),
   typeBtns, body, msg, h('div', { class: 'actions' }, btn, h('a', { class: 'ghost', href: '/', 'data-nav': '' }, 'Cancel'))));
