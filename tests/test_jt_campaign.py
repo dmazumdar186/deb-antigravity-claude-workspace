@@ -574,3 +574,365 @@ def test_holiday_window():
     assert not m.in_holiday(dt.date(2026, 12, 23)) and not m.in_holiday(
         dt.date(2027, 1, 2)
     )
+
+
+# ----------------------------------------------------------------------------- sequence v2 (2026-12-06)
+from execution.gtm_client_workflows import jt_copy_v2 as v2  # noqa: E402
+
+V2_SECTIONS = [
+    (
+        "ACME MED",
+        "Dr. Zed",
+        "acme-med.com",
+        "Congratulations on the May 1 FDA clearance for Widget. I noticed the product page on acme-med.com doesn't list it yet.",
+        "It was NuVasive's agency of record for six years and developed SeaSpine's brand when it spun out of Integra.",
+    ),
+    (
+        "BETA BUILD",
+        "Bob",
+        "betabuild.com",
+        "Congratulations on the June 2 Navy award for the hangar repairs. I noticed the projects page on betabuild.com shows two projects, all in Ohio, so a contracting officer sees no Navy work there.",
+        "The website it built for Hensel Phelps won two first-place SMPS awards for Best Website.",
+    ),
+    (
+        "GAMMA ROOF",
+        "Gail",
+        "gammaroof.com",
+        "Congratulations on the July 3 acquisition. I noticed the news page on gammaroof.com doesn't mention it yet.",
+        "The website it built for Hensel Phelps won two first-place SMPS awards for Best Website.",
+    ),
+]
+
+
+def v2_text(n: int = 3) -> str:
+    out = ["Les,", "", "Intro.", ""]
+    for i, (co, name, dom, pers, proof) in enumerate(V2_SECTIONS[:n], 1):
+        out += [
+            "~~~~~~~~~~~~~~~~~~~~",
+            "",
+            f"{i}. {co} (Testville)",
+            "",
+            "Email 1",
+            f"Subject: news on {dom}",
+            "",
+            f"{name},",
+            "",
+            pers,
+            "",
+            f"I'm a referral partner of Jacob Tyler (https://www.jacobtyler.com). {proof}",
+            "",
+            "If you would be interested, I'll set up 15 minutes.",
+            "",
+            "Follow-up, five days later",
+            "",
+            f"{name},",
+            "",
+            "One more on Jacob Tyler: something else.",
+            "",
+        ]
+    return "\n".join(out)
+
+
+class FakeV2(FakeInstantly):
+    """FakeInstantly + pause, lead PATCH and top-level lead fields (personalization)."""
+
+    def request(self, method: str, url: str, **kw):
+        path = url.replace(m.API, "")
+        body = kw.get("json") or {}
+        if method == "POST" and path.endswith("/pause"):
+            self.calls.append((method, path))
+            c = next(c for c in self.campaigns if c["id"] == path.split("/")[2])
+            c["status"] = 2
+            return Resp({})
+        if method == "PATCH" and path.startswith("/leads/"):
+            self.calls.append((method, path))
+            lid = path.split("/")[2]
+            lead = next(
+                x for ls in self.leads.values() for x in ls if x.get("id") == lid
+            )
+            lead.setdefault("payload", {}).update(body.get("custom_variables") or {})
+            for k, v in body.items():
+                if k != "custom_variables":
+                    lead[k] = v
+                    lead["payload"][k] = v
+            return Resp(lead)
+        if method == "POST" and path == "/leads":
+            self.calls.append((method, path))
+            self.leads.setdefault(body["campaign"], []).append(
+                {
+                    "id": f"L{len(self.calls)}",
+                    "email": body["email"],
+                    "status": 1,
+                    "personalization": body.get("personalization"),
+                    "payload": {
+                        **body["custom_variables"],
+                        "personalization": body.get("personalization"),
+                    },
+                }
+            )
+            return Resp({"id": "x"})
+        return super().request(method, url, **kw)
+
+
+INFLIGHT_BODY_2 = m.to_html(
+    "Val,\n\nOne more on Jacob Tyler: it created Navigate BioPharma's logo mark, tagline and brand story."
+    "\n\nDebanjan"
+)
+
+
+def jt_live_campaign(fake: FakeV2, with_proof: bool = True) -> dict:
+    """Live state read 2026-12-06: DM_Jacob Tyler ACTIVE on the v1 two-step sequence, a lead at stepID 0_0_0."""
+    camp = {
+        **m.campaign_payload(["in2@send.test"], 12),
+        "id": "C-live",
+        "status": 1,
+    }
+    fake.campaigns.append(camp)
+    fake.leads["C-live"] = [
+        {
+            "id": "L-old",
+            "email": "val@old-batch.com",
+            "status": 1,
+            "timestamp_last_contact": "2026-12-01T15:17:36Z",
+            "status_summary": {"lastStep": {"stepID": "0_0_0"}},
+            "payload": {
+                "subject_1": "s",
+                "body_1": "<div>b1</div>",
+                "body_2": INFLIGHT_BODY_2 if with_proof else "<div>Val,</div>",
+                "firstName": "Val",
+            },
+        }
+    ]
+    return camp
+
+
+def run_plan_v2(tmp_path, fake, rv, n=3, extra=()):
+    src = tmp_path / "batch.txt"
+    src.write_text(v2_text(n), encoding="utf-8")
+    argv = ["plan", "--input-text", str(src), "--sequence", "v2", "--expect", str(n)]
+    a = m.build_parser().parse_args(
+        [*argv, "--out", str(tmp_path / "plan.json"), *extra]
+    )
+    api = m.Instantly("k", live=False, session=fake, email_gap=0)
+    return m.cmd_plan(a, api=api, lo=FakeLO(), rv=rv)
+
+
+def pass_seed_v2(tmp_path, plan, mutate=None):
+    vals = v2.lead_values(m.seed_row(plan))
+    body = v2.fill(v2.options(v2.STEP1)[5], vals)
+    if mutate:
+        body = mutate(body)
+    return m.seed_pass(tmp_path / "plan.json", body.replace("\n", "\r\n") + "  \r\n")
+
+
+ALL_SAFE = {
+    "zed@acme-med.com": SAFE,
+    "bob@betabuild.com": SAFE,
+    "gail@gammaroof.com": SAFE,
+}
+V2_EMAILS = (
+    '{"1": "zed@acme-med.com", "2": "bob@betabuild.com", "3": "gail@gammaroof.com"}'
+)
+
+
+def v2_plan(tmp_path, fake):
+    plan = run_plan_v2(tmp_path, fake, make_rv(ALL_SAFE), extra=["--emails", V2_EMAILS])
+    pass_seed_v2(tmp_path, plan)
+    return plan, m.plan_sha(tmp_path / "plan.json")
+
+
+def test_v2_personalization_extracted_cased_and_jab_cut():
+    secs = m.parse_sections(v2_text(), expect=3)
+    rows = [m.v2_fields(s) for s in secs]
+    assert rows[0]["personalization"] == (
+        "congratulations on the May 1 FDA clearance for Widget. i noticed the product page on "
+        "acme-med.com doesn't list it yet."
+    )
+    # the ", so a contracting officer ..." inference is cut; the observation stays word for word
+    assert rows[1]["personalization"].endswith("shows two projects, all in Ohio.")
+    assert [r["sector"] for r in rows] == ["medtech", "construction", "construction"]
+    assert rows[0]["jt_proof"].startswith("it was NuVasive's agency of record")
+    assert "Navigate Biopharma" in rows[0]["jt_second_proof"]
+    assert "Helix Electric" in rows[1]["jt_second_proof"]
+    assert m.v2_fields(secs[2], "medtech")["sector"] == "medtech"  # operator override
+
+
+def test_v2_personalization_missing_fails_loud():
+    with pytest.raises(SystemExit, match="PERSONALIZATION NOT FOUND"):
+        m.extract_personalization("Bob,\n\nHello there.\n\nBye")
+    with pytest.raises(SystemExit, match="unknown sector"):
+        m.v2_fields(m.parse_sections(v2_text(1), expect=1)[0], "fintech")
+
+
+def test_v2_sector_other_gets_construction_proof():
+    assert v2.sector("Congratulations on the bank merger.") == "other"
+    assert v2.PROOFS["other"] == v2.PROOFS["construction"]
+
+
+def test_v2_copy_lint_clean_and_catches_question_and_pipe_spaces(monkeypatch):
+    assert v2.lint() == []
+    vals = {"personalization": "x " * 45, "jt_proof": "y " * 20, "firstName": "A"}
+    words = [len(v2.fill(o, vals).split()) for o in v2.options(v2.STEP1)]
+    assert max(words) <= v2.MAX_STEP1_WORDS
+    opts = v2.options(v2.STEP1) + v2.options(v2.STEP2) + v2.options(v2.STEP3)
+    assert all("?" not in o for o in opts)
+    q = v2.R("would a 15-minute call be useful?", "ok")
+    monkeypatch.setattr(v2, "STEP1", v2.STEP1.replace(v2.CTA1, q))
+    assert any("question-style" in b for b in v2.lint())
+    monkeypatch.setattr(v2, "STEP2", "{{RANDOM|a | b}}")
+    assert any("space around a pipe" in b for b in v2.lint())
+
+
+def test_v2_sequence_shape_three_steps_threaded():
+    steps = m.campaign_payload([], 0, sequence="v2")["sequences"][0]["steps"]
+    assert [s["delay"] for s in steps] == [2, 2, 1]
+    assert len(steps[0]["variants"]) == 2
+    assert all(v["subject"] for v in steps[0]["variants"])
+    assert steps[1]["variants"][0]["subject"] == ""
+    assert steps[2]["variants"][0]["subject"] == ""
+    assert "{{personalization}}" in steps[0]["variants"][0]["body"]
+    assert "{{jt_second_proof}}" in steps[1]["variants"][0]["body"]
+
+
+def test_v2_last_step_reads_position_and_refuses_unknown():
+    assert m.last_step({"status_summary": {"lastStep": {"stepID": "0_0_0"}}}) == 0
+    assert m.last_step({"status_summary": {"lastStep": {"stepID": "0_1_0"}}}) == 1
+    assert m.last_step({}) is None
+    with pytest.raises(SystemExit, match="no stepID"):
+        m.last_step({"email": "a@x.com", "timestamp_last_contact": "2026-12-01"})
+    with pytest.raises(SystemExit, match="unreadable stepID"):
+        m.last_step({"status_summary": {"lastStep": {"stepID": "abc-uuid"}}})
+
+
+def test_v2_inflight_proof_from_own_old_followup():
+    assert m.inflight_proof_2({"body_2": INFLIGHT_BODY_2}) == (
+        "it created Navigate BioPharma's logo mark, tagline and brand story."
+    )
+    assert m.inflight_proof_2({"body_2": "<div>nothing here</div>"}) == ""
+
+
+def test_v2_plan_keeps_gates_and_count_check(tmp_path):
+    fake = FakeV2(sent_to=["x@gammaroof.com"])
+    plan = run_plan_v2(tmp_path, fake, make_rv(ALL_SAFE), extra=["--emails", V2_EMAILS])
+    assert plan["sequence"] == "v2"
+    by = {r["domain"]: r for r in plan["leads"]}
+    assert by["gammaroof.com"]["reason"] == "prior_send"  # send-log gate fires on v2
+    assert by["acme-med.com"]["status"] == "ready"
+    assert by["acme-med.com"]["personalization"]
+    assert fake.writes() == []
+    with pytest.raises(SystemExit, match="expected 10"):
+        run_plan_v2(tmp_path, FakeV2(), make_rv({}), extra=["--expect", "10"])
+
+
+def test_v2_seed_pass_matches_spintax_expansion_only(tmp_path):
+    plan, _ = v2_plan(tmp_path, FakeV2())
+    assert pass_seed_v2(tmp_path, plan)["result"] == "PASS"
+    bad = pass_seed_v2(
+        tmp_path, plan, mutate=lambda b: b.replace("15 minutes", "20 minutes")
+    )
+    assert bad["result"] == "FAIL" and bad["diff"]
+    rec = pass_seed_v2(
+        tmp_path, plan, mutate=lambda b: b.replace("acme-med.com", "acme-med.co")
+    )
+    assert rec["result"] == "FAIL"  # a personalization change is caught too
+
+
+def test_v2_seed_uses_new_seed_campaign_with_v2_vars(tmp_path):
+    fake = FakeV2()
+    plan, _ = v2_plan(tmp_path, fake)
+    out = m.run_seed(
+        live(fake), plan, ["in2@send.test"], "html", "seed@example.test", True
+    )
+    camp = next(c for c in fake.campaigns if c["id"] == out["campaign_id"])
+    assert camp["name"] == "DM_Jacob Tyler - seed v2"
+    assert len(camp["sequences"][0]["steps"]) == 3
+    lead = fake.leads[out["campaign_id"]][0]
+    assert lead["personalization"].startswith("congratulations on the May 1")
+    assert lead["payload"]["jt_proof"].startswith("it was NuVasive")
+
+
+def test_v2_dry_run_previews_without_writes(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    v2_plan(tmp_path, fake)
+    a = m.build_parser().parse_args(["apply", "--plan", str(tmp_path / "plan.json")])
+    out = m.cmd_apply(a, api=m.Instantly("k", live=False, session=fake))
+    p = out["v2"]
+    assert out["dry_run"] and p["would_pause"] and p["sequence_differs"]
+    assert p["inflight"][0]["last_step"] == 0
+    assert p["inflight"][0]["next_v2_step"] == 2
+    assert len(p["would_add"]) == 3 and fake.writes() == []
+
+
+def test_v2_apply_replaces_sequence_without_repeating_step_1(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    plan, sha = v2_plan(tmp_path, fake)
+    # new leads in a campaign that will re-activate need Les's go: refused before ANY write
+    with pytest.raises(SystemExit, match="REFUSED before any write"):
+        m.apply_plan(live(fake), plan, None, 12, "html", sha)
+    assert fake.writes() == []
+    go = "go - Les, 6 Dec"
+    out = m.apply_plan(live(fake), plan, None, 12, "html", sha, confirm_go=go)
+    w = fake.writes()
+    seq_patch = w.index(("PATCH", "/campaigns/C-live"))
+    assert w.index(("POST", "/campaigns/C-live/pause")) < seq_patch
+    assert w.index(("PATCH", "/leads/L-old")) < seq_patch
+    assert w[-1] == ("POST", "/campaigns/C-live/activate")
+    camp = next(c for c in fake.campaigns if c["id"] == "C-live")
+    assert len(camp["sequences"][0]["steps"]) == 3 and camp["status"] == 1
+    old = fake.leads["C-live"][0]
+    assert old["payload"]["jt_second_proof"].startswith("it created Navigate BioPharma")
+    assert old["payload"]["body_2"] == INFLIGHT_BODY_2  # original variables survive
+    emails = [x["email"] for x in fake.leads["C-live"]]
+    assert emails.count("val@old-batch.com") == 1  # never re-added, so no step-1 repeat
+    assert out["leads"]["added"] == 3 and out["leads"]["inflight"] == 1
+    assert go in m.GO_LOG.read_text(encoding="utf-8")
+    # re-run converges: nothing to replace, so no pause, no activate, no lead or sequence write
+    before = len(fake.writes())
+    again = m.apply_plan(live(fake), plan, None, 12, "html", sha, confirm_go=go)
+    assert fake.writes()[before:] == []
+    assert again["leads"]["skip_already_in_campaign"] == 3
+    assert "stayed active" in again["log"][-1]
+
+
+def test_v2_apply_skip_new_touches_only_sequence_and_inflight(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    plan, sha = v2_plan(tmp_path, fake)
+    out = m.apply_plan(live(fake), plan, None, 12, "html", sha, skip_new=True)
+    assert out["leads"]["skipped_new"] == 3
+    assert ("POST", "/leads") not in fake.writes()
+
+
+def test_v2_apply_refuses_inflight_without_proof_before_writes(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake, with_proof=False)
+    plan, sha = v2_plan(tmp_path, fake)
+    with pytest.raises(SystemExit, match="no 'One more on Jacob Tyler:' proof"):
+        m.apply_plan(live(fake), plan, None, 12, "html", sha, confirm_go="go")
+    assert fake.writes() == []
+
+
+def test_v2_apply_holds_new_lead_emailed_since_plan(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    plan, sha = v2_plan(tmp_path, fake)
+    fake.emails.append(
+        {
+            "id": "M-new",
+            "to_address_email_list": "z@betabuild.com",
+            "timestamp_email": "2026-12-05T15:00:00Z",
+            "campaign_id": "C-x",
+        }
+    )
+    out = m.apply_plan(live(fake), plan, None, 12, "html", sha, confirm_go="go")
+    assert out["leads"]["held_at_apply"] == 1 and out["leads"]["added"] == 2
+
+
+def test_activate_accepts_v2_sequence():
+    fake = FakeV2()
+    camp = jt_live_campaign(fake)
+    camp.update(m.campaign_payload(["in2@send.test"], 12, sequence="v2"), status=2)
+    a = m.build_parser().parse_args(["activate", "--live", "--confirm-go", "go"])
+    assert m.cmd_activate(a, api=live(fake))["status"] == 1
