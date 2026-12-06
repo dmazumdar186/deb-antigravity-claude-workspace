@@ -87,3 +87,54 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
 - Cloud without `.env`: env vars only. `seed` refuses to run without `GMAIL_SMTP_USER`.
 - Instantly campaign schedules here carry no blackout dates, so the 24 Dec-1 Jan exclusion is the `holiday` command.
   This batch's follow-ups land on 8 Dec, so it is unaffected.
+
+## Sequence v2 (operator 2026-12-06; supersedes the per-lead bodies from batch 2 on)
+- Why: run like the other DM_ campaigns. Only the personalization line is per lead; the rest is one shared
+  spintaxed template. Three steps, day 0 / +2 / +4, Mon-Fri. Les approves the company list only, not the copy.
+- Copy lives in `execution/gtm_client_workflows/jt_copy_v2.py` (single source). `build --input-text F` renders
+  every template for the real batch rows and scores them with the ProdCraft Jev gate (human >= 0.70, slop <= 0.60,
+  plain >= 0.70, step 1 <= 100 words). It writes `.tmp/jt_v2/copy.json` with templates, scores and every render.
+  `plain` uses the gtm wording plus this reader's industry words (FDA clearance, 510(k), contract award): the
+  events/fit-out list scored medtech step 1 at 0.36.
+- Per-lead variables:
+  - `personalization` is Instantly's built-in lead field. It holds the "Congratulations on ... I noticed ..."
+    paragraph from body_1, cased to the house voice (`congratulations`, `i noticed`). A trailing
+    ", so a <reader> ..." clause is cut, because it is an inference and not an observation.
+  - `jt_proof` and `jt_second_proof` hold the sector proofs. Medtech gets NuVasive/SeaSpine, then Navigate
+    Biopharma. Construction and other get Hensel Phelps SMPS, then Helix Electric. The sector is detected from the
+    section (an FDA clearance or the NuVasive proof means medtech); override it with
+    `--sectors '{"7":"construction"}'`. The wording comes from the batch-2 drafts and the `.tmp/jt_batch2/src/jt_*.txt` pages.
+- Copy rules:
+  - No question-style close (Les, 12 Nov). The ask is a permission statement bounded to 15 minutes; `lint`
+    fails on any `?`.
+  - No signature. That is the workspace standard (CLAUDE.md, prodcraft_campaign.md), and this directive sets no
+    override. The referral relation is stated in the intro line ("i refer work to jacob tyler").
+  - The brief's "i'm a referral partner of jacob tyler" intro was dropped: it was the lowest human variant (0.57).
+- Commands:
+  - `plan --sequence v2 --input-text F` keeps every gate: count-check `--expect 10`, send log, blocklist,
+    name match, Reoon and duplicate.
+  - `seed` uses a new twin, `DM_Jacob Tyler - seed v2`; the v1 seed's lead has completed.
+  - `seed-pass` PASSes only if the received body equals one spintax expansion of step 1 with the seed row's values.
+- `apply --plan P` without `--live` is a read-only preview. It shows whether it would pause, each in-flight lead's
+  position and next step, the leads it would add and the held rows.
+- `apply --plan P --live` runs in this order:
+  1. Refuse before any write on any in-flight problem.
+  2. Pause, if the sequence differs or an in-flight lead needs variables.
+  3. PATCH the in-flight leads' `jt_second_proof`.
+  4. Replace the sequence and read it back.
+  5. Add or update the READY leads, re-checking the send log and blocklist for each new lead.
+  6. Verify that every active lead has its variables.
+  7. Re-activate.
+- New leads in a campaign that will send need `--confirm-go "<Les's go on the list>"`, which is logged to `go_log.jsonl`
+  before any lead is added. `--skip-new` replaces the sequence and updates in-flight leads only. `--no-reactivate`
+  leaves the campaign paused. A failure leaves it PAUSED. A re-run with nothing to change makes no writes.
+- In-flight leads: the 6 batch-1 leads got step 1 on 1 Dec.
+  - Evidence (`status`, read 2026-12-06): each lead's progress is `status_summary.lastStep.stepID` = `0_0_0`
+    (sequence_step_variant). The campaign's steps carry no id field. So Instantly tracks a lead by step POSITION.
+  - After the replacement each lead continues at index 1 (v2 step 2), and step 1 is not repeated.
+  - Their v2 step 2 reuses the second proof from their own approved old body_2 ("One more on Jacob Tyler: X"),
+    so nothing repeats. Step 3 is the new close-the-loop.
+  - The new step-1 delay is 2 days, so their step 2 sends at the first window after re-activation. It was due
+    about 7 Dec anyway.
+  - An unreadable or missing stepID on a contacted lead makes the apply refuse. Progress is never guessed.
+  - Caveat: position tracking is read from the live data, not from Instantly documentation.

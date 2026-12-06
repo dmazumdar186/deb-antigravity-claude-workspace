@@ -4,18 +4,23 @@ description: Parses the partner-approved batch email (N sections of Email 1 + fi
              verifies each prospect's address (JT campaigns -> LeadOcean -> Reoon), gates every domain against
              Instantly's send log and blocklist, picks 2 warm idle inboxes, then creates/updates a PAUSED campaign
              and upserts leads with custom variables. Dry run by default; nothing writes to Instantly without --live.
-inputs: subcommand count-check (--email F --expect N [--waiver "<operator's words>"]), plan, seed, seed-pass, apply, activate or holiday; plan: --input (Instantly thread JSON),
-        --email-id, --domains JSON, --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean,
-        --max-leadocean-rows; seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
-        apply: --plan FILE --live (refused until seed-pass PASS for that plan); activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
+inputs: subcommand count-check (--email F --expect N [--waiver "<operator's words>"]), plan, seed, seed-pass, apply, activate, status or holiday; plan: --input (Instantly thread JSON)
+        or --input-text (plain-text batch), --email-id, --sequence v1|v2, --sectors JSON, --domains JSON,
+        --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean, --max-leadocean-rows;
+        seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
+        apply: --plan FILE --live (refused until seed-pass PASS for that plan) [v2: --confirm-go, --skip-new,
+        --no-reactivate]; activate: --live --confirm-go "<partner's go>"; status (read-only); env INSTANTLY_API_KEY,
         LEADOCEAN_API_KEY (optional), REOON_API_KEY/REOON_TOKEN (--verify), GMAIL_SMTP_USER (seed lead).
 outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledger.jsonl (spend rows) and
-         .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate). --live: POST/PATCH /api/v2/campaigns,
-         /custom-tags, /custom-tags/toggle-resource, /leads; /campaigns/{id}/activate|pause.
+         .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate, v2 apply). --live: POST/PATCH
+         /api/v2/campaigns, /custom-tags, /custom-tags/toggle-resource, /leads, PATCH /leads/{id};
+         /campaigns/{id}/activate|pause.
 
 Usage:
     python3 execution/gtm_client_workflows/jt_campaign.py plan [--input F] [--verify] [--domains '{"6":"x.com"}']
     python3 execution/gtm_client_workflows/jt_campaign.py count-check --email batch.txt --expect 10  # before Les
+    python3 execution/gtm_client_workflows/jt_campaign.py plan --sequence v2 --input-text batch.txt [--verify]
+    python3 execution/gtm_client_workflows/jt_campaign.py status                 # live sequence + lead stepIDs
     python3 execution/gtm_client_workflows/jt_campaign.py seed --plan P --live --activate   # seed-only 24/7 twin
     python3 execution/gtm_client_workflows/jt_campaign.py seed-pass --plan P --received received_body.txt
     python3 execution/gtm_client_workflows/jt_campaign.py apply --plan .tmp/jt_campaign/plan_2026-11-30.json --live
@@ -258,6 +263,63 @@ def load_email_html(path: Path, email_id: str) -> str:
                 "\n", "<br>"
             )
     raise SystemExit(f"email {email_id} not found in {path}")
+
+
+# ----------------------------------------------------------------------------- sequence v2 (2026-12-06)
+# Operator 2026-12-06: only the personalization line is per lead; the rest is the shared spintaxed template in
+# jt_copy_v2.py. The per-lead line is the batch copy's "Congratulations on ... I noticed ..." paragraph.
+PERS_START = re.compile(r"^Congratulations\b")
+# A trailing ", so <reader> ... can't/sees ..." clause is an inference about the prospect's site, not an
+# observation (brain: one observation, no jabs). It is cut; the observation before it stays word for word.
+SO_CLAUSE = re.compile(r",\s+so\s+(?:a|an|the|any)\s+[^.]*\.\s*$")
+
+
+def extract_personalization(body_1: str) -> str:
+    """The trigger + site-gap paragraph (first paragraph after the salutation), house-voice cased:
+    'Congratulations' -> 'congratulations', ' I noticed' -> ' i noticed'. Fails loud if it is not there.
+    """
+    paras = [p.strip() for p in re.split(r"\n\s*\n", body_1) if p.strip()]
+    para = next((p for p in paras[1:] if PERS_START.match(p)), "")
+    if not para:
+        raise SystemExit(
+            f"PERSONALIZATION NOT FOUND: no paragraph starting 'Congratulations' in: {body_1[:120]!r}"
+        )
+    para = " ".join(para.split())
+    para = SO_CLAUSE.sub(".", para)
+    para = "c" + para[1:]
+    return re.sub(r"(?<=[.!] )I (noticed|saw)\b", r"i \1", para)
+
+
+def v2_fields(sec: dict[str, Any], sector_override: str = "") -> dict[str, Any]:
+    """Section + sector, personalization, jt_proof, jt_second_proof (the v2 per-lead variables)."""
+    from execution.gtm_client_workflows import jt_copy_v2 as v2
+
+    text = "\n".join((sec["subject_1"], sec["body_1"], sec["body_2"]))
+    sec_name = sector_override or v2.sector(text)
+    if sec_name not in v2.PROOFS:
+        raise SystemExit(f"unknown sector {sec_name!r} for {sec['company']}")
+    p1, p2 = v2.PROOFS[sec_name]
+    return {
+        **sec,
+        "sector": sec_name,
+        "personalization": extract_personalization(sec["body_1"]),
+        "jt_proof": p1,
+        "jt_second_proof": p2,
+    }
+
+
+ONE_MORE = re.compile(r"One more on Jacob Tyler:\s*(.+?)\s*(?:\n|$)")
+
+
+def inflight_proof_2(payload: dict) -> str:
+    """For a lead that already got the old step 1: its approved second proof, taken from its own old body_2
+    ("One more on Jacob Tyler: X" -> "x"), so the v2 bump repeats nothing it was already told. '' if absent.
+    """
+    body_2 = html_to_text(payload.get("body_2") or "")
+    m = ONE_MORE.search(body_2)
+    if not m:
+        return ""
+    return m.group(1).strip()
 
 
 def extract_domain(sec: dict[str, Any]) -> str:
@@ -824,11 +886,8 @@ def summarise(plan: dict) -> dict[str, Any]:
 
 
 # ----------------------------------------------------------------------------- campaign
-def campaign_payload(
-    accounts: list[str], daily_limit: int, name: str = CAMPAIGN, all_hours: bool = False
-) -> dict[str, Any]:
-    """The approved spec. all_hours=True is the seed twin: same settings/steps, schedule 24/7."""
-    steps = [
+def steps_v1() -> list[dict]:
+    return [
         {
             "type": "email",
             "delay": 5,
@@ -842,6 +901,51 @@ def campaign_payload(
             "variants": [{"subject": "", "body": "{{body_2}}"}],
         },
     ]
+
+
+def steps_v2() -> list[dict]:
+    """Shared spintaxed 3-step template (jt_copy_v2): step 1 has one variant per subject line, follow-ups have a
+    blank subject so they thread under step 1."""
+    from execution.gtm_client_workflows import jt_copy_v2 as v2
+
+    d1, d2, d3 = v2.STEP_DELAYS
+    return [
+        {
+            "type": "email",
+            "delay": d1,
+            "delay_unit": "days",
+            "variants": [
+                {"subject": s, "body": to_html(v2.STEP1)} for s in v2.SUBJECTS
+            ],
+        },
+        {
+            "type": "email",
+            "delay": d2,
+            "delay_unit": "days",
+            "variants": [{"subject": "", "body": to_html(v2.STEP2)}],
+        },
+        {
+            "type": "email",
+            "delay": d3,
+            "delay_unit": "days",
+            "variants": [{"subject": "", "body": to_html(v2.STEP3)}],
+        },
+    ]
+
+
+SEQUENCES = {"v1": steps_v1, "v2": steps_v2}
+SEED_CAMPAIGNS = {"v1": SEED_CAMPAIGN, "v2": SEED_CAMPAIGN + " v2"}
+
+
+def campaign_payload(
+    accounts: list[str],
+    daily_limit: int,
+    name: str = CAMPAIGN,
+    all_hours: bool = False,
+    sequence: str = "v1",
+) -> dict[str, Any]:
+    """The approved spec. all_hours=True is the seed twin: same settings/steps, schedule 24/7."""
+    steps = SEQUENCES[sequence]()
     days = {str(d): all_hours or 1 <= d <= 5 for d in range(7)}
     timing = (
         {"from": "00:00", "to": "23:59"}
@@ -907,13 +1011,31 @@ def _steps_sig(c: dict) -> list:
         return []
 
 
-def lead_vars(row: dict, fmt: str) -> dict[str, str]:
+def lead_vars(row: dict, fmt: str, sequence: str = "v1") -> dict[str, str]:
+    """Custom variables. v1: the partner-approved bodies. v2: the sector proofs only (inline in the template's
+    <div> paragraphs, so html mode escapes &, < and > and adds no tags)."""
+    if sequence == "v2":
+        conv = (lambda t: html.escape(t, quote=False)) if fmt == "html" else str
+        return {
+            "jt_proof": conv(row["jt_proof"]),
+            "jt_second_proof": conv(row["jt_second_proof"]),
+        }
     conv = to_html if fmt == "html" else (lambda t: t)
     return {
         "subject_1": row["subject_1"],
         "body_1": conv(row["body_1"]),
         "body_2": conv(row["body_2"]),
     }
+
+
+def lead_top(row: dict, fmt: str, sequence: str = "v1") -> dict[str, str]:
+    """Standard lead fields. v2 puts the per-lead line in Instantly's built-in `personalization` field, which the
+    template reads as {{personalization}} (the live leads' payload already mirrors that field).
+    """
+    if sequence != "v2":
+        return {}
+    conv = (lambda t: html.escape(t, quote=False)) if fmt == "html" else str
+    return {"personalization": conv(row["personalization"])}
 
 
 def upsert_campaign(api: Instantly, want: dict, log: list[str]) -> dict:
@@ -1005,20 +1127,23 @@ def seed_row(plan: dict) -> dict:
 def run_seed(
     api: Instantly, plan: dict, accounts: list[str], fmt: str, seed: str, activate: bool
 ) -> dict[str, Any]:
-    """Separate 24/7 twin campaign holding ONLY the seed lead with section #1's variables."""
+    """Separate 24/7 twin campaign holding ONLY the seed lead with section #1's variables. Each sequence has its
+    own seed campaign (v1: 'DM_Jacob Tyler - seed', whose lead has completed; v2: '... - seed v2').
+    """
+
     if not seed:
         raise SystemExit(f"REFUSED: {SEED_ENV} is not set; the seed campaign needs it")
+    seq = plan.get("sequence", "v1")
+    name = SEED_CAMPAIGNS[seq]
     log: list[str] = []
-    want = campaign_payload(accounts, 5, name=SEED_CAMPAIGN, all_hours=True)
+    want = campaign_payload(accounts, 5, name=name, all_hours=True, sequence=seq)
     camp = upsert_campaign(api, want, log)
     leads = api.leads(camp["id"])
     others = [
         lead for lead in leads if (lead.get("email") or "").lower() != seed.lower()
     ]
     if others:
-        raise SystemExit(
-            f"REFUSED: {SEED_CAMPAIGN!r} holds {len(others)} non-seed lead(s)"
-        )
+        raise SystemExit(f"REFUSED: {name!r} holds {len(others)} non-seed lead(s)")
     src = seed_row(plan)
     if leads:
         log.append("seed lead already in seed campaign")
@@ -1031,7 +1156,9 @@ def run_seed(
                 "email": seed,
                 "first_name": src["first_name"],
                 "company_name": "SEED",
-                "custom_variables": lead_vars(src, fmt),
+                "website": src.get("domain", ""),
+                **lead_top(src, fmt, seq),
+                "custom_variables": lead_vars(src, fmt, seq),
                 "skip_if_in_campaign": True,
                 "skip_if_in_workspace": False,
             },
@@ -1049,9 +1176,24 @@ def _norm_eol(text: str) -> str:
 
 
 def seed_pass(plan_path: Path, received: str) -> dict[str, Any]:
-    """Diff the delivered plain-text body against body_1 (line endings / trailing spaces normalised only)."""
+    """v1: diff the delivered plain-text body against body_1. v2: the delivered body must equal one spintax
+    expansion of the step-1 template with the seed row's values (line endings / trailing spaces normalised only).
+    """
+
     plan = json.loads(Path(plan_path).read_text(encoding="utf-8"))
-    want, got = _norm_eol(seed_row(plan)["body_1"]), _norm_eol(received)
+    src, got = seed_row(plan), _norm_eol(received)
+    if plan.get("sequence") == "v2":
+        from execution.gtm_client_workflows import jt_copy_v2 as v2
+
+        vals = v2.lead_values(src)
+        ok = bool(v2.as_regex(v2.STEP1, vals).match(got))
+        expansions = [v2.fill(o, vals) for o in v2.options(v2.STEP1)]
+        want = max(  # the closest expansion, for a readable diff on FAIL
+            expansions, key=lambda o: difflib.SequenceMatcher(None, o, got).ratio()
+        )
+    else:
+        want = _norm_eol(src["body_1"])
+        ok = want == got
     diff = list(
         difflib.unified_diff(
             want.split("\n"), got.split("\n"), "approved", "received", lineterm=""
@@ -1061,8 +1203,9 @@ def seed_pass(plan_path: Path, received: str) -> dict[str, Any]:
         "ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "plan": str(plan_path),
         "plan_sha": plan_sha(plan_path),
-        "result": "PASS" if want == got else "FAIL",
-        "diff": diff[:60],
+        "sequence": plan.get("sequence", "v1"),
+        "result": "PASS" if ok else "FAIL",
+        "diff": [] if ok else diff[:60],
     }
     SEED_PASS.parent.mkdir(parents=True, exist_ok=True)
     SEED_PASS.write_text(json.dumps(rec, indent=1), encoding="utf-8")
@@ -1076,6 +1219,7 @@ def apply_plan(
     daily_limit: int,
     fmt: str,
     sha: str,
+    **v2_opts: Any,
 ) -> dict[str, Any]:
     why = seed_gate(sha)
     if why:
@@ -1083,6 +1227,8 @@ def apply_plan(
     accounts = [a.lower() for a in (accounts or plan["accounts"]["chosen"])]
     if len(accounts) < 1:
         raise SystemExit("no sending accounts in plan or --accounts")
+    if plan.get("sequence") == "v2":
+        return apply_v2(api, plan, accounts, daily_limit, fmt, **v2_opts)
     log: list[str] = []
     camp = upsert_campaign(api, campaign_payload(accounts, daily_limit), log)
     tag_accounts(api, accounts, log)
@@ -1136,6 +1282,277 @@ def apply_plan(
     return {"campaign_id": camp.get("id"), "log": log, "leads": dict(res)}
 
 
+# Instantly mirrors standard lead fields into `payload`; these are not custom variables and are not re-sent.
+STANDARD_PAYLOAD = {
+    "campaign",
+    "email",
+    "firstName",
+    "lastName",
+    "companyName",
+    "website",
+    "personalization",
+    "phone",
+}
+STEP_ID = re.compile(r"^(\d+)_(\d+)_(\d+)$")
+
+
+def last_step(lead: dict) -> int | None:
+    """Index of the last step sent to a lead, from status_summary.lastStep.stepID ('<seq>_<step>_<variant>',
+    read live 2026-12-06: the six batch-1 leads show '0_0_0'). None = never sent. Instantly tracks progress by
+    POSITION, not by a step id (the campaign's steps carry no id field), so a replaced sequence continues each
+    lead at the next index. An unreadable stepID raises: progress we cannot read is never guessed.
+    """
+    sid = ((lead.get("status_summary") or {}).get("lastStep") or {}).get("stepID")
+    if sid is None:
+        if lead.get("timestamp_last_contact"):
+            raise SystemExit(
+                f"REFUSED: lead @{(lead.get('email') or '').split('@')[-1]} was contacted but has no stepID"
+            )
+        return None
+    m = STEP_ID.match(str(sid))
+    if not m or m.group(1) != "0":
+        raise SystemExit(f"REFUSED: unreadable stepID {sid!r}")
+    return int(m.group(2))
+
+
+def analyse_v2(plan: dict, leads: list[dict], fmt: str) -> dict[str, Any]:
+    """What a v2 apply would do to the live campaign. In-flight = a live lead not in this plan that already got a
+    step: it keeps its position (no repeat of step 1) and gets `jt_second_proof` from its own approved old body_2.
+    """
+    n_steps = len(steps_v2())
+    by_email = {(x.get("email") or "").lower(): x for x in leads}
+    plan_emails = {r["email"].lower() for r in plan["leads"] if r.get("email")}
+    inflight, problems = [], []
+    for e, lead in by_email.items():
+        if e in plan_emails:
+            continue
+        pos = last_step(lead)
+        dom = e.split("@")[-1]
+        if pos is None:
+            problems.append(
+                f"@{dom}: in campaign, never sent, not in this plan (no v2 variables)"
+            )
+            continue
+        payload = lead.get("payload") or {}
+        p2 = inflight_proof_2(payload)
+        nxt = pos + 1
+        if nxt < n_steps and nxt == 1 and not p2:
+            problems.append(
+                f"@{dom}: next is v2 step 2 but its old body_2 has no 'One more on Jacob Tyler:' proof"
+            )
+        custom = {k: v for k, v in payload.items() if k not in STANDARD_PAYLOAD}
+        want = {
+            **custom,
+            "jt_second_proof": html.escape(p2, quote=False) if fmt == "html" else p2,
+        }
+        inflight.append(
+            {
+                "id": lead.get("id"),
+                "domain": dom,
+                "status": lead.get("status"),
+                "last_step": pos,
+                "next_v2_step": nxt + 1 if nxt < n_steps else None,
+                "jt_second_proof": p2,
+                "vars": want,
+                "needs_patch": payload.get("jt_second_proof") != want["jt_second_proof"],
+            }
+        )
+    ready = [r for r in plan["leads"] if r["status"] == "ready"]
+    adds = [r for r in ready if r["email"].lower() not in by_email]
+    updates = [r for r in ready if r["email"].lower() in by_email]
+    return {
+        "inflight": inflight,
+        "problems": problems,
+        "adds": adds,
+        "updates": updates,
+    }
+
+
+def apply_v2(
+    api: Instantly,
+    plan: dict,
+    accounts: list[str],
+    daily_limit: int,
+    fmt: str,
+    confirm_go: str = "",
+    skip_new: bool = False,
+    reactivate: bool = True,
+) -> dict[str, Any]:
+    """Live v2 update: pause if active -> PATCH in-flight leads' jt_second_proof -> replace the sequence -> read it back
+    -> add/update the plan's READY leads (send-log + blocklist re-checked per new lead) -> verify every lead has its
+    variables -> re-activate only if it was active (or it is new and --confirm-go is given). Any failure leaves the
+    campaign PAUSED. New leads in a campaign that will send need --confirm-go (Les's go on the company list).
+    """
+    log: list[str] = []
+    res: Counter = Counter()
+    want = campaign_payload(accounts, daily_limit, sequence="v2")
+    camp = api.campaign_by_name(CAMPAIGN)
+    camp = api.req("GET", f"/campaigns/{camp['id']}") if camp else None
+    leads = api.leads(camp["id"]) if camp else []
+    a = analyse_v2(plan, leads, fmt)
+    if a["problems"]:
+        raise SystemExit("REFUSED before any write: " + " | ".join(a["problems"]))
+    was_active = bool(camp and camp.get("status") == ACTIVE)
+    go = confirm_go.strip()
+    must_pause = was_active and (
+        _steps_sig(camp) != _steps_sig(want)
+        or any(f["needs_patch"] for f in a["inflight"])
+    )
+    will_send = (was_active and not must_pause) or (
+        reactivate and (must_pause or bool(go))
+    )
+    if a["adds"] and not skip_new and will_send and not go:
+        raise SystemExit(
+            f"REFUSED before any write: {len(a['adds'])} new lead(s) would start sending; pass "
+            '--confirm-go "<Les\'s go on the list>" or --skip-new (sequence + in-flight only)'
+        )
+    if must_pause:
+        api.req("POST", f"/campaigns/{camp['id']}/pause")
+        log.append("campaign paused for the sequence replacement")
+    for f in a["inflight"]:
+        if f["needs_patch"]:
+            api.req("PATCH", f"/leads/{f['id']}", json={"custom_variables": f["vars"]})
+            res["inflight_vars_patched"] += 1
+        res["inflight"] += 1
+    camp = upsert_campaign(api, want, log)
+    got = api.req("GET", f"/campaigns/{camp['id']}")
+    if _steps_sig(got) != _steps_sig(want):
+        raise SystemExit(
+            "FAILED: sequence read-back differs from v2; campaign left PAUSED"
+        )
+    log.append("sequence v2 read back identical")
+    tag_accounts(api, accounts, log)
+    if (
+        go and a["adds"] and not skip_new
+    ):  # logged before any lead is added (an active campaign sends at once)
+        OUT.mkdir(parents=True, exist_ok=True)
+        with open(GO_LOG, "a", encoding="utf-8") as fh:
+            fh.write(
+                json.dumps(
+                    {
+                        "ts": dt.datetime.now(dt.timezone.utc).isoformat(
+                            timespec="seconds"
+                        ),
+                        "campaign_id": camp["id"],
+                        "go": go,
+                        "sequence": "v2",
+                        "new_leads": len(a["adds"]),
+                    }
+                )
+                + "\n"
+            )
+    existing = {(x.get("email") or "").lower(): x for x in api.leads(camp["id"])}
+    for row in plan["leads"]:
+        if row["status"] != "ready":
+            res["held_in_plan"] += 1
+            continue
+        email = row["email"].lower()
+        cv, top = lead_vars(row, fmt, "v2"), lead_top(row, fmt, "v2")
+        if email in existing:
+            have = existing[email].get("payload") or {}
+            if all(have.get(k) == v for k, v in {**cv, **top}.items()):
+                res["skip_already_in_campaign"] += 1
+            else:
+                api.req(
+                    "PATCH",
+                    f"/leads/{existing[email]['id']}",
+                    json={**top, "custom_variables": cv},
+                )
+                res["updated_variables"] += 1
+            continue
+        if skip_new:
+            res["skipped_new"] += 1
+            continue
+        dom = email.split("@")[-1]
+        hits = send_log_hits(api, row["domain"]) + blocklist_hits(
+            api, row["domain"], email
+        )
+        if dom != row["domain"]:
+            hits += send_log_hits(api, dom) + blocklist_hits(api, dom, email)
+        if hits:  # state changed since the plan: fail closed for this lead
+            log.append(f"HOLD {row['company']}: {hits[0]}")
+            res["held_at_apply"] += 1
+            continue
+        api.req(
+            "POST",
+            "/leads",
+            json={
+                "campaign": camp["id"],
+                "email": email,
+                "first_name": row["first_name"],
+                "company_name": row["company"],
+                "website": row["domain"],
+                **top,
+                "custom_variables": cv,
+                "skip_if_in_campaign": True,
+                "skip_if_in_workspace": False,
+            },
+        )
+        res["added"] += 1
+    missing = []
+    for x in api.leads(camp["id"]):
+        p = x.get("payload") or {}
+        need = (
+            ["jt_second_proof"]
+            if last_step(x) is not None
+            else ["personalization", "jt_proof", "jt_second_proof"]
+        )
+        if x.get("status") == ACTIVE and any(not (p.get(k) or x.get(k)) for k in need):
+            missing.append((x.get("email") or "").split("@")[-1])
+    if missing:
+        raise SystemExit(
+            f"FAILED: leads missing v2 variables {missing}; campaign left PAUSED"
+        )
+    if will_send and not (was_active and not must_pause):
+        api.req("POST", f"/campaigns/{camp['id']}/activate")
+        log.append("campaign activated")
+    elif will_send:
+        log.append("campaign stayed active (nothing to replace)")
+    else:
+        log.append("campaign left paused (was not active, or --no-reactivate)")
+    return {"campaign_id": camp.get("id"), "log": log, "leads": dict(res)}
+
+
+def preview_v2(api: Instantly, plan: dict, fmt: str) -> dict[str, Any]:
+    """Read-only dry run of apply_v2 against the live campaign (GETs and /leads/list only; writes are blocked by
+    the client). Prints the actions a --live run would take."""
+    camp = api.campaign_by_name(CAMPAIGN)
+    camp = api.req("GET", f"/campaigns/{camp['id']}") if camp else None
+    leads = api.leads(camp["id"]) if camp else []
+    a = analyse_v2(plan, leads, fmt)
+    want = campaign_payload([], 0, sequence="v2")
+    out = {
+        "campaign": CAMPAIGN,
+        "exists": bool(camp),
+        "status": camp.get("status") if camp else None,
+        "would_pause": bool(camp and camp.get("status") == ACTIVE),
+        "sequence_differs": bool(camp) and _steps_sig(camp) != _steps_sig(want),
+        "inflight": [
+            {
+                k: f[k]
+                for k in (
+                    "domain",
+                    "last_step",
+                    "next_v2_step",
+                    "jt_second_proof",
+                    "needs_patch",
+                )
+            }
+            for f in a["inflight"]
+        ],
+        "problems": a["problems"],
+        "would_add": [r["company"] for r in a["adds"]],
+        "would_update": [r["company"] for r in a["updates"]],
+        "held_in_plan": [
+            f"{r['company']}: {r['reason']}"
+            for r in plan["leads"]
+            if r["status"] != "ready"
+        ],
+    }
+    print("V2 PREVIEW " + json.dumps(out, indent=1, ensure_ascii=False))
+    return out
+
+
 def in_holiday(today: dt.date) -> bool:
     (m1, d1), (m2, d2) = HOLIDAY
     return (today.month, today.day) >= (m1, d1) or (today.month, today.day) <= (m2, d2)
@@ -1155,9 +1572,21 @@ def cmd_plan(
     lo: Any = None,
     rv: ReoonChecker | None = None,
 ) -> dict:
-    text = html_to_text(load_email_html(a.input, a.email_id))
+    seq = getattr(a, "sequence", "v1")
+    if getattr(a, "input_text", None):
+        text = Path(a.input_text).read_text(encoding="utf-8")
+        src = str(a.input_text)
+    else:
+        text = html_to_text(load_email_html(a.input, a.email_id))
+        src = f"email {a.email_id}"
     sections = parse_sections(text, a.expect)
-    print(f"PARSED {len(sections)} sections from email {a.email_id}")
+    if seq == "v2":
+        sectors = json.loads(a.sectors) if getattr(a, "sectors", "") else {}
+        sections = [
+            v2_fields(s, sectors.get(str(s["n"])) or sectors.get(s["company"]) or "")
+            for s in sections
+        ]
+    print(f"PARSED {len(sections)} sections from {src} (sequence {seq})")
     for s in sections:
         print("=" * 72)
         print(
@@ -1166,6 +1595,11 @@ def cmd_plan(
         print(
             f"subject_1: {s['subject_1']}\n--- body_1 ---\n{s['body_1']}\n--- body_2 ---\n{s['body_2']}"
         )
+        if seq == "v2":
+            print(
+                f"--- v2 --- sector={s['sector']}\npersonalization: {s['personalization']}\n"
+                f"jt_proof: {s['jt_proof']}\njt_second_proof: {s['jt_second_proof']}"
+            )
     api = api or _client(live=False)
     lo = lo if lo is not None else LeadOceanFinder(a.leadocean, a.max_leadocean_rows)
     rv = rv or ReoonChecker(a.verify, a.max_reoon)
@@ -1180,7 +1614,11 @@ def cmd_plan(
         {int(x) for x in a.release.split(",") if x.strip()} if a.release else set()
     )
     plan = build_plan(api, sections, domains, accounts, lo, rv, emails, release)
-    plan.update(input=str(a.input), email_id=a.email_id)
+    plan.update(
+        input=str(getattr(a, "input_text", None) or a.input),
+        email_id="" if getattr(a, "input_text", None) else a.email_id,
+        sequence=seq,
+    )
     print("=" * 72)
     print(f"SENDING INBOXES: {', '.join(plan['accounts']['chosen'])}")
     for r in plan["accounts"]["rejects"]:
@@ -1218,13 +1656,37 @@ def cmd_apply(a: argparse.Namespace, api: Instantly | None = None) -> dict:
     sha = plan_sha(Path(a.plan))
     gate = seed_gate(sha)
     print(f"seed gate: {'PASS' if not gate else 'BLOCKED - ' + gate}")
+    seq = plan.get("sequence", "v1")
     if not a.live:
+        out: dict[str, Any] = {
+            "dry_run": True,
+            "ready": ready,
+            "seed_gate": gate or "PASS",
+        }
+        if seq == "v2":
+            out["v2"] = preview_v2(api or _client(live=False), plan, a.var_format)
         print(
-            "DRY RUN: nothing written to Instantly. Re-run with --live to create/update the PAUSED campaign."
+            "DRY RUN: nothing written to Instantly. Re-run with --live to create/update the campaign."
         )
-        return {"dry_run": True, "ready": ready, "seed_gate": gate or "PASS"}
+        return out
     api = api or _client(live=True)
-    out = apply_plan(api, plan, accounts, a.daily_limit, a.var_format, sha)
+    out = apply_plan(
+        api,
+        plan,
+        accounts,
+        a.daily_limit,
+        a.var_format,
+        sha,
+        **(
+            {
+                "confirm_go": getattr(a, "confirm_go", ""),
+                "skip_new": getattr(a, "skip_new", False),
+                "reactivate": not getattr(a, "no_reactivate", False),
+            }
+            if seq == "v2"
+            else {}
+        ),
+    )
     print(json.dumps(out, indent=1))
     return out
 
@@ -1244,10 +1706,10 @@ def cmd_activate(a: argparse.Namespace, api: Instantly | None = None) -> dict:
     leads = api.leads(camp["id"])
     if not leads:
         raise SystemExit("REFUSED: campaign has no leads")
-    if _steps_sig(camp) != _steps_sig(campaign_payload([], 0)):
-        raise SystemExit(
-            "REFUSED: live sequence differs from the approved two-step spec"
-        )
+    if _steps_sig(camp) not in [
+        _steps_sig(campaign_payload([], 0, sequence=s)) for s in SEQUENCES
+    ]:
+        raise SystemExit("REFUSED: live sequence differs from the v1 and v2 specs")
     OUT.mkdir(parents=True, exist_ok=True)
     with open(GO_LOG, "a", encoding="utf-8") as fh:
         fh.write(
@@ -1317,15 +1779,17 @@ def cmd_seed(a: argparse.Namespace, api: Instantly | None = None) -> dict:
     ]["chosen"]
     seed = os.environ.get(SEED_ENV, "").strip()
     src = seed_row(plan)
+    seq = plan.get("sequence", "v1")
+    name = SEED_CAMPAIGNS[seq]
     print(
-        f"seed campaign {SEED_CAMPAIGN!r}: 24/7 {TZ}, inboxes {accounts}, variables from section {src['n']}, "
-        f"seed address {'set' if seed else 'MISSING'} (env {SEED_ENV})"
+        f"seed campaign {name!r} (sequence {seq}): 24/7 {TZ}, inboxes {accounts}, variables from section "
+        f"{src['n']}, seed address {'set' if seed else 'MISSING'} (env {SEED_ENV})"
     )
     if not a.live:
         print(
             "DRY RUN: nothing written. --live creates it (paused); --live --activate starts it."
         )
-        return {"dry_run": True}
+        return {"dry_run": True, "seed_campaign": name}
     out = run_seed(
         api or _client(live=True), plan, accounts, a.var_format, seed, a.activate
     )
@@ -1344,6 +1808,63 @@ def cmd_seed_pass(a: argparse.Namespace) -> dict:
     if rec["result"] != "PASS":
         raise SystemExit(1)
     return rec
+
+
+PROGRESS_KEYS = (
+    "status",
+    "lt_interest_status",
+    "email_reply_count",
+    "timestamp_last_contact",
+    "last_step_from",
+    "last_step_id",
+    "last_step_timestamp_executed",
+    "status_summary",
+)
+
+
+def cmd_status(a: argparse.Namespace, api: Instantly | None = None) -> dict:
+    """Read-only: the live sequence (step/variant keys, delays, body heads) and each lead's progress fields.
+    Prints the lead's domain only, never the address."""
+    api = api or _client(live=False)
+    camp = api.campaign_by_name(a.campaign)
+    if not camp:
+        raise SystemExit(f"no campaign named {a.campaign!r}")
+    camp = api.req("GET", f"/campaigns/{camp['id']}")
+    steps = [
+        {
+            "i": i,
+            "keys": sorted(s),
+            "id": s.get("id"),
+            "delay": s.get("delay"),
+            "variants": [
+                {
+                    "keys": sorted(v),
+                    "id": v.get("id"),
+                    "subject": v.get("subject"),
+                    "body_head": (v.get("body") or "")[:60],
+                }
+                for v in s.get("variants", [])
+            ],
+        }
+        for i, s in enumerate((camp.get("sequences") or [{}])[0].get("steps") or [])
+    ]
+    leads = [
+        {
+            "domain": (lead.get("email") or "").split("@")[-1],
+            "keys": sorted(lead),
+            **{k: lead.get(k) for k in PROGRESS_KEYS},
+            "vars": sorted(lead.get("payload") or {}),
+        }
+        for lead in api.leads(camp["id"])
+    ]
+    out = {
+        "campaign_id": camp["id"],
+        "status": camp.get("status"),
+        "steps": steps,
+        "leads": leads,
+    }
+    print(json.dumps(out, indent=1, default=str))
+    return out
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1387,6 +1908,18 @@ def build_parser() -> argparse.ArgumentParser:
     cc.add_argument("--expect", type=int, default=10)
     cc.add_argument("--waiver", default="", help="operator's exact words accepting a different count (logged)")
     cc.add_argument("--if-batch", action="store_true", help="exit 0 (N/A) when the file has no ~~~~ separators (redteam gate)")
+    pl.add_argument(
+        "--input-text",
+        type=Path,
+        default=None,
+        help="plain-text batch (sections split by ~~~~); replaces --input/--email-id",
+    )
+    pl.add_argument("--sequence", choices=tuple(SEQUENCES), default="v1")
+    pl.add_argument(
+        "--sectors",
+        default="",
+        help='v2: JSON map {"<n or COMPANY>": "medtech|construction|other"} overriding the detected sector',
+    )
     sd = sub.add_parser("seed")
     sd.add_argument("--plan", required=True)
     sd.add_argument("--accounts", default="")
@@ -1404,9 +1937,26 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--daily-limit", type=int, default=12)
     ap.add_argument("--var-format", choices=("html", "text"), default="html")
     ap.add_argument("--live", action="store_true")
+    ap.add_argument(
+        "--confirm-go",
+        default="",
+        help="v2: Les's go on the company list; required to add new leads to a campaign that will send",
+    )
+    ap.add_argument(
+        "--skip-new",
+        action="store_true",
+        help="v2: replace the sequence and update in-flight leads only; add no new leads",
+    )
+    ap.add_argument(
+        "--no-reactivate",
+        action="store_true",
+        help="v2: leave the campaign paused after the replacement",
+    )
     ac = sub.add_parser("activate")
     ac.add_argument("--live", action="store_true")
     ac.add_argument("--confirm-go", default="")
+    st = sub.add_parser("status")
+    st.add_argument("--campaign", default=CAMPAIGN)
     ho = sub.add_parser("holiday")
     ho.add_argument("--live", action="store_true")
     return p
@@ -1428,6 +1978,8 @@ def main(argv: list[str] | None = None) -> int:
         cmd_apply(a)
     elif a.cmd == "activate":
         cmd_activate(a)
+    elif a.cmd == "status":
+        cmd_status(a)
     else:
         cmd_holiday(a)
     return 0
