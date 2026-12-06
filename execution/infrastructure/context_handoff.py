@@ -213,9 +213,10 @@ def build_prompt(path: Path, embed: bool = True) -> str:
 
 def launch_command(system: str, prompt: str, cwd: Path, claude_exe: str | None = None) -> list[str] | None:
     if system == "Windows":
-        if re.search(r'[%^&|<>"!]', prompt):
+        if re.search(r'[%^&|<>"!;]', prompt):
             raise ValueError("prompt holds cmd metacharacters; refusing to pass it through cmd")
-        exe = claude_exe or "claude"
+        # a quoted path with spaces breaks cmd /k quote parsing; PATH lookup of "claude" is equivalent
+        exe = claude_exe if claude_exe and " " not in claude_exe else "claude"
         # claude from npm is claude.cmd: CreateProcess will not run it without cmd /k
         run = ["cmd", "/k", exe, prompt]
         if shutil.which("wt") or shutil.which("wt.exe"):

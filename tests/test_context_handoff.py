@@ -105,13 +105,14 @@ def test_hook_fails_open_on_hostile_input():
 def test_launch_commands_per_os():
     win = ch.launch_command("Windows", "Read .tmp/handoff/b.md first", ROOT, r"C:\npm\claude.cmd")
     assert win[-4:] == ["cmd", "/k", r"C:\npm\claude.cmd", "Read .tmp/handoff/b.md first"]
-    for bad in ['say "hi"', "a & calc", "%PATH%", "x ^ y", "a | dir"]:
+    for bad in ['say "hi"', "a & calc", "%PATH%", "x ^ y", "a | dir", "a; b"]:
         try:
             ch.launch_command("Windows", bad, ROOT)
         except ValueError:
             pass
         else:
             raise AssertionError(bad)
+    assert ch.launch_command("Windows", "x", ROOT, r"C:\Program Files\claude.cmd")[-2] == "claude"
     mac = ch.launch_command("Darwin", "it's", ROOT)
     assert mac[0] == "osascript" and "claude" in mac[2]
     assert ch.launch_command("Linux", "x", ROOT) is None
