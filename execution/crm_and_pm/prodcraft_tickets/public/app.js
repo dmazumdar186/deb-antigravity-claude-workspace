@@ -316,8 +316,9 @@ async function viewReport() {
   const tenant = new URLSearchParams(location.search).get('tenant') || '';
   const qs = tenant ? `?tenant=${encodeURIComponent(tenant)}` : '';
   const rows = await api(`/api/report${qs}`);
-  const cols = [['week_of', 'Week of'], ['opened', 'New tickets'], ['urgent_opened', 'Urgent or Today'], ['resolved', 'Fixed'],
-    ['open_at_week_end', 'Still open'], ['median_first_response_h', 'Typical first reply (hours)'], ['median_time_to_resolve_h', 'Typical time to fix (hours)']];
+  const cols = [['week_of', 'Week'], ['opened', 'New'], ['urgent_opened', 'Urgent*'], ['resolved', 'Fixed'],
+    ['open_at_week_end', 'Open'], ['median_first_response_h', 'Reply (h)'], ['median_time_to_resolve_h', 'Fix (h)']];
+  for (const r of rows) r.week_of = new Date(r.week_of + 'T00:00:00Z').toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const tot = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
   show(
     h('div', { class: 'actions' }, h('h1', {}, 'Weekly report'),
@@ -329,7 +330,7 @@ async function viewReport() {
       h('tbody', {}, ...rows.slice().reverse().map((r) => h('tr', {}, ...cols.map(([k]) => h('td', {}, r[k] === '' ? '–' : r[k])))),
         h('tr', {}, h('td', {}, h('b', {}, 'Last 12 weeks')), h('td', {}, h('b', {}, tot('opened'))), h('td', {}, h('b', {}, tot('urgent_opened'))),
           h('td', {}, h('b', {}, tot('resolved'))), h('td', {}), h('td', {}), h('td', {}))))),
-    h('p', { class: 'muted small' }, 'Weeks start on Monday. First reply = time until Prodcraft first responded.'));
+    h('p', { class: 'muted small' }, 'Week = week starting Monday. Urgent* = tickets marked Urgent or Today. Reply (h) = typical hours until Prodcraft first replied. Fix (h) = typical hours to fix. Download gives the full table.'));
 }
 
 // ---------- admin ----------
