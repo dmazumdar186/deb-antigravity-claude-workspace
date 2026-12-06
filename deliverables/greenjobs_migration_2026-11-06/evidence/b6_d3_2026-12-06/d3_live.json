@@ -1,0 +1,7 @@
+{"checked_at":"2026-12-06T10:20Z","pages":[
+ {"url":"https://www.greenjobs.co.uk/uk/account/verify?t=<invalid>","status":200,"bytes":17698,"referrer_policy":"same-origin","gj_ga4_meta":"G-ZFW03XQE2N","analytics_js":true,"csp_script_src":"'self' https://www.googletagmanager.com"},
+ {"url":"https://www.greenjobs.ie/ie/account/verify?t=<invalid>","status":200,"bytes":17205,"referrer_policy":"same-origin","gj_ga4_meta":"G-ZQPJGM484J","analytics_js":true},
+ {"url":"https://www.greenjobs.co.uk/uk/account/register/verify?t=<invalid>","status":200,"bytes":17801,"referrer_policy":"same-origin","gj_ga4_meta":"G-ZFW03XQE2N","analytics_js":true},
+ {"url":"https://www.greenjobs.ie/ie/account/register/verify?t=<invalid>","status":200,"bytes":17308,"referrer_policy":"same-origin","gj_ga4_meta":"G-ZQPJGM484J","analytics_js":true},
+ {"url":"https://www.greenjobs.ie/api/staff-idp/authorize","status":200,"bytes":822,"referrer_policy":"no-referrer","csp":"default-src 'none'","scripts":0,"gj_ga4_meta":null}
+],"third_party_script_src_on_token_pages":"none at load; googletagmanager.com/gtag/js injected by /js/analytics.js only after analytics consent","verdict":"FAIL (Medium): GA4 page_view sends page_location incl. ?t= token to Google for consented users"}
