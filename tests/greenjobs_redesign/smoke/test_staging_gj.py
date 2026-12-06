@@ -325,7 +325,7 @@ def rec(env=GJ, mode="full_no_access", status="pass", fail_closed="pass", sha=SH
 def test_no_access_record_needs_the_explicit_flag(cfg):
     with pytest.raises(release.GateError, match="--accept-no-access-staging"):
         release.verify_promotable(rec(), SHA, cfg)
-    release.verify_promotable(rec(), SHA, cfg, accept_no_access=True)
+    release.verify_promotable(rec(), SHA, cfg, accept_no_access=True, operator_approval="operator: test")
 
 
 @pytest.mark.parametrize(
@@ -342,7 +342,7 @@ def test_no_access_record_needs_the_explicit_flag(cfg):
 )
 def test_no_access_record_rejected_even_with_the_flag(cfg, bad):
     with pytest.raises(release.GateError):
-        release.verify_promotable(bad, SHA, cfg, accept_no_access=True)
+        release.verify_promotable(bad, SHA, cfg, accept_no_access=True, operator_approval="operator: test")
 
 
 def test_full_pass_on_staging_gj_promotes_without_the_flag(cfg):
@@ -388,7 +388,7 @@ def test_record_smoke_stores_skips_and_fail_closed_verdict(cfg, tmp_path, capsys
                 str(led / "rec.json"),
                 "--sha",
                 SHA,
-                "--accept-no-access-staging",
+                "--accept-no-access-staging", "--operator-approval", "operator: test",
             ]
         )
         == 0
@@ -400,9 +400,11 @@ def test_promote_records_the_no_access_staging(cfg, tmp_path, monkeypatch):
     with pytest.raises(release.GateError):
         rel.promote(rec(), allow_destructive=True)
     rel, _ = mk(cfg, "production", tmp_path, execute=False)
-    out = rel.promote(rec(), allow_destructive=True, accept_no_access=True)
+    out = rel.promote(rec(), allow_destructive=True, accept_no_access=True, operator_approval="operator: test")
     assert out["staging"] == {
         "env": GJ,
         "smoke_mode": "full_no_access",
         "admin_checks": "skipped_no_access",
+        "ci": "success",
+        "no_access_operator_approval": "operator: test",
     }

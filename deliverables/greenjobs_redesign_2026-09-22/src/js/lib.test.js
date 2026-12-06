@@ -347,3 +347,21 @@ test('sepPair keeps the separator glued to the last employer word and the first 
   assert.equal(GJ.sepPair('Cork'), '<span class="row__emp"><span class="row__pair"><span class="row__sep" aria-hidden="true">· </span>Cork</span></span>');
   assert.ok(!GJ.sepPair('<b>x</b>', '<i>y</i>').includes('<b>'), 'both arguments are escaped');
 });
+
+test('rule A runtime guard: liveJobs and suggest drop a job that closed after the build (browser UTC date)', () => {
+  const now = Date.parse('2026-12-04T09:00:00Z');
+  const jobs = [
+    { id: 'a', title: 'Assistant Road Engineer', employer: 'Old Co', closing: '2026-11-01' },  // closed before the visit
+    { id: 'b', title: 'Road Safety Lead', employer: 'Live Co', closing: '2026-12-04' },        // closing day still live
+    { id: 'c', title: 'Roads Ecologist', employer: 'Open Co', closing: '' },                    // no closing date
+    { id: 'd', title: 'Road Planner', employer: 'Shut Co', closing: '2027-01-01', status: 'closed' },
+  ];
+  assert.equal(GJ.utcToday(now), '2026-12-04');
+  assert.deepEqual(GJ.liveJobs(jobs, now).map((j) => j.id), ['b', 'c']);
+  const texts = GJ.suggest(jobs, 'road', 7, now).map((s) => s.text + '|' + s.sub);
+  assert.ok(!texts.some((t) => /Assistant Road Engineer|Old Co|Road Planner|Shut Co/.test(t)), texts.join(', '));
+  assert.ok(texts.includes('Road Safety Lead|Live Co'));
+  // a dataset embedded on 22 Sept with today 2026-09-22 cannot keep a job alive past its closing date
+  assert.deepEqual(GJ.liveJobs([{ id: 'x', closing: '2026-10-01' }], now), []);
+  assert.deepEqual(GJ.liveJobs(undefined, now), []);
+});

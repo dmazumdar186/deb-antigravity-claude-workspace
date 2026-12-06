@@ -114,6 +114,7 @@ jobs:
         id: promote
         env:
           ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
+          GH_TOKEN: ${{ github.token }}   # release.py verify_promotable re-checks greenjobs-ci for this sha (C4)
         run: |
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)

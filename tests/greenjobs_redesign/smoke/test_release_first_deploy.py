@@ -367,11 +367,8 @@ def test_golive_refuses_mail_provider_none_and_the_repo_today(cfg, tmp_path):
         cfg
     )  # 30 Nov pm: Zero Trust live (ops/access_setup.py), every value set; commit B flips MAIL_PROVIDER and (1 Dec,
     # alerts live) LIST_MAIL_PROVIDER + LIST_FROM_* on alerts.*
-    assert [x for x in today if "is empty" in x] == [], today
-    assert len(today) == 6 and 'MAIL_PROVIDER is "none"' in today[0], today
-    assert sum("DRY_RUN" in x or "LIVE_CONFIRM" in x for x in today) == 2, today
-    assert sum("LIST_MAIL_PROVIDER" in x for x in today) == 1, today
-    assert sum("LIST_FROM_" in x and "alerts.greenjobs" in x for x in today) == 2, today
+    # 3 Dec switch done: the toml equals the live Worker (DRY_RUN 0, resend), so go-live reports nothing
+    assert today == [], today
 
 
 @pytest.mark.parametrize(
@@ -411,11 +408,7 @@ def test_quota_shared_by_both_streams():
 
 def test_golive_cli_exit_codes_and_plain_check_unchanged():
     r = _run([sys.executable, str(RELEASE), "check-config", "--golive"])
-    assert (
-        r.returncode == 2
-        and "production (go-live):" in r.stdout
-        and "MAIL_PROVIDER" in r.stdout
-    )
+    assert r.returncode == 0, r.stdout  # post-switch toml = deployed production Worker (6 Dec parity)
     plain = _run([sys.executable, str(RELEASE), "check-config"])
     assert (
         plain.returncode == 0
@@ -435,18 +428,12 @@ def test_production_senders_and_cap(cfg):
     v = release.tomllib.loads(TOML.read_text(encoding="utf-8"))["env"]["production"][
         "vars"
     ]
-    assert v["MAIL_PROVIDER"] == "none" and v["DRY_RUN"] == "1"
-    assert (
-        v["MAIL_FROM_IE"]
-        == v["MAIL_FROM"]
-        == v["LIST_FROM_IE"]
-        == "GreenJobs <no-reply@send.greenjobs.ie>"
-    )
-    assert (
-        v["MAIL_FROM_UK"]
-        == v["LIST_FROM_UK"]
-        == "GreenJobs <no-reply@send.greenjobs.co.uk>"
-    )
+    assert v["MAIL_PROVIDER"] == "resend" and v["DRY_RUN"] == "0"  # live since the 3 Dec switch (= deployed Worker)
+    assert v["MAIL_FROM_IE"] == v["MAIL_FROM"] == "GreenJobs <no-reply@send.greenjobs.ie>"
+    assert v["MAIL_FROM_UK"] == "GreenJobs <no-reply@send.greenjobs.co.uk>"
+    # list stream on alerts.* (1 Dec, live; = deployed Worker)
+    assert v["LIST_FROM_IE"] == "GreenJobs <alerts@alerts.greenjobs.ie>"
+    assert v["LIST_FROM_UK"] == "GreenJobs <alerts@alerts.greenjobs.co.uk>"
     # one Resend Pro team, both streams (1 Dec): 31 x (transactional + list) <= 50,000/month
     assert 31 * (int(v["MAIL_DAILY_CAP"]) + int(v["LIST_MAIL_DAILY_CAP"])) <= 50_000
     tx, ops, app = int(v["MAIL_DAILY_CAP"]), int(v["OPS_ALERT_MAIL_RESERVE"]), int(v["APPLY_MAIL_RESERVE"])

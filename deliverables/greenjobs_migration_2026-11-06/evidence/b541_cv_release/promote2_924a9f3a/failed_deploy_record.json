@@ -1,0 +1,52 @@
+{
+  "backup": {
+    "bookmark": "00000097-000021d8-00005137-64d2f7ee763e4abe5a71786635cb2f11",
+    "kind": "d1_time_travel_bookmark",
+    "verified": true
+  },
+  "d1_migration_level": "0015_staff_idp.sql",
+  "destructive_migrations": [],
+  "env": "production",
+  "executed": true,
+  "finished_at": "2026-12-04T13:10:11Z",
+  "live_jobs": {
+    "ie": 105,
+    "uk": 81
+  },
+  "pages_deployments": {
+    "ie": "f36da835-25aa-40d4-ad8e-784350d7fadc",
+    "uk": "37f90441-9686-495d-9073-78f75d5900b2"
+  },
+  "pending_migrations": [],
+  "previous": {
+    "d1_bookmark": "00000097-000021d8-00005137-64d2f7ee763e4abe5a71786635cb2f11",
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "999d60fb-ea1a-4a4b-a20b-3cf82b050b7c",
+      "uk": "9d6bbe7b-6499-4532-bd64-2c33869dc54c"
+    },
+    "worker_version_id": "a82a1ff7-e5ef-4df2-84e9-51738067650f"
+  },
+  "rollback": null,
+  "run_url": "",
+  "sha": "924a9f3a72db637093a3eb57de5858334a23b56c",
+  "smoke": {
+    "at": "2026-12-04T13:11:23Z",
+    "failed": [
+      "redirects[uk]"
+    ],
+    "mode": "read_only",
+    "skipped": [
+      "export_auth"
+    ],
+    "status": "fail"
+  },
+  "staging": {
+    "admin_checks": "skipped_no_access",
+    "env": "staging-gj",
+    "smoke_mode": "full_no_access"
+  },
+  "started_at": "2026-12-04T13:09:01Z",
+  "status": "deployed",
+  "worker_version_id": "934a9055-4d37-4352-a82c-b9c6ba3cf8fd"
+}

@@ -156,9 +156,10 @@
   window.GJData = function () {
     if (dataP) return dataP;
     var inline = $('#gj-data');
-    if (inline) { try { dataP = Promise.resolve(JSON.parse(inline.textContent)); return dataP; } catch (e) { /* fall through to fetch */ } }
+    if (inline) { try { var d0 = JSON.parse(inline.textContent); if (d0 && d0.jobs) d0.jobs = G.liveJobs(d0.jobs); dataP = Promise.resolve(d0); return dataP; } catch (e) { /* fall through to fetch */ } }
     var url = body.getAttribute('data-data');
     dataP = url ? fetch(url).then(function (r) { if (!r.ok) throw new Error('data ' + r.status); return r.json(); }) : Promise.resolve({ jobs: [] });
+    dataP = dataP.then(function (d) { if (d && d.jobs) d.jobs = G.liveJobs(d.jobs); return d; });
     return dataP;
   };
 

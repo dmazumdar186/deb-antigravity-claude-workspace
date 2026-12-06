@@ -267,7 +267,7 @@ export async function candidateApplications(c) {
   const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
 ${r.employer ? ` &middot; ${esc(r.employer)}` : ''} &middot; applied ${esc((r.date || '').slice(0, 10))}${r.site !== site ? ` (${esc(String(r.site).toUpperCase())})` : ''}</li>`).join('');
   const root = `${accountOrigin(env, site, url)}/`;
-  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: url.hostname, root });
+  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: '', root });
   const content = `<h1>Your applications</h1><ul class="account__list">${li || '<li>No applications yet.</li>'}</ul><p><a class="btn" href="/${site}/account/">Back to your account</a></p>`;
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
     status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });

@@ -163,8 +163,10 @@ test('staff list pin: the IdP allowlist is STAFF_EMAILS (production vars), each 
 
 // ---------- off by default ----------
 
-test('IdP is off by default and on every env but staging-gj; missing secrets fail closed (404)', async () => {
-  assert.equal(sectionVars('production').STAFF_IDP_ENABLED, '0');
+test('IdP is off by default, on in staging-gj and production (operator 4 Dec); missing secrets fail closed (404)', async () => {
+  assert.equal(sectionVars('production').STAFF_IDP_ENABLED, '1');
+  assert.equal(sectionVars('production').STAFF_IDP_ISSUER, 'https://www.greenjobs.ie/api/staff-idp');
+  assert.equal(sectionVars('production').STAFF_IDP_REDIRECT_URIS, 'https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback');
   assert.equal(sectionVars(null).STAFF_IDP_ENABLED, '0');
   assert.equal(sectionVars('staging-gj').STAFF_IDP_ENABLED, '1');
   assert.equal(sectionVars('staging-gj').DRY_RUN, '1', 'staging member mail still pinned off');

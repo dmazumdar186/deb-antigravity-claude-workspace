@@ -204,11 +204,11 @@ FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
-ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
-PASSWORD_SIGNIN_ENABLED = "1"  # staging: password sign-in testable (no legacy scheme yet: imported hashes wait for LEGACY_PASSWORD_SCHEMES)
+PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
 LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
 LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
@@ -311,11 +311,11 @@ FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
-ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
-PASSWORD_SIGNIN_ENABLED = "1"  # UK staging host: as staging
+PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
 LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
 LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
@@ -351,6 +351,9 @@ new_sqlite_classes = ["RateCounter"]
 [env.staging-gj]
 name = "greenjobs-platform-staging"
 workers_dev = true
+
+[env.staging-gj.triggers]
+crons = ["* * * * *"]   # = production cadence (parity, 6 Dec); DRY_RUN=1 so ticks record dry_run only; staging-gj-uk keeps []
 
 [env.staging-gj.vars]
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
@@ -411,11 +414,11 @@ FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
-ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "0"       # no Access service token on this account: the smoke sign-in hook stays off (check-config pins it)
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
-PASSWORD_SIGNIN_ENABLED = "1"  # staging: password sign-in testable (no legacy scheme yet: imported hashes wait for LEGACY_PASSWORD_SCHEMES)
+PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
 LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
 LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
@@ -520,11 +523,11 @@ FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
-ACCOUNT_CV_STORE = "d1"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
+ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
-PASSWORD_SIGNIN_ENABLED = "1"  # UK staging host: as staging
+PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
 LEGACY_PASSWORD_TEXT_ENCODING = "utf8"  # utf8 | utf16le | latin1: how the old site turned the password into bytes
 LEGACY_PASSWORD_SALT_ENCODING = "text"  # text | hex | base64
@@ -617,11 +620,11 @@ ACCESS_AUD = "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5"
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
 REGISTRATION_NOTIFY_EMAIL = "diana@greenjobs.ie,rashieda.ely@greenjobs.ie,debanjan@prodcraft.fyi"   # B5: new company registrations waiting for approval
 ACCESS_SERVICE_TOKEN_IDS = ""
-STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
-STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
-STAFF_IDP_CLIENT_ID = ""
-STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
-STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_ENABLED = "1"          # operator 4 Dec (decision 13): Cloudflare PIN mail not arriving; codes via Resend (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = "cloudflare-access-production"
+STAFF_IDP_REDIRECT_URIS = "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback"
+STAFF_IDP_MAIL_PROVIDER = "resend"   # sign-in codes to STAFF_EMAILS only (sender MAIL_FROM, send.greenjobs.ie)
 STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
 STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"

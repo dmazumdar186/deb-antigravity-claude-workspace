@@ -346,9 +346,8 @@ class Routes:
 
     def serves(self, url: str) -> bool:
         u = urllib.parse.urlsplit(url)
-        if u.scheme or u.netloc:
-            if f"{u.scheme}://{u.netloc}" != CANONICAL[self.ed]:
-                return False
+        if (u.scheme or u.netloc) and f"{u.scheme}://{u.netloc}" != CANONICAL[self.ed]:
+            return False
         path, query = u.path, u.query
         pre = f"/{self.ed}"
         if not path.startswith(pre + "/"):

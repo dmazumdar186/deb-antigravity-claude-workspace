@@ -1,0 +1,189 @@
+{
+  "env": "production",
+  "mode": "read_only",
+  "sha": "67a8d4356c1805a96b8ab43a12906aa8a3fa0a54",
+  "status": "fail",
+  "canary": false,
+  "checks": [
+    {
+      "name": "health[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "health[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "apex_redirect[board_urls:ie]",
+      "status": "pass",
+      "detail": "https://greenjobs.ie/ie/ -> 301 https://www.greenjobs.ie/ie/; want 301 https://www.greenjobs.ie/ie/"
+    },
+    {
+      "name": "apex_redirect[board_urls:uk]",
+      "status": "pass",
+      "detail": "https://greenjobs.co.uk/uk/ -> 301 https://www.greenjobs.co.uk/uk/; want 301 https://www.greenjobs.co.uk/uk/"
+    },
+    {
+      "name": "apex_redirect[worker_urls:ie]",
+      "status": "pass",
+      "detail": "https://greenjobs.ie/ie/ -> 301 https://www.greenjobs.ie/ie/; want 301 https://www.greenjobs.ie/ie/"
+    },
+    {
+      "name": "apex_redirect[worker_urls:uk]",
+      "status": "pass",
+      "detail": "https://greenjobs.co.uk/uk/ -> 301 https://www.greenjobs.co.uk/uk/; want 301 https://www.greenjobs.co.uk/uk/"
+    },
+    {
+      "name": "board_list[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "security_headers[board:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[board:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "html_cache[ie]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[ie]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /ie/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[ie]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "html_cache[uk]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[uk]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /uk/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[uk]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "jobs_api[ie]",
+      "status": "pass",
+      "detail": "105 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[ie]",
+      "status": "fail",
+      "detail": "stats 105 vs list 105; home salary.n_jobs=106 vs stats 105; home salary.n_jobs=106 vs stats 105; home salary.n_jobs=106 vs stats 105; figures compared: 22 (16 differ)"
+    },
+    {
+      "name": "jobs_api[uk]",
+      "status": "pass",
+      "detail": "81 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[uk]",
+      "status": "fail",
+      "detail": "stats 81 vs list 81; home salary.n_jobs=82 vs stats 81; home salary.n_jobs=82 vs stats 81; home salary.n_jobs=82 vs stats 81; figures compared: 22 (13 differ)"
+    },
+    {
+      "name": "job_page[ie]",
+      "status": "pass",
+      "detail": "/ie/jobs/gj-bb4ed5dd-b2cb-4788-be58-008e56dfcf65/ HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "job_page[uk]",
+      "status": "pass",
+      "detail": "/uk/jobs/gj-bb4ed5dd-b2cb-4788-be58-008e56dfcf65/ HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "live_wiring[ie]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 105 over 1 page(s), total 105, stats 105"
+    },
+    {
+      "name": "live_wiring[uk]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 81 over 1 page(s), total 81, stats 81"
+    },
+    {
+      "name": "no_old_platform_links[ie]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "no_old_platform_links[uk]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "browser_layout[ie]",
+      "status": "pass",
+      "detail": "15 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_layout[uk]",
+      "status": "pass",
+      "detail": "15 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_link_apply",
+      "status": "pass",
+      "detail": "2 Apply button(s) -> https://bit.ly/GJ_Ad_HEAPD; want https://bit.ly/GJ_Ad_HEAPD; on-page forms 0"
+    },
+    {
+      "name": "redirects[ie]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "redirects[uk]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "export_auth",
+      "status": "skip",
+      "detail": "anon HTTP 401; GREENJOBS_SMOKE_BUILD_TOKEN not set"
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "started": "2026-12-04T17:00:39.529Z",
+  "save_responses": [
+    {
+      "status": 201,
+      "method": "POST",
+      "body": "{\"id\":\"uk:gj:9599bf0d-1d84-4c4e-9080-60f3ed887880\",\"ids\":[\"uk:gj:9599bf0d-1d84-4c4e-9080-60f3ed887880\"],\"urls\":[\"https://www.greenjobs.co.uk/uk/jobs/gj-9599bf0d-1d84-4c4e-9080-60f3ed887880/\"],\"version\":1}"
+    }
+  ],
+  "page_msg": "GreenJobs posting console Site uk · signed in as debanjan@prodcraft.fyi Pending companies (self-registered, awaiting approval) Post a job Post to greenjobs.ie greenjobs.co.uk Title Employer Location (as shown) Region (IE) Carlow Cavan Clare Cork Donegal Dublin Galway Kerry Kildare Kilkenny Laois Lei",
+  "jobs": [
+    {
+      "id": "uk:gj:9599bf0d-1d84-4c4e-9080-60f3ed887880",
+      "title": "ZZ TEST – please ignore",
+      "employer": "ZZ Test – GreenJobs QA",
+      "status": "live",
+      "closing": "2026-12-05",
+      "sites": [
+        "uk"
+      ],
+      "apply_email": "debanjan@prodcraft.fyi",
+      "url": "https://www.greenjobs.co.uk/uk/jobs/gj-9599bf0d-1d84-4c4e-9080-60f3ed887880/",
+      "updated_at": "2026-12-04T17:00:41Z"
+    },
+    {
+      "id": "uk:gj:fd3183f2-4c6a-4020-a817-e3f71153b9d5",
+      "title": "ZZ TEST – please ignore",
+      "employer": "ZZ Test – GreenJobs QA",
+      "status": "closed",
+      "closing": "2026-12-05",
+      "sites": [
+        "uk"
+      ],
+      "apply_email": "debanjan@prodcraft.fyi",
+      "url": "https://www.greenjobs.co.uk/uk/jobs/gj-fd3183f2-4c6a-4020-a817-e3f71153b9d5/",
+      "updated_at": "2026-12-04T16:55:15Z"
+    },
+    {
+      "id": "uk:gj:8b8113cc-58eb-433d-bd29-2c3a93ea37bd",
+      "title": "ZZ TEST staff-posted – please ignore",
+      "employer": "ZZ Test – GreenJobs QA",
+      "status": "closed",
+      "closing": "2026-12-05",
+      "sites": [
+        "uk"
+      ],
+      "apply_email": "debanjan@prodcraft.fyi",
+      "url": "https://www.greenjobs.co.uk/uk/jobs/gj-8b8113cc-58eb-433d-bd29-2c3a93ea37bd/",
+      "updated_at": "2026-12-04T12:00:10Z"
+    },
+    {
+      "id": "uk:gj:4e2cefe1-5968-44ee-8794-93014d94c66a",
+      "title": "ZZ TEST – please ignore",
+      "employer": "ZZ Test – GreenJobs QA",
+      "status": "closed",
+      "closing": "2026-12-05",
+      "sites": [
+        "uk"
+      ],
+      "apply_email": "debanjan@prodcraft.fyi",
+      "url": "https://www.greenjobs.co.uk/uk/jobs/gj-4e2cefe1-5968-44ee-8794-93014d94c66a/",
+      "updated_at": "2026-12-04T11:59:45Z"
+    }
+  ]
+}

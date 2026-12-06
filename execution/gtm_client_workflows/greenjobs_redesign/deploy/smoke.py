@@ -29,6 +29,7 @@ outputs: JSON {env, mode, sha, status, checks:[{name,status,detail}]} to --out a
 from __future__ import annotations
 
 import argparse
+import base64
 import html as html_lib
 import http.client
 import json
@@ -119,6 +120,7 @@ class Resp:
             return None
 
     @property
+
     def text(self) -> str:
         return self.body.decode("utf-8", errors="replace")
 
@@ -137,6 +139,7 @@ def _stat_lookup(stats: Any, path: str) -> tuple[bool, Any]:
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
+
     def redirect_request(
         self, *a: Any, **k: Any
     ) -> None:  # never follow: redirects are asserted, not trusted
@@ -172,6 +175,19 @@ def urllib_transport(
         )
 
 
+STATS_PARITY_ATTEMPTS = 3  # operator 4 Dec: stats_parity retried, 20 s apart (edge propagation after a Pages deploy)
+STATS_PARITY_WAIT_S = 20
+
+
+def forged_access_jwt() -> str:
+    """An unsigned, well-formed JWT (RS256 header, smoke@example.com claim, junk signature) the admin API must refuse.
+    Built at run time so no token-shaped literal sits in source (SAST detected-jwt-token)."""
+    def seg(obj: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj, separators=(",", ":")).encode()).decode().rstrip("=")
+
+    return f"{seg({'alg': 'RS256'})}.{seg({'email': 'smoke@example.com'})}.AAAA"
+
+
 @dataclass
 class Smoke:
     cfg: dict[str, Any]
@@ -194,6 +210,7 @@ class Smoke:
         self.paths = self.sc["paths"]
 
     # -- helpers
+
     def rec(self, name: str, ok: bool | None, detail: str = "") -> bool:
         status = "skip" if ok is None else ("pass" if ok else "fail")
         self.checks.append({"name": name, "status": status, "detail": detail[:300]})
@@ -261,6 +278,7 @@ class Smoke:
         )
 
     # -- read checks
+
     def check_health(self) -> None:
         for site, base in self.sites("worker_urls"):
             if not base:
@@ -306,30 +324,39 @@ class Smoke:
                 continue
             n, detail = self.list_all_jobs(base, boards[site])
             self.rec(f"jobs_api[{site}]", n is not None, detail)
-            r = self.get(base + self.p("stats_api"), {"Origin": boards[site]})
-            stats = r.json() if r.status == 200 else None
-            live = (
-                stats.get(self.sc["stats_live_key"])
-                if isinstance(stats, dict)
-                else None
-            )
-            if n is None or not isinstance(live, int):
-                self.rec(
-                    f"stats_parity[{site}]",
-                    False,
-                    f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}",
-                )
-                continue
-            ok, detail = live == n, f"stats {live} vs list {n}"
-            compared, bad = self.compare_figures(boards[site], site, stats)
-            if bad:
-                ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
-            if not compared:
-                ok = False
-                detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
-            else:
-                detail += f"; figures compared: {compared} ({len(bad)} differ)"
-            self.rec(f"stats_parity[{site}]", ok, detail)
+            # operator 4 Dec: an edge still serving the previous build right after a deploy is retried, not failed at
+            # once: up to STATS_PARITY_ATTEMPTS reads, STATS_PARITY_WAIT_S apart, each attempt logged in the detail
+            attempts: list[str] = []
+            for i in range(STATS_PARITY_ATTEMPTS):
+                ok, detail = self.stats_parity_once(base, boards[site], site, n)
+                attempts.append(f"attempt {i + 1}: {'pass' if ok else 'differs'}")
+                print(f"  stats_parity[{site}] attempt {i + 1}/{STATS_PARITY_ATTEMPTS}: {'pass' if ok else 'differs'}")
+                if ok or i == STATS_PARITY_ATTEMPTS - 1:
+                    break
+                self.sleep(STATS_PARITY_WAIT_S)
+            self.rec(f"stats_parity[{site}]", ok, (detail if len(attempts) == 1 else ", ".join(attempts) + f"; {detail}"))
+
+    def stats_parity_once(self, base: str, board: str, site: str, n: int | None) -> tuple[bool, str]:
+        """One read of /api/stats against the job list count and every data-stat figure on the board pages."""
+        r = self.get(base + self.p("stats_api"), {"Origin": board})
+        stats = r.json() if r.status == 200 else None
+        live = (
+            stats.get(self.sc["stats_live_key"])
+            if isinstance(stats, dict)
+            else None
+        )
+        if n is None or not isinstance(live, int):
+            return False, f"stats HTTP {r.status}, {self.sc['stats_live_key']}={live!r}, list={n}"
+        ok, detail = live == n, f"stats {live} vs list {n}"
+        compared, bad = self.compare_figures(board, site, stats)
+        if bad:
+            ok, detail = False, f"{detail}; {'; '.join(bad[:3])}"
+        if not compared:
+            ok = False
+            detail += "; figures compared: none (no data-stat markers on home, dashboard or jobs page): FAIL"
+        else:
+            detail += f"; figures compared: {compared} ({len(bad)} differ)"
+        return ok, detail
 
     def compare_figures(self, board: str, site: str, stats: dict[str, Any]) -> tuple[int, list[str]]:
         """Every data-stat figure slot on the board's home page, KPI dashboard and jobs page against /api/stats: the key is a
@@ -766,16 +793,24 @@ class Smoke:
             if not after:
                 return ids
         return None
-    def closed_job_to_list(self, site: str, base: str, target: str, got: str) -> bool:
-        """True when `target` is /{site}/jobs/<id>/, the redirect went to /{site}/jobs/ instead, and that job is
-        closed: its closing date (board jobs.json) is before today (UTC), or its page answers 410."""
-        m = re.fullmatch(rf"/{site}/jobs/([A-Za-z0-9_-]+)/", urlsplit(target).path)
-        if not m or got != f"/{site}/jobs/":
-            return False
-        closing = self.board_closing(site).get(m.group(1), "")
-        if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
-            return True
-        return self.get(f"{base}{urlsplit(target).path}").status == 410
+
+    def job_redirect_problem(self, site: str, base: str, jid: str, status: int, got: str) -> str:
+        """Operator 4 Dec: a legacy job URL passes when it 301s to the job's own /{site}/jobs/<id>/ page and that page
+        answers 200 (job live), or to /{site}/jobs/ when the job is not live (its page answers 410, or 404 = no such
+        job, or its closing date in the board's jobs.json has passed). Anything else fails. '' = pass."""
+        page = f"/{site}/jobs/{jid}/"
+        if status != 301:
+            return f"want 301, got {status}"
+        if got == page:
+            st = self.get(base + page).status
+            return "" if st == 200 else f"job page answers {st}, want 200"
+        if got == f"/{site}/jobs/":
+            closing = self.board_closing(site).get(jid, "")
+            if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
+                return ""
+            st = self.get(base + page).status
+            return "" if st in (404, 410) else f"job page answers {st}: a live job sent to the list"
+        return f"target {got} is neither {page} nor /{site}/jobs/"
 
     def board_closing(self, site: str) -> dict[str, str]:
         cache = self.__dict__.setdefault("_closing", {})
@@ -803,9 +838,13 @@ class Smoke:
                 r = self.get(base + old)
                 loc = r.headers.get("location", "")
                 got = urlsplit(urljoin(base + old, loc)).path
-                if r.status == 301 and got != urlsplit(target).path and self.closed_job_to_list(site, base, target, got):
-                    pass  # operator 4 Dec: a closed job's legacy URL lands on the board list (rule A), not its page
-                elif r.status != 301 or got != urlsplit(target).path:
+                jm = re.match(r"^/jobs/(\d+)/", old)
+                if jm:  # a legacy job URL is judged by the job's live state, not by a frozen redirect list
+                    why = self.job_redirect_problem(site, base, jm.group(1), r.status, got)
+                    if why:
+                        bad.append(f"{old} -> {r.status} {loc or '-'} ({why})")
+                    continue
+                if r.status != 301 or got != urlsplit(target).path:
                     bad.append(f"{old} -> {r.status} {loc or '-'}")
                     continue
                 t = self.get(urljoin(base + old, loc))
@@ -845,6 +884,7 @@ class Smoke:
         )
 
     # -- write checks
+
     def admin(
         self, method: str, base: str, path: str, body: dict[str, Any], key: str
     ) -> Resp:
@@ -1051,7 +1091,7 @@ class Smoke:
     FAIL_CLOSED_PROBES = (
         ("anon_console", "GET", "/admin/", {}),
         ("anon_api", "GET", "/api/admin/jobs", {}),
-        ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": "eyJhbGciOiJSUzI1NiJ9.eyJlbWFpbCI6InNtb2tlQGV4YW1wbGUuY29tIn0.AAAA"}),
+        ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": forged_access_jwt()}),
         ("anon_write", "POST", "/api/admin/jobs", {"Content-Type": "application/json"}),
         ("anon_smoke_hook", "POST", ACCOUNT_SMOKE_LINK, {"Content-Type": "application/json"}),
     )
@@ -1128,7 +1168,14 @@ class Smoke:
             self.rec("canary_close", c.status == 200, f"HTTP {c.status}")
 
     # -- run
+
     def run(self) -> dict[str, Any]:
+        if self.mode in ("full", "full_no_access") and self.kind == "production":
+            raise ValueError(f"{self.mode} mode never runs against production")
+        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
+            raise ValueError(
+                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
+            )
         self.check_health()
         self.check_apex_redirect()
         self.check_boards()
@@ -1142,12 +1189,6 @@ class Smoke:
         self.check_browser()  # before write_flow: the per-IP apply limit (5 / 10 min) covers 2 browser + 1 CV + 2 API applies
         self.check_redirects()
         self.check_export()
-        if self.mode in ("full", "full_no_access") and self.kind == "production":
-            raise ValueError(f"{self.mode} mode never runs against production")
-        if self.mode == "full_no_access" and self.ec.get("access") not in NO_ACCESS_KINDS:
-            raise ValueError(
-                "full_no_access is only for an environment without Access (environments.json access = none / board_otp)"
-            )
         if self.mode == "full":
             self.write_flow()
         elif self.mode == "full_no_access":

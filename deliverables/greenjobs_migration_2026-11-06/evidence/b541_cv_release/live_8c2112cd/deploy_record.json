@@ -1,0 +1,58 @@
+{
+  "backup": {
+    "bookmark": "00000098-00000ab4-00005137-36f3c39b26838b0c0fae1b676adc52ce",
+    "kind": "d1_time_travel_bookmark",
+    "verified": true
+  },
+  "build_ids": {
+    "ie": "8c2112cd0e35-20261204T143900Z-ie",
+    "uk": "8c2112cd0e35-20261204T143900Z-uk"
+  },
+  "d1_migration_level": "0015_staff_idp.sql",
+  "destructive_migrations": [],
+  "env": "production",
+  "executed": true,
+  "finished_at": "2026-12-04T14:39:46Z",
+  "live_jobs": {
+    "ie": 105,
+    "uk": 80
+  },
+  "pages_deployments": {
+    "ie": "cbb0dec7-33ec-4d55-9006-1e8d2417654a",
+    "uk": "d19c5bfc-4dbd-4a01-a21c-8b37e91e747b"
+  },
+  "pending_migrations": [],
+  "previous": {
+    "d1_bookmark": "00000098-00000ab4-00005137-36f3c39b26838b0c0fae1b676adc52ce",
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "1ab467fa-909b-4c54-93d7-ba46b043dad8",
+      "uk": "b40a57e1-698e-418d-8f18-fd2ad66ba17b"
+    },
+    "worker_version_id": "a82a1ff7-e5ef-4df2-84e9-51738067650f"
+  },
+  "rollback": null,
+  "run_url": "",
+  "served_after_s": {
+    "ie": 0,
+    "uk": 0
+  },
+  "sha": "8c2112cd0e353164c697adab501aeec867528ade",
+  "smoke": {
+    "at": "2026-12-04T14:41:37Z",
+    "failed": [],
+    "mode": "read_only",
+    "skipped": [
+      "export_auth"
+    ],
+    "status": "pass"
+  },
+  "staging": {
+    "admin_checks": "skipped_no_access",
+    "env": "staging-gj",
+    "smoke_mode": "full_no_access"
+  },
+  "started_at": "2026-12-04T14:38:35Z",
+  "status": "deployed",
+  "worker_version_id": "ecc776d8-0100-49eb-8527-1085c3abe291"
+}

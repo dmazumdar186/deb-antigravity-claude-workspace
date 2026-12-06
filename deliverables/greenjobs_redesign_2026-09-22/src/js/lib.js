@@ -254,7 +254,14 @@
     }
     return a;
   }
-  function suggest(jobs, q, limit) {
+  /* rule A: drop closed jobs by the browser's UTC date */
+  function utcToday(n) { return new Date(n == null ? Date.now() : n).toISOString().slice(0, 10); }
+  function liveJobs(jobs, n) {
+    var t = utcToday(n);
+    return (jobs || []).filter(function (j) { return j && (!j.status || j.status === 'live') && !(j.closing && String(j.closing).slice(0, 10) < t); });
+  }
+  function suggest(jobs, q, limit, n) {
+    jobs = liveJobs(jobs, n);
     var w = norm(q), out = [], seen = {};
     if (!w) return out;
     function add(kind, text, sub) {
@@ -495,7 +502,7 @@
   return {
     stem: stem, fitIndex: fitIndex, fitMatch: fitMatch, salaryPosition: salaryPosition, encodeFit: encodeFit, decodeFit: decodeFit,
     easeOutQuart: easeOutQuart, filmScrub: filmScrub, countAt: countAt,
-    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, currencyNote: currencyNote, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, newThisWeek: newThisWeek, setToday: setToday, today: today, annual: annual, median: median,
+    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, currencyNote: currencyNote, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, newThisWeek: newThisWeek, setToday: setToday, today: today, utcToday: utcToday, liveJobs: liveJobs, annual: annual, median: median,
     histogram: histogram, daysAgo: daysAgo, ago: ago, parseState: parseState, toQuery: toQuery, filterJobs: filterJobs,
     sortJobs: sortJobs, suggest: suggest, buildIndex: buildIndex, smartMatch: smartMatch, scoreSectors: scoreSectors,
     encodeAnswers: encodeAnswers, decodeAnswers: decodeAnswers, treemap: treemap, haystack: haystack, jobUrl: jobUrl,

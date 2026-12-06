@@ -1,0 +1,96 @@
+{
+ "site": "ie",
+ "today": "2026-12-04",
+ "api_jobs": 105,
+ "stats_live_jobs": 105,
+ "pages": {
+  "compass": {
+   "http": 200,
+   "jobs": 105,
+   "closed": 0,
+   "not_in_api": 4,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner",
+    "Associate/Associate Director - Transport Infrastructure"
+   ]
+  },
+  "sectors": {
+   "http": 200,
+   "jobs": 105,
+   "closed": 0,
+   "not_in_api": 4,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner",
+    "Associate/Associate Director - Transport Infrastructure"
+   ]
+  },
+  "insights": {
+   "http": 200,
+   "jobs": 105,
+   "closed": 0,
+   "not_in_api": 4,
+   "not_in_api_sample": [
+    "Technical Director - Landscape Planning/LVIA",
+    "Senior Landscape Architect/Landscape Planner",
+    "Associate/Associate Director - Transport Infrastructure"
+   ]
+  }
+ },
+ "home_jobs_json": {
+  "jobs": 105,
+  "closed": 0,
+  "not_in_api": 4
+ },
+ "suggestions": {
+  "road": {
+   "roles": [
+    "Senior Roads Engineer"
+   ],
+   "all_live": true
+  },
+  "ecolog": {
+   "roles": [
+    "Principal Ecologist",
+    "Senior Ecologist \u2013 Ornithology",
+    "Senior Ecologist",
+    "Senior Ecologist \u2013 Freshwater / Aquatic Specialist"
+   ],
+   "all_live": true
+  },
+  "energy": {
+   "roles": [
+    "Principal Civil Engineer \u2013 Energy",
+    "Senior Energy Engineer",
+    "Senior Civil Engineer \u2013 Energy & Renewables",
+    "CDM Principal Designer - Energy & Renewables",
+    "BIM Manager - Energy Project"
+   ],
+   "all_live": true
+  },
+  "manager": {
+   "roles": [
+    "Landfill Manager \u2013 Environmental & Waste Operations",
+    "Senior EIA Project Manager",
+    "Project Manager \u2013 Transportation",
+    "Principal Project Manager \u2013 Sustainable Infrastructure",
+    "Principal Project Manager \u2013 Civil & Environmental Engineering",
+    "Senior EIAR Project Manager \u2013 Environment & Planning",
+    "Principal Project Manager \u2013 Civil & Infrastructure"
+   ],
+   "all_live": true
+  }
+ },
+ "figures": {
+  "home_jobs_json_vs_stats": [
+   105,
+   105
+  ],
+  "home_salary_n_jobs_vs_stats": [
+   "105",
+   105
+  ]
+ },
+ "pass": false
+}

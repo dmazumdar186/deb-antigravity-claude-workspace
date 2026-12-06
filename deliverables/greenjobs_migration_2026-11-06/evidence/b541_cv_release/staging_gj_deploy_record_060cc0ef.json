@@ -1,0 +1,70 @@
+{
+  "account_smoke_fixture": {
+    "accounts": 1
+  },
+  "backup": null,
+  "d1_migration_level": "0015_staff_idp.sql",
+  "destructive_migrations": [],
+  "env": "staging-gj",
+  "executed": true,
+  "extra_worker_versions": {
+    "greenjobs-platform-staging-uk": "5401b13b-7419-466e-a3d0-3a84d2e6f50f"
+  },
+  "finished_at": "2026-12-04T12:57:27Z",
+  "gaia_feed": {
+    "generated": "2026-11-26T16:52:25Z",
+    "source": "live"
+  },
+  "live_jobs": {
+    "ie": 133,
+    "uk": 81
+  },
+  "pages_deployments": {
+    "ie": "b4714cd6-4f25-48b5-8c96-03aeb5021d81",
+    "uk": "91611cc8-0279-4a0e-9609-b458dff116d3"
+  },
+  "pending_migrations": [],
+  "previous": {
+    "d1_bookmark": "00000255-0000024b-00005137-3c5847a5f6f0cb09146fc63ca34e478c",
+    "extra_worker_versions": {
+      "greenjobs-platform-staging-uk": "012582ee-3837-4ec1-8b14-49fcb85017b0"
+    },
+    "first_deploy": false,
+    "pages_deployments": {
+      "ie": "548ca23b-26dd-400c-bdd4-4cbab2effaee",
+      "uk": "edb427c7-d347-437d-85a8-27f451b046ae"
+    },
+    "worker_version_id": "29a31b61-8922-41bc-8cb4-1da777427bb2"
+  },
+  "rollback": null,
+  "run_url": "",
+  "seed": {
+    "counts": {
+      "ie": {
+        "gaia": 44,
+        "jobs": 132,
+        "test_data": 88
+      },
+      "uk": {
+        "gaia": 0,
+        "jobs": 77,
+        "test_data": 77
+      }
+    },
+    "seed_date": "2026-12-04"
+  },
+  "sha": "060cc0ef1c39dcba3266b9e2522bfef59270c638",
+  "smoke": {
+    "admin_fail_closed": "pass",
+    "at": "2026-12-04T12:58:40Z",
+    "failed": [],
+    "mode": "full_no_access",
+    "skipped": [
+      "write_flow"
+    ],
+    "status": "pass"
+  },
+  "started_at": "2026-12-04T12:55:58Z",
+  "status": "deployed",
+  "worker_version_id": "7ca334d3-be17-430a-9686-3a1181844769"
+}

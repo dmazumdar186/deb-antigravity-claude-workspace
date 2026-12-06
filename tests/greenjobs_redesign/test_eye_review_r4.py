@@ -39,6 +39,7 @@ CSS = (SRC / "css" / "styles.css").read_text(encoding="utf-8")
 def board():
     out = REPO / ".tmp" / "test_r4_seed"
     ss.prepare("staging", SEED, out, SRC / "data", GAIA_FIXTURE)
+    _as_live(out / "data")
     site = REPO / ".tmp" / "test_r4_board"
     shutil.rmtree(site, ignore_errors=True)
     assert (
@@ -145,3 +146,13 @@ def test_confirmation_is_scrolled_into_view():
 def test_cross_nation_places_keep_their_display_but_are_queued():
     # moved from the r3 table: shown as written, now also queued (r3 asserted "not queued")
     assert bs.display_location("Newcastle upon Tyne, Edinburgh") == "Newcastle upon Tyne, Edinburgh"
+
+
+def _as_live(data_dir):
+    """Rule A (operator 4 Dec): a board build reads only the live D1 dataset. In production release.py writes it from
+    D1 (fetch_live_dataset); here the staging seed (what staging D1 holds) stands in, marked as that live dataset."""
+    for f in Path(data_dir).glob("*.json"):
+        if f.name in ("ie.json", "uk.json"):
+            d = json.loads(f.read_text(encoding="utf-8"))
+            d["live_source"] = bs.LIVE_SOURCE
+            f.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")

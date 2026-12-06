@@ -5,7 +5,7 @@
 //   or an unlisted address (mode negative: stops at the neutral page). The 6-digit code is typed by the operator/agent
 //   into --code-file (polled up to 9 minutes; the file is deleted once read). Mode idp also replays the same code and
 //   records that it is refused. Sends mail only by asking the sign-in page to, and only to --email.
-// inputs: --email ADDR --mode idp|pin|negative --out DIR --code-file PATH [--url URL] [--allow-staff]
+// inputs: --email ADDR --mode idp|pin|negative --out DIR --code-file PATH [--url URL] [--issuer URL] [--allow-staff]
 //   Without --allow-staff the only staff address accepted is debanjan@prodcraft.fyi (operator), so no other staff
 //   inbox ever gets a code from this script.
 // outputs: DIR/signin_<mode>.json (steps with page text, HTTP statuses, timings), DIR/<mode>_*.png screenshots;
@@ -29,7 +29,8 @@ const mode = args.mode;
 const out = args.out;
 const codeFile = args['code-file'];
 const URL0 = args.url || 'https://greenjobs-gj-stg-ie.pages.dev/admin/';
-const ISSUER = 'https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp';
+const atAdmin = (u) => { try { const x = new URL(u); return x.host === new URL(URL0).host && x.pathname.startsWith('/admin'); } catch { return false; } };
+const ISSUER = args.issuer || 'https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp';   // production: --issuer https://www.greenjobs.ie/api/staff-idp
 if (!email || !out || !['idp', 'pin', 'negative'].includes(mode) || (mode !== 'negative' && !codeFile)) {
   console.error('usage: --email ADDR --mode idp|pin|negative --out DIR --code-file PATH'); process.exit(1);
 }
@@ -92,8 +93,8 @@ try {
   await p.locator('button[type=submit], input[type=submit]').first().click();
   // The verify POST redirects through Access (callback -> app): an intermediate navigation can be aborted
   // (net::ERR_ABORTED), so poll for the final /admin URL instead of waiting on one navigation (run 2, 4 Dec).
-  for (let i = 0; i < 120 && !/greenjobs-gj-stg-ie\.pages\.dev\/admin/.test(p.url()); i++) await p.waitForTimeout(500);
-  if (!/greenjobs-gj-stg-ie\.pages\.dev\/admin/.test(p.url())) throw new Error(`did not reach /admin (at ${p.url()})`);
+  for (let i = 0; i < 120 && !atAdmin(p.url()); i++) await p.waitForTimeout(500);
+  if (!atAdmin(p.url())) throw new Error(`did not reach /admin (at ${p.url()})`);
   await p.waitForLoadState('networkidle').catch(() => {});
   await p.waitForTimeout(3000);
   log('admin', { url: p.url(), navigations: nav, text: await text(p), cookie_names: (await ctx.cookies()).map((c) => `${c.name}@${c.domain}`) });

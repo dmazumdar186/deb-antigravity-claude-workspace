@@ -109,9 +109,10 @@ export const wantsJson = (request) => /application\/json/i.test(request.headers.
 // URL) cross-origin. sameOrigin() itself is NOT relaxed: `Origin: null` stays refused.
 export const ACCOUNT_REFERRER_POLICY = 'same-origin';
 
+// D3 6 Dec: account pages carry sign-in tokens in the URL (?t=), so they render the no-tracking shell (reqHost '').
 export function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
   const root = `${accountOrigin(env, site, url)}/`;
-  const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: url.hostname, root });
+  const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: '', root });
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
     status, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS, 'Referrer-Policy': ACCOUNT_REFERRER_POLICY, ...extra },
   });

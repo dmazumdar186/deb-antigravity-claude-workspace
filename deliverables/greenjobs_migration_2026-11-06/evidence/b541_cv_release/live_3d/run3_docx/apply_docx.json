@@ -1,0 +1,16 @@
+{
+  "started": "2026-12-04T17:00:48.176Z",
+  "responses": [
+    {
+      "status": 201,
+      "url": "https://www.greenjobs.co.uk/api/apply",
+      "location": null,
+      "body": "{\"ok\":true,\"status\":\"received\",\"delivery\":\"queued\"}"
+    }
+  ],
+  "cv_accept": ".pdf,.doc,.docx",
+  "form_hint": "Apply for this role Name Email Phone (optional) Cover note (optional) CV (PDF or Word, up to 5 MB) Send my application to the advertiser of this job Send application",
+  "submitted_at": "2026-12-04T17:01:26.995Z",
+  "final_url": "https://www.greenjobs.co.uk/uk/jobs/gj-9599bf0d-1d84-4c4e-9080-60f3ed887880/",
+  "text": "Skip to content GreenJobs Jobs Sectors Salary explorer Career compass Employers IE UK Sign in Post a job ADVERTISEMENT Home / Jobs / Climate & carbon ZZ TEST – please ignore Z ZZ Test – GreenJobs QA London UK Office-based Test advert created by the GreenJobs QA check. Please ignore; it will be closed within the hour. Posted 4 December 2026 · closes 5 December 2026 Description as published by the employer on greenjobs.co.uk; reference gj-9599bf0d-1d84-4c4e-9080-60f3ed887880. Apply now → Apply for"
+}

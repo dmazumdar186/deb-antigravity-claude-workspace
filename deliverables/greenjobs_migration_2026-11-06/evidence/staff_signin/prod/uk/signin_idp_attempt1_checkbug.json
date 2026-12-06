@@ -1,0 +1,43 @@
+{
+  "email": "debanjan@prodcraft.fyi",
+  "mode": "idp",
+  "url": "https://www.greenjobs.co.uk/admin/",
+  "started": "2026-12-04T16:43:17.854Z",
+  "steps": [
+    {
+      "k": "access_login",
+      "at": "2026-12-04T16:43:19.868Z",
+      "status": 200,
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "idps": [
+        "OIDC",
+        "Cloudflare"
+      ]
+    },
+    {
+      "k": "idp_form",
+      "at": "2026-12-04T16:43:20.516Z",
+      "url": "https://www.greenjobs.ie/api/staff-idp/authorize",
+      "text": "GreenJobs staff sign-in Enter your GreenJobs staff email address. We will email you a 6-digit sign-in code. Email address Email me a code"
+    },
+    {
+      "k": "code_page",
+      "at": "2026-12-04T16:43:21.589Z",
+      "url": "https://www.greenjobs.ie/api/staff-idp/authorize",
+      "text": "Check your email If this address is on the GreenJobs staff list, a 6-digit code is on its way from GreenJobs. It works once, for 10 minutes. 6-digit code Sign in No email after 5 minutes? Check spam, then start again from the staff console link.",
+      "requested_at": "2026-12-04T16:43:21.589Z"
+    },
+    {
+      "k": "code_received",
+      "at": "2026-12-04T16:43:32.636Z",
+      "note": "code typed (not recorded)"
+    },
+    {
+      "k": "error",
+      "at": "2026-12-04T16:44:33.387Z",
+      "msg": "Error: did not reach /admin (at https://www.greenjobs.co.uk/admin/)",
+      "url": "https://www.greenjobs.co.uk/admin/",
+      "text": "GreenJobs posting console Site uk · signed in as debanjan@prodcraft.fyi Pending companies (self-registered, awaiting approval) Post a job Post to greenjobs.ie greenjobs.co.uk Title Employer Location (as shown) Region (IE) Carlow Cavan Clare Cork Donegal Dublin Galway Kerry Kildare Kilkenny Laois Leitrim Limerick Longford Louth Mayo Meath Monaghan Offaly Roscommon Sligo Tipperary Waterford Westmeath Wexford Wicklow Nationwide / remote Elsewhere (UK & abroad) Region (UK) London South East South West East of England East Midlands West Midlands Yorkshire and the Humber North West North East Scotland Wales Northern Ireland UK-wide / remote Ireland & abroad Sector Choose a sector Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecology, nature recovery & biodiversity Environmental engineering Sustainable infrastructure & transport Health, safety & environment Climate & carbon Environmental science & consulting Sustainability & ESG Built environment & energy efficiency Energy networks & utilities Policy, planning & advisory Second sector (optional) None Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecol"
+    }
+  ]
+}

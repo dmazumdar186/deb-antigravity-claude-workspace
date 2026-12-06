@@ -30,7 +30,9 @@ import re
 import shlex
 import subprocess
 import sys
+import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
@@ -345,6 +347,19 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
+# src/mail.js refusedRecipients (2 Dec, kept from main at the 6 Dec merge): production never sets the guard
+def recipient_guard_problems(vars_: dict[str, Any], kind: str, name: str) -> list[str]:
+    raw = str(vars_.get("MAIL_RECIPIENT_ALLOWLIST") or "").strip()
+    if kind == "production":
+        return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"] if raw else []
+    live = "resend" in (vars_.get("MAIL_PROVIDER"), vars_.get("LIST_MAIL_PROVIDER"))
+    entries = [e.strip() for e in raw.split(",") if e.strip()]
+    if live and not entries:
+        return [f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"']
+    bad = [e for e in entries if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+\.[A-Za-z]{2,}", e)]
+    return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST has {len(bad)} entr(y/ies) that are not plain addresses"] if bad else []
+
+
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -385,6 +400,7 @@ def check_wrangler_toml(
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
     problems += access_problems(vars_, ec, ec["wrangler_env"])
+    problems += recipient_guard_problems(vars_, env_kind(ec, env), ec["wrangler_env"])
     # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
     problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
@@ -886,12 +902,57 @@ def summary_md(r: dict[str, Any]) -> str:
     )
 
 
+CI_WORKFLOW = "greenjobs_ci.yml"
+CI_REPO_DEFAULT = "dmazumdar186/deb-antigravity-claude-workspace"
+
+
+def github_ci_conclusion(sha: str) -> str | None:
+    """Conclusion of the newest COMPLETED greenjobs-ci run for exactly `sha` (GitHub REST, read-only), or None when
+    there is no such run. Needs GH_TOKEN or GITHUB_TOKEN (actions: read); a missing token or API error is a GateError."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN") or ""
+    if not token:
+        raise GateError("CI gate: GH_TOKEN/GITHUB_TOKEN is not set; cannot prove greenjobs-ci passed for this sha")
+    repo = os.environ.get("GITHUB_REPOSITORY") or CI_REPO_DEFAULT
+    url = (
+        f"https://api.github.com/repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs"
+        f"?head_sha={urllib.parse.quote(sha)}&status=completed&per_page=20"
+    )
+    req = urllib.request.Request(
+        url,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "greenjobs-release/1"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:  # nosemgrep: fixed api.github.com https URL
+            runs = json.loads(resp.read().decode("utf-8")).get("workflow_runs") or []
+    except Exception as exc:  # noqa: BLE001 - any failure to read CI is a refusal, never a pass
+        raise GateError(f"CI gate: GitHub API read failed ({type(exc).__name__})") from exc
+    runs = [r for r in runs if r.get("head_sha") == sha]
+    if not runs:
+        return None
+    return max(runs, key=lambda r: r.get("created_at") or "").get("conclusion")
+
+
+def verify_ci_green(sha: str, ci_conclusion: Callable[[str], str | None] | None = None) -> None:
+    """C4 6 Dec: a direct check that greenjobs-ci concluded success for exactly this sha (not only transitively via
+    cd-staging). The newest completed run decides, so a later failing re-run blocks the promote."""
+    got = (ci_conclusion or github_ci_conclusion)(sha)
+    if got != "success":
+        raise GateError(f"CI gate: greenjobs-ci for {sha} is {got!r}; a successful run for this exact sha is required")
+
+
 def verify_promotable(
-    staging_record: dict[str, Any], sha: str, cfg: dict[str, Any] | None = None, accept_no_access: bool = False
+    staging_record: dict[str, Any],
+    sha: str,
+    cfg: dict[str, Any] | None = None,
+    accept_no_access: bool = False,
+    operator_approval: str = "",
+    ci_conclusion: Callable[[str], str | None] | None = None,
 ) -> None:
-    """The exact sha must have been executed on a staging target with a passing smoke run: mode full, or (only with
-    accept_no_access, i.e. --accept-no-access-staging) full_no_access whose admin fail-closed probes passed."""
+    """The exact sha must have a successful greenjobs-ci run and have been executed on a staging target with a passing
+    smoke run: mode full, or full_no_access whose admin fail-closed probes passed, only with accept_no_access
+    (--accept-no-access-staging) AND a named operator approval (--operator-approval), which the promote records."""
     cfg = cfg or load_config()
+    verify_ci_green(sha, ci_conclusion)
     if staging_record.get("env") not in staging_envs(cfg):
         raise GateError("record is not a staging record")
     if staging_record.get("sha") != sha:
@@ -904,6 +965,11 @@ def verify_promotable(
             raise GateError(
                 f"staging smoke for {sha} ran without Cloudflare Access ({NO_ACCESS_MODE}): the admin write flow was "
                 "SKIPPED, not passed; promote it only with --accept-no-access-staging"
+            )
+        if not operator_approval.strip():
+            raise GateError(
+                f"staging smoke for {sha} ran in {NO_ACCESS_MODE}: --accept-no-access-staging also needs "
+                "--operator-approval '<who: why>' (recorded in the production deploy record)"
             )
         if smoke.get("admin_fail_closed") != "pass":
             raise GateError(
@@ -920,6 +986,59 @@ def verify_promotable(
 # ── runner ──────────────────────────────────────────────────────────────────
 
 Runner = Callable[[list[str], dict[str, str]], tuple[int, str]]
+
+
+BUILD_ID_FILE = "gj-build.txt"  # build_site.BUILD_ID_FILE
+SERVE_WAIT_S = 180
+SERVE_POLL_S = 5
+
+# rule A: the Worker's LIVE_SQL columns (platform_worker/src/routes/public.js) and liveWhere (src/live.js), read-only
+LIVE_PAGE = 500
+LIVE_MAX_PAGES = 40
+LIVE_COLUMNS = (
+    "j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, "
+    "j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary, j.description, j.apply_mode, "
+    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact"
+)
+
+
+def live_jobs_sql(site: str, at: str, after: str | None) -> str:
+    """One page of the live set for `site` at instant `at` (ISO), ids after `after`. SELECT only."""
+    if site not in ("ie", "uk"):
+        raise GateError(f"live_jobs_sql: bad site {site!r}")
+    p = _q(at)
+    live = (
+        f"j.status = 'live' AND (j.closing_at IS NULL OR CASE WHEN length(j.closing_at) <= 10 OR length({p}) <= 10 "
+        f"THEN substr(j.closing_at, 1, 10) >= substr({p}, 1, 10) ELSE j.closing_at > {p} END)"
+    )
+    return (
+        f"SELECT {LIVE_COLUMNS} FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id "
+        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
+        + (f" AND j.id > {_q(after)}" if after else "")
+        + f" ORDER BY j.id LIMIT {LIVE_PAGE}"
+    )
+
+
+def parse_d1_rows(output: str) -> list[dict[str, Any]] | None:
+    """Rows of a `wrangler d1 execute --json` run (a list of {results, success}); None when unreadable."""
+    m = re.search(r"^\[", output, re.M)  # the JSON array starts a line; wrangler ANSI warning lines start with ESC
+    try:
+        data = json.JSONDecoder().raw_decode(output[m.start():])[0] if m else None  # stderr may follow the array
+    except ValueError:
+        return None
+    if not isinstance(data, list) or not data or not all(isinstance(x, dict) and x.get("success") is not False for x in data):
+        return None
+    rows = [r for x in data for r in (x.get("results") or []) if isinstance(r, dict)]
+    return rows
+
+
+def _build_site_module() -> Any:
+    pkg = str(Path(__file__).resolve().parents[1])
+    if pkg not in sys.path:
+        sys.path.insert(0, pkg)
+    import build_site  # noqa: PLC0415  (rule A dataset conversion, one code path with the build)
+
+    return build_site
 
 
 def subprocess_runner(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
@@ -1028,6 +1147,7 @@ class Release:
         self.environ = dict(os.environ) if environ is None else dict(environ)
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []
+        self.sleep: Callable[[float], None] = time.sleep  # tests inject a fake clock (wait_served)
 
     # -- plumbing
     def _child_env(self) -> dict[str, str]:
@@ -1143,14 +1263,14 @@ class Release:
     def wrangler_envs(self) -> list[str]:
         return [self.ec["wrangler_env"], *(x["wrangler_env"] for x in self.ec.get("extra_workers") or [])]
 
-    def latest_pages_deployment(self, project: str) -> str | None:
-        res = self.call_api(
-            f"latest production deployment of {project}",
-            "GET",
-            f"/pages/projects/{project}/deployments?env=production&per_page=1",
-        )
-        items = res.get("result") or []
-        return items[0].get("id") if items else None
+    def serving_pages_deployment(self, project: str) -> str | None:
+        """The deployment the production domain SERVES (the project's canonical_deployment). P0 4 Dec: after a
+        rollback the newest deployment is not the serving one, so a rollback target is never read from the newest."""
+        res = self.call_api(f"serving (canonical) deployment of {project}", "GET", f"/pages/projects/{project}")
+        if not self.execute:
+            return DRY
+        dep = (res.get("result") or {}).get("canonical_deployment") or {}
+        return dep.get("id") if isinstance(dep, dict) else None
 
     # -- steps
     def apply_schema_and_migrations(self) -> None:
@@ -1349,6 +1469,81 @@ class Release:
             f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         return files
 
+    def fetch_live_dataset(self, stats: dict[str, Path]) -> Path:
+        """Rule A (operator 4 Dec): the board build's ONLY job source is the live D1 set the Worker serves. Read-only
+        SELECT with the Worker's LIVE_SQL columns and live predicate (routes/public.js, live.js liveWhere), keyset-paged
+        by id (LIVE_PAGE rows, ceiling LIVE_MAX_PAGES). Writes {workdir}/live_data/{ie,uk}.json (build_site.d1_dataset:
+        live rows + the snapshot's non-job metadata). Fails loud on a failed read, 0 rows or < 50% of /api/stats."""
+        bs = _build_site_module()
+        out_dir = self.workdir / "live_data"
+        self.live_today = utc_now()[:10]
+        at = utc_now()
+        for site in ("ie", "uk"):
+            rows: list[dict[str, Any]] = []
+            after: str | None = None
+            for _page in range(LIVE_MAX_PAGES):
+                sql = live_jobs_sql(site, at, after)
+                code, out = self.run_status(
+                    f"live D1 jobs for {site} (read-only SELECT, page {_page + 1})",
+                    self.wr("d1", "execute", self.ec["d1"], "--remote", "--json", "--command", sql),
+                )
+                if not self.execute:
+                    break
+                if code != 0:
+                    raise StepError(f"live D1 read for {site} failed (exit {code})")
+                batch = parse_d1_rows(out)
+                if batch is None:
+                    raise StepError(f"live D1 read for {site}: unreadable wrangler output")
+                rows += batch
+                if len(batch) < LIVE_PAGE:
+                    break
+                after = str(batch[-1]["id"])
+            else:
+                raise StepError(f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)")
+            if not self.execute:
+                continue
+            st = json.loads(stats[site].read_text(encoding="utf-8")) if site in stats else None
+            problem = bs.live_floor_problem(site, len(rows), st)
+            if problem:
+                raise StepError(problem)
+            meta = json.loads((ROOT / "deliverables" / bs.PROJECT / "src" / "data" / f"{site}.json").read_text(encoding="utf-8"))
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / f"{site}.json").write_text(
+                json.dumps(bs.d1_dataset(rows, site, meta, self.live_today), ensure_ascii=False), encoding="utf-8"
+            )
+            self.record.setdefault("live_jobs", {})[site] = len(rows)
+            print(f"[{self.env}] live D1 jobs {site}: {len(rows)}")
+        return out_dir
+
+    def served_origin(self, site: str) -> str:
+        """The origin visitors reach for this board (production: www, smoke_origins; else board_urls)."""
+        so = ((self.ec.get("smoke_origins") or {}).get("board_urls") or {}).get(site)
+        return str(so or self.ec["board_urls"][site]).rstrip("/")
+
+    def wait_served(self, site: str, build_id: str) -> None:
+        """Operator 4 Dec: after a Pages deploy, wait (up to SERVE_WAIT_S) until the domain serves THIS build's
+        /gj-build.txt id before anything (the smoke) reads it; still the old build after that = a failed step."""
+        url = f"{self.served_origin(site)}/{BUILD_ID_FILE}"
+        print(f"[{self.env}] wait until {url} serves {build_id} (up to {SERVE_WAIT_S}s)")
+        self.log.append(f"WAIT {url} == {build_id}")
+        if not self.execute:
+            return
+        waited, seen = 0, ""
+        while True:
+            try:
+                status, body = self.http_get(f"{url}?b={build_id}")
+                seen = body.decode("utf-8", "replace").strip()[:120] if status == 200 else f"HTTP {status}"
+            except StepError as e:
+                seen = str(e)
+            if seen == build_id:
+                print(f"[{self.env}] {site}: new build served after {waited}s")
+                self.record.setdefault("served_after_s", {})[site] = waited
+                return
+            if waited >= SERVE_WAIT_S:
+                raise StepError(f"{site}: {url} still serves {seen!r} after {SERVE_WAIT_S}s, not {build_id}")
+            self.sleep(SERVE_POLL_S)
+            waited += SERVE_POLL_S
+
     def board_proxy_overlay(self, site: str, project: str) -> Path | None:
         """Staging only (environments.json board_proxy, GAP 1): bind the Pages project to the edition's staging Worker
         (service binding GJ_WORKER; idempotent PATCH, it applies from the next deployment) and write the overlay that
@@ -1403,14 +1598,15 @@ class Release:
         )
         stats = self.fetch_board_stats()
         latest = self.fetch_board_latest()
-        data_dir = getattr(self, "seed_data_dir", None)
-        if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
-            raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
-        seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
+        # rule A (operator 4 Dec): jobs come only from the live D1 set; the seed / snapshot is never a board job source
+        data_dir = self.fetch_live_dataset(stats)
+        seed_args = ["--data-dir", _rel(data_dir), "--today", self.live_today]
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
+        build_tag = f"{self.sha[:12]}-{utc_now().replace(':', '').replace('-', '')}"
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"
+            build_id = f"{build_tag}-{site}"
             rel = (
                 str(out_dir.relative_to(ROOT))
                 if out_dir.is_relative_to(ROOT)
@@ -1440,6 +1636,8 @@ class Release:
                     "production" if self.ec.get("analytics") == "production" else "off",
                     *stat_args,
                     *seed_args,
+                    "--build-id",
+                    build_id,
                 ],
             )
             overlay = self.board_proxy_overlay(site, project)
@@ -1447,9 +1645,9 @@ class Release:
                 f"Pages deploy {site} -> {project}",
                 ["bash", deploy, rel, project, *([_rel(overlay)] if overlay else [])],
             )
-            self.record["pages_deployments"][site] = self.latest_pages_deployment(
-                project
-            )
+            self.record["pages_deployments"][site] = self.serving_pages_deployment(project)
+            self.record.setdefault("build_ids", {})[site] = build_id
+            self.wait_served(site, build_id)
 
     def record_previous(self) -> None:
         prev, first = self.previous_version("record previous Worker version")
@@ -1464,7 +1662,7 @@ class Release:
             self.record["previous"].setdefault("extra_worker_versions", {})[xw["worker"]] = xv
         for site, project in sorted(self.ec["pages"].items()):
             self.record["previous"]["pages_deployments"][site] = (
-                self.latest_pages_deployment(project)
+                self.serving_pages_deployment(project)
             )
         out = self.run(
             "record D1 Time Travel bookmark",
@@ -1540,7 +1738,12 @@ class Release:
         return self.finish("deploy", "deployed" if self.execute else "planned")
 
     def promote(
-        self, staging_record: dict[str, Any] | None, allow_destructive: bool, accept_no_access: bool = False
+        self,
+        staging_record: dict[str, Any] | None,
+        allow_destructive: bool,
+        accept_no_access: bool = False,
+        operator_approval: str = "",
+        ci_conclusion: Callable[[str], str | None] | None = None,
     ) -> dict[str, Any]:
         if self.env != "production":
             raise GateError("promote targets production only")
@@ -1553,14 +1756,17 @@ class Release:
                 "[production] GATE (would refuse on --execute): no --staging-record given"
             )
         else:
-            verify_promotable(staging_record, self.sha, self.cfg, accept_no_access)
+            verify_promotable(staging_record, self.sha, self.cfg, accept_no_access, operator_approval, ci_conclusion)
             sm = staging_record.get("smoke") or {}
             # the production record says which staging target and smoke mode it was promoted on
             self.record["staging"] = {
                 "env": staging_record.get("env"),
                 "smoke_mode": sm.get("mode"),
                 "admin_checks": "skipped_no_access" if sm.get("mode") == NO_ACCESS_MODE else "pass",
+                "ci": "success",
             }
+            if sm.get("mode") == NO_ACCESS_MODE:
+                self.record["staging"]["no_access_operator_approval"] = operator_approval.strip()
         self.preflight()
         try:
             self.record_previous()
@@ -1642,6 +1848,10 @@ class Release:
                     f"/pages/projects/{self.ec['pages'][site]}/deployments/{dep}/rollback",
                 )
                 done.append(f"pages:{site}")
+            for site, dep in sorted(pages.items()):
+                serving = self.serving_pages_deployment(self.ec["pages"][site])
+                if self.execute and serving != dep:  # the domain must now serve exactly the recorded deployment
+                    raise StepError(f"Pages {site}: serving {serving} after rollback, recorded target {dep}")
         except (StepError, GateError):
             record["rollback"] = {"status": "partial", "done": done}
             self.finish("rollback", "rollback_failed")
@@ -1824,6 +2034,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     pp.add_argument("--allow-destructive", action="store_true")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
+    pp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")
     rp = sub.add_parser("rollback")
     common(rp, "production")
     rp.add_argument(
@@ -1850,6 +2061,7 @@ def main(argv: list[str] | None = None) -> int:
     vp.add_argument("--record", type=Path, required=True)
     vp.add_argument("--sha", required=True)
     vp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
+    vp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")
     sq = sub.add_parser("seed-sql")
     sq.add_argument("--out", type=Path, required=True)
     sq.add_argument("--as-of", default="2026-11-20T00:00:00Z")
@@ -1899,7 +2111,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "verify-promotable":
             verify_promotable(
-                json.loads(args.record.read_text(encoding="utf-8")), args.sha, cfg, args.accept_no_access_staging
+                json.loads(args.record.read_text(encoding="utf-8")),
+                args.sha,
+                cfg,
+                args.accept_no_access_staging,
+                args.operator_approval,
             )
             print(f"promotable: {args.sha}")
             return 0
@@ -1951,7 +2167,7 @@ def main(argv: list[str] | None = None) -> int:
                 raise GateError(
                     f"checked-out HEAD {git_sha()} is not the promoted sha {sha}"
                 )
-            rel.promote(srec, args.allow_destructive, args.accept_no_access_staging)
+            rel.promote(srec, args.allow_destructive, args.accept_no_access_staging, args.operator_approval)
         elif args.cmd == "rollback":
             rel.rollback(json.loads(args.record.read_text(encoding="utf-8")))
         elif args.cmd == "unroute":

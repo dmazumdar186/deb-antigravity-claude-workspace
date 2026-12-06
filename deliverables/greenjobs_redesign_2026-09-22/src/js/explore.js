@@ -11,7 +11,7 @@
   var added = [];  /* every node draw() appended, so a live redraw replaces them instead of stacking */
   function put(parent, node) { parent.appendChild(node); added.push(node); return node; }
   function draw(data) {
-  var jobs = data.jobs;
+  var jobs = data.jobs = G.liveJobs(data.jobs);
   added.splice(0).forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
 
   /* ---- sectors */

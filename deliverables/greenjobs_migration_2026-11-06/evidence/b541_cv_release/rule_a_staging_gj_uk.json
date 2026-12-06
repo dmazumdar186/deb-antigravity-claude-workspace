@@ -1,0 +1,82 @@
+{
+ "site": "uk",
+ "today": "2026-12-04",
+ "api_jobs": 81,
+ "stats_live_jobs": 81,
+ "pages": {
+  "compass": {
+   "http": 200,
+   "jobs": 81,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  },
+  "sectors": {
+   "http": 200,
+   "jobs": 81,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  },
+  "insights": {
+   "http": 200,
+   "jobs": 81,
+   "closed": 0,
+   "not_in_api": 0,
+   "not_in_api_sample": []
+  }
+ },
+ "home_jobs_json": {
+  "jobs": 81,
+  "closed": 0,
+  "not_in_api": 0
+ },
+ "suggestions": {
+  "road": {
+   "roles": [],
+   "all_live": true
+  },
+  "ecolog": {
+   "roles": [
+    "[Test data] Principal Ecologist",
+    "[Test data] Aquatic Ecologist",
+    "[Test data] Senior Ecologist (UK wide)",
+    "[Test data] Principal Ecologist (UK wide)",
+    "[Test data] Principal Consultant - Ecology",
+    "[Test data] Principal Ecologist /Associate Director - Ecology London"
+   ],
+   "all_live": true
+  },
+  "energy": {
+   "roles": [
+    "[Test data] Energy Consultant",
+    "Energy Project Manager",
+    "[Test data] Energy Consultant - Electrical"
+   ],
+   "all_live": true
+  },
+  "manager": {
+   "roles": [
+    "[Test data] Site Manager - Ham Wall",
+    "[Test data] Greenspaces and Projects Manager",
+    "[Test data] Programme Manager",
+    "Energy Project Manager",
+    "[Test data] Digital Transformation Manager",
+    "[Test data] Senior Manager of EIA",
+    "[Test data] Senior Solar Solutions Manager"
+   ],
+   "all_live": true
+  }
+ },
+ "figures": {
+  "home_jobs_json_vs_stats": [
+   81,
+   81
+  ],
+  "home_salary_n_jobs_vs_stats": [
+   "81",
+   81
+  ]
+ },
+ "pass": true
+}

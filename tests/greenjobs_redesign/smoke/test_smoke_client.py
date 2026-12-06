@@ -212,6 +212,8 @@ class MockGreenJobs:
             jm and jm.group(2) in self.jobs
         ):  # production: the Worker route on the board host (staging: the board proxy)
             return self.job_page(jm.group(2))
+        if jm and path not in redirects.values():  # no such job: the Worker answers 404 (production, 4 Dec)
+            return self.r(404, "<html>404</html>")
         if path.startswith(("/ie/", "/uk/")):
             return self.r(200, "<html><body>board</body></html>")
         return self.r(404, "<html>404</html>")
@@ -664,6 +666,8 @@ def test_alert_signup_is_not_run_on_production(cfg):
     "https://jobs.strategiesuk.net/apply?id=1",
     "https://www.greenjobs.ie/browse-jobs/acme",
 ])
+
+
 def test_old_platform_link_on_a_page_fails(cfg, link):
     res, by, _, _ = run(cfg, old_link=link)
     assert "no_old_platform_links[ie]" in failed(res), by["no_old_platform_links[ie]"]
@@ -942,21 +946,66 @@ def test_live_api_board_job_ids_unreadable_api_is_none(cfg):
     s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
     s.get = lambda url, headers=None: _R(503, None)
     assert s.board_job_ids("ie") is None
-def test_closed_job_legacy_redirect_to_board_list_passes(cfg):
-    """Operator 4 Dec: a legacy job URL whose job is closed (closing date passed, or page 410) may 301 to /{site}/jobs/."""
-    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}, {"id": "333", "closing": ""}]}
+
+
+def test_legacy_job_redirect_rules(cfg):
+    """Operator 4 Dec: a legacy job URL passes on 301 -> its own page answering 200, or 301 -> /{site}/jobs/ when the
+    job is not live (page 410 / 404, or closing date passed). Anything else fails."""
+    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}]}
+    pages = {"111": 200, "222": 200, "333": 410, "444": 404, "555": 200}
 
     def answer(u):
         if u.endswith("/ie/data/jobs.json"):
             return smoke.Resp(200, {}, json.dumps(jobs).encode())
-        if u.endswith("/ie/jobs/333/"):
-            return smoke.Resp(410, {})
-        return smoke.Resp(200, {})
+        m = re.search(r"/ie/jobs/(\d+)/$", u)
+        return smoke.Resp(pages[m.group(1)] if m else 200, {})
 
     s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
     base = "https://www.greenjobs.ie"
-    assert s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/jobs/")  # closing date passed
-    assert s.closed_job_to_list("ie", base, "/ie/jobs/333/", "/ie/jobs/")  # page 410
-    assert not s.closed_job_to_list("ie", base, "/ie/jobs/222/", "/ie/jobs/")  # open job: must reach its page
-    assert not s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/")  # only the board list is accepted
-    assert not s.closed_job_to_list("ie", base, "/ie/about/", "/ie/jobs/")  # non-job targets unchanged
+    p = lambda jid, got, st=301: s.job_redirect_problem("ie", base, jid, st, got)  # noqa: E731
+    assert p("222", "/ie/jobs/222/") == ""            # live job -> its own page, 200
+    assert p("555", "/ie/jobs/555/") == ""
+    assert p("111", "/ie/jobs/") == ""                # closing date passed -> list
+    assert p("333", "/ie/jobs/") == ""                # page 410 -> list
+    assert p("444", "/ie/jobs/") == ""                # no such job (404) -> list
+    assert "live job sent to the list" in p("222", "/ie/jobs/")
+    assert "want 200" in p("333", "/ie/jobs/333/")    # own page but closed (410)
+    assert "want 301" in p("222", "/ie/jobs/222/", 302)
+    assert "neither" in p("222", "/ie/")
+
+
+def _edge(cfg, old_reads):
+    """A fake edge that serves the OLD build's dashboard (one extra live job) for `old_reads` reads, then the new one."""
+    clock = Clock()
+    mock = MockGreenJobs(cfg, clock)
+    seen = {"n": 0}
+
+    def transport(method, url, headers, body):
+        resp = mock(method, url, headers, body)
+        if method == "GET" and urlsplit(url).path == "/api/stats":
+            seen["stats"] = True  # stats_parity reads /api/stats, then the pages: count only its dashboard reads
+        if method == "GET" and urlsplit(url).path == "/ie/dashboard/" and seen.get("stats"):
+            seen["n"] += 1
+            if old_reads is None or seen["n"] <= old_reads:
+                n = len(mock.live_ids())
+                resp = smoke.Resp(200, resp.headers, resp.body.replace(f'data-stat="kpis.live">{n}<'.encode(), f'data-stat="kpis.live">{n + 1}<'.encode()))
+        return resp
+
+    s = smoke.Smoke(cfg, "staging", "full", SHA, transport=transport, secrets=dict(SECRETS), sleep=clock.sleep, clock=clock.now)
+    res = s.run()
+    return {c["name"]: c for c in res["checks"]}, clock
+
+
+def test_stats_parity_retries_while_the_edge_still_serves_the_old_build(cfg):
+    by, clock = _edge(cfg, old_reads=2)  # stats_parity attempts 1-2 see the old build, attempt 3 the new one
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "pass", c
+    assert c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: pass;"), c
+
+
+def test_stats_parity_fails_after_3_attempts_on_a_stale_edge(cfg):
+    by, _ = _edge(cfg, old_reads=None)
+    c = by["stats_parity[ie]"]
+    assert c["status"] == "fail" and c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: differs;"), c
+    assert "kpis.live" in c["detail"]
+    assert smoke.STATS_PARITY_ATTEMPTS == 3 and smoke.STATS_PARITY_WAIT_S == 20

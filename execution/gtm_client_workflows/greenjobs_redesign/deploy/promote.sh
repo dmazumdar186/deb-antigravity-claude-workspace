@@ -25,7 +25,20 @@ if [ "$EXECUTE" -eq 1 ] && [ -n "$(git status --porcelain)" ]; then
   echo "refusing: working tree is dirty; promote only the committed sha" >&2; exit 3
 fi
 
+set +e
 python3 "$HERE/release.py" promote --sha "$SHA" --ledger-dir "$LEDGER" "${PASS[@]}"
+prc=$?
+set -e
+if [ "$prc" -ne 0 ]; then
+  # a step failed after production changed (e.g. the new build was not served within 180s): roll back to the record
+  if [ "$EXECUTE" -eq 1 ] && [ -f "$LEDGER/deploy_record.json" ] && python3 -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); sys.exit(0 if r.get("sha")==sys.argv[2] and r.get("status")=="failed" and (r.get("worker_version_id") or any((r.get("pages_deployments") or {}).values())) else 1)' "$LEDGER/deploy_record.json" "$SHA"; then
+    echo "promote FAILED after production changed: rolling back to the recorded previous versions" >&2
+    cp "$LEDGER/deploy_record.json" "$LEDGER/failed_deploy_record.json"
+    python3 "$HERE/release.py" rollback --env production --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER" --execute
+    python3 "$HERE/smoke.py" --env production --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" || true
+  fi
+  exit "$prc"
+fi
 
 if [ "$EXECUTE" -eq 1 ]; then
   set +e

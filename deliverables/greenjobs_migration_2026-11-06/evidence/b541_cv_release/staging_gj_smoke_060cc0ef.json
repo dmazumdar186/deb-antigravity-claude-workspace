@@ -1,0 +1,269 @@
+{
+  "env": "staging-gj",
+  "mode": "full_no_access",
+  "sha": "060cc0ef1c39dcba3266b9e2522bfef59270c638",
+  "status": "pass",
+  "canary": false,
+  "checks": [
+    {
+      "name": "health[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "health[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[ie]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "board_list[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "dashboard[uk]",
+      "status": "pass",
+      "detail": "HTTP 200"
+    },
+    {
+      "name": "security_headers[board:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[board:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:ie]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "security_headers[worker:uk]",
+      "status": "pass",
+      "detail": "HTTP 200; missing: none"
+    },
+    {
+      "name": "html_cache[ie]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[ie]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /ie/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[ie]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "html_cache[uk]",
+      "status": "pass",
+      "detail": "every HTML response <= 300 s"
+    },
+    {
+      "name": "internal_pages_404[uk]",
+      "status": "pass",
+      "detail": "/for-keith/ -> 404, /uk/for-keith/ -> 404"
+    },
+    {
+      "name": "asset_cache[uk]",
+      "status": "pass",
+      "detail": "../css/styles.css HTTP 200 unversioned: short s-maxage=0 max-age=0"
+    },
+    {
+      "name": "jobs_api[ie]",
+      "status": "pass",
+      "detail": "133 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[ie]",
+      "status": "pass",
+      "detail": "stats 133 vs list 133; figures compared: 22 (0 differ)"
+    },
+    {
+      "name": "jobs_api[uk]",
+      "status": "pass",
+      "detail": "81 jobs over 1 page(s)"
+    },
+    {
+      "name": "stats_parity[uk]",
+      "status": "pass",
+      "detail": "stats 81 vs list 81; figures compared: 22 (0 differ)"
+    },
+    {
+      "name": "job_page[ie]",
+      "status": "pass",
+      "detail": "/ie/jobs/11501646/ 301 -> board, HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "job_page[uk]",
+      "status": "pass",
+      "detail": "/uk/jobs/11501639/ 301 -> board, HTTP 200, x-gj-render='worker'"
+    },
+    {
+      "name": "live_wiring[ie]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 133 over 1 page(s), total 133, stats 133"
+    },
+    {
+      "name": "live_wiring[uk]",
+      "status": "pass",
+      "detail": "alerts=True, newsletter=True; board set 81 over 1 page(s), total 81, stats 81"
+    },
+    {
+      "name": "no_old_platform_links[ie]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "no_old_platform_links[uk]",
+      "status": "pass",
+      "detail": "11/11 pages scanned (5 job pages); old-platform links: 0"
+    },
+    {
+      "name": "alert_signup[ie]",
+      "status": "pass",
+      "detail": "HTTP 202 check_email"
+    },
+    {
+      "name": "alert_signup[uk]",
+      "status": "pass",
+      "detail": "HTTP 202 check_email"
+    },
+    {
+      "name": "browser_apply[ie]",
+      "status": "pass",
+      "detail": "CV sent; POST greenjobs-gj-stg-ie.pages.dev/api/apply -> 200; status \"Application received. We already had it, so nothing was sent twice.\""
+    },
+    {
+      "name": "browser_apply_cv[ie]",
+      "status": "pass",
+      "detail": "CV sent; POST greenjobs-gj-stg-ie.pages.dev/api/apply -> 201; status \"Application received. Thank you: it is on its way to the advertiser.\""
+    },
+    {
+      "name": "browser_account_signin[ie]",
+      "status": "pass",
+      "detail": "Referrer-Policy same-origin; POST sign-in -> 303, Origin https://greenjobs-gj-stg-ie.pages.dev"
+    },
+    {
+      "name": "browser_layout[ie]",
+      "status": "pass",
+      "detail": "15 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_apply[uk]",
+      "status": "pass",
+      "detail": "CV sent; POST greenjobs-gj-stg-uk.pages.dev/api/apply -> 200; status \"Application received. We already had it, so nothing was sent twice.\""
+    },
+    {
+      "name": "browser_account_signin[uk]",
+      "status": "pass",
+      "detail": "Referrer-Policy same-origin; POST sign-in -> 303, Origin https://greenjobs-gj-stg-uk.pages.dev"
+    },
+    {
+      "name": "browser_layout[uk]",
+      "status": "pass",
+      "detail": "10 page x width checks, 0 overflow"
+    },
+    {
+      "name": "browser_link_apply",
+      "status": "pass",
+      "detail": "2 Apply button(s) -> https://gaiatalent.com/jobs/markets-regulation-manager/; want https://gaiatalent.com/jobs/markets-regulation-manager/; on-page forms 0"
+    },
+    {
+      "name": "redirects[ie]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "redirects[uk]",
+      "status": "pass",
+      "detail": "20/20 ok"
+    },
+    {
+      "name": "export_auth",
+      "status": "pass",
+      "detail": "anon 401, token 200"
+    },
+    {
+      "name": "write_flow",
+      "status": "skip",
+      "detail": "SKIPPED-no-access: no Cloudflare Access on this account; admin create/close, job visibility, the API applies and the account sign-in flow did not run (promote needs --accept-no-access-staging)"
+    },
+    {
+      "name": "admin_fail_closed[ie:anon_console]",
+      "status": "pass",
+      "detail": "GET /admin/ -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[ie:anon_api]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[ie:forged_jwt]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[ie:anon_write]",
+      "status": "pass",
+      "detail": "POST /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[ie:anon_smoke_hook]",
+      "status": "pass",
+      "detail": "POST /api/admin/accounts/smoke-link -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[ie:service_token]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:anon_console]",
+      "status": "pass",
+      "detail": "GET /admin/ -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:anon_api]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:forged_jwt]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:anon_write]",
+      "status": "pass",
+      "detail": "POST /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:anon_smoke_hook]",
+      "status": "pass",
+      "detail": "POST /api/admin/accounts/smoke-link -> HTTP 401 (want 401/403/503)"
+    },
+    {
+      "name": "admin_fail_closed[uk:service_token]",
+      "status": "pass",
+      "detail": "GET /api/admin/jobs -> HTTP 401 (want 401/403/503)"
+    }
+  ]
+}
