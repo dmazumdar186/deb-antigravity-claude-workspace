@@ -1,0 +1,45 @@
+{
+ "date": "2026-12-06",
+ "worker_version": "cfb532f5-2881-4985-bc37-73b4ecb423d2",
+ "worker_deployed": "2026-12-04T16:39:53Z",
+ "worker_pct": 100,
+ "worker_48h": {
+  "success": 809844,
+  "clientDisconnected": 226,
+  "errors": 0
+ },
+ "staff_ie": {
+  "pass": true,
+  "gmail_msg": "1a24ad94e8869dfa",
+  "requested": "10:14:42Z",
+  "received": "10:14:42Z",
+  "api_admin_jobs": 200
+ },
+ "staff_uk": {
+  "pass": true,
+  "gmail_msg": "1a24ad97e86d9aa2",
+  "requested": "10:14:55Z",
+  "received": "10:14:55Z",
+  "api_admin_jobs": 200
+ },
+ "employer_uk": {
+  "pass": true,
+  "gmail_msg": "1a24ad9cc9255851",
+  "requested": "10:15:14Z",
+  "received": "10:15:14Z",
+  "api_employer_jobs": 200,
+  "jobs": 5,
+  "applications_api": 200,
+  "applications_on_job": 1
+ },
+ "cv": {
+  "since": "2026-12-04T15:00Z",
+  "applications": 9,
+  "with_cv_key": 9,
+  "without_cv": 0,
+  "r2_objects_present": 9,
+  "real": 6,
+  "test": 3
+ },
+ "candidate_apply": "NOT RUN: all 5 ZZ Test jobs closed"
+}
