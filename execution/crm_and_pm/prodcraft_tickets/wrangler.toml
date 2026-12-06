@@ -1,4 +1,5 @@
 name = "prodcraft-tickets"
+account_id = "73dea59c7990683c97cd52038111916c"   # Debanjan@prodcraft.fyi account
 main = "src/worker.js"
 compatibility_date = "2026-11-01"
 compatibility_flags = ["nodejs_compat"]
@@ -12,7 +13,7 @@ run_worker_first = true
 [[d1_databases]]
 binding = "DB"
 database_name = "prodcraft-tickets"
-database_id = "883d32f7-c7aa-47cd-8ea6-321b62c0a728"   # see directives/crm_and_pm/prodcraft_tickets.md
+database_id = "2c279c0b-f89f-4d43-90bc-f15b22b5d1f0"   # Prodcraft account, see directive
 
 [vars]
 NOTIFY_EMAIL = "debanjan@prodcraft.fyi"
