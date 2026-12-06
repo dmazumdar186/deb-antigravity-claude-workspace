@@ -2,7 +2,7 @@
 id: 2026-12-06-greenjobs-session-start-handoff-sweep-gmail
 triggers: handoff, greenjobs, emails, promises, continue, client feedback
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-12-06
 confirmed: 2026-12-06
