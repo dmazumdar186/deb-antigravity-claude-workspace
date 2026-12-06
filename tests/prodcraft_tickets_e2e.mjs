@@ -80,6 +80,10 @@ x = await staff('/api/tickets?status=all'); ok([tA, tB].every((id) => x.d.some((
 x = await ann('/api/tickets', { body: bug(), headers: { 'x-pt': '0' } }); ok(x.s === 403, 'missing csrf header refused');
 x = await ann('/api/tickets', { body: bug(), headers: { origin: 'https://evil.example' } }); ok(x.s === 403, 'foreign origin refused');
 
+// "Raised by me": only the caller's own tickets, never another client's
+x = await ann('/api/tickets?status=all&mine=1'); ok(x.d.length > 0 && x.d.every((t) => t.reporter_name === 'Ann A'), 'mine shows only own', JSON.stringify(x.d.map((t) => t.reporter_name)));
+x = await bob('/api/tickets?status=all&mine=1'); ok(x.d.every((t) => t.id !== tA) && x.d.length === 1, 'mine stays inside own client');
+
 // Hostile bodies (audit round 1)
 let rr = await fetch(BASE + '/api/login', { method: 'POST', headers: { 'x-pt': '1', 'content-type': 'application/json' }, body: 'null' });
 ok(rr.status === 400, 'null login body -> 400', rr.status);
