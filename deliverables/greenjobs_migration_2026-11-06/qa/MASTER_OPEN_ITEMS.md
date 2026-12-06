@@ -9,7 +9,7 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 ## A. Client feedback (from STATUS_FEEDBACK: 51 items, 26 not closed)
 | ID | Item | Pri | Status | Done when |
 |---|---|---|---|---|
-| A1 | Import Strategies CV exports (deleted ~10 Dec; password in Gmail 1a23c2fc5a1a57f7) via dpa_guard, reconcile counts, confirm to Keith | P0 | OPEN (deadline) | account_cvs imported rows = export rows; Keith confirmation sent |
+| A1 | Import Strategies CV exports (deleted ~10 Dec; password in Gmail 1a23c2fc5a1a57f7) via dpa_guard, reconcile counts, confirm to Keith | P0 | OPEN (deadline); 6 Dec 18:45Z R2 check: 5104.zip fetch landed 3,442 files (394 MB) in greenjobs-archive cv_inbox/uk/_unmatched/, 0 matched; content sample 60 -> 36 IE / 6 UK / 18 unclear, so the zip is mostly IRISH but filed under uk/: re-prefix to ie/ before any import | account_cvs imported rows = export rows; Keith confirmation sent |
 | A2 | Job description editor: cursor jumps to the end on bold/italic/link | P1 | OPEN | browser E2E test on staging + live edit by staff |
 | A3 | Job description paragraph/heading spacing inconsistent | P1 | OPEN | render test + visual check, both boards |
 | A4 | CV attached to every application email incl. direct-to-client | P1 | IN-PROGRESS (on-site form verified live 4 Dec; check every other apply path) | every apply path tested live with a CV |
@@ -72,3 +72,21 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 5. Treated the Cloudflare PIN as a working route: PINs went missing on live.
 6. Cited "3,151 checks pass" as coverage: 3,092 test only the static build.
 7. Time estimate of 30-45 min: took three failed promotes.
+
+## F. 6 Dec evening (session_01MJWNLjP5SFXSHLu1LJLApE, checks run ~19:40-19:50 CET)
+| ID | Item | Pri | Status | Evidence |
+|---|---|---|---|---|
+| F1 | Staging full smoke blocked: staging-gj Access app has no Service Auth policy; smoke token secret unavailable | P0 | BLOCKED | API rotate of service token 89e14512 refused by session permission classifier 6 Dec; needs operator: add Service Auth policy + allow rotate (or rotate in dashboard into env GREENJOBS_GJ_SMOKE_ACCESS_CLIENT_ID/_SECRET) |
+| F2 | 5104.zip site misfiled (IE content under uk/) | P1 | OPEN | see A1 |
+| F3 | Gmail sweep 6 Dec 18:40Z->18:50Z | - | DONE | 9 threads, all system mail + operator forward 1a24b905e7fbf78e (5104.zip, already A1); no new client asks |
+| F4 | Admin console returns 500 | P0 | OPEN | evening handoff 6 Dec §5 (A_tracker_matrix_stories.md); not re-checked this session |
+| F5 | Logo upload for employers/staff NOT BUILT | P1 | OPEN | same source; Q6 |
+| F6 | Monitoring never ran | P1 | OPEN | same source; Q12 |
+| F7 | DMARC p=none on sending domains | P1 | OPEN | same source; Q9 |
+| F8 | Cloudflare TLS min 1.0 and SSL mode "full" (not strict) | P1 | OPEN | same source; Q10 |
+| F9 | UK application mail sent from send.greenjobs.ie | P1 | OPEN | same source |
+| F10 | B8: no candidate confirmation email after apply | P1 | OPEN | same source; Q7 |
+| F11 | XXE risk in gaia_feed_sync.py:756 (XML parse) | P1 | OPEN | same source; Q10 |
+| F12 | A1 re-prefix uk/ -> ie/: per-file classify dry run, then copy, verify counts, delete source; plan reported before any delete | P1 | IN PROGRESS | Dry run 6 Dec (cv_inbox_site_classify.py, read-only) over 4,044 objects: ie 2,186 / uk 697 / unclear 1,117 / unreadable 44. Fetch STILL RUNNING (4,343 objects, latest 18:51Z at recount; 35 duplicate ETags): re-run the dry run after the fetch ends, then hand-check ie/unclear samples (UK postcode regex can hit Eircodes) before --execute |
+| F13 | PRIORITY_MATRIX_2026-12-03.md stale since 3 Dec 16:40Z (40 rows); TEST_MATRIX 71/97 never run (26 P0) | P2 | OPEN | evening handoff §5 |
+| F14 | §9.4 client replies (redteam, 6 Dec evening) | P1 | OPEN | Drafts in .tmp/redteam/drafts (not committed, not sent). Copy-button (Diana) 4/4 PASS round 2; Keith 5104/second link/payment 4/4 PASS round 2 (asks Keith NOT to confirm download to Strategies yet); ledger record refused (verdict files not byte-identical to logged lens output; Keith "Irish" ungrounded token) -> re-run lenses + record next session. Rashieda FAILED at round-2 cap: "applications since 4 Dec can download the CV" overclaims (CV optional until required-CV change, storage fix 58b39d27 mid-4 Dec) -> operator decides wording. Diana "100 jobs" dropped: already answered in our 3 Dec 20:21 reply point 4 (msg 1a24074d9acdc0da). Gold Tap logo rechecked live 6 Dec: Logo_83526.png 200. |

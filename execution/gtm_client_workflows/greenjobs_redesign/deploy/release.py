@@ -109,6 +109,11 @@ NO_ACCESS_MODE = "full_no_access"
 # headers) is refused by the Worker's own JWT check: the full_no_access fail-closed probes, which run on worker_urls
 # only, still hold, and a real staff login is testable by hand.
 NO_ACCESS_KINDS = ("none", "board_otp")
+# "board_service_token" (staging-gj, 6 Dec 2026) = board_otp's staging-only Access app on the board hosts PLUS a Service
+# Auth policy for one staging smoke service token, whose client id the Worker lists in ACCESS_SERVICE_TOKEN_IDS: the
+# smoke runs in full mode (admin write flow, account sign-in hook, console-list load check) through the board hosts.
+# Staging only: check-config refuses it on a production-kind or live-mail environment.
+SERVICE_TOKEN_KINDS = ("board_service_token",)
 
 
 def access_problems(vars_: dict[str, Any], ec: dict[str, Any], name: str) -> list[str]:
@@ -128,10 +133,24 @@ def access_problems(vars_: dict[str, Any], ec: dict[str, Any], name: str) -> lis
                 out.append(f"env.{name}.vars.{k} must be set (access = board_otp: the board-host Access app)")
         if str(vars_.get("ACCESS_SERVICE_TOKEN_IDS") or "").strip():
             out.append(f"env.{name}.vars.ACCESS_SERVICE_TOKEN_IDS must be empty (access = board_otp: humans only)")
+    if kind in SERVICE_TOKEN_KINDS:
+        if ec.get("kind") != "staging" or not ec.get("require_dry_run"):
+            out.append(f"access = {kind} is staging only (kind staging + require_dry_run), never production ({name})")
+        for k in ("ACCESS_TEAM_DOMAIN", "ACCESS_AUD", "STAFF_EMAILS"):
+            if not str(vars_.get(k) or "").strip():
+                out.append(f"env.{name}.vars.{k} must be set (access = {kind}: the board-host Access app)")
+        ids = [x.strip() for x in str(vars_.get("ACCESS_SERVICE_TOKEN_IDS") or "").split(",") if x.strip()]
+        if len(ids) != 1 or not ids[0].endswith(".access"):
+            out.append(
+                f"env.{name}.vars.ACCESS_SERVICE_TOKEN_IDS must hold exactly the smoke service token's client id "
+                f"(<id>.access) (access = {kind})"
+            )
     if kind in NO_ACCESS_KINDS and vars_.get("ACCOUNT_DEBUG_HOOK", "0") != "0":
         out.append(f'env.{name}.vars.ACCOUNT_DEBUG_HOOK must be "0" (access = {kind}: no service token)')
     if (ec.get("smoke_mode") == NO_ACCESS_MODE) != (kind in NO_ACCESS_KINDS):
         out.append(f"smoke_mode {NO_ACCESS_MODE} goes with access = none / board_otp and only with them ({name})")
+    if kind in SERVICE_TOKEN_KINDS and ec.get("smoke_mode") != "full":
+        out.append(f'smoke_mode must be "full" with access = {kind} ({name})')
     return out
 
 

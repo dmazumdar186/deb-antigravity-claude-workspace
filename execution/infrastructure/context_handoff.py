@@ -125,13 +125,68 @@ def _scan(lines: list[str]) -> dict | None:
     return None
 
 
-def window_tokens(transcript_model: str = "") -> int:
+# Verified windows. claude-opus-5-5: get_session context_usage.max_tokens 1000000 (2026-12-06).
+KNOWN_WINDOWS = {"claude-opus-5-5": 1_000_000}
+
+
+def window_tokens(transcript_model: str = "", used: int = 0) -> int:
     env = os.environ.get("CONTEXT_WINDOW_TOKENS", "").strip()
     if env.isdigit() and int(env) > 0:
         return int(env)
-    if "[1m]" in transcript_model.lower():
+    m = transcript_model.lower()
+    if "[1m]" in m or used > DEFAULT_WINDOW:
         return 1_000_000
-    return DEFAULT_WINDOW
+    return KNOWN_WINDOWS.get(m.split("[")[0], DEFAULT_WINDOW)
+
+
+def _done_marker(transcript: str) -> Path:
+    key = hashlib.sha256(str(Path(transcript).resolve()).encode("utf-8")).hexdigest()[:16]
+    return STATE_DIR / f"done_{key}.json"
+
+
+def _newest_transcript() -> Path | None:
+    """The session running `done` is the one writing to its transcript right now."""
+    base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+    # this project's transcripts only (Claude Code names the folder after the cwd), so a concurrent
+    # session in another project can never be marked by mistake
+    proj = base / re.sub(r"[^A-Za-z0-9]", "-", str(ROOT))
+    rows = [p for p in proj.glob("*.jsonl") if p.is_file()]
+    return max(rows, key=lambda p: p.stat().st_mtime) if rows else None
+
+
+def mark_done(transcript: str | None = None) -> Path | None:
+    t = transcript or _newest_transcript()
+    if not t:
+        return None
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    marker = _done_marker(str(t))
+    marker.write_text(json.dumps({"transcript": str(t), "handoff": handoff_path().stem}), encoding="utf-8")
+    return marker
+
+
+def measure(data: dict) -> float | None:
+    tpath = data.get("transcript_path")
+    if not tpath:
+        return None
+    rec = _latest_usage_record(Path(tpath))
+    if not rec:
+        return None
+    model = str((rec.get("message") or {}).get("model") or data.get("model") or "")
+    return 100.0 * rec["_total"] / window_tokens(model, rec["_total"])
+
+
+def stop(stdin_text: str) -> str:
+    """Stop hook: block the turn from ending past the threshold until the new session is open."""
+    try:
+        data = json.loads(stdin_text or "{}")
+    except ValueError:
+        return ""
+    if not isinstance(data, dict) or data.get("stop_hook_active"):
+        return ""  # already blocked once this turn: never loop
+    pct = measure(data)
+    if pct is None or pct < _threshold() or _done_marker(data["transcript_path"]).exists():
+        return ""
+    return json.dumps({"decision": "block", "reason": instructions(pct)})
 
 
 def _threshold() -> int:
@@ -146,15 +201,12 @@ def check(stdin_text: str) -> str:
         data = json.loads(stdin_text or "{}")
     except ValueError:
         return ""
-    tpath = data.get("transcript_path")
+    if not isinstance(data, dict):
+        return ""
     session = str(data.get("session_id") or "unknown")
-    if not tpath:
+    pct = measure(data)
+    if pct is None or _done_marker(data["transcript_path"]).exists():
         return ""
-    rec = _latest_usage_record(Path(tpath))
-    if not rec:
-        return ""
-    model = str((rec.get("message") or {}).get("model") or data.get("model") or "")
-    pct = 100.0 * rec["_total"] / window_tokens(model)
     limit = _threshold()
     if pct < limit:
         return ""
@@ -173,6 +225,11 @@ def check(stdin_text: str) -> str:
         )
     except OSError:
         pass
+    return instructions(pct)
+
+
+def instructions(pct: float) -> str:
+    limit = _threshold()
     rel = handoff_path().relative_to(ROOT).as_posix()
     return (
         f"[context-handoff] Context is {pct:.0f}% full (handoff at {limit}%, auto-compact at 35%). "
@@ -185,7 +242,8 @@ def check(stdin_text: str) -> str:
         "   - Claude desktop app: mcp__ccd_session__start_session(title=<task>, prompt=<that text>, "
         'initiation="own_initiative"); it shows as a card the operator starts with one click\n'
         "   - terminal CLI on Windows/macOS: `python3 execution/infrastructure/context_handoff.py launch --go`\n"
-        "3. Tell the operator in one line that the work continues in the new session, then stop here."
+        "3. Run `python3 execution/infrastructure/context_handoff.py done`, tell the operator in one line "
+        "that the work continues in the new session, then stop here."
     )
 
 
@@ -298,6 +356,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("check")
     sub.add_parser("path")
     sub.add_parser("prompt")
+    sub.add_parser("stop")
+    sub.add_parser("done")
     lp = sub.add_parser("launch")
     lp.add_argument("--go", action="store_true", help="actually open the window")
     lp.add_argument(
@@ -313,6 +373,22 @@ def main(argv: list[str] | None = None) -> int:
             out = ""
         if out:
             print(out)
+        return 0
+    if a.cmd == "stop":
+        try:
+            out = stop(sys.stdin.read())
+        except Exception as e:  # hook must fail open; never trap the session
+            print(f"context_handoff stop failed: {e}", file=sys.stderr)
+            out = ""
+        if out:
+            print(out)
+        return 0
+    if a.cmd == "done":
+        marker = mark_done()
+        if not marker:
+            print("no transcript found; nothing marked", file=sys.stderr)
+            return 1
+        print(f"handoff marked done for {json.loads(marker.read_text(encoding='utf-8'))['transcript']}")
         return 0
     if a.cmd == "path":
         print(handoff_path().relative_to(ROOT).as_posix())

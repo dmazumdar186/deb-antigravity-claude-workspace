@@ -359,10 +359,10 @@ crons = ["* * * * *"]   # = production cadence (parity, 6 Dec); DRY_RUN=1 so tic
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
 LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","greenjobs-gj-stg-ie.pages.dev":"ie"}'   # pages.dev: the board host, reached through the Pages service binding (deploy/pages_proxy, GAP 1)
-ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp (environments.json _access_note, 2 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
+ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token (environments.json _access_note; board_otp 2-6 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"   # that app's AUD (not a secret: it is in every JWT); workers.dev has no Access in front, so the Worker refuses admin there
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
-ACCESS_SERVICE_TOKEN_IDS = ""
+ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"
 STAFF_IDP_ENABLED = "1"          # staff sign-in fallback IdP (src/staff_idp.js); 404 until its 3 secrets are set (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp"
 STAFF_IDP_CLIENT_ID = "cloudflare-access-staging-gj"
@@ -415,7 +415,7 @@ IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
-ACCOUNT_DEBUG_HOOK = "0"       # no Access service token on this account: the smoke sign-in hook stays off (check-config pins it)
+ACCOUNT_DEBUG_HOOK = "1"       # access = board_service_token (6 Dec): the smoke sign-in hook, reached only with the service token through the board host; debugHookOn also needs DRY_RUN + MAIL_PROVIDER none
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
@@ -468,10 +468,10 @@ crons = []
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
 LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","greenjobs-gj-stg-uk.pages.dev":"uk"}'
-ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
+ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
-ACCESS_SERVICE_TOKEN_IDS = ""
+ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"
 STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
 STAFF_IDP_CLIENT_ID = ""

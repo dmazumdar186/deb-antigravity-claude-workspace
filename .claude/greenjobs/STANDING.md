@@ -6,6 +6,9 @@ Single source of truth: deliverables/greenjobs_migration_2026-11-06/qa/MASTER_OP
 same commit as any evidence). Mistakes ledger: deliverables/greenjobs_migration_2026-11-06/qa/MISTAKES_LEDGER.md.
 
 ## Hard rules (each one cost the operator a day)
+0. Work hours (operator, 6 Dec 2026): stop at 21:00 CET, resume 10:00 CET next day. Only exceptions: a showstopper
+   bug (prod down, data loss, security breach, client blocked) or a specific instruction from the operator. Applies to
+   sessions, workers, scheduled tasks and handoff sessions (start them at 10:00 CET, never overnight).
 1. Secrets: every key is in the environment (env | grep -oE '^[A-Z_]+'). Never ask the operator for a secret or to
    copy one anywhere. Map names yourself (e.g. GREENJOBS_PROD_CLOUDFLARE_* = CLOUDFLARE_*; GREENJOBS_SMOKE_BUILD_TOKEN
    = GREENJOBS_STAGING_BUILD_TOKEN). Staging target is staging-gj, run from the workspace checkout at the CI-green sha.
