@@ -34,6 +34,7 @@ await staff('/api/tenants', { body: { name: 'Acme', slug: 'acme' } }); // idempo
 const tenants = (await staff('/api/tenants')).d; ok(tenants.filter((t) => t.slug === 'acme').length === 1, 'tenant idempotent');
 const A = tenants.find((t) => t.slug === 'acme').id, B = tenants.find((t) => t.slug === 'beta').id;
 const stamp = Date.now();
+x = await staff('/api/tickets?status=all'); ok(Array.isArray(x.d), 'list ok');
 const ua = (await staff('/api/users', { body: { name: 'Ann A', email: `ann${stamp}@acme.test`, tenant_id: A, role: 'client' } })).d;
 const ub = (await staff('/api/users', { body: { name: 'Bob B', email: `bob${stamp}@beta.test`, tenant_id: B, role: 'client' } })).d;
 ok(ua.password && ub.password, 'create client users');
@@ -51,9 +52,9 @@ await bob('/api/password', { body: { current: ub.password, next: 'bob-pass-12345
 
 // Validation
 x = await ann('/api/tickets', { body: bug({ impact: 'short' }) }); ok(x.s === 400, 'short impact rejected');
-x = await ann('/api/tickets', { body: bug({ severity: 'S3', priority: 'P0' }) }); ok(x.s === 400 && /P0/.test(x.d.error), 'P0 with S3 rejected');
-x = await ann('/api/tickets', { body: bug({ workaround: 'yes' }) }); ok(x.s === 400, 'P0 with workaround rejected');
-x = await ann('/api/tickets', { body: bug({ affected: 'one' }) }); ok(x.s === 400, 'P0 for one user rejected');
+x = await ann('/api/tickets', { body: bug({ severity: 'S3', priority: 'P0' }) }); ok(x.s === 400 && /Urgent/.test(x.d.error), 'Urgent with Medium rejected', x.d.error);
+x = await ann('/api/tickets', { body: bug({ severity: 'S2', priority: 'P1' }) }); ok(x.s === 201, 'High + Today allowed');
+x = await ann('/api/tickets', { body: bug({ type: 'defect' }) }); ok(x.s === 400, 'old type defect not accepted for new tickets');
 x = await ann('/api/tickets', { body: bug({ steps: '' }) }); ok(x.s === 400, 'missing steps rejected');
 x = await ann('/api/tickets', { body: bug({ type: 'epic' }) }); ok(x.s === 400, 'bad type rejected');
 x = await ann('/api/tickets', { body: { type: 'suggestion', title: 'Dark mode please', steps: 'Add a dark theme toggle', impact: 'Late-night admins', acceptance: 'Toggle persists across visits' } });
@@ -94,14 +95,14 @@ x = await ann('/api/export.csv', { raw: true }); ok(x.r.headers.get('content-typ
 ok(x.text.includes("'=HYPERLINK") && !/,"?=HYPERLINK/.test(x.text), 'csv formula neutralised');
 
 // Gates
-x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'resolved' } }); ok(x.s === 400 && /Gates/.test(x.d.error), 'resolve blocked without gates');
-x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'in_progress', gates: { root_cause: 1, fix_deployed: 1, tested: 1, acceptance_met: 1 } } }); ok(x.s === 200, 'staff sets gates');
+x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'resolved' } }); ok(x.s === 400 && /Tick/.test(x.d.error), 'resolve blocked without checklist', x.d.error);
+x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'in_progress', gates: { fix_deployed: 1, tested: 1 } } }); ok(x.s === 200, 'staff sets checklist');
 x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'closed' } }); ok(x.s === 400, 'staff close blocked without client verify');
-x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'resolved', gates: { root_cause: 1, fix_deployed: 1, tested: 1, acceptance_met: 1 } } }); ok(x.s === 200, 'resolve with gates');
+x = await staff(`/api/tickets/${tA}/update`, { body: { status: 'resolved', gates: { fix_deployed: 1, tested: 1 } } }); ok(x.s === 200, 'resolve with checklist');
 x = await ann(`/api/tickets/${tA}/update`, { body: { action: 'verify' } }); ok(x.s === 200, 'client verify closes');
 x = await ann(`/api/tickets/${tA}`); ok(x.d.status === 'closed' && x.d.gates.client_verified === 1 && x.d.first_response_at, 'closed + verified + responded');
 x = await ann(`/api/tickets/${tA}/update`, { body: { action: 'reopen', reason: 'Broke again today' } }); ok(x.s === 200, 'client reopen');
-x = await ann(`/api/tickets/${tA}`); ok(x.d.status === 'acknowledged' && !x.d.gates.client_verified && x.d.comments.some((c) => c.kind === 'event'), 'reopen state + timeline');
+x = await ann(`/api/tickets/${tA}`); ok(x.d.status === 'in_progress' && !x.d.gates.client_verified && x.d.comments.some((c) => c.kind === 'event'), 'reopen state + timeline');
 x = await staff(`/api/tickets/${tA}/update`, { body: { priority: 'P1' } }); ok(x.s === 200, 'staff re-triage');
 
 // Session handling
