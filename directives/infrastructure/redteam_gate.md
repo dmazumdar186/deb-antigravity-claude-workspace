@@ -72,6 +72,14 @@ merely mention the gate or ledgers are no longer blocked (removed 2026-11-05: fa
   [--bcc A..] [--attachments PATH..]` → needs 0 ungrounded + 0 weak and four logged PASS
   verdicts on the current sha12. Exit 0 recorded/already, 3 refused (every reason), 2 usage.
   Prints `Lenses 4/4 PASS in R rounds` (R from `rounds.jsonl`).
+- Brain lessons (2026-12-06), part of both `ground` and `record`: the script runs
+  `brain.py check-draft --draft PATH --json` as a subprocess, so this script itself stays LLM-free;
+  the brain makes one Jev call, under its daily cap. Jev-picked lessons print as "Brain must-check
+  lessons" for the lenses. Every lesson gate of the form `gate: cmd: ... {draft}` runs on the draft,
+  and `record` refuses with `brain lesson gate failed: <ref>` when one fails. Example: the JT batch
+  promised-count check (`jt_campaign.py count-check --if-batch`). This step fails open: a brain error
+  or timeout gives no rows, and the lenses still gate. `REDTEAM_LESSONS=0` turns it off; tests set it.
+  A false refusal is cleared with the operator's `redteam waive`.
 - `check --file PATH` → exit 0 passed/waived (re-verified), 3 not.
 - Hook handlers (stdin JSON), wired via `.claude/hooks/redteam-outward-gate.sh <mode>`:
   `pre`→`hook` (PreToolUse, fail-closed), `post`→`post-hook` (Gmail drafts), `subagent`→

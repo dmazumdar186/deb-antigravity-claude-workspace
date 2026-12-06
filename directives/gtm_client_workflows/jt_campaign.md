@@ -27,6 +27,7 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
 
 | Command | Writes |
 |---|---|
+| `count-check --email F --expect 10 [--waiver "<operator's words>"] [--if-batch]` | Nothing, unless a waiver is given: it then appends a row to `.tmp/jt_campaign/count_waivers.jsonl`. PASS only if the batch email holds exactly the promised number of distinct `N. COMPANY (City)` sections (floor and ceiling; duplicates and quoted thread text are not counted). Otherwise FAIL (exit 1). `--if-batch` turns a draft with no `~~~~` separators into N/A (exit 0), which is the form the brain gate runs on every outward draft. |
 | `plan [--verify] [--leadocean] [--emails] [--release]` | `.tmp/jt_campaign/plan_<date>.json` (or `--out`). Free without flags (LeadOcean count only). |
 | `seed --plan P --live [--activate]` | The separate campaign `DM_Jacob Tyler - seed`: same settings, steps and variables, schedule 24/7 (Chicago 00:00-23:59, every day), holding ONLY the `GMAIL_SMTP_USER` lead with section #1's variables. |
 | `seed-pass --plan P --received F` | `.tmp/jt_campaign/seed_pass.json`: PASS or FAIL plus a diff of the received plain text against `body_1`. Only line endings and trailing spaces are normalised. |
@@ -49,6 +50,7 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
   - step 1 `{{subject_1}}` / `{{body_1}}` with a delay of 5 days; step 2 has a blank subject (same thread) and `{{body_2}}`.
 
 ## Steps
+0. Before any batch email goes to the partner for verification, save its body to a file and run `count-check --email F --expect 10`. It must print PASS. On FAIL, refill the gaps with newly verified prospects (`execution/gtm_icp_filters/jt_trigger_candidates.py`) until all 10 are there. Send fewer only with the operator's own words, passed as `--waiver "<their words>"`, which is logged. `redteam_gate.py record` runs the same check on every outward draft (brain lesson `promised-count-client-met-items-still`, gate `cmd:`).
 1. `plan`: parse the email. It must find exactly 10 sections, each with a subject, both bodies and a salutation; otherwise it fails loud.
 2. Pick the inboxes: tagged `Deb_Oct 6 26`, status active, warmup on with a score of 90 or more, and in no active campaign other than ours. Accounts already tagged `Deb_JT_live` are picked first.
 3. For each section, run the gates: Instantly `/emails` searched by domain (any address on the domain counts as a prior email, so the lead is HELD with that email's id) and the blocklist. Both are fully paginated.

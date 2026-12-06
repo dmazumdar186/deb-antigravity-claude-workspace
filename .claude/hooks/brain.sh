@@ -3,7 +3,9 @@
 #   $1 = start  (SessionStart: core lessons + upkeep flag)
 #   $1 = prompt (UserPromptSubmit: lessons matching this prompt; correction reminder)
 #   $1 = stop   (Stop: block once if a miss was admitted but not recorded)
-# Offline and deterministic on every prompt (no network). Fails open: always exit 0.
+#   $1 = agent  (PreToolUse Agent: append Jev-picked lessons to the sub-agent brief via updatedInput)
+#   $1 = report (PostToolUse Agent: lessons vs the returned report; hand-back turns go through `prompt`)
+# One Jev call per prompt/brief/report at most (daily cap; keywords offline). Fails open: always exit 0.
 set +e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 for c in python3 python py; do

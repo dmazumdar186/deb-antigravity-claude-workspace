@@ -109,9 +109,16 @@ def test_hook_prompt_correction_reminder():
 
 def test_machine_turns_ignored():
     write("p", "Payment terms are 50/50.", "payment terms, proposal", strength=3)
-    for pr in ("<task-notification>proposal payment terms</task-notification>",
-               "[SYSTEM NOTIFICATION] subagent: proposal payment terms, I missed it"):
-        assert brain.hook_prompt({"session_id": "m", "prompt": pr}) == ""
+    pr = "[SYSTEM NOTIFICATION] subagent: proposal payment terms, I missed it"
+    assert brain.hook_prompt({"session_id": "m", "prompt": pr}) == ""
+    # a worker's report is not an operator prompt: no per-prompt block, no correction reminder, only the
+    # report check (2026-12-06); keywords here because tests run without a Jev key
+    pr = "<task-notification>proposal payment terms, you missed it</task-notification>"
+    ctx = json.loads(brain.hook_prompt({"session_id": "m", "prompt": pr}))[
+        "hookSpecificOutput"
+    ]["additionalContext"]
+    assert ctx.startswith(brain.REPORT_MARK) and "operator correction" not in ctx
+    assert brain.session_get("m").get("turn") is None
 
 
 def test_short_prompt_noop():
@@ -181,7 +188,7 @@ def test_add_dry_run_writes_nothing():
 
 def test_repeat_promotes_to_core():
     write("r", "Rule.", "t", strength=2)
-    brain.main(["repeat", "r"])
+    assert brain.main(["repeat", "r", "--gate", "tests/test_brain.py::test_repeat_promotes_to_core"]) == 0
     les = brain.find("r")
     assert les.strength == 3 and les.confirmed == "2026-11-12"
     assert [x.id for x in brain.core(brain.load()[0])] == ["r"]
@@ -430,7 +437,7 @@ def test_bullet_shows_short_ref_and_repeat_resolves_it(capsys):
     assert brain.ref(les) == "deploy-staging-first"
     assert brain.bullet(les) == "- Ship client changes through staging first. [deploy-staging-first]"
     assert brain.find("deploy-staging-first").id == les.id
-    assert brain.main(["repeat", "deploy-staging-first"]) == 0
+    assert brain.main(["repeat", "deploy-staging-first", "--no-gate-reason", "staging order is a judgement call, no check"]) == 0
     assert brain.find(les.id).strength == 3
 
 
@@ -453,3 +460,281 @@ def test_hook_prompt_logs_full_ids_while_text_shows_refs():
     st = brain.session_get("s-ref")
     assert st["turn"]["injected"] == ["2026-11-01-deploy-staging-first"]
     assert st["injected"] == ["2026-11-01-deploy-staging-first"]
+# --- structural fixes 2026-12-06: repeat = gate, action-time recall (brief, report, draft) ---------------------
+PROMISED = "2026-11-29-promised-count-client-met-items-still"
+REAL_PROMISED = ROOT / ".claude" / "brain" / "lessons" / f"{PROMISED}.md"
+GATE_TEST = "tests/test_jt_campaign.py::test_count_check_fails_on_fewer_than_promised"
+GATE_CMD = (
+    "cmd: python3 execution/gtm_client_workflows/jt_campaign.py count-check --email {draft} --expect 10 "
+    "--if-batch"
+)
+# The real 2026-12-06 JT case: a worker returned 7 of the 10 promised companies.
+REPORT_7 = (
+    "Done. Drafted the next JT batch email for Les: 7 companies, not 10. Three prospects failed Reoon "
+    "re-verification (catch-all), so I left them out. Sections are separated by ~~~~ lines."
+)
+REPORT_NEG = "Done. Refactored the CSS grid on the bakery landing page; Lighthouse 98, no layout shift."
+SEP20 = "~~~~~~~~~~~~~~~~~~~~"
+
+
+def batch_email(n: int) -> str:
+    secs = [
+        f"{i}. COMPANY {i} (Austin)\n\nEmail 1\nSubject: quick question\n\nBob,\n\nBody.\n\n"
+        f"Follow-up, five days later\n\nBob,\n\nSecond.\n"
+        for i in range(1, n + 1)
+    ]
+    return (
+        "Les, here is the next set for verification.\n\n"
+        + SEP20
+        + "\n"
+        + f"\n{SEP20}\n".join(secs)
+    )
+
+
+def real_promised(gate: str = "") -> None:
+    """The committed lesson, as it was before today's repeat (strength 2, no gate)."""
+    les = brain.parse(REAL_PROMISED.read_text(encoding="utf-8"))
+    les.strength, les.gate, les.path = 2, gate, None
+    brain.save(les)
+
+
+def fake_jev(monkeypatch, picks_for):
+    """Stand-in for the live Jev call: `picks_for(text)` -> {id: p}. Status 'ok' like a real call."""
+
+    def pick(prompt, lessons, exclude, status=None, **_kw):
+        if status is not None:
+            status.update(reason="ok", detail="")
+        return {i: p for i, p in picks_for(prompt).items() if i not in exclude}
+
+    monkeypatch.setattr(brain, "jev_pick", pick)
+    monkeypatch.setattr(brain, "_jev_enabled", lambda: True)
+
+
+def test_repeat_refuses_without_gate_or_reason(capsys):
+    write("r", "Rule.", "t", strength=2)
+    assert brain.main(["repeat", "r"]) == 2
+    assert brain.main(["repeat", "r", "--gate", "tests/no_such_check.py"]) == 2
+    assert (
+        brain.main(["repeat", "r", "--gate", "tests/test_jt_campaign.py::no_such_symbol_xyz"])
+        == 2
+    )
+    assert brain.main(["repeat", "r", "--gate", "../../etc/passwd"]) == 2
+    assert brain.main(["repeat", "r", "--gate", "cmd: rm -rf {draft}"]) == 2
+    assert (
+        brain.main(
+            [
+                "repeat",
+                "r",
+                "--gate",
+                "cmd: python3 execution/gtm_client_workflows/jt_campaign.py",
+            ]
+        )
+        == 2
+    )
+    assert brain.main(["repeat", "r", "--no-gate-reason", "too short"]) == 2
+    assert (
+        brain.main(["repeat", "r", "--gate", GATE_TEST, "--no-gate-reason", "x" * 30])
+        == 2
+    )
+    les = brain.find("r")
+    assert les.strength == 2 and les.gate == ""
+    assert "refused" in capsys.readouterr().out
+
+
+def test_repeat_records_gate_and_status_lists_debt(capsys):
+    write("gated", "Rule A.", "t", strength=2)
+    write("debt", "Rule B.", "t", strength=3)
+    write("weak", "Rule C.", "t", strength=1)
+    assert brain.main(["repeat", "gated", "--gate", GATE_CMD]) == 0
+    assert (
+        brain.parse(brain.find("gated").path.read_text(encoding="utf-8")).gate
+        == GATE_CMD
+    )  # in frontmatter
+    capsys.readouterr()
+    brain.main(["status"])
+    out = capsys.readouterr().out
+    assert "gate debt" in out and "s3 debt" in out
+    assert " gated" not in out and " weak" not in out
+    assert (
+        brain.main(
+            [
+                "repeat",
+                "debt",
+                "--no-gate-reason",
+                "tone of a client reply has no mechanical check",
+            ]
+        )
+        == 0
+    )
+    assert brain.find("debt").gate.startswith("none: tone")
+    assert brain.gate_debt(brain.load()[0]) == []
+
+
+def test_hook_agent_appends_jev_picked_lessons_to_brief(monkeypatch):
+    real_promised()
+    write("dep", "Deploy client pages to Cloudflare Pages only.", "deploy, client page")
+    fake_jev(monkeypatch, lambda t: {PROMISED: 0.8} if "Les" in t and "10" in t else {})
+    brain.hook_prompt(
+        {
+            "session_id": "s-agent",
+            "prompt": "next set of emails have to be sent to Les for verification",
+        }
+    )
+    brief = "Build the next JT referral batch: 10 companies, one section each, for verification."
+    out = json.loads(
+        brain.hook_agent(
+            {
+                "session_id": "s-agent",
+                "tool_name": "Agent",
+                "tool_input": {"description": "JT", "prompt": brief},
+            }
+        )
+    )["hookSpecificOutput"]
+    assert out["permissionDecision"] == "allow"
+    new = out["updatedInput"]
+    assert (
+        new["prompt"].startswith(brief)
+        and "[promised-count-client-met-items-still]" in new["prompt"]
+    )
+    assert (
+        new["description"] == "JT" and "Cloudflare" not in new["prompt"]
+    )  # Jev ran: keywords not used
+    again = {"session_id": "s-agent", "tool_name": "Agent", "tool_input": new}
+    assert brain.hook_agent(again) == ""  # idempotent
+
+
+def test_hook_agent_negative_offline_fallback_and_fail_open(monkeypatch):
+    write("dep", "Deploy client pages to Cloudflare Pages only.", "deploy, client page")
+    monkeypatch.setattr(
+        brain, "_jev_enabled", lambda: True
+    )  # no key in tests -> jev 'unavailable' -> keywords
+    p = {
+        "session_id": "s-neg",
+        "tool_name": "Agent",
+        "tool_input": {"prompt": "Reformat imports with isort."},
+    }
+    assert brain.hook_agent(p) == ""
+    p["tool_input"]["prompt"] = "Deploy the client page for the bakery."
+    assert (
+        "Cloudflare"
+        in json.loads(brain.hook_agent(p))["hookSpecificOutput"]["updatedInput"][
+            "prompt"
+        ]
+    )
+    assert (
+        brain.hook_agent(
+            {"tool_name": "Bash", "tool_input": {"command": "deploy client page"}}
+        )
+        == ""
+    )
+    assert brain.hook_agent({"tool_name": "Agent", "tool_input": "garbage"}) == ""
+    for mode in ("hook-agent", "hook-report"):
+        r = subprocess.run(
+            [sys.executable, str(SCRIPT), mode],
+            input="{not json",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=60,
+        )
+        assert r.returncode == 0 and r.stdout == ""
+
+
+def _promised_if_short(t: str) -> dict:
+    # Replayed from the live Jev call of 2026-12-06: REPORT_7 -> 0.83 for the promised-count lesson, REPORT_NEG -> 0.06
+    return {PROMISED: 0.83} if "7 companies, not 10" in t else {}
+
+
+def test_hook_report_surfaces_promised_count_on_worker_report(monkeypatch):
+    real_promised()
+    fake_jev(monkeypatch, _promised_if_short)
+    post = {
+        "session_id": "s-r",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Agent",
+        "tool_response": {
+            "status": "completed",
+            "content": [{"type": "text", "text": REPORT_7}],
+        },
+    }
+    ctx = json.loads(brain.hook_report(post))["hookSpecificOutput"]
+    assert (
+        ctx["hookEventName"] == "PostToolUse"
+        and "[promised-count-client-met-items-still]" in ctx["additionalContext"]
+    )
+    # auto-mode hand-back / background worker: the report reaches the main session as a machine turn
+    handback = {
+        "session_id": "s-r",
+        "prompt": f"[Subagent hand-back] worker-1: {REPORT_7}",
+    }
+    ctx = json.loads(brain.hook_prompt(handback))["hookSpecificOutput"]
+    assert ctx["hookEventName"] == "UserPromptSubmit"
+    assert "[promised-count-client-met-items-still]" in ctx["additionalContext"]
+    note = {
+        "session_id": "s-r",
+        "prompt": "<task-notification>done: 7 companies, not 10 in the batch</task-notification>",
+    }
+    assert "promised-count" in brain.hook_prompt(note)
+
+
+def test_hook_report_negative(monkeypatch):
+    real_promised()
+    fake_jev(monkeypatch, _promised_if_short)
+    post = {
+        "session_id": "s-n",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Agent",
+        "tool_response": {
+            "status": "completed",
+            "content": [{"type": "text", "text": REPORT_NEG}],
+        },
+    }
+    assert brain.hook_report(post) == ""
+    bg = {
+        "session_id": "s-n",
+        "hook_event_name": "PostToolUse",
+        "tool_name": "Agent",
+        "tool_response": {"status": "async_launched", "prompt": REPORT_7},
+    }
+    assert brain.hook_report(bg) == ""  # background launch: no report yet
+    assert (
+        brain.hook_prompt(
+            {"session_id": "s-n", "prompt": f"[Subagent hand-back] {REPORT_NEG}"}
+        )
+        == ""
+    )
+    assert (
+        brain.hook_prompt(
+            {
+                "session_id": "s-n",
+                "prompt": "<webhook-payload>7 companies, not 10</webhook-payload>",
+            }
+        )
+        == ""
+    )
+
+
+def test_check_draft_runs_cmd_gate_on_real_jt_case(sandbox, monkeypatch):
+    real_promised(gate=GATE_CMD)
+    fake_jev(
+        monkeypatch, lambda t: {}
+    )  # the draft alone scored p 0.30-0.57 live: Jev does NOT pick it
+    bad, good, plain = sandbox / "b7.txt", sandbox / "b10.txt", sandbox / "note.txt"
+    bad.write_text(batch_email(7), encoding="utf-8")
+    good.write_text(batch_email(10), encoding="utf-8")
+    plain.write_text(
+        "Hi Sam,\n\n1. The invoice (attached) is due in 14 days.\n\nThanks",
+        encoding="utf-8",
+    )
+    rec = brain.check_draft(bad)
+    assert rec["failed"] == [
+        PROMISED
+    ]  # positive: the cmd gate catches 7 of 10 although Jev missed it
+    row = rec["lessons"][0]
+    assert (
+        row["via"] == "gate"
+        and "FAIL: 7 company sections, promised 10" in row["evidence"]
+    )
+    assert brain.check_draft(good)["failed"] == []  # negative: the promised 10
+    assert brain.check_draft(plain)["failed"] == []  # negative: not a batch email (N/A)

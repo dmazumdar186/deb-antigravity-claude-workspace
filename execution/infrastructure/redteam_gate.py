@@ -27,6 +27,11 @@ subagents; this script does what can be done deterministically:
   recorded recipients), Bash inline senders (only commands that execute something are scanned).
 * post-hook (PostToolUse): Gmail draft id -> text sha map.
 
+* lessons (ground + record): `brain.py check-draft --json` in a subprocess (the brain, not this script, makes
+  the one Jev call): Jev-picked brain lessons are printed as must-check items, and record refuses when a lesson
+  gate (`gate: cmd: ... {draft}`) fails on the draft. Fails open (no rows) on any brain error or timeout;
+  REDTEAM_LESSONS=0 turns it off.
+
 Threat model and limits: directives/infrastructure/redteam_gate.md.
 """
 from __future__ import annotations
@@ -1127,6 +1132,37 @@ def count_round(state: Path, draft: Path, sha12: str, cap: int) -> str | None:
     return None
 
 
+LESSONS_TIMEOUT_S = 90
+BRAIN_SCRIPT = REPO_ROOT / "execution" / "infrastructure" / "brain.py"
+
+
+def lesson_check(draft: Path) -> dict:
+    """Action-time brain recall for an outward draft: {"lessons": [...], "failed": [ids]}. Fails open: any error,
+    timeout or REDTEAM_LESSONS=0 returns no rows (the four lenses still run)."""
+    empty: dict = {"lessons": [], "failed": []}
+    if os.environ.get("REDTEAM_LESSONS", "1") == "0" or not BRAIN_SCRIPT.is_file():
+        return empty
+    try:
+        r = subprocess.run([sys.executable, str(BRAIN_SCRIPT), "check-draft", "--draft", str(draft), "--json"],
+                           cwd=str(REPO_ROOT), capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=LESSONS_TIMEOUT_S, check=False)
+        rec = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else empty
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError) as exc:
+        print(f"brain lessons skipped: {exc}", file=sys.stderr)  # advice fails open; the lenses still gate
+        return empty
+    return rec if isinstance(rec, dict) and isinstance(rec.get("lessons"), list) else empty
+
+
+def print_lessons(rec: dict) -> None:
+    rows = rec.get("lessons") or []
+    if not rows:
+        return
+    print("Brain must-check lessons (lenses: verify the draft against each):")
+    for r in rows:
+        ev = f" | {_cut(r.get('evidence'), 120)}" if r.get("evidence") else ""
+        print(f"  [{r.get('state')}] {r.get('ref')}: {_cut(r.get('rule'), 160)}{ev}")
+
+
 def cmd_ground(args: argparse.Namespace) -> int:
     state = state_dir()
     try:
@@ -1140,10 +1176,13 @@ def cmd_ground(args: argparse.Namespace) -> int:
     except UsageError as exc:
         print(str(exc), file=sys.stderr)
         return EXIT_USAGE
+    lessons = lesson_check(Path(args.draft))
     if args.json:
+        result["lessons"] = lessons.get("lessons", [])
         print(json.dumps(result, ensure_ascii=False, indent=2))
     else:
         print_table(result)
+        print_lessons(lessons)
     s = result["summary"]
     return EXIT_UNGROUNDED if s["ungrounded"] or s["weak"] else EXIT_OK
 
@@ -1286,6 +1325,12 @@ def cmd_record(args: argparse.Namespace) -> int:
             reasons.append(f"{len(bad)} {status} claim(s): "
                            + "; ".join(_cut(c["text"], 40) for c in bad[:8]))
     reasons += project_check_reasons(Path(args.draft), args.subject, getattr(args, "project", None))
+    lessons = lesson_check(Path(args.draft))
+    print_lessons(lessons)
+    for r in lessons.get("lessons", []):
+        if r.get("id") in (lessons.get("failed") or []):
+            reasons.append(f"brain lesson gate failed: {r.get('ref')} ({_cut(r.get('gate'), 80)}): "
+                           f"{_cut(r.get('evidence'), 120)}. Fix the draft, or the operator waives this sha.")
     ledger = Ledger(state)
     passed: dict[str, dict] = {}
     for vf in args.verdicts:

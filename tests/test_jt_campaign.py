@@ -574,3 +574,75 @@ def test_holiday_window():
     assert not m.in_holiday(dt.date(2026, 12, 23)) and not m.in_holiday(
         dt.date(2027, 1, 2)
     )
+# --- promised-count gate (brain lesson promised-count-client-met-items-still, 2026-12-06) ---------------------
+def _batch_text(n: int) -> str:
+    sep = "~~~~~~~~~~~~~~~~~~~~"
+    secs = [
+        f"{i}. COMPANY {i} (Austin)\n\nEmail 1\nSubject: hi\n\nBob,\n\nBody.\n\nFollow-up, five days later\n\n"
+        f"Bob,\n\nSecond.\n"
+        for i in range(1, n + 1)
+    ]
+    return (
+        "Les, here is the next set for verification.\n\n"
+        + sep
+        + "\n"
+        + f"\n{sep}\n".join(secs)
+    )
+
+
+def test_count_check_passes_on_promised_count():
+    rec = m.count_check(_batch_text(10), 10)
+    assert rec["result"] == "PASS" and rec["found"] == 10
+    html_rec = m.count_check(
+        synthetic_html(3), 3
+    )  # HTML body; the quoted thread is not counted
+    assert html_rec["result"] == "PASS" and html_rec["found"] == 3
+
+
+def test_count_check_fails_on_fewer_than_promised(tmp_path, capsys):
+    """The 2026-11-29 / 2026-12-06 miss: fewer than the 10 promised sections went to the partner."""
+    f = tmp_path / "batch.txt"
+    f.write_text(_batch_text(7), encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        m.main(["count-check", "--email", str(f), "--expect", "10"])
+    assert e.value.code == 1
+    assert (
+        "count-check FAIL: 7 company sections, promised 10" in capsys.readouterr().out
+    )
+    assert m.count_check(_batch_text(11), 10)["result"] == "FAIL"  # ceiling too
+    dup = _batch_text(10).replace("10. COMPANY 10 (Austin)", "9. COMPANY 9 (Austin)")
+    rec = m.count_check(dup, 10)
+    assert rec["result"] == "FAIL" and rec["duplicates"] == ["COMPANY 9 (Austin)"]
+
+
+def test_count_check_if_batch_and_waiver(tmp_path, monkeypatch, capsys):
+    plain = tmp_path / "note.txt"
+    plain.write_text("Hi Sam,\n\n1. The invoice (attached) is due.\n", encoding="utf-8")
+    assert (
+        m.main(["count-check", "--email", str(plain), "--if-batch"]) == 0
+    )  # not a batch: N/A
+    with pytest.raises(SystemExit):
+        m.main(
+            ["count-check", "--email", str(plain)]
+        )  # without --if-batch it fails loud
+    monkeypatch.setattr(m, "OUT", tmp_path)
+    monkeypatch.setattr(m, "WAIVERS", tmp_path / "w.jsonl")
+    f = tmp_path / "batch.txt"
+    f.write_text(_batch_text(7), encoding="utf-8")
+    assert (
+        m.main(
+            [
+                "count-check",
+                "--email",
+                str(f),
+                "--expect",
+                "10",
+                "--waiver",
+                "ok send 7 this week - Deb",
+            ]
+        )
+        == 0
+    )
+    row = json.loads((tmp_path / "w.jsonl").read_text(encoding="utf-8"))
+    assert row["found"] == 7 and row["waiver"] == "ok send 7 this week - Deb"
+    assert "WAIVED" in capsys.readouterr().out

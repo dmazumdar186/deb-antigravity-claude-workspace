@@ -8,6 +8,12 @@ description: Stores one short behavioural lesson per file in .claude/brain/lesso
                                    capture reminder when the prompt reads like an operator correction
                Stop             -> blocks once if the assistant admitted a miss this turn and did not
                                    record it (add / repeat), so the lesson is captured automatically
+               PreToolUse Agent -> appends matching lessons to the sub-agent brief (updatedInput),
+                                   since sub-agents get no UserPromptSubmit hook (Jev pick on the brief)
+               PostToolUse Agent + hand-back turns -> Jev-picks lessons against the returned sub-agent
+                                   report; hits enter the main session as context
+               check-draft      -> Jev-picked must-check lessons for an outward draft + every `cmd:` gate
+                                   (run by redteam_gate.py ground/record)
              Learning loop: `add` checks the nearest lessons for duplicate / contradiction (Jev when a
              key is set, lexical otherwise); `repeat` strengthens a lesson that was missed again
              (strength >= 3 joins the core); `lint` dedupes, decays and finds conflicts.
@@ -26,10 +32,12 @@ Usage:
     python3 execution/infrastructure/brain.py search "reply to the partner about the evidence pdf"
     python3 execution/infrastructure/brain.py add --rule "..." --why "..." --triggers "a, b" \
         [--scope all] [--source <sha|path>] [--strength 2] [--date YYYY-MM-DD] [--force] [--dry-run]
-    python3 execution/infrastructure/brain.py repeat <id> | archive <id> | restore <id>
+    python3 execution/infrastructure/brain.py repeat <id> (--gate <path[::symbol] | "cmd: ... {draft}"> | --no-gate-reason "...") [--why "..."]
+    python3 execution/infrastructure/brain.py check-draft --draft F [--json] [--offline]   # must-check lessons + gates
+    python3 execution/infrastructure/brain.py archive <id> | restore <id>
     python3 execution/infrastructure/brain.py supersede <old_id> <new_id>
     python3 execution/infrastructure/brain.py lint [--deep] [--apply]
-    python3 execution/infrastructure/brain.py hook-start|hook-prompt|hook-stop   # stdin = hook JSON
+    python3 execution/infrastructure/brain.py hook-start|hook-prompt|hook-stop|hook-agent|hook-report   # stdin = hook JSON
     python3 execution/infrastructure/brain.py grade      # stdin = grade job JSON (spawned by the Stop hook)
 
 Directive: directives/infrastructure/brain.md. Fails open in every hook mode (exit 0, no output).
@@ -81,6 +89,7 @@ FIELDS = (
     "created",
     "confirmed",
     "source",
+    "gate",
     "supersedes",
 )
 CAPTURE_CMD = "python3 execution/infrastructure/brain.py"
@@ -160,6 +169,7 @@ class Lesson:
     created: str = ""
     confirmed: str = ""
     source: str = ""
+    gate: str = ""  # check that catches a repeat of this miss (path[::symbol]) or "none: <why not mechanisable>"
     supersedes: list[str] = field(default_factory=list)
     path: Path | None = None
 
@@ -177,6 +187,7 @@ class Lesson:
             "created": self.created,
             "confirmed": self.confirmed,
             "source": self.source,
+            "gate": self.gate,
             "supersedes": ", ".join(self.supersedes),
         }
         head = "\n".join(f"{k}: {meta[k]}".rstrip() for k in FIELDS)
@@ -223,6 +234,7 @@ def parse(text: str, path: Path | None = None) -> Lesson:
         created=meta.get("created", ""),
         confirmed=meta.get("confirmed", "") or meta.get("created", ""),
         source=meta.get("source", ""),
+        gate=meta.get("gate", ""),
         supersedes=_split_list(meta.get("supersedes", "")),
         path=path,
     )
@@ -721,7 +733,7 @@ def hook_start(payload: dict[str, Any]) -> str:
     lines.append(
         f"Capture: when the operator corrects you or you admit a miss, fix it, then record it: "
         f'`{CAPTURE_CMD} add --rule "<imperative>" --why "<incident, date>" --triggers "<words>"` '
-        f"(or `repeat <id>` if a lesson already covered it). Commit `.claude/brain/` with the work."
+        f"(or `repeat <id> --gate <check>` if a lesson already covered it). Commit `.claude/brain/` with the work."
     )
     rep = lint(lessons, errors)
     issues = (
@@ -796,9 +808,16 @@ def hook_prompt(payload: dict[str, Any]) -> str:
     if len(prompt.strip()) < 12 or _machine_turn(prompt):
         st = session_get(sid)
         if st.get("turn"):
-            st["turn"] = None  # a machine turn must not inherit the previous prompt's evidence
+            st["turn"] = (
+                None  # a machine turn must not inherit the previous prompt's evidence
+            )
             session_put(sid, st)
-        return ""
+        # a sub-agent hand-back / task notification: check the returned report against the lessons
+        return (
+            hook_report({**payload, "hook_event_name": "UserPromptSubmit"})
+            if len(prompt.strip()) >= 12
+            else ""
+        )
     st = session_get(sid)
     lessons, _ = load()
     hits = retrieve_hybrid(prompt, lessons, exclude=set(st.get("injected", [])))
@@ -842,10 +861,153 @@ def hook_prompt(payload: dict[str, Any]) -> str:
         "seen": list(st.get("injected", [])),
     }
     st["last_arm"] = holdout
+    st["last_prompt"] = prompt[:2000]  # hook_agent matches sub-agent briefs against it (machine turns never set it)
     session_put(sid, st)
     if not out:
         return ""
     return _ctx("UserPromptSubmit", "\n".join(out))
+
+
+AGENT_MARK = "## Brain lessons for this task"
+REPORT_MARK = "Brain - lessons that apply to this sub-agent report"
+ACTION_MAX_CHARS = 4000  # jev_pick's own prompt cap
+# Action framing for jev_pick (its question asks about "the operator_prompt's task"). 2026-12-06 live replay on
+# the JT miss: a worker report "7 companies, not 10" -> promised-count lesson p 0.83 (picked); the 7-section
+# draft itself p 0.30 bare, 0.57 with the 'draft' frame (below the 0.62 cut), so drafts also run cmd: gates.
+ACTION_FRAMES = {
+    "brief": "Task: a sub-agent is about to do this work; what must it get right? Brief:\n",
+    "report": "Task: check this sub-agent's returned report before acting on or delivering it (counts, promised "
+    "items, verification, what was left out). Report:\n",
+    "draft": "Task: final check of a deliverable before it is sent to a client/partner (counts, lists, promised "
+    "items, wording, recipients). Deliverable text:\n",
+}
+
+
+def action_pick(
+    kind: str,
+    text: str,
+    lessons: list[Lesson],
+    use_jev: bool = True,
+    fallback_text: str = "",
+) -> list[tuple[str, Lesson]]:
+    """Action-time recall: one Jev pick (semantic, same cut and daily cap as hook_prompt) over the text of what
+    is being done (a sub-agent brief, its report, an outward draft). Keyword triggers run only when Jev did not
+    (off, no key, cap, timeout, error): the offline fallback. Returns (source, lesson), best first.
+    """
+    body = (
+        text if len(text) <= ACTION_MAX_CHARS - 300 else text[: ACTION_MAX_CHARS - 300]
+    )
+    st: dict[str, Any] = {}
+    picks = (
+        jev_pick(ACTION_FRAMES.get(kind, "") + body, lessons, set(), status=st)
+        if use_jev
+        else {}
+    )
+    by_id = {x.id: x for x in active(lessons)}
+    if use_jev and st.get("reason") in ("ok", "empty_pool"):
+        ids = sorted((i for i in picks if i in by_id), key=lambda i: (-picks[i], i))
+        return [("jev", by_id[i]) for i in ids]
+    return [
+        ("kw", x)
+        for _, x in retrieve((fallback_text or text)[:ACTION_MAX_CHARS], lessons)
+    ]
+
+
+def hook_agent(payload: dict[str, Any]) -> str:
+    """PreToolUse on the Agent tool: sub-agents get no UserPromptSubmit hook, so append the lessons Jev picks for
+    the brief (plus the session's latest operator prompt) to the brief itself via `updatedInput` (documented for
+    PreToolUse in the Claude Code hooks reference, checked 2026-12-06). No per-session exclusion: the sub-agent
+    has not seen what the main session was shown. A brief that carries the marker is left as is (idempotent).
+    """
+    if str(payload.get("tool_name") or "") not in ("Agent", "Task"):
+        return ""
+    ti = payload.get("tool_input")
+    if not isinstance(ti, dict):
+        return ""
+    brief = str(ti.get("prompt") or "")
+    if not brief.strip() or AGENT_MARK in brief:
+        return ""
+    user = str(
+        session_get(str(payload.get("session_id") or "")).get("last_prompt") or ""
+    )
+    text = (f"Operator's request: {user[:1000]}\n\n" if user.strip() else "") + brief
+    lessons, _ = load()
+    hits = action_pick(
+        "brief",
+        text,
+        lessons,
+        use_jev=_jev_enabled(),
+        fallback_text=user + "\n" + brief,
+    )
+    hits = [
+        (s, x) for s, x in hits if f"[{ref(x)}]" not in brief and x.rule not in brief
+    ]
+    picked = [x for _, x in cap_chars(hits[:PROMPT_TOP_K])]
+    if not picked:
+        return ""
+    new = dict(ti)
+    new["prompt"] = (
+        brief.rstrip()
+        + f"\n\n{AGENT_MARK} (from past misses; obey them):\n"
+        + "\n".join(bullet(x) for x in picked)
+    )
+    return json.dumps(
+        {
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "allow",
+                "permissionDecisionReason": f"brain: {len(picked)} lesson(s) appended to the sub-agent brief",
+                "updatedInput": new,
+            }
+        }
+    )
+
+
+_REPORT_MARKERS = ("[Subagent hand-back]", "<task-notification", "<agent-message")
+
+
+def _report_text(payload: dict[str, Any]) -> tuple[str, str]:
+    """(hook event, sub-agent report text) where a worker's result reaches the main session: a foreground Agent
+    call's PostToolUse `tool_response.content`, or a hand-back / task notification arriving as a machine turn on
+    UserPromptSubmit (auto-mode SubagentHandback and background workers)."""
+    ev = str(payload.get("hook_event_name") or "")
+    if ev == "PostToolUse" and str(payload.get("tool_name") or "") in ("Agent", "Task"):
+        resp = payload.get("tool_response")
+        if not isinstance(resp, dict) or resp.get("status") not in (None, "completed"):
+            return "", ""
+        content = resp.get("content")
+        if isinstance(content, str):
+            return ev, content
+        parts = (
+            [c.get("text", "") for c in content if isinstance(c, dict)]
+            if isinstance(content, list)
+            else []
+        )
+        return ev, "\n".join(p for p in parts if isinstance(p, str))
+    prompt = str(payload.get("prompt") or "")
+    if any(m in prompt.lstrip()[:400] for m in _REPORT_MARKERS):
+        return "UserPromptSubmit", prompt
+    return "", ""
+
+
+def hook_report(payload: dict[str, Any]) -> str:
+    """A sub-agent's returned report, Jev-checked against the lessons; hits go to the MAIN session as context
+    (the 2026-12-06 miss surfaced only here: the worker returned 7 of 10, Jev p 0.83 on that report). Context,
+    not a block: live, Jev also picks 5-7 generic lessons for an unrelated report, so blocking every worker once
+    would cost a turn per worker for little signal."""
+    ev, text = _report_text(payload)
+    if not ev or len(text.strip()) < 40:
+        return ""
+    lessons, _ = load()
+    hits = action_pick("report", text, lessons, use_jev=_jev_enabled())
+    picked = [x for _, x in cap_chars(hits[:PROMPT_TOP_K])]
+    if not picked:
+        return ""
+    return _ctx(
+        ev,
+        f"{REPORT_MARK} (check the result against each before acting on it or delivering it):\n"
+        + "\n".join(bullet(x) for x in picked),
+    )
 
 
 def _env_rate(name: str, default: int) -> int:
@@ -1181,7 +1343,7 @@ def hook_stop(payload: dict[str, Any]) -> str:
     session_put(sid, st)
     reason = (
         f"Brain capture: you admitted a miss this turn but did not record it. Run "
-        f'`{CAPTURE_CMD} search "<topic>"`; if a lesson already covered it run `repeat <id>`, else '
+        f'`{CAPTURE_CMD} search "<topic>"`; if a lesson already covered it run `repeat <id> --gate <check that would have caught it>`, else '
         f'`add --rule "<one imperative line>" --why "<what happened, date>" --triggers "<4-8 words a '
         f"future prompt would contain>\"`. If it was not a real miss, reply 'no lesson' in one line."
     )
@@ -1285,11 +1447,109 @@ def cmd_add(a: argparse.Namespace) -> int:
     return 0
 
 
+GATE_REASON_MIN = 20
+GATE_TIMEOUT_S = 60
+GATE_INTERPRETERS = {"python3", "python", "py", "bash"}
+
+
+def _gate_argv(cmd: str, draft: str = "{draft}") -> list[str]:
+    import shlex  # noqa: PLC0415
+
+    argv = shlex.split(cmd)
+    return [a.replace("{draft}", draft) for a in argv]
+
+
+def check_gate(spec: str) -> str:
+    """'' if `spec` is a usable gate, else why it is refused. Two forms:
+    - `path[::symbol]`: a test, hook, script assert or gate rule in the repo (symbol must appear in the file);
+      a code-level check, proven by the test suite, not run per draft.
+    - `cmd: <interpreter> <repo script> ... {draft} ...`: a draft-level check; `redteam_gate.py record` and
+      `brain.py check-draft` run it on every outward draft (exit 0 = pass). No shell; the script must exist.
+    """
+    spec = spec.strip()
+    if spec.startswith("cmd:"):
+        try:
+            argv = _gate_argv(spec[4:].strip())
+        except ValueError as exc:
+            return f"--gate cmd does not parse: {exc}"
+        if len(argv) < 2 or argv[0] not in GATE_INTERPRETERS:
+            return f"--gate cmd must start with one of {sorted(GATE_INTERPRETERS)} and a repo script"
+        if "{draft}" not in spec:
+            return "--gate cmd must take the draft as {draft}"
+        spec = argv[1]
+    path, _, sym = spec.partition("::")
+    if not path:
+        return "empty --gate"
+    target = (ROOT / path).resolve()
+    if not target.is_relative_to(ROOT.resolve()):
+        return f"--gate {path} is outside the repo"
+    if not target.is_file():
+        return f"--gate {path} does not exist (build the check first, then repeat)"
+    if sym and sym not in target.read_text(encoding="utf-8", errors="replace"):
+        return f"--gate symbol {sym!r} not found in {path}"
+    return ""
+
+
+def run_gate(les: Lesson, draft: Path) -> tuple[str, str]:
+    """(state, evidence) of a lesson's gate on one draft: pass | fail | static (code-level gate, not run per
+    draft) | none (no gate) | error (gate broken: reported, counted as fail by the caller).
+    """
+    g = les.gate.strip()
+    if not g or g.startswith("none:"):
+        return "none", ""
+    if not g.startswith("cmd:"):
+        err = check_gate(g)
+        return ("error", err) if err else ("static", g)
+    err = check_gate(g)
+    if err:
+        return "error", err
+    import subprocess  # noqa: PLC0415
+
+    try:
+        r = subprocess.run(
+            _gate_argv(g[4:].strip(), str(draft)),
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=GATE_TIMEOUT_S,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return "error", str(exc)[:200]
+    out = (r.stdout + r.stderr).strip().splitlines()
+    return ("pass" if r.returncode == 0 else "fail"), (
+        out[0] if out else f"exit {r.returncode}"
+    )[:200]
+
+
 def cmd_repeat(a: argparse.Namespace) -> int:
     les = find(a.id)
     if not les:
         print(f"no lesson {a.id}")
         return 2
+    gate, reason = (a.gate or "").strip(), " ".join((a.no_gate_reason or "").split())
+    if bool(gate) == bool(reason):
+        print(
+            'refused: a repeat means the advice failed. Give --gate <path[::symbol] | "cmd: python3 <script> '
+            '... {draft}"> of a check that would have caught this miss, OR --no-gate-reason "<why it cannot '
+            'be mechanised>" (exactly one).'
+        )
+        return 2
+    if gate:
+        err = check_gate(gate)
+        if err:
+            print(f"refused: {err}")
+            return 2
+        les.gate = gate
+    else:
+        if len(reason) < GATE_REASON_MIN:
+            print(
+                f"refused: --no-gate-reason must say why (>= {GATE_REASON_MIN} chars)"
+            )
+            return 2
+        les.gate = f"none: {reason[:200]}"
     les.strength = min(5, les.strength + 1)
     les.confirmed = today().isoformat()
     les.status = "active"
@@ -1299,9 +1559,70 @@ def cmd_repeat(a: argparse.Namespace) -> int:
     print(
         f"{les.id} strength -> {les.strength}{' (core: loads every session)' if les.strength >= CORE_MIN_STRENGTH else ''}"
     )
+    print(f"gate: {les.gate}")
     return 0
 
 
+def check_draft(draft: Path, use_jev: bool = True) -> dict[str, Any]:
+    """Action-time recall + gates for one outward draft: Jev-picked lessons (keywords offline) as must-check
+    items, each with its gate run, plus every draft-level (`cmd:`) gate, which runs on every draft because a
+    semantic pick cannot see what a draft leaves out (2026-12-06: a 7-of-10 batch scored p 0.30-0.57 < cut).
+    """
+    text = draft.read_text(encoding="utf-8", errors="replace")
+    lessons, _ = load()
+    picked = action_pick("draft", text, lessons, use_jev=use_jev)
+    rows: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for src, x in picked:
+        state, ev = run_gate(x, draft)
+        rows.append(
+            {
+                "id": x.id,
+                "ref": ref(x),
+                "rule": x.rule,
+                "via": src,
+                "gate": x.gate,
+                "state": state,
+                "evidence": ev,
+            }
+        )
+        seen.add(x.id)
+    for x in active(lessons):
+        if x.id not in seen and x.gate.strip().startswith("cmd:"):
+            state, ev = run_gate(x, draft)
+            rows.append(
+                {
+                    "id": x.id,
+                    "ref": ref(x),
+                    "rule": x.rule,
+                    "via": "gate",
+                    "gate": x.gate,
+                    "state": state,
+                    "evidence": ev,
+                }
+            )
+    failed = [r for r in rows if r["state"] in ("fail", "error")]
+    return {"draft": str(draft), "lessons": rows, "failed": [r["id"] for r in failed]}
+
+
+def cmd_check_draft(a: argparse.Namespace) -> int:
+    try:
+        rec = check_draft(Path(a.draft), use_jev=not a.offline)
+    except OSError as exc:
+        print(f"check-draft: {exc}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps(rec, ensure_ascii=False))
+    else:
+        for r in rec["lessons"]:
+            print(
+                f"[{r['state']}] {r['ref']} ({r['via']}): {r['rule'][:160]}"
+                + (f" | {r['evidence']}" if r["evidence"] else "")
+            )
+        print(
+            f"must-check lessons: {len(rec['lessons'])}, gates failed: {len(rec['failed'])}"
+        )
+    return 1 if rec["failed"] else 0
 def cmd_set_status(a: argparse.Namespace, status: str) -> int:
     les = find(a.id)
     if not les:
@@ -1401,7 +1722,16 @@ def cmd_status(_: argparse.Namespace) -> int:
         f"(cap {CORE_MAX_CHARS}); per-prompt cap {PROMPT_TOP_K} lessons / {PROMPT_MAX_CHARS} chars"
     )
     print(f"last deep check: {read_state().get('last_deep', 'never')}")
+    debt = gate_debt(lessons)
+    print(f"gate debt (strength >= 2, no gate: advice that must hold without a check): {len(debt)}")
+    for x in debt:
+        print(f"  s{x.strength} {x.id}")
     return 0
+
+
+def gate_debt(lessons: list[Lesson]) -> list[Lesson]:
+    return sorted((x for x in active(lessons) if x.strength >= 2 and not x.gate.strip()),
+                  key=lambda x: (-x.strength, x.id))
 
 
 def main(argv: list[str]) -> int:
@@ -1409,13 +1739,15 @@ def main(argv: list[str]) -> int:
         sys.stdout.reconfigure(encoding="utf-8")
     if argv and argv[0] == "grade":
         return cmd_grade()
-    if argv and argv[0] in ("hook-start", "hook-prompt", "hook-stop"):
+    if argv and argv[0] in ("hook-start", "hook-prompt", "hook-stop", "hook-agent", "hook-report"):
         try:
             payload = json.loads(sys.stdin.read() or "{}")
             fn = {
                 "hook-start": hook_start,
                 "hook-prompt": hook_prompt,
                 "hook-stop": hook_stop,
+                "hook-agent": hook_agent,
+                "hook-report": hook_report,
             }[argv[0]]
             sys.stdout.write(fn(payload if isinstance(payload, dict) else {}))
         except Exception as exc:  # noqa: BLE001 — a hook must never block or break a session
@@ -1451,6 +1783,12 @@ def main(argv: list[str]) -> int:
         p.add_argument("id")
         if name == "repeat":
             p.add_argument("--why", default="")
+            p.add_argument("--gate", default="", help="path[::symbol] of the check that catches this miss")
+            p.add_argument("--no-gate-reason", default="", help="why no check can catch it")
+    p = sub.add_parser("check-draft")
+    p.add_argument("--draft", required=True)
+    p.add_argument("--json", action="store_true")
+    p.add_argument("--offline", action="store_true", help="keywords only, no Jev call")
     p = sub.add_parser("supersede")
     p.add_argument("old")
     p.add_argument("new")
@@ -1478,6 +1816,7 @@ def main(argv: list[str]) -> int:
         "repeat": cmd_repeat,
         "supersede": cmd_supersede,
         "lint": cmd_lint,
+        "check-draft": cmd_check_draft,
         "archive": lambda x: cmd_set_status(x, "archived"),
         "restore": lambda x: cmd_set_status(x, "active"),
     }
