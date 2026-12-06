@@ -172,18 +172,18 @@ async function viewList() {
     ME.role === 'staff' ? sel('tenant', tenant, [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])]) : null);
   const urgency = (t) => (isProblem(t.type) ? pill(`p-${t.priority}`, PRI_SHORT[t.priority]) : '–');
   const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', {}, 'ID'), ME.role === 'staff' ? h('th', {}, 'Client') : null, h('th', {}, 'Title'),
-      h('th', {}, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', {}, 'Updated'))),
+    h('thead', {}, h('tr', {}, h('th', { class: 'opt' }, 'ID'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, h('th', {}, 'Title'),
+      h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
     h('tbody', {}, ...rows.map((t) => h('tr', { class: 'click', onclick: () => go(`/t/${t.id}`) },
-      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', {}, t.tenant_name) : null,
-      h('td', {}, t.title), h('td', {}, TYPE(t.type)), h('td', {}, urgency(t)),
-      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted' }, fmt(t.updated_at)))))))
+      h('td', { class: 'opt' }, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', { class: 'opt' }, t.tenant_name) : null,
+      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
+      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
     : h('div', { class: 'card muted' }, status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
   show(
     h('div', { class: 'actions' }, h('h1', {}, 'Tickets'),
       h('a', { class: 'primary', href: '/new', 'data-nav': '' }, '+ Report a problem'),
       h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Make a suggestion')),
-    h('details', { class: 'card help' }, h('summary', {}, 'How it works'),
+    h('details', { class: 'card help', open: !rows.length && status === 'open' }, h('summary', {}, 'How it works'),
       h('ol', {},
         h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
         h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
@@ -195,8 +195,14 @@ async function viewList() {
 async function viewNew(preset) {
   if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
   const type = preset === 'suggestion' ? 'suggestion' : 'bug';
-  const F = {};
-  const field = (name, label, hint, el) => { F[name] = el; return h('label', {}, label, hint ? h('span', { class: 'hint' }, hint) : null, el); };
+  const F = {}; const ERR = {};
+  // Same minimums as the server, shown up front so nobody is surprised after pressing Send.
+  const MIN = { title: 5, impact: type === 'bug' ? 15 : 10, steps: 10, acceptance: 10, severity: 1, priority: 1, tenant_id: 1 };
+  const field = (name, label, hint, el) => {
+    F[name] = el; ERR[name] = h('span', { class: 'ferr', role: 'alert' });
+    const need = MIN[name] > 1 ? ` (at least ${MIN[name]} characters)` : '';
+    return h('label', {}, label, hint || need ? h('span', { class: 'hint' }, `${hint || ''}${need}`) : null, el, ERR[name]);
+  };
   const ta = (ph) => h('textarea', { placeholder: ph || '' });
   const parts = [ME.role === 'staff' ? field('tenant_id', 'Client', null, h('select', {}, h('option', { value: '' }, 'Choose…'), ...TENANTS.map((t) => h('option', { value: t.id }, t.name)))) : null];
   if (type === 'bug') {
@@ -227,8 +233,17 @@ async function viewNew(preset) {
   const msg = h('div');
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Send');
   show(h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
-    e.preventDefault(); msg.replaceChildren(); btn.disabled = true;
+    e.preventDefault(); msg.replaceChildren();
     const data = { type }; for (const [k, el] of Object.entries(F)) data[k] = el.value;
+    let first = null;
+    for (const [k, el] of Object.entries(F)) {
+      const short = MIN[k] && data[k].trim().length < MIN[k];
+      el.classList.toggle('bad', !!short);
+      ERR[k].textContent = short ? (MIN[k] > 1 ? `Please write at least ${MIN[k]} characters.` : 'Please choose one.') : '';
+      if (short && !first) first = el;
+    }
+    if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    btn.disabled = true;
     try { const r = await api('/api/tickets', { body: data }); go(`/t/${r.id}`); }
     catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
   } },
@@ -257,8 +272,9 @@ async function viewTicket(id) {
   const side = h('div', { class: 'card' }, h('h2', {}, 'Status'), pill(`st-${t.status}`, STATUS[t.status] || t.status), h('p', { class: 'small muted' }, NEXT[t.status] || ''));
   const gateBoxes = {};
   side.append(h('h2', {}, 'Checklist'), h('div', { class: 'gates' }, ...Object.entries(GATE).map(([g, label]) => {
-    gateBoxes[g] = h('input', { type: 'checkbox', checked: !!t.gates[g], disabled: ME.role !== 'staff' });
-    return h('label', {}, gateBoxes[g], ME.role === 'staff' && g === 'client_verified' ? 'Confirmed by client' : label);
+    if (ME.role !== 'staff') return h('div', { class: t.gates[g] ? 'tick done' : 'tick' }, `${t.gates[g] ? '✓' : '○'} ${label}`);
+    gateBoxes[g] = h('input', { type: 'checkbox', checked: !!t.gates[g] });
+    return h('label', {}, gateBoxes[g], g === 'client_verified' ? 'Confirmed by client' : label);
   })));
   if (ME.role === 'staff') {
     const st = h('select', {}, ...Object.entries(STATUS).map(([v, l]) => h('option', { value: v, selected: v === t.status }, l)));
@@ -283,7 +299,9 @@ async function viewTicket(id) {
     h('div', { class: 'card' },
       h('div', { class: 'small muted' }, `${t.key} · ${TYPE(t.type)}${ME.role === 'staff' ? ` · ${t.tenant_name}` : ''} · ${t.reporter_name} · ${fmt(t.created_at)}`),
       h('h1', {}, t.title),
-      prob ? h('div', { class: 'actions' }, pill(`s-${t.severity}`, SEV_SHORT[t.severity]), pill(`p-${t.priority}`, PRI_SHORT[t.priority])) : null),
+      h('div', { class: 'actions' }, pill(`st-${t.status}`, STATUS[t.status] || t.status),
+        prob ? pill(`s-${t.severity}`, `Serious: ${SEV_SHORT[t.severity]}`) : null, prob ? pill(`p-${t.priority}`, `Urgency: ${PRI_SHORT[t.priority]}`) : null),
+      h('p', { class: 'small muted' }, NEXT[t.status] || '')),
     h('div', { class: 'grid2' },
       h('div', {},
         h('div', { class: 'card' }, dl),
@@ -306,7 +324,7 @@ async function viewReport() {
       ME.role === 'staff' ? h('select', { onchange: (e) => go(`/report${e.target.value ? `?tenant=${e.target.value}` : ''}`) },
         h('option', { value: '' }, 'All clients'), ...TENANTS.map((t) => h('option', { value: t.id, selected: String(t.id) === tenant }, t.name))) : null,
       h('a', { class: 'ghost', href: `/api/report.csv${qs}`, download: '' }, 'Download')),
-    h('div', { class: 'tablewrap' }, h('table', {},
+    h('div', { class: 'tablewrap' }, h('table', { class: 'compact' },
       h('thead', {}, h('tr', {}, ...cols.map(([, l]) => h('th', {}, l)))),
       h('tbody', {}, ...rows.slice().reverse().map((r) => h('tr', {}, ...cols.map(([k]) => h('td', {}, r[k] === '' ? '–' : r[k])))),
         h('tr', {}, h('td', {}, h('b', {}, 'Last 12 weeks')), h('td', {}, h('b', {}, tot('opened'))), h('td', {}, h('b', {}, tot('urgent_opened'))),
