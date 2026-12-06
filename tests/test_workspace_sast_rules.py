@@ -279,3 +279,43 @@ def test_haiku_rule_catches_the_3_5_family_too(fake_workspace):
 def test_model_guardrails_are_registered():
     assert "legacy-model-pin" in sast._NATIVE_RULES
     assert "haiku-banned" in sast._NATIVE_RULES
+
+
+# ── --files scoping of repo-wide native rules (GreenJobs CI run 47641994649) ──
+
+def _two_projects(root: Path) -> None:
+    for proj in ("crm_and_pm/prodcraft_tickets", "gtm_client_workflows/greenjobs_x"):
+        d = root / "execution" / proj
+        d.mkdir(parents=True)
+        (d / "wrangler.toml").write_text("name = 'x'\n", encoding="utf-8")
+        (d / "app.py").write_text("x = 1\n", encoding="utf-8")
+
+
+def _front_door_projects(findings: list[dict]) -> set[str]:
+    return {f["file"] for f in findings if f["rule_id"] == "front-door-missing"}
+
+
+PRODCRAFT = "execution/crm_and_pm/prodcraft_tickets"
+
+
+def test_files_scope_hides_unrelated_project_front_door(fake_workspace):
+    _two_projects(fake_workspace)
+    scoped = sast._scope_native_to_files(
+        sast._rule_front_door_missing(),
+        ["execution/gtm_client_workflows/greenjobs_x/app.py"],
+    )
+    assert PRODCRAFT not in _front_door_projects(scoped)
+
+
+def test_files_scope_keeps_touched_project_front_door(fake_workspace):
+    _two_projects(fake_workspace)
+    scoped = sast._scope_native_to_files(
+        sast._rule_front_door_missing(),
+        ["execution/gtm_client_workflows/greenjobs_x/app.py", f"{PRODCRAFT}/app.py"],
+    )
+    assert PRODCRAFT in _front_door_projects(scoped)
+
+
+def test_full_run_still_reports_front_door(fake_workspace):
+    _two_projects(fake_workspace)
+    assert PRODCRAFT in _front_door_projects(sast._rule_front_door_missing())
