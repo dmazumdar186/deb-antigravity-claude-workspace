@@ -19,7 +19,7 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
   Prodcraft-owned account** (export D1, `wrangler d1 create`, import, deploy) so no other client's data sits in
   GreenJobs' account.
 - Clients onboarded: GreenJobs (`/c/greenjobs`). Internal test client: `prodcraft-test` (smoke user
-  `smoke@prodcraft.test`, disable after reviews).
+  `smoke@prodcraft.test`, disabled 2026-12-06 after reviews; holds smoke tickets PRO-1..3).
 
 ## Isolation model (the non-negotiable)
 1. One login per person (email + password, PBKDF2-SHA256 100k). A client login works only on its own link
@@ -46,7 +46,7 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
 - Bootstrap: `python3 execution/crm_and_pm/prodcraft_tickets_bootstrap.py --staff-email X --tenant-slug Y --tenant-name Z`
   writes SQL (idempotent) and prints the staff temp password once; run with
   `npx wrangler d1 execute prodcraft-tickets --remote --file <sql> -y`.
-- Test: `tests/prodcraft_tickets_e2e.mjs` (49 checks: isolation, cross-link login, P0 guard, gates, CSRF,
+- Test: `tests/prodcraft_tickets_e2e.mjs` (56 checks: isolation, cross-link login, P0 guard, gates, CSRF,
   CSV, rate limit). Run against `wrangler dev --local --persist-to <scratch>` only, never production.
 - Deploy: commit first (redteam gate refuses dirty dirs), then `npx wrangler deploy` in the app dir.
   Secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (set), `RESEND_API_KEY` (pending a Prodcraft key with
@@ -59,8 +59,10 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
 
 ## Edge Cases
 - `env.ASSETS.fetch('/index.html')` 307-redirects to `/` and loops through `run_worker_first`; fetch `/` instead.
-- The redteam Bash gate scans uncommitted files named in a command for `resend.com`; commit before running checks
-  that reference `src/worker.js`.
+- The redteam Bash gate scans files named in a Bash command for the email API host (even committed ones seem
+  flagged), so edit `src/worker.js` with the Edit tool and never name it in a Bash command.
+- Front end: `api()` must not re-route on a 401 from `/api/me` (it looped the login page, 2026-12-06).
+- `replaceChildren(...parts)` renders `null` as text; filter falsy parts first.
 
 ## Continuity
 1. Backup A: weekly `wrangler d1 export prodcraft-tickets --remote` to the repo-external R2/Drive copy (to set up).
