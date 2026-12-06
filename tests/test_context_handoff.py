@@ -103,11 +103,35 @@ def test_hook_fails_open_on_hostile_input():
 
 
 def test_launch_commands_per_os():
-    win = ch.launch_command("Windows", 'say "hi"', ROOT)
-    assert win[-2:] == ["claude", 'say "hi"']
+    win = ch.launch_command("Windows", "Read .tmp/handoff/b.md first", ROOT, r"C:\npm\claude.cmd")
+    assert win[-4:] == ["cmd", "/k", r"C:\npm\claude.cmd", "Read .tmp/handoff/b.md first"]
+    for bad in ['say "hi"', "a & calc", "%PATH%", "x ^ y", "a | dir"]:
+        try:
+            ch.launch_command("Windows", bad, ROOT)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError(bad)
     mac = ch.launch_command("Darwin", "it's", ROOT)
     assert mac[0] == "osascript" and "claude" in mac[2]
     assert ch.launch_command("Linux", "x", ROOT) is None
+
+
+def test_usage_found_behind_huge_rows(tmp_path):
+    p = _transcript(tmp_path, 90_000)
+    with p.open("a", encoding="utf-8") as f:
+        for _ in range(3):
+            f.write("\n" + json.dumps({"type": "attachment", "blob": "x" * 700_000}))
+    assert ch.last_usage_tokens(p) == 90_000
+
+
+def test_one_million_window_from_transcript_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
+    monkeypatch.delenv("CONTEXT_WINDOW_TOKENS", raising=False)
+    p = tmp_path / "m.jsonl"
+    p.write_text(json.dumps({"type": "assistant", "message": {"model": "claude-x[1m]",
+                 "usage": {"input_tokens": 150_000}}}), encoding="utf-8")
+    assert ch.check(json.dumps({"transcript_path": str(p), "session_id": "m"})) == ""  # 15%
 
 
 def test_launch_dry_run_and_ledger(tmp_path, monkeypatch):
@@ -118,6 +142,7 @@ def test_launch_dry_run_and_ledger(tmp_path, monkeypatch):
     monkeypatch.setattr(ch, "handoff_path", lambda branch=None: hp)
     calls = []
     monkeypatch.setattr(ch, "_branch", lambda: "b")
+    monkeypatch.setattr(ch.shutil, "which", lambda n: None)
     monkeypatch.setattr(ch.subprocess, "Popen", lambda cmd, **k: calls.append(cmd))
     try:
         assert ch.launch(go=False, force=False, system="Windows") == 0 and calls == []

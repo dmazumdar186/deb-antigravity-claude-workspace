@@ -67,15 +67,38 @@ def handoff_path(branch: str | None = None) -> Path:
 # ---------- measuring ----------
 
 
-def last_usage_tokens(transcript: Path, tail_bytes: int = 400_000) -> int | None:
-    """Context size of the latest assistant turn = input + cache read + cache write."""
+def _latest_usage_record(transcript: Path, chunk: int = 1_000_000, cap: int = 16_000_000) -> dict | None:
+    """Newest main-thread record carrying usage; reads backwards in chunks (rows can be >250 kB)."""
     try:
         size = transcript.stat().st_size
         with transcript.open("rb") as f:
-            f.seek(max(0, size - tail_bytes))
-            lines = f.read().decode("utf-8", "replace").splitlines()
+            read = chunk
+            while True:
+                start = max(0, size - read)
+                f.seek(start)
+                lines = f.read(size - start).decode("utf-8", "replace").splitlines()
+                if start > 0:
+                    lines = lines[1:]  # first line may be cut mid-row
+                rec = _scan(lines)
+                if rec or start == 0 or read >= cap:
+                    return rec
+                read *= 4
     except OSError:
         return None
+
+
+def last_usage_tokens(transcript: Path) -> int | None:
+    """Context size of the latest assistant turn = input + cache read + cache write."""
+    rec = _latest_usage_record(transcript)
+    return rec["_total"] if rec else None
+
+
+def transcript_model(transcript: Path) -> str:
+    rec = _latest_usage_record(transcript)
+    return str(((rec or {}).get("message") or {}).get("model") or "")
+
+
+def _scan(lines: list[str]) -> dict | None:
     for line in reversed(lines):
         if '"usage"' not in line:
             continue
@@ -97,7 +120,8 @@ def last_usage_tokens(transcript: Path, tail_bytes: int = 400_000) -> int | None
             )
         )
         if total > 0:
-            return total
+            rec["_total"] = total
+            return rec
     return None
 
 
@@ -126,10 +150,11 @@ def check(stdin_text: str) -> str:
     session = str(data.get("session_id") or "unknown")
     if not tpath:
         return ""
-    used = last_usage_tokens(Path(tpath))
-    if not used:
+    rec = _latest_usage_record(Path(tpath))
+    if not rec:
         return ""
-    pct = 100.0 * used / window_tokens(str(data.get("model") or ""))
+    model = str((rec.get("message") or {}).get("model") or data.get("model") or "")
+    pct = 100.0 * rec["_total"] / window_tokens(model)
     limit = _threshold()
     if pct < limit:
         return ""
@@ -171,7 +196,7 @@ def build_prompt(path: Path, embed: bool = True) -> str:
     rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
     head = (
         f"Continue the work handed off from a previous context window "
-        f"(branch {_branch()}). "
+        f"(branch {handoff_path().stem}). "
     )
     if not embed:
         return head + f"Read {rel} first, then do its next step."
@@ -186,11 +211,16 @@ def build_prompt(path: Path, embed: bool = True) -> str:
     return head + "Handoff:\n\n" + text + "\n\nStart with its next step."
 
 
-def launch_command(system: str, prompt: str, cwd: Path) -> list[str] | None:
+def launch_command(system: str, prompt: str, cwd: Path, claude_exe: str | None = None) -> list[str] | None:
     if system == "Windows":
+        if re.search(r'[%^&|<>"!]', prompt):
+            raise ValueError("prompt holds cmd metacharacters; refusing to pass it through cmd")
+        exe = claude_exe or "claude"
+        # claude from npm is claude.cmd: CreateProcess will not run it without cmd /k
+        run = ["cmd", "/k", exe, prompt]
         if shutil.which("wt") or shutil.which("wt.exe"):
-            return ["wt", "-w", "new", "new-tab", "-d", str(cwd), "claude", prompt]
-        return ["cmd", "/c", "start", "", "/D", str(cwd), "cmd", "/k", "claude", prompt]
+            return ["wt", "-w", "new", "new-tab", "-d", str(cwd)] + run
+        return ["cmd", "/c", "start", "", "/D", str(cwd)] + run
     if system == "Darwin":
         inner = f"cd {shlex.quote(str(cwd))} && claude {shlex.quote(prompt)}"
         esc = inner.replace("\\", "\\\\").replace('"', '\\"')
@@ -209,13 +239,22 @@ def launch(go: bool, force: bool, system: str | None = None) -> int:
     prompt = build_prompt(path, embed=False)  # same machine: point at the file
     build_prompt(path)  # fail loud if the handoff is missing or empty
     system = system or platform.system()
-    cmd = launch_command(system, prompt, ROOT)
+    exe = shutil.which("claude")
+    try:
+        cmd = launch_command(system, prompt, ROOT, exe)
+    except ValueError as e:
+        print(f"LAUNCH FAILED: {e}", file=sys.stderr)
+        return 1
     if cmd is None:
         print(
             "No local terminal here (cloud/Linux). Use mcp__claude-code-remote__create_session "
             "with the output of `context_handoff.py prompt`."
         )
         return 2
+    if go and system == platform.system() and not exe:
+        print("LAUNCH FAILED: `claude` is not on PATH. Install Claude Code or open the desktop app "
+              "and start a session with `context_handoff.py prompt`.", file=sys.stderr)
+        return 1
     digest = hashlib.sha256(path.read_bytes()).hexdigest()[:16]
     ledger = STATE_DIR / "launched.json"
     try:

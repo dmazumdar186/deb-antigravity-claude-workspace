@@ -33,6 +33,11 @@ Hook text on stdout; `.tmp/context_handoff/told_<session>.json` markers; `.tmp/c
 ledger (one launch per handoff version; `--force` repeats); a new window or session.
 
 ## Edge cases
+0. Advisory, not forced: a hook can only instruct. Claude may defer the handoff when background workers
+   still report only to this session (they cannot follow it to a new one); it hands off once they return.
+   The 1M window is detected from the transcript's `message.model` (`[1m]`); otherwise set `CONTEXT_WINDOW_TOKENS`.
+   On Windows the prompt passed through cmd must hold no `% ^ & | < > " !` (the launcher refuses), so it only
+   points at the sanitised handoff file; `claude` must be on PATH or launch fails loud before the ledger is written.
 1. Hostile or empty stdin, missing transcript, no usage record: silent, exit 0 (helper fails open).
 2. Missing or empty handoff file: `prompt`/`launch` exit non-zero naming the file (delivery fails loud).
 3. `launch` defaults to a dry run; Linux/cloud has no local terminal and returns 2 with the create_session route.
