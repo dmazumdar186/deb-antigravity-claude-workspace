@@ -1191,7 +1191,6 @@ def _envelope_from_args(args: argparse.Namespace) -> dict:
     return env
 
 
-
 GATE_SINCE = "2026-11-25"  # operator 2026-11-25: every client project from this date ships only through these checks
 
 
@@ -4167,6 +4166,10 @@ def hook_decision(payload: dict, state: Path) -> str | None:
     action = gmail_action(name)
     if action is not None:
         reason = gmail_decision(action, ti, state)
+    elif "gmail" in name.lower():
+        # Gmail reads/labels (get_message etc.) are not outward; gmail_action already
+        # classified every sender. Without this, "message" made get_message a "post" (2026-12-06).
+        return None
     elif "calendar" in name.lower() and name.rsplit("__", 1)[-1] in CAL_ACTIONS:
         reason = calendar_decision(name.rsplit("__", 1)[-1], ti, state)
     elif mcp_outward_kind(name):

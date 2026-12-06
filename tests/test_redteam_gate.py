@@ -2809,3 +2809,15 @@ def test_record_prints_round_count(tmp_path, state, capsys):
     rc, out = _run(["record", "--draft", str(draft), "--sources", str(src), "--verdicts",
                     *_verdicts(tmp_path, sha12)], capsys)
     assert rc == 0 and "Lenses 4/4 PASS in 1 rounds" in out
+
+
+def test_gmail_reads_pass_and_sends_still_gated(tmp_path):
+    """2026-12-06: get_message was refused as an outward 'post'; reads must pass, sends must not."""
+    import importlib, sys as _s
+    _s.path.insert(0, str(Path(__file__).resolve().parents[1] / "execution" / "infrastructure"))
+    g = importlib.import_module("redteam_gate")
+    for tool in ("get_message", "get_thread", "search_threads", "list_labels"):
+        p = {"tool_name": f"mcp__Gmail__{tool}", "tool_input": {"messageId": "x", "messageFormat": "METADATA_ONLY"}}
+        assert g.hook_decision(p, tmp_path) is None, tool
+    send = {"tool_name": "mcp__Gmail__send_message", "tool_input": {"to": ["a@b.ie"], "subject": "s", "body": "unreviewed text"}}
+    assert g.hook_decision(send, tmp_path) is not None
