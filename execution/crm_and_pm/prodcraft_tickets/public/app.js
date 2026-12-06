@@ -92,6 +92,7 @@ async function logout() {
 
 // ---------- router ----------
 async function route() {
+  PASTE_TO = null;
   const path = location.pathname;
   if (!ME) {
     try { ME = await api('/api/me'); } catch { ME = null; }
@@ -237,6 +238,7 @@ async function viewList() {
     h('details', { class: 'card help', open: !rows.length && status === 'open' }, h('summary', {}, 'How it works'),
       h('ol', {},
         h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
+        h('li', {}, 'Add screenshots, videos or logs (up to 25 MB each) with "Add files", or paste a screenshot.'),
         h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
         h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'),
         h('li', {}, 'Use the first filter to see everyone\'s tickets or only the ones you raised.'))),
@@ -283,6 +285,12 @@ async function viewNew(preset) {
       field('page_url', 'Page link (optional)', null, h('input', { type: 'url', placeholder: 'https://' })));
   }
   const msg = h('div');
+  const queued = [];
+  const qlist = h('ul', { class: 'files' });
+  const drawQueue = () => qlist.replaceChildren(...queued.map((f, i) => h('li', {}, `${f.name} · ${fsize(f.size)} `,
+    h('button', { type: 'button', class: 'linkbtn', onclick: () => { queued.splice(i, 1); drawQueue(); } }, 'Remove'))));
+  const files = h('label', {}, 'Screenshots, videos or logs (optional)', fileBox((list) => { queued.push(...list); drawQueue(); }), qlist);
+  parts.push(files);
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Send');
   show(h('form', { class: 'card', novalidate: true, onsubmit: async (e) => {
     e.preventDefault(); msg.replaceChildren();
@@ -296,13 +304,79 @@ async function viewNew(preset) {
     }
     if (first) { first.focus(); first.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
     btn.disabled = true;
-    try { const r = await api('/api/tickets', { body: data }); go(`/t/${r.id}`); }
-    catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    let r;
+    try { r = await api('/api/tickets', { body: data }); }
+    catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; msg.scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+    const failed = [];
+    for (const [i, f] of queued.entries()) {
+      const prog = h('div', { class: 'ok' }, `Ticket sent. Uploading ${f.name} (${i + 1} of ${queued.length})…`);
+      msg.replaceChildren(prog);
+      try { await uploadFile(r.id, f, (p) => { prog.textContent = `Ticket sent. Uploading ${f.name} (${i + 1} of ${queued.length}): ${Math.round(p * 100)}%`; }); }
+      catch (err) { failed.push(err.message); }
+    }
+    if (!failed.length) return go(`/t/${r.id}`);
+    msg.replaceChildren(errBox(`Your ticket ${r.key} was sent, but some files did not upload: ${failed.join(' ')}`),
+      h('p', {}, h('a', { href: `/t/${r.id}`, 'data-nav': '' }, `Open ${r.key} to add them again →`)));
   } },
   h('h1', {}, type === 'bug' ? 'Report a problem' : 'Make a suggestion'),
   h('p', { class: 'muted' }, type === 'bug' ? 'Something broken or not working as agreed. All fields needed except the page link.' : 'An idea or feedback.'),
   ...parts.filter(Boolean), msg,
   h('div', { class: 'actions' }, btn, h('a', { class: 'ghost', href: '/', 'data-nav': '' }, 'Cancel'))));
+}
+
+
+// ---------- files (screenshots, videos, logs) ----------
+const MAX_FILE = 25 * 1024 * 1024;
+const fsize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+let PASTE_TO = null; // the file box on the current page, if any; pasting a screenshot adds it there
+document.addEventListener('paste', (e) => {
+  if (!PASTE_TO) return;
+  const files = [...(e.clipboardData?.files || [])];
+  if (!files.length) return; // plain text pastes as normal
+  e.preventDefault();
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, '-');
+  PASTE_TO(files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `screenshot-${stamp}${i ? '-' + i : ''}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }))));
+});
+
+async function uploadFile(ticketId, file, onProgress) {
+  const s = await api(`/api/tickets/${ticketId}/files`, { body: { name: file.name, size: file.size, mime: file.type } });
+  for (let i = 0; i < s.chunks; i++) {
+    const part = file.slice(i * s.chunk_size, (i + 1) * s.chunk_size);
+    let done = false; let err = '';
+    for (let tries = 0; tries < 3 && !done; tries++) {
+      try {
+        const r = await fetch(`/api/files/${s.id}/chunk?i=${i}`, { method: 'POST', credentials: 'same-origin',
+          headers: { 'x-pt': '1', 'content-type': 'application/octet-stream' }, body: part });
+        if (r.ok) done = true;
+        else { err = (await r.json().catch(() => ({}))).error || `Error ${r.status}`; if (r.status < 500) break; }
+      } catch (e) { err = 'Connection problem'; }
+    }
+    if (!done) throw new Error(`"${file.name}" did not upload: ${err}`);
+    if (onProgress) onProgress((i + 1) / s.chunks);
+  }
+  await api(`/api/files/${s.id}/done`, { body: {} });
+}
+
+// A box to add files: the button, drag and drop, or paste. onAdd receives the accepted files.
+function fileBox(onAdd) {
+  const note = h('span', { class: 'ferr', role: 'alert' });
+  const input = h('input', { type: 'file', multiple: true, class: 'fileinput' });
+  const accept = (list) => {
+    const good = []; const big = [];
+    for (const f of list) (f.size > MAX_FILE ? big : f.size ? good : big).push(f);
+    note.textContent = big.length ? `Not added (over 25 MB or empty): ${big.map((f) => f.name).join(', ')}. Trim it, or put a link to it in a comment.` : '';
+    if (good.length) onAdd(good);
+  };
+  input.addEventListener('change', () => { accept([...input.files]); input.value = ''; });
+  const box = h('div', { class: 'drop' },
+    h('label', { class: 'filebtn' }, input, '📎 Add files'),
+    h('div', { class: 'small muted drophint' }, 'Screenshots, videos, logs, up to 25 MB each. You can also drag files here or paste a screenshot.'),
+    note);
+  box.addEventListener('dragover', (e) => { e.preventDefault(); box.classList.add('over'); });
+  box.addEventListener('dragleave', () => box.classList.remove('over'));
+  box.addEventListener('drop', (e) => { e.preventDefault(); box.classList.remove('over'); accept([...(e.dataTransfer?.files || [])]); });
+  PASTE_TO = accept;
+  return box;
 }
 
 // ---------- ticket detail ----------
@@ -346,6 +420,28 @@ async function viewTicket(id) {
   }
   side.append(msg);
 
+  const fileList = h('ul', { class: 'files' }, ...(t.files.length ? t.files.map((f) => {
+    const url = `/api/files/${f.id}`;
+    const isImg = /^image\/(png|jpeg|gif|webp)$/.test(f.mime);
+    return h('li', {},
+      h('div', { class: 'fslot' }, isImg ? h('a', { href: url, target: '_blank', rel: 'noopener' }, h('img', { class: 'thumb', src: url, alt: f.name, loading: 'lazy' }))
+        : h('span', { class: 'ficon', 'aria-hidden': 'true' }, /^video\//.test(f.mime) ? '🎬' : '📄')),
+      h('div', { class: 'fmain' }, h('a', { href: url, target: isImg ? '_blank' : null, rel: 'noopener', download: isImg ? null : f.name }, f.name),
+        h('div', { class: 'small muted' }, `${fsize(f.size)} · ${f.author || ''} · ${fmt(f.created_at)}`)),
+      f.can_delete ? h('button', { type: 'button', class: 'linkbtn fremove', onclick: () => { if (confirm(`Remove ${f.name}?`)) run(() => api(`/api/files/${f.id}/delete`, { body: {} })); } }, 'Remove') : null);
+  }) : [h('li', { class: 'muted small' }, 'No files yet.')]));
+  const fmsg = h('div');
+  const filesCard = h('div', { class: 'card' }, h('h2', {}, 'Files'), fileList, fileBox(async (list) => {
+    fmsg.replaceChildren(); const failed = [];
+    for (const [i, f] of list.entries()) {
+      const prog = h('div', { class: 'ok' }, `Uploading ${f.name}…`); fmsg.replaceChildren(prog);
+      try { await uploadFile(id, f, (p) => { prog.textContent = `Uploading ${f.name} (${i + 1} of ${list.length}): ${Math.round(p * 100)}%`; }); }
+      catch (e) { failed.push(e.message); }
+    }
+    if (failed.length) fmsg.replaceChildren(errBox(failed.join(' ')));
+    else { await viewTicket(id); }
+  }), fmsg);
+
   show(
     h('p', {}, h('a', { href: '/', 'data-nav': '' }, '← All tickets')),
     h('div', { class: 'card' },
@@ -357,6 +453,7 @@ async function viewTicket(id) {
     h('div', { class: 'grid2' },
       h('div', {},
         h('div', { class: 'card' }, dl),
+        filesCard,
         h('div', { class: 'card' }, h('h2', {}, 'Comments'), timeline, cbox,
           h('div', { class: 'actions' }, h('button', { class: 'primary', onclick: () => run(() => api(`/api/tickets/${id}/comments`, { body: { body: cbox.value } })) }, 'Post comment')))),
       side));
