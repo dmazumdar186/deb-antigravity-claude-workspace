@@ -33,15 +33,19 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
 5. Login lock: 8 failures per email or 30 per IP in 15 minutes returns 429.
 
 ## Rules built in
-- Types: Bug (broken), Defect (not as agreed), Suggestion, Feedback. All fields mandatory except page link.
-- Bug/defect: severity S1-S4, priority P0-P3, business impact (>=20 chars), who is affected, workaround, steps,
-  expected, actual, acceptance criteria. Clients cannot over-prioritise: P0 needs S1 + no workaround + all
-  users or admins; P1 needs S1/S2; P2 needs S3+. Staff can re-triage (logged in the timeline).
-- Status: New, Acknowledged, In progress, In testing, Needs info, Resolved (please verify), Closed, Won't fix.
-- Resolution gates: root cause, fix deployed, tested, acceptance met, client verified. Resolve needs the first
-  four (suggestions: acceptance met); Close needs client verified. Client "Confirm fixed" closes; "Reopen" needs a reason.
-- Export: CSV (formula-injection safe). Weekly report: last 12 weeks, opened, P0/P1, suggestions, resolved,
-  open at week end, median first response and time to resolve (hours); CSV download for contract reviews.
+Operator rule (2026-12-06): keep it very simple, plain words, nothing that confuses a first-time client.
+- Two types only: Problem (stored `bug`; anything broken or not as agreed) and Suggestion (ideas and feedback).
+  Old rows typed `defect`/`feedback` were migrated; the server rejects them for new tickets.
+- Problem fields (all required except page link): title, How serious (Critical/High/Medium/Low = S1-S4),
+  How urgent (Urgent/Today/This week/When possible = P0-P3), impact, steps to see it, done when (acceptance).
+  The urgency list only offers what the seriousness allows (Urgent needs Critical, Today needs Critical/High,
+  This week needs Medium+); the server enforces the same. Staff can change both (logged in comments).
+- Suggestion fields: title, your idea, why it helps, page link (optional).
+- Status: New, In progress, Needs your input, Fixed - please check, Closed, Not doing.
+- Checklist (resolution gates): Fixed, Tested by Prodcraft, Confirmed by you. "Fixed - please check" needs the
+  first two; Closed needs the client's "Yes, it's fixed" (or staff ticks it). "Still broken" reopens with a reason.
+- Download: tickets CSV with plain headers (formula-injection safe). Weekly report, last 12 weeks: new tickets,
+  Urgent or Today, fixed, still open, typical first reply and typical time to fix (hours, median); downloadable.
 
 ## Tools/Scripts
 - App: `execution/crm_and_pm/prodcraft_tickets/` (`src/worker.js`, `public/`, `schema.sql`, `wrangler.toml`).
