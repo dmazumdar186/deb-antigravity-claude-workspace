@@ -226,7 +226,29 @@ class Smoke:
         return self.paths[key].format(**kw)
 
     def sites(self, group: str) -> list[tuple[str, str]]:
-        return [(s, u.rstrip("/")) for s, u in sorted(self.ec[group].items())]
+        # smoke_origins (production, 4 Dec): the apex hosts 301 to www since the cutover, so the smoke probes the
+        # origins users land on; board_urls / worker_urls stay the build's canonical config (release.py)
+        urls = (self.ec.get("smoke_origins") or {}).get(group) or self.ec[group]
+        return [(s, u.rstrip("/")) for s, u in sorted(urls.items())]
+
+    def check_apex_redirect(self) -> None:
+        """With smoke_origins: every configured board/worker origin that differs from its smoke origin must answer
+        301 to the smoke origin, path kept (apex -> www stays tested, not dropped)."""
+        so = self.ec.get("smoke_origins") or {}
+        for group in ("board_urls", "worker_urls"):
+            for site, cfg_url in sorted((self.ec.get(group) or {}).items()):
+                want = ((so.get(group) or {}).get(site) or "").rstrip("/")
+                base = cfg_url.rstrip("/")
+                if not want or want == base:
+                    continue
+                path = f"/{site}/"
+                r = self.get(base + path)
+                loc = r.headers.get("location", "")
+                self.rec(
+                    f"apex_redirect[{group}:{site}]",
+                    r.status == 301 and loc == want + path,
+                    f"{base}{path} -> {r.status} {loc or '(no location)'}; want 301 {want}{path}",
+                )
 
     def access_headers(self) -> dict[str, str] | None:
         cid, sec = self.secrets.get("access_client_id"), self.secrets.get(
@@ -514,7 +536,7 @@ class Smoke:
             post_base = board if self.proxied(site) else base
             if self.ec.get("require_dry_run"):
                 if email:
-                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"],
+                    tasks.append({"kind": "apply", "name": f"browser_apply[{site}]", "url": email["url"], "cv": True,
                                   "expect_post": f"{post_base}{self.p('apply_api')}", "email": BROWSER_APPLY_EMAIL.format(site=site)})
                 else:
                     self.rec(f"browser_apply[{site}]", False, "no email-apply job found on the board")
@@ -744,6 +766,26 @@ class Smoke:
             if not after:
                 return ids
         return None
+    def closed_job_to_list(self, site: str, base: str, target: str, got: str) -> bool:
+        """True when `target` is /{site}/jobs/<id>/, the redirect went to /{site}/jobs/ instead, and that job is
+        closed: its closing date (board jobs.json) is before today (UTC), or its page answers 410."""
+        m = re.fullmatch(rf"/{site}/jobs/([A-Za-z0-9_-]+)/", urlsplit(target).path)
+        if not m or got != f"/{site}/jobs/":
+            return False
+        closing = self.board_closing(site).get(m.group(1), "")
+        if closing and closing[:10] < time.strftime("%Y-%m-%d", time.gmtime()):
+            return True
+        return self.get(f"{base}{urlsplit(target).path}").status == 410
+
+    def board_closing(self, site: str) -> dict[str, str]:
+        cache = self.__dict__.setdefault("_closing", {})
+        if site not in cache:
+            base = dict(self.sites("board_urls")).get(site, "")
+            r = self.get(f"{base}/{site}/data/jobs.json") if base else Resp(0, {})
+            body = r.json() if r.status == 200 else None
+            jobs = body.get("jobs") if isinstance(body, dict) else None
+            cache[site] = {str(j.get("id")): str(j.get("closing") or "") for j in jobs or [] if isinstance(j, dict)}
+        return cache[site]
 
     def redirect_sample(self, site: str) -> list[tuple[str, str]]:
         entries = self.redirect_rules(site)
@@ -760,10 +802,10 @@ class Smoke:
             for old, target in sample:
                 r = self.get(base + old)
                 loc = r.headers.get("location", "")
-                if (
-                    r.status != 301
-                    or urlsplit(urljoin(base + old, loc)).path != urlsplit(target).path
-                ):
+                got = urlsplit(urljoin(base + old, loc)).path
+                if r.status == 301 and got != urlsplit(target).path and self.closed_job_to_list(site, base, target, got):
+                    pass  # operator 4 Dec: a closed job's legacy URL lands on the board list (rule A), not its page
+                elif r.status != 301 or got != urlsplit(target).path:
                     bad.append(f"{old} -> {r.status} {loc or '-'}")
                     continue
                 t = self.get(urljoin(base + old, loc))
@@ -823,17 +865,19 @@ class Smoke:
                 return r, waited
             self.sleep(self.sc["job_visible_poll_s"])
 
-    def multipart(self, fields: dict[str, str]) -> tuple[bytes, str]:
+    def multipart(self, fields: dict[str, str], cv: bytes | None = None) -> tuple[bytes, str]:
         b = f"----greenjobs-smoke-{uuid.uuid5(NS, self.sha).hex}"
         parts = [
             f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
             for k, v in fields.items()
         ]
-        return (
-            "".join(parts) + f"--{b}--\r\n"
-        ).encode(), f"multipart/form-data; boundary={b}"
+        body = "".join(parts).encode()
+        if cv is not None:  # the on-site form requires a CV (operator 4 Dec)
+            body += (f'--{b}\r\nContent-Disposition: form-data; name="cv"; filename="cv.pdf"\r\n'
+                     "Content-Type: application/pdf\r\n\r\n").encode() + cv + b"\r\n"
+        return body + f"--{b}--\r\n".encode(), f"multipart/form-data; boundary={b}"
 
-    def apply(self, base: str, origin: str, job_id: str) -> Resp:
+    def apply(self, base: str, origin: str, job_id: str, cv: bool = True) -> Resp:
         body, ct = self.multipart(
             {
                 "job_id": job_id,
@@ -844,7 +888,8 @@ class Smoke:
                 # The real form stamps its render time (anti-bot); the Worker rejects
                 # submissions under 3 s old or without it (validate.js checkRenderTs).
                 "ts": str(int(time.time() * 1000) - 5000),
-            }
+            },
+            SMOKE_PDF if cv else None,
         )
         return self.send(
             "POST",
@@ -924,6 +969,9 @@ class Smoke:
                     )
                 else:
                     self.account_flow(site, base, jid)
+                    n = self.apply(base, origin, jid, cv=False)  # CV required (operator 4 Dec): refused, nothing stored
+                    self.rec("apply[no_cv]", n.status == 400 and (n.json() or {}).get("error") == "cv_required",
+                             f"HTTP {n.status}, error={(n.json() or {}).get('error')!r}")
                     a = self.apply(base, origin, jid)
                     body = a.json() or {}
                     ok = (a.status == 201 and body.get("delivery") == "dry_run") or (
@@ -1082,6 +1130,7 @@ class Smoke:
     # -- run
     def run(self) -> dict[str, Any]:
         self.check_health()
+        self.check_apex_redirect()
         self.check_boards()
         self.check_headers()
         self.check_cache_policy()

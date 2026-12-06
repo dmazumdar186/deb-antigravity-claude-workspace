@@ -110,7 +110,7 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
         ),
         (
             GJ,
-            'STAFF_EMAILS = "debanjan@prodcraft.fyi"',
+            'STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"',
             'STAFF_EMAILS = ""',
             "STAFF_EMAILS must be set",
         ),

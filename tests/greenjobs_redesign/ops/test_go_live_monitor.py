@@ -655,16 +655,16 @@ def test_cli_subprocess_smoke(tmp_path, db):
 def test_cert_expiry_all_hosts_fine_is_ok_and_uses_10s_timeout(tmp_path, db, capsys, no_tg, tls):
     code, out = run(tmp_path, db, capsys=capsys)
     c = out["checks"]["cert_expiry"]
-    assert code == 0 and c["status"] == "ok" and c["message"].startswith("5 hosts; min 90 d left")
+    assert code == 0 and c["status"] == "ok" and c["message"].startswith("4 hosts; min 90 d left")
     assert {a[0][0] for a in tls.opened} == set(G.DEFAULT_CERT_HOSTS.split(","))
     assert all(a[0][1] == 443 and a[1] == 10.0 for a in tls.opened)
 
 
 def test_cert_under_min_days_alerts(tmp_path, db, capsys, no_tg, tls):
-    tls.table["mail.greenjobs.ie"] = 20
+    tls.table["www.greenjobs.co.uk"] = 20
     code, out = run(tmp_path, db, capsys=capsys)
     c = out["checks"]["cert_expiry"]
-    assert code == 1 and c["status"] == "alert" and "mail.greenjobs.ie 20 d" in c["message"] and c["count"] == 1
+    assert code == 1 and c["status"] == "alert" and "www.greenjobs.co.uk 20 d" in c["message"] and c["count"] == 1
 
 
 def test_cert_just_above_min_days_is_ok_and_flag_changes_threshold(tmp_path, db, capsys, no_tg, tls):
@@ -710,7 +710,7 @@ def test_cert_hosts_flag_ports_and_bad_entries(tmp_path, db, capsys, no_tg, tls)
 
 def test_known_failure_downgrades_cert_alert(tmp_path, db, capsys, no_tg, tls):
     (tmp_path / "known.json").write_text(json.dumps(["cert_expiry"]))
-    tls.table["mail.greenjobs.ie"] = 5
+    tls.table["www.greenjobs.ie"] = 5
     code, out = run(tmp_path, db, capsys=capsys)
     assert code == 0 and out["checks"]["cert_expiry"]["status"] == "note"
 
@@ -745,13 +745,20 @@ class Resp:
         return self.body
 
 
-def fake_crtsh(monkeypatch, table, calls=None):
-    """table: host -> list of crt.sh rows, or an Exception to raise."""
+def fake_crtsh(monkeypatch, table, calls=None, spotter=None):
+    """table: host -> list of crt.sh rows, or an Exception to raise. spotter: the same for Cert Spotter (default:
+    offline, so crt.sh alone decides)."""
 
     def urlopen(req, timeout=None):
         from urllib.parse import parse_qs, urlsplit
 
         u = urlsplit(req.full_url)
+        if u.netloc == "api.certspotter.com":
+            q = parse_qs(u.query)
+            v = (spotter or {}).get(q["domain"][0], G.urllib.error.URLError("offline in tests"))
+            if isinstance(v, BaseException):
+                raise v
+            return Resp(json.dumps(v).encode())
         assert u.scheme == "https" and u.netloc == "crt.sh" and timeout == 30.0
         q = parse_qs(u.query)
         assert q["output"] == ["json"] and q["exclude"] == ["expired"]
@@ -783,11 +790,11 @@ def test_ct_log_grades_an_intercepted_host_ok(tmp_path, db, capsys, no_tg, tls, 
 def test_ct_log_expiry_under_min_days_alerts(tmp_path, db, capsys, no_tg, tls, monkeypatch):
     tls.table.update(INTERCEPTED)
     table = {h: [ct_row(h, 90)] for h in INTERCEPTED}
-    table["mail.greenjobs.ie"] = [ct_row("mail.greenjobs.ie", 10)]
+    table["www.greenjobs.co.uk"] = [ct_row("www.greenjobs.co.uk", 10)]
     fake_crtsh(monkeypatch, table)
     code, out = run(tmp_path, db, capsys=capsys)
     c = out["checks"]["cert_expiry"]
-    assert code == 1 and c["status"] == "alert" and "mail.greenjobs.ie (CT log) 10 d" in c["message"]
+    assert code == 1 and c["status"] == "alert" and "www.greenjobs.co.uk (CT log) 10 d" in c["message"]
 
 
 def test_crtsh_down_is_unknown(tmp_path, db, capsys, no_tg, tls, monkeypatch):
@@ -1206,3 +1213,110 @@ def test_known_failure_downgrades_token_alert(tmp_path, capsys, monkeypatch, no_
 @pytest.mark.parametrize("extra", [["--quiet-hours", "0"], ["--token-min-days", "-1"]])
 def test_new_flag_usage_errors_exit_2(tmp_path, db, extra, no_tg):
     assert run(tmp_path, db, *extra)[0] == 2
+
+
+# ------------------------------------------------------------------ Cloudflare edge-certificate fallback (4 Dec)
+
+
+def fake_cf_edge(monkeypatch, zones, records, packs, calls=None, crtsh_rows=None):
+    """Cloudflare API stand-in. zones: name -> id; records: host -> proxied bool; packs: zone id -> pack list.
+    crt.sh / Cert Spotter answer from crtsh_rows (default: offline)."""
+
+    def urlopen(req, timeout=None):
+        from urllib.parse import parse_qs, urlsplit
+
+        u = urlsplit(req.full_url)
+        q = parse_qs(u.query)
+        if u.netloc != "api.cloudflare.com":
+            if crtsh_rows is None:
+                raise G.urllib.error.URLError("offline in tests")
+            host = (q.get("q") or q.get("domain"))[0]
+            return Resp(json.dumps(crtsh_rows.get(host, [])).encode())
+        assert req.get_method() == "GET" and req.get_header("Authorization", "").startswith("Bearer ")
+        if calls is not None:
+            calls.append(u.path)
+        path = u.path.removeprefix("/client/v4")
+        if path == "/zones":
+            z = zones.get(q["name"][0])
+            res = [{"id": z, "name": q["name"][0]}] if z else []
+        elif path.endswith("/dns_records"):
+            h = q["name"][0]
+            res = [{"name": h, "type": "CNAME", "proxied": records[h]}] if h in records else []
+        elif path.endswith("/ssl/certificate_packs"):
+            res = packs.get(path.split("/")[2], [])
+        else:
+            raise AssertionError(path)
+        return Resp(json.dumps({"success": True, "result": res,
+                                "result_info": {"page": 1, "total_pages": 1}}).encode())
+
+    monkeypatch.setattr(G.urllib.request, "urlopen", urlopen)
+
+
+ZIE = "91654829654b1f1e9c347e3e067fd2a9"
+
+
+def pack(status, cert_status, hosts, days):
+    exp = (NOW + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%S.000000Z")
+    return {"status": status, "certificates": [{"status": cert_status, "hosts": hosts, "expires_on": exp}]}
+
+
+def test_cloud_session_grades_proxied_hosts_from_cloudflare_edge_certs(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    """4 Dec 12:03 and 13:03: every host intercepted ("Anthropic") and crt.sh 429/502, so cert_expiry went blind. With
+    a token the active edge certificate pack grades the host: the earliest active cert, never a backup or pending one."""
+    tls.table.update({"greenjobs.ie": (300, "Anthropic"), "www.greenjobs.ie": (300, "Anthropic")})
+    packs = {ZIE: [pack("active", "active", ["greenjobs.ie", "*.greenjobs.ie"], 82),
+                   pack("backup_issued", "backup_issued", ["greenjobs.ie", "*.greenjobs.ie"], 5),
+                   pack("pending_validation", "pending", ["greenjobs.ie"], 3)]}
+    fake_cf_edge(monkeypatch, {"greenjobs.ie": ZIE}, {"greenjobs.ie": True, "www.greenjobs.ie": True}, packs)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    code, out = run(tmp_path, db, "--cert-hosts", "greenjobs.ie,www.greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "ok" and "min 82 d left" in c["message"]
+    assert "graded from Cloudflare edge certificates: greenjobs.ie, www.greenjobs.ie" in c["message"]
+
+
+def test_cloudflare_edge_cert_under_min_days_alerts(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table["www.greenjobs.ie"] = (300, "Anthropic")
+    fake_cf_edge(monkeypatch, {"greenjobs.ie": ZIE}, {"www.greenjobs.ie": True},
+            {ZIE: [pack("active", "active", ["greenjobs.ie", "*.greenjobs.ie"], 9)]})
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    code, out = run(tmp_path, db, "--cert-hosts", "www.greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 1 and c["status"] == "alert" and "www.greenjobs.ie (Cloudflare edge) 9 d" in c["message"]
+
+
+def test_unproxied_host_falls_back_to_ct_log(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    """A DNS-only host is not served by the Cloudflare edge: its pack says nothing about it, the CT log decides."""
+    tls.table["shop.greenjobs.ie"] = (300, "Anthropic")
+    fake_cf_edge(monkeypatch, {"greenjobs.ie": ZIE}, {"shop.greenjobs.ie": False},
+            {ZIE: [pack("active", "active", ["greenjobs.ie", "*.greenjobs.ie"], 80)]},
+            crtsh_rows={"shop.greenjobs.ie": [ct_row("shop.greenjobs.ie", 12)]})
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    code, out = run(tmp_path, db, "--cert-hosts", "shop.greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 1 and "shop.greenjobs.ie (CT log) 12 d" in c["message"]
+
+
+def test_certspotter_grades_when_crtsh_is_rate_limited(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table["greenjobs.ie"] = (300, "Anthropic")
+    err = G.urllib.error.HTTPError("https://crt.sh/", 429, "too many", {}, None)
+    exp = (NOW + timedelta(days=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    fake_crtsh(monkeypatch, {"greenjobs.ie": err},
+               spotter={"greenjobs.ie": [{"dns_names": ["*.greenjobs.ie", "greenjobs.ie"], "not_after": exp},
+                                         {"dns_names": ["other.example"], "not_after": exp}]})
+    code, out = run(tmp_path, db, "--cert-hosts", "greenjobs.ie", capsys=capsys)
+    c = out["checks"]["cert_expiry"]
+    assert code == 0 and c["status"] == "ok" and "min 60 d left" in c["message"] and "CT log" in c["message"]
+
+
+def test_every_fallback_down_stays_unknown_and_names_each(tmp_path, db, capsys, no_tg, tls, monkeypatch):
+    tls.table["greenjobs.ie"] = (300, "Anthropic")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    _, out = run(tmp_path, db, "--cert-hosts", "greenjobs.ie", capsys=capsys)  # urlopen offline for everything
+    m = out["checks"]["cert_expiry"]["message"]
+    assert out["checks"]["cert_expiry"]["status"] == "unknown"
+    assert "Cloudflare edge: Cloudflare API failed" in m and "crt.sh failed" in m and "certspotter failed" in m
+
+
+def test_mail_host_without_a_public_cert_is_not_a_default_cert_host():
+    assert "mail.greenjobs.ie" not in G.DEFAULT_CERT_HOSTS.split(",")

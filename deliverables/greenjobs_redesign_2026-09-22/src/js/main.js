@@ -103,11 +103,51 @@
     var id = b.getAttribute('data-save'), ids = saved(), i = ids.indexOf(id);
     if (i >= 0) ids.splice(i, 1); else ids.push(id);
     store(SKEY, JSON.stringify(ids));
+    acctSave(id, i >= 0 ? 'remove' : 'save');
     paintSaves();
     say(i >= 0 ? 'Removed from saved roles' : 'Saved — find it under Saved on the jobs page');
     if (i < 0) track('save_role', { job_id: id, src_page: window.location.pathname });
     doc.dispatchEvent(new CustomEvent('gj:saved', { detail: ids }));
   });
+  /* B5: saves sync with the signed-in account */
+  var acct, AU = '/' + ED + '/account/', H = { Accept: 'application/json' }, YKEY = 'gj-synced-' + ED;
+  function synced() { try { var v = JSON.parse(store(YKEY) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
+  /* Both sides use the full job id ('ie:strat:11501648'): the board's data-save and the account's job_id. Signed in,
+     the account is the source of truth. `was` = this board's ids as the account last held them (gj-synced-{site}):
+     a local id the account no longer has but that came from it was removed on another device, so it is DROPPED here,
+     never re-POSTed (B5.1). Only local ids the account never had (saved here, e.g. while signed out) are POSTed.
+     Returns {push, local, synced}. Idempotent: a second run over its own output (account updated) changes nothing. */
+  function mergeSaves(mine, acctJobs, ed, was) {
+    var have = acctJobs.map(function (j) { return j.job_id; }), prev = was || [], local = [], push = [], now = [];
+    mine.forEach(function (id) {
+      if (local.indexOf(id) >= 0) return;
+      if (have.indexOf(id) >= 0) local.push(id);
+      else if (prev.indexOf(id) < 0) { local.push(id); push.push(id); }
+    });
+    acctJobs.forEach(function (j) {
+      if (j.site != ed || now.indexOf(j.job_id) >= 0) return;
+      now.push(j.job_id);
+      if (local.indexOf(j.job_id) < 0) local.push(j.job_id);
+    });
+    return { push: push, local: local, synced: now };
+  }
+  function acctSave(id, a) {
+    acct && fetch(AU + 'saved-jobs', { method: 'POST', credentials: 'same-origin', headers: H, body: new URLSearchParams({ csrf: acct, action: a, job_id: id }) }).then(function (r) {
+      if (!r.ok) return;
+      /* the account now holds (or no longer holds) this id: record it, so a later removal elsewhere is honoured here */
+      var y = synced().filter(function (x) { return x !== id; });
+      if (a == 'save') y.push(id);
+      store(YKEY, JSON.stringify(y));
+    }).catch(Object);
+  }
+  if (body.getAttribute('data-live-api') == '1') fetch(AU, { credentials: 'same-origin', headers: H }).then(function (r) { return r.json(); }).then(function (a) {
+    if (!a.signed_in) return;
+    acct = a.csrf;
+    var m = mergeSaves(saved(), a.saved_jobs || [], ED, synced());
+    store(SKEY, JSON.stringify(m.local)); store(YKEY, JSON.stringify(m.synced));
+    m.push.forEach(function (id) { acctSave(id, 'save'); });
+    paintSaves();
+  }).catch(Object);
   paintSaves();
   window.GJSaved = { list: saved, paint: paintSaves };
 

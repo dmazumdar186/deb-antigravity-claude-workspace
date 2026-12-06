@@ -457,6 +457,24 @@ def parse_money(s: str) -> int | None:
     return v if 0 <= v <= 10_000_000 else None
 
 
+# B5.3 (3 Dec): Strategies' SalaryMin/SalaryMax arrive in minor units on the real export (Department of Housing
+# 8751000 = the advert's EUR 87,510; Gaia 5000000-7500000 = "EUR 50,000-75,000"), and 0/0 means "Competitive
+# salary" (no figure). Live D1 rendered "EUR 5000k" / "EUR 0" and /api/stats counted 0 disclosed. A pair is scaled
+# down by 100 only when it is above build_site.annual_mid's 400k ceiling, every figure is a whole multiple of 100
+# and the scaled figure fits under the ceiling; plain major-unit figures (40000) pass unchanged.
+SALARY_CEILING = 400_000
+
+
+def strategies_salary(lo, hi):
+    """(sal_min, sal_max) in major units, or None for a 0 placeholder."""
+    lo = None if lo == 0 else lo
+    hi = None if hi == 0 else hi
+    vals = [x for x in (lo, hi) if x is not None]
+    if vals and max(vals) > SALARY_CEILING and all(x % 100 == 0 for x in vals) and max(vals) // 100 <= SALARY_CEILING:
+        lo, hi = (None if lo is None else lo // 100), (None if hi is None else hi // 100)
+    return lo, hi
+
+
 def unsafe_filename_token(s: str) -> str | None:
     decoded = urllib.parse.unquote(s)
     for cand in (s, decoded):
@@ -939,7 +957,7 @@ def build(report: str, rep: dict, v: dict, ctx: Ctx, aux: dict) -> dict:
         rec["_key"], rec["_key2"] = cid, None
     elif report == "jobs":
         sid = v["strategies_id"]
-        sal_min, sal_max = v.get("sal_min"), v.get("sal_max")
+        sal_min, sal_max = strategies_salary(v.get("sal_min"), v.get("sal_max"))
         if sal_min is not None and sal_max is not None and sal_min > sal_max:
             ctx.warn("sal_min", "salary_range_invalid_dropped", f"{sal_min}>{sal_max}")
             sal_min = sal_max = None

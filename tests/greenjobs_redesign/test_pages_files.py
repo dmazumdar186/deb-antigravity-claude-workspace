@@ -230,3 +230,13 @@ def test_board_redirects_file_has_no_unsupported_rule_and_names_internal_paths(t
     assert "/ie/for-keith/" in text.splitlines()[1]
     rules = [ln for ln in text.splitlines() if ln and not ln.startswith("#")]
     assert rules and all(ln.endswith(" 301") for ln in rules)  # a 200 rewrite to a missing path broke the file
+
+
+def test_old_staff_admin_bookmarks_redirect_to_the_console(tmp_path: Path) -> None:
+    """B4 (3 Dec): /jobboard/admin/... (Diana's old admin bookmark) answers 301 /admin/ on the board, after the exact rules."""
+    (tmp_path / "uk" / "data").mkdir(parents=True)
+    (tmp_path / "uk" / "data" / "jobs.json").write_text('{"jobs": []}', encoding="utf-8")
+    b.write_pages_files(tmp_path, "uk", False, "")
+    rules = [ln for ln in (tmp_path / "_redirects").read_text(encoding="utf-8").splitlines() if ln and not ln.startswith("#")]
+    assert "/jobboard/admin/* /admin/ 301" in rules and "/jobboard/admin /admin/ 301" in rules
+    assert rules.index("/jobboard/admin/* /admin/ 301") == len(rules) - 1  # the splat is last: exact rules win

@@ -144,9 +144,10 @@ def test_facets_map_with_build_site_vocabulary():
 
 def test_coverage_report_counts_and_lists_leftovers(built):
     _, cov = built
-    # + the 13 account/contact/concern URLs not in redirect_map.json, the 3 CMS URLs it lacks (privacy, terms, cookie
+    # + the 14 account/contact/concern/advertising-form URLs not in redirect_map.json (B5 added
+    # /recruiter-zone-advertising-form.asp), the 3 CMS URLs it lacks (privacy, terms, cookie
     # policy; about + testimonials are recorded) and the live-only URLs (LIVE_EXTRA: /featured-jobs/, JobResults.asp ...)
-    assert cov["old_urls"] == 1206 + 2 * 13 + 2 * 3 + 2 * len(R.LIVE_EXTRA)
+    assert cov["old_urls"] == 1206 + 2 * 14 + 2 * 3 + 2 * len(R.LIVE_EXTRA)
     assert 0 < cov["specific_match_pct"] <= 100
     for l in cov["leftovers"]:
         assert l["target"] in {

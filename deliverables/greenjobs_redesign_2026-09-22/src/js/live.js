@@ -18,10 +18,15 @@
   function sectorCaption(sec) {
     return (sec.n === 1 ? 'role' : 'roles') + ' · ' + sec.stat;
   }
+  function retitle(t, b, n) {
+    return /^\d+$/.test(b) && /^\d+$/.test(n) ? String(t).replace(new RegExp('(^|[^\\d.,])' + b + '(?= live\\b)', 'g'), '$1' + n) : t;
+  }
   function apply(doc, s) {
     var v = liveValues(s);
     if (!v) return 0;
     var n = 0;
+    var f = doc.querySelector && doc.querySelector('[data-live="n_jobs"]');
+    if (f) doc.title = retitle(doc.title, f.textContent.trim(), v.n_jobs);
     Array.prototype.forEach.call(doc.querySelectorAll('[data-live]'), function (el) {
       var key = el.getAttribute('data-live');
       if (!Object.prototype.hasOwnProperty.call(v, key)) return;
@@ -40,9 +45,19 @@
     });
     return n;
   }
+  /* Rule A (client 3 Dec): a closed job never shows. Home rows carry data-closing (YYYY-MM-DD); once that day has
+     passed (local date) the row goes, even on a page built before it closed. -> rows removed */
+  function dropClosed(doc, today) {
+    var n = 0;
+    Array.prototype.forEach.call(doc.querySelectorAll('[data-closing]'), function (el) {
+      if (el.getAttribute('data-closing') < today && el.parentNode) { el.parentNode.removeChild(el); n++; }
+    });
+    return n;
+  }
   function init() {
+    dropClosed(document, new Date().toISOString().slice(0, 10)); /* rule A (3 Dec): a closed job never shows */
     var ed = document.body && document.body.getAttribute('data-edition');
-    // Only where the platform Worker answers /api/* on this host (build_site --live-api): a static host
+    // Only where the platform Worker answers the /api/ routes on this host (build_site --live-api): a static host
     // (the demo, staging Pages) would log a 404 on every page.
     if (document.body.getAttribute('data-live-api') !== '1') return;
     if ((ed !== 'ie' && ed !== 'uk') || typeof fetch !== 'function') return;
@@ -56,5 +71,5 @@
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
-  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply };
+  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed };
 });

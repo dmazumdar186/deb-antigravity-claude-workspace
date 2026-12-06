@@ -9,7 +9,8 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   reason daily_cap in the last 2 h, plus mail_suppression growth vs the previous
   run), cert_expiry (TLS notAfter on each --cert-hosts host; alert under
   --cert-min-days or on a certificate that fails verification; when the TLS is
-  intercepted the expiry comes from the crt.sh Certificate Transparency log), no_applications (after the switch, zero
+  intercepted (cloud sessions) the expiry comes from the zone's active Cloudflare edge certificate packs for a
+  proxied host, else from the CT log (crt.sh, then Cert Spotter)), no_applications (after the switch, zero
   applications with source 'apply' over the last --quiet-hours of Dublin daytime, checked 07:00-22:00 Europe/Dublin
   only), signin_links (after the switch, sign_in tokens in account_login_tokens issued vs used in the last 6 h: alert at
   >= 10 issued and < 20% used), cf_token_expiry (Cloudflare /user/tokens/verify expires_on under --token-min-days;
@@ -85,7 +86,9 @@ ACTIVE_FROM, ACTIVE_TO = 7, 22  # local hours [07:00, 22:00) in which "no applic
 SIGNIN_WINDOW_H = 6.0
 SIGNIN_MIN_ISSUED = 10
 SIGNIN_MIN_USED_SHARE = 0.20
-DEFAULT_CERT_HOSTS = "greenjobs.ie,www.greenjobs.ie,greenjobs.co.uk,www.greenjobs.co.uk,mail.greenjobs.ie"
+# mail.greenjobs.ie was dropped 4 Dec: DNS-only A record to the old cPanel host (185.43.232.13), whose last logged
+# certificate expired 2024-01-01, so no source could ever grade it and the check read "monitor blind" every run.
+DEFAULT_CERT_HOSTS = "greenjobs.ie,www.greenjobs.ie,greenjobs.co.uk,www.greenjobs.co.uk"
 CERT_TIMEOUT = 10.0
 # Issuers a real GreenJobs certificate can come from (Cloudflare Universal SSL issues via these too). Anything else
 # means the TLS is intercepted and the certificate dates are the proxy's, not the site's.
@@ -479,12 +482,143 @@ def ct_not_after(host: str, timeout: float = CT_TIMEOUT) -> datetime:
     return best
 
 
-def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: float) -> dict[str, Any]:
+CF_API = "https://api.cloudflare.com/client/v4"
+
+
+def _cf_get(path: str, token: str, timeout: float) -> dict[str, Any]:
+    url = CF_API + path
+    assert url.startswith("https://api.cloudflare.com/")  # nosec B101: scheme guard
+    req = urllib.request.Request(url, method="GET", headers={"Authorization": f"Bearer {token}"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+            payload = json.loads(r.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        raise CheckError(f"Cloudflare API HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CheckError(f"Cloudflare API failed: {type(exc).__name__}") from exc
+    if not isinstance(payload, dict) or not payload.get("success"):
+        raise CheckError("Cloudflare API answer not successful")
+    return payload
+
+
+def _cf_all(path: str, token: str, timeout: float) -> list[dict[str, Any]]:
+    """Every row of a paginated Cloudflare list endpoint (path already carries its query string)."""
+    out: list[dict[str, Any]] = []
+    page = 1
+    while page <= 20:
+        p = _cf_get(f"{path}&page={page}&per_page=50", token, timeout)
+        res = p.get("result")
+        if not isinstance(res, list):
+            raise CheckError("Cloudflare API result was not a list")
+        out.extend(x for x in res if isinstance(x, dict))
+        info = p.get("result_info") or {}
+        if page >= int(info.get("total_pages") or 1):
+            break
+        page += 1
+    return out
+
+
+def _covers(names: Any, host: str) -> bool:
+    listed = {str(n).strip().lower() for n in (names or [])}
+    return host in listed or ("." in host and "*." + host.split(".", 1)[1] in listed)
+
+
+def cf_edge_not_after(host: str, token: str, timeout: float = CT_TIMEOUT) -> datetime:
+    """Earliest expires_on among the active Cloudflare edge certificates covering a proxied host (the certificate the
+    edge serves). CheckError when the host is not on a zone this token sees, is not proxied, or no pack covers it."""
+    labels = host.split(".")
+    zone = None
+    for i in range(len(labels) - 1):
+        cand = ".".join(labels[i:])
+        rows = _cf_all(f"/zones?name={urllib.parse.quote(cand, safe='')}", token, timeout)
+        if rows:
+            zone = str(rows[0].get("id", ""))
+            break
+    if not zone or not ID_RE.fullmatch(zone):
+        raise CheckError("no Cloudflare zone for the host")
+    recs = _cf_all(f"/zones/{zone}/dns_records?name={urllib.parse.quote(host, safe='')}", token, timeout)
+    if not any(r.get("proxied") is True for r in recs):
+        raise CheckError("host is not proxied by Cloudflare")
+    best: datetime | None = None
+    for pack in _cf_all(f"/zones/{zone}/ssl/certificate_packs?status=all", token, timeout):
+        if pack.get("status") != "active":
+            continue
+        for cert in pack.get("certificates") or []:
+            if not isinstance(cert, dict) or cert.get("status") != "active" or not _covers(cert.get("hosts"), host):
+                continue
+            try:
+                na = parse_iso(str(cert.get("expires_on", "")))
+            except ValueError:
+                continue
+            if best is None or na < best:
+                best = na
+    if best is None:
+        raise CheckError("no active Cloudflare edge certificate covers the host")
+    return best
+
+
+CERTSPOTTER_URL = "https://api.certspotter.com/v1/issuances?domain={host}&expand=dns_names"
+
+
+def certspotter_not_after(host: str, timeout: float = CT_TIMEOUT) -> datetime:
+    """Latest not_after in Cert Spotter's CT index for a certificate naming host exactly or as *.<parent>."""
+    url = CERTSPOTTER_URL.format(host=urllib.parse.quote(host, safe=""))
+    assert url.startswith("https://api.certspotter.com/")  # nosec B101: scheme guard
+    req = urllib.request.Request(url, headers={"User-Agent": "greenjobs-ops/1.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:  # nosemgrep: dynamic-urllib-use-detected
+            rows = json.loads(r.read().decode("utf-8", errors="replace"))
+    except urllib.error.HTTPError as exc:
+        raise CheckError(f"certspotter HTTP {exc.code}") from exc
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise CheckError(f"certspotter failed: {type(exc).__name__}") from exc
+    if not isinstance(rows, list):
+        raise CheckError("certspotter answer was not a list")
+    best: datetime | None = None
+    for row in rows:
+        if not isinstance(row, dict) or not _covers(row.get("dns_names"), host):
+            continue
+        try:
+            na = parse_iso(str(row.get("not_after", "")))
+        except ValueError:
+            continue
+        if best is None or na > best:
+            best = na
+    if best is None:
+        raise CheckError("certspotter: no matching certificate")
+    return best
+
+
+def intercepted_not_after(
+    host: str, cf_lookup: Callable[[str], datetime] | None
+) -> tuple[datetime, str]:
+    """Expiry when direct TLS is intercepted: Cloudflare edge packs first (exact), then the CT log (crt.sh is often
+    429/502 from the cloud, Cert Spotter second). Returns (not_after, source label); CheckError naming every miss."""
+    errors: list[str] = []
+    sources: list[tuple[str, Callable[[str], datetime]]] = []
+    if cf_lookup:
+        sources.append(("Cloudflare edge", cf_lookup))
+    sources += [("CT log", ct_not_after), ("CT log", certspotter_not_after)]
+    for label, fn in sources:
+        try:
+            return fn(host), label
+        except CheckError as exc:
+            errors.append(f"{label}: {exc}")
+    raise CheckError("; ".join(errors))
+
+
+def check_cert_expiry(
+    hosts: list[tuple[str, int]],
+    now: datetime,
+    min_days: float,
+    cf_lookup: Callable[[str], datetime] | None = None,
+) -> dict[str, Any]:
     low: list[str] = []
     invalid: list[str] = []
     unreachable: list[str] = []
     days_left: list[float] = []
     ct_graded: list[str] = []
+    cf_graded: list[str] = []
     for host, port in hosts:
         label = host if port == 443 else f"{host}:{port}"
         try:
@@ -492,11 +626,12 @@ def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: flo
                 left = (cert_not_after(host, port) - now).total_seconds() / 86400
             except TLSIntercepted as tls_exc:
                 try:
-                    left = (ct_not_after(host) - now).total_seconds() / 86400
-                except CheckError as ct_exc:
-                    raise CheckError(f"{tls_exc}; CT log: {ct_exc}") from ct_exc
-                label += " (CT log)"
-                ct_graded.append(label)
+                    na, source = intercepted_not_after(host, cf_lookup)
+                except CheckError as fb_exc:
+                    raise CheckError(f"{tls_exc}; {fb_exc}") from fb_exc
+                left = (na - now).total_seconds() / 86400
+                label += f" ({source})"
+                (cf_graded if source == "Cloudflare edge" else ct_graded).append(label)
         except ssl.SSLCertVerificationError:
             invalid.append(label)  # expired or wrong certificate: verification itself failed
             continue
@@ -511,6 +646,10 @@ def check_cert_expiry(hosts: list[tuple[str, int]], now: datetime, min_days: flo
     parts = [f"{len(hosts)} hosts", f"min {int(min(days_left))} d left" if days_left else "no certificate read"]
     if ct_graded:
         parts.append(f"graded from CT log: {', '.join(x.removesuffix(' (CT log)') for x in ct_graded)}")
+    if cf_graded:
+        parts.append(
+            f"graded from Cloudflare edge certificates: {', '.join(x.removesuffix(' (Cloudflare edge)') for x in cf_graded)}"
+        )
     if low:
         parts.append(f"under {min_days:g} d: {', '.join(low)}")
     if invalid:
@@ -691,6 +830,7 @@ def run(
     quiet_h: float = 6.0,
     token_min_days: float = 14.0,
     token_expiry: Callable[[], datetime | None] | None = None,
+    cert_cf_lookup: Callable[[str], datetime] | None = None,
 ) -> tuple[dict[str, Any], int]:
     store = store or LocalStore(state_dir / STATE_NAME)
     state_error: str | None = None
@@ -707,7 +847,7 @@ def run(
         "failed_deliveries": lambda: check_failed_deliveries(q, now, window_h),
         "dry_run_after_switch": lambda: check_dry_run_after_switch(q, now, switch_at),
         "mail_caps": lambda: check_mail_caps(q, now, window_h, prev_supp, jump),
-        "cert_expiry": lambda: check_cert_expiry(cert_hosts or [], now, cert_min_days),
+        "cert_expiry": lambda: check_cert_expiry(cert_hosts or [], now, cert_min_days, cert_cf_lookup),
         "no_applications": lambda: check_no_applications(q, now, switch_at, quiet_h),
         "signin_links": lambda: check_signin_links(q, now, switch_at),
         "cf_token_expiry": lambda: (
@@ -960,6 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
         a.quiet_hours,
         a.token_min_days,
         token_expiry,
+        (lambda host: cf_edge_not_after(host, token, a.timeout)) if token else None,
     )
     print(json.dumps(summary, indent=1))
     return code

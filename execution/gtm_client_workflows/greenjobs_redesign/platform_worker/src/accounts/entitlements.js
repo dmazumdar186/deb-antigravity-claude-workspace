@@ -301,6 +301,12 @@ export async function staffPutEntitlements(ctx, employerId) {
     } else next[c] = intOrNull(v, c, bad);
   }
   if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+  // B5 fix pass (gate MINOR 9): a self-registered company still waiting in Pending companies is approved there (one
+  // path: registration status, approval mail and credits move together), never by clearing `pending` here.
+  if (next.pending === 0 && (cur ? cur.pending : null) !== 0
+    && (await db.prepare("SELECT 1 AS x FROM employer_registrations WHERE employer_id = ?1 AND status = 'pending'").bind(p.value).first())) {
+    return json({ error: 'registration_pending', message: 'This company is waiting in Pending companies: approve it there.' }, 409);
+  }
   const ts = nowIso(now);
   const changed = COLS.filter((c) => (cur ? cur[c] : null) !== next[c]);
   const res = await db.batch([

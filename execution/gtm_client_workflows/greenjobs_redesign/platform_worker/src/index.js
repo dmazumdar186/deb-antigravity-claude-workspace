@@ -12,7 +12,8 @@ import { runUptime } from './uptime.js';
 import { runOpsChecks } from './opscheck.js';
 import { createRateLimiter } from './ratelimit.js';
 import { withSecurityHeaders } from './security_headers.js';
-import { closeJob, createJob, editJob, getAdminJob, listAdminJobs } from './routes/admin.js';
+import { isStaffIdpPath, staffIdpRoute } from './staff_idp.js';
+import { closeJob, createJob, editJob, getAdminJob, listAdminEmployers, listAdminJobs } from './routes/admin.js';
 import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
@@ -28,6 +29,7 @@ import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
+import { REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
@@ -156,7 +158,12 @@ export function createHandler(deps = {}) {
 
     if (method === 'GET') {
       if (path === '/admin') return new Response(null, { status: 301, headers: { Location: '/admin/' } });
-      if (path === '/admin/') return consoleHtml(site, auth.email);
+      if (path === '/admin/') {
+        // staff only (never the employer page, which is built from the same console): where self-registered companies wait
+        const res = consoleHtml(site, auth.email);
+        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a></p></header>');
+        return new Response(html, { status: res.status, headers: res.headers });
+      }
       if (path === '/admin/newsletter') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleHtml(site, auth.email) : err('not_found', 404);
       if (path === '/admin/newsletter.js') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleJs() : err('not_found', 404);
       if (path === '/api/admin/list-measures') return json({ measures: await listMeasures(env, now) });
@@ -167,12 +174,14 @@ export function createHandler(deps = {}) {
       if (path === '/admin/accounts') return accountsConsoleHtml(site, auth.email);
       if (path === '/admin/accounts.js') return accountsConsoleJs();
       if (path === '/api/admin/accounts') return accountLookup(ctx);
+      if (path === REGISTRATIONS_PATH) return auth.kind === 'staff' ? staffListRegistrations(ctx) : err('forbidden', 403);
       if (path === CV_MANIFEST_PATH) return cvManifest(ctx);
       if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
       if (path === '/admin/entitlements.js') return staffEntitlementsJs();
       if (path === '/api/admin/entitlements') return staffListEntitlements(ctx);
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
+      if (path === '/api/admin/employers') return listAdminEmployers(ctx);
       const m = ADMIN_JOB_PATH.exec(path);
       if (m) return getAdminJob(ctx, m[1]);
       return err('not_found', 404);
@@ -191,6 +200,11 @@ export function createHandler(deps = {}) {
     if (method === 'POST' && path === ADD_COLLEAGUE_PATH) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person adds logins, never a service token
       return addColleague(ctx, mailer);
+    }
+    const decide = REGISTRATION_DECIDE.exec(path);
+    if (method === 'POST' && decide) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person approves a company, never a service token
+      return staffDecideRegistration(ctx, decodeURIComponent(decide[1]), decide[2], mailer);
     }
     const ent = ADMIN_ENT_PATH.exec(path);
     if (method === 'PUT' && ent) {
@@ -211,6 +225,8 @@ export function createHandler(deps = {}) {
   async function route(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/health') return health(request, env, clock());
+    // Staff sign-in fallback IdP (src/staff_idp.js): off unless STAFF_IDP_ENABLED = "1"; only on STAFF_IDP_ISSUER's host + path.
+    if (isStaffIdpPath(env, url)) return staffIdpRoute({ request, env, now: clock(), deps: { rate, mailTransport: deps.mailTransport }, ctx });
     const site = siteForHost(env, url.hostname);
     if (!site) return err('unknown_host', 404);
     const path = url.pathname;

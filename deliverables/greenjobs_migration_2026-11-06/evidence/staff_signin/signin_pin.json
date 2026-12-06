@@ -1,0 +1,59 @@
+{
+  "email": "debanjan@prodcraft.fyi",
+  "mode": "pin",
+  "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/",
+  "started": "2026-12-04T11:21:02.738Z",
+  "steps": [
+    {
+      "k": "access_login",
+      "at": "2026-12-04T11:21:04.025Z",
+      "status": 200,
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "idps": [
+        "OIDC"
+      ]
+    },
+    {
+      "k": "code_page",
+      "at": "2026-12-04T11:21:05.122Z",
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "text": "misty-sea-a24f.cloudflareaccess.com Enter your code Check your email — including spam — for the verification code. A code has been emailed to debanjan@prodcraft.fyi. It expires in 10 minutes. Code Verify Didn't get the code? Resend",
+      "requested_at": "2026-12-04T11:21:05.122Z"
+    },
+    {
+      "k": "code_received",
+      "at": "2026-12-04T11:21:17.166Z",
+      "note": "code typed (not recorded)"
+    },
+    {
+      "k": "admin",
+      "at": "2026-12-04T11:21:22.998Z",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/",
+      "navigations": [
+        "302 misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback",
+        "302 greenjobs-gj-stg-uk.pages.dev/cdn-cgi/access/authorized",
+        "302 greenjobs-gj-stg-ie.pages.dev/cdn-cgi/access/authorized",
+        "200 greenjobs-gj-stg-ie.pages.dev/admin/"
+      ],
+      "text": "GreenJobs posting console Site ie · signed in as debanjan@prodcraft.fyi Pending companies (self-registered, awaiting approval) Post a job Post to greenjobs.ie greenjobs.co.uk Title Employer Location (as shown) Region (IE) Carlow Cavan Clare Cork Donegal Dublin Galway Kerry Kildare Kilkenny Laois Leitrim Limerick Longford Louth Mayo Meath Monaghan Offaly Roscommon Sligo Tipperary Waterford Westmeath Wexford Wicklow Nationwide / remote Elsewhere (UK & abroad) Region (UK) London South East South West East of England East Midlands West Midlands Yorkshire and the Humber North West North East Scotland Wales Northern Ireland UK-wide / remote Ireland & abroad Sector Choose a sector Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecology, nature recovery & biodiversity Environmental engineering Sustainable infrastructure & transport Health, safety & environment Climate & carbon Environmental science & consulting Sustainability & ESG Built environment & energy efficiency Energy networks & utilities Policy, planning & advisory Second sector (optional) None Wind energy Solar energy Renewable energy & storage Water & flood Waste & circular economy Ecol",
+      "cookie_names": [
+        "CF_AppSession@greenjobs-gj-stg-ie.pages.dev",
+        "CF_Authorization@misty-sea-a24f.cloudflareaccess.com",
+        "CF_Device@misty-sea-a24f.cloudflareaccess.com",
+        "CF_Authorization@greenjobs-gj-stg-uk.pages.dev",
+        "CF_Authorization@greenjobs-gj-stg-ie.pages.dev"
+      ]
+    },
+    {
+      "k": "api_admin_jobs",
+      "at": "2026-12-04T11:21:23.144Z",
+      "status": 200,
+      "body_start": "{\"jobs\":[{\"id\":\"ie:gaia:9097\",\"title\":\"Design / Project / Senior Structural Engineer\",\"employer\":\"Gaia Talent\",\"location\":\"Dublin\",\"region\":\"Dublin\",\"job_type\":\"Permanent\",\"workplace\":\"unspecified\",\"s"
+    },
+    {
+      "k": "admin_get_with_session",
+      "at": "2026-12-04T11:21:23.559Z",
+      "status": 200
+    }
+  ]
+}

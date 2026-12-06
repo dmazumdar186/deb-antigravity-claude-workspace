@@ -294,6 +294,8 @@ class MockGreenJobs:
             j = self.jobs[jid]
             if j["mode"] == "link":
                 return self.r(409, {"error": "apply_externally"})
+            if b'name="cv"; filename=' not in body:  # CV required (operator 4 Dec)
+                return self.r(400, {"error": "cv_required", "fields": ["cv"]})
             if jid in self.applications:
                 return self.r(200, {"ok": True, "status": "already_received"})
             self.applications.add(jid)
@@ -523,6 +525,7 @@ def test_staging_full_without_access_token_fails(cfg):
 
 
 def test_production_read_only_writes_nothing(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", secrets={})
     assert not any(m != "GET" for m, _ in mock.requests)
     assert by["export_auth"]["status"] == "skip"
@@ -531,12 +534,43 @@ def test_production_read_only_writes_nothing(cfg):
 
 
 def test_production_canary_is_hidden_and_closed(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", canary=True)
     assert res["status"] == "pass", failed(res)
     canary = [j for k, j in mock.jobs.items() if k.startswith("ie:smoke-")]
     assert len(canary) == 1 and canary[0]["status"] == "closed"
     assert by["canary_hidden"]["status"] == "pass"
     assert not any(m == "POST" and "/api/apply" in u for m, u in mock.requests)
+
+
+def _apex_smoke(cfg, answer):
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    s.check_apex_redirect()
+    return {c["name"]: c for c in s.checks}
+
+
+def test_production_smoke_probes_www_and_keeps_the_apex_301_tested(cfg):
+    pr = cfg["envs"]["production"]
+    assert pr["board_urls"]["ie"] == "https://greenjobs.ie"  # build canonical unchanged
+    s = smoke.Smoke(cfg, "production", "read_only", SHA)
+    assert dict(s.sites("board_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+    assert dict(s.sites("worker_urls")) == {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"}
+
+    def good(u):
+        host, path = u.split("/", 3)[2], "/" + u.split("/", 3)[3]
+        return smoke.Resp(301, {"location": f"https://www.{host}{path}"})
+
+    by = _apex_smoke(cfg, good)
+    assert len(by) == 4 and all(c["status"] == "pass" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(200, {}))
+    assert all(c["status"] == "fail" for c in by.values())
+    by = _apex_smoke(cfg, lambda u: smoke.Resp(301, {"location": "https://www.greenjobs.ie/"}))
+    assert by["apex_redirect[board_urls:ie]"]["status"] == "fail"  # path dropped
+
+
+def test_apex_check_is_silent_without_smoke_origins(cfg):
+    cfg["envs"]["production"].pop("smoke_origins", None)
+    assert _apex_smoke(cfg, lambda u: smoke.Resp(200, {})) == {}
 
 
 def test_full_mode_never_runs_on_production(cfg):
@@ -808,8 +842,10 @@ def test_r3_2_worker_job_page_must_redirect_to_the_board(cfg):
 def test_r3_1_browser_smoke_applies_once_with_a_pdf_cv(cfg, fake_browser):
     res, by, *_ = run(cfg)
     assert res["status"] == "pass", failed(res)
-    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv")]
+    # CV required (4 Dec): every browser apply attaches the PDF; the IE run keeps its own per-sha CV address
+    cv = [t for t in fake_browser.specs[0]["tasks"] if t.get("cv") and t["name"].startswith("browser_apply_cv")]
     assert [t["name"] for t in cv] == ["browser_apply_cv[ie]"]
+    assert all(t.get("cv") for t in fake_browser.specs[0]["tasks"] if t["kind"] == "apply")
     assert cv[0]["email"] == f"smoke-browser-cv-ie-{SHA[:12]}@example.com"
     assert cv[0]["expect_post"] == cfg["envs"]["staging"]["board_urls"]["ie"] + "/api/apply"
     assert by["browser_apply_cv[ie]"]["status"] == "pass"
@@ -906,3 +942,21 @@ def test_live_api_board_job_ids_unreadable_api_is_none(cfg):
     s.ec = dict(s.ec, live_api=True, redirect_ids_from_live_api=True)
     s.get = lambda url, headers=None: _R(503, None)
     assert s.board_job_ids("ie") is None
+def test_closed_job_legacy_redirect_to_board_list_passes(cfg):
+    """Operator 4 Dec: a legacy job URL whose job is closed (closing date passed, or page 410) may 301 to /{site}/jobs/."""
+    jobs = {"jobs": [{"id": "111", "closing": "2026-11-01"}, {"id": "222", "closing": "2999-01-01"}, {"id": "333", "closing": ""}]}
+
+    def answer(u):
+        if u.endswith("/ie/data/jobs.json"):
+            return smoke.Resp(200, {}, json.dumps(jobs).encode())
+        if u.endswith("/ie/jobs/333/"):
+            return smoke.Resp(410, {})
+        return smoke.Resp(200, {})
+
+    s = smoke.Smoke(cfg, "production", "read_only", SHA, transport=lambda m, u, h, b: answer(u))
+    base = "https://www.greenjobs.ie"
+    assert s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/jobs/")  # closing date passed
+    assert s.closed_job_to_list("ie", base, "/ie/jobs/333/", "/ie/jobs/")  # page 410
+    assert not s.closed_job_to_list("ie", base, "/ie/jobs/222/", "/ie/jobs/")  # open job: must reach its page
+    assert not s.closed_job_to_list("ie", base, "/ie/jobs/111/", "/ie/")  # only the board list is accepted
+    assert not s.closed_job_to_list("ie", base, "/ie/about/", "/ie/jobs/")  # non-job targets unchanged

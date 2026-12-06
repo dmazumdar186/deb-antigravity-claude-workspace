@@ -16,6 +16,12 @@ description: Run by `dns_watcher.py --parity` (every invocation of the 10-minute
   are skipped; *.zone answers a name only when Cloudflare holds no explicit record at it.
   A lookup error (timeout, SERVFAIL, HTTP error) is UNKNOWN, never "missing"; 3 runs in a row
   with unknowns is DRIFT. Cloudflare is read with GET only (any other method raises).
+  Proxied records (orange cloud) answer with Cloudflare edge addresses, never their stored
+  content: live, a proxied name must answer A with only Cloudflare edge IPs (CF_EDGE_V4), and
+  an apex CNAME is flattened, so it does not alias the apex MX/TXT; an SRV whose target is a
+  proxied name is published by Cloudflare as `_dc-srv.<hex>.<srv name>` (same prio/weight/port).
+  Baseline: LIVE_BASELINE_2026-12-04.json (post-cutover, written by snapshot_baseline via
+  `dns_watcher.py --write-baseline`); the pre-cutover 26 Nov file stays as the rollback source.
 inputs: GREENJOBS_CF_TOKEN (read-only use; never printed), the baseline, the exclusions file
 outputs: .tmp/greenjobs_guard/parity_state.json; one stdout line per domain "<domain>: OK (...)"
   or "<domain>: DRIFT <detail>"; the caller exits 2 on any DRIFT.
@@ -34,7 +40,39 @@ from typing import Any, Callable
 import common as C
 
 HERE = Path(__file__).resolve().parent
-BASELINE = C.MIGRATION / "dns" / "LIVE_BASELINE_2026-11-26.json"
+BASELINE = C.MIGRATION / "dns" / "LIVE_BASELINE_2026-12-04.json"  # post-cutover (3 Dec); see its header
+BASELINE_PRE_CUTOVER = C.MIGRATION / "dns" / "LIVE_BASELINE_2026-11-26.json"  # rollback restore source, never compared
+# Cloudflare's published IPv4 edge ranges (https://www.cloudflare.com/ips-v4/); a proxied name answers only these.
+CF_EDGE_V4 = [
+    ipaddress.ip_network(n)
+    for n in (
+        "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "141.101.64.0/18",
+        "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20", "197.234.240.0/22", "198.41.128.0/17",
+        "162.158.0.0/15", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+    )
+]
+
+
+def dc_srv_unmask(live: str, name: str, want: set[str], proxied_names: set[str]) -> str:
+    """Map Cloudflare's '_dc-srv.<hex>.<name>' SRV target back to the stored proxied target."""
+    p = live.split()
+    if len(p) != 4 or not re.fullmatch(r"_dc-srv\.[0-9a-f]+\." + re.escape(name), p[3]):
+        return live
+    for w in want:
+        q = w.split()
+        if len(q) == 4 and q[:3] == p[:3] and q[3] in proxied_names:
+            return w
+    return live
+
+
+def on_cf_edge(values: list[str]) -> bool:
+    """True when every answer is a Cloudflare edge IPv4 address (and there is at least one)."""
+    try:
+        return bool(values) and all(
+            any(ipaddress.ip_address(v) in n for n in CF_EDGE_V4) for v in values
+        )
+    except ValueError:
+        return False
 EXCLUSIONS = HERE / "dns_parity_exclusions.json"
 GUARD_DIR = C.REPO / ".tmp" / "greenjobs_guard"
 RESOLVERS = {
@@ -172,11 +210,14 @@ class Zone:
     def __init__(self, domain: str, records: list[dict[str, Any]]):
         self.domain = domain
         self.sets: dict[tuple[str, str], set[str]] = {}
+        self.proxied: set[tuple[str, str]] = set()
         for r in records:
             if r["type"].upper() in SKIP_TYPES:
                 continue
             k = (C.norm_host(r["name"]), r["type"].upper())
             self.sets.setdefault(k, set()).add(cf_value(r))
+            if r.get("proxied"):
+                self.proxied.add(k)
         self.names = {n for n, _ in self.sets}
 
     def _exists(self, name: str) -> bool:
@@ -202,8 +243,9 @@ class Zone:
         if src is None:
             return ("record", set())
         how = "record" if src == name else "wildcard"
-        if rtype != "CNAME" and (src, "CNAME") in self.sets:
-            return None
+        if rtype != "CNAME" and (src, "CNAME") in self.sets and src != self.domain:
+            return None  # an apex CNAME is flattened by Cloudflare: apex MX/TXT still answer
+
         return (how, set(self.sets.get((src, rtype), set())))
 
 
@@ -356,12 +398,22 @@ def check_domain(
 
     # --- (2) live vs Cloudflare on both resolvers
     jobs = [(n, t, w, res) for n, t, w in plan for res in RESOLVERS]
+
+    def qtype(name: str, rtype: str) -> str:
+        return "A" if (name, rtype) in zone.proxied else rtype  # proxied: the edge answers A
+
     with ThreadPoolExecutor(max_workers=WORKERS) as pool:
-        results = list(pool.map(lambda j: lookup(fetch, j[3], j[0], j[1]), jobs))
+        results = list(pool.map(lambda j: lookup(fetch, j[3], j[0], qtype(j[0], j[1])), jobs))
     live_ok = 0
     for (name, rtype, want, res), r in zip(jobs, results):
         if not r["ok"]:
             unknown.append(f"{res} {name} {rtype}: {r['error']}")
+            continue
+        if (name, rtype) in zone.proxied:
+            if on_cf_edge(r["values"]):
+                live_ok += 1
+            else:
+                drift.append(f"{name} {rtype} (proxied) live@{res} A {r['values']} is not Cloudflare's edge")
             continue
         if not r["values"] and want and (name, rtype) not in bsets and excluded(ex, dom, name, rtype, "extra_in_cf"):
             k = f"{name} {rtype} @{res}"
@@ -372,6 +424,9 @@ def check_domain(
             else:
                 notes.append(f"new record {name} {rtype} not yet visible at {res} (negative cache, since {since})")
             continue
+        if rtype == "SRV":  # Cloudflare hides a proxied SRV target behind _dc-srv.<hex>.<name>
+            prox_names = {n for n, t in zone.proxied}
+            r = dict(r, values=sorted(dc_srv_unmask(v, name, want, prox_names) for v in r["values"]))
         if set(r["values"]) != want:
             drift.append(
                 f"{name} {rtype} live@{res} {r['values']} != Cloudflare {sorted(want)}"
@@ -595,6 +650,51 @@ def load_cf_zones(
     return out
 
 
+# ------------------------------------------------------------------ baseline refresh
+
+
+def snapshot_baseline(
+    cf_zones: dict[str, dict[str, Any]], fetch: C.Fetch, reason: str, domains: list[str] | None = None
+) -> dict[str, Any]:
+    """A new baseline in the LIVE_BASELINE format from the Cloudflare zones (GET only) plus live NS.
+
+    Values are Cloudflare's stored content in comparison form (proxied records keep their stored
+    value, e.g. A 192.0.2.1, and are listed under "proxied"); NS/SOA are left to the delegation
+    check. Run the parity guard right after: it proves live == Cloudflare == this snapshot."""
+    out: dict[str, Any] = {}
+    for dom in domains or C.DOMAINS:
+        z = cf_zones[dom]  # KeyError = a zone the token cannot see: refuse to write a partial baseline
+        ans: dict[str, list[str]] = {}
+        prox: set[str] = set()
+        for r in z.get("records") or []:
+            t = r["type"].upper()
+            if t in SKIP_TYPES:
+                continue
+            key = f"{C.norm_host(r['name'])} {t}"
+            ans.setdefault(key, [])
+            v = cf_value(r)
+            if v not in ans[key]:
+                ans[key].append(v)
+            if r.get("proxied"):
+                prox.add(key)
+        ns = lookup(fetch, "google", dom, "NS")
+        out[dom] = {
+            "resolver_ns": ns.get("values", []),
+            "cloudflare_status": z.get("status"),
+            "cloudflare_ns": sorted(z.get("name_servers") or []),
+            "proxied": sorted(prox),
+            "answers": {k: sorted(v) for k, v in sorted(ans.items())},
+        }
+    return {
+        "taken_at": C.now_iso(),
+        "method": "Cloudflare zone records (API GET) in dns_parity comparison form; resolver_ns from dns.google; "
+        "verified by a dns_watcher.py --parity run (live dns.google + cloudflare-dns.com == Cloudflare == this file)",
+        "reason": reason,
+        "supersedes": BASELINE_PRE_CUTOVER.name,
+        "domains": out,
+    }
+
+
 # ------------------------------------------------------------------ offline self-test fixtures
 
 FIX_DOM = "examplejobsuk.com"
@@ -697,6 +797,18 @@ def scenarios() -> list[tuple[str, dict[str, Any], bool, str]]:
     extra = f()
     extra["cf"] = extra["cf"] + [{"type": "A", "name": f"new.{FIX_DOM}", "content": "203.0.113.9"}]
     mixed = f(rdap=["brenda.ns.cloudflare.com", "ns31.domaincontrol.com"])
+    red = f"red.{FIX_DOM}"
+    proxied = f()
+    proxied["base"][f"{red} A"] = ["192.0.2.1"]
+    proxied["cf"] = proxied["cf"] + [{"type": "A", "name": red, "content": "192.0.2.1", "proxied": True}]
+    proxied["live"][(red, "A")] = ["104.21.7.192", "172.67.187.250"]
+    proxied["base"][f"_caldav._tcp.{FIX_DOM} SRV"] = [f"0 0 2079 {red}."]
+    proxied["cf"] = proxied["cf"] + [{"type": "SRV", "name": f"_caldav._tcp.{FIX_DOM}", "content": f"0 2079 {red}", "priority": 0, "data": {"priority": 0, "weight": 0, "port": 2079, "target": red}}]
+    proxied["live"][(f"_caldav._tcp.{FIX_DOM}", "SRV")] = [f"0 0 2079 _dc-srv.498a0aa9ca96._caldav._tcp.{FIX_DOM}."]
+    proxied_off = f()
+    proxied_off["base"] = proxied["base"]
+    proxied_off["cf"] = proxied["cf"]
+    proxied_off["live"][(red, "A")] = ["203.0.113.9"]
     return [
         ("(a) wrong MX live alerts", wrong_mx, True, "MX"),
         ("(b) record missing in Cloudflare alerts", missing, True, f"ftp.{FIX_DOM} A: missing in Cloudflare"),
@@ -707,6 +819,8 @@ def scenarios() -> list[tuple[str, dict[str, Any], bool, str]]:
         ("(e) localhost exclusion suppresses its record", f(), False, ""),
         ("(f) unexpected extra Cloudflare record alerts", extra, True, f"new.{FIX_DOM} A"),
         ("(g) half-old half-Cloudflare registry NS alerts", mixed, True, "registry NS"),
+        ("(i) proxied placeholder answered by Cloudflare's edge does NOT alert", proxied, False, ""),
+        ("(i') proxied name answering a non-Cloudflare IP alerts", proxied_off, True, "(proxied)"),
     ]
 
 

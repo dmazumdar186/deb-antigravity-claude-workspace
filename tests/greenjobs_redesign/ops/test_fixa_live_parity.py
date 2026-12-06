@@ -95,7 +95,7 @@ def test_cms_pages_built_and_linked_in_every_footer():
         for slug in CP.PAGES:
             assert f'href="{slug}/index.html"' in home or f'href="../{ed}/{slug}/index.html"' in home, (ed, slug)
         priv = (SITE / ed / "privacy" / "index.html").read_text(encoding="utf-8")
-        assert "<h1>Privacy policy</h1>" in priv and "Information We Collect" in priv
+        assert "<h1>Privacy policy</h1>" in priv and "information we collect" in priv.lower()
 
 
 # ---------------------------------------------------------------- E06

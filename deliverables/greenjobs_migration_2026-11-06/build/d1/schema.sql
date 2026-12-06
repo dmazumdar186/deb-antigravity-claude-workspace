@@ -18,6 +18,9 @@
 --                                      answers / account links (also below; statements: upserts_0009.sql)
 --   0011_employer_profiles.sql (2026-11-22) employer_profiles: company profile text for the public profile page (E15; also below)
 --   0012_mail_events.sql (2026-11-24) mail_events: provider bounces + complaints per mail stream (fix 11; also below)
+--   0014_self_registration.sql (2026-12-03) account_signups, account_registrations, employer_registrations: self-registration
+--                                      of candidates and companies (B5; also below)
+--   0015_staff_idp.sql (2026-12-04) staff_idp_flows: staff sign-in fallback IdP (hashes only; down file in ../migrations_down/)
 -- Apply:  npx wrangler@4 d1 execute greenjobs --file=schema.sql   (local: add --local)
 --
 -- Stable IDs (the upsert key for every table):
@@ -521,3 +524,66 @@ CREATE TABLE IF NOT EXISTS mail_events (
   created_at  TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS mail_events_day ON mail_events (stream, day, kind);
+
+-- Self-registration (migration 0014_self_registration.sql holds the same statements; comments there).
+CREATE TABLE IF NOT EXISTS account_signups (
+  token_hash   TEXT PRIMARY KEY,                       -- sha256(token)
+  email_hash   TEXT NOT NULL,                          -- sha256('gj-acct|' + email): per-address throttle (shared with sign-in)
+  kind         TEXT NOT NULL CHECK (kind IN ('candidate','employer')),
+  site         TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  payload_json TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(payload_json) AND length(payload_json) <= 4000),
+  expires_at   TEXT NOT NULL,
+  used_at      TEXT,
+  created_at   TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS account_signups_email ON account_signups (email_hash, created_at);
+
+CREATE TABLE IF NOT EXISTS account_registrations (
+  account_id       TEXT PRIMARY KEY,
+  site             TEXT NOT NULL CHECK (site IN ('ie','uk')),      -- site of origin
+  kind             TEXT NOT NULL CHECK (kind IN ('candidate','employer')),
+  marketing_consent INTEGER NOT NULL CHECK (marketing_consent IN (0, 1)),  -- job alerts / newsletter, OFF by default
+  consent_at       TEXT NOT NULL,                                 -- when the choice above was recorded (verify time)
+  privacy_ack_at   TEXT NOT NULL,
+  created_at       TEXT NOT NULL,
+  updated_at       TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS employer_registrations (
+  employer_id   TEXT PRIMARY KEY,                      -- employers.id ('{site}:gj:{uuid}', source 'console')
+  site          TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  account_id    TEXT NOT NULL,
+  email_norm    TEXT NOT NULL,
+  company_name  TEXT NOT NULL CHECK (length(company_name) BETWEEN 2 AND 200),
+  contact_name  TEXT NOT NULL CHECK (length(contact_name) BETWEEN 1 AND 120),
+  phone         TEXT NOT NULL CHECK (length(phone) <= 40),
+  website       TEXT CHECK (website IS NULL OR length(website) <= 200),
+  sites_requested TEXT NOT NULL CHECK (sites_requested IN ('ie','uk','both')),
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  decided_by    TEXT,
+  decided_at    TEXT,
+  created_at    TEXT NOT NULL,
+  updated_at    TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS employer_registrations_status ON employer_registrations (site, status, created_at);
+CREATE INDEX IF NOT EXISTS employer_registrations_account ON employer_registrations (account_id);
+
+-- 0015 (migrations/0015_staff_idp.sql): staff sign-in fallback IdP attempts, hashes only.
+CREATE TABLE IF NOT EXISTS staff_idp_flows (
+  id_hash TEXT PRIMARY KEY,
+  email TEXT,
+  code_hash TEXT,
+  client_id TEXT NOT NULL,
+  redirect_uri TEXT NOT NULL,
+  state TEXT NOT NULL,
+  nonce TEXT,
+  code_challenge TEXT,
+  created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'verified', 'redeemed', 'burned')),
+  auth_code_hash TEXT,
+  auth_expires_at TEXT
+);
+CREATE INDEX IF NOT EXISTS staff_idp_flows_auth ON staff_idp_flows (auth_code_hash);
+CREATE INDEX IF NOT EXISTS staff_idp_flows_expires ON staff_idp_flows (expires_at);

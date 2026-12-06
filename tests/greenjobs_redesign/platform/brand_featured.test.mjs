@@ -29,7 +29,9 @@ test('brand capture: every manifest file exists with its recorded sha256; both s
   for (const [rel, meta] of Object.entries(BRAND.files)) {
     const bytes = readFileSync(resolve(SRC, rel));
     assert.equal(createHash('sha256').update(bytes).digest('hex'), meta.sha256, rel);
-    assert.match(meta.source, /^https:\/\/www\.greenjobs\.(ie|co\.uk)\/jobboard\/public\/510[45]\//, rel);
+    // captured from the live boards, or (4 Dec, Strategies host unreachable) from the employer's own site, page recorded
+    if (meta.page) assert.match(meta.source, /^https:\/\//, rel);
+    else assert.match(meta.source, /^https:\/\/www\.greenjobs\.(ie|co\.uk)\/jobboard\/public\/510[45]\//, rel);
   }
   for (const site of ['ie', 'uk']) {
     const s = BRAND.sites[site];
@@ -83,7 +85,9 @@ test('GAP 5: every captured banner slot renders with its image, link and rel="sp
           const href = /href="([^"]+)"/.exec(a)[1].replace(/&amp;/g, '&');
           // eye r5 R5-3: no advertiser has a live role in this world, so each ad goes to the advertiser's own site
           const own = (BRAND.advertisers?.[site] || {})[b.alt.toLowerCase()]?.website;
-          if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
+          // operator 3 Dec 2026: a Featured Employers tile stays on GreenJobs (the board's employer search)
+          if (slot === 'featured') assert.equal(href, `/${site}/jobs/index.html?q=${encodeURIComponent(b.alt)}`, `${b.id}: tile stays on the board`);
+          else if (b.href_rule === 'employer_search') assert.equal(href, own, `${b.id}: advertiser's own site`);
           else assert.equal(href, b.href.replace(/^http:\/\//, 'https://'), `${b.id}: same target as live (https)`);
           assert.doesNotMatch(href, /adredirect|\/browse-jobs\/|jobboard/i, 'never a link into the retired platform');
         }

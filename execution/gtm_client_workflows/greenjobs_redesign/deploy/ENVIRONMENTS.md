@@ -126,7 +126,7 @@ job (Access service token), poll until public (15 min ceiling, 30 s poll), apply
 - Access (enabled 2026-11-21): Zero Trust team `prodcraft.cloudflareaccess.com`, one Access app on the staging
   admin paths, staff by email OTP, and a smoke service token whose Client ID is on `ACCESS_SERVICE_TOKEN_IDS`.
   Token values live outside the repo; export `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` before `stage.sh --execute`.
-  CVs are attached to the application email by default (R2 storage only with `CV_STORAGE=r2`).
+  CVs are attached to the application email and, with `CV_STORAGE=r2` (every env since 4 Dec, old-site parity) and a CVS binding, also stored with the application so the employer's applicants page lists them; without a binding (staging today) attach only.
 - The staging BUILD_TOKEN secret is set on the Worker; its value is held outside the repo (pass it to smoke as
   `GREENJOBS_SMOKE_BUILD_TOKEN`).
 
@@ -195,8 +195,9 @@ uk=...`; the build writes those values into every `data-stat` slot and the dashb
 (after validation, before `_headers`, so the CSP hashes cover the final HTML). The no-JS page then shows what
 the live scripts show, and smoke `stats_parity` re-checks every marked figure. A figure that changes after the
 deploy (a job closes, the date rolls over) fails the next smoke until the next deploy: the static fallback is
-stale then, which is what the check is for. Production keeps `board_stats_from_api: false` (no behaviour
-change); decide at go-live whether its boards take the same step.
+stale then, which is what the check is for. Production takes the same step since B5.3 (3 Dec 2026: the raw
+HTML title said 168 / 92 live while the list showed 106 / 84): `board_stats_from_api: true` with `stats_base`
+= the www origins, read right after the Worker deploy.
 
 ## Retired staging Pages projects (2026-11-21)
 

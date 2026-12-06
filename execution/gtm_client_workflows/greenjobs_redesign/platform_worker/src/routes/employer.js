@@ -36,16 +36,20 @@ import { verifyAccessJwt } from '../auth.js';
 import { clientIp, CONSOLE_CSP, csvList, err, intVar, json, nowIso, SECURITY_HEADERS, todayUtc, UUID_RE, uuidFromSeed } from '../util.js';
 import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
-import { closeJob, editJob, parseJobId, readJson, SQL_AUDIT } from './admin.js';
+import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
+import { boardOrigin, wantsHtml } from '../formpage.js';
+import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
-import { accountsEnabled, currentSession } from '../accounts/core.js';
+import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
+import { htmlPage } from '../accounts/routes.js';
 import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
 const PROMOTE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/promote$/;
-const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
+// B3 D1: the posting page reuses the staff console, which always sends workplace, featured, sites and region_by_site.
+const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function employerPostingEnabled(env) {
   return env.EMPLOYER_POSTING_ENABLED === '1';
@@ -70,9 +74,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
     const sess = accountsEnabled(env) ? await currentSession(request, env, new Date(nowMs)) : null;
     if (!sess) return { ok: false, status: 401, code: 'unauthenticated' };
     const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(sess.account.email_norm, nowIso(new Date(nowMs)), site).all();
-    if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+    if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: sess.account.email_norm };
     const ap = await approvedOnly(env.DB, results);
-    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+    if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: sess.account.email_norm };
     return { ok: true, email: sess.account.email_norm, staff: false, employers: ap.employers, via: 'account' };
   }
   const r = await verifyAccessJwt(token, env, { getKey, nowMs });
@@ -84,9 +88,9 @@ export async function authenticateEmployer(request, env, { getKey, nowMs, site }
   const staff = csvList(env.STAFF_EMAILS).map((e) => e.toLowerCase()).includes(r.email);
   if (staff) return { ok: true, email: r.email, staff: true, employers: [] };
   const { results } = await env.DB.prepare(Q.EMPLOYER_SCOPE).bind(r.email, nowIso(new Date(nowMs)), site).all();
-  if (!results.length) return { ok: false, status: 403, code: 'forbidden' };
+  if (!results.length) return { ok: false, status: 403, code: 'forbidden', email: r.email };
   const ap = await approvedOnly(env.DB, results);
-  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden' };
+  if (!ap.employers.length) return { ok: false, status: 403, code: ap.pending ? 'pending_approval' : 'forbidden', email: r.email };
   return { ok: true, email: r.email, staff: false, employers: ap.employers };
 }
 
@@ -132,10 +136,19 @@ async function listOwn(ctx, who) {
   const { env, site } = ctx;
   const ids = who.staff ? null : JSON.stringify(who.employers.map((e) => e.employer_id));
   // every imported job, closed ones included (zero data loss, 2026-11-22): paged so a long history is never cut off
-  const offset = Math.max(0, Math.min(1e6, Number.parseInt(new URL(ctx.request.url).searchParams.get('offset') || '0', 10) || 0));
+  const params = new URL(ctx.request.url).searchParams;
+  const offset = Math.max(0, Math.min(1e6, Number.parseInt(params.get('offset') || '0', 10) || 0));
+  // B5.4.1: the console asks for one page of 50 (?limit=); without it a caller keeps the old 200-row page
+  const page = Math.max(1, Math.min(LIST_PAGE, Number.parseInt(params.get('limit') || String(LIST_PAGE), 10) || LIST_PAGE));
+  // B5.3 (Diana Lupu, 3 Dec: "no filter on the names of the jobs"): ?q= title search and ?status= filter, server-side
+  const status = params.get('status') || null;
+  if (status && !['draft', 'live', 'closed'].includes(status)) return err('invalid_status', 400);
+  const title = titleQuery(params);
+  if (title === false) return err('invalid_q', 400);
   const { results: rows } = await env.DB.prepare(
     `SELECT j.id, j.title, e.name AS employer, j.location, j.status, j.closing_at, j.version, j.apply_mode, j.apply_url,
             j.job_type, j.sal_text, j.summary, j.description, j.sectors_json, j.employer_id,
+            j.apply_email, j.sal_min, j.sal_max, j.currency, j.period, j.region, fc.regions_json AS f_regions, fc.workplace AS f_workplace,
             COALESCE(f.featured, 0) AS featured, COALESCE(p.premium, 0) AS premium,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id) AS apps_all,
             (SELECT COUNT(*) FROM applications a WHERE a.job_id = j.id AND a.source = 'apply') AS apps_new,
@@ -144,19 +157,25 @@ async function listOwn(ctx, who) {
        FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
        LEFT JOIN job_flags f ON f.job_id = j.id LEFT JOIN job_promotions p ON p.job_id = j.id
        LEFT JOIN job_strategies_meta m ON m.job_id = j.id LEFT JOIN job_counters c ON c.job_id = j.id
+       LEFT JOIN job_facets fc ON fc.job_id = j.id
       WHERE j.site = ?1 AND (?2 IS NULL OR j.employer_id IN (SELECT value FROM json_each(?2)))
-      ORDER BY j.updated_at DESC, j.id LIMIT ${LIST_PAGE + 1} OFFSET ?3`,
+        AND (?4 IS NULL OR j.status = ?4) AND ${TITLE_MATCH('j', '?5')}
+      ORDER BY j.updated_at DESC, j.id LIMIT ?6 OFFSET ?3`,
   )
-    .bind(site, ids, offset)
+    .bind(site, ids, offset, status, title, page + 1)
     .all();
-  const results = rows.slice(0, LIST_PAGE);
+  const results = rows.slice(0, page);
   return json({
-    next_offset: rows.length > LIST_PAGE ? offset + LIST_PAGE : null,
+    next_offset: rows.length > page ? offset + page : null, offset, limit: page,
     jobs: results.map((r) => ({
       id: r.id, title: r.title, employer: r.employer || '', location: r.location, status: r.status, version: r.version,
       closing: r.closing_at ? r.closing_at.slice(0, 10) : '', apply_mode: r.apply_mode, apply_url: r.apply_url,
       job_type: r.job_type, sal_text: r.sal_text, summary: r.summary, description: r.description,
       employer_id: r.employer_id, featured: r.featured === 1, premium: r.premium === 1, ...jobCounts(r),
+      // B3 D1: every field the posting form fills on Edit, so a Save never blanks the apply email, salary or region
+      apply_email: r.apply_email, sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period,
+      region: (() => { try { return JSON.parse(r.f_regions || '[]')[0] || r.region; } catch { return r.region; } })(),
+      workplace: r.f_workplace || 'unspecified', url: publicUrl(env, r.id),
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
     employers: who.staff ? null : who.employers.map((e) => ({ id: e.employer_id, name: e.name })),
@@ -187,11 +206,22 @@ async function createOwn(ctx, who) {
   } else {
     return json({ error: 'invalid_input', fields: ['employer_id'] }, 400);
   }
-  const input = { ...body, employer: emp.name };
-  delete input.employer_id;
+  // B3 D1: the console body. An employer posts to this site only; its region is region_by_site[site]; the featured
+  // checkbox is ignored (Featured is the paid promote path, D2); workplace + picks are stored as job_facets like admin.
+  if (body.sites !== undefined && !(Array.isArray(body.sites) && body.sites.length === 1 && body.sites[0] === site)) {
+    return json({ error: 'invalid_input', fields: ['sites'] }, 400);
+  }
+  const rbs = body.region_by_site;
+  if (rbs !== undefined && (rbs === null || typeof rbs !== 'object' || Array.isArray(rbs) || Object.keys(rbs).some((k) => k !== site))) {
+    return json({ error: 'invalid_input', fields: ['region_by_site'] }, 400);
+  }
+  const input = { ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}) };
+  for (const k of ['employer_id', 'sites', 'region_by_site', 'featured', 'workplace']) delete input[k];
   const v = validateJob(input, { site, today: todayUtc(now) });
-  if (!v.ok) return json({ error: 'invalid_input', fields: v.errors }, 400);
-  const j = v.value;
+  const consoleShaped = body.workplace !== undefined || rbs !== undefined;
+  const pk = consoleShaped ? validatePicks({ ...input, workplace: body.workplace }, site) : null;
+  if (!v.ok || (pk && !pk.ok)) return json({ error: 'invalid_input', fields: [...new Set([...(v.ok ? [] : v.errors), ...(pk ? pk.errors : [])])] }, 400);
+  const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : v.value;
   const id = `${site}:gj:${await uuidFromSeed(`employer.job.create|${site}|${who.email}|${idemKey}`)}`;
   const ts = nowIso(now);
   // Job credits (migration 0007, Recruiters JobCredits): an employer-posted job uses one, once per job id (a replay of
@@ -212,13 +242,58 @@ async function createOwn(ctx, who) {
     ),
     db.prepare(SQL_AUDIT).bind(ts, who.email, 'job.create', 'job', id, idemKey,
       JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags, job_credit: charged })),
+    // workplace + taxonomy picks, stored like the staff console (a replay re-writes the same row)
+    ...(pk ? [facetsStmt(db, id, consoleFacets(site, j, pk.value), 'console', ts)] : []),
   ]);
   } catch (e) {
     if (charged) await refund(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, now });
     throw e;
   }
   const created = (res[0].meta?.changes ?? 0) > 0;
-  return json({ id, version: 1, employer_id: emp.employer_id, replayed: !created }, created ? 201 : 200);
+  const url = publicUrl(env, id);
+  return json({ id, version: 1, employer_id: emp.employer_id, url, urls: [url], replayed: !created }, created ? 201 : 200);
+}
+
+/**
+ * B5.1: the page a signed-in person gets on an employer page they may not use (GET, browser). The text follows the
+ * state truthfully: pending (waiting for staff approval, an email follows), rejected (where to write) or no approved
+ * company on this board. Every value is escaped; the account-page shell gives it the same look.
+ */
+export async function refusedPage(env, site, request, now, who) {
+  const help = staffAddress(site);
+  const mail = `<a href="mailto:${esc(help)}">${esc(help)}</a>`;
+  let reg = null;
+  if (who.email) {
+    reg = await env.DB.prepare(`SELECT status, company_name FROM employer_registrations WHERE email_norm = ?1 AND site = ?2
+      ORDER BY created_at DESC, employer_id LIMIT 1`).bind(who.email, site).first();
+  }
+  const co = reg ? `<strong>${esc(reg.company_name)}</strong>` : 'Your company';
+  let title;
+  let body;
+  if (who.code === 'pending_approval') {
+    title = 'Waiting for approval';
+    body = `<p class="lede" role="status">${co} is waiting for approval by GreenJobs staff. GreenJobs staff review every new company; you will get an email when it is approved.</p>
+<p>Posting a job also needs job credits: a new company starts with 0, and GreenJobs staff add credits with your advertising package. Questions? Email ${mail}.</p>`;
+  } else if (reg && reg.status === 'rejected') {
+    title = 'Registration not approved';
+    body = `<p class="lede" role="status">GreenJobs could not approve the registration of ${co}, so this account cannot post jobs. If you think this is a mistake, email ${mail}.</p>`;
+  } else {
+    title = 'No company to post for';
+    body = `<p class="lede" role="status">This account (${esc(who.email || 'not known')}) is not linked to an approved company on this board, so it cannot post jobs here.</p>
+<p>Hiring? <a href="/${site}/account/register-company">Register your company</a>. Already advertise with GreenJobs under another email address? Sign in with that address, or email ${mail}.</p>`;
+  }
+  return htmlPage(env, site, new URL(request.url), now, title, `<h1>${title}</h1>${body}<p><a class="btn" href="/${site}/account/">Back to your account</a></p>`, 403);
+}
+
+/** B5.1: an approved company whose every employer row has 0 job credits (metered) is told so on its console page. */
+async function noCreditsNote(db, site, who) {
+  if (who.staff || !who.employers.length) return '';
+  const ids = JSON.stringify(who.employers.map((e) => e.employer_id));
+  const { results } = await db.prepare('SELECT employer_id, job_credits FROM employer_entitlements WHERE employer_id IN (SELECT value FROM json_each(?1))').bind(ids).all();
+  const zero = new Set(results.filter((r) => r.job_credits === 0).map((r) => r.employer_id));
+  if (!who.employers.every((e) => zero.has(e.employer_id))) return '';
+  const help = staffAddress(site);
+  return `<p id="credits-note" role="status"><strong>Your company is approved, but has no job credits left</strong>, so a new job cannot be posted until GreenJobs staff add credits: email <a href="mailto:${esc(help)}">${esc(help)}</a>. You can still edit and close your jobs.</p>`;
 }
 
 export async function employerRoute({ request, env, site, path, now, getKey, rate }) {
@@ -228,7 +303,18 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   });
   if (!allowed) return err('rate_limited', 429, { 'Retry-After': '60' });
   const who = await authenticateEmployer(request, env, { getKey, nowMs: now.getTime(), site });
-  if (!who.ok) return err(who.code, who.status);
+  if (!who.ok) {
+    // B3 F04: a signed-out browser opening an employer page (the expiry reminder links /employer/) goes to sign-in;
+    // API callers keep the JSON 401.
+    if (who.status === 401 && (request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/') && wantsHtml(request)) {
+      return new Response(null, { status: 302, headers: { Location: `${boardOrigin(env, site) || ''}/${site}/account/`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
+    }
+    // B5.1 (prod E2E 3 Dec): a person (pending or rejected company, or no company) gets a page that says why, not JSON.
+    if (who.status === 403 && (request.method === 'GET' || request.method === 'HEAD') && !path.startsWith('/api/') && wantsHtml(request)) {
+      return refusedPage(env, site, request, now, who);
+    }
+    return err(who.code, who.status);
+  }
   const method = request.method;
   const ctx = { env, site, now, request, actor: who.email };
 
@@ -236,10 +322,15 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
     if (path === '/employer') return new Response(null, { status: 301, headers: { Location: '/employer/' } });
     if (path === '/employer/') {
       const page = await consoleHtml(site, who.email).text();
+      const note = await noCreditsNote(env.DB, site, who);
       const html = page.replace('/admin/console.js', '/employer/console.js').replace('/admin/console.css', '/employer/console.css')
         .replace(/GreenJobs posting console/g, 'GreenJobs employer posting')
         .replace('<th>Closing</th><th></th>', '<th>Closing</th><th>Views</th><th>Applications</th><th></th>')
-        .replace('</header>', '<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>');
+        .replace(/<label id="company-box">[\s\S]*?<\/label>/, '') // B5.4.1: the Company filter is staff-only (own jobs here)
+        .replace('<option value="live" selected>Live</option>', '<option value="live">Live</option>') // employer default stays All
+        .replace('<input type="checkbox" name="featured" value="1">', '<input type="checkbox" name="featured" value="1" disabled>') // B3 D2: Featured is bought on the tools page
+        .replace(`<input type="checkbox" name="site_${site === 'ie' ? 'uk' : 'ie'}"`, `<input type="checkbox" disabled name="site_${site === 'ie' ? 'uk' : 'ie'}"`) // B3 D1: own site only
+        .replace('</header>', () => `${note}<p><a href="/employer/tools/">Featured and Premium jobs, credits and CV search</a> &middot; <a href="/employer/applications/">Applicants (every job, live and closed)</a> &middot; <a href="/employer/folders/">Manage Folders</a> &middot; <a href="/employer/credits/">Credit history</a></p></header>`);
       return new Response(html, { status: 200, headers: consoleHtml(site, who.email).headers });
     }
     if (path === '/employer/console.js') {
@@ -283,7 +374,9 @@ export async function employerRoute({ request, env, site, path, now, getKey, rat
   if (!p.ok) return p.res;
   const scope = await jobInScope(env.DB, site, p.id, who);
   if (!scope.ok) return scope.res;
-  return close ? closeJob(ctx, raw) : editJob(ctx, raw);
+  // B3 D2: an employer edit never sets featured (the promote path charges for it) and never moves the job to
+  // another employer row; staff on /employer keep the staff behaviour.
+  return close ? closeJob(ctx, raw, { employer: !who.staff }) : editJob(ctx, raw, { employer: !who.staff });
 }
 
 

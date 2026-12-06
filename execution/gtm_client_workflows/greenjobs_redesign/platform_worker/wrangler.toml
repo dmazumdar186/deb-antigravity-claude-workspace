@@ -40,15 +40,23 @@ ACCESS_TEAM_DOMAIN = ""    # e.g. "greenjobs.cloudflareaccess.com"
 ACCESS_AUD = ""            # the Access application's AUD tag
 STAFF_EMAILS = ""          # comma list; empty = nobody (fail closed)
 ACCESS_SERVICE_TOKEN_IDS = "" # comma list of Access service-token Client IDs (JWT common_name) allowed on import + smoke paths only
+STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = ""
+STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
+STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"    # inbox | consultant | advertiser: default for an email-mode job with no apply_email
 APPLY_INBOX_IE = ""
 APPLY_INBOX_UK = ""
 MAIL_PROVIDER = "none"     # resend | none
 MAIL_FROM = ""             # e.g. "GreenJobs <applications@send.greenjobs.ie>" (release.py check-config: send.* only)
 MAIL_DAILY_CAP = "200"     # budget guard: live sends per UTC day
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""       # delivery-failure alert inbox; empty = audit_log row only, no alert mail
 UPTIME_ENABLED = "0"       # Worker cron uptime check (src/uptime.js): "1" once the Controller's account, routes and OPS_ALERT_EMAIL are set
@@ -56,7 +64,7 @@ UPTIME_TARGETS = ""        # comma list of https URLs, e.g. "https://www.greenjo
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ROBOTS_INDEX = "0"         # "1" at go-live: job pages drop the demo shell's noindex so Google indexes JobPosting
 CANONICAL_ORIGIN_IE = ""   # e.g. "https://www.greenjobs.ie"; empty = the request's own origin
 CANONICAL_ORIGIN_UK = ""   # e.g. "https://www.greenjobs.co.uk"
@@ -145,15 +153,23 @@ ACCESS_TEAM_DOMAIN = "prodcraft.cloudflareaccess.com"    # staging Access team d
 ACCESS_AUD = "c59a36fec660a72cfbedc801684805b84f8d88e9e66d5bab21359ebf5dde67f5"
 STAFF_EMAILS = "debanjan@prodcraft.fyi"
 ACCESS_SERVICE_TOKEN_IDS = "b132c1aeefca481be2dbe0947cef5702.access"
+STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = ""
+STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
+STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; DRY_RUN + MAIL_PROVIDER none: nothing is ever sent (eye r2 N1: an on-page apply needs a routed inbox)
 APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -161,7 +177,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -219,7 +235,7 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
-# [[env.staging.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
+# [[env.staging.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE r2 degrades to attach until a CVS binding exists)
 # binding = "CVS"
 # bucket_name = "greenjobs-cvs-staging"
 
@@ -244,15 +260,23 @@ ACCESS_TEAM_DOMAIN = ""    # no Access app on this host: /admin and /api/admin a
 ACCESS_AUD = ""
 STAFF_EMAILS = ""
 ACCESS_SERVICE_TOKEN_IDS = ""
+STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = ""
+STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
+STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; never sent (DRY_RUN)
 APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -260,7 +284,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -334,17 +358,25 @@ LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","greenjobs-gj-stg-ie.pages.dev":"ie"}'   # pages.dev: the board host, reached through the Pages service binding (deploy/pages_proxy, GAP 1)
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp (environments.json _access_note, 2 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"   # that app's AUD (not a secret: it is in every JWT); workers.dev has no Access in front, so the Worker refuses admin there
-STAFF_EMAILS = "debanjan@prodcraft.fyi"
+STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
 ACCESS_SERVICE_TOKEN_IDS = ""
+STAFF_IDP_ENABLED = "1"          # staff sign-in fallback IdP (src/staff_idp.js); 404 until its 3 secrets are set (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp"
+STAFF_IDP_CLIENT_ID = "cloudflare-access-staging-gj"
+STAFF_IDP_REDIRECT_URIS = "https://misty-sea-a24f.cloudflareaccess.com/cdn-cgi/access/callback"
+STAFF_IDP_MAIL_PROVIDER = "resend"   # sign-in codes ONLY, to STAFF_EMAILS ONLY; member mail stays pinned off by DRY_RUN + MAIL_PROVIDER
+STAFF_IDP_MAIL_FROM = "GreenJobs <no-reply@send.greenjobs.ie>"
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; DRY_RUN + MAIL_PROVIDER none: nothing is ever sent (eye r2 N1: an on-page apply needs a routed inbox)
 APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -352,7 +384,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production (live advertises "Sign Up For Our Weekly Newsletters"); DRY_RUN + MAIL_PROVIDER none keep it unsent
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -410,9 +442,11 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
-# [[env.staging-gj.r2_buckets]]   # R2 not enabled on our account yet (environments.json _r2_note); CVs are attached to the mail (CV_STORAGE attach)
-# binding = "CVS"
-# bucket_name = "greenjobs-cvs-staging"
+# Application CVs (CV_STORAGE r2, 4 Dec P0): a PRIVATE staging-only bucket in GreenJobs' account (no r2.dev, no custom
+# domain); the Worker is its only reader. The UK staging Worker binds the same bucket (release.py: extra workers match).
+[[env.staging-gj.r2_buckets]]
+binding = "CVS"
+bucket_name = "greenjobs-cvs-staging"
 
 # Second staging Worker: the same code and the same D1 on its own workers.dev host, mapped to the UK site, so
 # every host-scoped path (job pages, /api/jobs without ?site=, sitemaps) is testable for UK on staging
@@ -433,17 +467,25 @@ LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","greenjobs-gj-stg-uk.pages.dev":"uk"}'
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_otp: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"
-STAFF_EMAILS = "debanjan@prodcraft.fyi"
+STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
 ACCESS_SERVICE_TOKEN_IDS = ""
+STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = ""
+STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
+STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
 APPLY_INBOX_IE = "staging-applications-ie@example.com"   # reserved domain; never sent (DRY_RUN)
 APPLY_INBOX_UK = "staging-applications-uk@example.com"
 MAIL_PROVIDER = "none"     # pinned: no mail provider on staging
 MAIL_FROM = ""
 MAIL_DAILY_CAP = "0"
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 APPLY_MAIL_RESERVE = "0"      # sends kept for applications (+ alerts) inside MAIL_DAILY_CAP (src/mail.js mailLimit)
 OPS_ALERT_MAIL_RESERVE = "0"  # sends kept for OPS_ALERT_EMAIL alerts inside MAIL_DAILY_CAP
+ACCOUNT_MAIL_DAILY_CAP = "150"  # B5: daily line inside the sign-in line for mails to any typed address (no-account, staff-help, register, already-registered); sizing in the production vars
+ACCOUNT_MAIL_PER_IP_DAY = "30"  # sign-in + registration requests per client IP (CF-Connecting-IP) per UTC day
 OPS_CHECKS_ENABLED = "0"      # Worker cron ops checks (src/opscheck.js); "1" in production
 OPS_ALERT_EMAIL = ""
 UPTIME_ENABLED = "0"
@@ -451,7 +493,7 @@ UPTIME_TARGETS = ""
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # staging: sign-up testable end to end; DRY_RUN="1" + MAIL_PROVIDER="none" keep every mail unsent (needs secret LIST_MAIL_SIGNING_KEY)
 NEWSLETTER_ENABLED = "1"   # as production; never sent (DRY_RUN)
 ROBOTS_INDEX = "0"         # pinned: staging is never indexed (Worker pages + Pages _headers X-Robots-Tag)
@@ -509,6 +551,10 @@ class_name = "RateCounter"
 tag = "v1-rate-counter"
 new_sqlite_classes = ["RateCounter"]
 
+[[env.staging-gj-uk.r2_buckets]]   # same private staging CV bucket as [env.staging-gj] (shared D1, shared CV keys)
+binding = "CVS"
+bucket_name = "greenjobs-cvs-staging"
+
 [env.production]
 name = "greenjobs-platform"
 workers_dev = false
@@ -563,19 +609,27 @@ routes = [
 crons = ["* * * * *"]   # list mail drains 95 per tick (Mail capacity); application retries stay bounded to 48 h and idempotent
 
 [env.production.vars]
-DRY_RUN = "1"              # flipping to "0" is a go-live decision with the operator's word (CUTOVER_RUNBOOK)
-LIVE_CONFIRM = ""
+DRY_RUN = "0"              # flipping to "0" is a go-live decision with the operator's word (CUTOVER_RUNBOOK)
+LIVE_CONFIRM = "send-applications"
 HOST_SITE_MAP = '{"greenjobs.ie":"ie","www.greenjobs.ie":"ie","greenjobs.co.uk":"uk","www.greenjobs.co.uk":"uk"}'
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"  # GreenJobs Zero Trust (Free), access_setup.py 30 Nov
 ACCESS_AUD = "e630c371c5e0297c346b3ff7356616b93cffe135722a1669e2befd3bf9f2b6e5"
-STAFF_EMAILS = "debanjan@prodcraft.fyi,diana@greenjobs.ie,rashieda@greenjobs.ie,keith@gaiatalent.com,accounts@gaiatalent.com"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
+STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # console staff (30 Nov): GreenJobs staff (Diana 26 Nov: "all info are redirected to Rashieda") + the operator; 2 Dec: Keith + accounts@ added, operator; must equal the Access policy (ops/access_setup.py)
+REGISTRATION_NOTIFY_EMAIL = "diana@greenjobs.ie,rashieda.ely@greenjobs.ie,debanjan@prodcraft.fyi"   # B5: new company registrations waiting for approval
 ACCESS_SERVICE_TOKEN_IDS = ""
+STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
+STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
+STAFF_IDP_CLIENT_ID = ""
+STAFF_IDP_REDIRECT_URIS = ""     # exact match, comma list: the Access team callback
+STAFF_IDP_MAIL_PROVIDER = "none" # resend | none: sign-in codes to STAFF_EMAILS only
+STAFF_IDP_MAIL_FROM = ""         # empty = MAIL_FROM
+STAFF_IDP_MAIL_DAILY_CAP = "50"
 APPLY_ROUTING = "inbox"
-APPLY_INBOX_IE = "rashieda@greenjobs.ie"   # last resort only: job apply_email -> company-profile email (Diana 26 Nov) -> this inbox
-APPLY_INBOX_UK = "rashieda@greenjobs.ie"   # same; no greenjobs.co.uk mailboxes exist
+APPLY_INBOX_IE = "rashieda.ely@greenjobs.ie"   # last resort only: job apply_email -> company-profile email (Diana 26 Nov) -> this inbox
+APPLY_INBOX_UK = "rashieda.ely@greenjobs.ie"   # same (3 Dec: rashieda@ is not a mailbox; Diana 25 Nov list has rashieda.ely@ and info@greenjobs.co.uk)
 # Switch-day flip (CUTOVER_RUNBOOK §2, one committed change + `release.py promote`, never a dashboard edit):
 #   MAIL_PROVIDER = "resend", DRY_RUN = "0", LIVE_CONFIRM = "send-applications"; `release.py check-config --golive` must exit 0 first.
-MAIL_PROVIDER = "none"
+MAIL_PROVIDER = "resend"
 MAIL_FROM = "GreenJobs <no-reply@send.greenjobs.ie>"     # fallback sender; = MAIL_FROM_IE (send.* only: UID E3)
 MAIL_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"  # per-board transactional sender (Resend-verified 28 Nov)
 MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
@@ -590,7 +644,6 @@ MAIL_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
 # delivery.failed daily_cap) and raised by a committed change + promote together with the Resend plan (operator's
 # word: spend).
 MAIL_DAILY_CAP = "1300"
-MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipients): set = every other recipient refused; production empty (check-config)
 # Budget lines inside MAIL_DAILY_CAP (go-live audit 1 Dec, H1 + M-alert; src/mail.js mailLimit). One total, three lines:
 #   sign-in links + other transactional < 1,300 - 200 - 50 = 1,050/day
 #   applications                       < 1,300 - 50       = 1,250/day  (27x the busiest real day, 46; sign-ins can
@@ -601,6 +654,17 @@ MAIL_RECIPIENT_ALLOWLIST = ""   # staging-only guard (src/mail.js refusedRecipie
 # promote.
 APPLY_MAIL_RESERVE = "200"
 OPS_ALERT_MAIL_RESERVE = "50"
+# Self-registration mail budget (B5 fix pass, gate MAJOR 2; src/mail.js accountMailSentToday). Sign-in and both
+# registration forms mail ANY typed address, so the mails a stranger can trigger ("create an account", "needs staff
+# help", "finish registering", "you already have an account") have their own line INSIDE the 1,050 sign-in line:
+#   150/day. Sizing: 4,515 applications a year = ~12 a day (busiest real day 46); even if every applicant were a new
+#   registration plus a mistyped sign-in, a normal day needs < 50 of these; 150 = 3x the busiest day, 11.5% of
+#   MAIL_DAILY_CAP. When it is spent the screen says "we cannot send any more emails today ... email <staff>", ops get
+#   one alert (ops.account_mail_budget), and sign-in links for real accounts (1,050 line) and applications (1,250) still go.
+# Per IP: ACCOUNT_MAIL_PER_IP_DAY requests a UTC day (on top of 5 per 10 min), keyed on CF-Connecting-IP.
+# Turnstile: not added (it needs a new Cloudflare Turnstile site key + secret, i.e. new keys); the caps above stand alone.
+ACCOUNT_MAIL_DAILY_CAP = "150"
+ACCOUNT_MAIL_PER_IP_DAY = "30"
 # Second, independent scheduler (go-live audit 1 Dec, H2; src/opscheck.js): this Worker cron (GreenJobs' own account,
 # not the cloud ops-runner session) checks failed_deliveries (applications still failing in the 48 h retry window) and
 # mail_caps (daily_cap failures, or >= 80% of MAIL_DAILY_CAP) hourly at minute 5, and mails a "Worker cron alive"
@@ -613,7 +677,7 @@ UPTIME_TARGETS = "https://www.greenjobs.ie/ie/,https://www.greenjobs.ie/ie/jobs/
 RATE_APPLY_PER_10MIN = "5"
 RATE_ADMIN_PER_MIN = "60"
 MAX_CV_BYTES = "5242880"
-CV_STORAGE = "attach"       # attach: the CV rides on the application mail only, nothing stored (eye r3 R3-1); "r2" also stores it when a CVS binding exists
+CV_STORAGE = "r2"           # r2 (4 Dec P0, old-site parity): the CV is stored in CVS with the application AND attached to the mail; without a CVS binding it degrades to attach
 ALERTS_ENABLED = "1"       # ON at the switch (operator ruling 2026-11-21: customers see no change); imported alerts WITH recorded consent are active; without it they are held 'pending' and unmailed (accounts_import --alert-policy hold) until Keith sets the policy; needs secret LIST_MAIL_SIGNING_KEY
 NEWSLETTER_ENABLED = "1"   # ON at the switch: the live boards advertise a weekly newsletter (+ newsletter sponsorship); staff compose + queue it weekly in /admin/newsletter; double opt-in; needs LIST_MAIL_SIGNING_KEY
 ROBOTS_INDEX = "1"         # production is indexed (go-live)
@@ -623,8 +687,8 @@ CANONICAL_ORIGIN_UK = "https://www.greenjobs.co.uk"
 # check-config refuses the shared send.* domain the moment the list stream can send (fix 11: own stream, alerts.*).
 # Commit B (CUTOVER_RUNBOOK §2) sets LIST_MAIL_PROVIDER = "resend" and LIST_FROM_* on alerts.*; check-config --golive
 # requires both while ALERTS_ENABLED = "1".
-LIST_FROM_IE = "GreenJobs <no-reply@send.greenjobs.ie>"
-LIST_FROM_UK = "GreenJobs <no-reply@send.greenjobs.co.uk>"
+LIST_FROM_IE = "GreenJobs <alerts@alerts.greenjobs.ie>"
+LIST_FROM_UK = "GreenJobs <alerts@alerts.greenjobs.co.uk>"
 LIST_MAIL_RUN_CAP = "95"  # per one-minute tick: 95 x 1,020 ticks (07:00-24:00 UTC) = 96,900/day; ~7 D1 queries each < the 1,000 per invocation
 LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro quota: 31 x (1,300 + 300) = 49,600 <= 50,000.
 # Real need: 109 alert subscriptions = <= 109 daily digests; the newsletter drains the rest (a capped send resumes next
@@ -632,7 +696,7 @@ LIST_MAIL_DAILY_CAP = "300" # list stream (alerts + newsletter), shares the Pro 
 # Mail streams (panel 24 Nov, fix 11): transactional (sign-in, applications, ops) and list (alerts, newsletter) never
 # share a provider key, a sender domain or a quota. Provider and plan are the client's call; Resend is the default for both.
 MAIL_KEY_NAME = "RESEND_API_KEY"              # secret holding the TRANSACTIONAL provider key (sender MAIL_FROM on send.*)
-LIST_MAIL_PROVIDER = "none"                    # list stream provider: resend | none (none = list mail never leaves)
+LIST_MAIL_PROVIDER = "resend"                    # list stream provider: resend | none (none = list mail never leaves)
 LIST_MAIL_KEY_NAME = "RESEND_ALERTS_API_KEY"  # secret holding the LIST provider key (a separate account; LIST_FROM_* on alerts.*)
 MAIL_WEBHOOK_SECRET_NAME = "RESEND_WEBHOOK_SECRET"             # signs POST /api/mail/events/transactional
 LIST_MAIL_WEBHOOK_SECRET_NAME = "RESEND_ALERTS_WEBHOOK_SECRET" # signs POST /api/mail/events/list

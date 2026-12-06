@@ -174,6 +174,11 @@ def test_account_urls_go_to_the_new_pages_once_built():
     assert rows[("uk", "/jobboard/cands/candLogin.asp")]["target"] == "/uk/account/"
     assert rows[("ie", "/jobboard/cands/jobWishList.asp")]["target"] == "/ie/account/"
     assert rows[("ie", "/jobboard/clients/clientLogin.asp")]["target"] == "/ie/account/"  # employer login
+    # B5 (panel 3 Dec): registration URLs land on the create page; the old advertising form on the employers page
+    for old in ("/jobboard/cands/candRegister.asp", "/jobboard/cands/candregister.asp", "/jobboard/cands/candregisteredit.asp"):
+        assert rows[("ie", old)]["target"] == "/ie/account/register/"
+        assert rows[("uk", old)]["target"] == "/uk/account/register/"
+    assert rows[("uk", "/recruiter-zone-advertising-form.asp")]["target"] == "/uk/employers/"
     assert rows[("ie", "/contact-us.cms.asp")]["target"] == "/ie/contact/"
     assert rows[("uk", "/grievance-form.asp")]["target"] == "/uk/report-a-concern/"
     assert all(r["served"] for r in rows.values())

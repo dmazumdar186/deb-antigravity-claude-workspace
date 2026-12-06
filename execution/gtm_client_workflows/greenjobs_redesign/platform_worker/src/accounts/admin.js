@@ -260,7 +260,10 @@ export function accountsConsoleHtml(site, email) {
 <label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#-]{3,64}"></label>
 <label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
 <label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
-<button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section></main>
+<button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section>
+<section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting.</p>
+<p><button type="button" id="pending-reload">Refresh</button></p><table><thead><tr><th>Registered</th><th>Company</th><th>Contact</th><th>Email</th><th>Phone</th><th>Website</th><th>Boards</th><th>Decision</th></tr></thead><tbody id="pending"></tbody></table>
+<p id="pending-result" role="status"></p></section></main>
 <script src="/admin/accounts.js" defer></script></body></html>`, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } });
 }
 
@@ -283,6 +286,39 @@ const JS = `(() => {
     const j = await r.json();
     $('#result').textContent = r.ok ? 'Recovery ' + j.recovery_id + ' opened (' + j.kind + ')' + (j.mail ? ', link: ' + j.mail : '') : 'Not done: ' + (j.error || r.status);
   });
+  const cell = (tr, text) => { const td = document.createElement('td'); td.textContent = text == null ? '' : String(text); tr.appendChild(td); return td; };
+  async function pending() {
+    const body = $('#pending');
+    body.textContent = '';
+    const r = await fetch('/api/admin/registrations?status=pending', { credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    const rows = (j && j.registrations) || [];
+    if (!rows.length) { const tr = document.createElement('tr'); cell(tr, 'No pending companies.').colSpan = 8; body.appendChild(tr); return; }
+    for (const g of rows) {
+      const tr = document.createElement('tr');
+      cell(tr, String(g.created_at).slice(0, 10)); cell(tr, g.company_name); cell(tr, g.contact_name); cell(tr, g.email_norm);
+      cell(tr, g.phone); cell(tr, g.website || ''); cell(tr, g.sites_requested);
+      const td = cell(tr, '');
+      const credits = document.createElement('input'); credits.type = 'number'; credits.min = '0'; credits.max = '1000'; credits.value = '0'; credits.setAttribute('aria-label', 'Job credits');
+      const ok = document.createElement('button'); ok.type = 'button'; ok.textContent = 'Approve';
+      const no = document.createElement('button'); no.type = 'button'; no.textContent = 'Reject';
+      const decide = async (action) => {
+        if (action === 'reject' && !confirm('Reject ' + g.company_name + '?')) return;
+        const payload = action === 'approve' ? { job_credits: Number(credits.value || 0) } : {};
+        const d = await fetch('/api/admin/registrations/' + encodeURIComponent(g.employer_id) + '/' + action, { method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify(payload) });
+        const k = await d.json().catch(() => ({}));
+        $('#pending-result').textContent = d.ok ? g.company_name + ': ' + k.status + (k.mail ? ' (email: ' + k.mail + ')' : '') : 'Not done: ' + (k.error || d.status);
+        pending();
+      };
+      ok.addEventListener('click', () => decide('approve'));
+      no.addEventListener('click', () => decide('reject'));
+      td.append(credits, ' ', ok, ' ', no);
+      body.appendChild(tr);
+    }
+  }
+  $('#pending-reload').addEventListener('click', pending);
+  pending();
   $('#colleague').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);

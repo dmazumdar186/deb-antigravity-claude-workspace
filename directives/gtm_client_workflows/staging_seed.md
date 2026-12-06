@@ -51,9 +51,12 @@ Rejected options:
 
 - **Staging only.** `prepare()` and `seed_sql()` refuse any other env. `build_site.py` refuses a `test_data`
   dataset in a production build (`--robots-index` or `--analytics production`). Test data never reaches production.
-- **One live rule.** Status `live` and the closing date not passed, compared as UTC calendar days. It lives in
-  `build_site.is_live`, `platform_worker/src/live.js` (`isLive` and `liveWhere`) and `jobs.js` `isClosed`.
-  Closing dates are seeded; they are never set to NULL.
+- **One live rule.** Status `live` and the closing date not passed. Since B5.4 (`2c26620`) the Worker
+  (`platform_worker/src/live.js` `isLive` and `liveWhere`) compares the full UTC instant when `closing_at` carries
+  a time (`...T02:00:48Z` leaves at 02:00); a date-only `closing_at` keeps its whole closing day. The static boards
+  (`build_site.is_live`, `jobs.js` `isClosed`) only ever see the date part (the export slices it), so they keep the
+  calendar-day compare; `live_consistency.test.mjs` proves every reader agrees. A NULL `closing_at` is live
+  (`closing_at IS NULL OR ...`); seeded closing dates are never NULL.
 - **Posted date.** The source's date (Gaia `date_gmt`; for the September jobs, `posted` + shift) is the posted date.
   The seed time is never used. The Worker shows no posted date at all rather than `created_at`.
 - **Currency.** Each role keeps the currency it was advertised in. Sterling roles on the IE board stay GBP

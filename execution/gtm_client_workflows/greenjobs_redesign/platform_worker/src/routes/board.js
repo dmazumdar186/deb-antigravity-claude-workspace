@@ -15,7 +15,7 @@
 import { descriptionHtml, redactContacts, stripTags } from '../render/sanitise.js';
 import { TAXONOMY, UNVERIFIED_SOURCE, dashboardKpis, displayLocation, edition, salaryStats, sectorColor, sectorStat, tallies } from '../render/lib.js';
 import { datasetFacets, employerPage, employerSlug, gonePage, jobPage, listPage, sitemap, slim } from '../render/pages.js';
-import { err, json, SECURITY_HEADERS, todayUtc } from '../util.js';
+import { err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
@@ -110,10 +110,10 @@ export function toJob(r, site, origin) {
 }
 
 /** Every live, unexpired job of a site: featured first, then newest (normalise()'s sort: posted desc, then title desc). */
-export async function liveJobs(env, site, today, origin) {
+export async function liveJobs(env, site, at, origin) {
   const { results } = await env.DB.prepare(`${SELECT} WHERE j.site = ?1 AND ${liveWhere('j', '?2')} LIMIT ?3`)
-    .bind(site, today, MAX_LIVE).all();
-  const jobs = results.filter((r) => isLive(r, today)).map((r) => toJob(r, site, origin));
+    .bind(site, at, MAX_LIVE).all();
+  const jobs = results.filter((r) => isLive(r, at)).map((r) => toJob(r, site, origin));
   // featured first (GAP 7: the live search results list featured adverts first), then normalise()'s order
   jobs.sort((a, b) => (Number(b.featured) - Number(a.featured)) || (a.posted < b.posted ? 1 : a.posted > b.posted ? -1 : a.title < b.title ? 1 : a.title > b.title ? -1 : 0));
   return jobs;
@@ -201,7 +201,7 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const today = todayUtc(now);
   const origin = canonicalOrigin(env, site, url);
   const indexable = env.ROBOTS_INDEX === '1';
-  const jobs = await liveJobs(env, site, today, origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
 
   if (kind === 'jobs' && slug) {
     const id = idOfSlug(site, slug);
@@ -314,13 +314,13 @@ export function rssFeed(jobs, site, origin, today) {
 async function rssResponse(env, site, now, url) {
   const origin = canonicalOrigin(env, site, url);
   const today = todayUtc(now);
-  const jobs = await liveJobs(env, site, today, origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
   return new Response(rssFeed(jobs, site, origin, today), { status: 200, headers: { 'Content-Type': 'application/rss+xml; charset=utf-8', 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}`, ...SECURITY_HEADERS } });
 }
 
 async function sitemapResponse(env, site, now, url) {
   const origin = canonicalOrigin(env, site, url);
-  const jobs = await liveJobs(env, site, todayUtc(now), origin);
+  const jobs = await liveJobs(env, site, nowIso(now), origin);
   const urls = [{ loc: `${origin}/${site}/jobs/` }, ...jobs.map((j) => ({ loc: j.url, lastmod: (j.updated_at || '').slice(0, 10) }))];
   return new Response(sitemap(urls), { status: 200, headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}`, ...SECURITY_HEADERS } });
 }
@@ -335,7 +335,7 @@ export async function statsRoute(env, hostSite, now, url, cors) {
   const site = url.searchParams.get('site') || hostSite;
   if (site !== 'ie' && site !== 'uk') return err('invalid_site', 400, cors);
   const today = todayUtc(now);
-  const jobs = await liveJobs(env, site, today, canonicalOrigin(env, site, url));
+  const jobs = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
   const ed = edition(site);
   const t = tallies(jobs, site);
   const salary = salaryStats(jobs, ed);
@@ -369,7 +369,7 @@ export async function boardJobsRoute(env, site, now, url, cors) {
   if (after !== null && !SLUG_RE.test(after)) return err('invalid_cursor', 400, cors);
   const text = q.get('text') !== '0';
   const today = todayUtc(now);
-  const all = await liveJobs(env, site, today, canonicalOrigin(env, site, url));
+  const all = await liveJobs(env, site, nowIso(now), canonicalOrigin(env, site, url));
   let start = 0;
   if (after !== null) {
     const i = all.findIndex((j) => j.slug === after);

@@ -1,13 +1,15 @@
 // Staff console: one form that posts to IE, UK or both; sector / region / type / workplace are dropdowns
 // from the frozen taxonomy.json (rendered server-side, so no inline data or script); every field stays
 // editable after posting; Close asks for confirmation; a closed job can be reopened; after Save the
-// console links to the live page. No inline script or style: the JS is a same-origin static file so the
+// console links to the live page. Copy (B4) loads any job (live or closed) as a NEW post: same content, no id or
+// version, status Live, closing date empty and required, the original's site(s) ticked. No inline script or style: the JS is a same-origin static file so the
 // strict CSP (default-src 'self') holds. Auth (Access JWT + allow-list) and the version lock are upstream.
 
 import { CONSOLE_TYPES, WORKPLACES, regionChoices } from '../facets.js';
 import { TAXONOMY } from '../render/lib.js';
 import { CONSOLE_CSP, SECURITY_HEADERS } from '../util.js';
 import { escapeHtml } from '../validate.js';
+import { staffAddress } from '../accounts/core.js';
 
 const CONSOLE_HEADERS = {
   ...SECURITY_HEADERS,
@@ -16,7 +18,87 @@ const CONSOLE_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
-const opt = (v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
+// Description formatting toolbar (operator 3 Dec 2026): buttons insert only tags the board's sanitiser keeps
+// (render/sanitise.js KEEP: b, i, ul, ol, li, p, br, a with an http(s)/mailto href). No library; native buttons, so
+// Tab / Enter / Space work; Ctrl+B / Ctrl+I in the textarea.
+const DESC_TOOLS = [['b', '<b>B</b>', 'Bold'], ['i', '<i>I</i>', 'Italic'], ['ul', '&bull; List', 'Bulleted list'],
+  ['ol', '1. List', 'Numbered list'], ['a', 'Link', 'Link']];
+
+/**
+ * Pure: apply one toolbar action to the textarea value and selection. Returns {value, start, end} (the new
+ * selection) or {error}. A plain-text description (no tags yet) is first turned into the paragraphs the board would
+ * show for it (blank line = new paragraph, newline = <br>, & < > escaped), so adding one tag never loses its line
+ * breaks; the selection is carried across. Runs in the browser (embedded in console.js) and in the tests.
+ */
+export function formatDesc(value, start, end, action, url) {
+  let v = String(value == null ? '' : value).replace(/\r\n?/g, '\n');
+  let s = Math.max(0, Math.min(Number(start) || 0, v.length));
+  let e = Math.max(s, Math.min(Number(end) || 0, v.length));
+  const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  if (!/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(v)) {
+    let out = '<p>';
+    let ns = -1;
+    let ne = -1;
+    for (let i = 0; i <= v.length; i++) {
+      if (i === s && ns < 0) ns = out.length;
+      if (i === e && ne < 0) ne = out.length;
+      if (i === v.length) break;
+      if (v[i] === '\n') {
+        let j = i;
+        while (j < v.length && v[j] === '\n') j++;
+        const rep = j - i > 1 ? '</p>\n<p>' : '<br>\n';
+        for (let k = i + 1; k < j; k++) {
+          if (k === s && ns < 0) ns = out.length + rep.length;
+          if (k === e && ne < 0) ne = out.length + rep.length;
+        }
+        out += rep;
+        i = j - 1;
+      } else out += escText(v[i]);
+    }
+    v = out + '</p>';
+    s = ns;
+    e = ne;
+  }
+  const before = v.slice(0, s);
+  const sel = v.slice(s, e);
+  const after = v.slice(e);
+  const put = (open, inner, close) => ({ value: before + open + inner + close + after, start: s + open.length, end: s + open.length + inner.length });
+  if (action === 'b' || action === 'i') return put('<' + action + '>', sel, '</' + action + '>');
+  if (action === 'a') {
+    const u = String(url == null ? '' : url).trim();
+    if (!/^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>@]+@[^\s"'<>@]+\.[^\s"'<>]+)$/i.test(u)) return { error: 'A link must start with https://, http:// or mailto: and be a full address.' };
+    return put('<a href="' + u.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">', sel || escText(u.replace(/^mailto:/i, '')), '</a>');
+  }
+  if (action === 'ul' || action === 'ol') {
+    const lines = sel.split(/<br\s*\/?>|<\/?p>|\n/i).map((x) => x.trim()).filter(Boolean);
+    const items = (lines.length ? lines : ['']).map((x) => '<li>' + x + '</li>').join('\n');
+    const low = v.toLowerCase();
+    const inP = (at) => low.lastIndexOf('<p>', at - 1) > low.lastIndexOf('</p>', at - 1);
+    const open = (inP(s) ? '</p>\n' : '') + '<' + action + '>\n';
+    const close = '\n</' + action + '>' + (inP(e) ? '\n<p>' : '');
+    return put(open, items, close);
+  }
+  return { error: 'unknown action' };
+}
+
+/**
+ * Pure (B5.1, prod E2E 3 Dec): the console line for a refused save, from the API's status and error code. Each code
+ * gets a true message; only the real version clash (stale_version) says someone else edited the job. `staff` is the
+ * board's staff address (body data-staff). Runs in the browser (embedded in console.js) and in the tests.
+ */
+export function saveErrorText(status, data, staff) {
+  const code = data && typeof data.error === 'string' ? data.error : '';
+  const to = staff || 'GreenJobs staff';
+  if (code === 'stale_version') return 'Someone else edited this job. Reload and try again.';
+  if (code === 'no_job_credits' || code === 'no_credits') return 'Not saved: no job credits left. GreenJobs staff add credits: email ' + to + '.';
+  if (code === 'pending_approval') return 'Not saved: your company is waiting for approval by GreenJobs staff. You will get an email when it is approved.';
+  if (code === 'forbidden') return 'Not saved: this account cannot post jobs here (GreenJobs did not approve the company registration, or its posting access has ended). If you think this is a mistake, email ' + to + '.';
+  if (code === 'unauthenticated' || status === 401) return 'Not saved: you are signed out. Sign in again in another tab, then Save.';
+  if (code === 'rate_limited' || status === 429) return 'Not saved: too many requests. Wait a minute and Save again.';
+  return 'Not saved: ' + (code || status) + (data && Array.isArray(data.fields) ? ' (' + data.fields.join(', ') + ')' : '');
+}
+
+const opt =(v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
 
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
@@ -25,12 +107,12 @@ export function consoleHtml(site, email) {
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GreenJobs posting console (${escapeHtml(site)})</title>
 <link rel="stylesheet" href="/admin/console.css"></head>
-<body data-site="${escapeHtml(site)}" data-taxonomy-version="${TAXONOMY.version}">
+<body data-site="${escapeHtml(site)}" data-staff="${escapeHtml(staffAddress(site))}" data-taxonomy-version="${TAXONOMY.version}">
 <header><h1>GreenJobs posting console</h1><p>Site <strong>${escapeHtml(site)}</strong> &middot; signed in as ${escapeHtml(email)}</p></header>
 <main>
 <section><h2 id="form-title">Post a job</h2>
 <form id="job-form" autocomplete="off">
-<input type="hidden" name="id"><input type="hidden" name="version">
+<input type="hidden" name="job_id"><input type="hidden" name="version">
 <fieldset id="sites"><legend>Post to</legend>
 <label class="inline"><input type="checkbox" name="site_ie" value="ie"${site === 'ie' ? ' checked' : ''}> greenjobs.ie</label>
 <label class="inline"><input type="checkbox" name="site_uk" value="uk"${site === 'uk' ? ' checked' : ''}> greenjobs.co.uk</label>
@@ -50,21 +132,27 @@ ${regionSelect('uk')}
 <label>Salary to <input name="sal_max" type="number" min="0" step="1"></label>
 <label>Salary per <select name="period"><option value="">year</option><option value="month">month</option><option value="day">day</option><option value="hour">hour</option></select></label>
 <label>Summary <input name="summary" maxlength="300"></label>
-<label>Description <textarea name="description" required minlength="20" maxlength="20000" rows="10"></textarea></label>
+<div class="desc"><label for="desc">Description</label>
+<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc">${DESC_TOOLS.map(([k, label, title]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}">${label}</button>`).join('')}</div>
+<textarea id="desc" name="description" required minlength="20" maxlength="20000" rows="10" aria-describedby="desc-hint"></textarea>
+<p id="desc-hint" class="hint">Select text, then use a button (Ctrl+B bold, Ctrl+I italic). Links: https://, http:// or mailto: only.</p></div>
 <label>Closing date <input name="closing" type="date"></label>
 <label>Apply via <select name="apply_mode"><option value="email">Email (on-site form)</option><option value="link">External link (ATS)</option></select></label>
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
 <label data-apply-for="link" hidden>Apply URL (https only) <input name="apply_url" type="url" maxlength="2000" pattern="https://.+"></label>
 <label>Status <select name="status"><option value="live">Live</option><option value="draft">Draft</option></select></label>
 <label class="inline"><input type="checkbox" name="featured" value="1"> Featured advert (listed first, with a Featured tag)</label>
-<button type="submit">Save</button> <button type="button" id="reset">New job</button>
+<button type="submit">Save</button> <button type="button" id="new-job">New job</button>
 <p id="msg" role="status"></p>
 <p id="view" hidden></p>
 </form></section>
 <section><h2>Jobs</h2>
-<label>Search <input id="search" type="search" placeholder="Title or employer"></label>
-<label>Status <select id="status-filter"><option value="">All</option><option value="live">Live</option><option value="draft">Draft</option><option value="closed">Closed</option></select></label>
-<table><thead><tr><th>Title</th><th>Employer</th><th>Status</th><th>Closing</th><th></th></tr></thead><tbody id="jobs"></tbody></table></section>
+<label id="company-box">Company <input id="company-filter" type="search" maxlength="100" list="company-names" autocomplete="off" placeholder="Part of a company name, e.g. Gaia Talent"><datalist id="company-names"></datalist></label>
+<label>Search job titles <input id="search" type="search" maxlength="100" placeholder="Part of a job title, e.g. engineer"></label>
+<label>Status <select id="status-filter"><option value="">All</option><option value="live" selected>Live</option><option value="draft">Draft</option><option value="closed">Closed</option></select></label>
+<p><label class="inline"><input type="checkbox" id="select-all"> Select every open job shown</label> <button type="button" id="bulk-close">Close selected</button> <span id="count" role="status"></span></p>
+<table class="jobs"><thead><tr><th>Title</th><th>Employer</th><th>Status</th><th>Closing</th><th></th></tr></thead><tbody id="jobs"></tbody></table>
+<p id="pager"><button type="button" id="prev-page">Previous</button> <span id="page-info"></span> <button type="button" id="next-page">Next</button></p></section>
 </main>
 <script src="/admin/console.js" defer></script>
 </body></html>`;
@@ -76,7 +164,16 @@ label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100
 label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}
 fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}
-button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}`;
+button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
+.desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
+.tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible{outline:2px solid #14301f;outline-offset:2px}
+.hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}
+header,td{overflow-wrap:anywhere}input,select,textarea,fieldset{box-sizing:border-box;max-width:100%}#pager button:disabled{opacity:.5;cursor:default}
+@media (max-width:640px){body{padding:.6rem}table.jobs,table.jobs tbody,table.jobs tr,table.jobs td{display:block;width:auto}
+table.jobs thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+table.jobs tr{border:1px solid #d5e3d9;border-radius:6px;margin:.5rem 0;padding:.3rem .5rem}
+table.jobs td{border:0;padding:.15rem 0}table.jobs td[data-label]:not([data-label=""])::before{content:attr(data-label) ": ";font-weight:600}
+table.jobs td button{margin:.15rem 0}}`;
 
 const CONSOLE_JS = `'use strict';
 (function () {
@@ -86,8 +183,11 @@ const CONSOLE_JS = `'use strict';
   const tbody = document.getElementById('jobs');
   const search = document.getElementById('search');
   const statusFilter = document.getElementById('status-filter');
+  const company = document.getElementById('company-filter'); // staff page only (the employer page has no Company box)
   const SITE = document.body.getAttribute('data-site');
+  const STAFF = document.body.getAttribute('data-staff') || '';
   let all = [];
+  let copying = null; // B4: the job a Copy was taken from (the closing date must be set again before Save)
   const say = (t) => { msg.textContent = t; };
   async function api(method, path, body) {
     const headers = { 'Content-Type': 'application/json' };
@@ -107,17 +207,26 @@ const CONSOLE_JS = `'use strict';
     }
     view.hidden = !(urls && urls.length);
   }
+  // B5.3 (Diana, 3 Dec): the title search and status filter run server-side (?q=, ?status=) over every page,
+  // so an employer with hundreds of jobs finds similar titles; ticked open jobs close together (Close selected).
+  const countEl = document.getElementById('count');
+  const selectAll = document.getElementById('select-all');
+  const picked = new Set();
+  const labels = document.querySelectorAll ? Array.from(document.querySelectorAll('table.jobs thead th')).map((th) => th.textContent) : [];
   function render() {
-    const q = search.value.trim().toLowerCase();
-    const st = statusFilter.value;
     tbody.replaceChildren();
+    for (const id of Array.from(picked)) if (!all.some((j) => j.id === id && j.status !== 'closed')) picked.delete(id);
     for (const j of all) {
-      if (st && j.status !== st) continue;
-      if (q && (j.title + ' ' + j.employer).toLowerCase().indexOf(q) < 0) continue;
       const tr = document.createElement('tr');
       tr.append(cell(j.title), cell(j.employer), cell(j.status), cell(j.closing));
       const td = document.createElement('td');
-      td.append(button('Edit', () => fill(j)));
+      if (j.status !== 'closed') { // B5.4: tick to close several at once (Close selected)
+        const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pick'; cb.checked = picked.has(j.id); cb.setAttribute('data-id', j.id);
+        cb.setAttribute('aria-label', 'Select ' + j.title);
+        cb.addEventListener('change', () => { if (cb.checked) picked.add(j.id); else picked.delete(j.id); });
+        td.append(cb, ' ');
+      }
+      td.append(button('Edit', () => fill(j)), ' ', button('Copy', () => copyJob(j)));
       if (j.status === 'live') {
         const a = document.createElement('a'); a.href = j.url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = 'View';
         td.append(' ', a);
@@ -134,11 +243,12 @@ const CONSOLE_JS = `'use strict';
           const r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(j.id), { version: j.version, status: 'live' });
           if (r.status === 400 && (r.data.fields || []).indexOf('closing') >= 0) { fill(j); form.elements.status.value = 'live'; say('The closing date has passed: set a new one and Save to reopen.'); return; }
           say(r.status === 200 ? 'Reopened.' : 'Reopen failed: ' + (r.data.error || r.status));
-          if (r.status === 200) showView([r.data.url]);
+          if (r.status === 200) showView(r.data.urls || [r.data.url]);
           load();
         }));
       }
       tr.append(td);
+      Array.from(tr.children).forEach((c, i) => c.setAttribute('data-label', labels[i] || '')); // 390px card layout
       tbody.append(tr);
     }
     const dl = document.getElementById('employers');
@@ -147,13 +257,82 @@ const CONSOLE_JS = `'use strict';
       const o = document.createElement('option'); o.value = name; dl.append(o);
     }
   }
+  // B5.4.1 S2: ONE server page per request (PAGE rows; Previous / Next), never every page: walking 19,498 jobs at 200 a
+  // page used most of RATE_ADMIN_PER_MIN and the next search answered rate_limited. Search, Status and Company all
+  // filter server-side (?q= ?status= ?employer=), combined.
+  const PAGE = 50;
+  const prevBtn = document.getElementById('prev-page');
+  const nextBtn = document.getElementById('next-page');
+  const pageInfo = document.getElementById('page-info');
+  let offset = 0;
+  let nextOffset = null;
+  let loadSeq = 0;
   async function load() {
-    const r = await api('GET', '/api/admin/jobs?limit=200');
+    const seq = ++loadSeq;
+    const qs = '&q=' + encodeURIComponent(search.value.trim().slice(0, 100)) + '&status=' + encodeURIComponent(statusFilter.value)
+      + (company ? '&employer=' + encodeURIComponent(company.value.trim().slice(0, 100)) : '');
+    const r = await api('GET', '/api/admin/jobs?limit=' + PAGE + '&offset=' + offset + qs);
+    if (seq !== loadSeq) return; // a newer search started
+    if (r.status !== 200) { say(r.status === 429 ? 'Too many requests: wait a minute, then search again.' : 'Could not load jobs: ' + (r.data.error || r.status)); return; }
     all = r.data.jobs || [];
+    nextOffset = r.data.next_offset ?? null;
+    const total = typeof r.data.total === 'number' ? r.data.total : null;
+    const filtered = Boolean(search.value.trim() || statusFilter.value || (company && company.value.trim()));
+    const range = all.length ? (offset + 1) + '-' + (offset + all.length) : '0';
+    if (countEl) countEl.textContent = total === null ? all.length + (all.length === 1 ? ' job' : ' jobs') + ' on this page' : total + (total === 1 ? ' job' : ' jobs') + (filtered ? ' match' : '');
+    if (pageInfo) pageInfo.textContent = 'Showing ' + range + (total === null ? '' : ' of ' + total);
+    if (prevBtn) prevBtn.disabled = offset === 0;
+    if (nextBtn) nextBtn.disabled = nextOffset === null;
+    if (selectAll) selectAll.checked = false;
     render();
   }
-  search.addEventListener('input', render);
-  statusFilter.addEventListener('change', render);
+  function reload() { offset = 0; picked.clear(); load(); } // a new filter starts at page 1 with nothing ticked
+  if (prevBtn) prevBtn.addEventListener('click', () => { offset = Math.max(0, offset - PAGE); picked.clear(); load(); });
+  if (nextBtn) nextBtn.addEventListener('click', () => { if (nextOffset !== null) { offset = nextOffset; picked.clear(); load(); } });
+  let typing = null;
+  search.addEventListener('input', () => { clearTimeout(typing); typing = setTimeout(reload, 350); });
+  statusFilter.addEventListener('change', reload);
+  if (company) {
+    const names = document.getElementById('company-names');
+    let suggesting = null;
+    let lastSuggest = '';
+    company.addEventListener('input', () => {
+      clearTimeout(suggesting);
+      suggesting = setTimeout(async () => {
+        reload();
+        const v = company.value.trim().slice(0, 100);
+        if (v.length < 2 || v === lastSuggest) return;
+        lastSuggest = v;
+        const r = await api('GET', '/api/admin/jobs'.replace(/jobs$/, 'employers') + '?q=' + encodeURIComponent(v)); // staff page only
+        if (r.status !== 200 || !names) return;
+        names.replaceChildren();
+        for (const e of r.data.employers || []) { const o = document.createElement('option'); o.value = e.name; names.append(o); }
+      }, 350);
+    });
+  }
+  if (selectAll) selectAll.addEventListener('change', () => {
+    for (const j of all) if (j.status !== 'closed') { if (selectAll.checked) picked.add(j.id); else picked.delete(j.id); }
+    render();
+  });
+  const bulk = document.getElementById('bulk-close');
+  if (bulk) bulk.addEventListener('click', async () => {
+    // B5.4.1: only the ticked rows on the page shown (the checkboxes in the table), never a job off-screen
+    const shown = new Set();
+    for (const tr of Array.from(tbody.children)) for (const td of Array.from(tr.children)) for (const x of Array.from(td.children || [])) {
+      if (x.className === 'pick' && x.checked) shown.add(x.getAttribute('data-id'));
+    }
+    const ids = all.filter((j) => picked.has(j.id) && shown.has(j.id) && j.status !== 'closed');
+    if (!ids.length) { say('Tick the jobs to close first.'); return; }
+    if (!window.confirm('Close ' + ids.length + (ids.length === 1 ? ' job' : ' jobs') + '? They leave the public board. You can reopen each one later.')) return;
+    let ok = 0; const failed = [];
+    for (const j of ids) {
+      const c = await api('POST', '/api/admin/jobs/' + encodeURIComponent(j.id) + '/close');
+      if (c.status === 200) { ok++; picked.delete(j.id); } else failed.push(j.title);
+    }
+    say('Closed ' + ok + (failed.length ? '. Not closed: ' + failed.join('; ') : '.'));
+    if (selectAll) selectAll.checked = false;
+    load();
+  });
   // Exactly one apply target per mode: show the matching field, clear the other so the API never sees both.
   function syncMode() {
     const mode = form.elements.apply_mode.value;
@@ -167,9 +346,9 @@ const CONSOLE_JS = `'use strict';
   }
   // A region select per chosen site; editing shows only the job's own site.
   function syncSites() {
-    const editing = Boolean(form.elements.id.value);
+    const editing = Boolean(form.elements.job_id.value);
     for (const s of ['ie', 'uk']) {
-      const on = editing ? form.elements.id.value.indexOf(s + ':') === 0 : form.elements['site_' + s].checked;
+      const on = editing ? form.elements.job_id.value.indexOf(s + ':') === 0 : form.elements['site_' + s].checked;
       form.querySelector('[data-region-for="' + s + '"]').hidden = !on;
     }
     document.getElementById('sites').hidden = editing;
@@ -178,11 +357,13 @@ const CONSOLE_JS = `'use strict';
   form.elements.site_ie.addEventListener('change', syncSites);
   form.elements.site_uk.addEventListener('change', syncSites);
   function fill(j) {
+    copying = null; form.elements.closing.required = false;
     for (const el of form.elements) {
       if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..)$/.test(el.name)) continue;
       const v = j[el.name];
       el.value = v == null ? '' : String(v);
     }
+    form.elements.job_id.value = j.id;
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const site = j.id.split(':')[0];
@@ -192,8 +373,33 @@ const CONSOLE_JS = `'use strict';
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
   }
-  document.getElementById('reset').addEventListener('click', () => {
-    form.reset(); form.elements.id.value = ''; form.elements.version.value = '';
+  // B4: Copy = a NEW job with the original's content. The original is never touched: job_id/version stay empty, so
+  // Save POSTs a create; the closing date is left empty and required (staff set a new one).
+  function copyJob(j) {
+    document.getElementById('new-job').click();
+    for (const el of form.elements) {
+      if (!el.name || el.type === 'checkbox' || /^(sector[123]|region_..|job_id|version|closing|status)$/.test(el.name)) continue;
+      const v = j[el.name];
+      el.value = v == null ? '' : String(v);
+    }
+    const secs = j.sectors || [];
+    form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
+    const own = String(j.id).split(':')[0];
+    const sites = j.sites && j.sites.length ? j.sites : [own];
+    for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
+    if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
+    form.elements.status.value = 'live';
+    form.elements.closing.value = ''; form.elements.closing.required = true;
+    form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
+    copying = j.id;
+    syncMode(); syncSites(); showView([]);
+    document.getElementById('form-title').textContent = 'New job (copied from "' + j.title + '")';
+    say('Copied. Set a new closing date, check the details, then Save to post it as a new job.');
+  }
+  // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)
+  document.getElementById('new-job').addEventListener('click', () => {
+    copying = null; form.elements.closing.required = false;
+    HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
     syncMode(); syncSites(); showView([]);
     document.getElementById('form-title').textContent = 'Post a job';
@@ -201,6 +407,7 @@ const CONSOLE_JS = `'use strict';
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = form.elements;
+    if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: invalid_input (closing). A copied job needs a new closing date.'); return; }
     const body = {};
     for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
@@ -212,12 +419,12 @@ const CONSOLE_JS = `'use strict';
     body.apply_url = f.apply_url.value;
     body.featured = f.featured.checked;
     let r;
-    if (f.id.value) {
-      const site = f.id.value.split(':')[0];
+    if (f.job_id.value) {
+      const site = f.job_id.value.split(':')[0];
       body.region = f['region_' + site].value;
       for (const k of ['summary', 'job_type', 'sal_text', 'period']) if (!(k in body)) body[k] = '';
       body.version = Number(f.version.value);
-      r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.id.value), body);
+      r = await api('PUT', '/api/admin/jobs/' + encodeURIComponent(f.job_id.value), body);
     } else {
       body.sites = ['ie', 'uk'].filter((s) => f['site_' + s].checked);
       if (!body.sites.length) { say('Choose at least one site to post to.'); return; }
@@ -225,16 +432,42 @@ const CONSOLE_JS = `'use strict';
       for (const s of body.sites) body.region_by_site[s] = f['region_' + s].value;
       r = await api('POST', '/api/admin/jobs', body);
     }
-    if (r.status === 409) say('Someone else edited this job. Reload and try again.');
-    else if (r.status >= 400) say('Not saved: ' + (r.data.error || r.status) + (r.data.fields ? ' (' + r.data.fields.join(', ') + ')' : ''));
+    if (r.status >= 400) say(saveErrorText(r.status, r.data, STAFF));
     else {
       say('Saved. It is on the public board within 5 minutes.');
       const urls = r.data.urls || (r.data.url ? [r.data.url] : []);
-      document.getElementById('reset').click();
+      document.getElementById('new-job').click();
       if (body.status !== 'draft') showView(urls);
     }
     load();
   });
+  // Description formatting toolbar (formatDesc above, embedded verbatim)
+  // the bundler wraps named functions in __name(...) (esbuild keepNames); define it so the embedded copy runs in the browser
+  var __name = (f) => f;
+  const formatDesc = ${formatDesc.toString()};
+  const saveErrorText = ${saveErrorText.toString()};
+  const desc = document.getElementById('desc');
+  const tools = document.getElementById('desc-tools');
+  function applyFmt(action) {
+    if (!desc) return;
+    const url = action === 'a' ? window.prompt('Link address (https://... or mailto:...)', 'https://') : '';
+    if (action === 'a' && url == null) { desc.focus(); return; }
+    const r = formatDesc(desc.value, desc.selectionStart, desc.selectionEnd, action, url);
+    if (r.error) { say(r.error); desc.focus(); return; }
+    desc.value = r.value;
+    desc.focus();
+    desc.setSelectionRange(r.start, r.end);
+  }
+  if (tools && tools.querySelectorAll) {
+    for (const b of tools.querySelectorAll('button[data-fmt]')) b.addEventListener('click', () => applyFmt(b.getAttribute('data-fmt')));
+  }
+  if (desc) {
+    desc.addEventListener('keydown', (ev) => {
+      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
+      const k = String(ev.key || '').toLowerCase();
+      if (k === 'b' || k === 'i') { ev.preventDefault(); applyFmt(k); }
+    });
+  }
   syncSites();
   load();
 })();

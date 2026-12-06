@@ -12,6 +12,8 @@
 // allows it everywhere so a consented production page never breaks.
 // Every other response (JSON, XML, redirects, CVs) gets a lock-down CSP: default-src 'none'; frame-ancestors 'none'.
 
+import { TEMPLATES } from './site_assets.gen.js';
+
 export const GA4_CSP = {
   'script-src': ['https://www.googletagmanager.com'],
   'connect-src': ['https://www.google-analytics.com', 'https://region1.google-analytics.com', 'https://analytics.google.com', 'https://www.googletagmanager.com'],
@@ -37,12 +39,31 @@ async function sha256B64(text) {
   return btoa(bin);
 }
 
-/** CSP 'sha256-...' sources for every inline executable <script> in `html` (build_site.inline_script_hashes in JS). */
+const executable = (attrs) => !/\bsrc\s*=/i.test(attrs) && !/type\s*=\s*["']?application\/(ld\+)?json/i.test(attrs);
+
+// B3 R2-01: only the page TEMPLATES' own inline scripts (the theme bootstrap in _shell) are ever hashed into the CSP.
+// A script that reached the response any other way (user content past the sanitiser) is not allowed to run.
+let templateBodies = null;
+function templateScriptBodies() {
+  if (!templateBodies) {
+    templateBodies = new Set();
+    const walk = (v) => {
+      if (typeof v === 'string') {
+        for (const m of v.matchAll(SCRIPT_RE)) if (executable(m[1])) templateBodies.add(m[2]);
+      } else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+    };
+    walk(TEMPLATES);
+  }
+  return templateBodies;
+}
+
+/** CSP 'sha256-...' sources for the inline executable <script>s in `html` that are template scripts
+ * (build_site.inline_script_hashes in JS). */
 export async function inlineScriptHashes(html) {
+  const allowed = templateScriptBodies();
   const out = new Set();
   for (const m of String(html).matchAll(SCRIPT_RE)) {
-    const attrs = m[1];
-    if (/\bsrc\s*=/i.test(attrs) || /type\s*=\s*["']?application\/(ld\+)?json/i.test(attrs)) continue;
+    if (!executable(m[1]) || !allowed.has(m[2])) continue;
     out.add(`'sha256-${await sha256B64(m[2])}'`);
   }
   return [...out].sort();

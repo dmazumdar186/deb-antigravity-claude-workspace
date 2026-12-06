@@ -1,0 +1,42 @@
+{
+  "email": "debanjan@prodcraft.fyi",
+  "mode": "idp",
+  "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/",
+  "started": "2026-12-04T11:54:22.277Z",
+  "steps": [
+    {
+      "k": "access_login",
+      "at": "2026-12-04T11:54:23.080Z",
+      "status": 200,
+      "host": "misty-sea-a24f.cloudflareaccess.com",
+      "idps": [
+        "OIDC"
+      ]
+    },
+    {
+      "k": "idp_form",
+      "at": "2026-12-04T11:54:23.532Z",
+      "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/authorize",
+      "text": "GreenJobs staff sign-in Enter your GreenJobs staff email address. We will email you a 6-digit sign-in code. Email address Email me a code"
+    },
+    {
+      "k": "code_page",
+      "at": "2026-12-04T11:54:24.208Z",
+      "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/authorize",
+      "text": "Check your email If this address is on the GreenJobs staff list, a 6-digit code is on its way from GreenJobs. It works once, for 10 minutes. 6-digit code Sign in No email after 5 minutes? Check spam, then start again from the staff console link.",
+      "requested_at": "2026-12-04T11:54:24.208Z"
+    },
+    {
+      "k": "code_received",
+      "at": "2026-12-04T11:54:38.255Z",
+      "note": "code typed (not recorded)"
+    },
+    {
+      "k": "error",
+      "at": "2026-12-04T11:54:39.728Z",
+      "msg": "Error: page.waitForURL: net::ERR_ABORTED; maybe frame was detached?\n=========================== logs ===========================\nwaiting for navigation until \"load\"\n============================================================",
+      "url": "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp/authorize",
+      "text": "Check your email If this address is on the GreenJobs staff list, a 6-digit code is on its way from GreenJobs. It works once, for 10 minutes. 6-digit code Sign in No email after 5 minutes? Check spam, then start again from the staff console link."
+    }
+  ]
+}

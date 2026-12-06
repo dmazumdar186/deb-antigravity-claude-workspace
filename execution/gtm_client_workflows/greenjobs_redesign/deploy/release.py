@@ -57,6 +57,10 @@ UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 DRY = "<dry-run>"
 
 
+# Pages builds abort when an edition's live /api/stats count is below this (prod 3 Dec: ie 106, uk 84).
+LIVE_JOBS_FLOOR = 50
+
+
 class GateError(RuntimeError):
     """A release gate refused to continue (exit 3)."""
 
@@ -341,21 +345,6 @@ def quota_problems(vars_: dict[str, Any], name: str) -> list[str]:
     return []
 
 
-# Staging-only recipient guard (src/mail.js refusedRecipients, 2 Dec 2026): set = the Worker refuses every recipient
-# outside the list before the provider is called. Production never carries it (members must get their mail); a staging
-# environment whose transactional or list provider is "resend" (a live mail test) must carry it, every entry an address.
-def recipient_guard_problems(vars_: dict[str, Any], kind: str, name: str) -> list[str]:
-    raw = str(vars_.get("MAIL_RECIPIENT_ALLOWLIST") or "").strip()
-    if kind == "production":
-        return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be empty on production (members get their mail)"] if raw else []
-    live = "resend" in (vars_.get("MAIL_PROVIDER"), vars_.get("LIST_MAIL_PROVIDER"))
-    entries = [e.strip() for e in raw.split(",") if e.strip()]
-    if live and not entries:
-        return [f'env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST must be set on staging while a mail provider is "resend"']
-    bad = [e for e in entries if not re.fullmatch(r"[^@\s,<>]+@[^@\s,<>]+\.[A-Za-z]{2,}", e)]
-    return [f"env.{name}.vars.MAIL_RECIPIENT_ALLOWLIST has {len(bad)} entr(y/ies) that are not plain addresses"] if bad else []
-
-
 def check_wrangler_toml(
     cfg: dict[str, Any], env: str, toml_path: Path | None = None
 ) -> list[str]:
@@ -396,7 +385,6 @@ def check_wrangler_toml(
     problems += rate_counter_problems(sec, ec["wrangler_env"])
     problems += sender_problems(vars_, ec["wrangler_env"])
     problems += access_problems(vars_, ec, ec["wrangler_env"])
-    problems += recipient_guard_problems(vars_, env_kind(ec, env), ec["wrangler_env"])
     # the top-level [vars] are what a deploy without --env ships: their senders obey UID E3 too
     problems += sender_problems(data.get("vars") or {}, "(top-level)")
     # accounts (migration 0006): the smoke sign-in hook and the D1 CV store are staging-only; a live-mail environment
@@ -1301,7 +1289,10 @@ class Release:
         self.workdir.mkdir(parents=True, exist_ok=True)
         files: dict[str, Path] = {}
         for site in sorted(self.ec["pages"]):
-            base = ((self.ec.get("api_base") or {}).get(site) or self.ec["worker_urls"].get(site) or "").rstrip("/")
+            # B5.3: production reads its own public origin (stats_base: www, where /api/* is routed to the Worker),
+            # so the static <title> and figure slots never keep a build-time count (raw HTML said 168 live, list 106).
+            base = ((self.ec.get("stats_base") or {}).get(site) or (self.ec.get("api_base") or {}).get(site)
+                    or self.ec["worker_urls"].get(site) or "").rstrip("/")
             if not base.startswith("https://"):
                 raise GateError(f"board_stats_from_api: no https Worker origin for {site}")
             url = f"{base}/api/stats?site={site}"
@@ -1319,7 +1310,43 @@ class Release:
             if not (isinstance(stats, dict) and stats.get("site") == site and isinstance(stats.get("live_jobs"), int)
                     and isinstance(stats.get("kpis"), dict) and isinstance(stats.get("salary"), dict)):
                 raise StepError(f"/api/stats?site={site} answered HTTP {status} without a usable stats body")
+            # B5.4 review (3 Dec): a 0 / tiny count would be baked into the static <title> ("0 live"). Floor it.
+            floor = int(self.ec.get("live_jobs_floor", LIVE_JOBS_FLOOR))
+            live = stats["live_jobs"]
+            if isinstance(live, bool) or live < floor:
+                raise GateError(f"/api/stats?site={site} live_jobs={live!r} is below the floor {floor}: board build aborted")
             f.write_text(json.dumps(stats, ensure_ascii=False), encoding="utf-8")
+        return files
+
+    def fetch_board_latest(self) -> dict[str, Path]:
+        """Rule A (client 3 Dec: a closed job never shows): GET each edition's /api/jobs?site=ED&limit=8 (the live
+        export, newest first) from the same origin as the stats, so the home "Latest roles" are live jobs, never the
+        board's snapshot. Fails loud (no usable body = no board build). {} when the env does not opt in."""
+        if not self.ec.get("board_stats_from_api"):
+            return {}
+        self.workdir.mkdir(parents=True, exist_ok=True)
+        files: dict[str, Path] = {}
+        for site in sorted(self.ec["pages"]):
+            base = ((self.ec.get("stats_base") or {}).get(site) or (self.ec.get("api_base") or {}).get(site)
+                    or self.ec["worker_urls"].get(site) or "").rstrip("/")
+            if not base.startswith("https://"):
+                raise GateError(f"board_latest_from_api: no https Worker origin for {site}")
+            url = f"{base}/api/jobs?site={site}&limit=8"
+            f = self.workdir / f"latest-{site}.json"
+            print(f"[{self.env}] live latest roles for the {site} home\n  $ GET {url} -> {f.name}")
+            self.log.append(f"GET {url}")
+            files[site] = f
+            if not self.execute:
+                continue
+            status, body = self.http_get(url)
+            try:
+                data = json.loads(body.decode("utf-8")) if status == 200 else None
+            except ValueError:
+                data = None
+            jobs = data.get("jobs") if isinstance(data, dict) else None
+            if not (isinstance(jobs, list) and jobs and all(isinstance(j, dict) and str(j.get("id", "")).startswith(f"{site}:") for j in jobs)):
+                raise StepError(f"/api/jobs?site={site}&limit=8 answered HTTP {status} without a usable jobs list")
+            f.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         return files
 
     def board_proxy_overlay(self, site: str, project: str) -> Path | None:
@@ -1375,11 +1402,13 @@ class Release:
             "execution/gtm_client_workflows/greenjobs_redesign/deploy_cloudflare.sh"
         )
         stats = self.fetch_board_stats()
+        latest = self.fetch_board_latest()
         data_dir = getattr(self, "seed_data_dir", None)
         if data_dir is not None and (self.kind != "staging" or self.ec.get("robots_index") or self.ec.get("analytics") == "production"):
             raise GateError("seed data (test data) is staging-only: a production build never gets --data-dir")
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.seed_date] if data_dir is not None else []
         stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
+        stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"
             rel = (

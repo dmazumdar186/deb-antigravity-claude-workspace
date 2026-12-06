@@ -1,0 +1,11 @@
+req-api-nocv direct POST /api/apply without cv (bypassing the browser): 400 {"error":"cv_required","message":"Please attach your CV (PDF or Word, up to 5 MB).","fields":["cv"]}
+req-nocv cv input required attr: 
+req-nocv cv label: CV (PDF or Word, up to 5 MB)
+req-nocv browser validity of CV input: {"valid":false,"msg":"Please select a file."}
+req-nocv POST /api/apply: not sent (blocked in the browser)
+req-nocv on-page status: Please correct the highlighted fields.
+req-withcv cv input required attr: 
+req-withcv cv label: CV (PDF or Word, up to 5 MB)
+req-withcv browser validity of CV input: {"valid":false,"msg":"Please select a file."}
+req-withcv POST /api/apply: 201 {"ok":true,"status":"received","delivery":"dry_run"}
+req-withcv on-page status: Application received. Thank you: it is on its way to the advertiser.

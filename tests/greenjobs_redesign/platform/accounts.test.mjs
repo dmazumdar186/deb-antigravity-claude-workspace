@@ -137,7 +137,7 @@ test('token expiry, tampering and a token for another key are refused', async ()
   assert.match(await html.text(), /not valid, has expired or was already used/);
 });
 
-test('no account enumeration: unknown, known and needs-recovery addresses get the same answer; only a real account is mailed', async () => {
+test('no account enumeration: unknown, known and needs-recovery addresses get the same answer; every address is mailed, only a real account gets a link', async () => {
   const w = await world();
   const ans = [];
   for (const email of ['ana.test@example.com', 'nobody@example.com', 'jobs@acme-ecology.example']) {
@@ -149,7 +149,11 @@ test('no account enumeration: unknown, known and needs-recovery addresses get th
   const html = await Promise.all(['ana.test@example.com', 'nobody@example.com'].map(async (email, i) =>
     (await w.fetch(req('POST', '/ie/account/sign-in', { body: { email }, json: false, ip: `198.51.100.${20 + i}` }))).headers.get('Location')));
   assert.equal(html[0], html[1]);
-  assert.equal(w.mail.calls.filter((c) => c.payload.to[0] === 'nobody@example.com').length, 0);
+  // B5 (operator 3 Dec): "we have emailed" is true for every address: nobody@ gets the create-an-account mail (twice:
+  // two requests), never a usable link
+  const nobody = w.mail.calls.filter((c) => c.payload.to[0] === 'nobody@example.com');
+  assert.equal(nobody.length, 2);
+  assert.ok(nobody.every((c) => c.payload.subject === 'Create your GreenJobs account' && !/verify\?t=/.test(c.payload.text)));
   assert.equal(w.db.q('SELECT COUNT(*) AS n FROM account_login_tokens WHERE account_id IS NULL')[0].n, 2); // same work, never usable
 });
 
@@ -374,7 +378,10 @@ test('delete my account: data gone, tombstone kept, session ended, the address n
   assert.equal((await (await w.fetch(req('GET', '/ie/account/', { cookie: s.cookie }))).json()).signed_in, false);
   const n = w.mail.calls.length;
   await w.fetch(req('POST', '/ie/account/sign-in', { body: { email: 'ana.test@example.com' }, ip: '198.51.100.99' }));
-  assert.equal(w.mail.calls.length, n);
+  // B5 (operator 3 Dec): the address no longer signs in; it gets the "create an account" mail, never a sign-in link
+  assert.equal(w.mail.calls.length, n + 1);
+  assert.equal(w.mail.calls.at(-1).payload.subject, 'Create your GreenJobs account');
+  assert.doesNotMatch(w.mail.calls.at(-1).payload.text, /verify\?t=/);
   // a re-import never resurrects it
   for (const sql of importSql()) w.db.sqlite.exec(sql);
   assert.equal(w.db.q('SELECT status FROM accounts WHERE id = ?1', s.me.account.id)[0].status, 'deleted');
@@ -488,3 +495,24 @@ test('legacy URL: /ie/account (no slash) 301s to the sign-in page', async () => 
 });
 
 void signToken;
+
+test('one-click apply with CV_STORAGE r2: the application keeps its own CV copy (listed for the employer), mail still attaches it', async () => {
+  const w = await world({ CV_STORAGE: 'r2' });
+  const s = await signIn(w, 'old.timer@example.org');
+  await w.fetch(req('POST', '/ie/account/cv', { cookie: s.cookie, form: cvForm(s, PDF_BYTES) }));
+  const n = w.mail.calls.length;
+  const r = await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s);
+  assert.equal(r.status, 201);
+  const { application_id: id } = await r.json();
+  const key = w.db.q('SELECT cv_key FROM applications WHERE id = ?1', id)[0].cv_key;
+  assert.match(key, /^cv\/ie\/\d{4}\/\d{2}\/[0-9a-f-]{36}\.pdf$/);
+  assert.deepEqual(w.r2.objects.get(key).bytes, PDF_BYTES);
+  assert.equal(w.mail.calls[n].payload.attachments[0].filename, 'cv.pdf');
+  // the account's CV can be deleted without losing the application's copy
+  const accountKeys = w.db.q("SELECT store_key FROM account_cvs WHERE status = 'current'").map((x) => x.store_key);
+  assert.ok(!accountKeys.includes(key));
+  // a duplicate stores nothing new
+  const before = w.r2.objects.size;
+  assert.equal((await (await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s)).json()).status, 'already_received');
+  assert.equal(w.r2.objects.size, before);
+});

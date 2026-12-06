@@ -128,6 +128,137 @@ def test_publish_text():
     check(css == '.a {x: 1;}.b::after { content: ";" }.c,.d { y: 2 }', f"publish_text(css=True): joins after {{ }} ; , only, keeps quoted ';' intact ({css!r})")
 
 
+_ACORN_TOKENS = r"""
+const acorn = require('internal/deps/acorn/acorn/dist/acorn');
+const pairs = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+const toks = (s) => { const out = []; for (const t of acorn.tokenizer(s, { ecmaVersion: 'latest', sourceType: 'script' })) out.push(t.type.label + '\u0001' + (t.value === undefined ? '' : String(t.value))); return out; };
+const bad = [];
+for (const [name, a, b] of pairs) {
+  try { const x = toks(a), y = toks(b); if (x.length !== y.length || x.some((v, i) => v !== y[i])) { let i = 0; while (x[i] === y[i]) i++; bad.push(name + ' differs at token ' + i + ': ' + JSON.stringify(x[i]) + ' vs ' + JSON.stringify(y[i])); } }
+  catch (e) { bad.push(name + ': ' + e.message); }
+}
+process.stdout.write(JSON.stringify(bad));
+"""
+
+
+def _token_diffs(pairs: list[tuple[str, str, str]]) -> list[str] | None:
+    """Compare JS token streams (node's bundled acorn, comments excluded); None when node/acorn cannot run."""
+    try:
+        proc = subprocess.run(
+            ["node", "--expose-internals", "-e", _ACORN_TOKENS],
+            input=json.dumps(pairs),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return json.loads(proc.stdout)
+
+
+def test_b541_publish_text_comment_scanner():
+    """B5.4.1 S1: a '/*' inside a // comment, a string or a regex must not open a block comment."""
+    src = (
+        "function init() {\n  // answers /api/* on this host\n  fetch(base + '/api/stats?site=' + ed)\n"
+        "    .catch(function () { /* offline */ });\n  var s = \"/*\", t = '*/';\n  var re = /\\/*x/g;\n"
+        "  return a /* gap */ + b; // keep /* this\n}\nvar u = `x /* y */ ${ {a: 1}.a } z`;\n"
+    )
+    out = build_site.publish_text(src)
+    check(
+        "fetch(base + '/api/stats?site=' + ed)" in out,
+        "b541 S1: a '/api/*' inside a // comment does not swallow the next lines",
+    )
+    check(
+        "/* offline */" not in out and "/* gap */" not in out,
+        "b541 S1: real block comments are still stripped",
+    )
+    check(
+        '"/*"' in out and "'*/'" in out and "/\\/*x/g" in out,
+        "b541 S1: '/*' in strings and regex literals survives",
+    )
+    check(
+        "`x /* y */ ${ {a: 1}.a } z`" in out,
+        "b541 S1: '/*' inside a template literal survives",
+    )
+    check(
+        "a   + b" in out or "a + b" in out or "a  + b" in out,
+        "b541 S1: an inline block comment leaves whitespace, not glued tokens",
+    )
+    tmpl = build_site.publish_text("var h = `\n    <p>\n// not a comment\n    </p>`;\n")
+    check(
+        tmpl == "var h = `\n    <p>\n// not a comment\n    </p>`;\n",
+        f"b541 S1: multi-line template literal kept verbatim ({tmpl!r})",
+    )
+    diffs = _token_diffs(
+        [
+            ("synthetic", src, out),
+            ("template", "var h = `\n    <p>\n// not a comment\n    </p>`;\n", tmpl),
+        ]
+    )
+    if diffs is None:
+        skip("b541 S1: node --expose-internals acorn unavailable (token comparison)")
+    else:
+        check(
+            diffs == [],
+            f"b541 S1: synthetic sources keep every JS token after publish_text ({diffs})",
+        )
+
+
+def test_b541_built_js_tokens_identical(tmp_root: Path):
+    """B5.4.1 S1: every shipped JS file has the same token stream as its source (only comments/whitespace go), every
+    built JS file parses, and the built live.js still fetches /api/stats."""
+    pairs = []
+    for path in sorted((SRC / "js").glob("*.js")):
+        if path.name.endswith(".test.js"):
+            continue
+        text = path.read_text(encoding="utf-8")
+        pairs.append((path.name, text, build_site.publish_text(text)))
+    diffs = _token_diffs(pairs)
+    if diffs is None:
+        skip(
+            "b541 S1: node --expose-internals acorn unavailable (built JS token comparison)"
+        )
+    else:
+        check(
+            diffs == [] and len(pairs) >= 10,
+            f"b541 S1: all {len(pairs)} src/js files publish with an identical token stream ({diffs[:3]})",
+        )
+    out = tmp_root / "site_b541"
+    rc = build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE)
+    check(rc == 0, "b541 S1: fixture build succeeds")
+    if rc != 0:
+        return
+    live = _read(out / "js" / "live.js")
+    check(
+        "fetch(base + '/api/stats?site=' + ed" in live
+        and "function init()" in live
+        and "apply(document, s)" in live,
+        "b541 S1: built js/live.js still calls /api/stats and applies the answer",
+    )
+    built = [
+        (
+            p.name,
+            (SRC / "js" / p.name).read_text(encoding="utf-8"),
+            p.read_text(encoding="utf-8"),
+        )
+        for p in sorted((out / "js").glob("*.js"))
+    ]
+    diffs = _token_diffs(built)
+    if diffs is not None:
+        check(
+            diffs == [],
+            f"b541 S1: every built js/*.js has its source's exact token stream ({diffs[:3]})",
+        )
+    check(
+        build_site.check_built_js(out) == [],
+        "b541 S1: every built js/*.js parses (node --check) and starts 'use strict'",
+    )
+
+
 def test_guard_output(tmp_root: Path):
     check(bool(build_site.guard_output(SRC, SRC)), "guard_output: refuses --out == --src")
     check(bool(build_site.guard_output(SRC, Path("/etc"))), "guard_output: refuses an --out outside the allowed areas")
@@ -258,6 +389,15 @@ def test_fixture_build(tmp_root: Path):
     uk_home = (out / "uk" / "index.html").read_text(encoding="utf-8")
     check("Senior Ecologist" not in uk_home and "Conservation Officer" in ie_home and "Conservation Officer" in uk_home,
           "integration: UK home/latest never lists an Ireland-only role; the NI role is on both editions")
+    # live test 4 Dec: the home "Latest roles" linked jobs/<n>/index.html (410 on the live board); every home job link is
+    # now the Worker's /{ed}/jobs/<id>/ page, and no home link anywhere targets jobs/<n>/index.html
+    for ed_key, home in (("ie", ie_home), ("uk", uk_home)):
+        hrefs = re.findall(r'href="([^"]*)"', home)
+        legacy = [h for h in hrefs if re.search(r"jobs/[^/\"?]+/index\.html", h)]
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', home)
+        check(not legacy and bool(rows) and all(re.fullmatch(rf"\.\./{ed_key}/jobs/[A-Za-z0-9-]+/", h) for h in rows)
+              and all((out / ed_key / "jobs" / h.split("/")[-2] / "index.html").exists() for h in rows),
+              f"home links: {ed_key} latest rows link ../{ed_key}/jobs/<id>/ (built pages), none to jobs/<n>/index.html (legacy {legacy[:2]}, rows {rows[:2]})")
     ie_jobs = json.loads((out / "ie" / "jobs" / "index.html").read_text(encoding="utf-8").split('id="gj-data">')[1].split("</script>")[0])["jobs"]
     check(len(ie_jobs) == 8 and "8 live" in ie_home and any(j["loc_class"] == "uk" for j in ie_jobs), f"integration: IE hero/dataset count 8 (every scraped role, the London one labelled UK), got {len(ie_jobs)}")
     check("0 roles excluded; 1 UK-only role shown with a UK label" in (out / "ie" / "for-keith" / "index.html").read_text(encoding="utf-8") and "5 Ireland-only roles kept off greenjobs.co.uk" in (out / "uk" / "for-keith" / "index.html").read_text(encoding="utf-8"),
@@ -475,6 +615,17 @@ def test_keith_pages_and_copy(tmp_root: Path):
     check(ie.index('id="h-latest"') < ie.index('id="h-sectors"') < ie.index('id="h-insight"') < ie.index('id="h-why"') < ie.index('id="h-emp"') < ie.index('id="h-alert"'), "keith C1: IE home section order")
     check(uk.index('id="h-latest"') < uk.index('id="h-sectors"') < uk.index('id="h-map"') < uk.index('id="h-insight"') < uk.index('id="h-why"') < uk.index('id="h-emp"') < uk.index('id="h-alert"'), "keith C1: UK home section order")
     check("Advertise once. Reach candidates across the GreenJobs specialist network." in ie, "keith E5: network line in the home employer section")
+    why_text = ("<b>We are the longest running specialist jobsboard and network for the Environmental, Sustainability and Renewables sectors.</b> "
+                "Since 2008, we have successfully connected employers and jobseekers helping fill 1000's of jobs across the environmental, "
+                "sustainability and renewable energy sectors. GreenJobs is also proud to be a <b>Certified B Corporation.</b>")
+    for ed_key, page in (("ie", ie), ("uk", uk)):
+        why = page.split('id="h-why"')[1].split("</section>")[0]
+        check(why_text in why and 'class="facts' not in why, f"B5.3 C: {ed_key} Why GreenJobs carries the client's wording verbatim")
+        hero_mark = page.split('class="hero__trust"')[1].split("</div>")[0]
+        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
+              f"B5.3 B: {ed_key} hero B Corp mark links bcorporation.net in a new tab")
+        if 'data-strip="clients"' in page:
+            check(page.index('data-strip="clients"') < page.index('id="h-latest"'), f"B5.3 Keith 16:57: {ed_key} client logo ticker sits above Latest roles")
     emp_ie = (out / "ie" / "employers" / "index.html").read_text(encoding="utf-8")
     emp_uk = (out / "uk" / "employers" / "index.html").read_text(encoding="utf-8")
     check("Request advertising rates" in emp_ie and 'href="mailto:' in emp_ie and emp_ie.index("Request advertising rates") < emp_ie.index('id="h-orgs"'), "keith E1: rate CTA high on the employers page")
@@ -1243,7 +1394,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
         t = _read(p)
         # 2026-09-28 visual fix: the home hero trust box now opens with the confirmed wording
         # "<b>Certified B Corporation.</b>" beside the mark (client request); that one use is allowed too.
-        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>', "", t)
+        # B5.3 (3 Dec): the client's own "Why GreenJobs" wording claims it ("proud to be a Certified B Corporation");
+        # that sentence and the hero link's aria-label (names the mark it wraps) are allowed too.
+        stripped = re.sub(r'alt="Certified B Corporation"|<b>Certified B Corporation\.</b>|proud to be a <b>Certified B Corporation\.</b>'
+                          r'|aria-label="Certified B Corporation \(opens', "", t)
         if "Certified B Corporation" in stripped:
             bad.append(str(p.relative_to(out)))
     check(not bad, f"panel B3: 'Certified B Corporation' appears only as the mark's alt ({bad[:3]})")
@@ -1264,7 +1418,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     emp_ie = _read(out / "ie" / "employers" / "index.html")
     check(" from " not in emp_ie.split('class="lede"')[1].split("</p>")[0] and "employers are on" not in emp_ie, "panel B6: IE employers lede has no employer count")
     check("Request rates and post" not in emp_uk and emp_uk.count("Request advertising rates") >= 3, "panel B6: one CTA label everywhere")
-    check("Send us the job description and logo; we post it and email you when it is live." in emp_uk and "account management" in emp_uk, "panel B6: done-for-you line from brief.md")
+    # B5 (operator 3 Dec): "Posting is done for you" gave way to self-registration; the done-for-you email stays as the secondary route
+    check("Posting is done for you" not in emp_uk and 'account/register-company/index.html"' in emp_uk and "Register your company" in emp_uk
+          and re.search(r'note--dfy">.*Register your company</a>.*href="mailto:[^"]+@[^"]+">', emp_uk) is not None and "account management" in emp_uk,
+          "B5: register-your-company entry point first, info@ email as the secondary route")
     rows = re.findall(r"<tr><th scope=\"row\">(.*?)</th>(.*?)</tr>", emp_uk)
     member_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.rsplit("<td", 1)[1].startswith(">Included")]
     premium_incl = [r for r, cells in rows if cells.count("<td") == 2 and cells.split("<td", 2)[1].startswith(">Included")]
@@ -1764,7 +1921,7 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     popups = _read(SRC / "js" / "popups.js"); fit_js = _read(SRC / "js" / "fit.js"); compass = _read(SRC / "js" / "compass.js")
     # A. honesty: the words "Certified B Corporation" survive only as the mark's alt; hero + footer carry the generic line
     for label, page in (("ie home", home), ("uk home", uk_home)):
-        stripped = page.replace('alt="Certified B Corporation"', "")
+        stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation\.</b>|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
         check("Certified B Corporation" not in stripped and "Certified B Corp" not in stripped, f"r4b A: {label} makes no 'Certified B Corp' text claim outside the alt")
         hero = page.split('class="hero__trust"')[1].split("</div>")[0]
         check('class="hero__bcorp"' in hero and "B Corps are businesses independently certified" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
@@ -1904,6 +2061,51 @@ def test_r2_defects(tmp_root: Path):
     check("• Lead site investigations" in _read(SRC / "js" / "adbuilder.js"), "r2 #11: example text carries a three-line bullet block")
     check(".hbar__v{font-size:var(--small);font-weight:600;width:6ch;min-width:6ch" in css and "min-height:40px" in css.split(".role__meta{")[1].split("}")[0] and ".adb__card .role{min-height:0}" in css, "r2 #18/#19/#20: fixed value column, chip-row min-height, no forced preview card height")
     check('style="max-width:760px"' in _read(SRC / "templates" / "compass.html") and ".fit .sec-head h2{margin-bottom:12px}" in css, "r2 #16: compass intro shares the quiz width; fit heading gap")
+
+
+def test_home_latest_from_live_export(tmp_root: Path):
+    """Rule A (client 3 Dec): the home "Latest roles" come from the live export (release.py --latest-json = the
+    deployed Worker's /api/jobs, newest first), never the snapshot; a job whose closing date has passed never shows,
+    and every row links the Worker's /{ed}/jobs/<slug>/ page."""
+    from datetime import date as _date
+    today = _date(2026, 12, 4)
+    live = {"ie": [
+        {"id": "ie:strat:11519144", "title": "Senior Planner", "employer": "Department of Housing, Local Government and Heritage (DHLGH)",
+         "location": "Dublin", "type": "Permanent", "sal_text": "€70,000", "sectors": ["Policy, planning & advisory"], "posted": "2026-12-03", "closing": "2026-12-17"},
+        {"id": "ie:gaia:9360", "title": "Ecologist", "employer": "Gaia Talent", "location": "Cork", "type": "Contract", "sal_text": "",
+         "sectors": [], "posted": "2026-12-02", "closing": None},
+        {"id": "ie:strat:1", "title": "Closed Yesterday", "employer": "X", "location": "Galway", "type": "Permanent", "sal_text": "",
+         "sectors": [], "posted": "2026-12-01", "closing": "2026-12-03"}]}
+    saved = dict(build_site.LATEST_JOBS)
+    try:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(live)
+        out = tmp_root / "site_latest"
+        check(build_site.build(SRC, out, editions=["ie", "uk"], fixture=FIXTURE, today=today) == 0, "rule A: fixture build with --latest-json")
+        home = (out / "ie" / "index.html").read_text(encoding="utf-8")
+        rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)">([^<]+)</a>', home)
+        check([h for h, _ in rows] == ["../ie/jobs/11519144/", "../ie/jobs/gaia-9360/"],
+              f"rule A: ie home Latest roles are exactly the live export's open jobs, newest first, as /ie/jobs/<slug>/ (got {rows})")
+        wp = json.loads((out / build_site.WORKER_PAGES_FILE).read_text(encoding="utf-8"))
+        check(wp == ["ie/jobs/11519144", "ie/jobs/gaia-9360", "ie/jobs/1"] or set(wp) >= {"ie/jobs/11519144", "ie/jobs/gaia-9360"},
+              f"rule A: the build records the Worker-served job pages for the deploy's validate_site run ({wp})")
+        rc = subprocess.run([sys.executable, str(REPO / "execution/gtm_client_workflows/greenjobs_redesign/validate_site.py"), str(out)],
+                            capture_output=True, text=True).stdout
+        check("does not resolve" not in rc, "rule A: standalone validate_site accepts the live Latest links")
+        check("Closed Yesterday" not in home and 'data-closing="2026-12-17"' in home and "Logo_81237.png" in home,
+              "rule A: the closed export row is dropped; rows carry data-closing (live.js) and the employer logo")
+        uk = (out / "uk" / "index.html").read_text(encoding="utf-8")
+        uk_rows = re.findall(r'<div class="row__body"><h3><a href="([^"]+)"', uk)
+        check(all(re.fullmatch(r"\.\./uk/jobs/[A-Za-z0-9-]+/", h) for h in uk_rows), "rule A: uk (no export given) keeps /uk/jobs/<id>/ links")
+        build_site.LATEST_JOBS.clear()
+        out2 = tmp_root / "site_latest_fallback"
+        check(build_site.build(SRC, out2, editions=["ie", "uk"], fixture=FIXTURE, today=_date(2099, 1, 1)) == 0, "rule A: fallback build far in the future")
+        fb = (out2 / "ie" / "index.html").read_text(encoding="utf-8")
+        closings = re.findall(r'data-closing="([0-9-]+)"', fb)
+        check(all(c >= "2099-01-01" for c in closings), f"rule A: without an export no closed job is listed (closings {closings[:3]})")
+    finally:
+        build_site.LATEST_JOBS.clear()
+        build_site.LATEST_JOBS.update(saved)
 
 
 # Last, so script mode (build/run_tests.sh) also runs every test defined above, test_r2_defects included

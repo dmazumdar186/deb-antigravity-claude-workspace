@@ -299,11 +299,17 @@ export async function sendListMail(ctx, { channel, kind, key, period, site, buil
 
 // ---------- tiny HTML pages for confirm / unsubscribe ----------
 
+// B4 (production row-12 test): these pages carry same-origin POST forms (alerts/newsletter confirm, re-confirm). Under
+// 'no-referrer' Chromium sends `Origin: null` on the form POST and corsHeaders() refuses it (403 origin_not_allowed).
+// 'same-origin' sends the real Origin on same-origin POSTs and no Referer (so no token URL) cross-origin; same policy
+// as the account pages (accounts/routes.js ACCOUNT_REFERRER_POLICY). corsHeaders() is NOT relaxed: null stays refused.
+export const LIST_PAGE_REFERRER_POLICY = 'same-origin';
+
 const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'Cache-Control': 'no-store',
   'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
+  'Referrer-Policy': LIST_PAGE_REFERRER_POLICY,
   'X-Frame-Options': 'DENY',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
 };

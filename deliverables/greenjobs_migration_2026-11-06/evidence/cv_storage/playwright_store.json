@@ -1,0 +1,18 @@
+{
+  "phase": "store",
+  "apply_cv": 201,
+  "apply_nocv": 201,
+  "uploaded": {
+    "bytes": 611,
+    "sha256": "46e9d080cff21f1043ec3e370272653c38fbd9e44633a5a60cb39c7922440533"
+  },
+  "downloaded": {
+    "bytes": 611,
+    "sha256": "46e9d080cff21f1043ec3e370272653c38fbd9e44633a5a60cb39c7922440533",
+    "suggested": "cv.pdf"
+  },
+  "match": true,
+  "owner_status": 200,
+  "rival_status": 404,
+  "anon_status": 401
+}

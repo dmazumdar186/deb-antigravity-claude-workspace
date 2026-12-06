@@ -44,6 +44,7 @@ class FakeCF:
         self.api_calls: list[tuple[str, str]] = []
         self.gets: list[str] = []
         self.stats_status = 200
+        self.live_jobs = 106
         self.pending, self.fail_on, self.backup_ok, self.workdir = (
             pending,
             fail_on,
@@ -137,8 +138,14 @@ class FakeCF:
     def http_get(self, url):
         """The deployed Worker's public /api/stats (release.fetch_board_stats); offline."""
         self.gets.append(url)
+        if "/api/jobs?" in url:  # release.fetch_board_latest: the live export's newest jobs (rule A)
+            site = url.split("site=", 1)[1].split("&", 1)[0]
+            jobs = [{"id": f"{site}:strat:{100 + i}", "title": f"Role {i}", "closing": "2099-01-01"} for i in range(8)]
+            return self.stats_status, json.dumps({"today": "2026-12-04", "jobs": jobs}).encode()
         site = url.rsplit("site=", 1)[-1]
-        body = {"site": site, "live_jobs": 2, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        body = {"site": site, "live_jobs": self.live_jobs, "salary": {"n_jobs": 2}, "kpis": {"live": 2}}
+        if self.live_jobs is None:
+            del body["live_jobs"]
         return self.stats_status, json.dumps(body).encode()
 
     def api(self, method, path, token, account, body=None):
@@ -709,12 +716,16 @@ def test_stage_builds_boards_with_live_stats_for_both_editions(cfg, tmp_path, no
     assert fake.gets == [
         "https://greenjobs-platform-staging.debanjan186.workers.dev/api/stats?site=ie",
         "https://greenjobs-platform-staging-uk.debanjan186.workers.dev/api/stats?site=uk",
+        "https://greenjobs-platform-staging.debanjan186.workers.dev/api/jobs?site=ie&limit=8",
+        "https://greenjobs-platform-staging-uk.debanjan186.workers.dev/api/jobs?site=uk&limit=8",
     ]
     builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
     assert len(builds) == 2
     for b in builds:
         pairs = [b[i + 1] for i, a in enumerate(b) if a == "--stats-json"]
         assert [x.split("=")[0] for x in pairs] == ["ie", "uk"]
+        latest = [b[i + 1] for i, a in enumerate(b) if a == "--latest-json"]  # rule A: home rows from the live export
+        assert [x.split("=")[0] for x in latest] == ["ie", "uk"]
     uk_build = next(b for b in builds if b[b.index("--board-site") + 1] == "uk")
     assert uk_build[uk_build.index("--api-base") + 1] == "https://greenjobs-platform-staging-uk.debanjan186.workers.dev"
     assert json.loads((tmp_path / "work" / "staging" / "stats-uk.json").read_text(encoding="utf-8"))["site"] == "uk"
@@ -729,11 +740,32 @@ def test_stage_stops_when_stats_are_unusable(cfg, tmp_path, no_toml_placeholders
     assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
 
 
-def test_production_does_not_fetch_stats_or_deploy_extra_workers(cfg, tmp_path, no_toml_placeholders):
+@pytest.mark.parametrize("live", [0, 49, None])
+def test_stage_stops_when_live_jobs_is_below_floor_or_missing(cfg, tmp_path, no_toml_placeholders, live):
+    # B5.4 review: a 0 / missing count must never be published as "0 live" in the static <title>.
+    fake = FakeCF()
+    fake.live_jobs = live
+    rel, fake = mk(resolved(cfg), "staging", tmp_path, fake)
+    with pytest.raises((release.GateError, release.StepError)):
+        rel.stage()
+    assert not any("deploy_cloudflare.sh" in " ".join(c) for c in fake.calls)
+    assert not any("build_site.py" in " ".join(c) for c in fake.calls)
+
+
+def test_production_builds_boards_from_live_www_stats_and_deploys_no_extra_workers(cfg, tmp_path, no_toml_placeholders):
+    # B5.4 (3 Dec 2026): the prod raw-HTML <title> said 168 / 92 live while the list showed 106 / 84, because
+    # production built its boards without --stats-json. Production now reads its own www /api/stats.
     rel, fake = mk(resolved(cfg), "production", tmp_path, execute=False)
     rel.deploy_worker()
     rel.deploy_boards()
-    assert fake.gets == [] and not any("--stats-json" in l or "staging-uk" in l for l in rel.log)
+    assert "GET https://www.greenjobs.ie/api/stats?site=ie" in rel.log
+    assert "GET https://www.greenjobs.co.uk/api/stats?site=uk" in rel.log
+    assert "GET https://www.greenjobs.ie/api/jobs?site=ie&limit=8" in rel.log  # rule A: never the snapshot's roles
+    assert "GET https://www.greenjobs.co.uk/api/jobs?site=uk&limit=8" in rel.log
+    assert fake.gets == []  # dry run: nothing fetched
+    builds = [c for c in fake.calls if "build_site.py" in " ".join(c)]
+    assert all([b[i + 1].split("=")[0] for i, a in enumerate(b) if a == "--stats-json"] == ["ie", "uk"] for b in builds)
+    assert not any("staging-uk" in l for l in rel.log)
 
 
 @pytest.mark.parametrize(

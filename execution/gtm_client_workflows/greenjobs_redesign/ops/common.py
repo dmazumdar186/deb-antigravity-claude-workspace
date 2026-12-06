@@ -72,7 +72,7 @@ assert all(
 FILTER_KEYS = ("sector", "loc", "type", "q")
 # New static pages (GAP J12/J17): board-relative path -> template under SITE_SRC/templates. Redirects target them
 # only once build_site.py renders them (see redirects.new_page_ready); until then those old URLs go home.
-NEW_PAGES = {"account/": "account.html", "contact/": "contact.html", "report-a-concern/": "report_concern.html"}
+NEW_PAGES = {"account/": "account.html", "account/register/": "register.html", "account/register-company/": "register_company.html", "contact/": "contact.html", "report-a-concern/": "report_concern.html"}
 
 
 def now_iso() -> str:

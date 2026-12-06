@@ -1,7 +1,11 @@
 // Account pages on the board host: /{site}/account/... (server-rendered forms, no JS needed; a request with
 // Accept: application/json gets JSON instead, which the staging smoke and the tests use).
 //   GET  /{site}/account/              signed in: profile, saved jobs, alerts, CV, apply, delete; else the sign-in form
-//   POST /{site}/account/sign-in       {email}: one answer whatever the address (no account enumeration)
+//   POST /{site}/account/sign-in       {email}: one answer whatever the address (no account enumeration), and ALWAYS one
+//                                      mail (operator 3 Dec: never "we have emailed you" unless a mail goes): a sign-in
+//                                      link, or for an address with no account a "create an account" mail with both
+//                                      registration links, or for an account needing staff help where to write
+//   GET|POST /{site}/account/register, register-company, register/verify   self-registration (register.js, migration 0014)
 //   POST /{site}/account/password      {login, password}: the Strategies password (passwords.js, migration 0008); login =
 //                                      email or recruiter username; one answer for every miss (no enumeration)
 //   GET  /{site}/account/verify?t=     a "Sign in" button (a mail scanner's GET never spends the single-use link)
@@ -10,19 +14,21 @@
 //   GET  /{site}/account/cv            the current CV (owner only)
 //   GET  /{site}/account/applications  the member's own applications (routes/applications.js)
 // Every POST but sign-in/verify needs the session + csrf field; every POST needs a same-origin Origin/Referer.
-// Old Strategies URLs (candLogin.asp, candRegister.asp, jobWishList.asp, clientLogin.asp ...) 301 to /{site}/account/
-// (ops/redirects.py LEGACY_PAGES). Employer users sign in here too; /employer/ then accepts their session.
+// Old Strategies URLs (candLogin.asp, jobWishList.asp, clientLogin.asp ...) 301 to /{site}/account/; candRegister.asp and
+// its variants to /{site}/account/register/ (ops/redirects.py LEGACY_PAGES). Employer users sign in here too; /employer/ then accepts their session.
 
 import {
   accountKey, accountOrigin, accountsEnabled, consumeToken, createSession, csrfFor, currentSession, cvStore, emailHash,
-  endSession, issueToken, keepVersions, randomToken, sameOrigin, sessionCookie, signInEmail,
+  endSession, issueToken, keepVersions, noAccountEmail, accountHelpEmail, randomToken, sameOrigin, sessionCookie, signInEmail,
+  SIGNIN_HELP, staffAddress,
 } from './core.js';
+import { candidateFormHtml, ipDayLimit, mailAnswer, registerCandidate, registerCompany, registerPage, registerVerify, registerVerifyPage, registrationsOf } from './register.js';
 import { clientIp, err, intVar, json, nowIso, safeEqual, sha256Hex, SECURITY_HEADERS, todayUtc } from '../util.js';
-import { isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
+import { cvKey, isValidEmail, normEmail, safeParam, sniffCv, validateApplication } from '../validate.js';
 import { shellCtx, shellPage } from '../render/pages.js';
 import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
-import { dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
+import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
@@ -52,7 +58,15 @@ async function cvAwaiting(db, accountId) {
 }
 
 const MESSAGES = {
-  sent: 'If that address has a GreenJobs account, we have emailed it a sign-in link. It works once, for 15 minutes. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
+  // B5 fix pass: the "sent" answers never claim a send (a known-bounced address gets nothing, and the screen must not
+  // reveal that), and they name every case the mail can be (sign-in link, "create an account", staff help).
+  sent: 'If we can deliver to that address, an email from GreenJobs is on its way: your sign-in link if it has a GreenJobs account (it works once, for 15 minutes), or what to do next if not. Nothing within 5 minutes? Check your spam or junk folder, and check that you used the email address of your account, not your old username.',
+  throttled: 'That address already asked for an email from GreenJobs within the last hour, so we did not send another one now. Check your inbox and your spam or junk folder: the newest email from GreenJobs is the one to use. Still nothing? Try again in an hour.',
+  throttled_day: 'That address already asked for several emails from GreenJobs in the last 24 hours, so we did not send another one. Check your inbox and your spam or junk folder: the newest email from GreenJobs is the one to use. Still nothing? Try again tomorrow, or email {help} and staff will help.',
+  register_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to finish creating your account (it works once, for 15 minutes), or, if the address already has an account, a sign-in link or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
+  company_sent: 'If we can deliver to that address, an email from GreenJobs is on its way: a link to confirm your company registration (it works once, for 15 minutes), or what to do next. Nothing within 5 minutes? Check your spam or junk folder.',
+  registered: 'Your account is ready. Add your details and upload your CV below.',
+  company_registered: 'Thank you, your email address is confirmed. GreenJobs staff review every new company and email you when yours is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.',
   signed_out: 'You are signed out.',
   link_invalid: 'That sign-in link is not valid, has expired or was already used. Ask for a new one below.',
   password_wrong: 'That email address or username and password do not match. Try again, or email yourself a sign-in link below.',
@@ -67,10 +81,15 @@ const MESSAGES = {
   deleted: 'Your account and its data are deleted.',
 };
 
-// Panel 24 Nov (fix 4): where a person who is stuck at sign-in writes. IE: Rashieda (customer accounts, ruling in
-// the 24 Nov plan); UK: the board's published contact address (site_assets SHELL.uk.contact). No enumeration: the
-// same copy shows whatever address was typed.
-export const SIGNIN_HELP = { ie: 'rashieda.ely@greenjobs.ie', uk: 'info@greenjobs.co.uk' };
+// SIGNIN_HELP (core.js): where a person who is stuck at sign-in writes. No enumeration: the same copy shows whatever
+// address was typed. Re-exported here for existing importers.
+export { SIGNIN_HELP };
+
+/** The on-screen text for a message key, with the board's staff address filled in. */
+export function messageText(key, site) {
+  const m = MESSAGES[key];
+  return m ? m.replace('{help}', staffAddress(site)) : '';
+}
 
 function helpHtml(site) {
   const to = SIGNIN_HELP[site] || SIGNIN_HELP.ie;
@@ -82,7 +101,7 @@ export function isAccountPath(path) {
   return PATH.test(path);
 }
 
-const wantsJson = (request) => /application\/json/i.test(request.headers.get('Accept') || '') && !/^text\/html/i.test(request.headers.get('Accept') || '');
+export const wantsJson = (request) => /application\/json/i.test(request.headers.get('Accept') || '') && !/^text\/html/i.test(request.headers.get('Accept') || '');
 
 // UX audit 1 Dec (B1, go-live blocker): every account page carries same-origin POST forms checked by sameOrigin(). Under
 // the shared 'no-referrer' (util.js SECURITY_HEADERS) Chrome sends `Origin: null` on a form POST, so every sign-in was
@@ -90,7 +109,7 @@ const wantsJson = (request) => /application\/json/i.test(request.headers.get('Ac
 // URL) cross-origin. sameOrigin() itself is NOT relaxed: `Origin: null` stays refused.
 export const ACCOUNT_REFERRER_POLICY = 'same-origin';
 
-function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
+export function htmlPage(env, site, url, now, title, content, status = 200, extra = {}) {
   const root = `${accountOrigin(env, site, url)}/`;
   const ctx = shellCtx(site, { page: 'account', title: `${title} | GreenJobs`, desc: title, nJobs: 0, today: todayUtc(now), indexable: false, reqHost: url.hostname, root });
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
@@ -98,17 +117,17 @@ function htmlPage(env, site, url, now, title, content, status = 200, extra = {})
   });
 }
 
-function done(c, msgKey, extra = {}, status = 200, headers = {}) {
+export function done(c, msgKey, extra = {}, status = 200, headers = {}) {
   if (wantsJson(c.request)) return json({ ok: status < 400, message: msgKey, ...extra }, status, headers);
   return new Response(null, { status: 303, headers: { Location: `/${c.site}/account/?m=${msgKey}`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...headers } });
 }
 
-function fail(c, code, status, text) {
+export function fail(c, code, status, text) {
   if (wantsJson(c.request)) return err(code, status);
   return htmlPage(c.env, c.site, c.url, c.now, 'Not done', `<h1>Not done</h1><p class="lede" role="alert">${esc(text || 'That did not work. Please go back and try again.')}</p><p><a class="btn" href="/${c.site}/account/">Back to your account</a></p>`, status);
 }
 
-async function readBody(request, max = FORM_MAX) {
+export async function readBody(request, max = FORM_MAX) {
   const ct = (request.headers.get('Content-Type') || '').toLowerCase();
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > max) return { ok: false, status: 413 };
@@ -131,7 +150,7 @@ async function readBody(request, max = FORM_MAX) {
   return { ok: false, status: 415 };
 }
 
-const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+export const str = (v, max = 300) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const audit = (env, now, actor, action, entityId, requestId, detail) =>
   env.DB.prepare(SQL_AUDIT).bind(nowIso(now), actor, action, 'account', entityId, requestId, JSON.stringify(detail || {}));
 
@@ -140,7 +159,8 @@ const audit = (env, now, actor, action, entityId, requestId, detail) =>
 function signInForm(c, note = '') {
   const pw = passwordSignInEnabled(c.env);
   return `<h1>Sign in to your account</h1>
-<p class="lede">GreenJobs has moved to a new site. Your candidate or employer account came with it. ${pw
+<p class="note">New here? <a href="/${c.site}/account/register">Create an account</a>. Registering a company? <a href="/${c.site}/account/register-company">Register your company</a>.</p>
+<p class="lede">GreenJobs has moved to a new site. Used the old site? Your candidate or employer account moved with you. ${pw
     ? 'Sign in with your usual email address (or employer username) and password, or ask us to email you a sign-in link.'
     : 'Enter the email address of your account (not a username) and we will email you a sign-in link.'}</p>
 ${note ? `<p class="note" role="status">${esc(note)}</p>` : ''}
@@ -154,7 +174,15 @@ ${pw ? `<form method="post" action="/${c.site}/account/password" class="account_
 <div class="field"><label for="ac-email">Email address</label><input class="in" id="ac-email" name="email" type="email" required maxlength="254" autocomplete="email"></div>
 <button class="btn btn--lime" type="submit">Email me a sign-in link</button>
 </form>
-${helpHtml(c.site)}`;
+${helpHtml(c.site)}
+<h2 id="register">New to GreenJobs? Create an account</h2>
+<p>Save jobs, set up job alerts, store your CV and apply in one click.</p>
+${candidateFormHtml(c.site)}
+<h2>Hiring?</h2>
+<p><a class="btn" href="/${c.site}/account/register-company">Register your company</a> to post and manage your own jobs. Already registered? Sign in above with your email address.</p>
+<h2>Job alerts, saved jobs and leaving GreenJobs</h2>
+<p>Job alerts: set one up from any <a href="/${c.site}/jobs/index.html">job search</a>; sign in to see, change or stop yours. Saved jobs are in your account once you sign in.
+To stop an email, use the unsubscribe link at the bottom of it. To delete your account, sign in and choose "Delete my account", or email <a href="mailto:${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}">${esc(SIGNIN_HELP[c.site] || SIGNIN_HELP.ie)}</a> from the address of your account.</p>`;
 }
 
 async function signIn(c) {
@@ -164,6 +192,8 @@ async function signIn(c) {
   if (!(await rate(env, { scope: 'signin-ip', key: ipKey, limit: intVar(env, 'RATE_SIGNIN_PER_10MIN', 5), windowSec: 600, nowMs: now.getTime() }))) {
     return fail(c, 'rate_limited', 429, 'Too many requests. Please wait ten minutes and try again.');
   }
+  const day = await ipDayLimit(c);
+  if (day) return day;
   const b = await readBody(request);
   if (!b.ok) return fail(c, 'invalid_form', b.status);
   const raw = str(b.get('email'), 300);
@@ -171,15 +201,24 @@ async function signIn(c) {
   const email = normEmail(raw);
   const acct = await env.DB.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND status = 'active'").bind(email).first();
   const t = await issueToken(env, { email, accountId: acct ? acct.id : null, site, now });
-  let delivery = 'none';
-  if (acct && !t.throttled) {
-    const link = `${accountOrigin(env, site, c.url)}/${site}/account/verify?t=${encodeURIComponent(t.token)}`;
-    const r = await c.mailer.deliver(env, env.DB, signInEmail(env, { to: email, link, site }), { idempotencyKey: `acct-signin:${await sha256Hex(t.token)}`, now });
-    delivery = r.status;
-    if (r.status === 'failed') console.error('accounts: sign-in mail failed');
+  if (t.throttled) return mailAnswer(c, { throttled: t.throttled }, 'sent');
+  // Every address gets exactly one mail (operator 3 Dec): the screen says "we have emailed that address" only because
+  // it is true. Which mail it was is known only to the mailbox holder (no enumeration).
+  const origin = accountOrigin(env, site, c.url);
+  // A sign-in link for a real account stays on the 'other' line; the two mails a stranger can trigger for any address
+  // are on the 'account' line (mail.js ACCOUNT_MAIL_DAILY_CAP), keyed acct-help: / acct-noacct:.
+  let msg;
+  let key = 'acct-signin';
+  if (acct) msg = signInEmail(env, { to: email, link: `${origin}/${site}/account/verify?t=${encodeURIComponent(t.token)}`, site });
+  else if (await env.DB.prepare("SELECT 1 AS x FROM accounts WHERE email_norm = ?1 AND status <> 'active'").bind(email).first()) {
+    msg = accountHelpEmail(env, { to: email, site, help: SIGNIN_HELP[site] || SIGNIN_HELP.ie });
+    key = 'acct-help';
+  } else {
+    msg = noAccountEmail(env, { to: email, site, origin });
+    key = 'acct-noacct';
   }
-  void delivery; // never part of the answer: the same 200 page / JSON for every address (no enumeration)
-  return done(c, 'sent', {}, 200);
+  const r = await c.mailer.deliver(env, env.DB, msg, { idempotencyKey: `${key}:${await sha256Hex(t.token)}`, now, kind: acct ? 'other' : 'account' });
+  return mailAnswer(c, r, 'sent');
 }
 
 // ---------- password sign-in (migration 0008) ----------
@@ -226,7 +265,7 @@ async function passwordSignIn(c) {
   const password = typeof b.get('password') === 'string' ? b.get('password') : '';
   const wrong = (status = 401, key = 'password_wrong') => (wantsJson(request)
     ? json({ error: key }, status)
-    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, MESSAGES[key]), status));
+    : htmlPage(env, site, c.url, now, 'Sign in', signInForm(c, messageText(key, site)), status));
   if (!login || !password || password.length > PASSWORD_MAX) return wrong(400);
   // Keyed on the typed identifier, known or not: a locked and an unknown login look the same.
   const identHash = await sha256Hex(`gj-pw|${login}`);
@@ -314,8 +353,16 @@ async function summary(env, account, site, now) {
     ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
   const cv = await db.prepare("SELECT version, bytes, ext, uploaded_at, origin FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(account.id).first();
   const versions = (await db.prepare("SELECT COUNT(*) AS n FROM account_cvs WHERE account_id = ?1 AND status IN ('current','previous')").bind(account.id).first())?.n || 0;
+  const registrations = await registrationsOf(db, account.id);
+  const held = new Set(registrations.filter((r) => r.status !== 'approved').map((r) => r.employer_id)); // not postable yet
+  // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits
+  const noCredits = [];
+  for (const r of registrations.filter((x) => x.status === 'approved' && x.site === site)) {
+    const e = await db.prepare('SELECT job_credits FROM employer_entitlements WHERE employer_id = ?1').bind(r.employer_id).first();
+    if (e && e.job_credits === 0) noCredits.push(r.company);
+  }
   const employers = env.EMPLOYER_POSTING_ENABLED === '1'
-    ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
+    ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results.filter((e) => !held.has(e.employer_id)) : [];
   const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
   const profile = profileView(await loadProfile(db, account.id, site));
   return {
@@ -328,7 +375,8 @@ async function summary(env, account, site, now) {
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
     cv_versions: versions,
     cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
-    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })) },
+    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits },
+    registrations,
   };
 }
 
@@ -346,6 +394,10 @@ ${j.live && j.site === site ? `<form method="post" action="/${site}/account/appl
 <button class="btn btn--small" type="submit" name="action" value="unsubscribe">Stop this alert</button></form></li>`).join('') : '<li>No job alerts.</li>';
   return `<h1>Your account</h1>${msg ? `<p class="note" role="status">${esc(msg)}</p>` : ''}
 <p>Signed in as ${esc(a.email)}. <form method="post" action="/${site}/account/sign-out" class="inline">${hid}<button class="btn btn--small" type="submit">Sign out</button></form></p>
+${s.registrations.filter((r) => r.status !== 'approved').map((r) => `<p class="note" role="status">${esc(r.company)} (${r.site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}): ${r.status === 'pending'
+    ? 'GreenJobs staff review every new company; you will get an email when this one is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.'
+    : `GreenJobs could not approve this company registration. If you think this is a mistake, email ${esc(staffAddress(site))}.`}</p>`).join('')}
+${(s.employer.no_credits || []).map((n) => `<p class="note" role="status">${esc(n)}: approved. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits with your advertising package. Email <a href="mailto:${esc(staffAddress(site))}">${esc(staffAddress(site))}</a> to arrange them.</p>`).join('')}
 ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
 <h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
 ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}
@@ -364,7 +416,7 @@ ${s.cv ? `<form method="post" action="/${site}/account/cv/delete">${hid}<button 
 async function home(c) {
   const { env, site, request, url, now } = c;
   const sess = await currentSession(request, env, now);
-  const m = MESSAGES[url.searchParams.get('m') || ''] || '';
+  const m = messageText(url.searchParams.get('m') || '', site);
   if (!sess) {
     if (wantsJson(request)) return json({ signed_in: false }, 200);
     return htmlPage(env, site, url, now, 'Sign in', signInForm(c, m));
@@ -608,17 +660,25 @@ async function applyStored(c) {
   if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);
   const appId = `${site}:apply:${crypto.randomUUID()}`;
   const t = nowIso(now);
+  // CV_STORAGE="r2": the application keeps its own copy of the CV (the account's versions are pruned/deletable), so the
+  // employer's applicants page lists it exactly as for the anonymous form (4 Dec P0, old-site parity).
+  const appCvKey = cvStorage(env) === 'r2' ? cvKey(site, now, crypto.randomUUID(), cvRow.ext) : null;
+  if (appCvKey) await env.CVS.put(appCvKey, cvRow.bytes, { httpMetadata: { contentType: cvRow.content_type } });
   const res = await env.DB.prepare(SQL_APP_INSERT).bind(appId, site, 'apply', null, job.id, null, v.value.name, v.value.email, v.value.phone, v.value.cover_note,
-    null, route.to, 'pending', dkey, t, t).run();
-  if (!res.meta || res.meta.changes === 0) return done(c, 'already_applied', { status: 'already_received' });
+    appCvKey, route.to, 'pending', dkey, t, t).run();
+  if (!res.meta || res.meta.changes === 0) {
+    if (appCvKey) await env.CVS.delete(appCvKey);
+    return done(c, 'already_applied', { status: 'already_received' });
+  }
   const audits = [env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.create', 'application', appId, appId, JSON.stringify({ fields: ['job_id', 'cv'], via: 'account_one_click', cv_version: 'current' }))];
   // Same route_fallback row as POST /api/apply, in the same batch (no extra round trip).
   if (route.fallback) audits.push(env.DB.prepare(SQL_AUDIT).bind(t, 'account', 'application.route_fallback', 'application', appId, appId, JSON.stringify({ reason: route.fallback, via: route.via, routing: env.APPLY_ROUTING || 'inbox' })));
   await env.DB.batch(audits);
-  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: null };
+  const cv = { ext: cvRow.ext, type: cvRow.content_type, bytes: cvRow.bytes, size: cvRow.bytes.length, key: appCvKey };
   const status = await deliverApplication(env, c.mailer, appId, job, cv, now);
   if (status === 'failed') {
     await env.DB.prepare('DELETE FROM applications WHERE id = ?1').bind(appId).run();
+    if (appCvKey) await env.CVS.delete(appCvKey);
     return fail(c, 'delivery_failed', 502, 'The application could not be sent. Please try again.');
   }
   return done(c, 'applied', { status: 'received', delivery: status, application_id: appId }, wantsJson(request) ? 201 : 200);
@@ -681,6 +741,9 @@ export async function accountRoute({ request, env, site, url, now, rate, mailer 
     if (sub === '') return new Response(null, { status: 301, headers: { Location: `/${site}/account/`, 'Cache-Control': 'no-store' } });
     if (sub === '/' || sub === '/index.html') return home(c);
     if (sub === '/verify') return verifyPage(c);
+    if (sub === '/register' || sub === '/register/' || sub === '/register/index.html') return registerPage(c, 'candidate');
+    if (sub === '/register-company' || sub === '/register-company/' || sub === '/register-company/index.html') return registerPage(c, 'company');
+    if (sub === '/register/verify') return registerVerifyPage(c);
     if (sub === '/cv') return cvDownload(c);
     if (sub === '/applications') return candidateApplications(c);
     return err('not_found', 404);
@@ -691,6 +754,9 @@ export async function accountRoute({ request, env, site, url, now, rate, mailer 
     case '/sign-in': return signIn(c);
     case '/verify': return verify(c);
     case '/password': return passwordSignIn(c);
+    case '/register': return registerCandidate(c);
+    case '/register-company': return registerCompany(c);
+    case '/register/verify': return registerVerify(c);
     case '/sign-out': return signOut(c);
     case '/profile': return profile(c);
     case '/saved-jobs': return savedJobs(c);

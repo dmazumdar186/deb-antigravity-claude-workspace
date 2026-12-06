@@ -33,10 +33,10 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
   const host = Object.keys(JSON.parse(v.HOST_SITE_MAP))[0];
   const ours = { aud: [GJ_AUD], iss: `https://${GJ_TEAM}`, email: 'debanjan@prodcraft.fyi' };
 
-  test(`${section}: board_otp vars (team, AUD, operator only), no service token, smoke hook off`, () => {
+  test(`${section}: board_otp vars (team, AUD, the six staff), no service token, smoke hook off`, () => {
     assert.equal(v.ACCESS_TEAM_DOMAIN, GJ_TEAM);
     assert.equal(v.ACCESS_AUD, GJ_AUD);
-    assert.equal(v.STAFF_EMAILS, 'debanjan@prodcraft.fyi');
+    assert.equal(v.STAFF_EMAILS, 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie'); // operator 4 Dec: the six staff addresses on every staff list
     assert.equal(v.ACCESS_SERVICE_TOKEN_IDS, '');
     assert.equal(v.ACCOUNT_DEBUG_HOOK, '0');
     assert.equal(v.DRY_RUN, '1');

@@ -1,0 +1,20 @@
+ie: home 200, 8 Latest rows (today 2026-12-04)
+  ../ie/jobs/11519144/ -> page 200; api 200 closing 2026-12-17; in live list True; live True
+  ../ie/jobs/11501460/ -> page 200; api 200 closing 2027-01-11; in live list True; live True
+  ../ie/jobs/11501646/ -> page 200; api 200 closing 2026-12-10; in live list True; live True
+  ../ie/jobs/11501648/ -> page 200; api 200 closing 2026-12-17; in live list True; live True
+  ../ie/jobs/11501006/ -> page 200; api 200 closing 2027-01-13; in live list True; live True
+  ../ie/jobs/11501012/ -> page 200; api 200 closing 2027-01-13; in live list True; live True
+  ../ie/jobs/11501016/ -> page 200; api 200 closing 2027-01-13; in live list True; live True
+  ../ie/jobs/11501029/ -> page 200; api 200 closing 2027-01-13; in live list True; live True
+ie: 8/8 return 200 and are live
+uk: home 200, 8 Latest rows (today 2026-12-04)
+  ../uk/jobs/11502133/ -> page 200; api 200 closing 2026-12-31; in live list True; live True
+  ../uk/jobs/11518978/ -> page 200; api 200 closing 2027-01-08; in live list True; live True
+  ../uk/jobs/11501402/ -> page 200; api 200 closing 2026-12-14; in live list True; live True
+  ../uk/jobs/11501461/ -> page 200; api 200 closing 2027-01-11; in live list True; live True
+  ../uk/jobs/11501574/ -> page 200; api 200 closing 2027-01-07; in live list True; live True
+  ../uk/jobs/11501639/ -> page 200; api 200 closing 2026-12-10; in live list True; live True
+  ../uk/jobs/11501644/ -> page 200; api 200 closing 2026-12-17; in live list True; live True
+  ../uk/jobs/11501026/ -> page 200; api 200 closing 2027-01-13; in live list True; live True
+uk: 8/8 return 200 and are live

@@ -21,6 +21,9 @@ export function redirectFor(urlString, table) {
   const lower = path.toLowerCase();
   const q = u.searchParams;
   const live = new Set(table.live_ids[ed] || []);
+  // B4: the old Strategies staff admin (/jobboard/admin/...) -> the new staff console on the board host (Access-gated).
+  // Checked first, so no other /jobboard/ rule (or the edition-home fallback) catches a staff bookmark.
+  if (lower === '/jobboard/admin' || lower.startsWith('/jobboard/admin/')) return `${table.canonical[ed]}/admin/`;
   const job = (id) => (id && /^[A-Za-z0-9_-]+$/.test(id) && live.has(id) ? `${base}/jobs/${id}/` : `${base}/jobs/`);
 
   if (lower === '/jobboard/cands/jobresults.asp') {

@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { applyRequest, makeWorld, MIGRATIONS_DIR, NOW, REPO, seedJob, workerModule } from './helpers.mjs';
 
-const LIVE = { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications' };
+const LIVE = { DRY_RUN: '0', LIVE_CONFIRM: 'send-applications', CV_STORAGE: 'r2' }; // CV required (4 Dec): the CV is stored, so a failed send stays queued for the cron
 const WORKER = resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker');
 const TOML = readFileSync(resolve(WORKER, 'wrangler.toml'), 'utf8');
 

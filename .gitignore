@@ -120,6 +120,8 @@ deliverables/ad_creative/**/renders/
 
 # greenjobs redesign: the site's own logos are content, not screenshot scratch
 !deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/*.png
+# employer logos from the employers' own sites (4 Dec; Strategies host unreachable): Logo_<employer source_id>.*
+!deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/Logo_*.png
 # GreenJobs client-logo wall (validate_site MIN_CLIENT_TILES=24): the build reads these on every clone (CI, staging)
 !deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/clients/*.png
 # GreenJobs paid banners captured from the live boards (operator ruling 2026-11-21: banners stay on; data/brand_live.json)

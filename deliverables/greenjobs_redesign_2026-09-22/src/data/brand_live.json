@@ -288,6 +288,56 @@
    "bytes": 4836,
    "w": 120,
    "h": 60
+  },
+  "assets/logos/Logo_83526.png": {
+   "source": "https://goldtaptraining.co.uk/wp-content/uploads/2026/01/goldtap-training-logo.png",
+   "sha256": "96c09157afa3539057900f12bd6fa612c6cd291f3cc5937517b6eaaf04dac019",
+   "bytes": 26235,
+   "w": 733,
+   "h": 415,
+   "page": "https://goldtaptraining.co.uk/ (header logo)",
+   "fetched": "2026-12-04",
+   "note": "employer site (old Strategies host unreachable)"
+  },
+  "assets/logos/Logo_83527.png": {
+   "source": "https://images.squarespace-cdn.com/content/v1/651293fd84da925eef19785f/eb35b6bd-f18d-4dc9-84a6-39b7a392a290/COMMUNITY+FOREST+Website+Assets+Logo.png?format=750w",
+   "sha256": "2c110df9da264a6424a0436204810727f7d8c78e1dcddcf18fc1fcc30f27c4dc",
+   "bytes": 102370,
+   "w": 600,
+   "h": 626,
+   "page": "https://www.raisecumbria.co.uk/ (header logo, also og:image)",
+   "fetched": "2026-12-04",
+   "note": "employer site (old Strategies host unreachable)"
+  },
+  "assets/logos/Logo_83441.png": {
+   "source": "https://www.praeter.energy/images/logo-praeter.png",
+   "sha256": "d49c8110bf9fa5bc1826acb9df5aa62b001c710eeabffebd3bcdd766053cd7b6",
+   "bytes": 31505,
+   "w": 1400,
+   "h": 278,
+   "page": "https://www.praeter.energy/ (header logo)",
+   "fetched": "2026-12-04",
+   "note": "employer site (old Strategies host unreachable)"
+  },
+  "assets/logos/Logo_81237.png": {
+   "source": "https://assets.gov.ie/static/images/bdd69b08c446-8dbac92d-aabe-4bda-8874-926178d94f51.height-100.png.png",
+   "sha256": "3913385c9ca721af7907aa400e86ad92d427bcf441a8619af932285a2492504c",
+   "bytes": 22421,
+   "w": 300,
+   "h": 100,
+   "page": "https://www.gov.ie/en/department-of-housing-local-government-and-heritage/ (department page header logo)",
+   "fetched": "2026-12-04",
+   "note": "employer site (old Strategies host unreachable)"
+  },
+  "assets/logos/Logo_79953.png": {
+   "source": "https://www.aether-uk.com/wp-content/themes/aether/assets/images/aether-logo.png",
+   "sha256": "745b83dc648680ee697888c67ca24151dac7f52a07aef075bf199d094212d77c",
+   "bytes": 5373,
+   "w": 220,
+   "h": 63,
+   "page": "https://www.aether-uk.com/ (theme header logo; the page shows the white aether-logo-inverse.png on a dark band, this is its colour sibling in the same theme folder)",
+   "fetched": "2026-12-04",
+   "note": "employer site (old Strategies host unreachable)"
   }
  },
  "sites": {
@@ -1331,6 +1381,12 @@
      "name": "Tetra Tech (Ireland)",
      "logo": "Logo_83057.jpg",
      "company": "tetra-tech-ireland"
+    },
+    "department of housing local government and heritage dhlgh": {
+     "name": "Department of Housing, Local Government and Heritage (DHLGH)",
+     "logo": "Logo_81237.png",
+     "company": "department-of-housing-local-government-and-heritage-dhlgh",
+     "source": "employer site 2026-12-04"
     }
    },
    "banners": {
@@ -2209,6 +2265,36 @@
      "name": "Uplift",
      "logo": "Logo_81436.jpg",
      "company": "uplift"
+    },
+    "gold tap training": {
+     "name": "Gold Tap Training",
+     "logo": "Logo_83526.png",
+     "company": "gold-tap-training",
+     "source": "employer site 2026-12-04"
+    },
+    "raise cumbria community forest": {
+     "name": "Raise: Cumbria Community Forest",
+     "logo": "Logo_83527.png",
+     "company": "raise-cumbria-community-forest",
+     "source": "employer site 2026-12-04"
+    },
+    "praeter": {
+     "name": "Praeter",
+     "logo": "Logo_83441.png",
+     "company": "praeter",
+     "source": "employer site 2026-12-04"
+    },
+    "department of housing local government and heritage": {
+     "name": "Department of Housing, Local Government and Heritage",
+     "logo": "Logo_81237.png",
+     "company": "department-of-housing-local-government-and-heritage",
+     "source": "employer site 2026-12-04"
+    },
+    "aether": {
+     "name": "Aether",
+     "logo": "Logo_79953.png",
+     "company": "aether",
+     "source": "employer site 2026-12-04"
     }
    },
    "banners": {
