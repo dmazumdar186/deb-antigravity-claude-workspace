@@ -502,6 +502,7 @@ async function notify(env, req, t, what, detail, me) {
     } catch (e) { errs.push(`telegram ${e.message}`); }
   } else errs.push('telegram not configured');
   if (!tg && !emailed) console.error('NOTIFY FAILED', ticketKey(t), errs.join('; '));
+  else console.log('NOTIFY', ticketKey(t), `email=${emailed} telegram=${tg}`, errs.join('; '));
 }
 
 // ---------- router ----------

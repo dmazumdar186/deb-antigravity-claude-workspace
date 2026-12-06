@@ -12,12 +12,14 @@ Client tickets entered in the app; staff-created clients and logins; secrets TEL
 Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report table and CSV.
 
 ## Live
-- URL: https://prodcraft-tickets.greenjobs.workers.dev (Worker `prodcraft-tickets`, D1 `prodcraft-tickets`
-  id `883d32f7-c7aa-47cd-8ea6-321b62c0a728`, WEUR).
-- Hosted on the only Cloudflare account reachable from cloud sessions (`Accounts@greenjobs.ie's Account`),
-  on the operator's word (2026-12-06). **Before onboarding a second client (JT, AFV), move it to a
-  Prodcraft-owned account** (export D1, `wrangler d1 create`, import, deploy) so no other client's data sits in
-  GreenJobs' account.
+- URL: https://prodcraft-tickets.prodcraft.workers.dev (Worker `prodcraft-tickets`, D1 `prodcraft-tickets`
+  id `2c279c0b-f89f-4d43-90bc-f15b22b5d1f0`, WEUR) on the Prodcraft account `73dea59c7990683c97cd52038111916c`
+  ("Debanjan@prodcraft.fyi's Account"), pinned as `account_id` in wrangler.toml. Run wrangler with
+  `CLOUDFLARE_API_TOKEN=$PRODCRAFT_CF_TOKEN` (the plain `CLOUDFLARE_API_TOKEN` env var is the GreenJobs account).
+  Note: the env var `PRODCRAFT_CF_ACCOUNT_ID` holds `26e5b8…`, which this token cannot reach; ignore it.
+- Moved 2026-12-06 from the GreenJobs account (old Worker + D1 `883d32f7…` there; delete only on the operator's word).
+- Alerts: Telegram + email via the operator's Gmail SMTP (secrets `SMTP_USER`, `SMTP_PASS`); each notify logs
+  `NOTIFY <key> email=<bool> telegram=<bool>` (see `wrangler tail`).
 - Clients onboarded: GreenJobs (`/c/greenjobs`). Internal test client: `prodcraft-test` (smoke user
   `smoke@prodcraft.test`, disabled 2026-12-06 after reviews; holds smoke tickets PRO-1..3).
 
