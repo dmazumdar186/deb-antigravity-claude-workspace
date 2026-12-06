@@ -115,6 +115,13 @@ x = await client()('/api/tickets/abc'); ok(x.s === 401 || x.s === 404, 'unauth b
 x = await client()('/c/acme', { raw: true }); ok(x.r.status === 200 && /Prodcraft Tickets/.test(x.text) && x.r.headers.get('content-security-policy'), 'shell + CSP');
 x = await client()('/logo.png', { raw: true }); ok(x.r.status === 200, 'logo served');
 
+// Forgot password: same answer for known and unknown emails; rate limited per IP
+x = await client()('/api/forgot', { body: { email: `ann${stamp}@acme.test`, slug: 'acme' } }); ok(x.s === 200 && x.d.ok, 'forgot known email ok');
+x = await client()('/api/forgot', { body: { email: 'nobody@nowhere.test', slug: 'acme' } }); ok(x.s === 200 && x.d.ok, 'forgot unknown email same reply');
+for (let i = 0; i < 3; i++) await client()('/api/forgot', { body: { email: 'x@y.test' } });
+x = await client()('/api/forgot', { body: { email: 'x@y.test' } }); ok(x.s === 429, 'forgot rate limited', x.s);
+x = await ann('/api/password', { body: { current: 'ann-pass-123456', next: 'ann-pass-123456' } }); ok(x.s === 400 && /different/.test(x.d.error), 'same password rejected', x.d.error);
+
 // Rate limit (last: locks this email)
 let last;
 for (let i = 0; i < 9; i++) last = await client()('/api/login', { body: { email: `bob${stamp}@beta.test`, password: 'nope', slug: 'beta' } });
