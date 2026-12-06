@@ -1,0 +1,11 @@
+{
+  "started": "2026-12-06T11:16:07.243Z",
+  "download": {
+    "status": 200,
+    "ct": "application/pdf",
+    "cd": "attachment; filename=\"cv.pdf\"",
+    "bytes": 595
+  },
+  "pass": true,
+  "finished": "2026-12-06T11:16:31.138Z"
+}

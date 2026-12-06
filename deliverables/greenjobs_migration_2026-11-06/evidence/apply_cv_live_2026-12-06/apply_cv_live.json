@@ -1,0 +1,154 @@
+{
+  "host": "www.greenjobs.co.uk",
+  "job": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c",
+  "candidate": "debanjan+gjqa1206@prodcraft.fyi",
+  "started": "2026-12-06T11:04:45.477Z",
+  "steps": [
+    {
+      "k": "link_requested",
+      "at": "2026-12-06T11:04:47.359Z"
+    },
+    {
+      "k": "employer_signed_in",
+      "at": "2026-12-06T11:05:06.985Z",
+      "jobs_status": 200,
+      "n": 5,
+      "job_found": true,
+      "job_status": "closed",
+      "version": 2,
+      "job_keys": [
+        "id",
+        "title",
+        "employer",
+        "location",
+        "status",
+        "version",
+        "closing",
+        "apply_mode",
+        "apply_url",
+        "job_type",
+        "sal_text",
+        "summary",
+        "description",
+        "employer_id",
+        "featured",
+        "premium",
+        "views",
+        "searches",
+        "applications",
+        "apply_email",
+        "sal_min",
+        "sal_max",
+        "currency",
+        "period",
+        "region",
+        "workplace",
+        "url",
+        "sectors"
+      ]
+    },
+    {
+      "k": "reopen_put",
+      "at": "2026-12-06T11:05:07.882Z",
+      "status": 200,
+      "body": {
+        "id": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c",
+        "version": 3,
+        "url": "https://www.greenjobs.co.uk/uk/jobs/gj-35072729-2b1b-4526-b79c-ac826984ed2c/",
+        "urls": [
+          "https://www.greenjobs.co.uk/uk/jobs/gj-35072729-2b1b-4526-b79c-ac826984ed2c/"
+        ]
+      },
+      "closing": "2026-12-08"
+    },
+    {
+      "k": "job_page",
+      "at": "2026-12-06T11:05:08.592Z",
+      "url": "https://www.greenjobs.co.uk/uk/jobs/gj-35072729-2b1b-4526-b79c-ac826984ed2c/",
+      "status": 200,
+      "has_form": 1
+    },
+    {
+      "k": "no_cv_browser",
+      "at": "2026-12-06T11:05:10.590Z",
+      "cv_valueMissing": true,
+      "apply_posts": 0
+    },
+    {
+      "k": "no_cv_server",
+      "at": "2026-12-06T11:05:14.620Z",
+      "responses": [],
+      "err_text": "Please attach your CV (PDF or Word, up to 5 MB)."
+    },
+    {
+      "k": "with_cv_submit",
+      "at": "2026-12-06T11:05:18.175Z",
+      "submitted_at": "2026-12-06T11:05:14.632Z",
+      "responses": [
+        {
+          "status": 201,
+          "body": "{\"ok\":true,\"status\":\"received\",\"delivery\":\"queued\"}",
+          "at": "2026-12-06T11:05:16.004Z"
+        }
+      ],
+      "page_text": "Home / Jobs / Climate & carbon ZZ TEST – please ignore Z ZZ Test – GreenJobs QA London UK Office-based Test advert created by the GreenJobs QA check. Please ignore; it will be closed within the hour. Posted 4 December 2026 · closes 8 December 2026 Description as published by the employer on greenjob"
+    },
+    {
+      "k": "employer_applications",
+      "at": "2026-12-06T11:05:18.979Z",
+      "status": 200,
+      "n": 2,
+      "found": true,
+      "app_id": "uk:apply:98c859b1-dda5-4d68-9b12-544595cbacd7",
+      "keys": [
+        "id",
+        "name",
+        "email",
+        "phone",
+        "cover_note",
+        "date",
+        "source",
+        "files",
+        "answers"
+      ],
+      "files": [
+        {
+          "n": 0,
+          "kind": "cv",
+          "name": "cv.pdf",
+          "bytes": null,
+          "content_type": "application/pdf",
+          "available": true
+        }
+      ]
+    },
+    {
+      "k": "employer_applications_page",
+      "at": "2026-12-06T11:05:20.152Z",
+      "status": 200,
+      "shows_candidate": true
+    },
+    {
+      "k": "cv_download",
+      "at": "2026-12-06T11:05:20.827Z",
+      "path": "/api/employer/applications/uk%3Aapply%3A98c859b1-dda5-4d68-9b12-544595cbacd7/files/1",
+      "status": 404,
+      "ct": "application/json; charset=utf-8",
+      "cd": null,
+      "bytes": 21
+    },
+    {
+      "k": "close_post",
+      "at": "2026-12-06T11:05:21.616Z",
+      "status": 200,
+      "body": {
+        "id": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c",
+        "status": "closed",
+        "version": 4,
+        "already_closed": false
+      }
+    }
+  ],
+  "pass": true,
+  "finished": "2026-12-06T11:05:21.616Z"
+}

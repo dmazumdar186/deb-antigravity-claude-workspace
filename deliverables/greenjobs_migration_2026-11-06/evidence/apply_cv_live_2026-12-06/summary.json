@@ -1,0 +1,23 @@
+{
+ "date": "2026-12-06",
+ "job": "uk:gj:35072729-2b1b-4526-b79c-ac826984ed2c",
+ "application": "uk:apply:98c859b1-dda5-4d68-9b12-544595cbacd7",
+ "steps": {
+  "before_recorded": "PASS",
+  "reopen_employer_put": "PASS",
+  "job_page": "PASS",
+  "no_cv_refused_browser_and_server": "PASS",
+  "apply_with_cv_201": "PASS",
+  "d1_row_sent_cv_key": "PASS",
+  "r2_object_595B": "PASS",
+  "employer_email_cv_attached": "PASS gmail 1a24b079f14381d5",
+  "candidate_confirmation": "none arrived (B8)",
+  "dashboard_lists_application": "PASS",
+  "cv_download_200": "PASS",
+  "closed_and_restored_identical": "PASS"
+ },
+ "findings": [
+  "P2: UK application mail From no-reply@send.greenjobs.ie"
+ ],
+ "p0": []
+}
