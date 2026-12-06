@@ -1,0 +1,8 @@
+{
+  "name": "prodcraft-tickets",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "worker-mailer": "1.3.1"
+  }
+}
