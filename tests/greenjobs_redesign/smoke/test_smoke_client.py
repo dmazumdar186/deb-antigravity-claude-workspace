@@ -73,6 +73,7 @@ class MockGreenJobs:
         asset_url="/css/styles.css",
         worker_copy=False,
         static_job_page=False,
+        list_status=200,
     ):
         self.static_job_page = static_job_page  # GAP 1: True = the board host serves the static Pages copy
         self.worker_copy = worker_copy  # eye r3 R3-2: True = the old Worker that rendered its own job page copy
@@ -100,6 +101,8 @@ class MockGreenJobs:
         self.applications: set[str] = set()
         self.requests: list[tuple[str, str]] = []
         self.idem: dict[str, str] = {}
+        self.list_calls: list[str] = []
+        self.list_status = list_status
         # the same rule source the smoke samples from; offline (the mock board serves no data/jobs.json)
         probe = smoke.Smoke(cfg, "staging", "full", "0" * 40, transport=lambda *a: smoke.Resp(404, {}))
         self.redirects = {site: dict(probe.redirect_rules(site)) for site in ("ie", "uk")}
@@ -131,6 +134,14 @@ class MockGreenJobs:
         path, q = u.path, parse_qs(u.query)
         if re.fullmatch(r"/(ie|uk)/account(/.*)?", path):
             return self.account(method, path, headers, body)
+        if path == "/api/admin/jobs" and method == "GET":  # console list (admin_list_concurrency), any admin host
+            self.list_calls.append(u.hostname)
+            if headers.get("CF-Access-Client-Id") != "cid" or headers.get("CF-Access-Client-Secret") != "csec":
+                return self.r(401, {"error": "unauthenticated"})
+            if self.list_status != 200:
+                return self.r(self.list_status, {"error": "internal"})
+            assert parse_qs(u.query, keep_blank_values=True) == {"limit": ["50"], "offset": ["0"], "q": [""], "status": [""], "employer": [""]}
+            return self.r(200, {"jobs": [], "next_offset": None, "offset": 0, "limit": 50, "total": 0})
         if (
             u.hostname.endswith("pages.dev")
             or u.hostname in ("greenjobs.ie", "greenjobs.co.uk")
@@ -1009,3 +1020,15 @@ def test_stats_parity_fails_after_3_attempts_on_a_stale_edge(cfg):
     assert c["status"] == "fail" and c["detail"].startswith("attempt 1: differs, attempt 2: differs, attempt 3: differs;"), c
     assert "kpis.live" in c["detail"]
     assert smoke.STATS_PARITY_ATTEMPTS == 3 and smoke.STATS_PARITY_WAIT_S == 20
+
+
+def test_admin_list_concurrency_hits_both_boards_x5(cfg):
+    _, by, mock, _ = run(cfg)
+    assert by["admin_list_concurrency"]["status"] == "pass", by["admin_list_concurrency"]
+    assert sorted(set(mock.list_calls)) == ["greenjobs-stg-ie.pages.dev", "greenjobs-stg-uk.pages.dev"]
+    assert len(mock.list_calls) == 10
+
+
+def test_admin_list_concurrency_fails_on_any_500(cfg):
+    _, by, _, _ = run(cfg, list_status=500)
+    assert by["admin_list_concurrency"]["status"] == "fail" and "not 200" in by["admin_list_concurrency"]["detail"]

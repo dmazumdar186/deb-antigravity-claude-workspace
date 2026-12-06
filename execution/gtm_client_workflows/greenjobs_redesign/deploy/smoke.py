@@ -9,7 +9,10 @@ description: Black-box checks of a deployed GreenJobs environment over HTTPS. Re
     build-export auth, and REAL-BROWSER checks (browser_smoke.mjs, Playwright Chromium): on staging the on-page
     apply form of one email-apply job per board is filled and submitted and must show the success message from the
     edition's API base; on every env a link-apply button must point at the employer's URL and the boards must not
-    overflow at 360-430 px (a browser that cannot start fails the gate). Write checks (staging `full` mode only): create an email-mode and a link-mode job
+    overflow at 360-430 px (a browser that cannot start fails the gate). Console-list load (staging `full`, 6 Dec P0
+    class): GET /api/admin/jobs with the console's exact query on IE and UK at the same moment, x rounds (default 5)
+    concurrently, with the service token; every answer must be 200 and the whole burst must finish inside the budget
+    (environments.json smoke.admin_list_concurrency); in full_no_access it is SKIPPED (no token). Write checks (staging `full` mode only): create an email-mode and a link-mode job
     through the admin API with the staging Access service token, poll until public (<= 15 min), apply
     in both modes (DRY_RUN, synthetic applicant, no CV), close both, expect the closed status (410).
     Production `read_only` mode writes nothing unless --canary: one hidden draft job, closed at once,
@@ -29,6 +32,7 @@ outputs: JSON {env, mode, sha, status, checks:[{name,status,detail}]} to --out a
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
 import base64
 import html as html_lib
 import http.client
@@ -1087,6 +1091,47 @@ class Smoke:
         out = call("/sign-out", {"csrf": csrf}, cookie)
         self.rec("account_sign_out", out.status == 200, f"HTTP {out.status}")
 
+    def admin_list_targets(self) -> list[tuple[str, str]]:
+        """(site, origin) for the console list: the board host where it routes to the Worker (staff use it), else the
+        Worker host."""
+        boards = dict(self.sites("board_urls"))
+        return [(s, boards[s] if self.proxied(s) and boards.get(s) else w) for s, w in self.sites("worker_urls") if w]
+
+    def check_admin_list_concurrency(self) -> None:
+        """6 Dec P0 class (two consoles at once -> D1 queued -> /api/admin/jobs 500): the console's list query on every
+        site at the same moment, `rounds` times over, all in flight together, with the service token. Pass = every
+        answer 200 with a jobs array AND the burst inside budget_s."""
+        cfg = self.sc.get("admin_list_concurrency") or {}
+        rounds, budget = int(cfg.get("rounds", 5)), float(cfg.get("budget_s", 15))
+        path = cfg.get("path", "/api/admin/jobs?limit=50&offset=0&q=&status=&employer=")
+        if self.access_headers() is None:
+            self.rec("admin_list_concurrency", False, "GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET not set (required in full mode)")
+            return
+        targets = self.admin_list_targets()
+        calls = [(site, base) for _ in range(rounds) for site, base in targets]
+
+        def one(site_base: tuple[str, str]) -> tuple[str, int, int | None, float]:
+            site, base = site_base
+            t0 = self.clock()
+            r = self.get(base + path, {**(self.access_headers() or {}), "Origin": base, "Accept": "application/json"})
+            body = r.json() if r.status == 200 else None
+            n = len(body["jobs"]) if isinstance(body, dict) and isinstance(body.get("jobs"), list) else None
+            return site, r.status, n, self.clock() - t0
+
+        t0 = self.clock()
+        with concurrent.futures.ThreadPoolExecutor(max_workers=len(calls) or 1) as ex:
+            res = list(ex.map(one, calls))
+        took = self.clock() - t0
+        bad = [f"{s}:{st}" for s, st, n, _ in res if st != 200 or n is None]
+        slow = max((d for *_, d in res), default=0.0)
+        self.rec(
+            "admin_list_concurrency",
+            bool(calls) and not bad and took <= budget,
+            f"{len(calls)} concurrent GET {path.split('?')[0]} ({', '.join(s for s, _ in targets)} x{rounds}): "
+            f"{len(calls) - len(bad)}/{len(calls)} 200, burst {took:.1f}s, slowest {slow:.1f}s (budget {budget:.0f}s)"
+            + (f"; not 200: {', '.join(bad[:10])}" if bad else ""),
+        )
+
     # admin requests a Worker without Access must refuse: (name, method, path key, extra headers)
     FAIL_CLOSED_PROBES = (
         ("anon_console", "GET", "/admin/", {}),
@@ -1190,8 +1235,10 @@ class Smoke:
         self.check_redirects()
         self.check_export()
         if self.mode == "full":
+            self.check_admin_list_concurrency()
             self.write_flow()
         elif self.mode == "full_no_access":
+            self.rec("admin_list_concurrency", None, "SKIPPED-no-access: needs the Access service token (full mode)")
             self.no_access_flow()
         elif self.canary:
             self.canary_flow()
