@@ -1,0 +1,19 @@
+name = "prodcraft-tickets"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "prodcraft-tickets"
+database_id = "REPLACE_AT_DEPLOY"   # deploy.sh fills this from the Prodcraft account
+
+[vars]
+NOTIFY_EMAIL = "debanjan@prodcraft.fyi"
+MAIL_FROM = "Prodcraft Tickets <tickets@prodcraft.fyi>"
+# Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, RESEND_API_KEY

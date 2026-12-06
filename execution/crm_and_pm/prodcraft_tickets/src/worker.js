@@ -1,0 +1,532 @@
+// Prodcraft Tickets: a small, client-isolated issue tracker (Cloudflare Worker + D1).
+// Isolation rule: every client query is filtered by the tenant_id of the signed-in user's
+// session, never by anything the browser sends. Staff (Prodcraft) see all clients.
+
+const SESSION_DAYS = 14;
+const PBKDF2_ITERS = 100000;
+const TYPES = ['bug', 'defect', 'suggestion', 'feedback'];
+const SEVERITIES = ['S1', 'S2', 'S3', 'S4'];
+const PRIORITIES = ['P0', 'P1', 'P2', 'P3'];
+const STATUSES = ['new', 'acknowledged', 'in_progress', 'testing', 'need_info', 'resolved', 'closed', 'wont_fix'];
+const OPEN_STATUSES = ['new', 'acknowledged', 'in_progress', 'testing', 'need_info'];
+const GATES = ['root_cause', 'fix_deployed', 'tested', 'acceptance_met', 'client_verified'];
+const AFFECTED = ['all', 'admins', 'some', 'one'];
+const WORKAROUND = ['none', 'partial', 'yes'];
+// Highest priority a client may pick for each severity (P0 is the most urgent).
+const MAX_PRIORITY = { S1: 0, S2: 1, S3: 2, S4: 3 };
+
+// ---------- helpers ----------
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const bad = (msg) => { throw new HttpError(400, msg); };
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...headers },
+  });
+}
+
+function withSecurityHeaders(resp) {
+  const r = new Response(resp.body, resp);
+  r.headers.set('content-security-policy',
+    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  r.headers.set('x-content-type-options', 'nosniff');
+  r.headers.set('referrer-policy', 'no-referrer');
+  r.headers.set('x-frame-options', 'DENY');
+  r.headers.set('strict-transport-security', 'max-age=31536000');
+  return r;
+}
+
+const enc = new TextEncoder();
+const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const randHex = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+async function sha256(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
+
+async function pbkdf2(password, saltHex) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const salt = new Uint8Array(saltHex.match(/../g).map((h) => parseInt(h, 16)));
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: PBKDF2_ITERS }, key, 256);
+  return hex(bits);
+}
+
+function safeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+
+function genPassword() {
+  // 14 chars, no look-alike characters.
+  const al = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(14));
+  return [...r].map((x) => al[x % al.length]).join('');
+}
+
+function str(v, field, min, max) {
+  const s = typeof v === 'string' ? v.trim() : '';
+  if (s.length < min) bad(min > 1 ? `${field}: please write at least ${min} characters.` : `${field} is required.`);
+  if (s.length > max) bad(`${field}: keep it under ${max} characters.`);
+  return s;
+}
+function oneOf(v, list, field) { if (!list.includes(v)) bad(`${field} is required.`); return v; }
+
+function cookie(req, name) {
+  const c = req.headers.get('cookie') || '';
+  for (const part of c.split(';')) {
+    const [k, ...v] = part.trim().split('=');
+    if (k === name) return v.join('=');
+  }
+  return null;
+}
+
+const nowIso = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
+const ticketKey = (t) => `${(t.tenant_slug || 'T').toUpperCase().slice(0, 3)}-${t.number}`;
+
+// ---------- auth ----------
+async function currentUser(req, env) {
+  const tok = cookie(req, 'pt_s');
+  if (!tok || !/^[0-9a-f]{64}$/.test(tok)) return null;
+  const th = await sha256(tok);
+  const u = await env.DB.prepare(
+    `SELECT u.id, u.tenant_id, u.email, u.name, u.role, u.must_change_pw, t.slug AS tenant_slug, t.name AS tenant_name
+     FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN tenants t ON t.id = u.tenant_id
+     WHERE s.token_hash = ? AND s.expires_at > ? AND u.disabled = 0`).bind(th, nowIso()).first();
+  if (!u) return null;
+  // Defence in depth: a client account must always carry a tenant.
+  if (u.role === 'client' && !u.tenant_id) return null;
+  return u;
+}
+
+async function login(req, env) {
+  const body = await req.json().catch(() => ({}));
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const password = typeof body.password === 'string' ? body.password : '';
+  const slug = typeof body.slug === 'string' ? body.slug.trim().toLowerCase() : '';
+  const ip = req.headers.get('cf-connecting-ip') || 'local';
+  const since = new Date(Date.now() - 15 * 60 * 1000).toISOString().replace('T', ' ').slice(0, 19);
+  const fails = await env.DB.prepare(
+    `SELECT SUM(email = ?) AS e, SUM(email = ?) AS i FROM login_failures WHERE at > ?`).bind(email, 'ip:' + ip, since).first();
+  if ((fails?.e || 0) >= 8 || (fails?.i || 0) >= 30) throw new HttpError(429, 'Too many attempts. Please wait 15 minutes and try again.');
+
+  const generic = 'That email and password do not match an account for this link.';
+  const u = email ? await env.DB.prepare(
+    `SELECT u.*, t.slug AS tenant_slug FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id WHERE u.email = ? AND u.disabled = 0`).bind(email).first() : null;
+  let ok = false;
+  if (u) ok = safeEqual(await pbkdf2(password, u.pw_salt), u.pw_hash);
+  else await pbkdf2(password, '00'.repeat(16)); // same timing whether or not the email exists
+  // A client may sign in only through their own company's link; staff use the main link or any.
+  if (ok && u.role === 'client' && u.tenant_slug !== slug) ok = false;
+  if (!ok) {
+    await env.DB.batch([
+      env.DB.prepare('INSERT INTO login_failures (email) VALUES (?)').bind(email || '(blank)'),
+      env.DB.prepare('INSERT INTO login_failures (email) VALUES (?)').bind('ip:' + ip),
+      env.DB.prepare(`DELETE FROM login_failures WHERE at < datetime('now','-1 day')`),
+    ]);
+    throw new HttpError(401, generic);
+  }
+  const tok = randHex(32);
+  const exp = new Date(Date.now() + SESSION_DAYS * 864e5).toISOString().replace('T', ' ').slice(0, 19);
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(tok), u.id, exp),
+    env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowIso()),
+  ]);
+  return json({ ok: true }, 200, {
+    'set-cookie': `pt_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`,
+  });
+}
+
+async function logout(req, env) {
+  const tok = cookie(req, 'pt_s');
+  if (tok && /^[0-9a-f]{64}$/.test(tok)) await env.DB.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(await sha256(tok)).run();
+  return json({ ok: true }, 200, { 'set-cookie': 'pt_s=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
+}
+
+async function changePassword(req, env, me) {
+  const b = await req.json().catch(() => ({}));
+  const u = await env.DB.prepare('SELECT pw_hash, pw_salt FROM users WHERE id = ?').bind(me.id).first();
+  if (!safeEqual(await pbkdf2(String(b.current || ''), u.pw_salt), u.pw_hash)) bad('Your current password is not right.');
+  const np = String(b.next || '');
+  if (np.length < 10) bad('New password: at least 10 characters.');
+  if (np.length > 200) bad('New password is too long.');
+  const salt = randHex(16);
+  const tokNow = cookie(req, 'pt_s');
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET pw_hash = ?, pw_salt = ?, must_change_pw = 0 WHERE id = ?').bind(await pbkdf2(np, salt), salt, me.id),
+    // Sign out every other device.
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(me.id, await sha256(tokNow)),
+  ]);
+  return json({ ok: true });
+}
+
+// ---------- tickets ----------
+// Returns the WHERE fragment + binds that scope a query to what `me` may see.
+function scope(me, alias = 't') {
+  if (me.role === 'staff') return { sql: '1=1', binds: [] };
+  return { sql: `${alias}.tenant_id = ?`, binds: [me.tenant_id] };
+}
+
+async function loadTicket(env, me, id) {
+  if (!/^\d{1,9}$/.test(String(id))) throw new HttpError(404, 'Ticket not found.');
+  const s = scope(me);
+  const t = await env.DB.prepare(
+    `SELECT t.*, tn.slug AS tenant_slug, tn.name AS tenant_name, u.name AS reporter_name
+     FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id JOIN users u ON u.id = t.reporter_id
+     WHERE t.id = ? AND ${s.sql}`).bind(Number(id), ...s.binds).first();
+  // Same answer for "does not exist" and "belongs to another client".
+  if (!t) throw new HttpError(404, 'Ticket not found.');
+  return t;
+}
+
+function validateTicket(b, isStaff) {
+  const type = oneOf(b.type, TYPES, 'Type');
+  const out = { type, title: str(b.title, 'Title', 5, 150), page_url: str(b.page_url || '', 'Page link', 0, 500) };
+  if (type === 'bug' || type === 'defect') {
+    out.severity = oneOf(b.severity, SEVERITIES, 'Severity');
+    out.priority = oneOf(b.priority, PRIORITIES, 'Priority');
+    out.impact = str(b.impact, 'Business impact', 20, 3000);
+    out.affected = oneOf(b.affected, AFFECTED, 'Who is affected');
+    out.workaround = oneOf(b.workaround, WORKAROUND, 'Workaround');
+    out.steps = str(b.steps, 'Steps to reproduce', 10, 5000);
+    out.expected = str(b.expected, 'What should happen', 5, 3000);
+    out.actual = str(b.actual, 'What happens instead', 5, 3000);
+    out.acceptance = str(b.acceptance, 'Acceptance criteria', 10, 3000);
+    if (!isStaff) {
+      const p = PRIORITIES.indexOf(out.priority);
+      if (p < MAX_PRIORITY[out.severity])
+        bad(`Priority ${out.priority} is not allowed with severity ${out.severity}. ` +
+          `P0 needs S1 (showstopper), P1 needs S1 or S2, P2 needs S3 or higher.`);
+      if (out.priority === 'P0' && out.workaround !== 'none')
+        bad('P0 is only for issues with no workaround. Choose P1, or set Workaround to "No workaround".');
+      if (out.priority === 'P0' && !['all', 'admins'].includes(out.affected))
+        bad('P0 is only for issues that block all users or the admin team. Choose P1 or lower.');
+    }
+  } else {
+    out.severity = 'S4'; out.priority = 'P3';
+    out.impact = str(b.impact, 'Why it matters', 10, 3000);
+    out.steps = str(b.steps, 'Your suggestion', 10, 5000);
+    out.acceptance = str(b.acceptance, 'What good looks like', 10, 3000);
+    out.affected = 'all'; out.workaround = 'yes'; out.expected = ''; out.actual = '';
+  }
+  return out;
+}
+
+async function createTicket(req, env, me, ctx) {
+  const b = await req.json().catch(() => ({}));
+  const v = validateTicket(b, me.role === 'staff');
+  let tenantId = me.tenant_id;
+  if (me.role === 'staff') {
+    tenantId = Number(b.tenant_id);
+    const ok = await env.DB.prepare('SELECT id FROM tenants WHERE id = ?').bind(tenantId).first();
+    if (!ok) bad('Choose a client.');
+  }
+  // Per-client number; UNIQUE(tenant_id, number) guards a race, so retry once.
+  let res;
+  for (let attempt = 0; attempt < 3 && !res; attempt++) {
+    try {
+      res = await env.DB.prepare(
+        `INSERT INTO tickets (tenant_id, number, type, title, severity, priority, impact, affected, workaround, steps, expected, actual, acceptance, page_url, reporter_id)
+         VALUES (?, (SELECT COALESCE(MAX(number),0)+1 FROM tickets WHERE tenant_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+        .bind(tenantId, tenantId, v.type, v.title, v.severity, v.priority, v.impact, v.affected, v.workaround, v.steps, v.expected, v.actual, v.acceptance, v.page_url, me.id).first();
+    } catch (e) { if (attempt === 2 || !String(e).includes('UNIQUE')) throw e; }
+  }
+  const t = await loadTicket(env, me, res.id);
+  ctx.waitUntil(notify(env, req, t, `New ${t.type}`, `${t.impact}`, me));
+  return json({ id: t.id, key: ticketKey(t) }, 201);
+}
+
+async function listTickets(req, env, me) {
+  const url = new URL(req.url);
+  const s = scope(me);
+  const where = [s.sql]; const binds = [...s.binds];
+  const st = url.searchParams.get('status') || 'open';
+  if (st === 'open') where.push(`t.status IN (${OPEN_STATUSES.map(() => '?').join(',')})`), binds.push(...OPEN_STATUSES);
+  else if (st === 'done') where.push(`t.status IN ('resolved','closed','wont_fix')`);
+  const ty = url.searchParams.get('type');
+  if (ty && TYPES.includes(ty)) where.push('t.type = ?'), binds.push(ty);
+  const tn = url.searchParams.get('tenant');
+  if (me.role === 'staff' && tn && /^\d+$/.test(tn)) where.push('t.tenant_id = ?'), binds.push(Number(tn));
+  const rows = await env.DB.prepare(
+    `SELECT t.id, t.number, t.type, t.title, t.severity, t.priority, t.status, t.created_at, t.updated_at, tn.slug AS tenant_slug, tn.name AS tenant_name
+     FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id WHERE ${where.join(' AND ')}
+     ORDER BY CASE WHEN t.status IN ('resolved','closed','wont_fix') THEN 1 ELSE 0 END, t.priority, t.updated_at DESC LIMIT 500`)
+    .bind(...binds).all();
+  return json(rows.results.map((r) => ({ ...r, key: ticketKey(r) })));
+}
+
+async function getTicket(env, me, id) {
+  const t = await loadTicket(env, me, id);
+  const c = await env.DB.prepare(
+    `SELECT c.id, c.kind, c.body, c.created_at, u.name AS author, u.role AS author_role
+     FROM comments c LEFT JOIN users u ON u.id = c.user_id WHERE c.ticket_id = ? ORDER BY c.id`).bind(t.id).all();
+  return json({ ...t, key: ticketKey(t), gates: JSON.parse(t.gates || '{}'), comments: c.results });
+}
+
+async function addComment(req, env, me, id, ctx) {
+  const t = await loadTicket(env, me, id);
+  const b = await req.json().catch(() => ({}));
+  const body = str(b.body, 'Comment', 1, 5000);
+  const stmts = [
+    env.DB.prepare('INSERT INTO comments (ticket_id, user_id, body) VALUES (?, ?, ?)').bind(t.id, me.id, body),
+    env.DB.prepare('UPDATE tickets SET updated_at = ? WHERE id = ?').bind(nowIso(), t.id),
+  ];
+  if (me.role === 'staff' && !t.first_response_at)
+    stmts.push(env.DB.prepare('UPDATE tickets SET first_response_at = ? WHERE id = ?').bind(nowIso(), t.id));
+  await env.DB.batch(stmts);
+  if (me.role === 'client') ctx.waitUntil(notify(env, req, t, 'New comment', body, me));
+  return json({ ok: true });
+}
+
+const LABEL = { new: 'New', acknowledged: 'Acknowledged', in_progress: 'In progress', testing: 'In testing',
+  need_info: 'Needs info from you', resolved: 'Resolved - please verify', closed: 'Closed', wont_fix: "Won't fix" };
+
+async function updateTicket(req, env, me, id, ctx) {
+  const t = await loadTicket(env, me, id);
+  const b = await req.json().catch(() => ({}));
+  const gates = JSON.parse(t.gates || '{}');
+  const events = []; const sets = {}; const now = nowIso();
+
+  if (me.role === 'client') {
+    // Clients can only verify-and-close a resolved ticket, or reopen one.
+    if (b.action === 'verify') {
+      if (t.status !== 'resolved') bad('Only a resolved ticket can be confirmed.');
+      gates.client_verified = 1; sets.status = 'closed'; sets.closed_at = now;
+      events.push(`${me.name} confirmed the fix and closed the ticket.`);
+    } else if (b.action === 'reopen') {
+      if (!['resolved', 'closed'].includes(t.status)) bad('Only a resolved or closed ticket can be reopened.');
+      const why = str(b.reason, 'Reason for reopening', 5, 3000);
+      delete gates.client_verified; delete gates.acceptance_met; delete gates.tested;
+      sets.status = 'acknowledged'; sets.resolved_at = null; sets.closed_at = null;
+      events.push(`${me.name} reopened the ticket: ${why}`);
+    } else bad('Unknown action.');
+  } else {
+    if (b.gates && typeof b.gates === 'object') {
+      for (const g of GATES) {
+        const want = b.gates[g] ? 1 : 0; const had = gates[g] ? 1 : 0;
+        if (want !== had) { if (want) gates[g] = 1; else delete gates[g]; events.push(`Gate "${g.replace('_', ' ')}" ${want ? 'passed' : 'unticked'}.`); }
+      }
+    }
+    for (const [f, list] of [['severity', SEVERITIES], ['priority', PRIORITIES]]) {
+      if (b[f] && b[f] !== t[f]) { oneOf(b[f], list, f); sets[f] = b[f]; events.push(`Prodcraft re-triaged ${f} ${t[f]} → ${b[f]}.`); }
+    }
+    if (b.status && b.status !== t.status) {
+      oneOf(b.status, STATUSES, 'Status');
+      const need = (t.type === 'bug' || t.type === 'defect') ? ['root_cause', 'fix_deployed', 'tested', 'acceptance_met'] : ['acceptance_met'];
+      if (b.status === 'resolved') {
+        const missing = need.filter((g) => !gates[g]);
+        if (missing.length) bad(`Cannot resolve yet. Gates not passed: ${missing.map((g) => g.replace('_', ' ')).join(', ')}.`);
+        sets.resolved_at = now;
+      }
+      if (b.status === 'closed' && !gates.client_verified) bad('Cannot close until the client has verified (tick "client verified" once they confirm).');
+      if (b.status === 'closed') sets.closed_at = now;
+      if (OPEN_STATUSES.includes(b.status)) { sets.resolved_at = null; sets.closed_at = null; }
+      sets.status = b.status;
+      events.push(`Status: ${LABEL[t.status]} → ${LABEL[b.status]}.`);
+    }
+    if (events.length && !t.first_response_at) sets.first_response_at = now;
+  }
+  if (!events.length) return json({ ok: true, changed: false });
+  sets.gates = JSON.stringify(gates); sets.updated_at = now;
+  const cols = Object.keys(sets);
+  const stmts = [env.DB.prepare(`UPDATE tickets SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`).bind(...cols.map((c) => sets[c]), t.id)];
+  for (const e of events) stmts.push(env.DB.prepare(`INSERT INTO comments (ticket_id, user_id, kind, body) VALUES (?, ?, 'event', ?)`).bind(t.id, me.id, e));
+  await env.DB.batch(stmts);
+  if (me.role === 'client') ctx.waitUntil(notify(env, req, t, b.action === 'verify' ? 'Client verified fix' : 'Client reopened', events.join(' '), me));
+  return json({ ok: true, changed: true });
+}
+
+// ---------- export + weekly report ----------
+function csvCell(v) {
+  let s = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheet formula injection
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+function csv(rows, cols) {
+  return '﻿' + [cols.map(csvCell).join(','), ...rows.map((r) => cols.map((c) => csvCell(r[c])).join(','))].join('\r\n');
+}
+function csvResponse(body, name) {
+  return new Response(body, { headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' } });
+}
+
+async function scopedTickets(req, env, me) {
+  const url = new URL(req.url);
+  const s = scope(me); const where = [s.sql]; const binds = [...s.binds];
+  const tn = url.searchParams.get('tenant');
+  if (me.role === 'staff' && tn && /^\d+$/.test(tn)) where.push('t.tenant_id = ?'), binds.push(Number(tn));
+  const r = await env.DB.prepare(
+    `SELECT t.*, tn.slug AS tenant_slug, tn.name AS tenant_name, u.name AS reporter_name
+     FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id JOIN users u ON u.id = t.reporter_id
+     WHERE ${where.join(' AND ')} ORDER BY t.tenant_id, t.number`).bind(...binds).all();
+  return r.results;
+}
+
+async function exportCsv(req, env, me) {
+  const rows = (await scopedTickets(req, env, me)).map((t) => ({ ...t, key: ticketKey(t), status: LABEL[t.status] || t.status }));
+  const cols = ['key', 'tenant_name', 'type', 'title', 'severity', 'priority', 'status', 'impact', 'affected', 'workaround',
+    'steps', 'expected', 'actual', 'acceptance', 'page_url', 'reporter_name', 'created_at', 'first_response_at', 'resolved_at', 'closed_at'];
+  return csvResponse(csv(rows, cols), `prodcraft-tickets-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+const toDate = (s) => (s ? new Date(s.replace(' ', 'T') + 'Z') : null);
+const hours = (a, b) => (b - a) / 36e5;
+function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
+function weekStart(d) { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x; }
+
+async function weeklyReport(req, env, me) {
+  const tickets = await scopedTickets(req, env, me);
+  const weeks = []; const ws = weekStart(new Date());
+  for (let i = 11; i >= 0; i--) { const s = new Date(ws); s.setUTCDate(s.getUTCDate() - 7 * i); weeks.push(s); }
+  const rows = weeks.map((s) => {
+    const e = new Date(s); e.setUTCDate(e.getUTCDate() + 7);
+    const inW = (d) => d && d >= s && d < e;
+    const opened = tickets.filter((t) => inW(toDate(t.created_at)));
+    const resolved = tickets.filter((t) => inW(toDate(t.resolved_at)));
+    const openAtEnd = tickets.filter((t) => { const c = toDate(t.created_at); const r = toDate(t.resolved_at) || toDate(t.closed_at); return c < e && (!r || r >= e); });
+    const resp = opened.filter((t) => t.first_response_at).map((t) => hours(toDate(t.created_at), toDate(t.first_response_at)));
+    const fix = resolved.map((t) => hours(toDate(t.created_at), toDate(t.resolved_at)));
+    const r1 = (x) => (x == null ? '' : Math.round(x * 10) / 10);
+    return {
+      week_of: s.toISOString().slice(0, 10), opened: opened.length,
+      urgent_opened: opened.filter((t) => t.priority === 'P0' || t.priority === 'P1').length,
+      suggestions: opened.filter((t) => t.type === 'suggestion' || t.type === 'feedback').length,
+      resolved: resolved.length, open_at_week_end: openAtEnd.length,
+      median_first_response_h: r1(median(resp)), median_time_to_resolve_h: r1(median(fix)),
+    };
+  });
+  const url = new URL(req.url);
+  if (url.pathname.endsWith('.csv'))
+    return csvResponse(csv(rows, Object.keys(rows[0])), `prodcraft-weekly-report-${new Date().toISOString().slice(0, 10)}.csv`);
+  return json(rows);
+}
+
+// ---------- staff admin ----------
+async function admin(req, env, me, path) {
+  if (me.role !== 'staff') throw new HttpError(403, 'Not allowed.');
+  if (path === '/api/tenants' && req.method === 'GET')
+    return json((await env.DB.prepare('SELECT id, slug, name FROM tenants ORDER BY name').all()).results);
+  if (path === '/api/tenants' && req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const name = str(b.name, 'Client name', 2, 80);
+    const slug = str(b.slug, 'Link name', 2, 30).toLowerCase();
+    if (!/^[a-z0-9-]+$/.test(slug)) bad('Link name: lowercase letters, numbers and dashes only.');
+    await env.DB.prepare('INSERT INTO tenants (slug, name) VALUES (?, ?) ON CONFLICT(slug) DO NOTHING').bind(slug, name).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/users' && req.method === 'GET')
+    return json((await env.DB.prepare(
+      `SELECT u.id, u.email, u.name, u.role, u.disabled, u.must_change_pw, t.name AS tenant_name, t.slug AS tenant_slug
+       FROM users u LEFT JOIN tenants t ON t.id = u.tenant_id ORDER BY u.role DESC, t.name, u.name`).all()).results);
+  if (path === '/api/users' && req.method === 'POST') {
+    const b = await req.json().catch(() => ({}));
+    const name = str(b.name, 'Name', 2, 80);
+    const email = str(b.email, 'Email', 5, 200).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) bad('Email looks wrong.');
+    const role = b.role === 'staff' ? 'staff' : 'client';
+    let tenantId = null;
+    if (role === 'client') {
+      tenantId = Number(b.tenant_id);
+      if (!(await env.DB.prepare('SELECT id FROM tenants WHERE id = ?').bind(tenantId).first())) bad('Choose a client.');
+    }
+    if (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()) bad('A user with that email already exists.');
+    const pw = genPassword(); const salt = randHex(16);
+    await env.DB.prepare('INSERT INTO users (tenant_id, email, name, role, pw_hash, pw_salt) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(tenantId, email, name, role, await pbkdf2(pw, salt), salt).run();
+    return json({ ok: true, password: pw });
+  }
+  const m = path.match(/^\/api\/users\/(\d+)\/(reset|disable|enable)$/);
+  if (m && req.method === 'POST') {
+    const uid = Number(m[1]);
+    if (uid === me.id) bad('Use "Change password" for your own account.');
+    if (m[2] === 'reset') {
+      const pw = genPassword(); const salt = randHex(16);
+      await env.DB.batch([
+        env.DB.prepare('UPDATE users SET pw_hash = ?, pw_salt = ?, must_change_pw = 1 WHERE id = ?').bind(await pbkdf2(pw, salt), salt, uid),
+        env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid),
+      ]);
+      return json({ ok: true, password: pw });
+    }
+    const dis = m[2] === 'disable' ? 1 : 0;
+    const stmts = [env.DB.prepare('UPDATE users SET disabled = ? WHERE id = ?').bind(dis, uid)];
+    if (dis) stmts.push(env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(uid));
+    await env.DB.batch(stmts);
+    return json({ ok: true });
+  }
+  throw new HttpError(404, 'Not found.');
+}
+
+// ---------- notifications (fail loud: each channel reports the other's failure) ----------
+async function notify(env, req, t, what, detail, me) {
+  const link = `${new URL(req.url).origin}/t/${t.id}`;
+  const head = `${what}: ${ticketKey(t)} [${t.severity}/${t.priority}] ${t.type} from ${t.tenant_name}`;
+  const text = `${head}\n${t.title}\n\n${String(detail).slice(0, 1500)}\n\nBy: ${me.name}\n${link}`;
+  const errs = [];
+  let emailed = false;
+  if (env.RESEND_API_KEY && env.NOTIFY_EMAIL) {
+    try {
+      const r = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: env.MAIL_FROM, to: [env.NOTIFY_EMAIL], subject: `${t.priority === 'P0' ? '🚨 ' : ''}${head}`, text }),
+      });
+      if (r.ok) emailed = true; else errs.push(`email HTTP ${r.status}`);
+    } catch (e) { errs.push(`email ${e.message}`); }
+  } else errs.push('email not configured');
+  let tg = false;
+  if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: (t.priority === 'P0' ? '🚨 ' : '🎫 ') + text + (errs.length ? `\n\n⚠️ ${errs.join('; ')}` : ''), disable_web_page_preview: true }),
+      });
+      tg = r.ok; if (!r.ok) errs.push(`telegram HTTP ${r.status}`);
+    } catch (e) { errs.push(`telegram ${e.message}`); }
+  } else errs.push('telegram not configured');
+  if (!tg && !emailed) console.error('NOTIFY FAILED', ticketKey(t), errs.join('; '));
+}
+
+// ---------- router ----------
+async function api(req, env, ctx, path) {
+  if (path === '/api/login' && req.method === 'POST') return login(req, env);
+  if (path === '/api/logout' && req.method === 'POST') return logout(req, env);
+  const me = await currentUser(req, env);
+  if (!me) throw new HttpError(401, 'Please sign in.');
+  if (path === '/api/me') return json({ name: me.name, email: me.email, role: me.role, tenant: me.tenant_name, tenant_slug: me.tenant_slug, must_change_pw: !!me.must_change_pw });
+  if (path === '/api/password' && req.method === 'POST') return changePassword(req, env, me);
+  if (me.must_change_pw) throw new HttpError(403, 'Please set a new password first.');
+  if (path === '/api/tickets' && req.method === 'GET') return listTickets(req, env, me);
+  if (path === '/api/tickets' && req.method === 'POST') return createTicket(req, env, me, ctx);
+  let m;
+  if ((m = path.match(/^\/api\/tickets\/(\d+)$/)) && req.method === 'GET') return getTicket(env, me, m[1]);
+  if ((m = path.match(/^\/api\/tickets\/(\d+)\/comments$/)) && req.method === 'POST') return addComment(req, env, me, m[1], ctx);
+  if ((m = path.match(/^\/api\/tickets\/(\d+)\/update$/)) && req.method === 'POST') return updateTicket(req, env, me, m[1], ctx);
+  if (path === '/api/export.csv') return exportCsv(req, env, me);
+  if (path === '/api/report' || path === '/api/report.csv') return weeklyReport(req, env, me);
+  if (path.startsWith('/api/tenants') || path.startsWith('/api/users')) return admin(req, env, me, path);
+  throw new HttpError(404, 'Not found.');
+}
+
+export default {
+  async fetch(req, env, ctx) {
+    const url = new URL(req.url);
+    const path = url.pathname;
+    try {
+      if (path.startsWith('/api/')) {
+        if (req.method !== 'GET') {
+          // CSRF: custom header (forces a CORS preflight we never answer) + same-origin check.
+          if (req.headers.get('x-pt') !== '1') throw new HttpError(403, 'Bad request origin.');
+          const origin = req.headers.get('origin');
+          if (origin && origin !== url.origin) throw new HttpError(403, 'Bad request origin.');
+        }
+        return withSecurityHeaders(await api(req, env, ctx, path));
+      }
+      // Static files; any app route (/, /c/<client>, /t/<id>, ...) gets the app shell.
+      const isFile = /\.(js|css|png|ico|svg|txt)$/.test(path);
+      const asset = await env.ASSETS.fetch(isFile ? req : new Request(new URL('/index.html', url), req));
+      return withSecurityHeaders(asset);
+    } catch (e) {
+      if (e instanceof HttpError) return withSecurityHeaders(json({ error: e.message }, e.status));
+      console.error(e && e.stack || e);
+      return withSecurityHeaders(json({ error: 'Something went wrong on our side. Please try again.' }, 500));
+    }
+  },
+};
