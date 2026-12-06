@@ -21,8 +21,14 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
   on the operator's word (old DB's last write 10:35 UTC preceded the 11:17 export that was imported here).
 - Alerts: Telegram + email via the operator's Gmail SMTP (secrets `SMTP_USER`, `SMTP_PASS`); each notify logs
   `NOTIFY <key> email=<bool> telegram=<bool>` (see `wrangler tail`).
-- Clients onboarded: GreenJobs (`/c/greenjobs`). Internal test client: `prodcraft-test` (smoke user
-  `smoke@prodcraft.test`, disabled 2026-12-06 after reviews; holds smoke tickets PRO-1..3).
+- Clients onboarded: GreenJobs (`/c/greenjobs`): Keith Molony `keith@gaiatalent.com`, Rashieda Ely
+  `rashieda.ely@greenjobs.ie`, Diana Lupu `diana@greenjobs.ie` (added 2026-12-06 with temp passwords; addresses
+  copied from full Gmail threads). The internal test client was deleted on the operator's word (2026-12-06);
+  for future live smoke tests create a throwaway client, then delete it the same way.
+- Forgot password: the login page link posts `/api/forgot`; if the email has an active login, Prodcraft gets an
+  email + Telegram alert to reset it in Clients & logins (same reply either way; 5 requests per IP per 15 min).
+- Password screen: show/hide eye on every password box; live rules under "New password" (10+ characters,
+  different from the current one), enforced by the server too.
 
 ## Isolation model (the non-negotiable)
 1. One login per person (email + password, PBKDF2-SHA256 100k). A client login works only on its own link

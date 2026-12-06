@@ -117,43 +117,93 @@ async function route() {
 }
 
 // ---------- login ----------
+// Password box with an eye button to show or hide what was typed.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function eyeIcon(open) {
+  const svg = document.createElementNS(SVGNS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('width', '20'); svg.setAttribute('height', '20'); svg.setAttribute('aria-hidden', 'true');
+  const path = (d) => { const p = document.createElementNS(SVGNS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', 'currentColor'); p.setAttribute('stroke-width', '2'); p.setAttribute('stroke-linecap', 'round'); svg.append(p); };
+  path('M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z');
+  if (open) { const c = document.createElementNS(SVGNS, 'circle'); c.setAttribute('cx', '12'); c.setAttribute('cy', '12'); c.setAttribute('r', '3'); c.setAttribute('fill', 'none'); c.setAttribute('stroke', 'currentColor'); c.setAttribute('stroke-width', '2'); svg.append(c); }
+  else path('M3 3l18 18');
+  return svg;
+}
+function pwField(autocomplete) {
+  const input = h('input', { type: 'password', autocomplete, required: true });
+  const btn = h('button', { type: 'button', class: 'eye', 'aria-label': 'Show password', title: 'Show password' });
+  const set = (visible) => {
+    input.type = visible ? 'text' : 'password';
+    btn.replaceChildren(eyeIcon(!visible));
+    btn.setAttribute('aria-label', visible ? 'Hide password' : 'Show password'); btn.title = btn.getAttribute('aria-label');
+  };
+  btn.addEventListener('click', () => { set(input.type === 'password'); input.focus(); });
+  set(false);
+  return { input, el: h('div', { class: 'pwwrap' }, input, btn) };
+}
+
 function viewLogin(slug) {
   const email = h('input', { type: 'email', autocomplete: 'username', required: true });
-  const pw = h('input', { type: 'password', autocomplete: 'current-password', required: true });
+  const pw = pwField('current-password');
   const msg = h('div');
   const btn = h('button', { class: 'primary', type: 'submit' }, 'Sign in');
   const form = h('form', { class: 'card narrow', onsubmit: async (e) => {
     e.preventDefault(); btn.disabled = true; msg.replaceChildren();
     try {
-      await api('/api/login', { body: { email: email.value, password: pw.value, slug } });
+      await api('/api/login', { body: { email: email.value, password: pw.input.value, slug } });
       if (slug) localStorage.setItem('pt_slug', slug); else localStorage.removeItem('pt_slug');
       ME = null; history.replaceState({}, '', '/'); await route();
     } catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; }
   } },
   h('h1', {}, 'Sign in'),
   h('p', { class: 'muted' }, slug ? 'Use the login Prodcraft gave you.' : 'Clients: please use the link Prodcraft sent you. This page is for the Prodcraft team.'),
-  h('label', {}, 'Email', email), h('label', {}, 'Password', pw),
-  h('div', { class: 'actions' }, btn), msg,
-  h('p', { class: 'muted small' }, 'Forgot your password? Ask your Prodcraft contact to reset it.'));
+  h('label', {}, 'Email', email), h('label', {}, 'Password', pw.el),
+  h('div', { class: 'actions' }, btn, h('button', { type: 'button', class: 'linkbtn', onclick: () => viewForgot(slug, email.value) }, 'Forgot password?')), msg);
   show(form);
+}
+
+function viewForgot(slug, prefill) {
+  const email = h('input', { type: 'email', autocomplete: 'username', value: prefill || '' });
+  const msg = h('div');
+  const btn = h('button', { class: 'primary', type: 'submit' }, 'Send reset request');
+  show(h('form', { class: 'card narrow', onsubmit: async (e) => {
+    e.preventDefault(); msg.replaceChildren();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim())) { msg.replaceChildren(errBox('Please enter the email you sign in with.')); return; }
+    btn.disabled = true;
+    try {
+      await api('/api/forgot', { body: { email: email.value, slug } });
+      msg.replaceChildren(h('div', { class: 'ok' }, 'Thanks. Prodcraft has been told and will email you a new temporary password shortly.'));
+    } catch (err) { msg.replaceChildren(errBox(err.message)); btn.disabled = false; }
+  } },
+  h('h1', {}, 'Forgot password'),
+  h('p', { class: 'muted' }, 'Enter your email. Prodcraft will be notified and will send you a new temporary password.'),
+  h('label', {}, 'Email', email),
+  h('div', { class: 'actions' }, btn, h('button', { type: 'button', class: 'linkbtn', onclick: () => viewLogin(slug) }, '← Back to sign in')), msg));
 }
 
 // ---------- password ----------
 function viewPassword(forced) {
-  const cur = h('input', { type: 'password', autocomplete: 'current-password' });
-  const nxt = h('input', { type: 'password', autocomplete: 'new-password', minlength: '10' });
+  const cur = pwField('current-password');
+  const nxt = pwField('new-password');
+  const RULES = [
+    ['At least 10 characters', (v) => v.length >= 10],
+    ['Different from your current password', (v) => v.length > 0 && v !== cur.input.value],
+  ];
+  const ruleEls = RULES.map(([t]) => h('li', {}, t));
+  const check = () => RULES.forEach(([, ok], i) => { const pass = ok(nxt.input.value); ruleEls[i].className = pass ? 'rule ok' : 'rule'; ruleEls[i].dataset.mark = pass ? '✓' : '○'; });
+  nxt.input.addEventListener('input', check); cur.input.addEventListener('input', check); check();
   const msg = h('div');
   show(h('form', { class: 'card narrow', onsubmit: async (e) => {
     e.preventDefault(); msg.replaceChildren();
+    if (!RULES.every(([, ok]) => ok(nxt.input.value))) { msg.replaceChildren(errBox('Your new password does not meet the rules above yet.')); nxt.input.focus(); return; }
     try {
-      await api('/api/password', { body: { current: cur.value, next: nxt.value } });
+      await api('/api/password', { body: { current: cur.input.value, next: nxt.input.value } });
       ME = null; go('/');
     } catch (err) { msg.replaceChildren(errBox(err.message)); }
   } },
   h('h1', {}, forced ? 'Choose your own password' : 'Change password'),
   forced ? h('p', { class: 'muted' }, 'First sign-in: please replace the temporary password.') : null,
-  h('label', {}, forced ? 'Temporary password' : 'Current password', cur),
-  h('label', {}, 'New password', h('span', { class: 'hint' }, 'At least 10 characters.'), nxt),
+  h('label', {}, forced ? 'Temporary password' : 'Current password', cur.el),
+  h('label', {}, 'New password', nxt.el), h('ul', { class: 'rules', 'aria-live': 'polite' }, ...ruleEls),
   h('div', { class: 'actions' }, h('button', { class: 'primary', type: 'submit' }, 'Save')), msg));
 }
 
