@@ -190,6 +190,12 @@
         "x-frame-options",
         "referrer-policy"
       ]
+    },
+    "admin_list_concurrency": {
+      "_doc": "6 Dec P0 class: the console list (exact console query) on IE + UK at once, x rounds, service token; all 200 inside budget_s (smoke.py check_admin_list_concurrency).",
+      "path": "/api/admin/jobs?limit=50&offset=0&q=&status=&employer=",
+      "rounds": 5,
+      "budget_s": 15
     }
   },
   "staging": {

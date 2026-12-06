@@ -45,6 +45,9 @@ const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
   ['POST', /^\/api\/admin\/jobs$/],
+  // 6 Dec P0 follow-up: the staging smoke's console-list load check (IE + UK concurrently x5, deploy/smoke.py
+  // admin_list_concurrency) reads the list exactly as the console does. Read-only; production lists no service token.
+  ['GET', /^\/api\/admin\/jobs$/],
   ['GET', ADMIN_JOB_PATH],
   ['POST', ADMIN_CLOSE_PATH],
   // accounts (migration 0006): the staging smoke's sign-in hook (also gated by ACCOUNT_DEBUG_HOOK + dry-run pins) and

@@ -279,7 +279,7 @@ def test_no_access_smoke_passes_with_admin_fail_closed_and_write_flow_skipped(cf
     ):
         assert by[n]["status"] == "pass", n
     skipped = [c["name"] for c in res["checks"] if c["status"] == "skip"]
-    assert skipped == ["write_flow"]
+    assert skipped == ["admin_list_concurrency", "write_flow"]  # both need the Access service token
 
 
 @pytest.mark.parametrize(
@@ -370,7 +370,8 @@ def test_record_smoke_stores_skips_and_fail_closed_verdict(cfg, tmp_path, capsys
     )
     r = json.loads((led / "deploy_record.json").read_text(encoding="utf-8"))
     assert r["smoke"]["mode"] == "full_no_access" and r["smoke"]["skipped"] == [
-        "write_flow"
+        "admin_list_concurrency",
+        "write_flow",
     ]
     assert r["smoke"]["admin_fail_closed"] == "pass"
     (led / "rec.json").write_text(json.dumps(r), encoding="utf-8")

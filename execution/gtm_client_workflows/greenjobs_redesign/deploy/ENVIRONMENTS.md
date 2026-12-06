@@ -171,6 +171,48 @@ run: FAIL (record `.tmp/greenjobs_release/staging-gj`): 23 pass incl. `health[ie
 77 jobs, stats = list), `export_auth`, all 12 `admin_fail_closed` probes; 1 skip (`write_flow`); 26 fail, every one
 a board check answering 522 because the Pages projects have no deployment yet.
 
+## staging-gj at prod scale (6 Dec 2026)
+
+**Data (done).** `ops/staging_synthetic_seed.py --env staging-gj --execute` loaded generated rows at production's
+row counts (read-only COUNTs on D1 `greenjobs`, 6 Dec): jobs 19,499 IE / 53,678 UK (all `closed`, as 99.7% of prod,
+so the public boards and stats are unchanged) + one job_facets and job_flags row each; employers 423 / 1,626;
+applications 24,113 / 254,248; accounts 171,527 + 180,075 account_sources. Every address is `@example.com`, every id
+carries `syn`; no production value was read or copied. 11 files, ~490 MB, loaded with `wrangler d1 execute --file`
+(D1 serves no queries while a file imports). Marker: `audit_log` action `staging.synthetic_seed`, entity_id
+`syn-v1-2026-12-06`; a re-run with the marker and 73,177 synthetic jobs present is a no-op. Re-run it after any
+fresh staging D1. Migration 0016 (`jobs_site_updated`) is applied on staging-gj; the console list SQL on this data,
+IE + UK x5 all at once straight against D1: 10/10 ok, burst 0.95 s, page 204 rows read, count 19,638 / 53,762 rows
+(covering index). Deployed + smoked at `ae400a7` (stage.sh, 6 Dec): `smoke staging-gj (full_no_access): PASS`,
+55 PASS / 2 SKIP (`write_flow`, `admin_list_concurrency`: both need the service token) / 0 FAIL; public boards
+unchanged by the synthetic rows (stats 133 IE / 81 UK = list).
+
+**Console-list load check (code done, BLOCKED live).** `smoke.py` `admin_list_concurrency`: GET
+`/api/admin/jobs?limit=50&offset=0&q=&status=&employer=` on the IE and UK board hosts (Access-fronted, Worker
+through the Pages binding) all at once x5 (`smoke.admin_list_concurrency`: rounds 5, budget 15 s) with the service
+token; every answer 200 with a jobs array inside the budget, else FAIL. The Worker's service scope now admits
+`GET /api/admin/jobs` (read-only; production's ACCESS_SERVICE_TOKEN_IDS is empty). In `full_no_access` it is
+recorded `SKIP` (no token), never a pass.
+
+**Access with a service token (BLOCKED).** GreenJobs' account has no Access service token (`/access/service_tokens`
+= []); `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` in the cloud env is ProdCraft's staging token
+(`b132c1ae….access` = `staging.access.service_token_client_id` here), so it cannot pass GreenJobs' Access. Creating a
+token on GreenJobs' account was refused by the session's permission classifier (credential creation), so staging-gj
+stays `access: board_otp` / `smoke_mode: full_no_access`. To finish (operator or a session with that permission):
+1. create service token `greenjobs-smoke staging-gj (staging only)` on account 6b0991…; store its id/secret as
+   the staging smoke's `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `_SECRET` (separate from ProdCraft's);
+2. add a `non_identity` policy (include: that service token) to Access app `e41ed8c2…` (pages.dev /admin, /api/admin
+   of both boards; staff OIDC IdP `fefccece…` + PIN already there, as prod);
+3. `[env.staging-gj]` + `[env.staging-gj-uk]`: `ACCESS_SERVICE_TOKEN_IDS = "<client id>"`, `ACCOUNT_DEBUG_HOOK = "1"`
+   (IE); environments.json staging-gj `access` -> a service-token kind, `smoke_mode` -> `full`; point
+   `write_flow` / `account_flow` at the board hosts (Access is there, not on workers.dev, where the Worker keeps
+   refusing every admin request);
+4. `stage.sh --execute` until `full` with 0 FAIL / 0 SKIP.
+
+**Mail (unchanged, gap).** DRY_RUN=1, MAIL_PROVIDER none. No test inbox the smoke can read exists (Resend's
+`delivered@resend.dev` sink accepts mail but proves no inbox placement), `debugHookOn` (smoke sign-in hook) requires
+MAIL_PROVIDER none, and the operator ruled on 2 Dec: no staging live-mail window. Real mail is first proven at the
+prod release checklist (STANDING.md rule 3).
+
 ## Placeholders to fill before the first live run
 
 `REPLACE_WORKERS_SUBDOMAIN` (environments.json + wrangler.toml), `REPLACE_WITH_STAGING_D1_ID`,
