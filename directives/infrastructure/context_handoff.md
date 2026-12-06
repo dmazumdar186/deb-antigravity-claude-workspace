@@ -18,8 +18,8 @@ fresh context window seeded with a handoff; at 35% auto-compact is the backstop.
    (35%). It compacts in place (summary, same chat); it never opens a new window.
 2. The new window is forced by the **Stop hook** (`context-handoff.sh stop`): past `HANDOFF_PCT` (30, before the 35%
    compact) it returns `decision: block`, so Claude cannot end the turn until it writes the handoff, opens the new
-   session and runs `context_handoff.py done` (marker keyed to this session's transcript). It blocks once per stop
-   (`stop_hook_active` guard), so it can never trap a session in a loop.
+   session and runs `context_handoff.py done` (marker keyed to this session's transcript). It blocks at most once per turn
+   (`stop_hook_active` guard), never in a loop; until `done` succeeds it blocks once again on each later turn.
 3. Window size: `CONTEXT_WINDOW_TOKENS` env, else `[1m]` in the model id, a usage above 200k, or `KNOWN_WINDOWS`
    (claude-opus-5-5 = 1,000,000, verified via get_session), else 200,000. The first version assumed 200,000 and
    reported 89% on a session that was at 18%.

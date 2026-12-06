@@ -147,7 +147,10 @@ def _done_marker(transcript: str) -> Path:
 def _newest_transcript() -> Path | None:
     """The session running `done` is the one writing to its transcript right now."""
     base = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    rows = [p for p in base.glob("*/*.jsonl") if p.is_file()]
+    # this project's transcripts only (Claude Code names the folder after the cwd), so a concurrent
+    # session in another project can never be marked by mistake
+    proj = base / re.sub(r"[^A-Za-z0-9]", "-", str(ROOT))
+    rows = [p for p in proj.glob("*.jsonl") if p.is_file()]
     return max(rows, key=lambda p: p.stat().st_mtime) if rows else None
 
 
@@ -385,7 +388,7 @@ def main(argv: list[str] | None = None) -> int:
         if not marker:
             print("no transcript found; nothing marked", file=sys.stderr)
             return 1
-        print(f"handoff marked done for this session ({marker.name})")
+        print(f"handoff marked done for {json.loads(marker.read_text(encoding='utf-8'))['transcript']}")
         return 0
     if a.cmd == "path":
         print(handoff_path().relative_to(ROOT).as_posix())
