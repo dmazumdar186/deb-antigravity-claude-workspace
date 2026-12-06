@@ -27,6 +27,8 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
   for future live smoke tests create a throwaway client, then delete it the same way.
 - Forgot password: the login page link posts `/api/forgot`; if the email has an active login, Prodcraft gets an
   email + Telegram alert to reset it in Clients & logins (same reply either way; 5 requests per IP per 15 min).
+- Ticket list: client users see every ticket of their own company (team view); the first filter switches to
+  "Raised by me" (only tickets they reported). A "Raised by" column shows on wider screens.
 - Password screen: show/hide eye on every password box; live rules under "New password" (10+ characters,
   different from the current one), enforced by the server too.
 

@@ -247,9 +247,11 @@ async function listTickets(req, env, me) {
   else if (ty === 'suggestion') where.push(`t.type IN ('suggestion','feedback')`);
   const tn = url.searchParams.get('tenant');
   if (me.role === 'staff' && tn && /^\d+$/.test(tn)) where.push('t.tenant_id = ?'), binds.push(Number(tn));
+  if (url.searchParams.get('mine') === '1') where.push('t.reporter_id = ?'), binds.push(me.id);
   const rows = await env.DB.prepare(
-    `SELECT t.id, t.number, t.type, t.title, t.severity, t.priority, t.status, t.created_at, t.updated_at, tn.slug AS tenant_slug, tn.name AS tenant_name
-     FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id WHERE ${where.join(' AND ')}
+    `SELECT t.id, t.number, t.type, t.title, t.severity, t.priority, t.status, t.created_at, t.updated_at, tn.slug AS tenant_slug, tn.name AS tenant_name,
+            u.name AS reporter_name
+     FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id JOIN users u ON u.id = t.reporter_id WHERE ${where.join(' AND ')}
      ORDER BY CASE WHEN t.status IN ('resolved','closed','wont_fix') THEN 1 ELSE 0 END, t.priority, t.updated_at DESC LIMIT 500`)
     .bind(...binds).all();
   return json(rows.results.map((r) => ({ ...r, key: ticketKey(r) })));
