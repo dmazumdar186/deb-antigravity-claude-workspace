@@ -36,6 +36,9 @@ def _isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("REDTEAM_TRANSCRIPT_ROOT", str(tmp_path / "projects"))
     monkeypatch.setenv("REDTEAM_HOOK", "1")
     monkeypatch.setenv("REDTEAM_DIR", str(tmp_path / "state"))
+    monkeypatch.setenv(
+        "REDTEAM_LESSONS", "0"
+    )  # brain lesson check: own tests below turn it on
 
 
 @pytest.fixture()
@@ -1991,7 +1994,6 @@ def test_mcp_more_post_verbs():
         assert k(f"mcp__srv__{n}") is None, n
 
 
-
 def test_mcp_github_comment_gates_only_body(tmp_path, state, capsys):
     name = "mcp__github__add_issue_comment"
     ti = {"owner": "acme", "repo": "site", "issue_number": 7, "body": "Fixed in main"}
@@ -2073,7 +2075,6 @@ def test_curl_fail_vs_form_flag_case(cmd, deny, state, capsys):
     assert (_bash(cmd.replace("|", ""), capsys) is not None) == deny, cmd
 
 
-
 @pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
 def test_site_redesign_deploy_script_positional_dir(tmp_path, state, capsys):
     script = ".claude/skills/site-redesign/scripts/deploy.sh"
@@ -2144,7 +2145,6 @@ def test_mcp_inverted_text_rule_and_kinds(tmp_path, state, capsys):
     for key in ("channel_name", "Channel"):
         assert "audience" in _deny_reason(_mcp("mcp__slack__chat_post" "Message",
                                                {key: "general", "text": "Ship it"}, capsys))
-
 
 
 @pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
@@ -2244,7 +2244,6 @@ def test_gh_cli_text_gated(tmp_path, state, capsys):
     assert _bash(f"gh pr comment 3 --body-file {f}", capsys) is None
 
 
-
 def test_gh_global_flags_api_and_more_subcommands(tmp_path, state, capsys):
     for cmd in ("gh -R o/r pr comment 3 --body 'Looks good'",
                 "gh --repo o/r issue comment 3 -b'Looks good'",
@@ -2333,7 +2332,6 @@ def test_structural_mcp_rule(tmp_path, state, capsys):
     assert rg._is_outward({"tool_name": "mcp__acme__notify"}, "")
 
 
-
 def test_mcp_anchored_read_verbs(tmp_path, state, capsys):
     k = rg.mcp_outward_kind
     for n in ("get_then_send_message", "getAndPublish", "list_and_send", "readAndReply",
@@ -2388,7 +2386,6 @@ def test_seventh_audit_deploy_forms(tmp_path, state, capsys, monkeypatch):
         assert _bash(cmd.replace("~", ""), capsys, cwd=proj) is None, cmd
 
 
-
 @pytest.mark.skipif(shutil.which("git") is None, reason="git not available")
 def test_here_string_does_not_short_circuit(tmp_path, state, capsys, monkeypatch):
     proj = _deploy_repo(tmp_path, monkeypatch)
@@ -2441,7 +2438,6 @@ def test_gist_invites_and_mcp_ids(tmp_path, state, capsys):
                                                  {"status_text": "Done with Marc"}, capsys))
 
 
-
 def test_env_absolute_path_and_binary_no_crash(tmp_path, state, capsys):
     _write(tmp_path / "send.py", "import smtp" "lib\n")
     assert _deny_reason(_bash("/usr/bin/env python3 send.py", capsys, cwd=tmp_path))
@@ -2484,7 +2480,6 @@ def test_ninth_audit_sender_and_gh(tmp_path, state, capsys):
                 "gh repo create x --public", "gh api -X PATCH repos/o/r -f description='Client X'"):
         assert _deny_reason(_bash(cmd, capsys)), cmd
     assert _bash("gh repo edit --visibility private", capsys) is None
-
 
 
 def test_huge_commands_fast_and_bounded(state, capsys):
@@ -2809,3 +2804,93 @@ def test_record_prints_round_count(tmp_path, state, capsys):
     rc, out = _run(["record", "--draft", str(draft), "--sources", str(src), "--verdicts",
                     *_verdicts(tmp_path, sha12)], capsys)
     assert rc == 0 and "Lenses 4/4 PASS in 1 rounds" in out
+# ------------------------------------------------------------------ brain lessons (action-time, 2026-12-06)
+
+
+def _brain_with_promised_gate(tmp_path: Path, monkeypatch) -> None:
+    """The real promised-count lesson with its draft-level gate, in a sandbox brain; Jev offline (no key)."""
+    lessons = tmp_path / "brain" / "lessons"
+    lessons.mkdir(parents=True)
+    real = (
+        ROOT
+        / ".claude"
+        / "brain"
+        / "lessons"
+        / "2026-11-29-promised-count-client-met-items-still.md"
+    )
+    text = "\n".join(
+        ln
+        for ln in real.read_text(encoding="utf-8").splitlines()
+        if not ln.startswith("gate:")
+    )
+    text = text.replace(
+        "source:",
+        "gate: cmd: python3 execution/gtm_client_workflows/jt_campaign.py count-check "
+        "--email {draft} --expect 10 --if-batch\nsource:",
+        1,
+    )
+    (lessons / real.name).write_text(text + "\n", encoding="utf-8")
+    monkeypatch.setenv("BRAIN_DIR", str(tmp_path / "brain"))
+    monkeypatch.setenv("BRAIN_TMP", str(tmp_path / "btmp"))
+    monkeypatch.setenv("REDTEAM_LESSONS", "1")
+    for k in ("OPENROUTER_API_KEY", "OPENROUTER_API_TOKEN", "OPENROUTER_API_TOEKN"):
+        monkeypatch.delenv(k, raising=False)
+
+
+def _jt_batch(n: int) -> str:
+    sep = "~~~~~~~~~~~~~~~~~~~~"
+    secs = [
+        f"{i}. COMPANY {i} (tx)\n\nEmail 1\nSubject: hi\n\nBob,\n\nBody.\n\nFollow-up, five days later\n\n"
+        f"Bob,\n\nSecond.\n"
+        for i in range(1, n + 1)
+    ]
+    return (
+        "Les, here is the next set for verification.\n\n"
+        + sep
+        + "\n"
+        + f"\n{sep}\n".join(secs)
+    )
+
+
+def test_record_refuses_when_brain_lesson_gate_fails(tmp_path, capsys, monkeypatch):
+    _brain_with_promised_gate(tmp_path, monkeypatch)
+    text = _jt_batch(7)  # the real JT miss: 7 of the 10 promised companies
+    draft = _write(tmp_path / "batch.txt", text)
+    src = _write(tmp_path / "src" / "notes.md", text)
+    rc, out = _run(["ground", "--draft", str(draft), "--sources", str(src)], capsys)
+    assert (
+        "Brain must-check lessons" in out
+        and "[fail] promised-count-client-met-items-still" in out
+    )
+    sha12 = rg.sha_of(text, False)[:12]
+    rc, out = _run(
+        [
+            "record",
+            "--draft",
+            str(draft),
+            "--sources",
+            str(src),
+            "--verdicts",
+            *_verdicts(tmp_path, sha12),
+        ],
+        capsys,
+    )
+    assert (
+        rc == rg.EXIT_REFUSED
+        and "brain lesson gate failed: promised-count-client-met-items-still" in out
+    )
+
+
+def test_record_passes_brain_gate_on_promised_count(tmp_path, capsys, monkeypatch):
+    _brain_with_promised_gate(tmp_path, monkeypatch)
+    text = _jt_batch(10)
+    _record_text(
+        tmp_path, text, capsys, name="batch10.txt", source=text
+    )  # asserts rc == 0
+    assert rg.lesson_check(tmp_path / "batch10.txt")["failed"] == []
+
+
+def test_lesson_check_fails_open(tmp_path, monkeypatch):
+    monkeypatch.setenv("REDTEAM_LESSONS", "1")
+    monkeypatch.setattr(rg, "BRAIN_SCRIPT", tmp_path / "missing.py")
+    assert rg.lesson_check(tmp_path / "x.txt") == {"lessons": [], "failed": []}

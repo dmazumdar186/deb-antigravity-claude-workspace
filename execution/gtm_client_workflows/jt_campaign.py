@@ -4,7 +4,7 @@ description: Parses the partner-approved batch email (N sections of Email 1 + fi
              verifies each prospect's address (JT campaigns -> LeadOcean -> Reoon), gates every domain against
              Instantly's send log and blocklist, picks 2 warm idle inboxes, then creates/updates a PAUSED campaign
              and upserts leads with custom variables. Dry run by default; nothing writes to Instantly without --live.
-inputs: subcommand plan, seed, seed-pass, apply, activate or holiday; plan: --input (Instantly thread JSON),
+inputs: subcommand count-check (--email F --expect N [--waiver "<operator's words>"]), plan, seed, seed-pass, apply, activate or holiday; plan: --input (Instantly thread JSON),
         --email-id, --domains JSON, --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean,
         --max-leadocean-rows; seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
         apply: --plan FILE --live (refused until seed-pass PASS for that plan); activate: --live --confirm-go "<partner's go>"; env INSTANTLY_API_KEY,
@@ -15,6 +15,7 @@ outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledg
 
 Usage:
     python3 execution/gtm_client_workflows/jt_campaign.py plan [--input F] [--verify] [--domains '{"6":"x.com"}']
+    python3 execution/gtm_client_workflows/jt_campaign.py count-check --email batch.txt --expect 10  # before Les
     python3 execution/gtm_client_workflows/jt_campaign.py seed --plan P --live --activate   # seed-only 24/7 twin
     python3 execution/gtm_client_workflows/jt_campaign.py seed-pass --plan P --received received_body.txt
     python3 execution/gtm_client_workflows/jt_campaign.py apply --plan .tmp/jt_campaign/plan_2026-11-30.json --live
@@ -65,6 +66,7 @@ OUT = ROOT / ".tmp" / "jt_campaign"
 LEDGER = OUT / "ledger.jsonl"
 GO_LOG = OUT / "go_log.jsonl"
 SEED_PASS = OUT / "seed_pass.json"
+WAIVERS = OUT / "count_waivers.jsonl"
 DEFAULT_INPUT = ROOT / ".tmp" / "instantly_threads" / "jacobtyler.com.json"
 DEFAULT_EMAIL_ID = "01a22790-4e57-799b-82f7-efa0d95e907f"
 CAMPAIGN = "DM_Jacob Tyler"
@@ -186,6 +188,65 @@ def parse_sections(text: str, expect: int = 10) -> list[dict[str, Any]]:
             + " | ".join(errors)
         )
     return out
+
+
+def count_sections(text: str) -> tuple[list[str], list[str]]:
+    """Company sections in a batch email (an `N. COMPANY (City)` header opening a ~~~~-separated part).
+    Returns (unique headers in order, duplicate headers). Quoted thread text is ignored."""
+    if re.search(r"<(html|body|div|br|p)\b", text, re.IGNORECASE):
+        text = html_to_text(text)
+    lines = text.split("\n")
+    cut = next((i for i, line in enumerate(lines) if QUOTE_LINE.match(line)), len(lines))
+    seen: dict[str, None] = {}
+    dupes: list[str] = []
+    for part in SEP_RE.split("\n".join(lines[:cut])):
+        first = next((line.strip() for line in part.split("\n") if line.strip()), "")
+        head = HEAD_RE.match(first)
+        if not head:
+            continue
+        key = f"{head.group(2).strip().upper()} ({head.group(3).strip()})"
+        if key in seen:
+            dupes.append(key)
+        else:
+            seen[key] = None
+    return list(seen), dupes
+
+
+def count_check(text: str, expect: int, waiver: str = "") -> dict[str, Any]:
+    """Promised-count gate (brain lesson promised-count-client-met-items-still): the batch email must hold exactly
+    `expect` distinct company sections (floor and ceiling). Otherwise FAIL, unless the operator's words waive it."""
+    heads, dupes = count_sections(text)
+    ok = len(heads) == expect
+    result = "PASS" if ok else ("WAIVED" if waiver.strip() else "FAIL")
+    return {"result": result, "found": len(heads), "expect": expect, "sections": heads, "duplicates": dupes,
+            "waiver": "" if ok else waiver.strip()}
+
+
+def cmd_count_check(a: argparse.Namespace) -> dict:
+    if a.expect < 1:
+        raise SystemExit("--expect must be >= 1")
+    text = Path(a.email).read_text(encoding="utf-8", errors="replace")
+    if a.if_batch and not SEP_RE.search(html_to_text(text) if "<" in text else text):
+        print("count-check N/A: no ~~~~ section separators, not a batch email")
+        return {"result": "N/A"}
+    rec = count_check(text, a.expect, a.waiver)
+    print(f"count-check {rec['result']}: {rec['found']} company sections, promised {rec['expect']}")
+    for h in rec["sections"]:
+        print(f"  {h}")
+    for d in rec["duplicates"]:
+        print(f"  duplicate (not counted): {d}")
+    if rec["result"] == "WAIVED":
+        OUT.mkdir(parents=True, exist_ok=True)
+        row = {"ts": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "email": str(a.email),
+               "found": rec["found"], "expect": rec["expect"], "waiver": rec["waiver"]}
+        with WAIVERS.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(row) + "\n")
+        print(f"  operator waiver logged to {WAIVERS.name}: {rec['waiver']!r}")
+    if rec["result"] == "FAIL":
+        print(f"  refill to {rec['expect']} with newly verified prospects "
+              f"(execution/gtm_icp_filters/jt_trigger_candidates.py), or pass --waiver \"<operator's exact words>\"")
+        raise SystemExit(1)
+    return rec
 
 
 def load_email_html(path: Path, email_id: str) -> str:
@@ -1321,6 +1382,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     pl.add_argument("--max-leadocean-rows", type=int, default=60)
     pl.add_argument("--out", default="")
+    cc = sub.add_parser("count-check", help="batch email holds the promised number of company sections")
+    cc.add_argument("--email", required=True, help="batch email body file (text or HTML)")
+    cc.add_argument("--expect", type=int, default=10)
+    cc.add_argument("--waiver", default="", help="operator's exact words accepting a different count (logged)")
+    cc.add_argument("--if-batch", action="store_true", help="exit 0 (N/A) when the file has no ~~~~ separators (redteam gate)")
     sd = sub.add_parser("seed")
     sd.add_argument("--plan", required=True)
     sd.add_argument("--accounts", default="")
@@ -1352,6 +1418,8 @@ def main(argv: list[str] | None = None) -> int:
         if a.max_reoon < 0 or a.max_reoon > 100:
             raise SystemExit("--max-reoon must be 0..100")
         cmd_plan(a)
+    elif a.cmd == "count-check":
+        cmd_count_check(a)
     elif a.cmd == "seed":
         cmd_seed(a)
     elif a.cmd == "seed-pass":
