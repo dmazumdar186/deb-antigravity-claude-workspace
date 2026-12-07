@@ -39,7 +39,7 @@ ABSOLUTE number of tokens re-sent each call, not with the share of the window (e
    (SVG) + per-session exponent k in cum ~ turn^k. Never Read the SVG into the main context.
 3. Shape: each call re-sends the whole context, so per-call cost is ~linear in context size; context grows each
    turn, so cumulative session cost grows ~quadratically with turns (k ~ 2), not exponentially. The ledger shows the
-   real k. That curve is why `HANDOFF_TOKENS` stays 160,000 (170,000 only on the operator's word): a fresh session
+   real k. That curve is why the `HANDOFF_TOKENS` cap exists (value: see "Enforcement" above): a fresh session
    resets the per-call base back to the ~95k prefix.
 
 ## Flow
