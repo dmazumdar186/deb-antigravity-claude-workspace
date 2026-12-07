@@ -57,9 +57,16 @@ CREATE TABLE IF NOT EXISTS tickets (
   first_response_at TEXT,
   resolved_at TEXT,
   closed_at TEXT,
+  internal INTEGER NOT NULL DEFAULT 0, -- 1 = staff-only; client sessions never see it (migrations/0001)
+  external_key TEXT,                   -- stable import key, e.g. tracker row G65
+  staff_notes TEXT NOT NULL DEFAULT '',   -- staff-only layer; stripped from client sessions
+  owner TEXT NOT NULL DEFAULT '',         -- client-visible progress layer
+  due_date TEXT NOT NULL DEFAULT '',
+  progress_note TEXT NOT NULL DEFAULT '',
   UNIQUE (tenant_id, number)
 );
 CREATE INDEX IF NOT EXISTS idx_tickets_tenant ON tickets(tenant_id, status);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_tickets_external ON tickets(tenant_id, external_key);
 
 CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY,
