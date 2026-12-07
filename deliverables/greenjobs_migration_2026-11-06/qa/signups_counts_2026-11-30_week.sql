@@ -1,6 +1,7 @@
 -- GreenJobs sign-ups, week Mon 30 Nov - Sun 6 Dec 2026, per site. READ-ONLY (SELECT only).
 -- Run against PROD D1:  wrangler d1 execute <prod-db> --remote --file=<this file>
--- Mirrors routes/signups.js at 87993f25 (old-platform rule incl. new_marketing) at source level.
+-- Approximates routes/signups.js at 87993f25 (old-platform rule incl. new_marketing). Known gap: buckets old-platform
+-- rows by p.site only; the export also requires site_tag GRJ2 (ie) / GJUK (uk), so per-site counts here can exceed it.
 -- Yes/no words mirror accounts_import.py TRUE_WORDS / FALSE_WORDS.
 -- The export's final count also applies cross-source dedupe and suppression (JS); the authoritative
 -- number is the row count of GET /api/admin/signups.csv?site=<ie|uk>&from=2026-11-30&to=2026-12-06.
