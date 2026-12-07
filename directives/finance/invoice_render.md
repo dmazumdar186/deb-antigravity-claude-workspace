@@ -7,7 +7,7 @@ Turn one invoice JSON into a client-ready ProdCraft invoice (self-contained HTML
 ## Inputs
 
 - Invoice JSON (`--in path.json`), or `--sample` for the built-in fictional sample:
-  - `client`: `name` (required), `contact`, `email`, `address` (list of lines)
+  - `client`: `name` (required), `contact`, `email`, `address` (list of lines), `reg` (optional company registration number, printed as "Reg. No. …"; e.g. GreenJobs `615983`)
   - `number` (required), `issue_date` (YYYY-MM-DD, required), `due_date` (optional, cannot be before issue)
   - `currency`: ISO 4217 code (USD, EUR, GBP, INR, CAD, AUD, SGD, AED and CHF get symbols; any other code is printed before the amount)
   - `items`: list of `{description, detail?, qty (default 1, > 0), unit_price}`; pass numbers as strings to keep them exact

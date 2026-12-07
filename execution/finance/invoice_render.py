@@ -220,6 +220,8 @@ def party_html(p: dict) -> str:
         out.append(f'<div class="line">{e(p["contact"])}</div>')
     for a in p.get("address") or []:
         out.append(f'<div class="line">{e(a)}</div>')
+    if p.get("reg"):
+        out.append(f'<div class="line">Reg. No. {e(p["reg"])}</div>')
     if p.get("email"):
         out.append(f'<div class="soft">{e(p["email"])}</div>')
     return "\n        ".join(out)
