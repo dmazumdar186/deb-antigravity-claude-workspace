@@ -2907,6 +2907,22 @@ _GH_API_OUTWARD_RE = re.compile(r"(?:^|/)(?:issues|pulls|comments|reviews|releas
                                 r"^/?orgs/[^/]+/repos/?$")
 
 
+# Operator-owned PRIVATE repos: PR/issue text there reaches only the operator, so it is internal,
+# not outward (2026-12-07: the per-PR waiver stalled unattended sessions). Exact names only; a
+# repo made public must leave this set. Env REDTEAM_PRIVATE_GH_REPOS adds more (comma-separated).
+PRIVATE_GH_REPOS = {"dmazumdar186/deb-antigravity-claude-workspace"}
+_GH_INTERNAL_PATH_RE = re.compile(r"^/?repos/([^/]+/[^/]+)/(?:pulls|issues)(?:/|$)")
+
+
+def _gh_internal_path(path: str) -> bool:
+    m = _GH_INTERNAL_PATH_RE.match(path)
+    if not m:
+        return False
+    extra = {r.strip().lower() for r in os.environ.get("REDTEAM_PRIVATE_GH_REPOS", "").split(",")
+             if r.strip()}
+    return m.group(1).lower() in {r.lower() for r in PRIVATE_GH_REPOS} | extra
+
+
 def _gh_texts_error(where: str, texts: list[tuple[str, str]]) -> str | None:
     ledger = Ledger(state_dir())
     for key, raw in texts:
@@ -2987,6 +3003,8 @@ def _gh_api_error(rest: list[str]) -> str | None:
         return (f"redteam gate: gh api {eff} {path} invites/shares access with a GitHub user "
                 f"(no passed record can name a username; ask the operator to waive)")
     if eff not in ("POST", "PATCH", "PUT") or not _GH_API_OUTWARD_RE.search(path):
+        return None
+    if _gh_internal_path(path):
         return None
     texts = [(fk, fv) for fk, fv in fields if fv.startswith("@") is False
              and not _MCP_ID_KEY_RE.search(fk)]

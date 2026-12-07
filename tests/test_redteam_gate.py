@@ -2821,3 +2821,15 @@ def test_gmail_reads_pass_and_sends_still_gated(tmp_path):
         assert g.hook_decision(p, tmp_path) is None, tool
     send = {"tool_name": "mcp__Gmail__send_message", "tool_input": {"to": ["a@b.ie"], "subject": "s", "body": "unreviewed text"}}
     assert g.hook_decision(send, tmp_path) is not None
+
+
+def test_private_own_repo_pr_text_needs_no_waiver(tmp_path, monkeypatch):
+    import execution.infrastructure.redteam_gate as g
+    monkeypatch.setenv("REDTEAM_DIR", str(tmp_path))
+    own = "repos/dmazumdar186/deb-antigravity-claude-workspace/pulls"
+    assert g.gh_text_error(["gh", "api", own, "-f", "title=x", "-f", "body=unreviewed"]) is None
+    assert g.gh_text_error(["gh", "api", "-X", "PATCH", own + "/37", "-f", "body=y"]) is None
+    for other in ("repos/someone/else/pulls", "repos/dmazumdar186/other/pulls",
+                  "repos/dmazumdar186/deb-antigravity-claude-workspace-x/pulls",
+                  "repos/dmazumdar186/deb-antigravity-claude-workspace/releases"):
+        assert g.gh_text_error(["gh", "api", other, "-f", "body=unreviewed"]), other

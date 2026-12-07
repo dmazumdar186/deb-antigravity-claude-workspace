@@ -207,6 +207,7 @@ Money, percent, number+unit, dates, quotes ≥ 3 words, names, and an EN+FR over
 A check that cannot load refuses (fail closed). Tests: `tests/test_redteam_project_checks.py`.
 
 ## Edge Cases (incl. known limits)
+- Operator-owned private repos (`PRIVATE_GH_REPOS` in the script, plus env `REDTEAM_PRIVATE_GH_REPOS`): `gh api` writes to `repos/<repo>/pulls|issues` there are internal and need no pass or waiver (2026-12-07; the per-PR waiver stalled unattended sessions). Releases, comments elsewhere, other repos and graphql stay gated. Remove a repo from the set before making it public.
 - Sentence-initial words are not name candidates: after line start or ". ! ? … : ;" plus space
   (`Title: Come`, `Body: Pour`), also across a spaced " / " that follows one ("Jeevana. / Come").
   Still flagged: mid-sentence Title-Case, multi-word names ("met with Sarah Lee"), "Anna / Lee".
