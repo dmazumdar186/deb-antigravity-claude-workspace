@@ -280,7 +280,7 @@ def test_no_access_smoke_passes_with_admin_fail_closed_and_write_flow_skipped(cf
         "detail"
     ].startswith("SKIPPED-no-access")
     probes = [n for n in by if n.startswith("admin_fail_closed[")]
-    assert len(probes) == 12  # 6 probes x 2 Worker hosts
+    assert len(probes) == 14  # 7 probes x 2 Worker hosts (incl. the staff-only sign-ups export)
     assert all(by[n]["status"] == "pass" for n in probes)
     # nothing was written: no admin create/close, no account flow
     assert not any(

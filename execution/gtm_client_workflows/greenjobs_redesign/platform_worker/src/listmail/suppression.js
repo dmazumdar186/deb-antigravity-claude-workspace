@@ -64,3 +64,35 @@ export async function blockedFor(db, site, recipients, channel) {
     return channel !== 'transactional';
   }
 }
+
+/**
+ * Bulk form of blockedFor for exports: the Set of addresses (lower-cased) in `emails` that are suppressed for this
+ * channel on this board. Throws on a lookup error (an export fails closed and loud, never ships a suppressed row).
+ */
+export async function suppressedSet(db, site, emails, channel) {
+  const scopes = SCOPES[channel] || SCOPES.alerts;
+  const reasons = LIST_REASONS[channel] || LIST_REASONS.alerts;
+  const byHash = new Map();
+  for (const e of emails) {
+    const addr = bareAddress(e);
+    if (addr) byHash.set(await listHash(addr), addr);
+  }
+  const hashes = [...byHash.keys()];
+  const out = new Set();
+  const CHUNK = 80; // D1 caps bound parameters at 100 per statement
+  for (let i = 0; i < hashes.length; i += CHUNK) {
+    const part = hashes.slice(i, i + CHUNK);
+    const hp = (off) => part.map((_, j) => `?${j + off}`).join(',');
+    const sc = scopes.map((_, j) => `?${j + 2}`).join(',');
+    const a = await db.prepare(`SELECT email_hash FROM mail_suppression WHERE site IN (?1, 'all') AND scope IN (${sc}) AND email_hash IN (${hp(2 + scopes.length)})`)
+      .bind(site, ...scopes, ...part).all();
+    for (const r of a.results || []) out.add(byHash.get(r.email_hash));
+    if (reasons.length) {
+      const rs = reasons.map((_, j) => `?${j + 2}`).join(',');
+      const b = await db.prepare(`SELECT email_hash FROM list_suppression WHERE site = ?1 AND reason IN (${rs}) AND email_hash IN (${hp(2 + reasons.length)})`)
+        .bind(site, ...reasons, ...part).all();
+      for (const r of b.results || []) out.add(byHash.get(r.email_hash));
+    }
+  }
+  return out;
+}

@@ -124,6 +124,11 @@ Schema `deliverables/greenjobs_migration_2026-11-06/build/d1/schema.sql`; build 
 - Tests (offline): `bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh` (schema x2, pytest import,
   `node --no-warnings --test 'tests/greenjobs_redesign/platform/*.test.mjs'`, no-CSV check). Node 22 rejects a bare
   directory after `--test`; use the quoted glob.
+- Weekly sign-ups export (2026-12-07): every Monday the ops manager opens the staff console `/admin/`, card
+  "Download new sign-ups", picks the board (defaults: last Monday..Sunday) and downloads
+  `GET /api/admin/signups.csv` (one file per board). Staff only: not in `SERVICE_SCOPES` and re-checked on
+  `auth.kind`; the staging smoke asserts the service token gets 403 and anonymous gets 401/403. Rows are consented
+  `active` subscribers minus newsletter suppression; a suppression lookup error is a 503, never a partial file.
 - Keith's twelve answers map to config in `build/DECISION_TABLE.md`; audits run against the frozen
   `build/REDTEAM_CHECKLIST.md`, at most 2 rounds.
 

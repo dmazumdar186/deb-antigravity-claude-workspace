@@ -64,6 +64,8 @@ ALERT_SMOKE_EMAIL = "smoke-alerts@example.com"
 # tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ (REAL header row, fake person on example.com)
 ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
 ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
+# staff-only sign-ups CSV (member data): every smoke credential must be refused, never served
+SIGNUPS_EXPORT = "/api/admin/signups.csv"
 # environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
 # fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
 NO_ACCESS_KINDS = ("none", "board_otp")
@@ -963,6 +965,9 @@ class Smoke:
         # admin calls go where Access is: the board host for access = board_service_token (staging-gj), else the
         # Worker host (ProdCraft staging: Access in front of workers.dev). Public reads and API applies stay on the Worker.
         adm = self.admin_base(site, base)
+        # the smoke's service token must NOT reach the staff-only sign-ups export (member data): 403, never a file
+        sx = self.get(adm + SIGNUPS_EXPORT, {**(self.access_headers() or {}), "Origin": adm})
+        self.rec("signups_export_staff_only", sx.status == 403, f"service token GET {SIGNUPS_EXPORT} -> HTTP {sx.status} (want 403)")
         tag = self.sha[:12]
         common = {
             "employer": "GreenJobs Staging Smoke",
@@ -1153,6 +1158,7 @@ class Smoke:
         ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": forged_access_jwt()}),
         ("anon_write", "POST", "/api/admin/jobs", {"Content-Type": "application/json"}),
         ("anon_smoke_hook", "POST", ACCOUNT_SMOKE_LINK, {"Content-Type": "application/json"}),
+        ("anon_signups_export", "GET", SIGNUPS_EXPORT, {}),
     )
     FAIL_CLOSED_STATUSES = (401, 403, 503)
 
