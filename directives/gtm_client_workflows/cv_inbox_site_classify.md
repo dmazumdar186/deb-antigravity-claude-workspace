@@ -18,3 +18,14 @@
 **Edge cases:** UK postcode regex can match Eircode-like tokens and odd caps strings; "Northern Ireland" is subtracted from IE. Scanned PDFs read as unreadable (no OCR).
 
 **Learnings:** 2026-12-06 dry run: 4,044 objects (not ~3,442), ie 2,186 / uk 697 / unclear 1,117 / unreadable 44, 218 s.
+
+## Re-prefix by export evidence (2026-12-07)
+
+`cv_inbox_reprefix.py [--site-map member_site.csv] [--execute --confirm-count N]` moves `cv_inbox/uk/**` to `ie/` only on
+evidence: an object header `x-amz-meta-source-site`, or the key's member (`uk/<CandidatePK|email>/`) in a `member,site` CSV
+built from the Strategies export. No evidence or conflicting evidence never moves. Dry run by default (counts only);
+`--execute` copies, verifies size+ETag of every copy, then deletes sources; any failed verify aborts before a delete.
+Tests: `tests/greenjobs_redesign/test_cv_inbox_reprefix.py`.
+**Learning 2026-12-07:** every object then sat under `uk/_unmatched/<hash>` with only `x-amz-meta-sha256`: dry run 10,357
+objects, move 0 / no_evidence 10,357. Export evidence needs the fetch to key files by member (or record the source site)
+or a `member,site` map matched to the zip paths; until then only the text classifier above can sort `_unmatched/`.

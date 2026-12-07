@@ -576,6 +576,11 @@ script cannot break them by accident.
   takes its password from env `GJ_CV_ZIP_PASSWORD` or `--password-stdin`, never from argv. A wrong or missing
   password, or AES encryption, exits 3 with a message that names no member, and the folder is still wiped. For the import, pull `cv_inbox/<site>/`
   into `$GJ_RUN_DIR` and pass it as `--cv-dir`. Tests: `tests/greenjobs_redesign/test_strategies_cv_fetch.py`.
+  Resume (2026-12-07): before uploading it lists `cv_inbox/<site>/` once (ListObjectsV2, paginated, `R2.list_objects`)
+  and skips any key already stored with the same size, so an interrupted run is re-run with the same command and
+  uploads only what is missing. A failed PUT is counted, not fatal; the run ends with exit 5 if any failed. Progress
+  line every `--progress-every` files (default 500) and a final done/skipped/failed/bytes summary. Re-filing uk/ CVs
+  as ie/ by export evidence: `cv_inbox_reprefix.py` (see `cv_inbox_site_classify.md`).
 - Monitoring (2026-11-24): the Worker's own cron runs `src/uptime.js`. Every `UPTIME_EVERY_MIN` (10) minutes it
   sends a GET to each `UPTIME_TARGETS` https URL. A down URL writes one audit_log `uptime.down` row per URL per hour,
   and on that row only it mails `OPS_ALERT_EMAIL` through `mailer.opsAlert` (live mail only, under

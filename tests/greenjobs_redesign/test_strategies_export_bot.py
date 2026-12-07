@@ -24,7 +24,7 @@ from datetime import date, datetime, timezone
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qsl, urlsplit
+from urllib.parse import parse_qsl, unquote, urlsplit
 
 import pytest
 
@@ -287,6 +287,33 @@ def make_handler(state: MockState):
                     {"x-amz-meta-sha256": self.headers.get("x-amz-meta-sha256", "")},
                 )
                 return self._send(200, b"")
+            if (
+                "?" in key and "list-type=2" in key
+            ):  # ListObjectsV2, paginated (page size state.s3_page)
+                bucket, q = key.split("?", 1)
+                qs = dict(parse_qsl(q))
+                pre = f"{bucket}/"
+                sizes = {
+                    unquote(k[len(pre):]): len(v[0]) for k, v in state.s3.items() if k.startswith(pre)
+                }
+                names = sorted(n for n in sizes if n.startswith(qs.get("prefix", "")))
+                start = int(qs.get("continuation-token", "0"))
+                page = names[start : start + getattr(state, "s3_page", 1000)]
+                more = start + len(page) < len(names)
+                xs = "".join(
+                    f"<Contents><Key>{n}</Key><Size>{sizes[n]}</Size><ETag>\"e\"</ETag></Contents>"
+                    for n in page
+                )
+                tok = (
+                    f"<NextContinuationToken>{start + len(page)}</NextContinuationToken>"
+                    if more
+                    else ""
+                )
+                xml = (
+                    f'<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">'
+                    f"<IsTruncated>{'true' if more else 'false'}</IsTruncated>{tok}{xs}</ListBucketResult>"
+                )
+                return self._send(200, xml.encode(), "application/xml")
             if key not in state.s3:
                 return self._send(404, b"", "text/plain")
             data, meta = state.s3[key]

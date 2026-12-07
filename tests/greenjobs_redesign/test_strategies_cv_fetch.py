@@ -179,4 +179,68 @@ def test_encrypted_zip_wrong_or_missing_password_fails_loud_masked_and_wiped(moc
     for leak in ("jane.doe", "Jane Doe", "example.ie", "12345", "wrong-password", "the-right-one"):
         assert leak not in text
     assert not any(k.endswith(".pdf") for k in mock.s3), "nothing uploaded"
-    assert made and not any(p.exists() for p in made), "the run folder is wiped after the failure"
+    assert made and not any(
+        p.exists() for p in made
+    ), "the run folder is wiped after the failure"
+
+
+def test_resume_skips_keys_already_in_r2_and_uploads_only_new_ones(
+    mock, tmp_path, capsys, monkeypatch
+):
+    """Resume by key: a second run lists R2 (paginated), skips every stored key, uploads only the new file."""
+    monkeypatch.setattr(
+        mock, "s3_page", 1, raising=False
+    )  # force ListObjectsV2 pagination in the mock
+    first = {"ie/111/cv.pdf": b"%PDF-1 a", "ie/222/cv.pdf": b"%PDF-1 b"}
+    url = _zip(tmp_path / "a.zip", first)
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 0
+    assert _keys(mock) == {"ie/111/cv.pdf", "ie/222/cv.pdf"}
+    capsys.readouterr()
+
+    stored = dict(mock.s3)
+    put_calls: list[str] = []
+    real_put = cvf.bot.R2.put_file
+
+    def spy(self, rel, *a, **k):
+        put_calls.append(rel)
+        return real_put(self, rel, *a, **k)
+
+    monkeypatch.setattr(cvf.bot.R2, "put_file", spy)
+    url2 = _zip(tmp_path / "b.zip", {**first, "ie/333/cv.pdf": b"%PDF-1 new"})
+    assert (
+        cvf.main(
+            ["--url", url2, "--site", "ie", "--live", "--r2", "--progress-every", "1"]
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert put_calls == [
+        "ie/333/cv.pdf"
+    ], "only the new key is uploaded; existing keys are skipped"
+    assert "ie/333/cv.pdf" in _keys(mock) and len(_keys(mock)) == 3
+    for k, v in stored.items():
+        assert mock.s3[k] == v, "existing objects untouched"
+    assert "2 already in R2 (skipped), 0 failed" in out
+    assert (
+        out.count("progress ie:") == 3
+        and "progress ie: 3/3 done, 2 skipped, 0 failed" in out
+    )
+    assert mock.s3_bad_sig == 0
+
+    put_calls.clear()  # a third identical run is a no-op
+    assert cvf.main(["--url", url2, "--site", "ie", "--live", "--r2"]) == 0
+    assert put_calls == [] and "3 already in R2 (skipped)" in capsys.readouterr().out
+
+
+def test_failed_upload_is_counted_and_exits_transport(
+    mock, tmp_path, capsys, monkeypatch
+):
+    def boom(self, rel, *a, **k):
+        raise cvf.bot.TransportError("R2 PUT HTTP 500")
+
+    monkeypatch.setattr(cvf.bot.R2, "put_file", boom)
+    url = _zip(tmp_path / "a.zip", {"ie/111/cv.pdf": b"%PDF"})
+    assert (
+        cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == cvf.EXIT_TRANSPORT
+    )
+    assert "1 failed" in capsys.readouterr().out
