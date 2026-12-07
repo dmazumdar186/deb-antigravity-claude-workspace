@@ -48,7 +48,7 @@
     "raised_by": "Keith"
   },
   "A15": {
-    "client_title": "Weekly download of new sign-ups for the newsletter",
+    "client_title": "Download of new sign-ups for the 7 Dec newsletter",
     "raised_by": "Rashieda",
     "status": "closed",
     "priority": "P1",
@@ -656,6 +656,7 @@
     "assignee": "Debanjan",
     "due_date": "2026-12-14",
     "raised_by": "Rashieda",
-    "triage_reason": "Recurring client need behind A15; due before Monday 14 Dec."
+    "triage_reason": "Recurring client need behind A15; due before Monday 14 Dec.",
+    "client_title": "Weekly download of new sign-ups for the newsletter"
   }
 }
