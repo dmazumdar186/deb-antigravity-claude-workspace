@@ -103,7 +103,7 @@ async function currentUser(req, env) {
   return u;
 }
 
-async function login(req, env) {
+async function login(req, env, ctx) {
   const body = await readBody(req);
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const password = typeof body.password === 'string' ? body.password : '';
@@ -136,6 +136,10 @@ async function login(req, env) {
     env.DB.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(await sha256(tok), u.id, exp),
     env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(nowIso()),
   ]);
+  if (u.role === 'client' && u.must_change_pw === 1 && ctx) {
+    ctx.waitUntil(sendAlert(env, `${u.name} first login on Tickets`,
+      `${u.name} (${u.email}) signed in for the first time at ${new Date().toISOString()}.`, '👋 ', 'first-login').catch(() => {}));
+  }
   return json({ ok: true }, 200, {
     'set-cookie': `pt_s=${tok}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}`,
   });
@@ -147,9 +151,9 @@ async function logout(req, env) {
   return json({ ok: true }, 200, { 'set-cookie': 'pt_s=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0' });
 }
 
-async function changePassword(req, env, me) {
+async function changePassword(req, env, me, ctx) {
   const b = await readBody(req);
-  const u = await env.DB.prepare('SELECT pw_hash, pw_salt FROM users WHERE id = ?').bind(me.id).first();
+  const u = await env.DB.prepare('SELECT pw_hash, pw_salt, must_change_pw FROM users WHERE id = ?').bind(me.id).first();
   if (typeof b.current !== 'string' || typeof b.next !== 'string') bad('Please fill in both passwords.');
   if (!safeEqual(await pbkdf2(b.current, u.pw_salt), u.pw_hash)) bad('Your current password is not right.');
   const np = b.next;
@@ -163,6 +167,10 @@ async function changePassword(req, env, me) {
     // Sign out every other device.
     env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').bind(me.id, await sha256(tokNow)),
   ]);
+  if (u.must_change_pw === 1 && me.role === 'client' && ctx) {
+    ctx.waitUntil(sendAlert(env, `${me.name} activated their Tickets login`,
+      `${me.name} (${me.email}) logged in and set a password at ${new Date().toISOString()}.`, '👋 ', 'signup').catch(() => {}));
+  }
   return json({ ok: true });
 }
 
@@ -663,13 +671,13 @@ async function forgotPassword(req, env, ctx) {
 
 // ---------- router ----------
 async function api(req, env, ctx, path) {
-  if (path === '/api/login' && req.method === 'POST') return login(req, env);
+  if (path === '/api/login' && req.method === 'POST') return login(req, env, ctx);
   if (path === '/api/logout' && req.method === 'POST') return logout(req, env);
   if (path === '/api/forgot' && req.method === 'POST') return forgotPassword(req, env, ctx);
   const me = await currentUser(req, env);
   if (!me) throw new HttpError(401, 'Please sign in.');
   if (path === '/api/me') return json({ name: me.name, email: me.email, role: me.role, tenant: me.tenant_name, tenant_slug: me.tenant_slug, must_change_pw: !!me.must_change_pw });
-  if (path === '/api/password' && req.method === 'POST') return changePassword(req, env, me);
+  if (path === '/api/password' && req.method === 'POST') return changePassword(req, env, me, ctx);
   if (me.must_change_pw) throw new HttpError(403, 'Please set a new password first.');
   if (path === '/api/tickets' && req.method === 'GET') return listTickets(req, env, me);
   if (path === '/api/tickets' && req.method === 'POST') return createTicket(req, env, me, ctx);
