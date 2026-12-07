@@ -17,7 +17,9 @@ permissions:
   contents: read
   actions: read
 
-# one deploy per environment at a time, queued never cancelled (7 Dec failure b: two sessions deployed one staging)
+# one deploy per environment at a time (7 Dec failure b: two sessions deployed one staging). A running deploy is never
+# cancelled; GitHub keeps only ONE pending run per group and a newer push replaces the pending one. Acceptable: each
+# newer main sha contains the older ones, so the skipped sha's changes still ship with the newer one.
 concurrency:
   group: greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
   cancel-in-progress: false

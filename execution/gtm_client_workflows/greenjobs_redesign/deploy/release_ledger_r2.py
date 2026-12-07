@@ -8,8 +8,12 @@ description: Deploy records are container-local (`.tmp/greenjobs_release/`) and 
        fetches the per-sha copies (else the latest) into `<local>`. Each object is read back (sha256 must match).
     2. legacy bare names (`--names staging_A.json ...`): `release/<name>`, staging records only (CUTOVER runbook).
     `lock` / `unlock` (with `--env`, `--holder`): an R2 object `release/<env>/deploy.lock` held by one CI run; a lock
-    held by another holder and younger than --ttl-min refuses (exit 3), so two deploys of one env never overlap even
-    across workflows (failure b). GitHub Actions `concurrency:` per env is the first line; this is the second.
+    held by another holder and younger than --ttl-min refuses (exit 3). GitHub Actions `concurrency:` per env is the
+    primary serialiser (failure b); this lock is only a secondary guard against deploys started outside that group
+    (another workflow, a session). It is NOT a mutex: R2 has no compare-and-swap here, so get -> put -> read-back
+    leaves a small window in which two writers can both see the lock free; the read-back catches most such races,
+    not all. Lock state that cannot be read (any GET failure other than "object not found") fails closed: lock
+    refuses (exit 3) and unlock exits 1 without deleting (the --ttl-min expiry still bounds a stuck lock).
     Uses the pinned wrangler (`wrangler r2 object put/get/delete --remote`), the same route as ops/d1_backup.py.
     Re-runs converge (same key, same bytes); a pull never overwrites a local file whose bytes differ unless --force.
 inputs: push | pull | lock | unlock; --env; --sha; --local-dir; --names; --holder; --ttl-min; --execute (else prints
@@ -48,6 +52,8 @@ ENV_RE = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 Runner = Callable[[list[str], dict], int]
+NOT_FOUND = 44  # runner exit code for "R2 object does not exist" (any other non-zero rc = read failure)
+NOT_FOUND_RE = re.compile(r"specified key does not exist|NoSuchKey|object not found|\b10007\b", re.I)
 
 
 def run_cmd(argv: list[str], env: dict) -> int:
@@ -61,6 +67,9 @@ def run_cmd(argv: list[str], env: dict) -> int:
         errors="replace",
     )
     if p.returncode:
+        out = (p.stderr or "") + "\n" + (p.stdout or "")
+        if "object" in argv and argv[argv.index("object") + 1] == "get" and NOT_FOUND_RE.search(out):
+            return NOT_FOUND
         tail = (p.stderr or p.stdout or "").strip().splitlines()[-3:]
         print("  " + " | ".join(tail))
     return p.returncode
@@ -135,7 +144,19 @@ def do_lock(a: argparse.Namespace, runner: Runner, env: dict, td: Path, now: dt.
         print("  " + " ".join(obj("get", key, back)))
         print("  " + " ".join(obj("put" if a.action == "lock" else "delete", key, mine)))
         return 0
-    existing = _json(back) if runner(obj("get", key, back), env) == 0 and back.is_file() else None
+    rc_get = runner(obj("get", key, back), env)
+    if rc_get == NOT_FOUND:
+        existing = None
+    elif rc_get == 0 and back.is_file():
+        existing = _json(back) or {"holder": None, "at": None}  # present but unparseable: stale, take-over printed
+    else:
+        msg = f"deploy lock {a.env}: could not read r2://{key} (rc {rc_get}); lock state unknown"
+        if a.action == "unlock":
+            print(f"ERROR: {msg}; not released. It expires after the {a.ttl_min}-min ttl, or delete it by hand "
+                  f"once no deploy of {a.env} is running", file=sys.stderr)
+            return 1
+        print(f"GATE: {msg}; refusing to deploy (fail closed)", file=sys.stderr)
+        return 3
     if a.action == "unlock":
         if existing and existing.get("holder") != a.holder:
             print(f"  lock {a.env}: held by {existing.get('holder')!r}, not ours; left in place")

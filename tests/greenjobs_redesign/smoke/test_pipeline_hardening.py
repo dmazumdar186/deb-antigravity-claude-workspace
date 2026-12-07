@@ -219,8 +219,18 @@ class FakeR2:
         elif key in self.store:
             f.write_bytes(self.store[key])
         else:
-            return 1
+            return L.NOT_FOUND
         return 0
+
+
+class BrokenGetR2(FakeR2):
+    """R2 reachable for put/delete but every GET fails for a reason other than "not found" (auth, network)."""
+
+    def __call__(self, argv, env):
+        if argv[argv.index("object") + 1] == "get":
+            self.calls.append(argv)
+            return 1
+        return super().__call__(argv, env)
 
 
 NOW = dt.datetime(2026, 12, 7, 12, 0, tzinfo=dt.timezone.utc)
@@ -255,6 +265,43 @@ def test_lock_taken_when_free_stale_or_ours_and_unlock_only_ours():
     assert LOCK not in r2.store
 
 
+def test_lock_refuses_when_the_lock_state_cannot_be_read(capsys):
+    r2 = BrokenGetR2()
+    rc = L.main(["lock", "--env", "staging-gj", "--holder", "run-1", "--execute"], runner=r2, environ=R2ENV, now=NOW)
+    assert rc == 3 and "fail closed" in capsys.readouterr().err
+    assert LOCK not in r2.store  # nothing written
+
+
+def test_unlock_exits_nonzero_when_the_lock_state_cannot_be_read(capsys):
+    r2 = BrokenGetR2()
+    _lock(r2, "run-1", "2026-12-07T11:59:00Z")
+    rc = L.main(["unlock", "--env", "staging-gj", "--holder", "run-1", "--execute"], runner=r2, environ=R2ENV)
+    assert rc == 1 and "not released" in capsys.readouterr().err
+    assert LOCK in r2.store  # never deleted blind
+
+
+def test_unlock_with_no_lock_object_is_ok(capsys):
+    rc = L.main(["unlock", "--env", "staging-gj", "--holder", "run-1", "--execute"], runner=FakeR2(), environ=R2ENV)
+    assert rc == 0 and "none held" in capsys.readouterr().out
+
+
+def test_run_cmd_maps_wrangler_not_found_and_keeps_other_failures(monkeypatch):
+    import subprocess
+
+    def fake(stderr):
+        return lambda *a, **k: subprocess.CompletedProcess(a[0], 1, stdout="", stderr=stderr)
+
+    get = L.obj("get", LOCK, Path("x"))
+    monkeypatch.setattr(subprocess, "run", fake("✘ [ERROR] The specified key does not exist."))
+    assert L.run_cmd(get, {}) == L.NOT_FOUND
+    monkeypatch.setattr(subprocess, "run", fake("✘ [ERROR] Authentication error [code: 10000]"))
+    assert L.run_cmd(get, {}) == 1
+    monkeypatch.setattr(subprocess, "run", fake("npx: command not found"))
+    assert L.run_cmd(get, {}) == 1
+    monkeypatch.setattr(subprocess, "run", fake("The specified key does not exist."))
+    assert L.run_cmd(L.obj("delete", LOCK, Path("x")), {}) == 1  # only a GET maps to NOT_FOUND
+
+
 def test_lock_needs_env_and_holder():
     assert L.main(["lock", "--env", "staging-gj", "--execute"], runner=FakeR2(), environ=R2ENV) == 2
 
@@ -267,7 +314,7 @@ def test_workflows_parse(name):
     assert isinstance(yaml.safe_load((WF / name).read_text(encoding="utf-8")), dict)
 
 
-def test_deploy_workflows_lock_per_env_and_never_cancel():
+def test_deploy_workflows_lock_per_env_and_never_cancel_a_running_deploy():
     cd = yaml.safe_load((WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8"))
     pr = yaml.safe_load((WF / "greenjobs_promote.yml").read_text(encoding="utf-8"))
     assert cd["concurrency"]["group"].startswith("greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV")
@@ -275,6 +322,19 @@ def test_deploy_workflows_lock_per_env_and_never_cancel():
     assert cd["concurrency"]["cancel-in-progress"] is False and pr["concurrency"]["cancel-in-progress"] is False
     assert pr["jobs"]["promote"]["environment"] == "production"
     assert "refs/heads/main" in pr["jobs"]["verify"]["if"]
+    # the R2 ledger token lives only in the staging*/production environments: never use it in the env-less verify job
+    assert "GREENJOBS_LEDGER_R2_API_TOKEN" not in json.dumps(pr["jobs"]["verify"])
+    psteps = pr["jobs"]["promote"]["steps"]
+    runs = [s.get("run", "") for s in psteps]
+    i_pull = next(i for i, r in enumerate(runs) if "release_ledger_r2.py\" pull" in r)
+    i_fb = next(i for i, r in enumerate(runs) if "gh run download" in r)
+    i_ver = next(i for i, r in enumerate(runs) if "verify-promotable" in r)
+    i_pre = next(i for i, r in enumerate(runs) if "release.py\" preflight" in r)
+    i_dep = next(i for i, r in enumerate(runs) if "release.py\" promote" in r)
+    assert i_pull < i_fb < i_ver < i_pre < i_dep
+    assert psteps[i_pull].get("continue-on-error") is True
+    assert "::error::" in runs[i_fb] and "exit 1" in runs[i_fb]
+    assert "staging_ledger/deploy_record.json" in runs[i_dep]
     steps = " ".join(s.get("run", "") for s in cd["jobs"]["deploy-staging"]["steps"])
     for want in ("preflight", "lock --env", "--mode full", "record-smoke", "verify-promotable", "push --env", "unlock"):
         assert want in steps
