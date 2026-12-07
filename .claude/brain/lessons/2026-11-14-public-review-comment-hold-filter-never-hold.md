@@ -1,6 +1,6 @@
 ---
 id: 2026-11-14-public-review-comment-hold-filter-never-hold
-triggers: reviews, review, moderation, blocklist, profanity filter, hold words, bad words, review form, comments, jeevana
+triggers: hold filter, held for approval, hold reason, hold list, hold words, review moderation, comment moderation, word filter, profanity filter, bad words, review form, blocklist, moderation, reviews, comments, jeevana
 scope: all
 strength: 2
 status: active
