@@ -27,3 +27,5 @@ Operator order: "fix everything, and work on P0".
 2. The fetch is blocked in the cloud: GJ_CV_ZIP_PASSWORD is not set, and the auto-mode classifier refused putting the password in a command. Fix: the operator sets GJ_CV_ZIP_PASSWORD as an environment variable, or runs the fetch locally.
 3. Command (dry run first): strategies_cv_fetch.py --url "https://drive.google.com/uc?export=download&id=1LEdZHcP38N092Bjo5PfmwiCEqhJrqpCS" --site uk --progress-every 2000, then add --live --r2.
 4. G50: we no longer need the UK link from Keith. We still need Strategies to keep both exports until at least 15 Dec.
+
+- 21:29 CET: operator says no extension needed; the Keith extension email (G50) is dropped. Do not draft it.
