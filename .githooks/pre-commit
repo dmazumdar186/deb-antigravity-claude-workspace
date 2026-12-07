@@ -51,6 +51,17 @@ if [ -n "$CTX" ] && [ -z "${VALUE_EFFORT_ACK:-}" ]; then
     fi
 fi
 
+# Prefix budget gate (2026-12-07, directives/infrastructure/prefix_budget.md): the repo-controlled context prefix
+# (CLAUDE.md, unscoped rules, skill/command/agent descriptions, MCP servers, plugins) must stay inside the caps in
+# execution/infrastructure/prefix_budget.json. Hard block; no ack variable. Raise a cap only on the operator's word.
+PYB=$(command -v python3 || command -v py || true)
+if [ -n "$PYB" ] && [ -f execution/infrastructure/prefix_budget.py ]; then
+    if ! "$PYB" execution/infrastructure/prefix_budget.py check >/dev/null; then
+        echo "[pre-commit] prefix budget exceeded (see above). Fix: python3 execution/infrastructure/prefix_budget.py report" >&2
+        exit 1
+    fi
+fi
+
 # git ls-files --others (untracked), --exclude-standard (respect .gitignore).
 # Windows-safe: paths come back with forward slashes.
 UNTRACKED=$(git ls-files --others --exclude-standard || true)

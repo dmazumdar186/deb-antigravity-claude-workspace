@@ -1,0 +1,9 @@
+{
+  "_doc": "Hard budgets for the repo-controlled context prefix (directives/infrastructure/prefix_budget.md). Raising a cap needs the operator's word; say why in the commit.",
+  "claude_md_max_chars": 7000,
+  "unscoped_rules_max_chars": 12000,
+  "description_max_chars": 250,
+  "max_enabled_mcp_servers": 0,
+  "max_enabled_plugins": 13,
+  "repo_total_max_tokens": 6700
+}

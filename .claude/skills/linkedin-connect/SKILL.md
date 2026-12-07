@@ -2,6 +2,7 @@
 name: linkedin-connect
 description: Runs the LinkedIn connection-request script (20/day Mon Tue Thu Fri Sat via Windows Task Scheduler, one table email per run). Triggers on "linkedin connects", "send today's connection requests", /linkedin-connect.
 allowed-tools: Read, Bash, Grep, Glob
+disable-model-invocation: true
 ---
 # LinkedIn Connect
 

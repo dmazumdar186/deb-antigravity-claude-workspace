@@ -29,5 +29,6 @@ Decision: hand off at **160,000 tokens** (`HANDOFF_TOKENS`), auto-compact window
 
 ## The main lever
 Shrink the 95k fixed prefix: every token removed there is saved on every call in every session and sub-agent.
+Gate and ranking: `execution/infrastructure/prefix_budget.py` (repo-controlled part ~6.3k of the 95k on 7 Dec).
 Targets: unused MCP servers and plugin skills, skill descriptions over 250 chars, unscoped rules.
 If the prefix drops to ~50k, lower `HANDOFF_TOKENS` to ~120k with no loss of working room.
