@@ -76,14 +76,16 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Migrated candidate sign-in on live (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B3": {
     "client_title": "Existing employers sign in on the live site and see their jobs and applications",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Migrated employer sign-in on live (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B4": {
     "client_title": "Candidates see their own applications in their profile",
@@ -104,7 +106,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Security: cross-employer CV isolation unproven on live.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B7": {
     "priority": "P1",
@@ -118,7 +121,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Broken live function: no candidate confirmation email.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B9": {
     "client_title": "Competitor benchmark: Indeed, Monster and Welcome to the Jungle vs GreenJobs, per role",
@@ -179,7 +183,8 @@
     "priority": "P2",
     "assignee": "Debanjan",
     "triage_reason": "CI/infrastructure merge to stop false alerts.",
-    "due_date": "2026-12-21"
+    "due_date": "2026-12-21",
+    "raised_by": "Debanjan"
   },
   "C7": {
     "client_title": "Agree and track platform metrics (uptime, applications, email delivery)",
@@ -218,7 +223,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Security hardening: one-time token can leak to analytics.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "D6": {
     "priority": "P1",
@@ -243,7 +249,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Admin console 500 (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F5": {
     "client_title": "Logo upload for employers and staff",
@@ -266,7 +273,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Security hardening: DMARC on sending domains.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F8": {
     "client_title": "Security hardening: encryption settings",
@@ -281,7 +289,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Broken live function: UK mail sent from the IE domain.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F10": {
     "client_title": "Confirmation email to candidates after they apply",
@@ -292,7 +301,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Security hardening: XXE risk in the feed parser.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F12": {
     "client_title": "Move IE export files to the IE folder and verify counts",
@@ -303,7 +313,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Unkept promise: client replies not sent.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F15": {
     "client_title": "Full test run on the test site, including admin actions",
