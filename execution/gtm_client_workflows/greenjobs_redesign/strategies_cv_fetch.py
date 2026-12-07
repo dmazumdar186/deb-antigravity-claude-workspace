@@ -50,7 +50,7 @@ import dpa_guard  # noqa: E402
 import strategies_export_bot as bot  # noqa: E402  (its R2 client and redacting Out)
 
 EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_TRANSPORT = 0, 2, 3, 5
-MAX_DOWNLOAD = 4 * 1024**3  # 4 GiB: the whole CV archive of one site
+MAX_DOWNLOAD = 12 * 1024**3  # 12 GiB: one site archive (5105.zip = 7.7 GiB, 7 Dec)
 MAX_FILE = 25 * 1024**2  # one CV
 MAX_MEMBERS = 200_000
 # .wps (MS Works), .htm/.html (CV saved as a web page) and .dotx (Word template) were in the 7 Dec UK zip: 29 files
