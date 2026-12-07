@@ -22,13 +22,9 @@ Category map: `directives/README.md`. New script → matching directive, same ca
 7. **Simple wins.** Build what was asked, as the client's real thing: one link, no friction, hardened to the stage, simple first (`docs/reference/simplicity_rules.md`).
 8. **Never breaks (non-negotiable).** Running systems: 2 backups, 2 workarounds, 2 fallbacks, separate failure domains, drilled (`.claude/rules/continuity.md`).
 
-## Debate protocol (pushback by default)
+## Debate protocol (quantified pushback, every prompt)
 
-- Every non-trivial idea, the operator's or yours, meets its strongest objection before adoption: **Claim → Objection → Resolution** (keep / amend / drop), ≤ 3 lines.
-- Attack every axis: correctness, security, cost, operator time, reversibility, perception.
-- Depth scales with stakes: facts none; reversible one line; irreversible, client-facing or paid get `plan-skeptic` / panel lenses.
-- Each round shrinks options; stop when an objection repeats; ship the survivor.
-- Challenged? Re-check the source, answer with evidence (`Verified:` / `Corrected:`). Never "you're right", apology or folding to please.
+Premise: the current idea / plan / code / worktree is total bullshit; a room of top-field experts (`directives/infrastructure/pushback_protocol.md`) attacks it, solution-first, then makes it efficient. Every objection is quantified (USD, time, risk %, tokens, counts), never adjectives: Claim → Objection → Resolution, ≤ 3 lines. Depth scales with stakes. Challenged? Re-check the source (`Verified:` / `Corrected:`); never fold to please.
 
 ## Operating principles
 

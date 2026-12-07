@@ -27,6 +27,21 @@ ABSOLUTE number of tokens re-sent each call, not with the share of the window (e
 4. Limits: a cloud session opens immediately; the desktop app shows a card the operator clicks; a Windows/macOS
    terminal opens a new window. The full previous context never carries over: the handoff file does.
 
+## Cost ledger (2026-12-07)
+1. `scripts/global_layer/cost_ledger.py`: user-level Stop hook (installed by `scripts/global_layer/install.sh`, fires
+   with or without the repo). Per Stop event (one per turn; a Stop-hook continuation can add a second row) it reads only the transcript bytes added since its last run, sums every distinct
+   main-thread assistant message's usage (input, cache_read, cache_creation, output) and appends one row to
+   `~/.claude/global_layer/cost_ledger.jsonl`: session_id, turn, calls, model, context_tokens (last call), token
+   totals, turn_cost_usd, cum_cost_usd. List-price ESTIMATE (`PRICES`: input, output, cache read, 5m cache write per model; 1h write = 2x input; Fable cache read $0.25).
+   Silent stdout, exit 0 always (fail-open, error on stderr), <100 ms (test), a re-fire with no new usage adds nothing; a per-session file lock serialises concurrent fires; a rewritten
+   transcript (inode or first-line hash changes) restarts from byte 0; a malformed token count counts 0.
+2. `python3 scripts/global_layer/cost_chart.py [--out .tmp/cost_chart.svg] [--sessions 5]`: cumulative USD vs turn
+   (SVG) + per-session exponent k in cum ~ turn^k. Never Read the SVG into the main context.
+3. Shape: each call re-sends the whole context, so per-call cost is ~linear in context size; context grows each
+   turn, so cumulative session cost grows ~quadratically with turns (k ~ 2), not exponentially. The ledger shows the
+   real k. That curve is why the `HANDOFF_TOKENS` cap exists (value: see "Enforcement" above): a fresh session
+   resets the per-call base back to the ~95k prefix.
+
 ## Flow
 1. `check` (hook): at or above the threshold, once per session per 5-point band, it prints an instruction telling
    Claude to finish the atomic step, commit and push, write the handoff, open the new session, tell the operator

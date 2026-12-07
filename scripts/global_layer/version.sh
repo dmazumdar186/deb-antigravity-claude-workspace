@@ -15,7 +15,7 @@ stamp() {
   [ -n "$h" ] || return 0
   t="$(git -C "$ws" log -1 --format=%ct -- scripts/global_layer .claude/settings.json 2>/dev/null)"
   printf '%s.%s\n' "${t:-0}" "$(cat "$g/dispatch.sh" "$g/dispatch_run.py" "$g/build_user_settings.py" \
-    "$g/install.sh" "$ws/.claude/settings.json" 2>/dev/null | tr -d '\r' | $h | cut -c1-16)"
+    "$g/install.sh" "$g/pushback.sh" "$g/cost_ledger.py" "$ws/.claude/settings.json" 2>/dev/null | tr -d '\r' | $h | cut -c1-16)"
 }
 if [ "${1:-}" = "--newer" ]; then
   want="$(stamp "${2:-}")"; have="${3:-}"; from="${4:-}"

@@ -33,7 +33,7 @@ fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 # atomic copies: a running dispatcher keeps reading its old inode
-for f in dispatch.sh dispatch_run.py; do
+for f in dispatch.sh dispatch_run.py pushback.sh cost_ledger.py; do
   cp "$SRC/$f" "$GL/.$f.tmp" && chmod +x "$GL/.$f.tmp" && mv -f "$GL/.$f.tmp" "$GL/$f" || die "copy $f failed"
 done
 

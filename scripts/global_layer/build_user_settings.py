@@ -22,7 +22,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DISPATCHER = "${HOME}/.claude/global_layer/dispatch.sh"
 ENV_KEYS = ("HANDOFF_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW")  # the caps that must hold in every session
-OURS = "global_layer/dispatch.sh"  # any hook command containing this is owned by the global layer
+OURS = ("global_layer/dispatch.sh", "global_layer/pushback.sh", "global_layer/cost_ledger.py")  # owned commands
+# User-level hooks registered directly (not via the dispatcher): they run in every session, repo or not, and the
+# repo never registers them, so they never double-fire. {gl} = the dispatcher's directory.
+OWN_HOOKS = {
+    "UserPromptSubmit": {"type": "command", "command": 'bash "{gl}/pushback.sh"', "timeout": 5},
+    "Stop": {"type": "command", "command": 'python3 "{gl}/cost_ledger.py"', "timeout": 5},
+}
 DEFAULT_TIMEOUT = 600  # Claude Code default for command hooks (CLI 2.1.337: 600000 ms)
 MARGIN = 10  # the dispatcher runs the repo hooks in parallel: its budget is the slowest hook + margin
 
@@ -53,6 +59,9 @@ def generate(repo_settings: dict, dispatcher: str = DEFAULT_DISPATCHER) -> dict:
         if m is not None:
             entry = {"matcher": m, **entry}
         hooks[event] = [entry]
+    gl = dispatcher.rsplit("/", 1)[0]
+    for event, h in OWN_HOOKS.items():
+        hooks.setdefault(event, []).append({"hooks": [{**h, "command": h["command"].format(gl=gl)}]})
     env = {k: str(repo_settings["env"][k]) for k in ENV_KEYS if k in (repo_settings.get("env") or {})}
     return {"env": env, "hooks": hooks}
 
@@ -63,7 +72,7 @@ def _strip_ours(groups: list) -> list:
         if not isinstance(g, dict):
             out.append(g)
             continue
-        kept = [h for h in g.get("hooks") or [] if OURS not in str((h or {}).get("command", ""))]
+        kept = [h for h in g.get("hooks") or [] if not any(o in str((h or {}).get("command", "")) for o in OURS)]
         if kept:
             out.append({**g, "hooks": kept})
         elif not g.get("hooks"):
