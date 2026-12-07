@@ -36,6 +36,10 @@ if [ "${GJ_GLOBAL_LAYER_OFF:-}" != "1" ] && [ -f scripts/global_layer/install.sh
         GJ_WORKSPACE="$WORKSPACE_DIR" ${GL_TO:+$GL_TO 15} bash scripts/global_layer/install.sh --quiet </dev/null >/dev/null 2>&1
     fi
 fi
+# pushback Stop gate must be registered (directives/infrastructure/pushback_protocol.md); loud line if not
+if [ -f scripts/global_layer/pushback_gate.py ]; then
+    CLAUDE_PROJECT_DIR="$WORKSPACE_DIR" python3 scripts/global_layer/pushback_gate.py --check 2>/dev/null
+fi
 
 GIT_STATUS="$(git status -sb 2>/dev/null | head -20)"
 [[ -z "$GIT_STATUS" ]] && GIT_STATUS="(not a git repo or git unavailable)"

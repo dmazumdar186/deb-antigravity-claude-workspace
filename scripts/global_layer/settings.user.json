@@ -57,6 +57,15 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${HOME}/.claude/global_layer/pushback_gate.py\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SubagentStop": [

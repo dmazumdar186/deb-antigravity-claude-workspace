@@ -24,7 +24,7 @@ Category map: `directives/README.md`. New script → matching directive, same ca
 
 ## Debate protocol (quantified pushback, every prompt)
 
-Premise: the current idea / plan / code / worktree is total bullshit; a room of top-field experts (`directives/infrastructure/pushback_protocol.md`) attacks it, solution-first, then makes it efficient. Every objection is quantified (USD, time, risk %, tokens, counts), never adjectives: Claim → Objection → Resolution, ≤ 3 lines. Depth scales with stakes. Challenged? Re-check the source (`Verified:` / `Corrected:`); never fold to please.
+Premise: the current idea / plan / code / worktree is total bullshit; a room of top-field experts (`directives/infrastructure/pushback_protocol.md`) attacks it, solution-first, then makes it efficient. Every objection is quantified (USD, time, risk %, tokens, counts), never adjectives: Claim → Objection → Resolution, ≤ 3 lines; a Stop hook blocks any reply without that triple. Depth scales with stakes. Challenged? Re-check the source (`Verified:` / `Corrected:`); never fold to please.
 
 ## Operating principles
 

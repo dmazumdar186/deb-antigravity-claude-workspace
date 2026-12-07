@@ -349,8 +349,8 @@ def test_cloud_setup_matches_generator_and_converges(env):
     s = json.loads((home / ".claude" / "settings.json").read_text())
     d = str(home / ".claude" / "global_layer" / "dispatch.sh")
     gen = bus.generate(json.loads((ROOT / ".claude" / "settings.json").read_text()), d)
-    # the bootstrap registers the dispatcher only; pushback/cost_ledger arrive with install.sh once the repo attaches
-    gen["hooks"] = {e: [g for g in gs if not any(o in g["hooks"][0]["command"] for o in bus.OURS[1:])]
+    # the bootstrap registers the dispatcher + pushback gate; pushback.sh/cost_ledger arrive with install.sh
+    gen["hooks"] = {e: [g for g in gs if not any(o in g["hooks"][0]["command"] for o in bus.OURS[1:3])]
                     for e, gs in gen["hooks"].items()}
     assert s["hooks"] == gen["hooks"] and s["env"] == {"A": "1", **gen["env"]} and s["model"] == "m"
     assert "unchanged" in run_cloud_setup(home)[1]
