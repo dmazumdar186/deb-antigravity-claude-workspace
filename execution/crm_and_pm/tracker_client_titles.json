@@ -138,7 +138,6 @@
     "assignee": "Debanjan",
     "triage_reason": "Operator 7 Dec: ECIU/ELVES job posted and done Friday 5 Dec.",
     "raised_by": "Rashieda",
-    "due_date": "2026-12-14",
     "status": "closed"
   },
   "C1": {
@@ -238,7 +237,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Done 6 Dec: staging policy + token, full smoke green (MASTER_OPEN_ITEMS:80).",
-    "status": "closed"
+    "status": "closed",
+    "raised_by": "Debanjan"
   },
   "F2": {
     "client_title": "Sort the old-site export files into the right site (IE or UK)",
@@ -444,18 +444,19 @@
   },
   "G50": {
     "client_title": "Send the IE CV export link before the old exports are deleted (about 10 Dec)",
-    "duplicate_of": "A1",
     "priority": "P0",
     "assignee": "Keith",
     "due_date": "2026-12-08",
-    "triage_reason": "Only Keith holds the link; exports purge about 10 Dec."
+    "triage_reason": "Only Keith holds the link; exports purge about 10 Dec.",
+    "raised_by": "Debanjan"
   },
   "G51": {
     "client_title": "GreenJobs logins emailed to Keith, Diana and Rashieda",
     "status": "closed",
     "priority": "P1",
     "assignee": "Debanjan",
-    "triage_reason": "Sent 7 Dec 09:00 Irish time (MASTER_OPEN_ITEMS:151)."
+    "triage_reason": "Sent 7 Dec 09:00 Irish time (MASTER_OPEN_ITEMS:151).",
+    "raised_by": "Keith"
   },
   "A6": {
     "priority": "P2",

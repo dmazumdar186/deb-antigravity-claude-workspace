@@ -267,7 +267,7 @@ def test_titles_file_decisions():
         k
         for k, v in t.items()
         if v.get("priority") == "P0" and not v.get("duplicate_of")
-    } == {"A1"}
+    } == {"A1", "G50"}
     assert t["A15"]["status"] == "closed" and "newsletter sent" in t["A15"]["triage_reason"]
     w = t["A15-W"]
     assert (w["split_of"], w["priority"], w["assignee"], w["due_date"], w["raised_by"]) == (
@@ -276,7 +276,6 @@ def test_titles_file_decisions():
     assert dup == {
         "G18": "A1",
         "G49": "A1",
-        "G50": "A1",
         "F12": "A1",
         "F2": "A1",
         "G48": "A15",
