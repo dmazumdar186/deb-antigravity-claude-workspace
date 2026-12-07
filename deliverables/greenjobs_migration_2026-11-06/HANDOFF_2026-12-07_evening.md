@@ -15,3 +15,9 @@ Operator order: "fix everything, and work on P0".
    Re-run, then deploy: cd execution/crm_and_pm/prodcraft_tickets && npm ci && npx wrangler deploy; verify live.
 5. Reporter fix upload awaits operator: `redteam waive 54644bf212c9 <reason>`.
 6. Live check 20:43: IE/UK sites 301, /api/admin/jobs 302 to login (expected). Real staff sign-in NOT proven (GRE-INT-20).
+
+## CORRECTION 21:00 CET (verified from qa/evidence/site_tags_2026-12-03.json)
+- Site codes: 5104 = .IE (GRJ2), 5105 = .CO.UK (GJUK). So 5104.zip (13,484 files) is the .IE CV export.
+- It sits in R2 under cv_inbox/uk/ (F2, now P0). Before prod: confirm the 12,701 staging matches were against IE accounts.
+- The MISSING export is .CO.UK (5105). Ask Keith/Strategies for the UK link, not the IE link (G50 / GRE-INT-109 was wrong).
+- The evening report to the operator ("UK = 5104.zip, IE not received") was wrong and is withdrawn.
