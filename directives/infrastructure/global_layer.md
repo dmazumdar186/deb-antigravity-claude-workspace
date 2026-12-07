@@ -49,7 +49,10 @@ no cap and no lessons. Two fixes: the handoff now passes `source_url` + `source_
    Writes a bootstrap dispatcher + `boot.py` + settings that work before the repo exists. It tries every candidate git
    checkout: the first with `scripts/global_layer` gets `install.sh` and the full dispatcher; if only older checkouts
    exist, `boot.py` orders an upgrade (running their hooks does not fit the 100-line limit); none: attach orders.
-6. Self-heal: `.claude/hooks/session-start.sh` re-runs `install.sh --quiet` when the stamp is missing or older.
+6. Own user-level hooks (registered directly, not via the dispatcher, so they fire with or without the repo and the
+   repo never double-registers them): `pushback.sh` (UserPromptSubmit, `pushback_protocol.md`) and `cost_ledger.py`
+   (Stop; `context_handoff.md` "Cost ledger"); `cost_chart.py` charts the ledger. Not in the cloud bootstrap.
+7. Self-heal: `.claude/hooks/session-start.sh` re-runs `install.sh --quiet` when the stamp is missing or older.
 
 ## Outputs
 `~/.claude/global_layer/{dispatch.sh,dispatch_run.py,VERSION,workspace_path,state/}`; merged

@@ -48,6 +48,15 @@
             "timeout": 70
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${HOME}/.claude/global_layer/cost_ledger.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "SubagentStop": [
@@ -68,6 +77,15 @@
             "type": "command",
             "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" UserPromptSubmit",
             "timeout": 610
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/pushback.sh\"",
+            "timeout": 5
           }
         ]
       }
