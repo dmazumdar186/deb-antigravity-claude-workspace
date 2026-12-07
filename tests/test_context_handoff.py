@@ -209,3 +209,12 @@ def test_stop_silent_below_threshold_and_on_garbage(tmp_path, monkeypatch):
     assert ch.stop(json.dumps({"transcript_path": str(t)})) == ""
     for bad in ["", "x", "[1]", json.dumps({"transcript_path": "/nope"})]:
         assert ch.stop(bad) == ""
+
+
+def test_build_prompt_names_real_branch(monkeypatch, tmp_path):
+    """Regression: the prompt labelled the branch with its slug (claude_handoff-x) instead of claude/handoff-x."""
+    monkeypatch.setattr(ch, "handoff_branch", lambda: "claude/handoff-abc")
+    p = tmp_path / "h.md"
+    p.write_text("x", encoding="utf-8")
+    out = ch.build_prompt(p, embed=False)
+    assert "(branch claude/handoff-abc)" in out and "claude_handoff" not in out

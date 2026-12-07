@@ -317,7 +317,7 @@ def build_prompt(path: Path, embed: bool = True) -> str:
     rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
     head = (
         f"Continue the work handed off from a previous context window "
-        f"(branch {handoff_path().stem}). "
+        f"(branch {handoff_branch()}). "
     )
     if not embed:
         return head + f"Read {rel} first, then do its next step."
