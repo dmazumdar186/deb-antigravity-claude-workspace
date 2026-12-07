@@ -104,7 +104,7 @@ body = (
     "**Jev:** " + jev_note + "\n"
     + usage_block + local_block
 )
-print(json.dumps({"additionalContext": body}))
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": body}}))  # top-level additionalContext is ignored by Claude Code
 ' 2>/dev/null
 
 exit 0
