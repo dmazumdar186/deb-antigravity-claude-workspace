@@ -1,31 +1,32 @@
 {
- "client": {
-  "name": "Gaia Talent Ltd T/A GreenJobs",
-  "contact": "Keith Molony, Managing Director",
-  "email": "keith@gaiatalent.com",
-  "address": [
-   "Quin Road Business Park",
-   "Ennis, County Clare",
-   "V95 VW74, Ireland",
-   "VAT IE 3553763UH",
-   "Company number 615983"
-  ]
- },
- "number": "PC-2026-11-GJ",
- "issue_date": "2026-11-26",
- "currency": "EUR",
- "items": [
-  {
-   "description": "Maintenance, second phase, changes and support",
-   "detail": "November 2026",
-   "qty": "1",
-   "unit_price": "600.00"
+  "client": {
+    "name": "Gaia Talent Ltd T/A GreenJobs",
+    "contact": "Keith Molony, Managing Director",
+    "email": "keith@gaiatalent.com",
+    "address": [
+      "Quin Road Business Park",
+      "Ennis, County Clare",
+      "V95 VW74, Ireland",
+      "VAT IE 3553763UH",
+      "Company number 615983"
+    ],
+    "reg": "615983"
+  },
+  "number": "PC-2026-11-GJ",
+  "issue_date": "2026-11-26",
+  "currency": "EUR",
+  "items": [
+    {
+      "description": "Maintenance, second phase, changes and support",
+      "detail": "November 2026",
+      "qty": "1",
+      "unit_price": "600.00"
+    }
+  ],
+  "issuer": {
+    "address": [
+      "6 rue des Malassis",
+      "94400 Vitry-sur-Seine, France"
+    ]
   }
- ],
- "issuer": {
-  "address": [
-   "6 rue des Malassis",
-   "94400 Vitry-sur-Seine, France"
-  ]
- }
 }
