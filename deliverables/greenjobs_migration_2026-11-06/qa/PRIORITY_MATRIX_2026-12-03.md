@@ -66,7 +66,7 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | 46 | Copy a previous job and repost | GJ | S3 | P1 | FIXED B4 (section B.4) | S | 0 |
 | 47 | Copied test job 10000250 live | Cand | S3 | P1 | FIXED, 410 (section B.2) | S | 0 |
 | 48 | How to edit a job after posting | GJ | S4 | P3 | ANSWERED S4 pt 11; no defect | - | 0 |
-| 49 | Strategies CV exports: download, import, confirm to Keith before deletion ~10 Dec | GJ, Cand | S1 | P1 | OPEN (tracker A1, F12) | L | 0 |
+| 49 | Strategies CV exports: download, import, confirm to Keith before deletion ~10 Dec | GJ, Cand | S1 | P1 | OPEN (tracker A1, F12) | L | 0 | URGENT 7 Dec: exports deleted ~10 Dec; UK 10,846/~13,485 files; .IE link owed by Keith; zip password not in cloud env (G49, G50)
 | 50 | Salary insights showed zero (stored x100) | Cand, GJ | S2 | P1 | Reported fixed in S5 pt 1; no re-check recorded here | S | 0 |
 | 51 | B Corp logo: bigger, right corner, link to B Lab profile (Keith 3 Dec + Rashieda 4 Dec) | GJ | S4 | P2 | NEEDS-CLIENT (B Lab URL); tracker A7 | S | 0 |
 | 52 | "Why GreenJobs" text replaced with Keith's wording | GJ | S4 | P2 | promised S4; not reported live | S | 0 |
@@ -84,6 +84,17 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | 64 | Logo/branding refresh across channels | GJ | S4 | P3 | NEEDS-OPERATOR scope/price (A9) | L | tbd |
 | 65 | CV visibility in account when candidate attached none (Rashieda 09:48 4 Dec) | GJ, Emp | S3 | P1 | OPEN; reply wording failed redteam (F14) | S | 0 |
 | 66 | Staff download of new sign-ups, both sites, weekly for Monday newsletter (Rashieda 7 Dec) | GJ | S1 | P1 | IN-PROGRESS: files sent 7 Dec; button v2 not promoted (A15) | M | 0 |
+| 67 | 12-month support-ticket CSV export (F39) | Admin | S4 | P2 | OPEN (G53) | S | 0 |
+| 68 | CV retention period policy (F40) | All | S3 | P2 | WAITING client (G54) | S | 0 |
+| 69 | Delete ZZ test data (F41) | All | S3 | P2 | OPEN (G55) | S | 0 |
+| 70 | Ticket attachments (logs, video, screenshots) | Ticketing | S3 | P2 | CLAIMED live, untested (G52) | S | 0 |
+| 71 | Invoices: GAIA company details, cc Diana, invoice for the €600 received 30 Nov | Billing | S3 | P1 | OPEN, no invoice evidence (G56) | S | 0 |
+| 72 | Resend as newsletter vs Constant Contact: answer Diana | Email | S4 | P2 | OPEN (G57) | S | 0 |
+| 73 | 1% for the Planet removed from new site | GJ | S4 | P2 | CLAIMED, unverified (G58) | S | 0 |
+| 74 | Apply-email fallback to company-profile email; forms to Rashieda | GJ, Emp | S2 | P1 | Unverified (G59) | S | 0 |
+| 75 | Banners/sponsorships run to end Dec 2027 | GJ | S3 | P2 | Unverified (G60) | S | 0 |
+| 76 | Staff can edit jobs after posting (how-to answer) | Emp | S3 | P1 | OPEN (G61) | S | 0 |
+| 77 | Sector domains forward after switch | Sector sites | S3 | P2 | CLAIMED, unverified (G63) | S | 0 |
 
 ## B. Fixed today (verified)
 1. Job titles showing "&amp;": 0 left (D1 count after the 9b re-fix); importer decodes entities (c8d8ef49).
@@ -121,4 +132,6 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | G11 | 6 | G23 | 53 | G35 | 38 | G47 | 54 |
 | G12 | 8 | G24 | 41 | G36 | 60 | G48 | 66 |
 
-Rows with no client source (our own findings; kept): 1, 3, 4, 11, 12, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 37, 40 (40 duplicates 35).
+Merge 7 Dec: G49 49 | G50 49 | G51 2 | G52 70 | G53 67 | G54 68 | G55 69 | G56 71 | G57 72 | G58 73 | G59 74 | G60 75 | G61 76 | G62 18 | G63 77 | G64 2. F01-F41 all mapped (MASTER_OPEN_ITEMS section G). Row 18 now has a client source (G62).
+
+Rows with no client source (our own findings; kept): 1, 3, 4, 11, 12, 13, 16, 17, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 37, 40 (40 duplicates 35).

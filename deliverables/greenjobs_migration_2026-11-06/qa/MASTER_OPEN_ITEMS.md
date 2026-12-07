@@ -146,4 +146,24 @@ Sources: CLIENT_EMAIL_LEDGER_2026-12-04.md items 1-35 (origin/claude/wonderful-d
 | G46 | Rashieda 4 Dec 11:36 | 1a240d7b3301763c | How do I register a client account (create accounts, upload logos) | ANSWERED 4 Dec 14:59 (quoted in 1a2412bd79e36479); staff create + logo upload not built | 2 | A11 |
 | G47 | Rashieda 4 Dec 13:08 / 13:53 | 1a2412bd79e36479, 1a241555cd7fa60c | Load ECIU (UK) and ELVES (IE) accounts + logos so she can post | NOT VERIFIED here (no confirmation reply found); live logo check pending | 54 | B10 |
 | G48 | Rashieda 7 Dec 08:58 | 1a24f8322b3d79c2 | How do I download new sign-ups (both websites), weekly for Monday newsletter | IN-PROGRESS: files sent by operator 7 Dec; staff download button not yet promoted | 66 | A15 |
+| G49 | Keith 3 Dec 13:54 / 17:08 (Paul Bowers, Strategies) | 1a23c2fc5a1a57f7, 1a24b905e7fbf78e | **URGENT: Strategies CV exports are deleted around 10 Dec.** UK fetch so far: 10,846 of about 13,485 files; 0 CVs imported. The export zip password is NOT in the cloud environment (value never copied here) | OPEN, urgent, deadline about 10 Dec | 49 | A1 |
+| G50 | Keith (owes), 7 Dec | session-only (VJ44) | The .IE CV export link, needed before about 10 Dec | WAITING on Keith; request not verified as sent | 49 | A1 |
+| G51 | Keith, Rashieda, Diana, 6 Dec | session-only (mLm2) | The GreenJobs logins email to all three | SENT 7 Dec 09:00 Irish time from the operator's own mailbox, not debolshop (operator-reported; not visible in the connected Gmail) | 2 | A11 |
+| G52 | Staff, 6 Dec 12:37 | session-only (mLm2) | ProdCraft ticketing: "I don't see an option to attach files like logs, video, screenshot" | CLAIMED live; upload untested on the live site | 70 | - |
+| G53 | Keith/staff (F39) | session-only (asks_C) | 12-month support-ticket CSV | OPEN | 67 | - |
+| G54 | Keith (question to him, F40) | session-only (asks_C A12) | CV retention period | WAITING on client | 68 | A12 |
+| G55 | Operator promise (F41) | session-only (asks_C A13) | Delete the ZZ test data | OPEN, NEEDS-OPERATOR | 69 | A13 |
+| G56 | Diana 26 Nov | 1a2175b40bb44728 | Company details on invoices (GAIA TALENT LTD T/A GREENJOBS, Ennis address, VAT number); cc Diana on monthly invoices; invoice for the 600 payment | €600 RECEIVED 30 Nov (Revolut 1a22b4ae4f3729fe, Wise 1a22b4ae8980b519); invoice sent: no evidence | 71 | - |
+| G57 | Diana 26 Nov | 1a217392d4d49c89 | What will Resend do; can it be a newsletter so Constant Contact can be cancelled? | OPEN, no answer found | 72 | - |
+| G58 | Diana 26 Nov | 1a218b4301a9e57d | "1% for planet has to be taken out from the new website" | CLAIMED in the 26 Nov status email; not verified live | 73 | - |
+| G59 | Diana 26 Nov (Q8, Q10) | quoted in Admin login thread | Apply-email fallback = company-profile email; forms redirected to Rashieda | Recorded as instruction; implementation not verified | 74 | - |
+| G60 | Diana 26 Nov (Q9) | quoted in Admin login thread | Banners/sponsorships set up until end of December 2027 | Not verified | 75 | - |
+| G61 | Rashieda 3 Dec | 1a23bd4a1e5af961 | "How do I make edits/changes to jobs after they are posted?" | OPEN, no reply found | 76 | - |
+| G62 | Keith 1 Dec | session-only (kVn) | Job alerts: "all" or "consented"; decide on the 198 accounts with no email | WAITING on Keith; alerts held | 18 | - |
+| G63 | Keith (promise to him) 1 Dec | session-only (kVn, jqX) | Sector domains forward from switch day | CLAIMED; not verified | 77 | - |
+| G64 | Keith 26 Nov | 1a21a0417e70107c | "Can you send me the link for the test site again" | No evidence of resend; superseded by go-live 3 Dec | 2 | - |
+
+Merge 7 Dec (asks_A-D, 164 raw items from 13 sessions and Gmail 15 Oct-3 Dec): 16 new asks G49-G64. All others duplicate G1-G48, are info/answered, or are ProdCraft commitments (monitoring, restore drill, sitemaps, weekly Keith update, privacy page), which are tracked in the tracker, not here. The 7 unread threads (1a2134dc44cbae38, 1a217146ddf933b7, 1a217343f34effa7, 1a2173442b31c230, 1a237f2961394e41, 1a22b4ae8980b519, 1a22b4ae4f3729fe) are system notices (invites, revocation, login code, payment): no asks. Plaintext credentials emailed 25 Nov and 3 Dec are not copied anywhere.
+
+F01-F41 ("41 points") -> G: F01 G36, F02 G37, F03 G38, F04 G39/G33/G44, F05 G45, F06 G40, F07 G41, F08 G42, F09 G43, F10 G46, F11-F12 G47, F13 G32, F14 G34, F15 G35, F16 G21, F17 G22, F18 G23, F19 G20, F20 G31, F21 G13, F22 G30, F23 G28, F24 G15, F25 G12, F26 G9, F27 G17, F28 G10, F29 G27, F30 G24, F31 G6, F32 G5, F33 G7, F34 G11, F35 G19/G26, F36 G13, F37 G1, F38 G18/G49, F39 G53, F40 G54, F41 G55. All 41 mapped.
 Total: 48 asks. "41 points" = ledger 35 (G1-G35) + Rashieda 4 Dec 6 points (G36-G42; her editor point is split into cursor G37 and spacing G38, so 7 rows). G43-G48 are asks outside the 41, found in the ledger addendum and the 7 Dec sweep. Every G row maps to one matrix row.
