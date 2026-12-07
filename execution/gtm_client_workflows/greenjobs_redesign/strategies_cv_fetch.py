@@ -119,10 +119,13 @@ def member_of(parts: list[str], site: str) -> str | None:
     """CandidatePK or email from a path inside the archive, as accounts_import.py's cv layout expects."""
     if len(parts) >= 2 and parts[0].lower() == site:
         parts = parts[1:]
+    # 3 Dec IE zip (7 Dec): one bare Cands/ folder holding CV_<CandidatePK>.<ext>; the ID is in the file stem.
+    if len(parts) == 2 and re.fullmatch(r"(?i)cands?", parts[0].strip()):
+        parts = parts[1:]
     cand = parts[0] if len(parts) >= 2 else Path(parts[0]).stem
     cand = cand.strip()
     # Strategies' 3 Dec IE CV zip names each folder Cands<CandidatePK> (13,050 of 13,160 match IE CandidatePK).
-    m = re.fullmatch(r"(?i)cands?[_-]?([0-9]{1,12})", cand)
+    m = re.fullmatch(r"(?i)(?:cands?|cv)[_-]?([0-9]{1,12})", cand)
     if m:
         cand = m.group(1)
     if ID_RE.match(cand):

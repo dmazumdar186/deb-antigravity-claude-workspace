@@ -37,3 +37,10 @@ def test_pick_latest_date_then_size(tmp_path):
     assert names == ["b.pdf", "new.pdf", "only.pdf", "x.pdf", "y.pdf"]  # unmatched files are never dropped
     assert dropped == {"1": 1, "2": 1}
     assert f.pick_latest(kept, members, meta)[1] == {}  # idempotent
+
+
+def test_member_of_flat_cands_folder_cv_file():
+    # 3 Dec IE zip layout (7 Dec): one Cands/ folder, files named CV_<CandidatePK>.<ext>.
+    assert f.member_of(["Cands", "CV_123.pdf"], "ie") == "123"
+    assert f.member_of(["Cands", "notes.pdf"], "ie") is None
+    assert f.member_of(["Cands77", "x.pdf"], "ie") == "77"
