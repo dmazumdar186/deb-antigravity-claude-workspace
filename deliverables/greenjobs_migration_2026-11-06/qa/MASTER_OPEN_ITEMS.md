@@ -1,3 +1,9 @@
+## HARD EXPECTATION (operator, 7 Dec 21:32 CET): Strategies CV import, 0 margin of error
+1. No extension: Strategies deletes both exports about 7 days after their email. Import inside that window.
+2. 0.00 failures: every CV in 5104.zip (.IE) and 5105.zip (.CO.UK) is in R2 and mapped to its account on the right site.
+3. Proof before we confirm to Strategies: zip member count = R2 object count = mapped + listed-unmatched (each with reason), sizes match, re-run is a no-op.
+4. Any failure blocks the confirmation email; fix and rerun before the deadline.
+
 # GreenJobs master open-items tracker (single source of truth)
 
 Created 4 Dec 2026 ~18:15Z. Branch: greenjobs/cv-storage-fix. Live: release 8c2112cd line + Worker cfb532f5 (staff email-code sign-in).
