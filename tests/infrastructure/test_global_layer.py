@@ -648,10 +648,15 @@ def test_f8_no_python_warns_in_plain_text(env):
 
 # ---- subdirectory of the workspace: in-repo, no double firing ----
 
-def test_subdirectory_of_workspace_is_noop(env):
-    (env["ws"] / "execution" / "deep").mkdir(parents=True)
-    e = dict(env["env"], CLAUDE_PROJECT_DIR=str(env["ws"] / "execution" / "deep"))
+def test_root_is_noop_but_subdirectory_runs_hooks(env):
+    # CLI 2.1.337 loads projectSettings from the start cwd only: a root start already has the project hooks,
+    # a subdirectory start has none, so the dispatcher must run them there (round-2 audit finding).
+    e = dict(env["env"], CLAUDE_PROJECT_DIR=str(env["ws"]))
     for ev in ("SessionStart", "Stop", "UserPromptSubmit"):
         assert run(D, ev, {"session_id": "s"}, e)[:3] == (0, "", "")
+    (env["ws"] / "execution" / "deep").mkdir(parents=True)
+    e = dict(env["env"], CLAUDE_PROJECT_DIR=str(env["ws"] / "execution" / "deep"))
+    rc, out, err, _ = run(D, "SessionStart", {"session_id": "s"}, e)
+    assert rc == 0 and out.strip() != ""
     e = dict(_no_ws(env), CLAUDE_PROJECT_DIR="/")  # '/' is never a workspace (stub /.claude, /directives may exist)
     assert "WORKSPACE NOT ATTACHED" in run(D, "SessionStart", {"session_id": "s"}, e)[1]

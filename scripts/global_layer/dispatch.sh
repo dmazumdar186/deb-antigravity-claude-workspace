@@ -43,8 +43,10 @@ containing() {
   return 1
 }
 
-# 2. inside the workspace (or a subdirectory of it): Claude Code runs the project hooks itself
-containing "${CLAUDE_PROJECT_DIR:-$PWD}" >/dev/null && exit 0
+# 2. session started AT the workspace root: Claude Code loads the project hooks itself (projectSettings come from the
+#    session's start cwd only, CLI 2.1.337). A subdirectory start loads NO project hooks, so the dispatcher runs them.
+_pd="${CLAUDE_PROJECT_DIR:-$PWD}"; _pd="${_pd%/}"
+[ -n "$_pd" ] && [ "$(containing "$_pd")" = "$_pd" ] && exit 0
 
 PY=""
 for p in python3 python py; do

@@ -48,7 +48,7 @@ set +e; E="${1:-}"; [ -n "$E" ] || exit 0; [ "${GJ_GLOBAL_LAYER_OFF:-}" = 1 ] &&
 G="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/global_layer"; [ -f "$G/OFF" ] && exit 0
 m() { [ -e "$1/.git" ] && [ -f "$1/.claude/hooks/brain.sh" ] && [ -f "$1/directives/infrastructure/brain.md" ]; }
 w() { case "$1" in ""|/|*/.claude/worktrees/*) return 1 ;; esac; m "$1"; }
-d="${CLAUDE_PROJECT_DIR:-$PWD}"; d="${d%/}"; while [ -n "$d" ]; do m "$d" && exit 0; d="${d%/*}"; done
+d="${CLAUDE_PROJECT_DIR:-$PWD}"; d="${d%/}"; [ -n "$d" ] && m "$d" && exit 0  # root start only: subdirs get no project hooks
 R="${GJ_SEARCH_ROOT:-/home/user}"; N=deb-antigravity-claude-workspace; P=""; L="scripts/global_layer"
 for c in "${GJ_WORKSPACE:-}" "$R/$N" "$R"/*/ "$R"; do
   c="${c%/}"; w "$c" || continue
