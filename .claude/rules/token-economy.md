@@ -40,6 +40,7 @@
 
 - `/clear` between unrelated tasks (free); `/compact <focus>` at milestones; `/rewind` beats compact; `/btw` for side questions. Don't resume a large session after >1h idle without compacting first (full-prefix cache miss).
 - Read narrowly (`offset`/`limit`, `head_limit`); never cat a large file; never re-read what is in context; `bashOutputMaxChars` caps tool output.
+- **Weekly pool pacing (2026-12-07, operator).** Daily burn ≤ (weekly % left) / (days to reset Sun 07:00). Before spawning a worker, widening a running worker's scope or starting a lens round, ask the operator for the `/usage` weekly % if not given this session; over pace → P0-with-deadline work only, the rest to backlog.
 - Batch independent tool calls (`always-parallelize.md`); long jobs `run_in_background: true`, never sleep-poll.
 - `/usage` shows the session, cache line and per-skill/sub-agent attribution; check it when the cap pinches. `/insights` itself bills tokens.
 
