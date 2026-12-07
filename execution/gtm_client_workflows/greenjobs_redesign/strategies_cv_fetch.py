@@ -132,7 +132,31 @@ def member_of(parts: list[str], site: str) -> str | None:
     return None
 
 
-def extract(archive: Path, into: Path, password: str | None = None) -> list[Path]:
+def pick_latest(files: list[Path], member: dict[Path, str | None], meta: dict[Path, tuple]) -> tuple[list[Path], dict[str, int]]:
+    """--dedupe latest (operator, 7 Dec): one CV per member. Keep the file with the latest zip date_time; on a tie the
+    largest. Returns (kept + unmatched files, {member: n dropped}). Files with no member are never dropped."""
+    best: dict[str, Path] = {}
+    for f in files:
+        m = member.get(f)
+        if m is None:
+            continue
+        cur = best.get(m)
+        if cur is None or meta.get(f, ((0,), 0)) > meta.get(cur, ((0,), 0)):
+            best[m] = f
+    keep = {id(f) for f in best.values()}
+    dropped: dict[str, int] = {}
+    out = []
+    for f in files:
+        m = member.get(f)
+        if m is None or id(f) in keep:
+            out.append(f)
+        else:
+            dropped[m] = dropped.get(m, 0) + 1
+    return out, dropped
+
+
+def extract(archive: Path, into: Path, password: str | None = None, meta: dict | None = None,
+            skipped: list | None = None) -> list[Path]:
     """Safe extract: no absolute paths or '..', per-file and total caps, CV extensions only. A password-protected zip
     (standard ZipCrypto) opens with `password`; a wrong or missing password, or AES encryption, is a DataError whose
     message never names a member (a CV file name can carry a member's name or email)."""
@@ -149,6 +173,8 @@ def extract(archive: Path, into: Path, password: str | None = None) -> list[Path
             if not target.is_relative_to(into.resolve()):
                 raise DataError("archive entry escapes the run folder")
             if Path(i.filename).suffix.lower() not in CV_EXT:
+                if skipped is not None:
+                    skipped.append(1)  # counted (not a CV extension), never named
                 continue
             if i.file_size > MAX_FILE:
                 raise DataError("an archive entry is larger than the per-CV cap")
@@ -170,6 +196,8 @@ def extract(archive: Path, into: Path, password: str | None = None) -> list[Path
             except zipfile.BadZipFile:  # its message can name the member
                 raise DataError("an archive entry is corrupt (CRC or header check failed)") from None
             out.append(target)
+            if meta is not None:
+                meta[target] = (tuple(i.date_time), i.file_size)
     return out
 
 
@@ -197,8 +225,11 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
         if n == 0:
             raise DataError("the link returned an empty file")
         if zipfile.is_zipfile(dl):
-            files = extract(dl, d / "x", a.zip_password)
+            meta: dict[Path, tuple] = {}
+            not_cv: list = []
+            files = extract(dl, d / "x", a.zip_password, meta, not_cv)
             base = d / "x"
+            out.say(f"{a.site}: {len(files)} CV file(s) extracted, {len(not_cv)} non-CV file(s) skipped")
         else:
             if not a.member:
                 raise bot.Refusal(
@@ -216,14 +247,28 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
             files, base = [one], d / "x"
         # Resume by key: list what is already in R2 for this site once (paginated), then skip any key already
         # stored with the same size, so a re-run after an interruption uploads only what is missing.
+        dup_of: dict[Path, str] = {}
+        if a.dedupe == "latest":
+            members = {f: member_of(list(f.relative_to(base).parts), a.site) for f in files}
+            kept, dropped = pick_latest(files, members, meta if zipfile.is_zipfile(dl) else {})
+            keep_set = set(kept)
+            dup_of = {f: members[f] for f in files if f not in keep_set}
+            r2.put_json(f"_audit/{a.site}_duplicates.json", {
+                "rule": "latest zip date_time, tie -> largest", "members": len(dropped),
+                "files_dropped": sum(dropped.values()), "by_member": dropped})
+            out.say(f"{a.site}: dedupe latest: {sum(dropped.values())} older file(s) of {len(dropped)} member(s) "
+                    f"kept aside under _duplicates/{a.site}/ (audit: _audit/{a.site}_duplicates.json)")
         existing = {o["rel"]: o for o in r2.list_objects(f"{a.site}/")}
+        existing.update({o["rel"]: o for o in r2.list_objects(f"_duplicates/{a.site}/")})
         matched = unmatched = size = skipped = failed = 0
         every = max(1, a.progress_every)
         for idx, f in enumerate(files, 1):
             parts = list(f.relative_to(base).parts)
             m = member_of(parts, a.site)
             rel = (
-                f"{a.site}/{m}/{f.name}"
+                f"_duplicates/{a.site}/{m}/{f.name}"
+                if f in dup_of
+                else f"{a.site}/{m}/{f.name}"
                 if m
                 else f"{a.site}/_unmatched/{hashlib.sha256('/'.join(parts).encode()).hexdigest()[:12]}{f.suffix.lower()}"
             )
@@ -268,6 +313,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--r2", action="store_true")
     ap.add_argument("--r2-prefix", default="cv_inbox")
     ap.add_argument("--member")
+    ap.add_argument("--dedupe", choices=["none", "latest"], default="none",
+                    help="latest: one CV per member (latest zip date, tie -> largest); the rest go to _duplicates/")
     ap.add_argument("--progress-every", type=int, default=500, help="log a progress line every N files")
     ap.add_argument("--password-stdin", action="store_true",
                     help="read the zip password from stdin (one line); else env GJ_CV_ZIP_PASSWORD. Never an argument")
