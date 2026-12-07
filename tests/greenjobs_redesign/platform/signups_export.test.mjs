@@ -5,7 +5,7 @@ import { adminRequest, makeWorld, workerModule } from './helpers.mjs';
 
 const SVC = 'svc-smoke.access';
 const { listHash } = await workerModule('listmail/suppression.js');
-const { lastWeek, parseSignupParams } = await workerModule('routes/signups.js');
+const { lastWeek, parseSignupParams, localMidnightUtc } = await workerModule('routes/signups.js');
 
 function sub(w, { site = 'ie', email, status = 'active', consent_at = '2026-11-03T09:00:00Z', created_at = '2026-11-03T09:00:00Z' }) {
   w.db.sqlite.prepare(`INSERT INTO newsletter_subscribers (id, site, email_norm, status, consent_at, created_at, updated_at)
@@ -119,7 +119,7 @@ test('non-staff 401/403 and service token 403; no address in logs', async () => 
   sub(w, { email: 'secret.person@example.com' });
   assert.equal((await csv(w, RANGE, { token: null })).r.status, 401);
   const outsider = (await csv(w, RANGE, { claims: { email: 'someone@evil.example' } })).r.status;
-  assert.ok([401, 403].includes(outsider), String(outsider));
+  assert.equal(outsider, 403); // signed in via Access but not on STAFF_EMAILS
   assert.equal((await csv(w, RANGE, { claims: { email: undefined, sub: '', common_name: SVC } })).r.status, 403);
   const logs = [];
   const orig = console.log;
@@ -142,4 +142,26 @@ test('staff console shows the card with last week defaults; the employer page bu
   assert.match(html, /name="to" value="2026-11-01"/);
   const { consoleHtml } = await workerModule('routes/console.js');
   assert.doesNotMatch(await consoleHtml('ie', 'x@example.com').text(), /signups/);
+});
+
+test('week bounds follow Irish/UK local time (IST/BST in summer, GMT in winter)', async () => {
+  assert.equal(localMidnightUtc(Date.parse('2026-07-06T00:00:00Z')), '2026-07-05 23:00:00'); // IST = UTC+1
+  assert.equal(localMidnightUtc(Date.parse('2026-12-07T00:00:00Z')), '2026-12-07 00:00:00'); // GMT
+  assert.deepEqual(lastWeek(new Date('2026-07-05T23:30:00Z')), { from: '2026-06-29', to: '2026-07-05' }); // 00:30 Mon IST
+  const w = await world();
+  sub(w, { email: 'mon.early@example.com', consent_at: '2026-07-05T23:30:00Z' }); // Mon 6 Jul 00:30 IST
+  sub(w, { email: 'sun.late@example.com', consent_at: '2026-07-05T22:30:00Z' }); // Sun 5 Jul 23:30 IST
+  sub(w, { email: 'import.style@example.com', consent_at: '2026-07-08 10:15' });
+  const { r, text } = await csv(w, '?site=ie&from=2026-07-06&to=2026-07-12');
+  assert.equal(r.status, 200);
+  const emails = rowsOf(text).map((l) => l.split(',')[0]).sort();
+  assert.deepEqual(emails, ['import.style@example.com', 'mon.early@example.com']);
+});
+
+test('body starts with a UTF-8 BOM so Excel shows accented names', async () => {
+  const w = await world();
+  sub(w, { email: 'a@example.com' });
+  const r = await w.fetch(await adminRequest('GET', `/api/admin/signups.csv${RANGE}`));
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
 });
