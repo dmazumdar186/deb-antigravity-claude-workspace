@@ -121,6 +121,10 @@ def member_of(parts: list[str], site: str) -> str | None:
         parts = parts[1:]
     cand = parts[0] if len(parts) >= 2 else Path(parts[0]).stem
     cand = cand.strip()
+    # Strategies' 3 Dec IE CV zip names each folder Cands<CandidatePK> (13,050 of 13,160 match IE CandidatePK).
+    m = re.fullmatch(r"(?i)cands?[_-]?([0-9]{1,12})", cand)
+    if m:
+        cand = m.group(1)
     if ID_RE.match(cand):
         return cand
     if EMAIL_RE.match(cand):
