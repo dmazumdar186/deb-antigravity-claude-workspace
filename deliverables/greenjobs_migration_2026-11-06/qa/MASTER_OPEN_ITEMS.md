@@ -93,3 +93,17 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 | F13 | PRIORITY_MATRIX_2026-12-03.md stale since 3 Dec 16:40Z (40 rows); TEST_MATRIX 71/97 never run (26 P0) | P2 | OPEN | evening handoff §5 |
 | F14 | §9.4 client replies (redteam, 6 Dec evening) | P1 | OPEN | Drafts in .tmp/redteam/drafts (not committed, not sent). Copy-button (Diana) 4/4 PASS round 2; Keith 5104/second link/payment 4/4 PASS round 2 (asks Keith NOT to confirm download to Strategies yet); ledger record refused (verdict files not byte-identical to logged lens output; Keith "Irish" ungrounded token) -> re-run lenses + record next session. Rashieda FAILED at round-2 cap: "applications since 4 Dec can download the CV" overclaims (CV optional until required-CV change, storage fix 58b39d27 mid-4 Dec) -> operator decides wording. Diana "100 jobs" dropped: already answered in our 3 Dec 20:21 reply point 4 (msg 1a24074d9acdc0da). Gold Tap logo rechecked live 6 Dec: Logo_83526.png 200. |
 | F15 | staging-gj smoke in FULL mode (access board_service_token, admin flow via board hosts) | P0 | DONE | 6 Dec 20:08 CET, stage.sh --execute at 8f248ab (code 61124c5): smoke staging-gj (full) PASS, 63 PASS / 0 SKIP / 0 FAIL; admin_list_concurrency 10/10 200 burst 0.7s; record .tmp/greenjobs_release/staging-gj/deploy_record.json. Mail still DRY_RUN: apply checks pass on delivery=dry_run (no inbox proof) |
+
+## Gmail sweep 2026-12-07
+
+Window: 7 Dec ~09:10Z (end of F4) to 7 Dec sweep time. Queries: to/from greenjobs.ie, greenjobs.co.uk, gaiatalent.com, strategies.co.uk, plus newer_than:2d keywords (strategies, CV export, greenjobs, gaia, csv) for operator forwards. 1 page each, no further pages. Read-only.
+
+| Msg id | From / date | Ask / link / promise | Status |
+|---|---|---|---|
+| 1a24f8322b3d79c2 | Rashieda, 7 Dec 07:58Z (cc Keith, Diana) | Ask: how to download weekly new sign-ups for both sites (newsletter goes out today) | already tracked as A15 |
+| 1a24fa2e4b936cfb | operator forward of the above, 7 Dec 08:33Z | No new ask | already tracked as A15 |
+| 1a24f89d81b212f9 | no-reply@send.greenjobs.ie | Worker cron alive (system mail) | no action (as F4) |
+| 1a24b905e7fbf78e | operator forward "5104.zip" (Strategies share) | CV export link | already tracked as A1 |
+| 1a24ad9cc9255851 / 1a24cd4cac1c71a2 | sign-in link, Cloudflare Access code | System mail | no action |
+
+No new Strategies CV export link, no member-to-site CSV, no new client ask. A1 deadline (Strategies export deletion ~10 Dec) unchanged.
