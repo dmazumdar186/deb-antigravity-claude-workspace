@@ -1,28 +1,29 @@
-# Context handoff (35% context cap)
+# Context handoff (160,000-token cap)
 
-**Goal:** no context window runs past 35% full. Past that point every call re-sends a large prefix and answer
-quality drops, so cost per useful answer climbs steeply (operator rule 2026-12-06). At 30% the work moves to a
-fresh context window seeded with a handoff; at 35% auto-compact is the backstop.
+**Goal:** no session runs past 160,000 tokens of context. Answer quality falls and per-call cost rises with the
+ABSOLUTE number of tokens re-sent each call, not with the share of the window (evidence:
+`docs/reference/context_threshold_2026-12-07.md`; supersedes the 35% cap of 2026-12-06). At `HANDOFF_TOKENS`
+(160,000 = ~95k fixed prefix + ~65k working) the work moves to a fresh session seeded with a handoff; auto-compact at a
+200,000 window is the backstop.
 
 **Script:** `execution/infrastructure/context_handoff.py`. **Hook:** `.claude/hooks/context-handoff.sh`
-(UserPromptSubmit, registered in `.claude/settings.json`). **Backstop:** `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=35` (same file).
+(UserPromptSubmit, registered in `.claude/settings.json`). **Backstop:** `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` (same file; minimum allowed 100000).
 
 ## Inputs
 1. Hook JSON on stdin (`transcript_path`, `session_id`). Context size = the latest main-thread assistant turn's
    `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` (sub-agent turns ignored).
-2. `HANDOFF_PCT` (default 30, bounded 5..95). `CONTEXT_WINDOW_TOKENS` (default 200000; set 1000000 for a
-   1M-context model, otherwise the hook fires early, which errs on the cheap side).
+2. `HANDOFF_TOKENS` (default 160000, bounded 100000..900000). Absolute tokens; window size is ignored.
 
-## Enforcement (2026-12-06)
-1. Auto-compact at 35% is live: get_session showed `autocompact_state.threshold` 343000 on a 980000 effective window
-   (35%). It compacts in place (summary, same chat); it never opens a new window.
-2. The new window is forced by the **Stop hook** (`context-handoff.sh stop`): past `HANDOFF_PCT` (30, before the 35%
-   compact) it returns `decision: block`, so Claude cannot end the turn until it writes the handoff, opens the new
-   session and runs `context_handoff.py done` (marker keyed to this session's transcript). It blocks at most once per turn
-   (`stop_hook_active` guard), never in a loop; until `done` succeeds it blocks once again on each later turn.
-3. Window size: `CONTEXT_WINDOW_TOKENS` env, else `[1m]` in the model id, a usage above 200k, or `KNOWN_WINDOWS`
-   (claude-opus-5-5 = 1,000,000, verified via get_session), else 200,000. The first version assumed 200,000 and
-   reported 89% on a session that was at 18%.
+## Enforcement (2026-12-07)
+1. Auto-compact backstop: `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` (was `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=35`, which on
+   a 1M window meant ~343k). Verify in the next session: get_session `autocompact_state.threshold` should read ~183k.
+   It compacts in place (summary, same chat); it never opens a new window.
+2. The new window is forced by the **Stop hook** (`context-handoff.sh stop`): past `HANDOFF_TOKENS` (160,000, env
+   bounded 100k-900k) it returns `decision: block`, so Claude cannot end the turn until it writes the handoff, opens the
+   new session and runs `context_handoff.py done` (marker keyed to this session's transcript). It blocks at most once per
+   turn (`stop_hook_active` guard), never in a loop; until `done` succeeds it blocks once again on each later turn.
+3. The limit is absolute: window size no longer matters (170k on a 1M model fires; test
+   `test_limit_is_absolute_whatever_the_window`). `measure()` still reports % of the limit for the re-notify band (5%).
 4. Limits: a cloud session opens immediately; the desktop app shows a card the operator clicks; a Windows/macOS
    terminal opens a new window. The full previous context never carries over: the handoff file does.
 

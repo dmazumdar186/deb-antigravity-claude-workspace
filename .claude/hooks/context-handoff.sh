@@ -1,7 +1,7 @@
 #!/bin/bash
 # context-handoff.sh — UserPromptSubmit: tell Claude to hand off to a fresh context
 # $1 = check (UserPromptSubmit) | stop (Stop: blocks the turn end until the handoff is done)
-# once the window passes HANDOFF_PCT (default 30; auto-compact is at 35).
+# once context passes HANDOFF_TOKENS (default 160000; auto-compact window 200000).
 # directives/infrastructure/context_handoff.md. Offline, fails open: always exit 0.
 set +e
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"

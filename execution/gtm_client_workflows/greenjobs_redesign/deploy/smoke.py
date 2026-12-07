@@ -64,6 +64,8 @@ ALERT_SMOKE_EMAIL = "smoke-alerts@example.com"
 # tests/greenjobs_redesign/fixtures/strategies/accounts_smoke/ (REAL header row, fake person on example.com)
 ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
 ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
+# staff-only sign-ups CSV (member data): every smoke credential must be refused, never served
+SIGNUPS_EXPORT = "/api/admin/signups.csv"
 # environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
 # fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
 NO_ACCESS_KINDS = ("none", "board_otp")
@@ -963,6 +965,9 @@ class Smoke:
         # admin calls go where Access is: the board host for access = board_service_token (staging-gj), else the
         # Worker host (ProdCraft staging: Access in front of workers.dev). Public reads and API applies stay on the Worker.
         adm = self.admin_base(site, base)
+        # the smoke's service token must NOT reach the staff-only sign-ups export (member data): 403, never a file
+        sx = self.get(adm + SIGNUPS_EXPORT, {**(self.access_headers() or {}), "Origin": adm})
+        self.rec("signups_export_staff_only", sx.status == 403, f"service token GET {SIGNUPS_EXPORT} -> HTTP {sx.status} (want 403)")
         tag = self.sha[:12]
         common = {
             "employer": "GreenJobs Staging Smoke",
@@ -1153,6 +1158,7 @@ class Smoke:
         ("forged_jwt", "GET", "/api/admin/jobs", {"Cf-Access-Jwt-Assertion": forged_access_jwt()}),
         ("anon_write", "POST", "/api/admin/jobs", {"Content-Type": "application/json"}),
         ("anon_smoke_hook", "POST", ACCOUNT_SMOKE_LINK, {"Content-Type": "application/json"}),
+        ("anon_signups_export", "GET", SIGNUPS_EXPORT, {}),
     )
     FAIL_CLOSED_STATUSES = (401, 403, 503)
 
@@ -1257,11 +1263,17 @@ class Smoke:
         elif self.canary:
             self.canary_flow()
         failed = [c for c in self.checks if c["status"] == "fail"]
+        # Hard gate (operator 7 Dec, failure c): in mode full a SKIP is a check that did not run, so the suite did
+        # not pass. Only full_no_access (explicit operator approval at promote) and read_only may carry skips.
+        skipped = [c for c in self.checks if c["status"] == "skip"]
+        if self.mode == "full" and skipped:
+            failed = failed + skipped
         return {
             "env": self.env,
             "mode": self.mode,
             "sha": self.sha,
             "status": "fail" if failed else "pass",
+            "skipped": [c["name"] for c in skipped],
             "canary": self.canary,
             "checks": self.checks,
         }
@@ -1310,6 +1322,8 @@ def main(argv: list[str] | None = None) -> int:
     for c in result["checks"]:
         print(f"{c['status'].upper():4}  {c['name']:34} {c['detail']}")
     print(f"\nsmoke {args.env} ({mode}): {result['status'].upper()}")
+    if mode == "full" and result.get("skipped"):
+        print(f"FAIL: {len(result['skipped'])} SKIP(s) in mode full: {', '.join(result['skipped'])}", file=sys.stderr)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

@@ -223,8 +223,40 @@ prod release checklist (STANDING.md rule 3).
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/stage.sh
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/promote.sh --staging-record <staging deploy_record.json>
 bash execution/gtm_client_workflows/greenjobs_redesign/deploy/rollback.sh --record <deploy_record.json>
-# live: GREENJOBS_RELEASE_TARGET=<env> ... --execute (clean tree, HEAD = the sha)
+# live: CI only (below). --execute outside GitHub Actions on main / release/* exits 3.
 ```
+
+## CI-only deploys and hard gates (operator, 7 Dec 2026)
+
+Staging and production are deployed only by GitHub Actions. `release.py stage|promote --execute` refuses unless
+`GITHUB_ACTIONS=true` and `GITHUB_REF` is `refs/heads/main` or `refs/heads/release/*`; dry runs work anywhere.
+Each prevents one failure seen on 7 Dec:
+
+| Failure | Prevented by |
+|---|---|
+| (a) a stale branch's sha deployed by hand from a session | CI-only `--execute` (`ci_deploy_problem`); cd-staging checks the sha is on `origin/main` |
+| (b) two sessions deployed one staging at once | primary: `concurrency: greenjobs-deploy-<env>` (cancel-in-progress false). Secondary guard only, against runs outside that group: R2 lock `release/<env>/deploy.lock` (`release_ledger_r2.py lock/unlock`, ttl 120 min, read-back; get→put→read-back is not atomic, so it is not a mutex; an unreadable lock fails closed: lock refuses, unlock exits 1) |
+| (c) the stage chain exited 0 over a failed smoke | `smoke.py`: any SKIP in mode `full` fails; `record-smoke` exits 1 unless the smoke passed; `stage.sh` exits non-zero on either; `verify-promotable` needs 0 FAIL / 0 SKIP |
+| (d) deploy records lost with the container | every run pushes `deploy_record.json` + `smoke.json` to R2 `greenjobs-backups/release/<env>/` and `<env>/<sha>/`; promote pulls the staging pair by sha inside its `production` job (fallback: the cd-staging artifact, flagged as an `::error::`; neither = promote stops) |
+| (e) smoke Access token not the one staging-gj's policy allows | `release.py preflight --env <env>` (also run inside `stage/promote --execute`): toml pins, required secret NAMES, and the smoke client id must be in that env's `ACCESS_SERVICE_TOKEN_IDS` (reported by last 7 chars only) |
+
+cd-staging order: sha on main → preflight → lock → deploy → full smoke → record-smoke → sanity
+(`verify-promotable`) → R2 push → unlock. Promote: verify (sha on main) → `production` approval (once) → R2 pull of
+the staging record (else the cd-staging artifact as an error; neither = stop) → `verify-promotable` (0 FAIL / 0 SKIP
+for this sha) → preflight → lock → promote → read-only smoke (+canary) → automatic rollback on failure → R2 push →
+unlock. The R2 pull sits in the `production` job because the ledger token exists only in environments.
+
+Concurrency: a running deploy is never cancelled, but GitHub keeps only ONE pending run per group; a newer run
+replaces (cancels) the pending one. Acceptable: each newer main sha contains the older ones, so cd-staging ships
+the skipped sha's changes with the newer one; for promote, re-dispatch the sha you want if yours was replaced.
+
+Target staging: repository variable `GREENJOBS_STAGING_ENV` (`staging` default, or `staging-gj`); the GitHub
+environment of that name holds its secrets, so each environment's `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` is
+its own service token. Extra secrets: `GREENJOBS_LEDGER_R2_API_TOKEN` (R2 read/write on `greenjobs-backups` in
+GreenJobs' account; in both `staging*` and `production` environments, never repository-level, so only jobs with an
+`environment:` can use it); for `staging-gj`:
+`GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN`, `GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID`,
+`GREENJOBS_SMOKE_ACCESS_CLIENT_ID/_SECRET` (the `…c88cef8` token), `GREENJOBS_STAGING_BUILD_TOKEN`.
 
 ## Board figures from /api/stats (staging, 2026-11-20)
 

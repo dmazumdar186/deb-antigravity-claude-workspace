@@ -68,13 +68,14 @@ def test_usage_ignores_sidechain_and_garbage(tmp_path):
 
 def test_threshold_fires_once_per_band(tmp_path, monkeypatch):
     monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
-    monkeypatch.setenv("HANDOFF_PCT", "30")
+    monkeypatch.delenv("HANDOFF_TOKENS", raising=False)
     payload = json.dumps(
-        {"transcript_path": str(_transcript(tmp_path, 64_000)), "session_id": "s"}
+        {"transcript_path": str(_transcript(tmp_path, 164_000)), "session_id": "s"}
     )
-    first = ch.check(payload)  # 32% of 200k
+    first = ch.check(payload)  # past the absolute 160,000 limit
     assert (
-        "32% full" in first and "create_session" in first and "start_session" in first
+        "~164,000 tokens" in first and "handoff at 160,000" in first
+        and "create_session" in first and "start_session" in first
     )
     assert ch.check(payload) == ""  # same band: silent
 
@@ -82,18 +83,29 @@ def test_threshold_fires_once_per_band(tmp_path, monkeypatch):
 def test_below_threshold_silent(tmp_path, monkeypatch):
     monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
     payload = json.dumps(
-        {"transcript_path": str(_transcript(tmp_path, 40_000)), "session_id": "s2"}
+        {"transcript_path": str(_transcript(tmp_path, 159_000)), "session_id": "s2"}
     )
-    assert ch.check(payload) == ""  # 20%
+    assert ch.check(payload) == ""  # just under 160k
 
 
-def test_threshold_env_bounded(monkeypatch):
-    monkeypatch.setenv("HANDOFF_PCT", "0")
-    assert ch._threshold() == 5
-    monkeypatch.setenv("HANDOFF_PCT", "500")
-    assert ch._threshold() == 95
-    monkeypatch.setenv("HANDOFF_PCT", "abc")
-    assert ch._threshold() == 30
+def test_token_limit_env_bounded(monkeypatch):
+    monkeypatch.setenv("HANDOFF_TOKENS", "0")
+    assert ch._token_limit() == 100_000  # never below the fixed prefix
+    monkeypatch.setenv("HANDOFF_TOKENS", "5000000")
+    assert ch._token_limit() == 900_000
+    monkeypatch.setenv("HANDOFF_TOKENS", "abc")
+    assert ch._token_limit() == 160_000
+    monkeypatch.setenv("HANDOFF_TOKENS", "120_000")
+    assert ch._token_limit() == 120_000
+
+
+def test_limit_is_absolute_whatever_the_window(tmp_path, monkeypatch):
+    monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
+    monkeypatch.delenv("HANDOFF_TOKENS", raising=False)
+    p = tmp_path / "w.jsonl"  # 170k on a 1M model is 17% of the window, but past the 160k limit
+    p.write_text(json.dumps({"type": "assistant", "message": {"model": "claude-opus-5-5",
+                 "usage": {"input_tokens": 170_000}}}), encoding="utf-8")
+    assert "handoff at 160,000" in ch.check(json.dumps({"transcript_path": str(p), "session_id": "w"}))
 
 
 def test_hook_fails_open_on_hostile_input():
@@ -132,7 +144,7 @@ def test_one_million_window_from_transcript_model(tmp_path, monkeypatch):
     p = tmp_path / "m.jsonl"
     p.write_text(json.dumps({"type": "assistant", "message": {"model": "claude-x[1m]",
                  "usage": {"input_tokens": 150_000}}}), encoding="utf-8")
-    assert ch.check(json.dumps({"transcript_path": str(p), "session_id": "m"})) == ""  # 15%
+    assert ch.check(json.dumps({"transcript_path": str(p), "session_id": "m"})) == ""  # under 160k
 
 
 def test_launch_dry_run_and_ledger(tmp_path, monkeypatch):
@@ -178,9 +190,8 @@ def test_window_known_model_and_overflow(monkeypatch):
 
 def test_stop_blocks_until_done(tmp_path, monkeypatch):
     monkeypatch.setattr(ch, "STATE_DIR", tmp_path / "state")
-    monkeypatch.setenv("HANDOFF_PCT", "30")
-    monkeypatch.delenv("CONTEXT_WINDOW_TOKENS", raising=False)
-    t = _transcript(tmp_path, 70_000)  # 35% of 200k
+    monkeypatch.delenv("HANDOFF_TOKENS", raising=False)
+    t = _transcript(tmp_path, 170_000)  # past 160k
     payload = {"transcript_path": str(t), "session_id": "s"}
     out = json.loads(ch.stop(json.dumps(payload)))
     assert out["decision"] == "block" and "create_session" in out["reason"]
