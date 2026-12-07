@@ -396,3 +396,22 @@ test("operator 7 Dec: the old site's newsletter opt-in (new_marketing) counts as
     'marketing.yes.nl.no@example.com', 'nl.yes.no.marketing.row@example.com', 'nl.yes.reg.no@example.com', 'nl.yes@example.com',
   ]);
 });
+
+test("yesNo mirrors the importer's word sets (Y, N, -1, on/off, t/f), trimmed, any case", async () => {
+  const { yesNo } = await import('../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/signups.js');
+  for (const v of ['Y', 'y', '-1', ' T ', 'On', 'TRUE', 'yes', '1']) assert.equal(yesNo(v), true, v);
+  for (const v of ['N', 'n', ' F', 'OFF', 'False', 'no', '0']) assert.equal(yesNo(v), false, v);
+  for (const v of ['maybe', '', null, undefined, '2', '-0']) assert.equal(yesNo(v), null, String(v));
+});
+
+test("importer encodings: Y / N / -1 and new_marketing 'True' are read like the importer reads them", async () => {
+  const w = await world();
+  const reg = '02/12/2026 10:00:00';
+  oldReg(w, { email: 'y.word@example.com', registered: reg, marketing: 'Y', consent: 'Y' });
+  oldReg(w, { email: 'minus.one@example.com', registered: reg, marketing: '-1', consent: '-1' });
+  oldReg(w, { email: 'n.consent@example.com', registered: reg, marketing: 'Y', consent: 'N' });
+  oldReg(w, { email: 'n.marketing@example.com', registered: reg, marketing: 'N' });
+  oldReg(w, { email: 'nl.true.word@example.com', registered: reg, marketing: 'False', fields: { new_marketing: 'True' } });
+  const { text } = await csv(w, WEEK);
+  assert.deepEqual(rowsOf(text).map((l) => l.split(',')[0]).sort(), ['minus.one@example.com', 'nl.true.word@example.com', 'y.word@example.com']);
+});

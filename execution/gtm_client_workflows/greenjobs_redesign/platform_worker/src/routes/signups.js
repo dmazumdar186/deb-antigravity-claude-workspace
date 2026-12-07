@@ -114,10 +114,14 @@ const NL_SQL = `SELECT s.email_norm, ${NAME}, datetime(s.consent_at) AS utc
   FROM newsletter_subscribers s LEFT JOIN accounts a ON a.email_norm = s.email_norm AND ${ACTIVE}
   WHERE s.site = ?1 AND s.status = 'active' AND s.consent_at IS NOT NULL AND datetime(s.consent_at) >= ?2 AND datetime(s.consent_at) < ?3`;
 
-/** A stored yes/no ('True'/'False', '1'/'0', 'YES'/'NO', any case) -> true / false; anything else -> null. */
+// Mirrors TRUE_WORDS / FALSE_WORDS in ../../../accounts_import.py (the importer that stored these values); keep in sync.
+const TRUE_WORDS = new Set(['1', '-1', 'true', 'yes', 'y', 't', 'on']);
+const FALSE_WORDS = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
+
+/** A stored yes/no (the importer's word sets, any case, trimmed) -> true / false; anything else -> null. */
 export function yesNo(v) {
   const s = String(v ?? '').trim().toLowerCase();
-  return ['true', '1', 'yes'].includes(s) ? true : ['false', '0', 'no'].includes(s) ? false : null;
+  return TRUE_WORDS.has(s) ? true : FALSE_WORDS.has(s) ? false : null;
 }
 
 /** Old-platform opt-in (operator 7 Dec 2026): consent yes AND (newsletter opt-in yes OR R8a marketing: no no, a yes). */
