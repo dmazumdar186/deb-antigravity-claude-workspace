@@ -1,25 +1,32 @@
-"""GreenJobs release ledger off the container: staging_A.json / staging_B.json to and from R2 (dry-run by default).
+"""GreenJobs release ledger off the container: deploy records + smoke results to and from R2, and a per-env deploy lock.
 
-description: The staging records `.tmp/greenjobs_release/staging_{A,B}.json` are container-local (floor walk 1 Dec), and
-    Thursday's promote (§2 rows 1, 2, 11) needs them. `push` uploads each present record to R2
-    `greenjobs-backups/release/<name>` and reads it back (sha256 must match); `pull` fetches them into
-    `.tmp/greenjobs_release/` and checks each is a staging record. Uses the pinned wrangler
-    (`wrangler r2 object put/get --remote`), the same route as ops/d1_backup.py. Re-runs converge (same key, same
-    bytes); a pull never overwrites a local file whose bytes differ unless --force.
-inputs: push | pull; --names (default staging_A.json staging_B.json); --execute (else prints the commands);
-    --force (pull only); env CLOUDFLARE_API_TOKEN (fallback GREENJOBS_CF_TOKEN, GREENJOBS_CF_TOKEN_B) and
-    CLOUDFLARE_ACCOUNT_ID (unset = GreenJobs' pinned account), never printed.
-outputs: R2 objects greenjobs-backups/release/<name> (push), local .tmp/greenjobs_release/<name> (pull), stdout lines,
-    `spend: 0.00` (R2 class A/B operations inside the free tier). Exit 0 ok, 1 a command or the read-back failed,
-    2 input refused (missing file on push, not a staging record).
+description: Deploy records are container-local (`.tmp/greenjobs_release/`) and were lost with the container on 7 Dec
+    (failure d), so the pipeline pushes them to R2 `greenjobs-backups/release/` as a step and promote pulls them back.
+    Two shapes:
+    1. `--env <env>` (the pipeline, 7 Dec): `push` uploads `<local>/deploy_record.json` and `<local>/smoke.json` to
+       `release/<env>/<name>` (latest) and, with `--sha`, also `release/<env>/<sha>/<name>` (history); `pull --sha`
+       fetches the per-sha copies (else the latest) into `<local>`. Each object is read back (sha256 must match).
+    2. legacy bare names (`--names staging_A.json ...`): `release/<name>`, staging records only (CUTOVER runbook).
+    `lock` / `unlock` (with `--env`, `--holder`): an R2 object `release/<env>/deploy.lock` held by one CI run; a lock
+    held by another holder and younger than --ttl-min refuses (exit 3), so two deploys of one env never overlap even
+    across workflows (failure b). GitHub Actions `concurrency:` per env is the first line; this is the second.
+    Uses the pinned wrangler (`wrangler r2 object put/get/delete --remote`), the same route as ops/d1_backup.py.
+    Re-runs converge (same key, same bytes); a pull never overwrites a local file whose bytes differ unless --force.
+inputs: push | pull | lock | unlock; --env; --sha; --local-dir; --names; --holder; --ttl-min; --execute (else prints
+    the commands); --force (pull only); env CLOUDFLARE_API_TOKEN (fallback GREENJOBS_CF_TOKEN, GREENJOBS_CF_TOKEN_B)
+    and CLOUDFLARE_ACCOUNT_ID (unset = GreenJobs' pinned account), never printed.
+outputs: R2 objects greenjobs-backups/release/..., local files, stdout lines, `spend: 0.00` (R2 class A/B operations
+    inside the free tier). Exit 0 ok, 1 a command or the read-back failed, 2 input refused, 3 lock held by another run.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -35,6 +42,10 @@ BUCKET_PREFIX = "greenjobs-backups/release"
 WORKER_DIR = ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker"
 WRANGLER = ["npx", "--no-install", f"--prefix={WORKER_DIR}", "wrangler"]
 NAMES = ("staging_A.json", "staging_B.json")
+ENV_NAMES = ("deploy_record.json", "smoke.json")
+LOCK_NAME = "deploy.lock"
+ENV_RE = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
+SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 Runner = Callable[[list[str], dict], int]
 
@@ -59,12 +70,101 @@ def sha(p: Path) -> str:
     return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
-def staging_record_ok(p: Path) -> bool:
+def _json(p: Path) -> dict | None:
     try:
         r = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
+        return None
+    return r if isinstance(r, dict) else None
+
+
+def staging_record_ok(p: Path) -> bool:
+    r = _json(p)
+    return r is not None and str(r.get("env", "")).startswith("staging")
+
+
+def env_file_ok(p: Path, name: str, env: str, want_sha: str | None) -> bool:
+    """deploy_record.json: a record of this env (and sha); smoke.json: a smoke result of this env (and sha)."""
+    r = _json(p)
+    if r is None or r.get("env") != env:
         return False
-    return isinstance(r, dict) and str(r.get("env", "")).startswith("staging")
+    if want_sha and r.get("sha") != want_sha:
+        return False
+    if name == "smoke.json":
+        return "status" in r and isinstance(r.get("checks"), list)
+    return True
+
+
+def obj(op: str, key: str, path: Path) -> list[str]:
+    argv = WRANGLER + ["r2", "object", op, key]
+    if op != "delete":
+        argv += ["--file", str(path)]
+    if op == "put":
+        argv += ["--content-type", "application/json"]
+    return argv + ["--remote"]
+
+
+def utc_now() -> dt.datetime:
+    return dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
+
+
+def lock_verdict(existing: dict | None, holder: str, now: dt.datetime, ttl_min: int) -> str | None:
+    """None = this holder may take (or already holds) the lock; else why not. A lock older than ttl_min is stale
+    (a runner killed mid-deploy) and is taken over, with the old holder printed."""
+    if not existing:
+        return None
+    if existing.get("holder") == holder:
+        return None
+    try:
+        at = dt.datetime.fromisoformat(str(existing.get("at")).replace("Z", "+00:00"))
+    except ValueError:
+        return None  # unreadable lock body: treated as stale, the take-over is printed
+    age = (now - at).total_seconds() / 60
+    if age >= ttl_min:
+        return None
+    return (
+        f"held by {existing.get('holder')!r} (sha {str(existing.get('sha'))[:12]}, {age:.0f} min ago, "
+        f"ttl {ttl_min} min): another deploy of this environment is running"
+    )
+
+
+def do_lock(a: argparse.Namespace, runner: Runner, env: dict, td: Path, now: dt.datetime) -> int:
+    key = f"{BUCKET_PREFIX}/{a.env}/{LOCK_NAME}"
+    back, mine = td / "lock.back", td / "lock.mine"
+    if not a.execute:
+        print("  " + " ".join(obj("get", key, back)))
+        print("  " + " ".join(obj("put" if a.action == "lock" else "delete", key, mine)))
+        return 0
+    existing = _json(back) if runner(obj("get", key, back), env) == 0 and back.is_file() else None
+    if a.action == "unlock":
+        if existing and existing.get("holder") != a.holder:
+            print(f"  lock {a.env}: held by {existing.get('holder')!r}, not ours; left in place")
+            return 0
+        if existing is None:
+            print(f"  lock {a.env}: none held")
+            return 0
+        ok = runner(obj("delete", key, back), env) == 0
+        print(f"  {'ok' if ok else 'FAIL'}: unlock {a.env}")
+        return 0 if ok else 1
+    why = lock_verdict(existing, a.holder, now, a.ttl_min)
+    if why:
+        print(f"GATE: deploy lock {a.env} {why}", file=sys.stderr)
+        return 3
+    if existing and existing.get("holder") != a.holder:
+        print(f"  lock {a.env}: stale lock of {existing.get('holder')!r} taken over")
+    body = {"env": a.env, "holder": a.holder, "sha": a.sha or "", "at": now.isoformat().replace("+00:00", "Z")}
+    mine.write_text(json.dumps(body), encoding="utf-8")
+    back.unlink(missing_ok=True)
+    ok = (
+        runner(obj("put", key, mine), env) == 0
+        and runner(obj("get", key, back), env) == 0
+        and (_json(back) or {}).get("holder") == a.holder  # read-back: a concurrent writer that won keeps it
+    )
+    if not ok:
+        print(f"GATE: deploy lock {a.env}: could not take it (put/read-back failed or another run won)", file=sys.stderr)
+        return 3
+    print(f"  ok: lock {a.env} held by {a.holder}")
+    return 0
 
 
 def main(
@@ -72,10 +172,16 @@ def main(
     runner: Runner = run_cmd,
     local: Path = LOCAL,
     environ: dict | None = None,
+    now: dt.datetime | None = None,
 ) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("action", choices=("push", "pull"))
-    ap.add_argument("--names", nargs="+", default=list(NAMES))
+    ap.add_argument("action", choices=("push", "pull", "lock", "unlock"))
+    ap.add_argument("--env", default=None, help="pipeline shape: release/<env>/{deploy_record,smoke}.json")
+    ap.add_argument("--sha", default=None, help="with --env: also/only the per-sha copy release/<env>/<sha>/")
+    ap.add_argument("--local-dir", type=Path, default=None, help="with --env: default .tmp/greenjobs_release/<env>")
+    ap.add_argument("--names", nargs="+", default=None)
+    ap.add_argument("--holder", default="", help="lock/unlock: this run's id (e.g. <run_id>-<attempt>)")
+    ap.add_argument("--ttl-min", type=int, default=120, help="lock: an older lock is stale")
     ap.add_argument("--execute", action="store_true")
     ap.add_argument(
         "--force",
@@ -83,7 +189,17 @@ def main(
         help="pull: overwrite a local file whose bytes differ",
     )
     a = ap.parse_args(argv)
-    if any("/" in n or "\\" in n or not n.endswith(".json") for n in a.names):
+    if a.env is not None and not ENV_RE.match(a.env):
+        print("GATE: --env is a bare environment name", file=sys.stderr)
+        return 2
+    if a.sha is not None and not SHA_RE.match(a.sha):
+        print("GATE: --sha is a full 40-char lowercase sha", file=sys.stderr)
+        return 2
+    if a.action in ("lock", "unlock") and (not a.env or not a.holder.strip()):
+        print("GATE: lock/unlock need --env and --holder", file=sys.stderr)
+        return 2
+    names = a.names or list(ENV_NAMES if a.env else NAMES)
+    if any("/" in n or "\\" in n or not n.endswith(".json") for n in names):
         print("GATE: --names are bare *.json file names", file=sys.stderr)
         return 2
     env = dict(os.environ if environ is None else environ)
@@ -96,70 +212,63 @@ def main(
         return 2
     if not a.execute:
         print("DRY RUN: nothing is called. Add --execute to run.")
-    rc = 0
-    with tempfile.TemporaryDirectory() as td:
-        for n in a.names:
-            key, path, back = f"{BUCKET_PREFIX}/{n}", local / n, Path(td) / n
-            get = WRANGLER + [
-                "r2",
-                "object",
-                "get",
-                key,
-                "--file",
-                str(back),
-                "--remote",
-            ]
-            if a.action == "push":
-                if not path.is_file() or not staging_record_ok(path):
-                    print(
-                        f"GATE: {path} is missing or not a staging record",
-                        file=sys.stderr,
-                    )
-                    return 2
-                put = WRANGLER + [
-                    "r2",
-                    "object",
-                    "put",
-                    key,
-                    "--file",
-                    str(path),
-                    "--content-type",
-                    "application/json",
-                    "--remote",
-                ]
-                if not a.execute:
-                    print("  " + " ".join(put) + "\n  " + " ".join(get))
-                    continue
-                ok = (
-                    runner(put, env) == 0
-                    and runner(get, env) == 0
-                    and back.is_file()
-                    and sha(back) == sha(path)
-                )
-                print(
-                    f"  {'ok' if ok else 'FAIL'}: {path.name} -> r2://{key}"
-                    + (f" (sha256 {sha(path)[:12]})" if ok else "")
-                )
+    with tempfile.TemporaryDirectory() as td_:
+        td = Path(td_)
+        if a.action in ("lock", "unlock"):
+            rc = do_lock(a, runner, env, td, now or utc_now())
+            print("spend: 0.00")
+            return rc
+        ldir = a.local_dir or (local / a.env if a.env else local)
+        rc = 0
+        for n in names:
+            path, back = ldir / n, td / n
+            if a.env:
+                latest = f"{BUCKET_PREFIX}/{a.env}/{n}"
+                per_sha = f"{BUCKET_PREFIX}/{a.env}/{a.sha}/{n}" if a.sha else None
+                keys = [k for k in (per_sha, latest) if k] if a.action == "push" else [per_sha or latest]
+                valid = lambda p, n=n: env_file_ok(p, n, a.env, a.sha)  # noqa: E731
             else:
+                keys = [f"{BUCKET_PREFIX}/{n}"]
+                valid = staging_record_ok
+            if a.action == "push":
+                if not path.is_file() or not valid(path):
+                    print(f"GATE: {path} is missing or not a record of the expected env/sha", file=sys.stderr)
+                    return 2
+                for key in keys:
+                    if not a.execute:
+                        print("  " + " ".join(obj("put", key, path)) + "\n  " + " ".join(obj("get", key, back)))
+                        continue
+                    back.unlink(missing_ok=True)
+                    ok = (
+                        runner(obj("put", key, path), env) == 0
+                        and runner(obj("get", key, back), env) == 0
+                        and back.is_file()
+                        and sha(back) == sha(path)
+                    )
+                    print(
+                        f"  {'ok' if ok else 'FAIL'}: {path.name} -> r2://{key}"
+                        + (f" (sha256 {sha(path)[:12]})" if ok else "")
+                    )
+                    rc = rc or (0 if ok else 1)
+            else:
+                key = keys[0]
                 if not a.execute:
-                    print("  " + " ".join(get) + f"\n  then -> {path}")
+                    print("  " + " ".join(obj("get", key, back)) + f"\n  then -> {path}")
                     continue
-                ok = (
-                    runner(get, env) == 0 and back.is_file() and staging_record_ok(back)
-                )
+                ok = runner(obj("get", key, back), env) == 0 and back.is_file() and valid(back)
                 if ok and path.is_file() and sha(path) != sha(back) and not a.force:
                     print(
                         f"  FAIL: {path} exists with different bytes (re-run with --force to take R2's copy)"
                     )
                     ok = False
                 elif ok:
-                    local.mkdir(parents=True, exist_ok=True)
+                    ldir.mkdir(parents=True, exist_ok=True)
                     path.write_bytes(back.read_bytes())
                 print(
                     f"  {'ok' if ok else 'FAIL'}: r2://{key} -> {path}"
                     + (f" (sha256 {sha(path)[:12]})" if ok else "")
                 )
-            rc = rc or (0 if ok else 1)
+                rc = rc or (0 if ok else 1)
     print("spend: 0.00")
     return rc
 
