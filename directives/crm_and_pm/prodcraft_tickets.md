@@ -99,3 +99,4 @@ Operator rule (2026-12-06): keep it very simple, plain words, nothing that confu
 4. Workaround B: clients email/Telegram the operator directly; tickets entered later by staff.
 5. Fallback A: redeploy the previous Worker version (`wrangler rollback`).
 6. Fallback B: static read-only page built from the last CSV export.
+7. Activation alerts (2026-12-07): a client's first login (tag first-login) and first password set (tag signup) alert the operator via sendAlert.
