@@ -17,11 +17,11 @@ try: d = json.loads(sys.stdin.buffer.read() or b"{}"); d = d if isinstance(d, di
 except ValueError: d = {}
 def emit(o): print(json.dumps(o)); sys.exit(0)
 N = "deb-antigravity-claude-workspace"; T = (os.environ.get("GJ_SEARCH_ROOT") or "/home/user").rstrip("/") + "/" + N
-A = ("WORKSPACE NOT ATTACHED: the workspace hooks (brain lessons, 160k context-handoff cap, red-team gate, GreenJobs context)"
+A = ("WORKSPACE NOT ATTACHED: the workspace hooks (brain lessons, 170k context-handoff cap, red-team gate, GreenJobs context)"
      " are NOT running. BEFORE ANYTHING ELSE attach it: 1) mcp__claude-code-remote__add_repo(owner=dmazumdar186, repo=%s);"
      " 2) clone it to %s as the add_repo result says; 3) mcp__claude-code-remote__register_repo_root(owner=dmazumdar186,"
      " repo=%s, directory=%s). No task may proceed until it is attached." % (N, T, N, T))
-if P: A = ("WORKSPACE CHECKOUT TOO OLD: %s has no scripts/global_layer, so the workspace hooks (brain, 160k cap, red-team"
+if P: A = ("WORKSPACE CHECKOUT TOO OLD: %s has no scripts/global_layer, so the workspace hooks (brain, 170k cap, red-team"
            " gate) are NOT running. BEFORE ANYTHING ELSE upgrade it: git -C %s pull origin main (or clone main to %s)." % (P, P, T))
 A += " (Off: GJ_GLOBAL_LAYER_OFF=1 or touch %s/OFF.)" % G
 sid = re.sub(r"[^A-Za-z0-9_-]", "", str(d.get("session_id") or ""))[:128] or "unknown"
@@ -73,7 +73,7 @@ ev = {"PreToolUse": ("Bash|mcp__.*", 110), "SessionStart": (None, 45), "Stop": (
       "SubagentStop": (None, 610), "UserPromptSubmit": (None, 610)}
 try: cur = json.load(open(p, encoding="utf-8-sig")) if os.path.exists(p) and os.path.getsize(p) else {}
 except ValueError: raise SystemExit("global_layer: %s is not valid JSON; left untouched" % p)
-new = dict(cur, env={**(cur.get("env") or {}), "HANDOFF_TOKENS": "160000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"})
+new = dict(cur, env={**(cur.get("env") or {}), "HANDOFF_TOKENS": "170000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"})
 hooks = {}
 for e, gs in (cur.get("hooks") or {}).items():
     hooks[e] = [dict(g, hooks=[h for h in g.get("hooks", []) if "global_layer/dispatch.sh" not in str(h.get("command", ""))])

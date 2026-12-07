@@ -1,6 +1,6 @@
 {
   "env": {
-    "HANDOFF_TOKENS": "160000",
+    "HANDOFF_TOKENS": "170000",
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"
   },
   "hooks": {

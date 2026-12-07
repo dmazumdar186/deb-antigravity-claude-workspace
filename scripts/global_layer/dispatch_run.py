@@ -343,7 +343,7 @@ def unattached(event: str, data: dict, gl_home: Path, root: str) -> dict | None:
     sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or ""))[:128] or "unknown"
     target = f"{root.rstrip('/')}/{REPO}"
     attach = (
-        "WORKSPACE NOT ATTACHED: the operator's workspace hooks (brain lessons, 160k context-handoff cap, red-team "
+        "WORKSPACE NOT ATTACHED: the operator's workspace hooks (brain lessons, 170k context-handoff cap, red-team "
         "outward gate, GreenJobs context) are NOT running in this session. BEFORE ANYTHING ELSE attach it: "
         f"1) mcp__claude-code-remote__add_repo(owner=dmazumdar186, repo={REPO}); 2) clone it to {target} exactly as "
         "the add_repo result says; 3) mcp__claude-code-remote__register_repo_root(owner=dmazumdar186, "
@@ -353,7 +353,7 @@ def unattached(event: str, data: dict, gl_home: Path, root: str) -> dict | None:
     )
     held = (
         f"Prompt held: the workspace repo dmazumdar186/{REPO} is not attached to this session, so its hooks (brain, "
-        "160k handoff cap, red-team gate) are not running. Send a message containing the word attach (e.g. attach "
+        "170k handoff cap, red-team gate) are not running. Send a message containing the word attach (e.g. attach "
         f"the workspace) and Claude will attach it first, or switch this layer off (GJ_GLOBAL_LAYER_OFF=1 or touch "
         f"{gl_home}/OFF)."
     )
