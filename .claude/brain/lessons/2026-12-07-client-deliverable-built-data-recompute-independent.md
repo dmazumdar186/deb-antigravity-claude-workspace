@@ -6,7 +6,7 @@ strength: 5
 status: active
 created: 2026-12-07
 confirmed: 2026-12-07
-source: operator
+source: 9323854 operator
 supersedes:
 ---
 Before any client deliverable built from data, recompute it by an independent method and diff the sets; deliver only when identical. Match every per-person field on the same board/site.
