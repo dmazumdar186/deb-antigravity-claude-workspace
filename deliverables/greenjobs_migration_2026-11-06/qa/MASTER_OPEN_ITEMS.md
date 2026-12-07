@@ -93,3 +93,57 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 | F13 | PRIORITY_MATRIX_2026-12-03.md stale since 3 Dec 16:40Z (40 rows); TEST_MATRIX 71/97 never run (26 P0) | P2 | OPEN | evening handoff §5 |
 | F14 | §9.4 client replies (redteam, 6 Dec evening) | P1 | OPEN | Drafts in .tmp/redteam/drafts (not committed, not sent). Copy-button (Diana) 4/4 PASS round 2; Keith 5104/second link/payment 4/4 PASS round 2 (asks Keith NOT to confirm download to Strategies yet); ledger record refused (verdict files not byte-identical to logged lens output; Keith "Irish" ungrounded token) -> re-run lenses + record next session. Rashieda FAILED at round-2 cap: "applications since 4 Dec can download the CV" overclaims (CV optional until required-CV change, storage fix 58b39d27 mid-4 Dec) -> operator decides wording. Diana "100 jobs" dropped: already answered in our 3 Dec 20:21 reply point 4 (msg 1a24074d9acdc0da). Gold Tap logo rechecked live 6 Dec: Logo_83526.png 200. |
 | F15 | staging-gj smoke in FULL mode (access board_service_token, admin flow via board hosts) | P0 | DONE | 6 Dec 20:08 CET, stage.sh --execute at 8f248ab (code 61124c5): smoke staging-gj (full) PASS, 63 PASS / 0 SKIP / 0 FAIL; admin_list_concurrency 10/10 200 burst 0.7s; record .tmp/greenjobs_release/staging-gj/deploy_record.json. Mail still DRY_RUN: apply checks pass on delivery=dry_run (no inbox proof) |
+
+## G. Client asks register: every recommendation/ask from Keith, Diana, Rashieda (7 Dec reconciliation)
+Sources: CLIENT_EMAIL_LEDGER_2026-12-04.md items 1-35 (origin/claude/wonderful-dirac-f887yk), Rashieda's 6 points 4 Dec (msg 1a241dba88b7d84e, Keith agreed 1a241de8575f0d24) = "the 41 points"; plus a Gmail sweep 7 Dec of greenjobs.ie / greenjobs.co.uk / gaiatalent.com / strategies.co.uk since 4 Dec (25 threads, 1 page; 6 client threads, rest system mail) adding G42-G48. "Answered" = our reply is quoted in a client mail; it is NOT "done" unless the status says so with evidence. Matrix row = PRIORITY_MATRIX_2026-12-03.md section A.
+| ID | Who, date (UTC) | Msg id | Ask | Status | Matrix row | Tracker |
+|---|---|---|---|---|---|---|
+| G1 | Keith 2 Dec 16:55 | 1a237af6e268d1c0 | AWS yes: step-by-step backup guide for Diana | OPEN (promised 1 Dec, not sent) | 43 | A10 |
+| G2 | Diana 2 Dec 16:57 | 1a237b1353284455 | Details to log in and post jobs | ANSWERED S1 2 Dec | 2 | - |
+| G3 | Diana 3 Dec 09:17 | 1a23b321f7049605 | Still choose categories and sectors? | ANSWERED S2 | 15 | - |
+| G4 | Diana 3 Dec 10:17 | 1a23b68cfbfcec01 | How jobs reach the 9 sector websites | ANSWERED S4 pt 1 | 44 | - |
+| G5 | Diana 3 Dec 10:29 | 1a23b7430aa9855a | Job title looks strange (&amp;) | ANSWERED S3; fixed (matrix B.1) | 45 | - |
+| G6 | Diana 3 Dec 10:29 | 1a23b7430aa9855a | Copy a previous job and repost | ANSWERED S3/S4; live B4 (matrix B.4) | 46 | - |
+| G7 | Diana 3 Dec 10:34 | 1a23b7872cbfd034 | Copied test job 10000250 visible | ANSWERED S3; closed 410 (matrix B.2) | 47 | - |
+| G8 | Diana 3 Dec 12:10 | 1a23bd063ab655f8 | Criteria for jobs on the 9 websites | ANSWERED S4 pt 1 | 44 | - |
+| G9 | Diana 3 Dec 12:10 | 1a23bd063ab655f8 | How do we create new clients? | ANSWERED S4 pt 2; staff-direct create not built | 2 | A11 |
+| G10 | Diana 3 Dec 12:10 | 1a23bd063ab655f8 | Company profile page gone? | ANSWERED S4 pt 3 (our defect); OPEN | 9 | - |
+| G11 | Diana 3 Dec 12:10 | 1a23bd063ab655f8 | Featured logos must stay on GJ | ANSWERED S4 pt 4 "done" | 6 | - |
+| G12 | Rashieda 3 Dec 12:15 | 1a23bd4a1e5af961 | Job reference numbers | ANSWERED S4 pt 7 (workaround); OPEN build | 8 | A11 |
+| G13 | Rashieda 3 Dec 12:15 | 1a23bd4a1e5af961 | 3 sectors too few; no Conservation | ANSWERED S4 pt 8; OPEN decision | 15 | A11 |
+| G14 | Rashieda 3 Dec 12:15 | 1a23bd4a1e5af961 | Bullets/bold/italic/links in description | ANSWERED S4 pt 9 (toolbar) | 10 | - |
+| G15 | Rashieda 3 Dec 12:15 | 1a23bd4a1e5af961 | Attach documents (person spec) | ANSWERED S4 pt 10 (not available); OPEN | 14 | A11 |
+| G16 | Rashieda 3 Dec 12:15 | 1a23bd4a1e5af961 | Edit jobs after posting | ANSWERED S4 pt 11 | 48 | - |
+| G17 | Diana 3 Dec 12:59 | 1a23bfdd672bc1e4 | Multiple locations | ANSWERED S4 pt 5; "||" display OPEN | 32 | - |
+| G18 | Keith 3 Dec 13:54 | 1a23c2fc5a1a57f7 | Strategies CV exports: download + confirm before ~10 Dec | OPEN (deadline) | 49 | A1 |
+| G19 | Diana 3 Dec 14:33 | 1a23c53c9d3b50be | Why GJ.ie 168 live jobs? | ANSWERED S4 pt 6; fixed (row 36) | 36 | - |
+| G20 | Keith 3 Dec 15:38 | 1a23c8efa9c0fff1 | Salary insights show zero | ANSWERED S4/S5 pt 1 "fixed" | 50 | - |
+| G21 | Keith 3 Dec 15:38 | 1a23c8efa9c0fff1 | B Corp logo links to B Corp site | IN PROGRESS per S4; not reported live | 51 | A7 |
+| G22 | Keith 3 Dec 15:42 | 1a23c92db644daff | "Why GreenJobs" text replaced | IN PROGRESS per S4; not reported live | 52 | - |
+| G23 | Keith 3 Dec 15:57 | 1a23ca06df696b75 | Advertiser ticker above "Latest Roles" | IN PROGRESS per S4; not reported live | 53 | - |
+| G24 | Diana 3 Dec 16:10 | 1a23caca108027c1 | Filter on job names | ANSWERED S5 pt 3; fixed B5.4 (row 41) | 41 | - |
+| G25 | Diana 3 Dec 16:10 | 1a23caca108027c1 | Why Gaia has 100+ jobs | ANSWERED S5 pt 4 | 36 | - |
+| G26 | Diana 3 Dec 16:29 | 1a23cbd77fe7fbff | Still see 168 jobs | ANSWERED S5 pt 2; fixed (row 42) | 42 | - |
+| G27 | Diana 3 Dec 16:38 | 1a23cc5c28287731 | Old client job has no logo; how to add | ANSWERED S5 pt 5 (moved); logo upload NOT BUILT | 54 | F5 |
+| G28 | Diana 3 Dec 16:38 | 1a23cc5c28287731 | Stats: views and clicks per client | ANSWERED S5 pt 6; clicks/report OPEN | 7 | A11 |
+| G29 | Keith 3 Dec 16:47 | 1a23cceb8498f5c9 | Clarify question A with Rashieda | ANSWERED S5 7A; see G35 | 39 | - |
+| G30 | Keith 3 Dec 16:47 | 1a23cceb8498f5c9 | Answers B-H (build list) | ACKNOWLEDGED S5 pt 7; OPEN | 55 | A11 |
+| G31 | Keith 3 Dec 16:47 | 1a23cceb8498f5c9 | Direct payment link | NEEDS-CLIENT (provider question S5 pt 8) | 56 | A12 |
+| G32 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | No verification code for UK admin sign-in | UNANSWERED per ledger; email-code route live (D2) | 57 | D2, B5 |
+| G33 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | CVs delivered to client email inbox | UNANSWERED per ledger | 58 | A4 |
+| G34 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | Aether: how to log in / details | UNANSWERED per ledger | 59 | B3 |
+| G35 | Rashieda 3 Dec 19:54 | 1a23d798708e1aed | Answer A: expired jobs must close | UNANSWERED (decision not acknowledged); row 38 fixed closing time | 38 | - |
+| G36 | Rashieda 4 Dec | 1a241dba88b7d84e | One font family, 2-3 sizes, spacing | OPEN | 60 | A8 |
+| G37 | Rashieda 4 Dec | 1a241dba88b7d84e | JD editor cursor jumps to end | OPEN | 61 | A2 |
+| G38 | Rashieda 4 Dec | 1a241dba88b7d84e | JD paragraph/heading spacing | OPEN | 62 | A3 |
+| G39 | Rashieda 4 Dec | 1a241dba88b7d84e | CV attached to all application emails incl client | IN-PROGRESS (on-site form verified 4 Dec) | 58 | A4 |
+| G40 | Rashieda 4 Dec (Keith OK 1a241de8575f0d24) | 1a241dba88b7d84e | New footer text | OPEN | 63 | A6 |
+| G41 | Rashieda 4 Dec | 1a241dba88b7d84e | Bigger B Corp logo, right corner, link to B Lab | NEEDS-CLIENT (B Lab URL) | 51 | A7 |
+| G42 | Rashieda 4 Dec | 1a241dba88b7d84e | Logo/branding refresh (LinkedIn, signature, newsletter) | NEEDS-OPERATOR | 64 | A9 |
+| G43 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | Gold Tap logo missing | Logo_83526.png 200 rechecked 6 Dec; reply NOT sent | 54 | A5 |
+| G44 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | CVs on email applications | see G39; reply NOT sent | 58 | A5 |
+| G45 | Rashieda 4 Dec 09:48 | 1a24074d9acdc0da | Is a CV visible in account if candidate attached none? | OPEN; reply NOT sent (F14 wording failed redteam) | 65 | A5, F14 |
+| G46 | Rashieda 4 Dec 11:36 | 1a240d7b3301763c | How do I register a client account (create accounts, upload logos) | ANSWERED 4 Dec 14:59 (quoted in 1a2412bd79e36479); staff create + logo upload not built | 2 | A11 |
+| G47 | Rashieda 4 Dec 13:08 / 13:53 | 1a2412bd79e36479, 1a241555cd7fa60c | Load ECIU (UK) and ELVES (IE) accounts + logos so she can post | NOT VERIFIED here (no confirmation reply found); live logo check pending | 54 | B10 |
+| G48 | Rashieda 7 Dec 08:58 | 1a24f8322b3d79c2 | How do I download new sign-ups (both websites), weekly for Monday newsletter | IN-PROGRESS: files sent by operator 7 Dec; staff download button not yet promoted | 66 | A15 |
+Total: 48 asks. "41 points" = ledger 35 (G1-G35) + Rashieda 4 Dec 6 points (G36-G42; her editor point is split into cursor G37 and spacing G38, so 7 rows). G43-G48 are asks outside the 41, found in the ledger addendum and the 7 Dec sweep. Every G row maps to one matrix row.
