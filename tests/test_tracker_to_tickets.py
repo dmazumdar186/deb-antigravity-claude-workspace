@@ -268,7 +268,7 @@ def test_titles_file_decisions():
         for k, v in t.items()
         if v.get("priority") == "P0" and not v.get("duplicate_of")
     } == {"A1"}
-    assert t["A15"]["status"] == "closed" and "newsletter assumed sent" in t["A15"]["triage_reason"]
+    assert t["A15"]["status"] == "closed" and "newsletter sent" in t["A15"]["triage_reason"]
     w = t["A15-W"]
     assert (w["split_of"], w["priority"], w["assignee"], w["due_date"], w["raised_by"]) == (
         "A15", "P1", "Debanjan", "2026-12-14", "Rashieda")
