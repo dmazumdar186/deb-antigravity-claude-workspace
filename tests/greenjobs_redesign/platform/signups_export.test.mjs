@@ -376,3 +376,23 @@ test('newsletter rows take no name from a deleted account', async () => {
   const { text } = await csv(w, WEEK);
   assert.deepEqual(rowsOf(text), ['reused@example.com,,ie,2026-12-02 10:00']);
 });
+
+test("operator 7 Dec: the old site's newsletter opt-in (new_marketing) counts as marketing yes, per site; consent still required", async () => {
+  const w = await world();
+  const reg = '02/12/2026 10:00:00';
+  oldReg(w, { email: 'nl.yes@example.com', registered: reg, marketing: 'False', fields: { new_marketing: '1' } });
+  oldReg(w, { email: 'nl.yes.reg.no@example.com', registered: reg, marketing: 'False', fields: { marketing__reg: 'False', new_marketing: '1' } });
+  oldReg(w, { email: 'nl.yes.no.marketing.row@example.com', registered: reg, marketing: null, fields: { new_marketing: '1' } });
+  oldReg(w, { email: 'nl.yes.consent.no@example.com', registered: reg, marketing: 'False', consent: 'NO', fields: { new_marketing: '1' } });
+  oldReg(w, { email: 'nl.yes.consent.missing@example.com', registered: reg, marketing: 'False', consent: null, fields: { new_marketing: '1' } });
+  oldReg(w, { email: 'nl.no@example.com', registered: reg, marketing: 'False', fields: { new_marketing: '0' } });
+  oldReg(w, { email: 'marketing.yes.nl.no@example.com', registered: reg, fields: { new_marketing: '0' } });
+  // new_marketing 1 stored for the uk board only: no effect on the ie row
+  const id = oldReg(w, { email: 'nl.other.site@example.com', registered: reg, marketing: 'False' });
+  w.db.sqlite.prepare(`INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at)
+    VALUES (?1, 'uk', 'new_marketing', '1', 'import', '2026-11-22T00:00:00Z')`).run(id);
+  const { text } = await csv(w, WEEK);
+  assert.deepEqual(rowsOf(text).map((l) => l.split(',')[0]).sort(), [
+    'marketing.yes.nl.no@example.com', 'nl.yes.no.marketing.row@example.com', 'nl.yes.reg.no@example.com', 'nl.yes@example.com',
+  ]);
+});
