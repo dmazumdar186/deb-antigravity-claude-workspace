@@ -266,3 +266,23 @@ def test_already_stored_falls_back_to_size_for_multipart_etag(tmp_path):
     assert not cvf.already_stored({"size": 4, "etag": "deadbeef-2"}, f)
     assert not cvf.already_stored({"size": 3, "etag": "0" * 32}, f)
     assert not cvf.already_stored(None, f)
+
+
+def test_works_html_and_template_cvs_are_kept_and_html_never_renders(mock, tmp_path, monkeypatch):
+    """7 Dec UK zip: 21 .wps, 6 .htm/.html and 2 .dotx were dropped by the first extension list."""
+    url = _zip(
+        tmp_path / "cvs.zip",
+        {"a.wps": b"\xd0\xcf", "b.htm": b"<script>x</script>", "c.HTML": b"<p>", "d.dotx": b"PK", "e.exe": b"MZ"},
+    )
+    types: dict[str, str] = {}
+    real_put = cvf.bot.R2.put_file
+
+    def spy(self, rel, f, digest, ctype, *a, **k):
+        types[Path(rel).suffix] = ctype
+        return real_put(self, rel, f, digest, ctype, *a, **k)
+
+    monkeypatch.setattr(cvf.bot.R2, "put_file", spy)
+    assert cvf.main(["--url", url, "--site", "uk", "--live", "--r2"]) == 0
+    keys = _keys(mock)
+    assert len(keys) == 4 and not any(k.endswith(".exe") for k in keys)
+    assert types[".htm"] == types[".html"] == "application/octet-stream"

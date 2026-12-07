@@ -53,7 +53,11 @@ EXIT_OK, EXIT_USAGE, EXIT_DATA, EXIT_TRANSPORT = 0, 2, 3, 5
 MAX_DOWNLOAD = 4 * 1024**3  # 4 GiB: the whole CV archive of one site
 MAX_FILE = 25 * 1024**2  # one CV
 MAX_MEMBERS = 200_000
-CV_EXT = {".pdf", ".doc", ".docx", ".rtf", ".odt", ".txt"}
+# .wps (MS Works), .htm/.html (CV saved as a web page) and .dotx (Word template) were in the 7 Dec UK zip: 29 files
+# the first list dropped. Any document type a member could have uploaded is kept; staff sort the odd ones by hand.
+CV_EXT = {".pdf", ".doc", ".docx", ".rtf", ".odt", ".txt", ".wps", ".htm", ".html", ".dotx"}
+# Never store a member file as something a browser renders (stored XSS if R2 ever serves it inline).
+NO_RENDER = {".htm", ".html"}
 ID_RE = re.compile(r"^[0-9]{1,12}$")
 EMAIL_RE = re.compile(r"^[^\s@/\\]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 SITES = ("ie", "uk")
@@ -224,7 +228,11 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
             else:
                 body = f.read_bytes()
                 digest = hashlib.sha256(body).hexdigest()
-                ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                ctype = (
+                    "application/octet-stream"
+                    if f.suffix.lower() in NO_RENDER
+                    else mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                )
                 try:
                     r2.put_file(rel, f, digest, ctype)
                 except bot.TransportError:  # counted and reported; the re-run resumes it
