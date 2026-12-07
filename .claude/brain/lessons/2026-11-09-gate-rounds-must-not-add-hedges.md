@@ -1,6 +1,6 @@
 ---
 id: 2026-11-09-gate-rounds-must-not-add-hedges
-triggers: redteam, red team, email, proposal, negotiation, reply, copy, pitch
+triggers: hedge, hedges, softening, gate round adds
 scope: outward
 strength: 2
 status: active

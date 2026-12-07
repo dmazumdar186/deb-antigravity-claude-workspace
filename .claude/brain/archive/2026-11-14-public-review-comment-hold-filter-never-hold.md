@@ -3,7 +3,7 @@ id: 2026-11-14-public-review-comment-hold-filter-never-hold
 triggers: reviews, review, moderation, blocklist, profanity filter, hold words, bad words, review form, comments, jeevana
 scope: all
 strength: 2
-status: active
+status: archived
 created: 2026-11-14
 confirmed: 2026-11-14
 source: 82f3e6067b60 jeevana reviews red-team round 1: hold filter stops holding accusations and FR false positives
