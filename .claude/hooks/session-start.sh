@@ -24,12 +24,14 @@ WORKSPACE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$WORKSPACE_DIR" 2>/dev/null || exit 0
 
 # ----- global hook layer self-heal (directives/infrastructure/global_layer.md) -----
-# Re-install ~/.claude/global_layer + user settings when missing or older than this checkout, so sessions
+# Re-install ~/.claude/global_layer + user settings when missing or older than this checkout's layer, so sessions
 # that do NOT start in the repo (cloud handoffs, other projects) still run the workspace hooks.
 if [ "${GJ_GLOBAL_LAYER_OFF:-}" != "1" ] && [ -f scripts/global_layer/install.sh ]; then
-    GL_WANT="$(bash scripts/global_layer/version.sh "$WORKSPACE_DIR" 2>/dev/null)"
-    GL_HAVE="$(cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/global_layer/VERSION" 2>/dev/null)"
-    if [ -n "$GL_WANT" ] && [ "$GL_WANT" != "$GL_HAVE" ]; then
+    GL_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/global_layer"
+    GL_HAVE="$(cat "$GL_DIR/VERSION" 2>/dev/null)"
+    GL_FROM="$(head -1 "$GL_DIR/workspace_path" 2>/dev/null | tr -d '\r')"
+    # only when this checkout's layer is NEWER than the installed one: never a downgrade, no ping-pong
+    if bash scripts/global_layer/version.sh --newer "$WORKSPACE_DIR" "$GL_HAVE" "$GL_FROM" 2>/dev/null; then
         GL_TO="$(command -v timeout)"
         GJ_WORKSPACE="$WORKSPACE_DIR" ${GL_TO:+$GL_TO 15} bash scripts/global_layer/install.sh --quiet </dev/null >/dev/null 2>&1
     fi

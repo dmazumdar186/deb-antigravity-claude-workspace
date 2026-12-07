@@ -4,7 +4,7 @@ description: Build ~/.claude/settings.json hooks + env for the global layer from
              so the user layer never drifts from the repo: same events, union of the same matchers, same env values.
 inputs: --workspace (default: this checkout), --dispatcher (path written into the hook commands),
         --merge-into <settings.json> (merge in place), --check <file> (exit 1 if the file differs from the output)
-outputs: JSON on stdout; with --merge-into, the merged file (backup <file>.bak-<UTC stamp> when it changes)
+outputs: JSON on stdout; with --merge-into, the merged file (one backup <file>.bak, overwritten, when it changes)
 
 Directive: directives/infrastructure/global_layer.md
 Regenerate the committed reference copy:  python3 scripts/global_layer/build_user_settings.py > scripts/global_layer/settings.user.json
@@ -17,14 +17,13 @@ import json
 import os
 import sys
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DISPATCHER = "${HOME}/.claude/global_layer/dispatch.sh"
 ENV_KEYS = ("HANDOFF_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW")  # the caps that must hold in every session
 OURS = "global_layer/dispatch.sh"  # any hook command containing this is owned by the global layer
-DEFAULT_TIMEOUT = 60
+DEFAULT_TIMEOUT = 600  # Claude Code default for command hooks (CLI 2.1.337: 600000 ms)
 MARGIN = 10  # the dispatcher runs the repo hooks in parallel: its budget is the slowest hook + margin
 
 
@@ -98,8 +97,7 @@ def merge_into(path: Path, generated: dict) -> str:
         return "unchanged"
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-        path.with_name(path.name + f".bak-{stamp}").write_bytes(path.read_bytes())
+        path.with_name(path.name + ".bak").write_bytes(path.read_bytes())  # at most one backup, overwritten
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".settings.", suffix=".tmp")
     with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(merged, indent=2) + "\n")

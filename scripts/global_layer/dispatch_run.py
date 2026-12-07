@@ -9,17 +9,21 @@ outputs: stdout (plain text or one merged JSON object) and exit code 0 / 2 / 1, 
 Called by scripts/global_layer/dispatch.sh (copied to ~/.claude/global_layer/). Directive:
 directives/infrastructure/global_layer.md.
 
-Protocol rules applied (Claude Code hooks reference):
-  * exit 2 from any hook = blocking error: its stderr is returned with exit 2 and other stdout is dropped
-    (Claude Code ignores stdout on exit 2).
+Protocol rules applied (Claude Code hooks reference; Claude Code runs every hook and keeps each one's result):
+  * one hook produced output: its stdout is passed through verbatim (unknown fields included).
+  * exit 2 = blocking error. Alone: its stderr is returned with exit 2. With other hooks' output: the block is
+    re-expressed as JSON (PreToolUse: permissionDecision deny; UserPromptSubmit/PostToolUse/Stop/SubagentStop:
+    decision block; SessionStart/SessionEnd/Notification: systemMessage) so the other hooks' context is kept.
   * other non-zero exit / timeout = non-blocking error: stdout ignored, stderr passed through.
-  * exit 0 + JSON object stdout: fields merged ("block" beats "approve", deny > ask > allow, continue=false wins,
-    texts concatenated in registration order).
-  * exit 0 + plain stdout: added as context for UserPromptSubmit/SessionStart; when another hook returned JSON
-    the text is folded into hookSpecificOutput.additionalContext so it is not lost.
-  * a hook's non-standard top-level "additionalContext" is moved into hookSpecificOutput for events that take it.
+  * exit 0 + JSON: fields merged (decision "block" wins; PreToolUse deny > ask > defer > allow, a top-level
+    decision block/approve counts as deny/allow; continue=false wins; texts concatenated in registration order;
+    hookSpecificOutput.additionalContext kept for EVERY event; unknown fields carried over, first value wins).
+  * exit 0 + plain stdout: context for UserPromptSubmit/SessionStart (folded into additionalContext beside JSON).
+  * anything merging cannot keep is named on stderr; nothing is dropped silently.
+  * each hook's timeout defaults to Claude Code's 600 s and is capped by this dispatcher's own registered timeout.
   * hooks run in parallel (as Claude Code runs them); "async": true hooks are started detached and not awaited;
     identical commands run once (Claude Code de-duplicates them).
+  * --unattached <Event>: the no-checkout mode of dispatch.sh (attach instructions, JSON built here, not in bash).
 """
 
 from __future__ import annotations
@@ -36,9 +40,11 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 CONTEXT_EVENTS = {"UserPromptSubmit", "SessionStart"}  # plain stdout becomes context
-HSO_CONTEXT_EVENTS = {"UserPromptSubmit", "SessionStart", "PreToolUse", "PostToolUse"}
-PERM_RANK = {"allow": 1, "ask": 2, "deny": 3}
-DEFAULT_TIMEOUT = 60
+BLOCK_EVENTS = {"UserPromptSubmit", "PostToolUse", "Stop", "SubagentStop"}  # exit 2 == decision: block
+EXIT2_SHOWN_TO_USER = {"SessionStart", "SessionEnd", "Notification"}  # exit 2 is not blocking there
+PERM_RANK = {"allow": 1, "defer": 2, "ask": 3, "deny": 4}
+DEFAULT_TIMEOUT = 600  # Claude Code's default for command hooks (CLI 2.1.337: 600000 ms)
+BUDGET_SLACK = 3  # seconds kept back from the dispatcher's own registered timeout
 
 
 def _debug(msg: str) -> None:
@@ -104,8 +110,29 @@ BASH = shutil.which("bash") or "bash"
 POSIX = os.name == "posix"
 
 
-def run_one(hook: dict, payload: bytes, env: dict, cwd: str) -> tuple[int | None, str, str]:
-    timeout = float(hook.get("timeout") or DEFAULT_TIMEOUT)
+def own_timeout(hook: dict) -> float:
+    try:
+        return float(hook.get("timeout") or DEFAULT_TIMEOUT)
+    except (TypeError, ValueError):
+        return float(DEFAULT_TIMEOUT)
+
+
+def budget_for(event: str, hooks: list[dict]) -> float:
+    """Seconds this dispatcher may spend: its own registered timeout in the user settings (minus slack), so a child
+    can never outlive the dispatcher and be killed mid-write by Claude Code. Fallback: the generator's formula."""
+    cfg = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "settings.json"
+    try:
+        for grp in (json.loads(cfg.read_text(encoding="utf-8-sig")).get("hooks") or {}).get(event) or []:
+            for h in grp.get("hooks") or []:
+                if "global_layer/dispatch.sh" in str(h.get("command", "")):
+                    return max(1.0, own_timeout(h) - BUDGET_SLACK)
+    except (OSError, ValueError, AttributeError):
+        pass
+    return max([own_timeout(h) for h in hooks if not h.get("async")] or [DEFAULT_TIMEOUT]) + 10 - BUDGET_SLACK
+
+
+def run_one(hook: dict, payload: bytes, env: dict, cwd: str, budget: float | None = None) -> tuple[int | None, str, str]:
+    timeout = own_timeout(hook) if budget is None else max(0.5, min(own_timeout(hook), budget))
     try:
         p = subprocess.Popen(
             [BASH, "-c", hook["command"]],
@@ -158,67 +185,132 @@ def _parse(out: str):
     return None
 
 
+def _has_output(out: str) -> bool:
+    s = out.strip()
+    return bool(s) and s != "{}"
+
+
+def _needs_normalising(event: str, obj: dict) -> bool:
+    """A lone hook's JSON is passed through verbatim unless it uses a form Claude Code would ignore or misread."""
+    return "additionalContext" in obj or (event == "PreToolUse" and obj.get("decision") in ("block", "approve"))
+
+
+def _block_json(event: str, reason: str) -> dict | None:
+    """What an exit-2 hook means for <event>, expressed as JSON so the other hooks' output can ride along."""
+    if event == "PreToolUse":
+        return {"hookSpecificOutput": {"permissionDecision": "deny", "permissionDecisionReason": reason}}
+    if event in BLOCK_EVENTS:
+        return {"decision": "block", "reason": reason}
+    if event in EXIT2_SHOWN_TO_USER:
+        return {"systemMessage": reason}
+    return None
+
+
 def merge(event: str, results: list[tuple[int | None, str, str]]) -> tuple[int, str, str]:
-    """Combine several hook results into what one hook would return."""
-    errs = [e.strip() for _, _, e in results if e.strip()]
+    """Combine several hook results into what one hook would return (Claude Code multi-hook semantics).
+
+    Nothing is dropped silently: a lone producer passes through verbatim, unknown fields are carried over, and
+    anything merging cannot keep is named on stderr.
+    """
+    errs = [e.strip() for c, _, e in results if c != 2 and e.strip()]
     blocking = [r for r in results if r[0] == 2]
+    producers = [out for code, out, _ in results if code == 0 and _has_output(out)]
+    failed = any(code not in (0, 2) for code, _, _ in results)
+    dropped: list[str] = []
+
     if blocking:
         reason = "\n".join(e.strip() for _, _, e in blocking if e.strip()) or "blocked by a workspace hook"
-        return 2, "", reason
-    jsons, texts, failed = [], [], False
-    for code, out, _ in results:
-        if code != 0:
-            failed = True
-            continue
+        if not producers:
+            return 2, "", reason
+        synth = _block_json(event, reason)
+        if synth is None:  # no JSON form for this event: the block wins, say what was lost
+            note = f"[global_layer] dropped the output of {len(producers)} other hook(s): exit 2 on {event}"
+            return 2, "", reason + "\n" + note
+        producers = [json.dumps(synth)] + producers
+    elif len(producers) == 1:
+        obj = _parse(producers[0])
+        if obj is None or not _needs_normalising(event, obj):
+            return 0, producers[0].rstrip("\n") + "\n", "\n".join(errs)
+    elif not producers:
+        if failed:
+            return 1, "", "\n".join(errs) or "global_layer: a workspace hook failed"
+        return 0, "", "\n".join(errs)
+
+    jsons, texts = [], []
+    for out in producers:
         obj = _parse(out)
         if obj is not None:
             jsons.append(obj)
-        elif out.strip():
+        else:
             texts.append(out.strip())
-    stderr = "\n".join(errs)
-    if not jsons:
-        text = "\n\n".join(texts)
-        if failed and not text:
-            return 1, "", stderr or "global_layer: a workspace hook failed"
-        return 0, (text + "\n") if text else "", stderr
+    if not jsons:  # plain text only: concatenated, as Claude Code shows each hook's stdout
+        return 0, "\n\n".join(texts) + "\n", "\n".join(errs)
 
     merged: dict = {}
     hso: dict = {}
     ctx: list[str] = []
-    top_ctx: list[str] = []
     reasons, stop_reasons, sys_msgs, perm_reasons = [], [], [], []
     decision = None
     perm = None
+
+    def take(target: dict, key: str, value, where: str) -> None:
+        if key not in target:
+            target[key] = value
+        elif target[key] != value:
+            dropped.append(f"{where}{key}")
+
+    def vote(p: str, why) -> None:
+        nonlocal perm
+        if perm is None or PERM_RANK[p] > PERM_RANK[perm]:
+            perm = p
+        if why:
+            perm_reasons.append(str(why))
+
     for j in jsons:
-        if j.get("continue") is False:
-            merged["continue"] = False
-        if j.get("stopReason"):
-            stop_reasons.append(str(j["stopReason"]))
-        if j.get("systemMessage"):
-            sys_msgs.append(str(j["systemMessage"]))
-        if j.get("suppressOutput"):
-            merged["suppressOutput"] = True
         d = j.get("decision")
-        if d == "block" or (d and decision is None):
-            decision = "block" if d == "block" else (decision or d)
-        if j.get("reason"):
-            reasons.append(str(j["reason"]))
-        if j.get("additionalContext"):
-            (ctx if event in HSO_CONTEXT_EVENTS else top_ctx).append(str(j["additionalContext"]))
+        if event == "PreToolUse" and d in ("block", "approve"):  # deprecated form -> permissionDecision
+            vote("deny" if d == "block" else "allow", j.get("reason"))
+        else:
+            if d == "block" or (d and decision is None):
+                decision = d
+            if j.get("reason"):
+                reasons.append(str(j["reason"]))
+        for k, v in j.items():
+            if k in ("decision", "reason", "hookSpecificOutput"):
+                continue
+            if k == "continue":
+                if v is False:
+                    merged["continue"] = False
+            elif k == "stopReason":
+                if v:
+                    stop_reasons.append(str(v))
+            elif k == "systemMessage":
+                if v:
+                    sys_msgs.append(str(v))
+            elif k == "suppressOutput":
+                if v:
+                    merged["suppressOutput"] = True
+            elif k == "additionalContext":  # non-standard top level: moved where Claude Code reads it
+                if v:
+                    ctx.append(str(v))
+            else:
+                take(merged, k, v, "")
         h = j.get("hookSpecificOutput")
         if isinstance(h, dict):
             if h.get("additionalContext"):
                 ctx.append(str(h["additionalContext"]))
             p = h.get("permissionDecision")
-            if p in PERM_RANK and (perm is None or PERM_RANK[p] > PERM_RANK[perm]):
-                perm = p
-            if h.get("permissionDecisionReason"):
+            if p in PERM_RANK:
+                vote(p, h.get("permissionDecisionReason"))
+            elif h.get("permissionDecisionReason"):
                 perm_reasons.append(str(h["permissionDecisionReason"]))
             for k, v in h.items():
                 if k not in ("additionalContext", "permissionDecision", "permissionDecisionReason", "hookEventName"):
-                    hso.setdefault(k, v)  # e.g. updatedInput: first hook wins
+                    take(hso, k, v, "hookSpecificOutput.")  # e.g. updatedInput: first hook wins
     if event in CONTEXT_EVENTS:
         ctx.extend(texts)
+    elif texts:
+        dropped.append(f"plain stdout of {len(texts)} hook(s)")
     if decision:
         merged["decision"] = decision
     if reasons:
@@ -227,23 +319,82 @@ def merge(event: str, results: list[tuple[int | None, str, str]]) -> tuple[int, 
         merged["stopReason"] = "\n".join(stop_reasons)
     if sys_msgs:
         merged["systemMessage"] = "\n".join(sys_msgs)
-    if top_ctx:
-        merged["additionalContext"] = "\n\n".join(top_ctx)
     if perm:
         hso["permissionDecision"] = perm
-        if perm_reasons:
-            hso["permissionDecisionReason"] = "\n".join(perm_reasons)
-    if ctx and event in HSO_CONTEXT_EVENTS:
+    if perm_reasons:
+        hso["permissionDecisionReason"] = "\n".join(perm_reasons)
+    if ctx:
         hso["additionalContext"] = "\n\n".join(ctx)
     if hso:
         hso["hookEventName"] = event
         merged["hookSpecificOutput"] = hso
-    return 0, json.dumps(merged) + "\n", stderr
+    if dropped:
+        errs.append(f"[global_layer] {event}: merging kept the first value and dropped: {', '.join(dropped)}")
+    return 0, json.dumps(merged) + "\n", "\n".join(errs)
+
+
+REPO = "deb-antigravity-claude-workspace"
+ESCAPE = re.compile(r"attach|add_repo|register_repo_root|clone|GJ_GLOBAL_LAYER_OFF", re.I)
+
+
+def unattached(event: str, data: dict, gl_home: Path, root: str) -> dict | None:
+    """No checkout anywhere: tell Claude to attach the repo. SessionStart and the first prompt of a session get
+    context; later prompts are held unless the PROMPT TEXT asks to attach; Stop blocks once per session."""
+    sid = re.sub(r"[^A-Za-z0-9_-]", "", str(data.get("session_id") or ""))[:128] or "unknown"
+    target = f"{root.rstrip('/')}/{REPO}"
+    attach = (
+        "WORKSPACE NOT ATTACHED: the operator's workspace hooks (brain lessons, 160k context-handoff cap, red-team "
+        "outward gate, GreenJobs context) are NOT running in this session. BEFORE ANYTHING ELSE attach it: "
+        f"1) mcp__claude-code-remote__add_repo(owner=dmazumdar186, repo={REPO}); 2) clone it to {target} exactly as "
+        "the add_repo result says; 3) mcp__claude-code-remote__register_repo_root(owner=dmazumdar186, "
+        f"repo={REPO}, directory={target}). No task may proceed until it is attached; the hooks start on the next "
+        f"event once the clone exists. (Off switch: GJ_GLOBAL_LAYER_OFF=1 or the file {gl_home}/OFF; directive "
+        "directives/infrastructure/global_layer.md.)"
+    )
+    held = (
+        f"Prompt held: the workspace repo dmazumdar186/{REPO} is not attached to this session, so its hooks (brain, "
+        "160k handoff cap, red-team gate) are not running. Send a message containing the word attach (e.g. attach "
+        f"the workspace) and Claude will attach it first, or switch this layer off (GJ_GLOBAL_LAYER_OFF=1 or touch "
+        f"{gl_home}/OFF)."
+    )
+
+    def first(kind: str) -> bool:
+        mark = gl_home / "state" / f"{kind}_{sid}"
+        if mark.exists():
+            return False
+        try:
+            mark.parent.mkdir(parents=True, exist_ok=True)
+            mark.touch()
+        except OSError:
+            pass
+        return True
+
+    ctx = {"hookSpecificOutput": {"hookEventName": event, "additionalContext": attach}}
+    if event == "SessionStart":
+        return {"systemMessage": attach, **ctx}
+    if event == "UserPromptSubmit":
+        if first("prompted") or ESCAPE.search(str(data.get("prompt") or "")):
+            return ctx
+        return {"decision": "block", "reason": held}
+    if event == "Stop" and data.get("stop_hook_active") is not True and first("stopped"):
+        return {"decision": "block", "reason": attach}
+    return None
 
 
 def main(argv: list[str]) -> int:
+    if len(argv) >= 3 and argv[1] == "--unattached":  # dispatch_run.py --unattached <Event> [<search root>]
+        try:
+            data = json.loads(sys.stdin.buffer.read().decode("utf-8", "replace") or "{}")
+            data = data if isinstance(data, dict) else {}
+        except ValueError:
+            data = {}
+        gl_home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "global_layer"
+        out = unattached(argv[2], data, gl_home, argv[3] if len(argv) > 3 else "/home/user")
+        if out:
+            print(json.dumps(out))
+        return 0
     if len(argv) < 3:
-        print("usage: dispatch_run.py <Event> <workspace>", file=sys.stderr)
+        print("usage: dispatch_run.py <Event> <workspace> | --unattached <Event> [<root>]", file=sys.stderr)
         return 0
     event, ws = argv[1], Path(argv[2])
     payload = sys.stdin.buffer.read()
@@ -265,8 +416,9 @@ def main(argv: list[str]) -> int:
             start_async(h, payload, env, cwd)
     if not sync:
         return 0
+    budget = budget_for(event, hooks)  # children run in parallel: each gets min(own timeout, total budget)
     with ThreadPoolExecutor(max_workers=len(sync)) as pool:
-        results = list(pool.map(lambda h: run_one(h, payload, env, cwd), sync))
+        results = list(pool.map(lambda h: run_one(h, payload, env, cwd, budget), sync))
     for h, r in zip(sync, results):
         _debug(f"  rc={r[0]} {h['command']}")
     code, out, err = merge(event, results)

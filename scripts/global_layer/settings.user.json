@@ -23,7 +23,7 @@
           {
             "type": "command",
             "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PostToolUse",
-            "timeout": 100
+            "timeout": 610
           }
         ]
       }
@@ -56,7 +56,7 @@
           {
             "type": "command",
             "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" SubagentStop",
-            "timeout": 70
+            "timeout": 610
           }
         ]
       }
@@ -67,7 +67,7 @@
           {
             "type": "command",
             "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" UserPromptSubmit",
-            "timeout": 70
+            "timeout": 610
           }
         ]
       }
