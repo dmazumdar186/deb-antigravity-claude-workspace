@@ -4,9 +4,12 @@
 // Rows = the union of three sources for that board, one row per lowercased address (earliest sign-up kept):
 //   1. old-platform registrations migrated into account_profile_fields (accounts_import.profile_values): 'registered'
 //      (profile dRegisterDate, else registration registerDate; DD/MM/YYYY [HH:MM[:SS]], the old site's local time) in
-//      range, 'site_tag' GRJ2 = ie / GJUK = uk, and rule R8a (strategies_import.consent_verdict): no explicit no in
-//      'marketing', 'marketing__reg' (a differing registration value) or 'consent', consent yes and marketing yes in
-//      either. An unreadable or impossible 'registered' value is skipped and counted (bad_registered_dates in the log).
+//      range, 'site_tag' GRJ2 = ie / GJUK = uk, and the opt-in rule (operator decision 7 Dec 2026: "include people
+//      who said yes to the old site's newsletter"): 'consent' yes (an explicit no, or no value, excludes) AND
+//      either 'new_marketing' yes (the old site's newsletter opt-in; it overrides a no in 'marketing'/'marketing__reg')
+//      or R8a's marketing test (strategies_import.consent_verdict): no explicit no in 'marketing' or 'marketing__reg'
+//      (a differing registration value) and yes in either. Every field is read for the same site. An unreadable or
+//      impossible 'registered' value is skipped and counted (bad_registered_dates in the log).
 //      Read only when the range starts on or before OLD_PLATFORM_LAST_DAY;
 //   2. new-platform registrations (account_registrations) with marketing_consent = 1 and consent_at in range (only
 //      candidates: register.js stores employers with 0);
@@ -95,7 +98,7 @@ const PF = (f) => `(SELECT v.value FROM account_profile_fields v WHERE v.account
 // date is always returned so it can be counted (never exported).
 const OLD_DAY = "substr(r.value, 7, 4) || '-' || substr(r.value, 4, 2) || '-' || substr(r.value, 1, 2)";
 const OLD_SQL = `SELECT a.email_norm, ${NAME}, r.value AS registered, ${PF('marketing')} AS marketing,
-    ${PF('marketing__reg')} AS marketing_reg, ${PF('consent')} AS consent
+    ${PF('marketing__reg')} AS marketing_reg, ${PF('new_marketing')} AS new_marketing, ${PF('consent')} AS consent
   FROM account_profile_fields r
   JOIN account_profile_fields t ON t.account_id = r.account_id AND t.site = r.site AND t.field = 'site_tag' AND t.value = ?2
   JOIN accounts a ON a.id = r.account_id AND ${ACTIVE}
@@ -117,11 +120,12 @@ export function yesNo(v) {
   return ['true', '1', 'yes'].includes(s) ? true : ['false', '0', 'no'].includes(s) ? false : null;
 }
 
-/** R8a over the stored old-platform fields: no explicit no anywhere, consent yes, marketing yes in either. */
+/** Old-platform opt-in (operator 7 Dec 2026): consent yes AND (newsletter opt-in yes OR R8a marketing: no no, a yes). */
 function oldConsented(r) {
+  if (yesNo(r.consent) !== true) return false;
+  if (yesNo(r.new_marketing) === true) return true;
   const m = [yesNo(r.marketing), yesNo(r.marketing_reg)];
-  const c = yesNo(r.consent);
-  return c === true && !m.includes(false) && m.includes(true);
+  return !m.includes(false) && m.includes(true);
 }
 
 const REGISTERED_RE = /^(\d{2})\/(\d{2})\/(\d{4})(?: (\d{2}):(\d{2})(?::(\d{2}))?)?$/;
