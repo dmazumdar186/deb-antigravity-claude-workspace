@@ -1,4 +1,5 @@
-// GET /api/admin/signups.csv: staff-only weekly export of new newsletter sign-ups (consented, per board, unsuppressed).
+// GET /api/admin/signups.csv: staff-only weekly export of new marketing sign-ups (old-platform registrations, new
+// registrations, newsletter form; consented, per board, deduped, unsuppressed).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { adminRequest, makeWorld, workerModule } from './helpers.mjs';
@@ -43,7 +44,7 @@ test('consented active rows only, headers, filename, name joined', async () => {
   assert.equal(r.headers.get('Content-Disposition'), 'attachment; filename="greenjobs-ie-signups-2026-11-02_2026-11-08.csv"');
   assert.equal(r.headers.get('Cache-Control'), 'no-store');
   assert.equal(text.split('\r\n')[0], 'email,name,site,signed_up_at');
-  assert.deepEqual(rowsOf(text), ['a.one@example.com,Aoife Byrne,ie,2026-11-03T09:00:00Z']);
+  assert.deepEqual(rowsOf(text), ['a.one@example.com,Aoife Byrne,ie,2026-11-03 09:00']);
 });
 
 test('site isolation: the uk file never carries an ie row', async () => {
@@ -69,7 +70,7 @@ test('suppressed addresses are excluded (mail_suppression any/all board and list
   assert.deepEqual(rowsOf(text).map((x) => x.split(',')[0]).sort(), ['keep@example.com', 'otherboard@example.com']);
 });
 
-test('date bounds are inclusive days in UTC', async () => {
+test('date bounds are inclusive local days; rows sorted by signed_up_at', async () => {
   const w = await world();
   sub(w, { email: 'before@example.com', consent_at: '2026-11-01T23:59:59Z' });
   sub(w, { email: 'first@example.com', consent_at: '2026-11-02T00:00:00Z' });
@@ -77,7 +78,7 @@ test('date bounds are inclusive days in UTC', async () => {
   sub(w, { email: 'after@example.com', consent_at: '2026-11-09T00:00:00Z' });
   sub(w, { email: 'spaced@example.com', consent_at: '2026-11-02 08:00:00' }); // import-style stamp, first day
   const { text } = await csv(w, RANGE);
-  assert.deepEqual(rowsOf(text).map((x) => x.split(',')[0]), ['spaced@example.com', 'first@example.com', 'last@example.com']);
+  assert.deepEqual(rowsOf(text).map((x) => x.split(',')[0]), ['first@example.com', 'spaced@example.com', 'last@example.com']);
 });
 
 test('CSV injection in a name is neutralised', async () => {
@@ -164,4 +165,113 @@ test('body starts with a UTF-8 BOM so Excel shows accented names', async () => {
   const r = await w.fetch(await adminRequest('GET', `/api/admin/signups.csv${RANGE}`));
   const bytes = new Uint8Array(await r.arrayBuffer());
   assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]);
+});
+
+// --- all three sources ----------------------------------------------------------------------------------------------
+
+let acctN = 0;
+function account(w, { email, first = null, last = null, status = 'active', deleted_at = null }) {
+  const id = `acct:${String(++acctN).padStart(24, '0')}`;
+  w.db.sqlite.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at, deleted_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', ?6)`).run(id, email, status, first, last, deleted_at);
+  return id;
+}
+/** Old-platform registration as migrated: one account_profile_fields row per column. */
+function oldReg(w, { site = 'ie', email, registered, marketing = 'True', consent = 'YES', tag, ...a }) {
+  const id = account(w, { email, ...a });
+  const ins = w.db.sqlite.prepare(`INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at)
+    VALUES (?1, ?2, ?3, ?4, 'import', '2026-11-22T00:00:00Z')`);
+  const fields = { registered, site_tag: tag || (site === 'ie' ? 'GRJ2' : 'GJUK'), marketing, consent };
+  for (const [f, v] of Object.entries(fields)) if (v !== null) ins.run(id, site, f, v);
+  return id;
+}
+function newReg(w, { site = 'ie', email, kind = 'candidate', marketing = 1, consent_at = '2026-12-02T10:00:00Z', ...a }) {
+  const id = account(w, { email, ...a });
+  w.db.sqlite.prepare(`INSERT INTO account_registrations (account_id, site, kind, marketing_consent, consent_at, privacy_ack_at, created_at, updated_at)
+    VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?5, ?5)`).run(id, site, kind, marketing, consent_at);
+  return id;
+}
+const WEEK = '?site=ie&from=2026-11-30&to=2026-12-06';
+const rowMap = (text) => Object.fromEntries(rowsOf(text).map((l) => { const c = l.split(','); return [c[0], c.slice(1).join(',')]; }));
+
+test('old-platform registrations: R8a consent, site tag, active accounts, DD/MM range across a month boundary', async () => {
+  const w = await world();
+  oldReg(w, { email: 'first.day@example.com', first: 'Siobhán', last: 'Ní Bhriain', registered: '30/11/2026 00:00:01' });
+  oldReg(w, { email: 'month.edge@example.com', registered: '01/12/2026 23:59:59' });
+  oldReg(w, { email: 'last.day@example.com', registered: '06/12/2026 23:59:59' });
+  oldReg(w, { email: 'before@example.com', registered: '29/11/2026 23:59:59' });
+  oldReg(w, { email: 'after@example.com', registered: '07/12/2026 00:00:00' });
+  oldReg(w, { email: 'lexical.trap@example.com', registered: '05/01/2026 10:00:00' }); // sorts inside 30/11..06/12 as text
+  oldReg(w, { email: 'other.year@example.com', registered: '02/12/2025 10:00:00' });
+  oldReg(w, { email: 'no.marketing@example.com', registered: '02/12/2026 10:00:00', marketing: 'False' });
+  oldReg(w, { email: 'no.consent@example.com', registered: '02/12/2026 10:00:00', consent: 'NO' });
+  oldReg(w, { email: 'missing.consent@example.com', registered: '02/12/2026 10:00:00', consent: null });
+  oldReg(w, { email: 'uk.tag@example.com', registered: '02/12/2026 10:00:00', tag: 'GJUK' });
+  oldReg(w, { email: 'deleted@example.com', registered: '02/12/2026 10:00:00', deleted_at: '2026-12-01T00:00:00Z' });
+  oldReg(w, { email: 'recovery@example.com', registered: '02/12/2026 10:00:00', status: 'needs_recovery' });
+  const { r, text } = await csv(w, WEEK);
+  assert.equal(r.status, 200);
+  assert.deepEqual(rowsOf(text), [
+    'first.day@example.com,Siobhán Ní Bhriain,ie,2026-11-30 00:00',
+    'month.edge@example.com,,ie,2026-12-01 23:59',
+    'last.day@example.com,,ie,2026-12-06 23:59',
+  ]);
+  const uk = await csv(w, '?site=uk&from=2026-11-30&to=2026-12-06');
+  assert.deepEqual(rowsOf(uk.text), ['uk.tag@example.com,,uk,2026-12-02 10:00']);
+});
+
+test('new-platform registrations: marketing_consent=1 only, both kinds, local week bounds, active accounts', async () => {
+  const w = await world();
+  newReg(w, { email: 'cand@example.com', first: 'Cian', consent_at: '2026-12-02T10:00:00Z' });
+  newReg(w, { email: 'emp@example.com', kind: 'employer', consent_at: '2026-11-30T00:00:00Z' });
+  newReg(w, { email: 'no.marketing@example.com', marketing: 0 });
+  newReg(w, { email: 'other.board@example.com', site: 'uk' });
+  newReg(w, { email: 'late@example.com', consent_at: '2026-12-07T00:00:00Z' });
+  newReg(w, { email: 'early@example.com', consent_at: '2026-11-29T23:59:59Z' });
+  newReg(w, { email: 'deleted@example.com', deleted_at: '2026-12-03T00:00:00Z' });
+  const { text } = await csv(w, WEEK);
+  assert.deepEqual(rowsOf(text), ['emp@example.com,,ie,2026-11-30 00:00', 'cand@example.com,Cian,ie,2026-12-02 10:00']);
+});
+
+test('one row per address across all three sources (case-insensitive), earliest sign-up kept, then suppression', async () => {
+  const w = await world();
+  oldReg(w, { email: 'all.three@example.com', first: 'Órla', registered: '03/12/2026 09:15:00' });
+  sub(w, { email: 'all.three@example.com', consent_at: '2026-12-01T08:00:00Z' });
+  newReg(w, { email: 'reg.and.nl@example.com', consent_at: '2026-12-04T12:30:00Z' });
+  sub(w, { email: 'reg.and.nl@example.com', consent_at: '2026-12-04T12:30:00Z' });
+  oldReg(w, { email: 'old.only@example.com', registered: '05/12/2026 18:00:00' });
+  sub(w, { email: 'nl.only@example.com', consent_at: '2026-12-06T23:30:00Z' });
+  sub(w, { email: 'Mixed.Case@Example.com', consent_at: '2026-12-02T10:00:00Z' });
+  oldReg(w, { email: 'mixed.case@example.com', registered: '02/12/2026 11:00:00' });
+  oldReg(w, { email: 'suppressed.old@example.com', registered: '02/12/2026 11:00:00' });
+  newReg(w, { email: 'suppressed.reg@example.com' });
+  const ins = w.db.sqlite.prepare(`INSERT INTO mail_suppression (site, email_hash, scope, reason, origin, created_at) VALUES (?1, ?2, ?3, ?4, 'staff', '2026-11-01T00:00:00Z')`);
+  ins.run('ie', await listHash('suppressed.old@example.com'), 'newsletter', 'unsubscribe');
+  ins.run('all', await listHash('suppressed.reg@example.com'), 'all', 'hard_bounce');
+  const { text } = await csv(w, WEEK);
+  assert.deepEqual(rowsOf(text), [
+    'all.three@example.com,Órla,ie,2026-12-01 08:00',
+    'mixed.case@example.com,,ie,2026-12-02 10:00',
+    'reg.and.nl@example.com,,ie,2026-12-04 12:30',
+    'old.only@example.com,,ie,2026-12-05 18:00',
+    'nl.only@example.com,,ie,2026-12-06 23:30',
+  ]);
+});
+
+test('summer week: new rows shown in Irish local time, old rows as recorded', async () => {
+  const w = await world();
+  newReg(w, { email: 'ist@example.com', consent_at: '2026-07-05T23:30:00Z' }); // Mon 6 Jul 00:30 IST
+  oldReg(w, { email: 'old.summer@example.com', registered: '06/07/2026 00:10:00' });
+  const { text } = await csv(w, '?site=ie&from=2026-07-06&to=2026-07-12');
+  assert.deepEqual(rowsOf(text), ['old.summer@example.com,,ie,2026-07-06 00:10', 'ist@example.com,,ie,2026-07-06 00:30']);
+});
+
+test('empty week with every source present elsewhere: header only', async () => {
+  const w = await world();
+  oldReg(w, { email: 'old@example.com', registered: '23/11/2026 10:00:00' });
+  newReg(w, { email: 'reg@example.com', consent_at: '2026-11-24T10:00:00Z' });
+  sub(w, { email: 'nl@example.com', consent_at: '2026-11-25T10:00:00Z' });
+  const { r, text } = await csv(w, WEEK);
+  assert.equal(r.status, 200);
+  assert.equal(text, 'email,name,site,signed_up_at\r\n');
 });
