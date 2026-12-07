@@ -53,5 +53,12 @@ ok(x.s === 201 && x.d.key === 'GAM-2', 'client numbering gap-free: 2 (internal r
 x = await staff(`/api/tickets/${hid}`); ok(x.s === 200 && x.d.staff_notes === SECRET && x.d.key === 'GAM-INT-1', 'staff sees internal + notes', x.d.key);
 x = await staff(`/api/tickets?status=all&tenant=${G}`); ok(x.d.some((t) => t.id === hid), 'staff list includes internal');
 
+// Reporter + assignee (2026-12-07): a ticket raised on a client's behalf shows that client's name to the client.
+await staff('/api/users', { body: { name: 'Dee D', email: `dee${stamp}@gamma.test`, tenant_id: G, role: 'client' } });
+sql(`UPDATE tickets SET reporter_id=(SELECT id FROM users WHERE email='dee${stamp}@gamma.test'), owner='Debanjan' WHERE id=${vis}`);
+x = await cat(`/api/tickets/${vis}`); ok(x.d.reporter_name === 'Dee D' && x.d.owner === 'Debanjan', 'client sees reporter + assignee', `${x.d.reporter_name}/${x.d.owner}`);
+x = await cat('/api/tickets?status=all'); ok(x.d.find((t) => t.id === vis)?.reporter_name === 'Dee D', 'client list shows reporter');
+x = await cat('/app.js'); ok(x.s === 200 && x.t.includes("add('Assigned to', t.owner)") && x.t.includes('t.reporter_name'), 'UI renders reporter + assignee');
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

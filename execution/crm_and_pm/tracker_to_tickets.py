@@ -25,6 +25,8 @@ import sqlite3
 import ssl
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -39,6 +41,9 @@ MSG_RE = re.compile(r"\b1a2[0-9a-f]{13}\b")
 Q_RE = re.compile(r"\bQ(\d{1,2})\b")
 CLOSED_WORDS = ("CLOSED", "DONE", "ANSWERED", "SENT")
 SEV_FOR = {"P0": "S1", "P1": "S2", "P2": "S3", "P3": "S4"}
+PEOPLE = ("Debanjan", "Keith", "Rashieda", "Diana")  # first names; ids are resolved from D1 users, never hardcoded
+CLIENTS = PEOPLE[1:]
+STATUSES = ("new", "in_progress", "need_info", "closed")
 NEUTRAL = {
     "new": "Logged; not started yet.",
     "in_progress": "Work in progress.",
@@ -121,6 +126,8 @@ def parse(text: str) -> list[dict]:
                 "pri": pri.strip(),
                 "link": link,
                 "owner": owner,
+                "who": c[1] if rid.startswith("G") and len(c) >= 5 else "",
+                "gmail": False,
                 "msg_ids": sorted(set(MSG_RE.findall(line))),
                 "q": sorted(
                     {f"Q{n}" for n in Q_RE.findall(line)}, key=lambda s: int(s[1:])
@@ -166,6 +173,8 @@ def parse_gmail(text: str) -> list[dict]:
                 "severity": "S3",
                 "link": "",
                 "owner": "Prodcraft",
+                "who": "",
+                "gmail": True,
                 "msg_ids": ids,
                 "q": sorted({f"Q{n}" for n in Q_RE.findall(line)}),
                 "status_raw": "OPEN (Gmail sweep)",
@@ -178,30 +187,42 @@ def parse_gmail(text: str) -> list[dict]:
 
 def to_ticket(r: dict, titles: dict) -> dict:
     meta = titles.get(r["key"]) or {}
+    pri = meta.get("priority") or r["pri"]
+    if pri not in SEV_FOR:
+        raise ValueError(f"{r['key']}: priority {pri!r} is not P0..P3")
+    status = meta.get("status") or r["status"]
+    if status not in STATUSES:
+        raise ValueError(f"{r['key']}: status {status!r}")
+    assignee = meta.get("assignee")
+    if assignee is not None and assignee not in PEOPLE:
+        raise ValueError(f"{r['key']}: assignee {assignee!r}")
+    dup = meta.get("duplicate_of")
+    if dup:
+        status = "closed"
     ct = re.sub(r"\s+", " ", str(meta.get("client_title", ""))).strip()[:150]
     tags = (
         f"Q: {', '.join(r['q']) or '-'}. Message ids: {', '.join(r['msg_ids']) or '-'}."
     )
     staff = (
-        f"Tracker row {r['key']} ({r['section']}). Owner: {r['owner'] or '-'}. {tags}\n"
+        (f"duplicate of {dup}\n" if dup else "")
+        + (f"Triage: {meta['triage_reason']}\n" if meta.get("triage_reason") else "")
+        + f"Tracker row {r['key']} ({r['section']}). Owner: {r['owner'] or '-'}. {tags}\n"
         f"Item: {r['item']}\nStatus: {r['status_raw']}\nDone when / evidence: {r['done_when'] or '-'}"
     )
     base = {
-        "severity": r["severity"],
-        "priority": r["pri"],
-        "status": r["status"],
+        "severity": SEV_FOR[pri],
+        "priority": pri,
+        "status": status,
         "staff_notes": staff,
     }
-    if (
-        len(ct) >= 5
-    ):  # client-visible: only curated text + neutral fixed text, never tracker text
-        owner = (
+    if len(ct) >= 5 and not dup:  # client-visible: only curated text + neutral fixed text, never tracker text
+        owner = assignee or (
             "GreenJobs"
             if r["owner"] in ("client", "Keith", "Diana", "Rashieda")
             else "Prodcraft"
         )
         note = re.sub(
-            r"\s+", " ", str(meta.get("progress_note") or NEUTRAL[r["status"]])
+            r"\s+", " ", str(meta.get("progress_note") or NEUTRAL[status])
         ).strip()[:200]
         neutral = "Tracked by Prodcraft; progress shown below."
         return {
@@ -230,10 +251,71 @@ def to_ticket(r: dict, titles: dict) -> dict:
         "actual": r["status_raw"],
         "acceptance": r["done_when"],
         "internal": 1,
-        "owner": r["owner"],
+        "owner": assignee or r["owner"],
         "due_date": "",
         "progress_note": "",
     }
+
+
+def with_splits(rows: list[dict], titles: dict) -> list[dict]:
+    """Titles entries with split_of add a synthetic row cloned from the parent (e.g. A15-W, the weekly export)."""
+    by_key = {r["key"]: r for r in rows}
+    out = list(rows)
+    for key, meta in titles.items():
+        parent = by_key.get(meta.get("split_of") or "")
+        if parent and key not in by_key:
+            out.append({**parent, "key": key, "id": key, "item": meta.get("item") or parent["item"],
+                        "status": "new", "status_raw": f"OPEN (split from {parent['key']})", "done_when": ""})
+    return out
+
+
+def _first_client(text: str) -> str | None:
+    hits = [(m.start(), n) for n in CLIENTS for m in [re.search(rf"\b{n}\b", text or "", re.I)] if m]
+    return min(hits)[1] if hits else None
+
+
+def reporters(rows: list[dict], titles: dict) -> dict:
+    """key -> (first name, how). explicit raised_by > Gmail from/ask > shared msg id > leading client name > Debanjan."""
+    gm = {}
+    for r in rows:
+        if r.get("gmail"):
+            n = _first_client(r["item"])
+            for mid in r["msg_ids"]:
+                if n and mid not in gm:
+                    gm[mid] = n
+    out = {}
+    for r in rows:
+        rb = (titles.get(r["key"]) or {}).get("raised_by")
+        if rb:
+            if rb not in PEOPLE:
+                raise ValueError(f"{r['key']}: raised_by {rb!r}")
+            out[r["key"]] = (rb, "explicit")
+            continue
+        if r.get("gmail"):
+            n = _first_client(r["item"])
+        else:
+            n = next((gm[m] for m in r["msg_ids"] if m in gm), None)
+            if not n:  # a client first name at the start of the row (G rows: the Who cell comes first)
+                head = f"{r.get('who', '')} {r['item']}".strip()
+                m = re.match(rf"\**\s*({'|'.join(CLIENTS)})\b", head, re.I)
+                n = m.group(1).capitalize() if m else None
+        out[r["key"]] = (n, "heuristic") if n else ("Debanjan", "default")
+    return out
+
+
+def user_ids(db) -> dict:
+    """First name -> user id from D1 (enabled users). Debanjan falls back to the first staff user."""
+    users = db.q("SELECT id, name, role FROM users WHERE disabled = 0 ORDER BY id")
+    ids = {}
+    for u in users:
+        first = (u["name"] or "").split(" ")[0].strip().capitalize()
+        if first in PEOPLE and first not in ids:
+            ids[first] = u["id"]
+    if "Debanjan" not in ids:
+        staff = [u["id"] for u in users if u["role"] == "staff"]
+        if staff:
+            ids["Debanjan"] = staff[0]
+    return ids
 
 
 # ---------- backends ----------
@@ -251,7 +333,10 @@ class SqliteDB:
 class D1:
     """Cloudflare D1 REST API (account + database id pinned in wrangler.toml); token from PRODCRAFT_CF_TOKEN."""
 
+    TRIES, GAP = 5, 0.25
+
     def __init__(self, timeout: float = 30):
+        self.last = 0.0
         toml = (APP / "wrangler.toml").read_text(encoding="utf-8")
         acct = re.search(r'^account_id\s*=\s*"([^"]+)"', toml, re.M).group(1)
         db = re.search(r'database_id\s*=\s*"([^"]+)"', toml).group(1)
@@ -276,36 +361,53 @@ class D1:
                 "Content-Type": "application/json",
             },
         )
-        try:
-            with urllib.request.urlopen(
-                req, timeout=self.timeout, context=self.ctx
-            ) as resp:
-                body = json.load(resp)
-        except (
-            urllib.error.HTTPError
-        ) as e:  # body has the D1 error text, never the token
-            raise RuntimeError(f"D1 HTTP {e.code}: {e.read()[:300]!r}") from None
+        for attempt in range(self.TRIES):
+            wait = self.GAP - (time.monotonic() - self.last)
+            if wait > 0:  # throttle: at most ~4 queries/s (live D1 returned 429 code 971 on 7 Dec)
+                time.sleep(wait)
+            self.last = time.monotonic()
+            try:
+                with urllib.request.urlopen(
+                    req, timeout=self.timeout, context=self.ctx
+                ) as resp:
+                    body = json.loads(resp.read())
+                break
+            except urllib.error.HTTPError as e:  # body has the D1 error text, never the token
+                if e.code in (429, 500, 502, 503, 504) and attempt < self.TRIES - 1:
+                    time.sleep(2**attempt)  # 1, 2, 4, 8 s
+                    continue
+                raise RuntimeError(f"D1 HTTP {e.code}: {e.read()[:300]!r}") from None
         if not body.get("success"):
             raise RuntimeError(f"D1 error: {body.get('errors')}")
         return body["result"][0].get("results", [])
 
 
 # ---------- sync ----------
+CMP = FIELDS + ("reporter_id",)
+
+
 def plan(db, rows: list[dict], tenant_id: int, titles: dict) -> dict:
+    ids = user_ids(db)
+    who = reporters(rows, titles)
     existing = {
         r["external_key"]: r
         for r in db.q(
-            f"SELECT id, number, external_key, {', '.join(FIELDS)} FROM tickets WHERE tenant_id = ? AND external_key IS NOT NULL",
+            f"SELECT id, number, external_key, reporter_id, {', '.join(FIELDS)} FROM tickets WHERE tenant_id = ? AND external_key IS NOT NULL",
             [tenant_id],
         )
     }
     out = {"create": [], "update": [], "unchanged": 0, "close": 0}
     for r in rows:
         t = to_ticket(r, titles)
+        t["reporter_id"] = ids.get(who[r["key"]][0]) or ids.get("Debanjan")
         cur = existing.get(r["key"])
+        if cur is not None and cur["status"] == "closed" and t["status"] != "closed":
+            t["status"] = "closed"  # closed in the app as work lands: a re-run never reopens it
+            if not t["internal"]:
+                t["progress_note"] = NEUTRAL["closed"]
         if cur is None:
             out["create"].append((r["key"], t))
-        elif any(str(cur[f]) != str(t[f]) for f in FIELDS):
+        elif any(str(cur[f]) != str(t[f]) for f in CMP):
             out["update"].append((cur, t))
             if t["status"] == "closed" and cur["status"] != "closed":
                 out["close"] += 1
@@ -331,7 +433,7 @@ def apply(db, p: dict, tenant_id: int, reporter_id: int) -> None:
             [
                 tenant_id,
                 tenant_id,
-                reporter_id,
+                t.get("reporter_id") or reporter_id,
                 key,
                 t["status"],
                 *(t[f] for f in FIELDS),
@@ -343,10 +445,12 @@ def apply(db, p: dict, tenant_id: int, reporter_id: int) -> None:
         db.q(
             "UPDATE tickets SET "
             + ", ".join(f"{f} = ?" for f in FIELDS)
+            + ", reporter_id = ?"
             + (f", number = {NEXT_NUM[t['internal']]}" if renum else "")
             + f", updated_at = datetime('now'), closed_at = {CLOSED_AT.format(c='closed_at')} WHERE id = ?",
             [
                 *(t[f] for f in FIELDS),
+                t.get("reporter_id") or reporter_id,
                 *([tenant_id] if renum else []),
                 t["status"],
                 cur["id"],
@@ -446,6 +550,7 @@ def main() -> int:
         if Path(a.titles).exists()
         else {}
     )
+    rows = with_splits(rows, titles)
     tickets = [to_ticket(r, titles) for r in rows]
     if a.list_staff_only:
         print(" ".join(r["key"] for r, t in zip(rows, tickets) if t["internal"]))

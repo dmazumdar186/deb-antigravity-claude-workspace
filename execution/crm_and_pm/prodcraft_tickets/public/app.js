@@ -387,7 +387,7 @@ async function viewTicket(id) {
   const add = (k, v) => { if (v) dl.append(h('dt', {}, k), h('dd', {}, v)); };
   if (prob) { add('Impact', t.impact); add('Steps to see it', t.steps); add('What happens instead', t.actual); add('Done when', t.acceptance); }
   else { add('Idea', t.steps); add('Why it helps', t.impact); add('Done when', t.acceptance); }
-  add('Owner', t.owner); add('Due', t.due_date); add('Progress', t.progress_note);
+  add('Assigned to', t.owner); add('Due', t.due_date); add('Progress', t.progress_note);
   if (ME.role === 'staff') add('Staff only (clients never see this)', t.staff_notes); // server strips it for clients too
   if (t.page_url) dl.append(h('dt', {}, 'Page link'), h('dd', {}, /^https?:\/\//i.test(t.page_url) ? h('a', { href: t.page_url, target: '_blank', rel: 'noopener noreferrer' }, t.page_url) : t.page_url));
 

@@ -44,3 +44,10 @@ Mirror the GreenJobs open-items tracker, plus the Gmail sweep asks, into Prodcra
 4. A visibility flip renumbers the ticket (negative is internal, positive is client).
 5. `--brief` prints nothing on any error (offline, no token, old schema).
 6. Counts (2026-12-07): 127 tracker rows plus 17 Gmail asks. A "42 rows" figure seen elsewhere does not match the source.
+
+## Triage, reporters, dedupe (2026-12-07)
+1. Titles JSON extra keys per row: `priority` (P0..P3; severity follows SEV_FOR), `assignee` (Debanjan/Keith/Rashieda/Diana, stored in `owner`, shown as "Assigned to"), `triage_reason` (staff_notes only), `raised_by`, `duplicate_of` (row becomes staff-only + closed, staff_notes "duplicate of X"), `status` override, `split_of` + `item` (synthetic row, e.g. A15-W).
+2. Reporter precedence: explicit `raised_by` > Gmail row: first client named in from/ask > tracker row: Gmail row sharing a msg id > client first name leading the row (G rows: the Who cell) > Debanjan. Names resolve to ids via D1 `users`; `reporter_id` is a compared field.
+3. A ticket closed in D1 stays closed on re-run (work lands in the app); a re-run never reopens it.
+4. D1 REST: 0.25 s gap between queries, retry 429/5xx with 1-2-4-8 s backoff, 5 tries max.
+5. P0 means same-day resolution; every open row must carry priority, assignee and triage_reason (unit-tested).

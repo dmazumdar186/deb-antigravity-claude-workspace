@@ -1,197 +1,661 @@
 {
- "A1": {
-  "client_title": "Import the CV files from the old site's export"
- },
- "A2": {
-  "client_title": "Job description editor: cursor jumps to the end when formatting"
- },
- "A3": {
-  "client_title": "Job description: uneven paragraph and heading spacing"
- },
- "A4": {
-  "client_title": "CV attached to every application email, including direct-to-client"
- },
- "A5": {
-  "client_title": "Reply on the Gold Tap logo and CV visibility"
- },
- "A10": {
-  "client_title": "Step-by-step backup guide for Diana"
- },
- "A11": {
-  "client_title": "Build list items A to H (category picker, logo upload, reports, banners, attachments)"
- },
- "A15": {
-  "client_title": "Weekly download of new sign-ups for the newsletter"
- },
- "B1": {
-  "client_title": "Run the full test plan on the test site and the live site"
- },
- "B2": {
-  "client_title": "Existing candidates sign in on the live site and see their profile and CV"
- },
- "B3": {
-  "client_title": "Existing employers sign in on the live site and see their jobs and applications"
- },
- "B4": {
-  "client_title": "Candidates see their own applications in their profile"
- },
- "B5": {
-  "client_title": "Every GreenJobs staff address signs in on the live site"
- },
- "B6": {
-  "client_title": "Each employer sees only its own candidates' CVs, checked on the live site"
- },
- "B7": {
-  "client_title": "All automatic emails delivered: job alerts, confirmations, approvals, expiry, newsletter"
- },
- "B8": {
-  "client_title": "Confirmation email to candidates after they register"
- },
- "B9": {
-  "client_title": "Feature comparison with Indeed, Welcome to the Jungle and the old site"
- },
- "B10": {
-  "client_title": "Employer logo shown on staff-posted jobs (ECIU, ELVES)"
- },
- "C1": {
-  "client_title": "Update the bug priority list"
- },
- "C2": {
-  "client_title": "Make the test site match the live site setup"
- },
- "C3": {
-  "client_title": "Automated test pipeline passing"
- },
- "C4": {
-  "client_title": "Releases blocked until all tests pass on the test site"
- },
- "C5": {
-  "client_title": "Daily automated check of the live site, with alerts"
- },
- "C6": {
-  "client_title": "Merge the CV storage fix into the main code"
- },
- "C7": {
-  "client_title": "Agree and track platform metrics (uptime, applications, email delivery)"
- },
- "C8": {
-  "client_title": "Test restoring from backup"
- },
- "D1": {
-  "client_title": "Security hardening: connection settings"
- },
- "D2": {
-  "client_title": "Staff sign-in codes not arriving (email-code sign-in works meanwhile)"
- },
- "D3": {
-  "client_title": "Security hardening: sign-in page analytics"
- },
- "D6": {
-  "client_title": "Check client mailboxes for emails landing in spam"
- },
- "F1": {
-  "client_title": "Fix the test site so the full test run can complete"
- },
- "F2": {
-  "client_title": "Sort the old-site export files into the right site (IE or UK)"
- },
- "F4-2": {
-  "client_title": "Admin console error"
- },
- "F5": {
-  "client_title": "Logo upload for employers and staff"
- },
- "F6": {
-  "client_title": "Turn on site monitoring"
- },
- "F7": {
-  "client_title": "Security hardening: email sender authentication"
- },
- "F8": {
-  "client_title": "Security hardening: encryption settings"
- },
- "F9": {
-  "client_title": "UK application emails sent from the UK address"
- },
- "F10": {
-  "client_title": "Confirmation email to candidates after they apply"
- },
- "F11": {
-  "client_title": "Security hardening: job feed import"
- },
- "F12": {
-  "client_title": "Move IE export files to the IE folder and verify counts"
- },
- "F14": {
-  "client_title": "Replies to client questions from 6 Dec"
- },
- "F15": {
-  "client_title": "Full test run on the test site, including admin actions"
- },
- "G1": {
-  "client_title": "Step-by-step backup guide for Diana"
- },
- "G9": {
-  "client_title": "How to create new client accounts"
- },
- "G12": {
-  "client_title": "Job reference numbers"
- },
- "G13": {
-  "client_title": "More job sectors, including Conservation"
- },
- "G15": {
-  "client_title": "Attach documents to job posts (e.g. person specification)"
- },
- "G18": {
-  "client_title": "Download and confirm the old-site CV exports before about 10 Dec"
- },
- "G27": {
-  "client_title": "Add a logo to an existing client's job"
- },
- "G28": {
-  "client_title": "Views and clicks per client"
- },
- "G30": {
-  "client_title": "Answers on build list items B to H"
- },
- "G33": {
-  "client_title": "CVs delivered to the client's email inbox"
- },
- "G34": {
-  "client_title": "How Aether signs in"
- },
- "G37": {
-  "client_title": "Job description editor: cursor jumps to the end"
- },
- "G38": {
-  "client_title": "Job description paragraph and heading spacing"
- },
- "G39": {
-  "client_title": "CV attached to all application emails, including to clients"
- },
- "G43": {
-  "client_title": "Gold Tap Training logo missing"
- },
- "G44": {
-  "client_title": "CVs included on emailed applications"
- },
- "G46": {
-  "client_title": "How to register a client account and upload its logo"
- },
- "G47": {
-  "client_title": "Load the ECIU (UK) and ELVES (IE) accounts and logos"
- },
- "G48": {
-  "client_title": "Weekly download of new sign-ups from both sites"
- },
- "G49": {
-  "client_title": "Old-site CV exports: download before deletion around 10 Dec"
- },
- "G50": {
-  "client_title": "Link for the IE CV export"
- },
- "G51": {
-  "client_title": "Email the GreenJobs logins to all three of you"
- }
+  "A1": {
+    "client_title": "Import the CV files from the old site's export",
+    "priority": "P0",
+    "assignee": "Debanjan",
+    "triage_reason": "Data loss: Strategies purges the CV exports around 10 Dec (within 72h)."
+  },
+  "A2": {
+    "client_title": "Job description editor: cursor jumps to the end when formatting",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise in sent mail (4 Dec); live editor bug clients hit when posting.",
+    "raised_by": "Keith"
+  },
+  "A3": {
+    "client_title": "Job description: uneven paragraph and heading spacing",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise in sent mail (4 Dec); live editor formatting broken.",
+    "raised_by": "Keith"
+  },
+  "A4": {
+    "client_title": "CV attached to every application email, including direct-to-client",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "CVs not reaching the client on every application email.",
+    "raised_by": "Keith"
+  },
+  "A5": {
+    "client_title": "Reply on the Gold Tap logo and CV visibility",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise: reply to Rashieda's 09:48 questions not sent.",
+    "raised_by": "Rashieda"
+  },
+  "A10": {
+    "client_title": "Step-by-step backup guide for Diana",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise: AWS guide for Diana promised 2 Dec.",
+    "raised_by": "Keith"
+  },
+  "A11": {
+    "client_title": "Build list items A to H (category picker, logo upload, reports, banners, attachments)",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Build list A-H acknowledged in sent mail; includes 2 must-fixes.",
+    "raised_by": "Keith"
+  },
+  "A15": {
+    "client_title": "Weekly download of new sign-ups for the newsletter",
+    "raised_by": "Rashieda",
+    "status": "closed",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "no follow-up from Rashieda after 08:58; newsletter assumed sent (operator, 7 Dec)"
+  },
+  "B1": {
+    "client_title": "Run the full test plan on the test site and the live site",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Test matrix on staging and live (operator: P0 to P1)."
+  },
+  "B2": {
+    "client_title": "Existing candidates sign in on the live site and see their profile and CV",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Migrated candidate sign-in on live (operator: P0 to P1)."
+  },
+  "B3": {
+    "client_title": "Existing employers sign in on the live site and see their jobs and applications",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Migrated employer sign-in on live (operator: P0 to P1)."
+  },
+  "B4": {
+    "client_title": "Candidates see their own applications in their profile",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live function: candidates cannot see their applications."
+  },
+  "B5": {
+    "client_title": "Every GreenJobs staff address signs in on the live site",
+    "priority": "P1",
+    "assignee": "Diana",
+    "triage_reason": "Next action is the client's: each staff mailbox signs in once (accounts)."
+  },
+  "B6": {
+    "client_title": "Each employer sees only its own candidates' CVs, checked on the live site",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security: cross-employer CV isolation unproven on live."
+  },
+  "B7": {
+    "client_title": "All automatic emails delivered: job alerts, confirmations, approvals, expiry, newsletter",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Live emails (alerts, confirmations) unverified in a real inbox."
+  },
+  "B8": {
+    "client_title": "Confirmation email to candidates after they register",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live function: no candidate confirmation email."
+  },
+  "B9": {
+    "client_title": "Feature comparison with Indeed, Welcome to the Jungle and the old site",
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Parity spec is new feature work with no deadline.",
+    "raised_by": "Keith"
+  },
+  "B10": {
+    "client_title": "Employer logo shown on staff-posted jobs (ECIU, ELVES)",
+    "priority": "P1",
+    "assignee": "Rashieda",
+    "triage_reason": "Next action is Rashieda's: post the ECIU/ELVES job so the logo can be checked.",
+    "raised_by": "Rashieda"
+  },
+  "C1": {
+    "client_title": "Update the bug priority list",
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: update PRIORITY_MATRIX."
+  },
+  "C2": {
+    "client_title": "Make the test site match the live site setup",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Prod-like staging (operator: P0 to P1)."
+  },
+  "C3": {
+    "client_title": "Automated test pipeline passing",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "CI green (operator: P0 to P1)."
+  },
+  "C4": {
+    "client_title": "Releases blocked until all tests pass on the test site",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Release gate (operator: P0 to P1)."
+  },
+  "C5": {
+    "client_title": "Daily automated check of the live site, with alerts",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Daily production E2E (operator: P0 to P1)."
+  },
+  "C6": {
+    "client_title": "Merge the CV storage fix into the main code",
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "CI/infrastructure merge to stop false alerts."
+  },
+  "C7": {
+    "client_title": "Agree and track platform metrics (uptime, applications, email delivery)",
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Metrics/OKRs: infrastructure, no deadline."
+  },
+  "C8": {
+    "client_title": "Test restoring from backup",
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Restore drill and continuity register: infrastructure."
+  },
+  "D1": {
+    "client_title": "Security hardening: connection settings",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Operator: P0 to P1."
+  },
+  "D2": {
+    "client_title": "Staff sign-in codes not arriving (email-code sign-in works meanwhile)",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live sign-in codes; fix route in progress."
+  },
+  "D3": {
+    "client_title": "Security hardening: sign-in page analytics",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security hardening: one-time token can leak to analytics."
+  },
+  "D6": {
+    "client_title": "Check client mailboxes for emails landing in spam",
+    "priority": "P1",
+    "assignee": "Diana",
+    "triage_reason": "Next action is the client's: spam check on their mailboxes so CVs reach them."
+  },
+  "F1": {
+    "client_title": "Fix the test site so the full test run can complete",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Operator: P0 to P1."
+  },
+  "F2": {
+    "client_title": "Sort the old-site export files into the right site (IE or UK)",
+    "duplicate_of": "A1"
+  },
+  "F4-2": {
+    "client_title": "Admin console error",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Admin console 500 (operator: P0 to P1)."
+  },
+  "F5": {
+    "client_title": "Logo upload for employers and staff",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live function: logo upload not built; blocks client posting."
+  },
+  "F6": {
+    "client_title": "Turn on site monitoring",
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Monitoring infrastructure never ran."
+  },
+  "F7": {
+    "client_title": "Security hardening: email sender authentication",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security hardening: DMARC on sending domains."
+  },
+  "F8": {
+    "client_title": "Security hardening: encryption settings",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security hardening: TLS min 1.0 and SSL not strict."
+  },
+  "F9": {
+    "client_title": "UK application emails sent from the UK address",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live function: UK mail sent from the IE domain."
+  },
+  "F10": {
+    "client_title": "Confirmation email to candidates after they apply",
+    "duplicate_of": "B8"
+  },
+  "F11": {
+    "client_title": "Security hardening: job feed import",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security hardening: XXE risk in the feed parser."
+  },
+  "F12": {
+    "client_title": "Move IE export files to the IE folder and verify counts",
+    "duplicate_of": "A1"
+  },
+  "F14": {
+    "client_title": "Replies to client questions from 6 Dec",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise: client replies not sent."
+  },
+  "F15": {
+    "client_title": "Full test run on the test site, including admin actions",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Operator: P0 to P1."
+  },
+  "G1": {
+    "client_title": "Step-by-step backup guide for Diana",
+    "duplicate_of": "A10"
+  },
+  "G9": {
+    "client_title": "How to create new client accounts",
+    "raised_by": "Diana"
+  },
+  "G12": {
+    "client_title": "Job reference numbers",
+    "raised_by": "Diana"
+  },
+  "G13": {
+    "client_title": "More job sectors, including Conservation",
+    "raised_by": "Diana"
+  },
+  "G15": {
+    "client_title": "Attach documents to job posts (e.g. person specification)",
+    "raised_by": "Diana"
+  },
+  "G18": {
+    "client_title": "Download and confirm the old-site CV exports before about 10 Dec",
+    "duplicate_of": "A1"
+  },
+  "G27": {
+    "client_title": "Add a logo to an existing client's job",
+    "raised_by": "Rashieda"
+  },
+  "G28": {
+    "client_title": "Views and clicks per client",
+    "raised_by": "Diana"
+  },
+  "G30": {
+    "client_title": "Answers on build list items B to H",
+    "duplicate_of": "A11"
+  },
+  "G33": {
+    "client_title": "CVs delivered to the client's email inbox",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "CVs not reaching the client inbox.",
+    "raised_by": "Diana"
+  },
+  "G34": {
+    "client_title": "How Aether signs in",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Client Aether cannot log in (operator: P0 to P1).",
+    "raised_by": "Diana"
+  },
+  "G37": {
+    "client_title": "Job description editor: cursor jumps to the end",
+    "duplicate_of": "A2"
+  },
+  "G38": {
+    "client_title": "Job description paragraph and heading spacing",
+    "duplicate_of": "A3"
+  },
+  "G39": {
+    "client_title": "CV attached to all application emails, including to clients",
+    "duplicate_of": "A4"
+  },
+  "G43": {
+    "client_title": "Gold Tap Training logo missing",
+    "duplicate_of": "A5"
+  },
+  "G44": {
+    "client_title": "CVs included on emailed applications",
+    "duplicate_of": "A4"
+  },
+  "G46": {
+    "client_title": "How to register a client account and upload its logo",
+    "raised_by": "Rashieda"
+  },
+  "G47": {
+    "client_title": "Load the ECIU (UK) and ELVES (IE) accounts and logos",
+    "duplicate_of": "B10"
+  },
+  "G48": {
+    "client_title": "Weekly download of new sign-ups from both sites",
+    "duplicate_of": "A15"
+  },
+  "G49": {
+    "client_title": "Old-site CV exports: download before deletion around 10 Dec",
+    "duplicate_of": "A1"
+  },
+  "G50": {
+    "client_title": "Link for the IE CV export",
+    "duplicate_of": "A1"
+  },
+  "G51": {
+    "client_title": "Email the GreenJobs logins to all three of you"
+  },
+  "A6": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Approved footer wording; cosmetic, no deadline."
+  },
+  "A7": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's: B Lab profile URL needed before the build."
+  },
+  "A8": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Typography consistency; promised in general terms, no deadline."
+  },
+  "A9": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Rebrand scope and price; operator's call, backlog."
+  },
+  "A12": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's decision: CV retention period and payment provider."
+  },
+  "A13": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: delete test data."
+  },
+  "A14": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: residual STATUS_FEEDBACK items."
+  },
+  "B11": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "UK stats undercount; no deadline."
+  },
+  "B12": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Closed job lingers 5 min in search cache; minor live defect."
+  },
+  "B13": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Investigate an unexplained registration auto-press."
+  },
+  "C9": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: migration renumbering."
+  },
+  "D4": {
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Security hardening: DMARC p=none."
+  },
+  "D5": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Mail authentication verification from headers; test work."
+  },
+  "F13": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: stale matrices."
+  },
+  "G21": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Cosmetic: B Corp logo link."
+  },
+  "G22": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Cosmetic: Why GreenJobs text."
+  },
+  "G23": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Cosmetic: ticker position."
+  },
+  "G31": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's decision: payment provider for the direct payment link."
+  },
+  "G32": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "UK admin code issue; covered by the email-code route (D2)."
+  },
+  "G35": {
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Broken live function: expired jobs must close."
+  },
+  "G36": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Typography consistency; no deadline."
+  },
+  "G40": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Footer text; no deadline."
+  },
+  "G41": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's: B Lab profile URL."
+  },
+  "G42": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Branding refresh; operator scope, backlog."
+  },
+  "G45": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Answer a how-it-works question; no deadline."
+  },
+  "G52": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Ticketing attachments untested on live; test work."
+  },
+  "G53": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Support-ticket CSV ask; no deadline."
+  },
+  "G54": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's decision: CV retention period."
+  },
+  "G55": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Internal housekeeping: delete ZZ test data."
+  },
+  "G56": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Invoice details; no deadline."
+  },
+  "G57": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Answer the Resend/newsletter question; no deadline."
+  },
+  "G58": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Verify 1% for the Planet removal on live."
+  },
+  "G59": {
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Apply-email fallback decides whether CVs reach the client."
+  },
+  "G60": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Verify banner setup; no deadline."
+  },
+  "G61": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "How-to answer on editing posted jobs."
+  },
+  "G62": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's decision: job alerts all vs consented."
+  },
+  "G63": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Verify sector domain forwards."
+  },
+  "G64": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Superseded by go-live 3 Dec."
+  },
+  "G65": {
+    "priority": "P2",
+    "assignee": "Keith",
+    "triage_reason": "Next action is Keith's decision: migration scope conflicts with operator ruling."
+  },
+  "G66": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Record accepted data gap; housekeeping."
+  },
+  "G67": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Invoice details; no deadline."
+  },
+  "G68": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Answer Diana's Cloudflare guide question."
+  },
+  "GM-1a24f8322b3d79c2": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of A15; tracked there."
+  },
+  "GM-1a240d7b3301763c": {
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "triage_reason": "Unkept promise: remove ZZ Test company; ECIU load (see B10)."
+  },
+  "GM-1a241555cd7fa60c": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of the ELVES load; tracked in B10."
+  },
+  "GM-1a241dba88b7d84e": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of A2-A8; tracked there."
+  },
+  "GM-1a23cbd77fe7fbff": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of A11/G33/G34; tracked there."
+  },
+  "GM-1a237af6e268d1c0": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of A10/A11 asks; tracked there."
+  },
+  "GM-1a23cc5c28287731": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Per-client job stats ask; new feature."
+  },
+  "GM-1a23caca108027c1": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Employer filter by job name; new feature."
+  },
+  "GM-1a23ca06df696b75": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Cosmetic: ticker position (G23)."
+  },
+  "GM-1a23c92db644daff": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Cosmetic: Why GreenJobs text (G22)."
+  },
+  "GM-1a23c2fc5a1a57f7": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Gmail record of A1; tracked there."
+  },
+  "GM-1a22bb445ff72429": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Informational; no action."
+  },
+  "GM-1a21c73d45972bce": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "DNS zone files received; housekeeping."
+  },
+  "GM-1a218b4301a9e57d": {
+    "priority": "P2",
+    "assignee": "Debanjan",
+    "triage_reason": "Remove 1% for the Planet (G58)."
+  },
+  "GM-1a21a0417e70107c": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Superseded by go-live (G64)."
+  },
+  "GM-1a21787680950bbd": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Signed documents; filing only."
+  },
+  "GM-1a2173bc62dfe8e3": {
+    "priority": "P3",
+    "assignee": "Debanjan",
+    "triage_reason": "Informational: Diana's working days."
+  },
+  "A15-W": {
+    "split_of": "A15",
+    "item": "Repeatable weekly sign-ups export for both sites (IE and UK) for the Monday newsletter",
+    "priority": "P1",
+    "assignee": "Debanjan",
+    "due_date": "2026-12-14",
+    "raised_by": "Rashieda",
+    "triage_reason": "Recurring client need behind A15; due before Monday 14 Dec."
+  }
 }
