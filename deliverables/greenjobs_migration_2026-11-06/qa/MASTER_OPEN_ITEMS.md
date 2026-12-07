@@ -162,6 +162,10 @@ Sources: CLIENT_EMAIL_LEDGER_2026-12-04.md items 1-35 (origin/claude/wonderful-d
 | G62 | Keith 1 Dec | session-only (kVn) | Job alerts: "all" or "consented"; decide on the 198 accounts with no email | WAITING on Keith; alerts held | 18 | - |
 | G63 | Keith (promise to him) 1 Dec | session-only (kVn, jqX) | Sector domains forward from switch day | CLAIMED; not verified | 77 | - |
 | G64 | Keith 26 Nov | 1a21a0417e70107c | "Can you send me the link for the test site again" | No evidence of resend; superseded by go-live 3 Dec | 2 | - |
+| G65 | Keith 30 Nov | 1a22bb6cc67d12f9 | Chose option 3.1: migrate only members/profiles/alerts active in last 24 months "unless Rashieda says otherwise" | OPEN: conflicts with operator ruling 21 Nov (every account holder imported); confirm with Keith which applies before prod CV import | 90 | - |
+| G66 | Keith fwd Paul (Strategies) 30 Nov | 1a22d97994aceaa3 | Job-applications report short 224 (.ie) / 1,212 (.co.uk); Strategies says unrecoverable (jobs permanently deleted) | OPEN: record as accepted data gap in reconciliation | 60 | - |
+| G67 | Diana 26 Nov | 1a2174ba80c1902a | Add company registration number to invoice details (G56 covers name, address, VAT only) | OPEN | 50 | - |
+| G68 | Diana 26 + 30 Nov | 1a2134f617fc2094, 1a22da0996fe137e | Could not find "Workers Paid" in Cloudflare guide; Zero Trust did not ask for a team name | OPEN: verify Workers plan and Zero Trust team name are set; reply owed | 60 | - |
 
 Merge 7 Dec (asks_A-D, 164 raw items from 13 sessions and Gmail 15 Oct-3 Dec): 16 new asks G49-G64. All others duplicate G1-G48, are info/answered, or are ProdCraft commitments (monitoring, restore drill, sitemaps, weekly Keith update, privacy page), which are tracked in the tracker, not here. The 7 unread threads (1a2134dc44cbae38, 1a217146ddf933b7, 1a217343f34effa7, 1a2173442b31c230, 1a237f2961394e41, 1a22b4ae8980b519, 1a22b4ae4f3729fe) are system notices (invites, revocation, login code, payment): no asks. Plaintext credentials emailed 25 Nov and 3 Dec are not copied anywhere.
 
