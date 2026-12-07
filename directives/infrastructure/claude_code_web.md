@@ -58,6 +58,10 @@ directives, skills, hooks, agents, and MCP servers intact.
   must NOT be committed to this **public** repo. Cloud sessions run on the
   project layer only; the load-bearing rules are mirrored in repo rules where
   safe.
+- Exception (2026-12-07): the global hook layer (`global_layer.md`) puts a
+  user-level dispatcher in `~/.claude` via the environment setup script
+  (`scripts/global_layer/cloud_setup.sh`), so workspace hooks run even when a
+  session starts outside the repo.
 - `CLAUDE.local.md`, `.claude/settings.local.json` — gitignored, machine-local.
 - MCP servers registered with `claude mcp add` at user scope (e.g. perplexity) —
   only `.mcp.json` project-scope servers reach the cloud.

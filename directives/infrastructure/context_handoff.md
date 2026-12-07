@@ -35,8 +35,12 @@ ABSOLUTE number of tokens re-sent each call, not with the share of the window (e
    step, open questions, files in play; under 12,000 chars. Not `HANDOFF.md` (that is the Accessory Masters
    client handoff). `.tmp/` is uncommitted, so the prompt embeds the text for remote sessions.
 3. Open the new context, by surface:
-   1. Cloud session: `mcp__claude-code-remote__create_session(prompt=$(context_handoff.py prompt), title=...)`.
-      Starts at once; same environment and repository.
+   1. Cloud session: push the branch first, then `mcp__claude-code-remote__create_session(prompt=$(context_handoff.py
+      prompt), title=..., source_url="https://github.com/dmazumdar186/deb-antigravity-claude-workspace",
+      source_revision=<current branch>)` (`context_handoff.py session-args` prints both). Starts at once in the repo, so
+      `.claude/settings.json` hooks load. Root cause 2026-12-07: without `source_url` the session started in
+      /home/user with no repo, no hooks, no cap (ran to ~330k). The global layer
+      (`directives/infrastructure/global_layer.md`) is the second net when a session starts without the repo anyway.
    2. Claude desktop app (Mac or Windows): `mcp__ccd_session__start_session(title, prompt, initiation="own_initiative")`.
       Shows a card; the operator starts it with one click (the app does not allow silent self-launch).
    3. Terminal CLI on Windows or macOS: `context_handoff.py launch --go` opens Windows Terminal (falls back to a
@@ -54,7 +58,8 @@ ledger (one launch per handoff version; `--force` repeats); a new window or sess
    points at the sanitised handoff file; `claude` must be on PATH or launch fails loud before the ledger is written.
 1. Hostile or empty stdin, missing transcript, no usage record: silent, exit 0 (helper fails open).
 2. Missing or empty handoff file: `prompt`/`launch` exit non-zero naming the file (delivery fails loud).
-3. `launch` defaults to a dry run; Linux/cloud has no local terminal and returns 2 with the create_session route.
+3. `launch` defaults to a dry run; Linux/cloud has no local terminal and returns 2 with the create_session route
+   (including the `session-args` repo arguments).
 4. Re-runs: the band marker and launch ledger make repeats no-ops.
 
 Tests: `python3 -m pytest tests/test_context_handoff.py`.

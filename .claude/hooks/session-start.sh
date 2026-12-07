@@ -23,6 +23,18 @@ PY="$(command -v py || command -v python3 || command -v python)"
 WORKSPACE_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$WORKSPACE_DIR" 2>/dev/null || exit 0
 
+# ----- global hook layer self-heal (directives/infrastructure/global_layer.md) -----
+# Re-install ~/.claude/global_layer + user settings when missing or older than this checkout, so sessions
+# that do NOT start in the repo (cloud handoffs, other projects) still run the workspace hooks.
+if [ "${GJ_GLOBAL_LAYER_OFF:-}" != "1" ] && [ -f scripts/global_layer/install.sh ]; then
+    GL_WANT="$(bash scripts/global_layer/version.sh "$WORKSPACE_DIR" 2>/dev/null)"
+    GL_HAVE="$(cat "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/global_layer/VERSION" 2>/dev/null)"
+    if [ -n "$GL_WANT" ] && [ "$GL_WANT" != "$GL_HAVE" ]; then
+        GL_TO="$(command -v timeout)"
+        GJ_WORKSPACE="$WORKSPACE_DIR" ${GL_TO:+$GL_TO 15} bash scripts/global_layer/install.sh --quiet </dev/null >/dev/null 2>&1
+    fi
+fi
+
 GIT_STATUS="$(git status -sb 2>/dev/null | head -20)"
 [[ -z "$GIT_STATUS" ]] && GIT_STATUS="(not a git repo or git unavailable)"
 

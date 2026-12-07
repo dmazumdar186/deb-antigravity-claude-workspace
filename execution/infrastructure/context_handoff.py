@@ -14,6 +14,8 @@ Subcommands
           5-point band. Fails open: always exit 0, prints nothing on any error.
   path    Print the handoff file path for the current git branch.
   prompt  Print the opening prompt for the new session (handoff text embedded).
+  session-args  Print the create_session repo arguments (source_url + source_revision = current branch) as JSON.
+          A cloud session created WITHOUT them starts in /home/user with no repo and no hooks (7 Dec root cause).
   launch  Open a new local Claude Code window seeded with the handoff.
           Windows: Windows Terminal tab (falls back to a cmd window).
           macOS:   Terminal.app window via osascript.
@@ -39,6 +41,7 @@ ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = ROOT / ".tmp" / "context_handoff"
 HANDOFF_DIR = ROOT / ".tmp" / "handoff"
 MAX_EMBED_CHARS = 12000
+REPO_URL = "https://github.com/dmazumdar186/deb-antigravity-claude-workspace"
 DEFAULT_WINDOW = 200_000
 BAND = 5
 
@@ -57,6 +60,19 @@ def _branch() -> str:
         print(f"context_handoff: git branch lookup failed: {e}", file=sys.stderr)
         out = ""
     return out or "detached"
+
+
+def session_args(branch: str | None = None) -> dict:
+    """create_session arguments that start the new cloud session INSIDE the repo (so its hooks load)."""
+    rev = branch or _branch()
+    if rev in ("HEAD", "detached"):  # detached HEAD: pin the (pushed) commit instead of a branch name
+        try:
+            rev = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                 encoding="utf-8", errors="replace", timeout=5).stdout.strip() or "main"
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"context_handoff: git rev-parse failed: {e}", file=sys.stderr)
+            rev = "main"
+    return {"source_url": REPO_URL, "source_revision": rev}
 
 
 def handoff_path(branch: str | None = None) -> Path:
@@ -245,6 +261,7 @@ def check(stdin_text: str) -> str:
 
 def instructions(pct: float) -> str:
     rel = handoff_path().relative_to(ROOT).as_posix()
+    br = _branch()
     return (
         f"[context-handoff] Context is ~{int(pct * _token_limit() / 100):,} tokens "
         f"(handoff at {_token_limit():,}; auto-compact window {AUTO_COMPACT_WINDOW:,}). "
@@ -253,7 +270,10 @@ def instructions(pct: float) -> str:
         "files in play. Under 12,000 chars.\n"
         "2. Open the new context with that handoff as its first prompt "
         "(`python3 execution/infrastructure/context_handoff.py prompt` prints it):\n"
-        "   - cloud session: mcp__claude-code-remote__create_session(prompt=<that text>, title=<task>)\n"
+        f"   - cloud session: push first (`git push -u origin {br}`), then "
+        f"mcp__claude-code-remote__create_session(prompt=<that text>, title=<task>, source_url=\"{REPO_URL}\", "
+        f"source_revision=\"{br}\"). Never omit source_url: without it the new session starts with no repo and "
+        "no workspace hooks (no brain, no token cap)\n"
         "   - Claude desktop app: mcp__ccd_session__start_session(title=<task>, prompt=<that text>, "
         'initiation="own_initiative"); it shows as a card the operator starts with one click\n'
         "   - terminal CLI on Windows/macOS: `python3 execution/infrastructure/context_handoff.py launch --go`\n"
@@ -321,8 +341,9 @@ def launch(go: bool, force: bool, system: str | None = None) -> int:
         return 1
     if cmd is None:
         print(
-            "No local terminal here (cloud/Linux). Use mcp__claude-code-remote__create_session "
-            "with the output of `context_handoff.py prompt`."
+            "No local terminal here (cloud/Linux). Push the branch, then use "
+            "mcp__claude-code-remote__create_session with prompt=`context_handoff.py prompt` and the repo "
+            f"arguments from `context_handoff.py session-args`: {json.dumps(session_args())}"
         )
         return 2
     if go and system == platform.system() and not exe:
@@ -373,6 +394,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("prompt")
     sub.add_parser("stop")
     sub.add_parser("done")
+    sub.add_parser("session-args")
     lp = sub.add_parser("launch")
     lp.add_argument("--go", action="store_true", help="actually open the window")
     lp.add_argument(
@@ -404,6 +426,9 @@ def main(argv: list[str] | None = None) -> int:
             print("no transcript found; nothing marked", file=sys.stderr)
             return 1
         print(f"handoff marked done for {json.loads(marker.read_text(encoding='utf-8'))['transcript']}")
+        return 0
+    if a.cmd == "session-args":
+        print(json.dumps(session_args()))
         return 0
     if a.cmd == "path":
         print(handoff_path().relative_to(ROOT).as_posix())
