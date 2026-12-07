@@ -1,6 +1,6 @@
 ---
 id: 2026-11-24-greenjobs-keith-cost-cutting-never-show-him
-triggers: keith, greenjobs, running costs, hosting cost, email plan, resend, strategies, paul
+triggers: running costs, hosting cost, cost cutting, email plan
 scope: all
 strength: 2
 status: active
