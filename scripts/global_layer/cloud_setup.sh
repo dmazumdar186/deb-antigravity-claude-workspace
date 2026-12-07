@@ -1,11 +1,8 @@
 #!/bin/bash
-# Global hook layer bootstrap for the cloud environment setup script (directives/infrastructure/global_layer.md).
-# Runs as root before Claude starts; the private repo is not reachable here. Writes a minimal dispatcher + boot.py and
-# merges their hooks/env into ~/.claude/settings.json, so hooks fire before the repo is attached. Every candidate git
-# checkout is tried: the first WITH the layer gets install.sh + the full dispatcher; if only older checkouts exist,
-# boot.py orders an upgrade; none: attach orders. Never silent, never fails the build.
-set +e
-H="${HOME:-/root}"; C="$H/.claude"; G="$C/global_layer"
+# Cloud bootstrap of the global hook layer (directives/infrastructure/global_layer.md), as root before Claude starts: writes
+# dispatcher + boot.py + pushback Stop gate (pushback_gate.py, stripped of --check; test_pushback_gate.py keeps it in sync),
+# merges hooks/env into ~/.claude/settings.json. A checkout WITH the layer gets install.sh; older: upgrade; none: attach.
+set +e; H="${HOME:-/root}"; C="$H/.claude"; G="$C/global_layer"
 command -v python3 >/dev/null 2>&1 || { echo "global_layer: WARNING python3 missing: workspace hooks NOT installed"; exit 0; }
 mkdir -p "$G" || { echo "global_layer: WARNING cannot create $G: workspace hooks NOT installed"; exit 0; }
 cat > "$G/boot.py" <<'PY'
@@ -60,13 +57,23 @@ done
 command -v python3 >/dev/null 2>&1 && exec python3 "$G/boot.py" "$E" "$P"
 [ "$E" = SessionStart ] && echo "WARNING: workspace hooks NOT running: python3 missing (checkout: ${P:-none})"; exit 0
 EOF
+[ -f "$G/VERSION" ] || python3 -c "import sys,zlib,base64;sys.stdout.buffer.write(zlib.decompress(base64.b64decode(sys.stdin.read())))" >"$G/pushback_gate.py" <<'B'
+eNqFVm1v2zYQ/p5fceBghGptLdunTlgKFGm7BegL0KR7c1yBEs8xa4kUSKqJV3S/fXeUrMRt0QpIoJfjc3fPPXdn03bOR7huXDWH98HZObgwB49zCDu6iabFozM4pbc52g/GO5tfY5Ti7MWTt0+flWevXz0//618ev5GZOA8m3UqbvL3zli5f8DbTlndB/RS/Cey
+OYi8blSvUWRHz8//InQpnmgNKkKDKkRwFqHrw6ZS9RaiN12D9A5MDOBuLDTGYijg+KxRpi3g17hBMBrVj12j7I8eu2YHvdXoCTESBKVBFq5Dr6LzxwTixREMl4Cd6314fDyH49fVe6yjcZYwKWYkYtz+FdyYuAEFtm8r9AW8vXg6h9bYPiLzZcIWZuTHbdEyPlnW
+rrcx4b7B4Jp+BKZQ7jmvMEaK80btHh/ncElhTkGkNOHl24tLgrJRGUug2lybyIYmgOq6xmAgp4Af0O8gZU6Fiyr2IT3xZ2PrhrjWObGtcQ1uK2NWpBBeEPVLj3noK+nFu+VVePyg/OFqcaXzbPVAUKHo7zaDNSV0S0AQ80CgMRVAZqsEsiGQRrWVVkBM69PnqglY
+gLI7SdCtivVGbuEheHH154NlcbVYMShrLD/PyEyDtC6CZtY4FlSeTpC1Ts7veX+RJYceY+8tbKSoWQBiAKHHqVh08NL3OH3wUwFGDhpSWZnokt3IhesjszHkxC69umGnnrkNqCXpx8qOOPGVyHKPSsss11g7jVL0cb14xIQxqKpJ2QdMjT74in5XAJIr7ra8cUoH
+Sa6yyQBva+wi/KGaHp9570hsXH+SGk42LZ3HoRFbDEFd49B+Hz+BWYMJxpIIbI2S+libOmaAVBT6PCHUhNAOCIyONhLC4dn24OwrasrpNBmO7uOuY9+npyC4wcVdoqPdPcB6TpoOcShLnf6rppH3LKq9S/5WfeEhOtdQ2ULfRJFqVHGF6uwrDPFVUZG2345ZhWDY
+d/wscFLDsjhZsSLq1ZdphOhHWpb7KPE2pobJ7gXGJVl+fvx7OTLQ6r7QxZUV40Dt46DflqaBHEWVBKUPBUWzOw9RG5tX/XqN/vty5VDFx09i0OFXNMgeRv3wrf4sK/01oaXQYpoPU7/pMWOvbKhptMeSd8QYwKF7+foiOaduJn7G27uYsgFbDOOUwqHpxMtCDtQO
+c25P4skU0FRnWk+t2qI2PsiDvXVGxPBGVE3ZqB2JmlYW3pJOSrc9TYNlwgiGyZhG6PLdk8U/avHvyeKXMs05HqAU1D7rQM1KU6g0eko4WxY//fxolZ56u7W04MRdiDxzvh0bPe9XZXmtIpICrtOOVTSDbryJVO5ZgFkgFcEMJG905mnNN/Tp78WsXcz05ez3Yvay
+mF3wWcoqO6jEWIgCOmqY9OFms2Pu36RlWzWuJiKh2qVNO61ujqegLfeQFrx1wCJUFe3yYUXzPiHrOyWAXCvTQN04mrdZTgepqLwb7gqb1MVN9hDol0OKpPPGRpnEr/u2C/KjIJkb5lmQ8xTbIHUV0isK/VN2sEpOjshRWVrVYlmmLixLbrGyJHPuJap+lEPTZUf/
+A5SR1kA=
+B
 if [ -f "$G/VERSION" ] && [ -f "$G/dispatch.sh" ]; then
   rm -f "$G/.dispatch.sh.tmp"; echo "global_layer: full layer already installed, kept"; exit 0
 fi
 chmod +x "$G/.dispatch.sh.tmp" && mv -f "$G/.dispatch.sh.tmp" "$G/dispatch.sh"
 GL_DISPATCH="$G/dispatch.sh" GL_SETTINGS="$C/settings.json" python3 - <<'PY' || echo "global_layer: WARNING settings merge failed"
-import json, os, shutil
-d, p = os.environ["GL_DISPATCH"], os.environ["GL_SETTINGS"]
+import json, os, re, shutil; d, p = os.environ["GL_DISPATCH"], os.environ["GL_SETTINGS"]
 # keep in sync with scripts/global_layer/settings.user.json (tests/infrastructure/test_global_layer.py checks)
 ev = {"PreToolUse": ("Bash|mcp__.*", 110), "SessionStart": (None, 45), "Stop": (None, 70),
       "PostToolUse": ("Edit|Write|mcp__.*[Gg]mail.*__(create_draft|update_draft)", 610),
@@ -76,12 +83,13 @@ except ValueError: raise SystemExit("global_layer: %s is not valid JSON; left un
 new = dict(cur, env={**(cur.get("env") or {}), "HANDOFF_TOKENS": "170000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"})
 hooks = {}
 for e, gs in (cur.get("hooks") or {}).items():
-    hooks[e] = [dict(g, hooks=[h for h in g.get("hooks", []) if "global_layer/dispatch.sh" not in str(h.get("command", ""))])
+    hooks[e] = [dict(g, hooks=[h for h in g.get("hooks", []) if not re.search(r"global_layer/(dispatch\.sh|pushback_gate\.py)", str(h.get("command", "")))])
                 for g in gs]
     hooks[e] = [g for g, o in zip(hooks[e], gs) if g["hooks"] or not o.get("hooks")]
 for e, (m, t) in ev.items():
     g = {"hooks": [{"type": "command", "command": 'bash "%s" %s' % (d, e), "timeout": t}]}
     hooks[e] = hooks.get(e, []) + [dict({"matcher": m}, **g) if m else g]
+hooks["Stop"].append({"hooks": [{"type": "command", "command": 'python3 "%s/pushback_gate.py"' % os.path.dirname(d), "timeout": 10}]})
 new["hooks"] = {e: gs for e, gs in hooks.items() if gs}
 if new != cur:
     if os.path.exists(p): shutil.copy2(p, p + ".bak")  # one backup, overwritten
