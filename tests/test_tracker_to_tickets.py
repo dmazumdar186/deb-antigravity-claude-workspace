@@ -293,9 +293,10 @@ def test_titles_file_decisions():
     for k in "B1 B2 B3 B5 C2 C3 C4 C5 F1 F4-2 F15 D1 G34".split():
         assert t[k]["priority"] == "P1", k
     rb = {
-        "Keith": "A2 A3 A4 A10 A11 B9",
-        "Rashieda": "A5 B10 G46 G27 A15",
-        "Diana": "G9 G12 G13 G15 G28 G34 G33",
+        "Keith": "A1 A11",
+        "Rashieda": "A2 A3 A4 A5 G12 G13 G15 G33 G34 B10 G46 A15",
+        "Diana": "G9 G27 G28",
+        "Debanjan": "B9 C2 C3 C4 C5 F6 C8",
     }
     for who, keys in rb.items():
         for k in keys.split():

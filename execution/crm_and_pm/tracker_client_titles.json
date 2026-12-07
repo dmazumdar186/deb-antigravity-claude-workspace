@@ -68,7 +68,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Test matrix on staging and live (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B2": {
     "client_title": "Existing candidates sign in on the live site and see their profile and CV",
@@ -89,11 +90,12 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Broken live function: candidates cannot see their applications.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B5": {
     "priority": "P1",
-    "assignee": "Keith, Diana, Rashieda",
+    "assignee": "Debanjan",
     "triage_reason": "Next action is the client's: each staff mailbox signs in once (accounts). Operator 7 Dec: not a client ticket; ProdCraft verifies on live itself.",
     "due_date": "2026-12-14"
   },
@@ -108,7 +110,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Live emails (alerts, confirmations) unverified in a real inbox. Operator 7 Dec: not a client ticket; ProdCraft verifies on live itself.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "B8": {
     "client_title": "Confirmation email to candidates after they register",
@@ -144,28 +147,32 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Prod-like staging (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "C3": {
     "client_title": "Automated test pipeline passing",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "CI green (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "C4": {
     "client_title": "Releases blocked until all tests pass on the test site",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Release gate (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "C5": {
     "client_title": "Daily automated check of the live site, with alerts",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Daily production E2E (operator: P0 to P1).",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "C6": {
     "client_title": "Merge the CV storage fix into the main code",
@@ -179,28 +186,32 @@
     "priority": "P2",
     "assignee": "Debanjan",
     "triage_reason": "Metrics/OKRs: infrastructure, no deadline.",
-    "due_date": "2026-12-21"
+    "due_date": "2026-12-21",
+    "raised_by": "Debanjan"
   },
   "C8": {
     "client_title": "Test restoring from backup",
     "priority": "P2",
     "assignee": "Debanjan",
     "triage_reason": "Restore drill and continuity register: infrastructure.",
-    "due_date": "2026-12-21"
+    "due_date": "2026-12-21",
+    "raised_by": "Debanjan"
   },
   "D1": {
     "client_title": "Security hardening: connection settings",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "HTTPS-only closed 4 Dec (MASTER_OPEN_ITEMS:61).",
-    "status": "closed"
+    "status": "closed",
+    "raised_by": "Debanjan"
   },
   "D2": {
     "client_title": "Staff sign-in codes not arriving (email-code sign-in works meanwhile)",
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Broken live sign-in codes; fix route in progress.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "D3": {
     "client_title": "Security hardening: sign-in page analytics",
@@ -213,7 +224,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Next action is the client's: spam check on their mailboxes so CVs reach them. Operator 7 Dec: not a client ticket; ProdCraft verifies on live itself.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F1": {
     "client_title": "Fix the test site so the full test run can complete",
@@ -238,14 +250,16 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Broken live function: logo upload not built; blocks client posting.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F6": {
     "client_title": "Turn on site monitoring",
     "priority": "P2",
     "assignee": "Debanjan",
     "triage_reason": "Monitoring infrastructure never ran.",
-    "due_date": "2026-12-21"
+    "due_date": "2026-12-21",
+    "raised_by": "Debanjan"
   },
   "F7": {
     "client_title": "Security hardening: email sender authentication",
@@ -259,7 +273,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Security hardening: TLS min 1.0 and SSL not strict.",
-    "due_date": "2026-12-14"
+    "due_date": "2026-12-14",
+    "raised_by": "Debanjan"
   },
   "F9": {
     "client_title": "UK application emails sent from the UK address",
@@ -295,7 +310,8 @@
     "priority": "P1",
     "assignee": "Debanjan",
     "triage_reason": "Done 6 Dec 20:08 CET: 63 PASS / 0 SKIP / 0 FAIL (MASTER_OPEN_ITEMS:95).",
-    "status": "closed"
+    "status": "closed",
+    "raised_by": "Debanjan"
   },
   "G1": {
     "client_title": "Step-by-step backup guide for Diana",
@@ -453,17 +469,20 @@
   "A12": {
     "priority": "P2",
     "assignee": "Keith",
-    "triage_reason": "Next action is Keith's decision: CV retention period and payment provider."
+    "triage_reason": "Next action is Keith's decision: CV retention period and payment provider.",
+    "raised_by": "Debanjan"
   },
   "A13": {
     "priority": "P3",
     "assignee": "Debanjan",
-    "triage_reason": "Internal housekeeping: delete test data."
+    "triage_reason": "Internal housekeeping: delete test data.",
+    "raised_by": "Debanjan"
   },
   "A14": {
     "priority": "P3",
     "assignee": "Debanjan",
-    "triage_reason": "Internal housekeeping: residual STATUS_FEEDBACK items."
+    "triage_reason": "Internal housekeeping: residual STATUS_FEEDBACK items.",
+    "raised_by": "Debanjan"
   },
   "B11": {
     "priority": "P2",
@@ -735,5 +754,32 @@
     "raised_by": "Rashieda",
     "triage_reason": "Remainder of A15 (MASTER_OPEN_ITEMS:25): corrected files owed and download button not promoted; P1 = within the week.",
     "client_title": "Sign-up download for the newsletter: corrected files and staff download button to follow"
+  },
+  "OP1": {
+    "item": "Compare to ex-vendor Strategies with quantified before/after proof",
+    "raised_by": "Debanjan",
+    "assignee": "Debanjan",
+    "priority": "P1",
+    "due_date": "2026-12-14",
+    "status": null,
+    "triage_reason": "Operator ask: \"Quantified proof we beat what Strategies (the old vendor) did for GreenJobs: before/after numbers from source only\" (HANDOFF_2026-12-06.md:42)"
+  },
+  "OP2": {
+    "item": "Read AWS Well-Architected/Builders' Library/COE/ORR and write a COE for the 3 Dec night incident",
+    "raised_by": "Debanjan",
+    "assignee": "Debanjan",
+    "priority": "P1",
+    "due_date": "2026-12-14",
+    "status": null,
+    "triage_reason": "Operator ask: \"Write a COE for the 3 Dec night incident.\" (HANDOFF_2026-12-06.md:43)"
+  },
+  "OP3": {
+    "item": "Deliver zero P0/P1 on live; never recur CVs missing, admins blocked",
+    "raised_by": "Debanjan",
+    "assignee": "Debanjan",
+    "priority": "P1",
+    "due_date": "2026-12-14",
+    "status": null,
+    "triage_reason": "Operator ask: \"Zero P0/P1 on live. What Rashieda and the admins hit on Thursday night (3 Dec) must never recur.\" (HANDOFF_2026-12-06.md:36)"
   }
 }
