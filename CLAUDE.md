@@ -64,5 +64,5 @@ Classify / pick / score / gate over N items is a Jev call, never an LLM loop. `/
 
 - Enforcement: once per clone `bash scripts/install_hooks.sh`; `--no-verify` needs an `**Enforcement bypass**:` line in `HANDOFF.md` (`docs/reference/enforcement.md`).
 - Mobile apps: source `C:\Users\deban\dev\mobile-apps\{slug}`, registry `execution/mobile_apps/registry.json`, `/mobile-app preflight` first. `execution/infrastructure/api-proxy/` is AM-locked: never clone.
-- Cloud: `python3` 3.11, never `py`; no `~/.claude/` layer; push early (`directives/infrastructure/claude_code_web.md`).
+- Cloud: `python3` 3.11, never `py`; push early; `~/.claude` hook layer: `directives/infrastructure/global_layer.md`.
 - One-shot (local Windows only): if `.tmp/model_pin_migrated_fable51` is absent, run `py execution/infrastructure/migrate_local_model_pins.py`, then delete this line, re-mirror.
