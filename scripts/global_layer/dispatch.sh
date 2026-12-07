@@ -60,7 +60,7 @@ done
 no_python() {
   echo "global_layer: python3 not found; workspace hooks NOT running ($1)" >&2
   case "$EVENT" in
-    SessionStart|UserPromptSubmit) echo "WARNING: the workspace hook layer cannot run here: python3 is missing ($1). Brain lessons, the 160k handoff cap and the red-team gate are OFF in this session." ;;
+    SessionStart|UserPromptSubmit) echo "WARNING: the workspace hook layer cannot run here: python3 is missing ($1). Brain lessons, the 170k handoff cap and the red-team gate are OFF in this session." ;;
   esac
   exit 0
 }

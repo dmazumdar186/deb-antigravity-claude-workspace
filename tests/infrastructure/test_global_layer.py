@@ -249,7 +249,7 @@ def test_generator_covers_every_repo_event_and_matcher():
     gen = bus.generate(repo)
     assert set(gen["hooks"]) == set(repo["hooks"])
     assert gen["env"] == {k: repo["env"][k] for k in ("HANDOFF_TOKENS", "CLAUDE_CODE_AUTO_COMPACT_WINDOW")}
-    assert gen["env"]["HANDOFF_TOKENS"] == "160000"
+    assert gen["env"]["HANDOFF_TOKENS"] == "170000"
     for ev, groups in repo["hooks"].items():
         user_m = gen["hooks"][ev][0].get("matcher")
         for g in groups:  # every tool name the repo matches must also reach the dispatcher
@@ -283,7 +283,7 @@ def test_install_merges_and_is_idempotent(env):
     p = _install(env)
     assert p.returncode == 0, p.stderr
     s = json.loads((cfg / "settings.json").read_text())
-    assert s["theme"] == "dark" and s["env"]["FOO"] == "1" and s["env"]["HANDOFF_TOKENS"] == "160000"
+    assert s["theme"] == "dark" and s["env"]["FOO"] == "1" and s["env"]["HANDOFF_TOKENS"] == "170000"
     assert s["hooks"]["Stop"][0]["hooks"][0]["command"] == "echo mine" and "Notification" in s["hooks"]
     ours = [h for gs in s["hooks"].values() for g in gs for h in g["hooks"] if "global_layer/dispatch.sh" in h["command"]]
     assert len(ours) == len(json.loads((ROOT / ".claude" / "settings.json").read_text())["hooks"])

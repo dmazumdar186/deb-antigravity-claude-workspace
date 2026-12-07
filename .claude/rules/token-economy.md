@@ -29,7 +29,7 @@
   worker that returns PASS or a defect list; the brain reads text only. One PNG costs ~1.5k tokens on
   every later call for the rest of the session (2026-10-05: twelve PNGs ≈ a quarter of a 70k prefix).
 - **Token cap (2026-12-07, operator; supersedes the 35% cap of 2026-12-06).** Quality loss and per-call cost scale with
-  ABSOLUTE tokens, not with the window (evidence: `docs/reference/context_threshold_2026-12-07.md`). At 160,000 tokens
+  ABSOLUTE tokens, not with the window (evidence: `docs/reference/context_threshold_2026-12-07.md`). At 170,000 tokens
   (`HANDOFF_TOKENS`) the `context-handoff` hook makes Claude write `.tmp/handoff/<branch>.md` and open a new session;
   `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` is the backstop. The fixed prefix alone is ~95k (measured 7 Dec), so the
   cheapest lever is shrinking it: `directives/infrastructure/context_handoff.md`.

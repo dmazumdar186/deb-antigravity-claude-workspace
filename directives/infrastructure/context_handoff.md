@@ -1,9 +1,9 @@
-# Context handoff (160,000-token cap)
+# Context handoff (170,000-token cap)
 
-**Goal:** no session runs past 160,000 tokens of context. Answer quality falls and per-call cost rises with the
+**Goal:** no session runs past 170,000 tokens of context. Answer quality falls and per-call cost rises with the
 ABSOLUTE number of tokens re-sent each call, not with the share of the window (evidence:
 `docs/reference/context_threshold_2026-12-07.md`; supersedes the 35% cap of 2026-12-06). At `HANDOFF_TOKENS`
-(160,000 = ~95k fixed prefix + ~65k working) the work moves to a fresh session seeded with a handoff; auto-compact at a
+(170,000 = ~95k fixed prefix + ~75k working) the work moves to a fresh session seeded with a handoff; auto-compact at a
 200,000 window is the backstop.
 
 **Script:** `execution/infrastructure/context_handoff.py`. **Hook:** `.claude/hooks/context-handoff.sh`
@@ -12,13 +12,13 @@ ABSOLUTE number of tokens re-sent each call, not with the share of the window (e
 ## Inputs
 1. Hook JSON on stdin (`transcript_path`, `session_id`). Context size = the latest main-thread assistant turn's
    `input_tokens + cache_read_input_tokens + cache_creation_input_tokens` (sub-agent turns ignored).
-2. `HANDOFF_TOKENS` (default 160000, bounded 100000..900000). Absolute tokens; window size is ignored.
+2. `HANDOFF_TOKENS` (default 170000, bounded 100000..900000). Absolute tokens; window size is ignored.
 
 ## Enforcement (2026-12-07)
 1. Auto-compact backstop: `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` (was `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=35`, which on
    a 1M window meant ~343k). Verify in the next session: get_session `autocompact_state.threshold` should read ~183k.
    It compacts in place (summary, same chat); it never opens a new window.
-2. The new window is forced by the **Stop hook** (`context-handoff.sh stop`): past `HANDOFF_TOKENS` (160,000, env
+2. The new window is forced by the **Stop hook** (`context-handoff.sh stop`): past `HANDOFF_TOKENS` (170,000, env
    bounded 100k-900k) it returns `decision: block`, so Claude cannot end the turn until it writes the handoff, opens the
    new session and runs `context_handoff.py done` (marker keyed to this session's transcript). It blocks at most once per
    turn (`stop_hook_active` guard), never in a loop; until `done` succeeds it blocks once again on each later turn.

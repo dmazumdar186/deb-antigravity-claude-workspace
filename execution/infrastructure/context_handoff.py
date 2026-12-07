@@ -1,7 +1,7 @@
 """Context handoff: start a fresh context window before the old one gets expensive.
 
 description: Detect a context window at the handoff threshold and open a new session seeded with the handoff.
-inputs: hook JSON on stdin (check); env HANDOFF_TOKENS (absolute, default 160000, bounded 100k..900k); --go/--force/--os (launch)
+inputs: hook JSON on stdin (check); env HANDOFF_TOKENS (absolute, default 170000, bounded 100k..900k); --go/--force/--os (launch)
 outputs: hook text on stdout; .tmp/context_handoff/ markers and launch ledger; a new terminal window running claude (launch --go)
 
 Directive: directives/infrastructure/context_handoff.md
@@ -9,7 +9,7 @@ Directive: directives/infrastructure/context_handoff.md
 Subcommands
   check   UserPromptSubmit hook. Reads the hook JSON on stdin, measures how full the
           context is from the transcript's last usage record, and once it crosses
-          HANDOFF_TOKENS (default 160,000, under the 200k auto-compact window) prints an instruction
+          HANDOFF_TOKENS (default 170,000, under the 200k auto-compact window) prints an instruction
           for Claude to write the handoff and open a new session. Once per session per
           5-point band. Fails open: always exit 0, prints nothing on any error.
   path    Print the handoff file path for the current git branch.
@@ -208,7 +208,7 @@ def mark_done(transcript: str | None = None) -> Path | None:
     return marker
 
 
-DEFAULT_HANDOFF_TOKENS = 160_000  # ~95k fixed prefix (measured 7 Dec) + ~65k working context
+DEFAULT_HANDOFF_TOKENS = 170_000  # ~95k fixed prefix (measured 7 Dec) + ~75k working context
 AUTO_COMPACT_WINDOW = 200_000  # settings.json CLAUDE_CODE_AUTO_COMPACT_WINDOW (backstop above the handoff)
 
 
