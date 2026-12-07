@@ -86,7 +86,8 @@ function cookie(req, name) {
 }
 
 const nowIso = () => new Date().toISOString().replace('T', ' ').slice(0, 19);
-const ticketKey = (t) => `${(t.tenant_slug || 'T').toUpperCase().slice(0, 3)}-${t.number}`;
+// Internal (staff-only) tickets carry negative numbers so client numbering has no gaps: shown as GRE-INT-5.
+const ticketKey = (t) => `${(t.tenant_slug || 'T').toUpperCase().slice(0, 3)}-${t.number < 0 ? `INT-${-t.number}` : t.number}`;
 
 // ---------- auth ----------
 async function currentUser(req, env) {
@@ -178,7 +179,8 @@ async function changePassword(req, env, me, ctx) {
 // Returns the WHERE fragment + binds that scope a query to what `me` may see.
 function scope(me, alias = 't') {
   if (me.role === 'staff') return { sql: '1=1', binds: [] };
-  return { sql: `${alias}.tenant_id = ?`, binds: [me.tenant_id] };
+  // internal = 1 tickets (staff-only imports, e.g. the GreenJobs tracker) never reach a client session.
+  return { sql: `${alias}.tenant_id = ? AND ${alias}.internal = 0`, binds: [me.tenant_id] };
 }
 
 async function loadTicket(env, me, id) {
@@ -190,6 +192,8 @@ async function loadTicket(env, me, id) {
      WHERE t.id = ? AND ${s.sql}`).bind(Number(id), ...s.binds).first();
   // Same answer for "does not exist" and "belongs to another client".
   if (!t) throw new HttpError(404, 'Ticket not found.');
+  // Staff-only layer: internal notes, evidence, rulings. Never sent to a client session.
+  if (me.role !== 'staff') { delete t.staff_notes; delete t.external_key; delete t.internal; }
   return t;
 }
 
@@ -234,7 +238,7 @@ async function createTicket(req, env, me, ctx) {
     try {
       res = await env.DB.prepare(
         `INSERT INTO tickets (tenant_id, number, type, title, severity, priority, impact, affected, workaround, steps, expected, actual, acceptance, page_url, reporter_id)
-         VALUES (?, (SELECT COALESCE(MAX(number),0)+1 FROM tickets WHERE tenant_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
+         VALUES (?, (SELECT COALESCE(MAX(number),0)+1 FROM tickets WHERE tenant_id = ? AND number > 0), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`)
         .bind(tenantId, tenantId, v.type, v.title, v.severity, v.priority, v.impact, v.affected, v.workaround, v.steps, v.expected, v.actual, v.acceptance, v.page_url, me.id).first();
     } catch (e) { if (attempt === 2 || !String(e).includes('UNIQUE')) throw e; }
   }

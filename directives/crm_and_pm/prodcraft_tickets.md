@@ -51,6 +51,11 @@ Tickets in D1; Telegram/email alerts to the operator; CSV export; weekly report 
 3. Staff (`role='staff'`, `tenant_id NULL`) see every client; only staff reach `/api/tenants`, `/api/users`.
 4. CSRF: non-GET API needs header `x-pt: 1` and a same-origin `Origin`. Cookie HttpOnly, Secure, SameSite=Strict.
 5. Login lock: 8 failures per email or 30 per IP in 15 minutes returns 429.
+6. Two layers (2026-12-07, migration `migrations/0001_internal_tickets.sql`):
+   1. `internal=1` tickets are staff-only. `scope()` adds `internal = 0` for clients, so the ticket page, list, CSV and report all return 404 or exclude them. They use negative numbers (`GRE-INT-n`), so client numbering stays gap-free.
+   2. `staff_notes` is never sent to a client. `loadTicket` deletes it, along with `external_key` and `internal`. Clients see `owner`, `due_date` and `progress_note`.
+   3. Test: `bash tests/run_prodcraft_tickets_e2e.sh` runs all three suites on a throwaway local D1.
+   4. Tracker import: `directives/crm_and_pm/tracker_to_tickets.md`.
 
 ## Rules built in
 Operator rule (2026-12-06): keep it very simple, plain words, nothing that confuses a first-time client.
