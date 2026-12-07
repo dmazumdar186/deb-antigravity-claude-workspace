@@ -15,25 +15,39 @@ Directive: directives/infrastructure/context_handoff.md (section "Cost ledger")
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
 import time
 from pathlib import Path
 
-# USD per million tokens: (input, output, cache_read). ESTIMATE from list prices; edit when rates change.
-# Cache write 5m = 1.25x input, 1h = 2x input. Fable cache read is 0.025x input ($0.25), not 0.1x
+try:
+    import fcntl  # POSIX
+except ImportError:  # Windows: no flock; concurrent Stops in one session are rare there, run unlocked
+    fcntl = None
+
+# USD per million tokens: (input, output, cache_read, cache_write_5m). ESTIMATE from list prices; edit when rates
+# change. 1h cache writes = 2x input. Fable cache read is 0.025x input ($0.25), not 0.1x
 # (.claude/rules/python-hardening.md rule 4). Unknown models fall back to DEFAULT (Opus rates).
 PRICES = {
-    "fable": (10.0, 50.0, 0.25),
-    "opus": (5.0, 25.0, 0.5),
-    "sonnet": (3.0, 15.0, 0.3),
-    "haiku": (1.0, 5.0, 0.1),
+    "fable": (10.0, 50.0, 0.25, 12.5),
+    "opus": (5.0, 25.0, 0.5, 6.25),
+    "sonnet": (3.0, 15.0, 0.3, 3.75),
+    "haiku": (1.0, 5.0, 0.1, 1.25),
 }
 DEFAULT = PRICES["opus"]
 
 
-def rates(model: str) -> tuple[float, float, float]:
+def n(v) -> int:
+    """Token count; a malformed value counts 0 so one bad row never stalls the ledger."""
+    try:
+        return max(int(v or 0), 0)
+    except (TypeError, ValueError):
+        return 0
+
+
+def rates(model: str) -> tuple[float, float, float, float]:
     m = (model or "").lower()
     for key, r in PRICES.items():
         if key in m:
@@ -42,19 +56,20 @@ def rates(model: str) -> tuple[float, float, float]:
 
 
 def call_cost(model: str, u: dict) -> float:
-    inp, out, cread = rates(model)
-    cc = u.get("cache_creation") or {}
-    c1h = int(cc.get("ephemeral_1h_input_tokens") or 0)
-    c5m = int(cc.get("ephemeral_5m_input_tokens") or 0)
-    total_cc = int(u.get("cache_creation_input_tokens") or 0)
+    inp, out, cread, cw5 = rates(model)
+    cc = u.get("cache_creation")
+    cc = cc if isinstance(cc, dict) else {}
+    c1h = n(cc.get("ephemeral_1h_input_tokens"))
+    c5m = n(cc.get("ephemeral_5m_input_tokens"))
+    total_cc = n(u.get("cache_creation_input_tokens"))
     if c1h + c5m != total_cc:  # no breakdown: treat as 5m writes
         c5m, c1h = total_cc, 0
     return (
-        int(u.get("input_tokens") or 0) * inp
-        + int(u.get("cache_read_input_tokens") or 0) * cread
-        + c5m * inp * 1.25
+        n(u.get("input_tokens")) * inp
+        + n(u.get("cache_read_input_tokens")) * cread
+        + c5m * cw5
         + c1h * inp * 2.0
-        + int(u.get("output_tokens") or 0) * out
+        + n(u.get("output_tokens")) * out
     ) / 1e6
 
 
@@ -63,6 +78,8 @@ def config_dir() -> Path:
 
 
 def run(hook: dict) -> dict | None:
+    if not isinstance(hook, dict):
+        return None
     sid = str(hook.get("session_id") or "")
     tpath = hook.get("transcript_path")
     if not sid or not tpath or not os.path.isfile(tpath):
@@ -71,6 +88,22 @@ def run(hook: dict) -> dict | None:
     ledger = Path(os.environ.get("GJ_COST_LEDGER") or gl / "cost_ledger.jsonl")
     safe = "".join(c for c in sid if c.isalnum() or c in "-_")[:80] or "unknown"
     state_p = gl / "state" / f"cost_{safe}.json"
+    state_p.parent.mkdir(parents=True, exist_ok=True)
+    # one fire at a time per session: concurrent Stops would double-count the same bytes
+    with open(state_p.with_suffix(".lock"), "a") as lk:
+        if fcntl:
+            fcntl.flock(lk, fcntl.LOCK_EX)
+        return _run_locked(sid, tpath, ledger, state_p)
+
+
+def _fingerprint(tpath: str) -> str:
+    st = os.stat(tpath)
+    with open(tpath, "rb") as f:
+        head = f.read(4096).split(b"\n", 1)[0]  # first line only: appends never change it
+    return f"{st.st_ino}:{hashlib.sha1(head).hexdigest()[:16]}"
+
+
+def _run_locked(sid: str, tpath: str, ledger: Path, state_p: Path) -> dict | None:
     try:
         st = json.loads(state_p.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -82,8 +115,9 @@ def run(hook: dict) -> dict | None:
     )
     seen_last = st.get("last_id")
     size = os.path.getsize(tpath)
-    if offset > size:  # transcript replaced/rewritten: start over for this file
-        offset = 0
+    fp = _fingerprint(tpath)
+    if offset > size or st.get("fp") not in (None, fp):  # replaced/rewritten: start over
+        offset, seen_last = 0, None
     calls: dict[str, tuple[str, dict]] = {}
     with open(tpath, "rb") as f:
         f.seek(offset)
@@ -109,12 +143,12 @@ def run(hook: dict) -> dict | None:
                 m.get("model") or "",
                 u,
             )  # streamed duplicates share an id: last copy wins
-    new_state = {**st, "offset": offset + end}
+    new_state = {**st, "offset": offset + end, "fp": fp}
     row = None
     if calls:
         last_model, last_u = list(calls.values())[-1]
         tot = {
-            k: sum(int(u.get(k) or 0) for _, u in calls.values())
+            k: sum(n(u.get(k)) for _, u in calls.values())
             for k in (
                 "input_tokens",
                 "cache_read_input_tokens",
@@ -131,7 +165,7 @@ def run(hook: dict) -> dict | None:
             "calls": len(calls),
             "model": last_model,
             "context_tokens": sum(
-                int(last_u.get(k) or 0)
+                n(last_u.get(k))
                 for k in (
                     "input_tokens",
                     "cache_read_input_tokens",
@@ -150,8 +184,7 @@ def run(hook: dict) -> dict | None:
             f.write(json.dumps(row) + "\n")
         new_state.update(turn=turn, cum=round(cum, 6), last_id=list(calls)[-1])
     if new_state != st:
-        state_p.parent.mkdir(parents=True, exist_ok=True)
-        tmp = state_p.with_suffix(".tmp")
+        tmp = state_p.with_suffix(f".{os.getpid()}.tmp")
         tmp.write_text(json.dumps(new_state), encoding="utf-8")
         os.replace(tmp, state_p)
     return row

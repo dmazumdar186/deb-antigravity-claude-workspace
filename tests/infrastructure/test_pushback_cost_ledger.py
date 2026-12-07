@@ -211,7 +211,7 @@ def test_ledger_hostile_session_id_stays_in_state_dir(tmp_path):
     t = tmp_path / "t.jsonl"
     t.write_text("".join(_fixture_lines()))
     _stop(tmp_path, t, sid="../../../evil")
-    states = list((tmp_path / "cfg" / "global_layer" / "state").iterdir())
+    states = [p for p in (tmp_path / "cfg" / "global_layer" / "state").iterdir() if p.suffix != ".lock"]
     assert len(states) == 1 and states[0].name == "cost_evil.json"
     assert not (tmp_path / "evil").exists()
 
@@ -266,3 +266,59 @@ def test_chart_writes_svg_and_recovers_quadratic(tmp_path):
 def test_chart_empty_ledger(tmp_path, capsys):
     assert cost_chart.main(["--ledger", str(tmp_path / "none"), "--out", str(tmp_path / "c.svg")]) == 0
     assert "no ledger rows" in capsys.readouterr().out
+
+
+# ---------- audit round 1 fixes ----------
+
+def test_ledger_same_size_rewrite_with_new_ids_is_counted(tmp_path):
+    lines = _fixture_lines()
+    t = tmp_path / "t.jsonl"
+    t.write_text("".join(lines))
+    _stop(tmp_path, t)
+    n1 = len(_rows(tmp_path))
+    body = "".join(lines)
+    ids = {json.loads(x)["message"]["id"] for x in lines if json.loads(x)["type"] == "assistant"}
+    for i in ids:  # same length, new ids -> must be recognised as a different transcript
+        body = body.replace(i, i[:-1] + ("Z" if i[-1] != "Z" else "Y"))
+    t2 = tmp_path / "t2.jsonl"
+    t2.write_text(body)
+    os.replace(t2, t)  # new inode, same size
+    _stop(tmp_path, t)
+    assert len(_rows(tmp_path)) > n1
+
+
+def test_ledger_malformed_usage_value_does_not_stall(tmp_path):
+    lines = _fixture_lines()
+    bad = []
+    for ln in lines:
+        d = json.loads(ln)
+        if d["type"] == "assistant":
+            d["message"]["usage"]["input_tokens"] = "abc"
+            d["message"]["usage"]["cache_creation"] = "junk"
+        bad.append(json.dumps(d) + "\n")
+    t = tmp_path / "t.jsonl"
+    t.write_text("".join(bad))
+    r = _stop(tmp_path, t)
+    assert r.returncode == 0 and r.stdout == "" and r.stderr == ""
+    assert _rows(tmp_path) and all(x["turn_cost_usd"] >= 0 for x in _rows(tmp_path))
+
+
+def test_ledger_concurrent_fires_no_duplicate_rows(tmp_path):
+    t = tmp_path / "t.jsonl"
+    t.write_text("".join(_fixture_lines()))
+    ps = [subprocess.Popen([sys.executable, str(GL / "cost_ledger.py")], stdin=subprocess.PIPE,
+                           stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=_env(tmp_path))
+          for _ in range(8)]
+    payload = json.dumps({"session_id": "s1", "transcript_path": str(t)}).encode()
+    errs = [p.communicate(payload, timeout=20)[1] for p in ps]
+    assert all(e == b"" for e in errs)
+    n_ids, cost, _ = _expected(_fixture_lines())
+    rows = _rows(tmp_path)
+    assert sum(r["calls"] for r in rows) == n_ids
+    assert abs(rows[-1]["cum_cost_usd"] - cost) < 1e-5
+
+
+def test_prices_have_four_rates_per_model():
+    for k, v in cl.PRICES.items():
+        assert len(v) == 4 and abs(v[3] - 1.25 * v[0]) < 1e-9, k
+    assert cl.PRICES["fable"][2] == 0.25
