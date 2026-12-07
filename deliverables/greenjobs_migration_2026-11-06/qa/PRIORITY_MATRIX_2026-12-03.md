@@ -66,7 +66,7 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | 46 | Copy a previous job and repost | GJ | S3 | P1 | FIXED B4 (section B.4) | S | 0 |
 | 47 | Copied test job 10000250 live | Cand | S3 | P1 | FIXED, 410 (section B.2) | S | 0 |
 | 48 | How to edit a job after posting | GJ | S4 | P3 | ANSWERED S4 pt 11; no defect | - | 0 |
-| 49 | Strategies CV exports: download, import, confirm to Keith before deletion ~10 Dec | GJ, Cand | S1 | P1 | OPEN (tracker A1, F12). URGENT 7 Dec: exports deleted ~10 Dec; UK 10,846/~13,485 files; .IE link owed by Keith; zip password not in cloud env (G49, G50) | L | 0 |
+| 49 | Strategies CV exports: download, import, confirm to Keith before deletion ~10 Dec | GJ, Cand | S1 | P1 | OPEN (tracker A1, F12). URGENT 7 Dec: exports deleted ~10 Dec; 5104.zip fully in R2: 13,484/13,484 files, 1,680,399,071 bytes (R2 list 7 Dec); 0 imported; content mostly IE but under uk/, re-prefix first; second-site link owed by Keith (G49, G50) | L | 0 |
 | 50 | Salary insights showed zero (stored x100) | Cand, GJ | S2 | P1 | Reported fixed in S5 pt 1; no re-check recorded here | S | 0 |
 | 51 | B Corp logo: bigger, right corner, link to B Lab profile (Keith 3 Dec + Rashieda 4 Dec) | GJ | S4 | P2 | NEEDS-CLIENT (B Lab URL); tracker A7 | S | 0 |
 | 52 | "Why GreenJobs" text replaced with Keith's wording | GJ | S4 | P2 | promised S4; not reported live | S | 0 |
