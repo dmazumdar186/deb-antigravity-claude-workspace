@@ -60,6 +60,31 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 | 41 | No filter on job names in the employer console: Gaia cannot find similar titles among its jobs to close them (Diana Lupu 3 Dec 17:11) | Emp | S2 | P1 | FIXED in B5.4 `2c26620`: server-side ?q= title search + ?status= filter, every page loaded, Close selected (employer and admin lists; `platform/b54_release.test.mjs`) | S | 0 |
 | 42 | Static page title said 168 / 92 live while the list showed 106 / 84 (production boards built without --stats-json) | Cand, GJ | S2 | P1 | FIXED in B5.4 `2c26620` (production `board_stats_from_api` + `stats_base` www; `smoke/test_release.py`) | S | 0 |
 
+| 43 | AWS backup step-by-step guide for Diana (promised 1 Dec, Keith agreed 2 Dec) | GJ | S3 | P1 | OPEN, not sent (tracker A10) | S | 0 |
+| 44 | How jobs reach the 9 sector websites (criteria) | GJ | S4 | P3 | ANSWERED S4 pt 1; no defect | - | 0 |
+| 45 | Job titles showing "&amp;" | Cand, GJ | S3 | P1 | FIXED (section B.1) | S | 0 |
+| 46 | Copy a previous job and repost | GJ | S3 | P1 | FIXED B4 (section B.4) | S | 0 |
+| 47 | Copied test job 10000250 live | Cand | S3 | P1 | FIXED, 410 (section B.2) | S | 0 |
+| 48 | How to edit a job after posting | GJ | S4 | P3 | ANSWERED S4 pt 11; no defect | - | 0 |
+| 49 | Strategies CV exports: download, import, confirm to Keith before deletion ~10 Dec | GJ, Cand | S1 | P1 | OPEN (tracker A1, F12) | L | 0 |
+| 50 | Salary insights showed zero (stored x100) | Cand, GJ | S2 | P1 | Reported fixed in S5 pt 1; no re-check recorded here | S | 0 |
+| 51 | B Corp logo: bigger, right corner, link to B Lab profile (Keith 3 Dec + Rashieda 4 Dec) | GJ | S4 | P2 | NEEDS-CLIENT (B Lab URL); tracker A7 | S | 0 |
+| 52 | "Why GreenJobs" text replaced with Keith's wording | GJ | S4 | P2 | promised S4; not reported live | S | 0 |
+| 53 | Advertiser ticker moved above "Latest Roles" | GJ, Emp | S4 | P2 | promised S4; not reported live | S | 0 |
+| 54 | Logos on staff-posted/old-client jobs (Gold Tap, ECIU, ELVES); staff choose existing company + logo upload not built | GJ, Emp | S2 | P1 | Gold Tap 200 (6 Dec); ECIU/ELVES live check pending (B10); upload NOT BUILT (F5) | M | 0 |
+| 55 | Keith's B-H build list (picker, logo upload, clicks/reports, banners, attachments, reference, staff create company, sectors, regions) | GJ | S2 | P2 | OPEN (tracker A11) | L | 0 |
+| 56 | Direct payment link | GJ, Emp | S3 | P3 | NEEDS-CLIENT (provider) | M | tbd |
+| 57 | Staff sign-in verification code not received (Rashieda 3 Dec) | GJ | S1 | P1 | email-code route live (D2); reply unanswered per ledger; staff sign-ins B5 | S | 0 |
+| 58 | CV attached to every application email incl direct-to-client | GJ, Emp | S2 | P1 | IN-PROGRESS: on-site form verified 4 Dec; other paths untested (A4) | M | 0 |
+| 59 | Migrated employer (Aether) cannot tell how to sign in | Emp | S2 | P1 | UNANSWERED; live sign-in test B3 | S | 0 |
+| 60 | One font family, 2-3 sizes, consistent spacing | All | S4 | P2 | OPEN (A8) | M | 0 |
+| 61 | JD editor cursor jumps to end on bold/italic/link | GJ, Emp | S2 | P1 | OPEN (A2) | S | 0 |
+| 62 | JD paragraph/heading spacing inconsistent | All | S3 | P1 | OPEN (A3) | S | 0 |
+| 63 | Footer text per Rashieda (Keith approved) | GJ | S4 | P2 | OPEN (A6) | S | 0 |
+| 64 | Logo/branding refresh across channels | GJ | S4 | P3 | NEEDS-OPERATOR scope/price (A9) | L | tbd |
+| 65 | CV visibility in account when candidate attached none (Rashieda 09:48 4 Dec) | GJ, Emp | S3 | P1 | OPEN; reply wording failed redteam (F14) | S | 0 |
+| 66 | Staff download of new sign-ups, both sites, weekly for Monday newsletter (Rashieda 7 Dec) | GJ | S1 | P1 | IN-PROGRESS: files sent 7 Dec; button v2 not promoted (A15) | M | 0 |
+
 ## B. Fixed today (verified)
 1. Job titles showing "&amp;": 0 left (D1 count after the 9b re-fix); importer decodes entities (c8d8ef49).
 2. Strategies' "jvjhhb" test job: closed, 410.
@@ -79,3 +104,21 @@ independent auditor or by a live read today. Nothing here is sent to the client 
 1. Row 15: keep 3 sectors per job or raise it (to 5)? Name a "Conservation" sector or keep it under Ecology?
 2. Row 18: send imported alert subscribers without recorded consent one re-confirmation email, or leave them off?
 3. Rows 7/9/14: confirm these old-site features are wanted back (stats, company pages, attachments) so they are planned, not declined.
+
+## E. Reconciliation: client asks (MASTER_OPEN_ITEMS section G) -> matrix row (7 Dec)
+| Ask | Row | Ask | Row | Ask | Row | Ask | Row |
+|---|---|---|---|---|---|---|---|
+| G1 | 43 | G13 | 15 | G25 | 36 | G37 | 61 |
+| G2 | 2 | G14 | 10 | G26 | 42 | G38 | 62 |
+| G3 | 15 | G15 | 14 | G27 | 54 | G39 | 58 |
+| G4 | 44 | G16 | 48 | G28 | 7 | G40 | 63 |
+| G5 | 45 | G17 | 32 | G29 | 39 | G41 | 51 |
+| G6 | 46 | G18 | 49 | G30 | 55 | G42 | 64 |
+| G7 | 47 | G19 | 36 | G31 | 56 | G43 | 54 |
+| G8 | 44 | G20 | 50 | G32 | 57 | G44 | 58 |
+| G9 | 2 | G21 | 51 | G33 | 58 | G45 | 65 |
+| G10 | 9 | G22 | 52 | G34 | 59 | G46 | 2 |
+| G11 | 6 | G23 | 53 | G35 | 38 | G47 | 54 |
+| G12 | 8 | G24 | 41 | G36 | 60 | G48 | 66 |
+
+Rows with no client source (our own findings; kept): 1, 3, 4, 11, 12, 13, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 33, 34, 35, 37, 40 (40 duplicates 35).
