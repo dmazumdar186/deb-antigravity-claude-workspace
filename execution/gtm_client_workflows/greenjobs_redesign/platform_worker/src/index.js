@@ -31,6 +31,7 @@ import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
 import { REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
+import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
@@ -161,11 +162,13 @@ export function createHandler(deps = {}) {
       if (path === '/admin/') {
         // staff only (never the employer page, which is built from the same console): where self-registered companies wait
         const res = consoleHtml(site, auth.email);
-        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a></p></header>');
+        const html = (await res.text()).replace('</header>', '<p><a href="/admin/accounts#pending-companies">Pending companies (self-registered, awaiting approval)</a></p></header>')
+          .replace('</main>', `${signupsCardHtml(site, now)}\n</main>`);
         return new Response(html, { status: res.status, headers: res.headers });
       }
       if (path === '/admin/newsletter') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleHtml(site, auth.email) : err('not_found', 404);
       if (path === '/admin/newsletter.js') return env.NEWSLETTER_ENABLED === '1' ? newsletterConsoleJs() : err('not_found', 404);
+      if (path === SIGNUPS_PATH) return signupsExport(ctx, auth.kind);
       if (path === '/api/admin/list-measures') return json({ measures: await listMeasures(env, now) });
       if (NEWSLETTER_ADMIN.test(path)) return newsletterAdmin(ctx, path);
       if (path === '/admin/review') return reviewHtml(site, auth.email);

@@ -310,6 +310,8 @@ class MockGreenJobs:
                 or headers.get("CF-Access-Client-Secret") != "csec"
             ):
                 return self.r(401, {"error": "unauthenticated"})
+            if path == "/api/admin/signups.csv":
+                return self.r(403, {"error": "forbidden"})  # staff only: the Worker refuses every service token
             if headers.get("Origin") != f"{u.scheme}://{u.netloc}" or not headers.get(
                 "Idempotency-Key"
             ):
@@ -403,6 +405,7 @@ def test_full_staging_pass(cfg):
         "redirects[ie]",
         "redirects[uk]",
         "export_auth",
+        "signups_export_staff_only",
         "admin_create[email]",
         "job_visible[link]",
         "apply[link]",
