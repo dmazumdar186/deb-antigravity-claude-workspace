@@ -104,3 +104,23 @@ def test_bad_copy_or_wrong_count_aborts_before_any_delete(tmp_path, monkeypatch)
     fake2, m2 = _setup(tmp_path, monkeypatch)
     assert rp.main(["--site-map", str(m2), "--execute", "--confirm-count", "5"]) == 2
     assert fake2.objs == OBJS
+
+
+def test_execute_never_overwrites_a_differing_ie_object(tmp_path, monkeypatch, capsys):
+    fake, m = _setup(tmp_path, monkeypatch)
+    fake.objs["ie/111/cv.pdf"] = (99, "zz")  # differing destination already exists
+    assert rp.main(["--site-map", str(m), "--execute", "--confirm-count", "2"]) == 0
+    assert fake.objs["ie/111/cv.pdf"] == (99, "zz") and "uk/111/cv.pdf" in fake.objs
+    assert "ie/_unmatched/def.pdf" in fake.objs and "uk/_unmatched/def.pdf" not in fake.objs
+    out = capsys.readouterr().out
+    assert "moved 1 objects" in out and "1 conflict(s) skipped" in out
+
+
+def test_execute_zero_confirm_with_zero_moves_returns_before_listing_ie(tmp_path, monkeypatch, capsys):
+    fake, m = _setup(tmp_path, monkeypatch)
+    fake.objs = {"uk/222/cv.pdf": (20, "b")}  # only a stay
+    seen: list[str] = []
+    real = fake.list_objects
+    fake.list_objects = lambda pre="": (seen.append(pre), real(pre))[1]
+    assert rp.main(["--site-map", str(m), "--execute", "--confirm-count", "0"]) == 0
+    assert "nothing to move" in capsys.readouterr().out and "ie/" not in seen

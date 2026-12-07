@@ -244,3 +244,25 @@ def test_failed_upload_is_counted_and_exits_transport(
         cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == cvf.EXIT_TRANSPORT
     )
     assert "1 failed" in capsys.readouterr().out
+
+
+def test_resume_reuploads_a_same_size_object_whose_md5_differs(mock, tmp_path, monkeypatch, capsys):
+    """Size-equal but MD5-different stored object (single-part ETag) is re-uploaded, not skipped."""
+    url = _zip(tmp_path / "a.zip", {"ie/111/cv.pdf": b"%PDF-1 a"})
+    assert cvf.main(["--url", url, "--site", "ie", "--live", "--r2"]) == 0
+    capsys.readouterr()
+    put_calls: list[str] = []
+    real_put = cvf.bot.R2.put_file
+    monkeypatch.setattr(cvf.bot.R2, "put_file", lambda self, rel, *a, **k: (put_calls.append(rel), real_put(self, rel, *a, **k))[1])
+    url2 = _zip(tmp_path / "b.zip", {"ie/111/cv.pdf": b"%PDF-1 b"})  # same size, different bytes
+    assert cvf.main(["--url", url2, "--site", "ie", "--live", "--r2"]) == 0
+    assert put_calls == ["ie/111/cv.pdf"] and "0 already in R2 (skipped)" in capsys.readouterr().out
+
+
+def test_already_stored_falls_back_to_size_for_multipart_etag(tmp_path):
+    f = tmp_path / "cv.pdf"
+    f.write_bytes(b"abc")
+    assert cvf.already_stored({"size": 3, "etag": "deadbeef-2"}, f)
+    assert not cvf.already_stored({"size": 4, "etag": "deadbeef-2"}, f)
+    assert not cvf.already_stored({"size": 3, "etag": "0" * 32}, f)
+    assert not cvf.already_stored(None, f)

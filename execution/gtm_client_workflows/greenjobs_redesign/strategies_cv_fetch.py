@@ -59,6 +59,16 @@ EMAIL_RE = re.compile(r"^[^\s@/\\]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,24}$")
 SITES = ("ie", "uk")
 
 
+def already_stored(obj: dict | None, f: Path) -> bool:
+    """Size must match; a single-part ETag (32 hex) must also equal the local MD5."""
+    if not obj or obj["size"] != f.stat().st_size:
+        return False
+    etag = (obj.get("etag") or "").strip('"').lower()
+    if re.fullmatch(r"[0-9a-f]{32}", etag):
+        return etag == hashlib.md5(f.read_bytes()).hexdigest()
+    return True
+
+
 class DataError(Exception):
     """The download is not a usable CV file or archive (exit 3)."""
 
@@ -198,7 +208,7 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
             files, base = [one], d / "x"
         # Resume by key: list what is already in R2 for this site once (paginated), then skip any key already
         # stored with the same size, so a re-run after an interruption uploads only what is missing.
-        existing = {o["rel"]: o["size"] for o in r2.list_objects(f"{a.site}/")}
+        existing = {o["rel"]: o for o in r2.list_objects(f"{a.site}/")}
         matched = unmatched = size = skipped = failed = 0
         every = max(1, a.progress_every)
         for idx, f in enumerate(files, 1):
@@ -209,7 +219,7 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
                 if m
                 else f"{a.site}/_unmatched/{hashlib.sha256('/'.join(parts).encode()).hexdigest()[:12]}{f.suffix.lower()}"
             )
-            if existing.get(rel) == f.stat().st_size:  # already uploaded (resume / idempotent re-run)
+            if already_stored(existing.get(rel), f):  # already uploaded (resume / idempotent re-run)
                 skipped += 1
             else:
                 body = f.read_bytes()

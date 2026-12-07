@@ -850,7 +850,7 @@ class R2:
                 return out_rows
             token = root.findtext(f"{ns}NextContinuationToken")
             if not token:
-                return out_rows
+                raise TransportError("R2 LIST truncated without continuation token")
 
     def put_json(self, rel: str, obj: dict) -> None:
         body = json.dumps(obj, indent=1, sort_keys=True).encode("utf-8")

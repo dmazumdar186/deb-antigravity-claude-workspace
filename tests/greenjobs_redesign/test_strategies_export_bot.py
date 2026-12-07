@@ -13,6 +13,7 @@ Run: python3 -m pytest -q tests/greenjobs_redesign/test_strategies_export_bot.py
 from __future__ import annotations
 
 import csv
+import hashlib
 from collections import Counter
 import importlib.util
 import io
@@ -293,20 +294,21 @@ def make_handler(state: MockState):
                 bucket, q = key.split("?", 1)
                 qs = dict(parse_qsl(q))
                 pre = f"{bucket}/"
-                sizes = {
-                    unquote(k[len(pre):]): len(v[0]) for k, v in state.s3.items() if k.startswith(pre)
-                }
+                with state.lock:
+                    snap = {k: v[0] for k, v in state.s3.items() if k.startswith(pre)}
+                sizes = {unquote(k[len(pre):]): len(v) for k, v in snap.items()}
+                md5s = {unquote(k[len(pre):]): hashlib.md5(v).hexdigest() for k, v in snap.items()}
                 names = sorted(n for n in sizes if n.startswith(qs.get("prefix", "")))
                 start = int(qs.get("continuation-token", "0"))
                 page = names[start : start + getattr(state, "s3_page", 1000)]
                 more = start + len(page) < len(names)
                 xs = "".join(
-                    f"<Contents><Key>{n}</Key><Size>{sizes[n]}</Size><ETag>\"e\"</ETag></Contents>"
+                    f"<Contents><Key>{n}</Key><Size>{sizes[n]}</Size><ETag>\"{md5s[n]}\"</ETag></Contents>"
                     for n in page
                 )
                 tok = (
                     f"<NextContinuationToken>{start + len(page)}</NextContinuationToken>"
-                    if more
+                    if more and not getattr(state, "s3_drop_token", False)
                     else ""
                 )
                 xml = (
@@ -1585,3 +1587,15 @@ def test_admin_counter_on_the_landing_menu_is_read(tmp_path, mock, monkeypatch):
     line = _lines(out)["applications"]
     assert line["admin_total"] == want and line["admin_total_source"] == "admin_page" and line["status"] == "MATCH"
     assert manifest(out)["admin_totals"]["ie"]["applications"] == want
+
+
+def test_list_truncated_without_token_raises(mock, monkeypatch):
+    """IsTruncated true with no NextContinuationToken is a transport error, never a partial list."""
+    with mock.lock:
+        for n in ("a", "b"):
+            mock.s3[f"greenjobs-archive/strategies_export/ie/{n}.pdf"] = (b"x", {})
+    monkeypatch.setattr(mock, "s3_page", 1, raising=False)
+    monkeypatch.setattr(mock, "s3_drop_token", True, raising=False)
+    r2 = bot.R2.from_env("strategies_export", bot.Out())
+    with pytest.raises(bot.TransportError, match="truncated without continuation token"):
+        r2.list_objects("ie/")

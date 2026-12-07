@@ -98,11 +98,22 @@ def execute(r2: bot.R2, rows: list[dict], confirm: int) -> int:
             f"ABORT: move count {len(moves)} != --confirm-count {confirm}; nothing changed"
         )
         return 2
+    if not moves:
+        print("nothing to move")
+        return 0
     dst_of = lambda o: "ie/" + o["rel"][len("uk/") :]  # noqa: E731
     have = {o["rel"]: o for o in r2.list_objects("ie/")}
+    conflicts = [
+        o
+        for o in moves
+        if have.get(dst_of(o))
+        and (have[dst_of(o)]["size"], have[dst_of(o)]["etag"]) != (o["size"], o["etag"])
+    ]
+    for o in conflicts:
+        o["label"] = "conflict"  # differing ie/ object exists: never overwrite; staff resolve by hand
+    moves = [o for o in moves if o["label"] == "move"]
     for o in moves:
-        d = have.get(dst_of(o))
-        if d and d["size"] == o["size"] and d["etag"] == o["etag"]:
+        if have.get(dst_of(o)):
             continue  # already copied (re-run)
         src = quote(f"/{r2.bucket}/{o['key']}", safe="/~")
         r = r2._call("PUT", dst_of(o), b"", {"x-amz-copy-source": src})
@@ -127,7 +138,10 @@ def execute(r2: bot.R2, rows: list[dict], confirm: int) -> int:
         r = r2._call("DELETE", o["rel"])
         if r.status_code not in (200, 204):
             raise bot.TransportError(f"R2 DELETE HTTP {r.status_code}")
-    print(f"moved {len(moves)} objects uk/ -> ie/ (copied, verified, deleted)")
+    print(
+        f"moved {len(moves)} objects uk/ -> ie/ (copied, verified, deleted); "
+        f"{len(conflicts)} conflict(s) skipped (differing ie/ object exists)"
+    )
     return 0
 
 
