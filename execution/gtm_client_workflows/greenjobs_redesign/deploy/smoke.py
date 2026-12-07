@@ -1263,11 +1263,17 @@ class Smoke:
         elif self.canary:
             self.canary_flow()
         failed = [c for c in self.checks if c["status"] == "fail"]
+        # Hard gate (operator 7 Dec, failure c): in mode full a SKIP is a check that did not run, so the suite did
+        # not pass. Only full_no_access (explicit operator approval at promote) and read_only may carry skips.
+        skipped = [c for c in self.checks if c["status"] == "skip"]
+        if self.mode == "full" and skipped:
+            failed = failed + skipped
         return {
             "env": self.env,
             "mode": self.mode,
             "sha": self.sha,
             "status": "fail" if failed else "pass",
+            "skipped": [c["name"] for c in skipped],
             "canary": self.canary,
             "checks": self.checks,
         }
@@ -1316,6 +1322,8 @@ def main(argv: list[str] | None = None) -> int:
     for c in result["checks"]:
         print(f"{c['status'].upper():4}  {c['name']:34} {c['detail']}")
     print(f"\nsmoke {args.env} ({mode}): {result['status'].upper()}")
+    if mode == "full" and result.get("skipped"):
+        print(f"FAIL: {len(result['skipped'])} SKIP(s) in mode full: {', '.join(result['skipped'])}", file=sys.stderr)
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

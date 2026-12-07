@@ -10,10 +10,12 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     A first production deploy has no previous Worker version (wrangler answers "does not exist", recorded
     as previous.first_deploy); its fallback is `unroute` (takes the Worker routes off both zones, so every path
     falls through to the Pages sites), not `rollback`.
+    CI-only (operator 7 Dec): stage/promote --execute refuse unless GITHUB_ACTIONS=true on main or release/*, and
+    run the offline config preflight first (toml pins, required secret names, smoke Access token suffix).
 inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
-    check-config [--golive] | scan-secrets); --sha; --ledger-dir; --execute; env GREENJOBS_RELEASE_TARGET must
-    equal the environment name for --execute; Cloudflare token/account read from the env var names
-    in environments.json (never printed).
+    check-config [--golive] | preflight --env | scan-secrets); --sha; --ledger-dir; --execute; env
+    GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF;
+    Cloudflare token/account read from the env var names in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
     stdout plan. Exit 0 ok, 1 step failed, 2 usage/config, 3 gate refused (promote without a passing
     staging record, destructive migration without backup + --allow-destructive, missing rollback target).
@@ -1000,6 +1002,91 @@ def verify_promotable(
         raise GateError(
             f"staging smoke for {sha} is {smoke.get('status')!r} (mode {smoke.get('mode')!r}); a full pass is required"
         )
+    if smoke.get("failed") or smoke.get("skipped"):
+        raise GateError(
+            f"staging smoke for {sha} has {len(smoke.get('failed') or [])} FAIL / {len(smoke.get('skipped') or [])} SKIP; "
+            "a full pass needs 0 FAIL and 0 SKIP"
+        )
+
+
+# ── CI-only deploys + config preflight (operator 7 Dec) ─────────────────────
+
+CI_REFS = re.compile(r"^refs/heads/(main|release/[A-Za-z0-9._/-]+)$")
+
+
+def ci_deploy_problem(environ: dict[str, str] | Any) -> str | None:
+    """None when this process may run stage/promote --execute: GitHub Actions (GITHUB_ACTIONS=true) on main or a
+    release/* branch. Anything else (a terminal, a cloud session, another branch) is refused: failure (a) of 7 Dec was a
+    stale branch's sha deployed by hand from a session."""
+    if (environ.get("GITHUB_ACTIONS") or "") != "true":
+        return (
+            "--execute runs only in GitHub Actions (GITHUB_ACTIONS=true). Staging deploys come from greenjobs-cd-staging "
+            "on a green greenjobs-ci run on main; production from greenjobs-promote (workflow_dispatch, approval). "
+            "Drop --execute for a local dry run."
+        )
+    ref = environ.get("GITHUB_REF") or ""
+    if not CI_REFS.match(ref):
+        return f"--execute runs only from main or a release/* branch (GITHUB_REF={ref or '<unset>'})"
+    return None
+
+
+def _token_ids(raw: Any) -> list[str]:
+    return [x.strip() for x in str(raw or "").split(",") if x.strip()]
+
+
+def _suffix(client_id: str) -> str:
+    """Last 7 chars of a client id (before .access): enough to tell tokens apart, never the whole id."""
+    return "…" + client_id.removesuffix(".access")[-7:]
+
+
+def required_secret_names(ec: dict[str, Any], env: str, canary: bool = False) -> list[str]:
+    """Env var NAMES a --execute deploy + its smoke need for this environment (values are never read here)."""
+    names = [ec["api_token_env"], ec["account_id_env"]]
+    if env_kind(ec, env) == "staging" and ec.get("smoke_mode") == "full":
+        names += ["GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", "GREENJOBS_SMOKE_BUILD_TOKEN"]
+    elif env_kind(ec, env) == "staging":
+        names += ["GREENJOBS_SMOKE_BUILD_TOKEN"]
+    elif canary:
+        names += ["GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET"]
+    return names
+
+
+def config_preflight(
+    cfg: dict[str, Any],
+    env: str,
+    environ: dict[str, str] | Any,
+    toml_path: Path | None = None,
+    canary: bool = False,
+) -> list[str]:
+    """Offline checks before any deploy (failure (e) of 7 Dec: the smoke's Access token did not match the staging-gj
+    Access policy and nothing checked it). Reads only repo config and env var presence; prints no value:
+    1. wrangler.toml [env.<env>] vs environments.json (check_wrangler_toml);
+    2. every required secret name is set (names only);
+    3. where the Worker lists ACCESS_SERVICE_TOKEN_IDS and the smoke uses a service token, the smoke's client id is
+       one of them (compared whole, reported by its last 7 chars)."""
+    ec = env_cfg(cfg, env)
+    probs = [f"wrangler.toml: {p}" for p in check_wrangler_toml(cfg, env, toml_path)]
+    missing = [n for n in required_secret_names(ec, env, canary) if not str(environ.get(n) or "").strip()]
+    if missing:
+        probs.append("required secrets not set (names): " + ", ".join(missing))
+    p = toml_path or (ROOT / cfg["worker_dir"] / "wrangler.toml")
+    data = tomllib.loads(p.read_text(encoding="utf-8"))
+    uses_token = (env_kind(ec, env) == "staging" and ec.get("smoke_mode") == "full") or canary
+    cid = str(environ.get("GREENJOBS_SMOKE_ACCESS_CLIENT_ID") or "").strip()
+    if uses_token and cid:
+        want = cid if cid.endswith(".access") else cid + ".access"
+        wenvs = [ec["wrangler_env"]] + [xw["wrangler_env"] for xw in ec.get("extra_workers") or []]
+        for we in wenvs:
+            ids = _token_ids(((data.get("env", {}).get(we) or {}).get("vars") or {}).get("ACCESS_SERVICE_TOKEN_IDS"))
+            if not ids:
+                continue  # e.g. staging-uk: no Access in front of it; the primary carries the token
+            if want not in ids:
+                probs.append(
+                    f"smoke Access client id {_suffix(want)} (GREENJOBS_SMOKE_ACCESS_CLIENT_ID) is not in "
+                    f"[env.{we}] ACCESS_SERVICE_TOKEN_IDS ({', '.join(_suffix(i) for i in ids)}): the Access policy "
+                    "would refuse the smoke; set the secret for this environment's service token"
+                )
+    return probs
 
 
 # ── runner ──────────────────────────────────────────────────────────────────
@@ -2091,6 +2178,12 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="production go-live: also refuse MAIL_PROVIDER none and empty live values",
     )
+    pf = sub.add_parser(
+        "preflight",
+        help="offline config preflight before a deploy: toml pins, required secret NAMES, smoke Access token suffix",
+    )
+    pf.add_argument("--env", choices=env_names, required=True)
+    pf.add_argument("--canary", action="store_true", help="production canary: also needs the Access service token")
     ss = sub.add_parser("scan-secrets")
     ss.add_argument("files", nargs="*", type=Path)
     args = ap.parse_args(argv)
@@ -2114,6 +2207,12 @@ def main(argv: list[str] | None = None) -> int:
                 for ph in placeholders(env_cfg(cfg, e)):
                     print(f"{e}: placeholder (blocks --execute) {ph}")
             return 2 if any(bad.values()) else 0
+        if args.cmd == "preflight":
+            probs = config_preflight(cfg, args.env, os.environ, canary=args.canary)
+            for p in probs:
+                print(f"PREFLIGHT {args.env}: {p}", file=sys.stderr)
+            print(f"preflight {args.env}: {'ok' if not probs else 'FAIL'}")
+            return 3 if probs else 0
         if args.cmd == "scan-secrets":
             hits = scan_secrets(args.files)
             for h in hits:
@@ -2143,15 +2242,20 @@ def main(argv: list[str] | None = None) -> int:
                 (args.ledger_dir / "deploy_record.json").read_text(encoding="utf-8")
             )
             sm = json.loads(args.smoke.read_text(encoding="utf-8"))
+            failed = [c["name"] for c in sm.get("checks", []) if c.get("status") == "fail"]
+            skipped = [c["name"] for c in sm.get("checks", []) if c.get("status") == "skip"]
+            status = sm.get("status")
+            # failure (c) 7 Dec: a smoke with no checks, a FAIL, or (mode full) a SKIP is never recorded as a pass
+            if status == "pass" and (not sm.get("checks") or failed or (sm.get("mode") == "full" and skipped)):
+                status = "fail"
+            if sm.get("sha") and rec.get("sha") and sm.get("sha") != rec.get("sha"):
+                status = "fail"
+                print(f"smoke.json is for {sm.get('sha')}, the record for {rec.get('sha')}", file=sys.stderr)
             rec["smoke"] = {
-                "status": sm.get("status"),
+                "status": status,
                 "mode": sm.get("mode"),
-                "failed": [
-                    c["name"] for c in sm.get("checks", []) if c.get("status") == "fail"
-                ],
-                "skipped": [
-                    c["name"] for c in sm.get("checks", []) if c.get("status") == "skip"
-                ],
+                "failed": failed,
+                "skipped": skipped,
                 "at": utc_now(),
             }
             if sm.get("mode") == NO_ACCESS_MODE:
@@ -2161,8 +2265,16 @@ def main(argv: list[str] | None = None) -> int:
                 )
             append_ledger(args.ledger_dir, "smoke", rec)
             print(f"smoke {rec['smoke']['status']} recorded for {rec['sha']}")
-            return 0
+            # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
+            return 0 if rec["smoke"]["status"] == "pass" else 1
 
+        if args.cmd in ("stage", "promote") and args.execute:
+            why = ci_deploy_problem(os.environ)
+            if why:
+                raise GateError(why)
+            probs = config_preflight(cfg, args.env, os.environ)
+            if probs:
+                raise GateError("config preflight: " + "; ".join(probs))
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)
