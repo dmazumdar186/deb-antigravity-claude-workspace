@@ -3391,6 +3391,17 @@ _WAIVE_TEXT = "redteam" " waive"
 _PKG_RUN_RE = re.compile(r"\b(?:npm|pnpm|yarn|bun)\s+(?:run(?:-script)?\s+)?([\w:.-]+)", re.I)
 
 
+def _zip_is_data(p: Path) -> bool:
+    """True if a zip holds no __main__.py (so no interpreter can run it as a program)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(p) as zf:
+            return not any(n.rsplit("/", 1)[-1] == "__main__.py" for n in zf.namelist())
+    except (OSError, zipfile.BadZipFile) as exc:
+        print(f"redteam: zip unreadable ({type(exc).__name__})", file=sys.stderr)
+        return False
+
+
 def _read_limited(p: Path, label: str) -> str | None:
     """File text (lowercased) or None if not a file; ScanLimit if too large to vouch for."""
     try:
@@ -3402,6 +3413,8 @@ def _read_limited(p: Path, label: str) -> str | None:
             if magic[:4] == b"\x7fELF" or magic[:2] == b"MZ" or magic[:4] in (
                     b"\xcf\xfa\xed\xfe", b"\xca\xfe\xba\xbe"):
                 return None  # a compiled program (the interpreter itself), not a script
+            if magic[:4] == b"PK\x03\x04" and _zip_is_data(p):
+                return None  # a data archive (operator 7 Dec: CV zip import), not a script
             raise ScanLimit(f"{label} is larger than {MAX_SCAN_BYTES // 1_000_000} MB")
         return p.read_text(encoding="utf-8", errors="replace").lower()
     except OSError as exc:

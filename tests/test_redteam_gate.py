@@ -2833,3 +2833,21 @@ def test_private_own_repo_pr_text_needs_no_waiver(tmp_path, monkeypatch):
                   "repos/dmazumdar186/deb-antigravity-claude-workspace-x/pulls",
                   "repos/dmazumdar186/deb-antigravity-claude-workspace/releases"):
         assert g.gh_text_error(["gh", "api", other, "-f", "body=unreviewed"]), other
+
+
+def test_large_data_zip_is_not_a_script(tmp_path):
+    """Operator 7 Dec: a >2 MB data zip passes; a runnable zip (__main__.py) is still refused."""
+    import os
+    import zipfile
+    from pathlib import Path
+    import pytest
+    import redteam_gate as g
+    data, runnable = tmp_path / "d.zip", tmp_path / "r.zip"
+    with zipfile.ZipFile(data, "w") as z:
+        z.writestr("Cands1/cv.pdf", os.urandom(2_100_000))
+    with zipfile.ZipFile(runnable, "w") as z:
+        z.writestr("__main__.py", "print(1)")
+        z.writestr("pad", os.urandom(2_100_000))
+    assert g._read_limited(Path(data), "d") is None
+    with pytest.raises(g.ScanLimit):
+        g._read_limited(Path(runnable), "r")
