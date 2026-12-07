@@ -6,7 +6,7 @@ APP="$ROOT/execution/crm_and_pm/prodcraft_tickets"
 PORT="${PORT:-8799}"
 cd "$APP"
 rc=0
-for s in prodcraft_tickets_e2e prodcraft_tickets_files_e2e prodcraft_tickets_internal_e2e; do
+for s in prodcraft_tickets_e2e prodcraft_tickets_files_e2e prodcraft_tickets_internal_e2e prodcraft_tickets_board_e2e; do
   P="$(mktemp -d)"
   npx wrangler d1 execute prodcraft-tickets --local --persist-to "$P" --file schema.sql >/dev/null 2>&1
   python3 "$ROOT/execution/crm_and_pm/prodcraft_tickets_bootstrap.py" --staff-email staff@e2e.test --out "$P/boot.sql" > "$P/boot.txt"

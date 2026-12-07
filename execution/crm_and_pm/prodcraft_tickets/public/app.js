@@ -74,6 +74,7 @@ function renderChrome() {
     link('/new', '+ Report a problem'),
     link('/new?type=suggestion', '💡 Make a suggestion'),
     link('/', 'All tickets'),
+    link('/dashboard', 'Dashboard'),
     link('/report', 'Weekly report'),
     h('a', { href: '/api/export.csv', download: '' }, 'Download tickets'),
     ME.role === 'staff' ? link('/admin', 'Clients & logins') : null,
@@ -111,6 +112,7 @@ async function route() {
     if (path === '/new') return await viewNew(new URLSearchParams(location.search).get('type'));
     if ((m = path.match(/^\/t\/(\d+)$/))) return await viewTicket(m[1]);
     if (path === '/report') return await viewReport();
+    if (path === '/dashboard') return await viewDashboard();
     if (path === '/password') return viewPassword(false);
     if (path === '/admin' && ME.role === 'staff') return await viewAdmin();
     return await viewList();
@@ -209,40 +211,148 @@ function viewPassword(forced) {
 }
 
 // ---------- list ----------
+// List keys kept in the URL so any view (search, filters, sort) is a shareable link.
+const LIST_KEYS = ['q', 'status', 'type', 'tenant', 'reporter', 'assignee', 'sort', 'dir'];
+const listParams = () => { const q = new URLSearchParams(location.search); const o = {}; for (const k of LIST_KEYS) if (q.get(k)) o[k] = q.get(k); if (q.get('mine') === '1' && !o.reporter) o.reporter = 'me'; return o; };
+const setQ = (base, k, v) => { const p = new URLSearchParams(location.search); p.delete('mine'); if (v) p.set(k, v); else p.delete(k); go(`${base}?${p}`); };
+const selFor = (base, k, val, opts, label) => h('select', { 'aria-label': label, onchange: (e) => setQ(base, k, e.target.value) },
+  ...opts.map(([v, t]) => h('option', { value: v, selected: v === val }, t)));
+
+async function peopleFilters(base, P) {
+  const people = await api(`/api/people?${new URLSearchParams(P.tenant ? { tenant: P.tenant } : {})}`);
+  const everyone = ME.role === 'staff' ? 'Everyone' : `Everyone at ${ME.tenant}`;
+  const asg = [...new Set(people.assignees)];
+  return [
+    selFor(base, 'reporter', P.reporter || '', [['', `Raised by: ${everyone}`], ['me', 'Raised by: Me'], ...people.users.map((u) => [String(u.id), `Raised by: ${u.name}`])], 'Raised by'),
+    selFor(base, 'assignee', P.assignee || '', [['', `Assigned to: ${everyone}`], ['me', 'Assigned to: Me'], ['none', 'Assigned to: Nobody'],
+      ...[...new Set([...people.users.map((u) => u.name), ...asg])].map((n) => [n, `Assigned to: ${n}`])], 'Assigned to'),
+  ];
+}
+
+function exportBox(csvHref, jsonHref) {
+  const fmtSel = h('select', { 'aria-label': 'Export format' }, h('option', { value: 'csv' }, 'CSV (Excel)'), h('option', { value: 'json' }, 'JSON'));
+  return h('span', { class: 'exportbox' }, fmtSel, h('button', { type: 'button', class: 'ghost', onclick: () => {
+    const a = h('a', { href: fmtSel.value === 'csv' ? csvHref : jsonHref, download: fmtSel.value === 'csv' ? '' : 'prodcraft-export.json' });
+    document.body.append(a); a.click(); a.remove();
+  } }, 'Export'));
+}
+
 async function viewList() {
-  const q = new URLSearchParams(location.search);
-  const status = q.get('status') || 'open'; const type = q.get('type') || ''; const tenant = q.get('tenant') || ''; const mine = q.get('mine') || '';
+  const P = listParams(); P.status ||= 'open';
   if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
-  const rows = await api(`/api/tickets?${new URLSearchParams({ status, type, tenant, mine })}`);
-  const setQ = (k, v) => { const p = new URLSearchParams(location.search); if (v) p.set(k, v); else p.delete(k); go(`/?${p}`); };
-  const sel = (k, val, opts) => h('select', { onchange: (e) => setQ(k, e.target.value) },
-    ...opts.map(([v, t]) => h('option', { value: v, selected: v === val }, t)));
+  const qs = new URLSearchParams(P);
+  const [rows, ppl] = await Promise.all([api(`/api/tickets?${qs}`), peopleFilters('/', P)]);
+  const sel = (k, opts, label) => selFor('/', k, P[k] || '', opts, label);
+  const search = h('input', { type: 'search', value: P.q || '', placeholder: 'Search ID (GRE-17, 17, B2) or title', 'aria-label': 'Search tickets', maxlength: '100' });
   const filters = h('div', { class: 'filters' },
-    sel('mine', mine, [['', ME.role === 'staff' ? 'Everyone' : `Everyone at ${ME.tenant}`], ['1', 'Raised by me']]),
-    sel('status', status, [['open', 'Open'], ['done', 'Fixed & closed'], ['all', 'Everything']]),
-    sel('type', type, [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']]),
-    ME.role === 'staff' ? sel('tenant', tenant, [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])]) : null);
+    h('form', { class: 'searchform', role: 'search', onsubmit: (e) => { e.preventDefault(); setQ('/', 'q', search.value.trim()); } }, search, h('button', { class: 'ghost', type: 'submit' }, 'Search')),
+    ...ppl,
+    sel('status', [['open', 'Open'], ['done', 'Fixed & closed'], ['all', 'Everything']], 'Status'),
+    sel('type', [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']], 'Type'),
+    ME.role === 'staff' ? sel('tenant', [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])], 'Client') : null,
+    exportBox(`/api/export.csv?list=1&${qs}`, `/api/tickets?${qs}`));
   const urgency = (t) => (isProblem(t.type) ? pill(`p-${t.priority}`, PRI_SHORT[t.priority]) : '–');
+  // Sortable header: a real link, so the sorted view can be opened in a new tab or shared.
+  const th = (key, text, cls) => {
+    const on = P.sort === key; const dir = on && P.dir !== 'desc' ? 'desc' : 'asc';
+    const p = new URLSearchParams(location.search); p.delete('mine'); p.set('sort', key); p.set('dir', dir);
+    return h('th', { class: cls, 'aria-sort': on ? (P.dir === 'desc' ? 'descending' : 'ascending') : null },
+      h('a', { href: `/?${p}`, 'data-nav': '', class: 'sort' }, text, on ? (P.dir === 'desc' ? ' ▼' : ' ▲') : ''));
+  };
   const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', {},
-    h('thead', {}, h('tr', {}, h('th', { class: 'opt' }, 'ID'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, h('th', {}, 'Title'),
-      h('th', { class: 'opt' }, 'Raised by'), h('th', { class: 'opt' }, 'Type'), h('th', {}, 'Urgency'), h('th', {}, 'Status'), h('th', { class: 'opt' }, 'Updated'))),
+    h('thead', {}, h('tr', {}, th('id', 'ID', 'opt'), ME.role === 'staff' ? h('th', { class: 'opt' }, 'Client') : null, th('title', 'Title'),
+      th('reporter', 'Raised by', 'opt'), th('assignee', 'Assigned to', 'opt'), h('th', { class: 'opt' }, 'Type'), th('priority', 'Urgency'), th('status', 'Status'),
+      th('due', 'Due', 'opt'), th('updated', 'Updated', 'opt'))),
     h('tbody', {}, ...rows.map((t) => h('tr', { class: 'click', onclick: () => go(`/t/${t.id}`) },
       h('td', { class: 'opt' }, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.key)), ME.role === 'staff' ? h('td', { class: 'opt' }, t.tenant_name) : null,
-      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, t.reporter_name), h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
-      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
-    : h('div', { class: 'card muted' }, status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
+      h('td', {}, h('a', { href: `/t/${t.id}`, 'data-nav': '' }, t.title)), h('td', { class: 'opt' }, t.reporter_name), h('td', { class: 'opt' }, t.owner || '–'),
+      h('td', { class: 'opt' }, TYPE(t.type)), h('td', {}, urgency(t)),
+      h('td', {}, pill(`st-${t.status}`, STATUS[t.status] || t.status)), h('td', { class: 'small opt' }, t.due_date || ''), h('td', { class: 'small muted opt' }, fmt(t.updated_at)))))))
+    : h('div', { class: 'card muted' }, P.q ? `No tickets match "${P.q}".` : P.status === 'open' ? 'Nothing open. 🎉' : 'Nothing here yet.');
   show(
     h('div', { class: 'actions' }, h('h1', {}, 'Tickets'),
       h('a', { class: 'primary', href: '/new', 'data-nav': '' }, '+ Report a problem'),
-      h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Make a suggestion')),
-    h('details', { class: 'card help', open: !rows.length && status === 'open' }, h('summary', {}, 'How it works'),
+      h('a', { class: 'ghost', href: '/new?type=suggestion', 'data-nav': '' }, '💡 Make a suggestion'),
+      h('a', { class: 'ghost', href: `/dashboard${P.tenant ? `?tenant=${encodeURIComponent(P.tenant)}` : ''}`, 'data-nav': '' }, '📊 Dashboard')),
+    h('details', { class: 'card help', open: !rows.length && P.status === 'open' && !P.q }, h('summary', {}, 'How it works'),
       h('ol', {},
         h('li', {}, 'Something wrong? Press "Report a problem". An idea or feedback? Press "Make a suggestion".'),
         h('li', {}, 'Add screenshots, videos or logs (up to 25 MB each) with "Add files", or paste a screenshot.'),
         h('li', {}, 'Prodcraft is alerted at once. Follow it here: New → In progress → Fixed – please check.'),
         h('li', {}, 'When it says "Fixed – please check", try it and press "Yes, it\'s fixed" or "Still broken".'),
-        h('li', {}, 'Use the first filter to see everyone\'s tickets or only the ones you raised.'))),
+        h('li', {}, 'Search by ticket number or title, filter by who raised it or who it is assigned to, and click a column to sort.'))),
     filters, table);
+}
+
+// ---------- dashboard ----------
+const CH = ['#1f4fd1', '#b26a00', '#c62828', '#2e7d32', '#6a1b9a', '#00838f'];
+function svgEl(tag, attrs, ...kids) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); e.append(...kids); return e; }
+function donut(parts) {
+  const total = parts.reduce((a, p) => a + p.n, 0) || 1; let a0 = -Math.PI / 2;
+  const svg = svgEl('svg', { viewBox: '0 0 120 120', width: '160', height: '160', role: 'img', 'aria-hidden': 'true', class: 'chart' });
+  parts.forEach((p, i) => {
+    if (!p.n) return;
+    const a1 = a0 + (p.n / total) * Math.PI * 2 - (p.n === total ? 0.0001 : 0);
+    const pt = (a, r) => `${60 + r * Math.cos(a)} ${60 + r * Math.sin(a)}`;
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    svg.append(svgEl('path', { d: `M${pt(a0, 50)} A50 50 0 ${big} 1 ${pt(a1, 50)} L${pt(a1, 30)} A30 30 0 ${big} 0 ${pt(a0, 30)} Z`, fill: CH[i % CH.length] }, svgEl('title', {}, `${p.label}: ${p.n}`)));
+    a0 = a1;
+  });
+  return svg;
+}
+function bars(groups) { // groups: [{label, open, done}]
+  const max = Math.max(1, ...groups.map((g) => g.open + g.done)); const rowH = 22; const W = 320; const L = 110;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${groups.length * rowH + 4}`, width: '100%', role: 'img', 'aria-hidden': 'true', class: 'chart' });
+  groups.forEach((g, i) => {
+    const y = i * rowH + 2; const wo = ((W - L - 30) * g.open) / max; const wd = ((W - L - 30) * g.done) / max;
+    svg.append(svgEl('text', { x: L - 6, y: y + 14, 'text-anchor': 'end', 'font-size': '11', fill: 'currentColor' }, g.label.slice(0, 18)),
+      svgEl('rect', { x: L, y, width: wo, height: rowH - 6, fill: CH[1] }), svgEl('rect', { x: L + wo, y, width: wd, height: rowH - 6, fill: CH[3] }),
+      svgEl('text', { x: L + wo + wd + 4, y: y + 14, 'font-size': '11', fill: 'currentColor' }, `${g.open}/${g.done}`));
+  });
+  return svg;
+}
+function columns(days) {
+  const max = Math.max(1, ...days.map((d) => d.n)); const W = 320; const H = 100; const bw = W / days.length;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H + 16}`, width: '100%', role: 'img', 'aria-hidden': 'true', class: 'chart' });
+  days.forEach((d, i) => {
+    const bh = (H - 12) * d.n / max;
+    svg.append(svgEl('rect', { x: i * bw + 2, y: H - bh, width: bw - 4, height: bh, fill: CH[0] }, svgEl('title', {}, `${d.date}: ${d.n}`)));
+    if (d.n) svg.append(svgEl('text', { x: i * bw + bw / 2, y: H - bh - 2, 'text-anchor': 'middle', 'font-size': '10', fill: 'currentColor' }, String(d.n)));
+    if (i % 2 === 0) svg.append(svgEl('text', { x: i * bw + bw / 2, y: H + 12, 'text-anchor': 'middle', 'font-size': '9', fill: 'currentColor' }, d.date.slice(5)));
+  });
+  return svg;
+}
+const dataTable = (caption, head, rows) => h('details', { class: 'small' }, h('summary', {}, 'Show as table'), h('table', { class: 'compact datatable' }, h('caption', {}, caption),
+  h('thead', {}, h('tr', {}, ...head.map((x) => h('th', { scope: 'col' }, x)))), h('tbody', {}, ...rows.map((r) => h('tr', {}, ...r.map((c) => h('td', {}, String(c))))))));
+
+async function viewDashboard() {
+  const P = listParams(); delete P.status; delete P.sort; delete P.dir;
+  if (ME.role === 'staff' && !TENANTS.length) TENANTS = await api('/api/tenants');
+  const qs = new URLSearchParams(P);
+  const [d, ppl] = await Promise.all([api(`/api/dashboard?${qs}`), peopleFilters('/dashboard', P)]);
+  const ST = [['new', 'New'], ['in_progress', 'In progress'], ['need_info', 'Needs input'], ['done', 'Closed']];
+  const parts = ST.map(([k, label]) => ({ label, n: d.status[k] }));
+  const legend = h('ul', { class: 'legend' }, ...parts.map((p, i) => h('li', {}, h('span', { class: 'sw', style: `background:${CH[i]}` }), `${p.label}: ${p.n}`)));
+  const pri = Object.entries(d.by_priority).map(([k, v]) => ({ label: `${k} ${PRI_SHORT[k] || ''}`, ...v }));
+  const asg = Object.entries(d.by_assignee).sort((a, b) => (b[1].open + b[1].done) - (a[1].open + a[1].done)).map(([k, v]) => ({ label: k, ...v }));
+  const stat = (n, label, cls) => h('div', { class: `stat ${cls || ''}` }, h('b', {}, String(n)), h('span', {}, label));
+  const key = h('p', { class: 'small muted' }, h('span', { class: 'sw', style: `background:${CH[1]}` }), ' open  ', h('span', { class: 'sw', style: `background:${CH[3]}` }), ' closed');
+  show(
+    h('div', { class: 'actions' }, h('h1', {}, 'Dashboard'), h('a', { class: 'ghost', href: `/${P.tenant ? `?tenant=${encodeURIComponent(P.tenant)}` : ''}`, 'data-nav': '' }, '← Ticket list'),
+      exportBox(`/api/dashboard.csv?${qs}`, `/api/dashboard?${qs}`)),
+    h('div', { class: 'filters' }, ...ppl,
+      selFor('/dashboard', 'type', P.type || '', [['', 'Problems & suggestions'], ['bug', 'Problems'], ['suggestion', 'Suggestions']], 'Type'),
+      ME.role === 'staff' ? selFor('/dashboard', 'tenant', P.tenant || '', [['', 'All clients'], ...TENANTS.map((t) => [String(t.id), t.name])], 'Client') : null),
+    h('div', { class: 'stats' }, stat(d.total, 'tickets'), stat(`${d.pct_closed}%`, 'closed'), stat(d.status.new + d.status.in_progress + d.status.need_info, 'open'),
+      stat(d.overdue, 'overdue', d.overdue ? 'warn' : '')),
+    h('div', { class: 'dash' },
+      h('section', { class: 'card' }, h('h2', {}, 'By status'), h('div', { class: 'donutwrap' }, donut(parts), legend),
+        dataTable('Tickets by status', ['Status', 'Count'], parts.map((p) => [p.label, p.n]))),
+      h('section', { class: 'card' }, h('h2', {}, 'By urgency'), key, bars(pri), dataTable('Open and closed by urgency', ['Urgency', 'Open', 'Closed'], pri.map((g) => [g.label, g.open, g.done]))),
+      h('section', { class: 'card' }, h('h2', {}, 'By assignee'), key, asg.length ? bars(asg) : h('p', { class: 'muted' }, 'No tickets yet.'),
+        dataTable('Open and closed by assignee', ['Assigned to', 'Open', 'Closed'], asg.map((g) => [g.label, g.open, g.done]))),
+      h('section', { class: 'card' }, h('h2', {}, 'Closed per day (last 14 days)'), columns(d.closed_per_day),
+        dataTable('Closed per day', ['Date', 'Closed'], d.closed_per_day.map((x) => [x.date, x.n])))));
 }
 
 // ---------- new ticket ----------

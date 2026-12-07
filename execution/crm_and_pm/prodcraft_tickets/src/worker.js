@@ -247,26 +247,129 @@ async function createTicket(req, env, me, ctx) {
   return json({ id: t.id, key: ticketKey(t) }, 201);
 }
 
-async function listTickets(req, env, me) {
-  const url = new URL(req.url);
+// Sort whitelist: the browser sends a key; only these fixed SQL expressions ever reach ORDER BY.
+const SORTS = {
+  id: ['t.number'], title: ['lower(t.title)'], priority: ['t.priority'],
+  status: [`CASE t.status WHEN 'new' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'need_info' THEN 2 WHEN 'resolved' THEN 3 WHEN 'closed' THEN 4 ELSE 5 END`],
+  due: [`CASE WHEN t.due_date = '' THEN 1 ELSE 0 END`, 't.due_date'], reporter: ['lower(u.name)'],
+  assignee: [`CASE WHEN t.owner = '' THEN 1 ELSE 0 END`, 'lower(t.owner)'], updated: ['t.updated_at'],
+};
+const DONE_SQL = `t.status IN ('resolved','closed','wont_fix')`;
+// An assignee (free-text owner) may be written as a full name or a first name.
+const nameForms = (n) => { const f = String(n || '').trim().toLowerCase(); return [f, f.split(/\s+/)[0]]; };
+
+// Filters shared by the list and the dashboard. Every value is bound, never spliced into SQL.
+function ticketFilters(url, me, { withStatus = true } = {}) {
   const s = scope(me);
   const where = [s.sql]; const binds = [...s.binds];
-  const st = url.searchParams.get('status') || 'open';
-  if (st === 'open') where.push(`t.status IN (${OPEN_STATUSES.map(() => '?').join(',')})`), binds.push(...OPEN_STATUSES);
-  else if (st === 'done') where.push(`t.status IN ('resolved','closed','wont_fix')`);
-  const ty = url.searchParams.get('type');
+  const p = url.searchParams;
+  if (withStatus) {
+    const st = p.get('status') || 'open';
+    if (st === 'open') where.push(`t.status IN (${OPEN_STATUSES.map(() => '?').join(',')})`), binds.push(...OPEN_STATUSES);
+    else if (st === 'done') where.push(DONE_SQL);
+  }
+  const ty = p.get('type');
   if (ty === 'bug') where.push(`t.type IN ('bug','defect')`);
   else if (ty === 'suggestion') where.push(`t.type IN ('suggestion','feedback')`);
-  const tn = url.searchParams.get('tenant');
+  const tn = p.get('tenant');
   if (me.role === 'staff' && tn && /^\d+$/.test(tn)) where.push('t.tenant_id = ?'), binds.push(Number(tn));
-  if (url.searchParams.get('mine') === '1') where.push('t.reporter_id = ?'), binds.push(me.id);
+  // Raised by: 'me' or a user id (legacy mine=1 still works).
+  const rep = p.get('reporter') || (p.get('mine') === '1' ? 'me' : '');
+  if (rep === 'me') where.push('t.reporter_id = ?'), binds.push(me.id);
+  else if (/^\d{1,9}$/.test(rep)) where.push('t.reporter_id = ?'), binds.push(Number(rep));
+  // Assignee: 'me', 'none', or a person's name (owner is free text).
+  const asg = (p.get('assignee') || '').slice(0, 80).trim();
+  if (asg === 'none') where.push(`t.owner = ''`);
+  else if (asg) { const [full, first] = nameForms(asg === 'me' ? me.name : asg); where.push('lower(trim(t.owner)) IN (?, ?)'), binds.push(full, first); }
+  // Search: ticket ID (GRE-17, GRE-INT-17, INT-17, 17), external key (B2) or title text, case-insensitive.
+  const q = (p.get('q') || '').slice(0, 100).trim();
+  if (q) {
+    const or = [`lower(t.title) LIKE ? ESCAPE '\\'`], ob = [`%${q.toLowerCase().replace(/[\\%_]/g, (c) => '\\' + c)}%`];
+    const m = q.match(/^(?:[a-z]{1,3}-)?(int-)?(\d{1,9})$/i);
+    if (m) or.push('t.number = ?'), ob.push(m[1] ? -Number(m[2]) : Number(m[2]));
+    or.push('lower(t.external_key) = ?'), ob.push(q.toLowerCase());
+    where.push(`(${or.join(' OR ')})`), binds.push(...ob);
+  }
+  return { where, binds };
+}
+
+async function queryList(url, me, env, full = false) {
+  const { where, binds } = ticketFilters(url, me);
+  const key = url.searchParams.get('sort');
+  const dir = url.searchParams.get('dir') === 'desc' ? 'DESC' : 'ASC';
+  const order = Object.hasOwn(SORTS, key)
+    ? [...SORTS[key], 't.id'].map((e) => `${e} ${dir}`).join(', ')
+    : `CASE WHEN ${DONE_SQL} THEN 1 ELSE 0 END, t.priority, t.updated_at DESC`;
   const rows = await env.DB.prepare(
-    `SELECT t.id, t.number, t.type, t.title, t.severity, t.priority, t.status, t.created_at, t.updated_at, tn.slug AS tenant_slug, tn.name AS tenant_name,
-            u.name AS reporter_name
+    `SELECT ${full ? 't.*,' : `t.id, t.number, t.type, t.title, t.severity, t.priority, t.status, t.created_at, t.updated_at, t.owner, t.due_date, t.reporter_id,
+            t.external_key,`} tn.slug AS tenant_slug, tn.name AS tenant_name, u.name AS reporter_name
      FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id JOIN users u ON u.id = t.reporter_id WHERE ${where.join(' AND ')}
-     ORDER BY CASE WHEN t.status IN ('resolved','closed','wont_fix') THEN 1 ELSE 0 END, t.priority, t.updated_at DESC LIMIT 500`)
+     ORDER BY ${order} LIMIT 500`)
     .bind(...binds).all();
-  return json(rows.results.map((r) => ({ ...r, key: ticketKey(r) })));
+  return rows.results.map((r) => {
+    const o = { ...r, key: ticketKey(r) };
+    if (me.role !== 'staff') { delete o.external_key; delete o.staff_notes; delete o.internal; }
+    return o;
+  });
+}
+
+async function listTickets(req, env, me) {
+  return json(await queryList(new URL(req.url), me, env));
+}
+
+// People a viewer can filter by: the tenant's active users plus Prodcraft staff, and assignee names in use.
+async function listPeople(req, env, me) {
+  const url = new URL(req.url);
+  const tn = me.role === 'staff' ? url.searchParams.get('tenant') : String(me.tenant_id);
+  const tid = tn && /^\d+$/.test(tn) ? Number(tn) : null;
+  const users = await env.DB.prepare(
+    `SELECT id, name FROM users WHERE disabled = 0 AND (role = 'staff' OR ${tid == null ? '1=1' : 'tenant_id = ?'}) ORDER BY lower(name)`)
+    .bind(...(tid == null ? [] : [tid])).all();
+  const f = ticketFilters(new URL('http://x/?status=all' + (tid != null ? `&tenant=${tid}` : '')), me);
+  const owners = await env.DB.prepare(
+    `SELECT DISTINCT trim(t.owner) AS name FROM tickets t WHERE ${f.where.join(' AND ')} AND t.owner != '' ORDER BY lower(trim(t.owner))`)
+    .bind(...f.binds).all();
+  return json({ users: users.results, assignees: owners.results.map((r) => r.name) });
+}
+
+// Progress dashboard. Same scope() + filters as the list, so a client's counts never include staff-only rows.
+async function dashboard(req, env, me) {
+  const resp = await dashboardData(req, env, me);
+  if (!new URL(req.url).pathname.endsWith('.csv')) return json(resp);
+  const r = resp; const rows = [];
+  for (const [k, v] of Object.entries(r.status)) rows.push({ Section: 'Status', Item: k, Count: v });
+  rows.push({ Section: 'Summary', Item: 'total', Count: r.total }, { Section: 'Summary', Item: 'pct_closed', Count: r.pct_closed }, { Section: 'Summary', Item: 'overdue', Count: r.overdue });
+  for (const [k, v] of Object.entries(r.by_priority)) rows.push({ Section: 'Priority', Item: k, Open: v.open, Closed: v.done });
+  for (const [k, v] of Object.entries(r.by_assignee)) rows.push({ Section: 'Assignee', Item: k, Open: v.open, Closed: v.done });
+  for (const d of r.closed_per_day) rows.push({ Section: 'Closed per day', Item: d.date, Count: d.n });
+  return csvResponse(csv(rows, ['Section', 'Item', 'Count', 'Open', 'Closed']), `prodcraft-dashboard-${new Date().toISOString().slice(0, 10)}.csv`);
+}
+
+async function dashboardData(req, env, me) {
+  const url = new URL(req.url);
+  const { where, binds } = ticketFilters(url, me, { withStatus: false });
+  const rows = (await env.DB.prepare(
+    `SELECT t.status, t.priority, t.owner, t.due_date, COALESCE(t.closed_at, t.resolved_at, t.updated_at) AS done_at
+     FROM tickets t JOIN users u ON u.id = t.reporter_id WHERE ${where.join(' AND ')}`).bind(...binds).all()).results;
+  const today = new Date().toISOString().slice(0, 10);
+  const out = { total: rows.length, status: { new: 0, in_progress: 0, need_info: 0, done: 0 }, pct_closed: 0, overdue: 0,
+    by_priority: {}, by_assignee: {}, closed_per_day: [] };
+  for (const p of PRIORITIES) out.by_priority[p] = { open: 0, done: 0 };
+  const perDay = {};
+  for (let i = 13; i >= 0; i--) perDay[new Date(Date.now() - i * 86400000).toISOString().slice(0, 10)] = 0;
+  for (const r of rows) {
+    const done = !OPEN_STATUSES.includes(r.status); const k = done ? 'done' : 'open';
+    if (done) out.status.done++; else out.status[r.status]++;
+    if (out.by_priority[r.priority]) out.by_priority[r.priority][k]++;
+    const who = (r.owner || '').trim() || 'Unassigned';
+    (out.by_assignee[who] ||= { open: 0, done: 0 })[k]++;
+    if (!done && r.due_date && r.due_date < today) out.overdue++;
+    const day = done && r.done_at ? String(r.done_at).slice(0, 10) : null;
+    if (day && day in perDay) perDay[day]++;
+  }
+  out.pct_closed = rows.length ? Math.round((out.status.done / rows.length) * 100) : 0;
+  out.closed_per_day = Object.entries(perDay).map(([date, n]) => ({ date, n }));
+  return out;
 }
 
 async function getTicket(env, me, id) {
@@ -506,12 +609,15 @@ async function scopedTickets(req, env, me) {
 
 async function exportCsv(req, env, me) {
   const isProblem = (t) => t.type === 'bug' || t.type === 'defect';
-  const rows = (await scopedTickets(req, env, me)).map((t) => ({
+  const url = new URL(req.url);
+  // list=1: exactly what the list shows (search, filters, sort); otherwise every ticket the viewer may see.
+  const src = url.searchParams.get('list') === '1' ? await queryList(url, me, env, true) : await scopedTickets(req, env, me);
+  const rows = src.map((t) => ({
     ID: ticketKey(t), Client: t.tenant_name, Type: isProblem(t) ? 'Problem' : 'Suggestion', Title: t.title,
     'How serious': isProblem(t) ? SEV_WORD[t.severity] : '', 'How urgent': isProblem(t) ? PRI_WORD[t.priority] : '',
     Status: LABEL[t.status] || t.status, Impact: t.impact, 'Steps / idea': t.steps, 'Done when': t.acceptance,
     'Page link': t.page_url, 'Reported by': t.reporter_name, Reported: t.created_at, 'First reply': t.first_response_at || '',
-    Fixed: t.resolved_at || '', Closed: t.closed_at || '' }));
+    Fixed: t.resolved_at || '', Closed: t.closed_at || '', Assignee: t.owner || '', Due: t.due_date || '' }));
   const cols = rows.length ? Object.keys(rows[0]) : ['ID'];
   return csvResponse(csv(rows, cols), `prodcraft-tickets-${new Date().toISOString().slice(0, 10)}.csv`);
 }
@@ -685,6 +791,8 @@ async function api(req, env, ctx, path) {
   if (me.must_change_pw) throw new HttpError(403, 'Please set a new password first.');
   if (path === '/api/tickets' && req.method === 'GET') return listTickets(req, env, me);
   if (path === '/api/tickets' && req.method === 'POST') return createTicket(req, env, me, ctx);
+  if (path === '/api/people' && req.method === 'GET') return listPeople(req, env, me);
+  if ((path === '/api/dashboard' || path === '/api/dashboard.csv') && req.method === 'GET') return dashboard(req, env, me);
   let m;
   if ((m = path.match(/^\/api\/tickets\/(\d+)$/)) && req.method === 'GET') return getTicket(env, me, m[1]);
   if ((m = path.match(/^\/api\/tickets\/(\d+)\/files$/)) && req.method === 'POST') return startUpload(req, env, me, m[1], ctx);
