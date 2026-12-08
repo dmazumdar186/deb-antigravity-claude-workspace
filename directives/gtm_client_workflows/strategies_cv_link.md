@@ -11,42 +11,80 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
 
 ## Inputs
 1. `--site ie|uk`.
-2. `--names FILE`: JSON {archive rel path → original zip file name}. The archive key is
+2. `--target staging|production` (required). `TARGETS` maps each to its D1 database id and CV R2 bucket
+   (`greenjobs-cvs-staging` / `greenjobs-cvs`, the wrangler.toml CVS binding per environment).
+3. `--names FILE` (required unless `--verify`): JSON {archive rel path → original zip file name}. The archive key is
    `<prefix>/<site>/_unmatched/<sha256('/'.join(zip path parts))[:12]><ext lower>`; the name comes from the zip listing.
-3. Env: `CLOUDFLARE_ACCOUNT_ID`; archive S3 key (`R2_*`, read only); one of `GREENJOBS_CF_TOKEN`,
+4. `--prefix` (default `cv_inbox`, the fetch step's `--r2-prefix`); `--live` (default dry run: reads only);
+   `--verify` with `--sample N` (default 200); `--limit N` (first N accounts, canary); `--workers` (default 12);
+   `--report FILE` (required).
+5. Env: `CLOUDFLARE_ACCOUNT_ID`; archive S3 key (`R2_*`, read only); one of `GREENJOBS_CF_TOKEN`,
    `CLOUDFLARE_API_TOKEN`, `GREENJOBS_CF_TOKEN_B` (D1 + R2 REST; all are rotated). The archive S3 key gets 403 on
-   `greenjobs-cvs`, so production objects go through the Cloudflare REST object API.
-4. D1 `greenjobs`: `account_sources` (site, kind='candidate', source_id = n of `CV_<n>.<ext>`, cv_filename) and `accounts.status`.
+   the CV buckets, so target objects go through the Cloudflare REST object API.
+6. D1 of the target: `account_sources` (site, kind='candidate', source_id = n of `CV_<n>.<ext>`, cv_filename) and `accounts.status`.
 
 ## Mapping rule
 1. `CV_<n>.<ext>` → account with `account_sources(site, 'candidate', source_id=n)`.
 2. The file equal to `cv_filename` is current; other files of n are previous.
 3. No current file in the export → best other non-empty file becomes current (`current_fallback`: pdf > docx > doc).
 4. No account → `no_candidate_account_for_id`; account deleted → `account_deleted`; name not `CV_<n>` → `name_not_CV_n`.
-5. Bytes not PDF/DOC/DOCX (by magic bytes, `accounts_import.cv_kind`) → converted to PDF with LibreOffice
-   headless; conversion failure → `failed` (fix and rerun).
-6. 0-byte file → `empty_file` (listed; nothing to store). Same content twice for one account → `duplicate_content_same_account`.
+5. `salvage()` runs before conversion: an RMS-encrypted file (`MSMAMARPCRYPT` header) → outcome `unreadable_source`
+   with its reason, nothing stored; a PDF behind a junk prefix is cut to its `%PDF-` offset; a text-only file is
+   converted as rtf / html / txt by its head; a fragment under 1024 bytes with no document signature →
+   `unreadable_source` (reason gives the byte count).
+6. Bytes not PDF/DOC/DOCX (by magic bytes, `accounts_import.cv_kind`) → converted to PDF with LibreOffice
+   headless (`to_pdf`: one profile dir per thread, a separate `out/` outdir so a `.pdf` input is never its own
+   output); conversion failure → `failed` (fix and rerun).
+7. 0-byte file → `empty_file` (listed; nothing to store). Same content twice for one account → `duplicate_content_same_account`.
 
 ## Outputs
-1. R2 `greenjobs-cvs`: `accounts/<account_id>/cv/import-<archive sha256[:16]>.<ext>`.
+1. R2 bucket of the target: `accounts/<account_id>/cv/import-<archive sha256[:16]>.<ext>`.
 2. D1 `account_cvs` rows, origin `import`; previous rows inserted first, then the current one (CASE: current only if
    the account has no current row, so a candidate's own upload always wins). Every INSERT is guarded by NOT EXISTS on
    store_key and on (account_id, 'import', sha256), account not deleted, source row still matching.
-3. `--report` JSON: counts, roles, conversions, unmatched reasons, failed files, per-file outcome (internal ids and
-   hashed archive keys only; no names, emails or file names).
+3. Promote step per account (emitted when the account has new statements or any existing import rows): the newest
+   non-deleted import row goes `previous → current` only if the account has no current row. This also repairs an
+   account that an earlier run left with only 'previous' imports and no current row; 0 rows when a current exists.
+4. `--report` JSON: target, counts, roles, conversions, unmatched reasons, `sql_statements`, `failed_sql_batches` +
+   `failed_batches` (statement count and error per failed D1 batch), failed files, per-file outcome, and a `proof`
+   block: `archive == mapped + unmatched` and `files this run == sum(outcomes)` (internal ids and hashed archive
+   keys only; no names, emails or file names).
+5. `--verify` report: import rows vs R2 listing (missing, size mismatch), sha sample mismatches, accounts without any
+   current (upload-current excluded), multi-current; prints `VERIFY PASS|FAIL`.
 
 ## Steps
-1. Dry run (default) with `--limit 300`; then `--live --limit 5` canary; `--verify`; rerun the canary (expect
-   `already_linked` only); then the full `--live` run; `--verify --sample 500`; full rerun (expect 0 linked).
-2. Speed: ~8.8 PUT/s with 12 workers and 3 tokens (measured 2026-12-08; no 429 seen).
+1. Operator rule: every live run goes to `--target staging` first, in full, in this order; only then `--target production`:
+   1. the live run (`--live`);
+   2. `--verify --sample 500` (expect `VERIFY PASS`);
+   3. a rerun that must show `linked` 0 (no-op, `already_linked` only);
+   4. a Worker check: a temp session per sampled account, GET `/<site>/account/` and `/<site>/account/cv`; the
+      served sha256 equals the D1 row.
+2. Within a target: dry run (default) with `--limit 300`; then `--live --limit 5` canary; `--verify`; rerun the canary
+   (expect `already_linked` only); then the full `--live` run and steps 1.2–1.4.
+3. The staging Worker check targets the Pages hosts (`greenjobs-gj-stg-ie.pages.dev` and the UK equivalent); the
+   `workers.dev` hosts now answer 301 to Pages and must not be used for the check.
+4. Speed: ~8.8 PUT/s with 12 workers and 3 tokens (measured 2026-12-08; no 429 seen).
+5. Staging IE evidence, 2026-12-08: outcomes linked 2 / already_linked 13302 / empty_file 69 / unreadable_source 3 /
+   failed 0; unmatched `no_candidate_account_for_id` 108; verify PASS (sha sample 500, 0 mismatch); rerun no-op
+   (already_linked 13304); Worker check 10/10.
 
 ## Edge cases
-1. D1 batch fails after the R2 PUT: the run stops; rerun re-PUTs the same key (idempotent) and inserts the row.
+1. D1 batch fails after the R2 PUT (after 6 tries with backoff on 429/5xx): the batch is recorded in the report
+   (`failed_batches`), the run goes on, and exits 1 at the end; rerun re-PUTs the same key (idempotent) and inserts
+   the row. An interrupted live run prints `RUN INTERRUPTED n/m files processed`.
+4. No Cloudflare token in env → SystemExit; names map not equal to the archive listing → exit 2 with the four counts.
+5. A file whose archive sha/size differs from the listing, or whose archive object is missing → `failed` (never aborts).
+6. No `soffice`/`libreoffice` on PATH or conversion timeout (180 s) → conversion returns nothing → `failed`.
 2. A migrated candidate's first upload demotes the import current row and prunes previous rows down to
    `ACCOUNT_CV_KEEP_VERSIONS - 1` (worker behaviour, routes.js upload).
 3. `cv_filename` recorded but no file in the export: ie 8, uk 7 (2026-12-08); those accounts keep the
    "CV has not arrived yet" note unless another file of theirs was promoted.
 
 ## Contract
-Idempotent; dry run by default; `--live` writes production. Exit 1 if any file failed, 2 if the names map does not
-match the archive listing exactly.
+Idempotent; dry run by default; `--live` writes the `--target` (staging before production, always). Exit 1 if any
+file failed or any D1 batch failed (also `--verify` FAIL), 2 if the names map does not match the archive listing exactly.
+
+## Changelog
+| Date | Change |
+|------|--------|
+| 2026-12-08 | Required `--target staging\|production`; staging-first operator rule with Worker check on Pages hosts; failed D1 batches reported + exit 1; promote step repairs previous-only accounts; `salvage()` (RMS, junk-prefixed PDF, text as rtf/html/txt, small fragments); `to_pdf` separate outdir; proof block; staging IE evidence. |
