@@ -53,8 +53,11 @@ from accounts_import import (
     cv_kind,
 )  # noqa: E402  (same magic-byte rule as the import and the worker)
 
-DB_ID = "80afd052-3b92-419e-8ad9-b5b3d8fc445b"  # D1 greenjobs (production)
-CV_BUCKET = "greenjobs-cvs"  # production CVS binding
+TARGETS = {  # wrangler.toml: [[d1_databases]] / [[r2_buckets]] CVS binding per environment
+    "production": ("80afd052-3b92-419e-8ad9-b5b3d8fc445b", "greenjobs-cvs"),
+    "staging": ("0fdfac64-cd0f-47f0-b59e-9ada16d6ec21", "greenjobs-cvs-staging"),
+}
+DB_ID, CV_BUCKET = TARGETS["staging"]  # set by --target in main()
 TOKENS = ["GREENJOBS_CF_TOKEN", "CLOUDFLARE_API_TOKEN", "GREENJOBS_CF_TOKEN_B"]
 NAME = re.compile(r"^CV_(\d+)\.([A-Za-z0-9]+)$")
 CT = {
@@ -283,11 +286,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument(
+        "--target",
+        choices=sorted(TARGETS),
+        required=True,
+        help="D1 + CV bucket to read/write (run staging first, then production)",
+    )
+    ap.add_argument(
         "--report",
         required=True,
         help="JSON report path (counts + internal ids; no names/emails)",
     )
     a = ap.parse_args(argv)
+    global DB_ID, CV_BUCKET
+    DB_ID, CV_BUCKET = TARGETS[a.target]
+    print(f"target {a.target}: d1 {DB_ID[:8]} bucket {CV_BUCKET}")
     os.umask(0o077)
     out = bot.Out()
     cf = CF(out)
@@ -337,6 +349,7 @@ def main(argv: list[str] | None = None) -> int:
     results: list[dict] = []
     res_lock = threading.Lock()
     sql_q: list[str] = []
+    failed_batches: list[dict] = []
     stats = collections.Counter()
 
     def flush(force: bool = False) -> None:
@@ -346,7 +359,13 @@ def main(argv: list[str] | None = None) -> int:
             batch = sql_q[:]
             sql_q.clear()
         if a.live:
-            cf.d1("\n".join(batch))
+            try:
+                cf.d1("\n".join(batch))
+            except Exception as e:  # noqa: BLE001  a failed batch is counted and reported, the run goes on
+                with res_lock:
+                    failed_batches.append({"statements": len(batch), "error": str(e)[:300]})
+                print(f"  D1 batch FAILED ({len(batch)} statements): {str(e)[:200]}", flush=True)
+                return
         stats["sql_statements"] += len(batch)
 
     def do_account(aid: str) -> list[str]:
@@ -431,6 +450,13 @@ def main(argv: list[str] | None = None) -> int:
                 o["outcome"] = "failed"
                 o["error"] = str(e)[:200]
             results.append(o)
+        if stmts or existing_by_acct.get(aid):  # also repairs an earlier run that left only 'previous' imports; 0 rows when a current exists
+            stmts.append(
+                "UPDATE account_cvs SET status = 'current' WHERE account_id = "
+                f"{L(aid)} AND status = 'previous' AND origin = 'import' AND version = (SELECT MAX(version) FROM account_cvs "
+                f"WHERE account_id = {L(aid)} AND status <> 'deleted') AND NOT EXISTS (SELECT 1 FROM account_cvs "
+                f"WHERE account_id = {L(aid)} AND status = 'current');"
+            )
         return stmts
 
     existing_by_acct = collections.defaultdict(list)
@@ -458,6 +484,8 @@ def main(argv: list[str] | None = None) -> int:
         flush(force=True)
     finally:
         shutil.rmtree(work, ignore_errors=True)
+        if a.live and len(results) < n_files:
+            print(f"RUN INTERRUPTED: {len(results)}/{n_files} files processed", flush=True)
 
     c = collections.Counter(r["outcome"] for r in results)
     conv = sum(1 for r in results if r.get("converted"))
@@ -476,6 +504,8 @@ def main(argv: list[str] | None = None) -> int:
         "converted_to_pdf": conv,
         "unmatched": dict(reasons),
         "sql_statements": stats["sql_statements"],
+        "failed_sql_batches": len(failed_batches),
+        "target": a.target,
         "api_calls": {f"{m} {s}": n for (m, s), n in cf.calls.items()},
         "secs": int(time.time() - t0),
         "proof": {
@@ -488,6 +518,7 @@ def main(argv: list[str] | None = None) -> int:
             for u in unmatched
         ],
         "failed_files": [r for r in results if r["outcome"] == "failed"],
+        "failed_batches": failed_batches,
         "files": [
             {
                 k: r.get(k)
@@ -515,7 +546,7 @@ def main(argv: list[str] | None = None) -> int:
             }
         )
     )
-    return 1 if c.get("failed") else 0
+    return 1 if (c.get("failed") or failed_batches) else 0
 
 
 def verify(a: argparse.Namespace, cf: CF, out: bot.Out) -> int:
@@ -523,7 +554,7 @@ def verify(a: argparse.Namespace, cf: CF, out: bot.Out) -> int:
     every account with import rows has exactly one current row."""
     rows = cf.rows(
         "SELECT c.account_id, c.store_key, c.sha256, c.bytes, c.status FROM account_cvs c "
-        "WHERE c.origin = 'import' AND c.account_id IN (SELECT account_id FROM account_sources "
+        "WHERE c.origin = 'import' AND c.status <> 'deleted' AND c.account_id IN (SELECT account_id FROM account_sources "
         f"WHERE site = {L(a.site)} AND kind = 'candidate') ORDER BY c.store_key"
     )
     objs = cf.list("accounts/")
@@ -553,6 +584,7 @@ def verify(a: argparse.Namespace, cf: CF, out: bot.Out) -> int:
     multi = [x for x, n in cur.items() if n > 1]
     rep = {
         "site": a.site,
+        "target": a.target,
         "import_rows": len(rows),
         "accounts": len(accts),
         "status": dict(collections.Counter(r["status"] for r in rows)),
