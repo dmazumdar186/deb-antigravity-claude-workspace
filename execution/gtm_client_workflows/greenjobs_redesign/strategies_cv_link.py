@@ -562,6 +562,8 @@ def main(argv: list[str] | None = None) -> int:
                     "ext",
                     "bytes",
                     "converted",
+                    "reason",  # unreadable_source evidence (bounded gates: every reject carries its reason)
+                    "error",  # failed outcome cause
                 )
             }
             for r in results
