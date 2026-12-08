@@ -5,8 +5,10 @@ description: Guardrail for the Strategies CV import: a sample of imported curren
 inputs: --site ie|uk, --target staging|production, --sample N (default 200), --report FILE, --min-match (default
   0.80 of CVs with readable text), --max-baseline (default 0.05), --max-wrong (default 0: sampled CVs that miss
   their owner but carry another account's email), --max-ambiguous (default 0.01 of readable: the same, but the owner
-  account has no first or last name, so the legacy site may hold one person under two sign-ups; counted and listed,
-  never silently passed), --single-site (staging only: skip accounts that also hold a CV-bearing source on the other
+  account has no first or last name, or every other account the CV names shares the owner's first name with a
+  different surname (a second sign-up after a surname change); the legacy site may hold one person under two
+  sign-ups. Counted per reason and listed, never silently passed. A mapping error pairs CVs with strangers, whose
+  first names differ, so it still lands in wrong_person), --single-site (staging only: skip accounts that also hold a CV-bearing source on the other
   site, whose current CV may come from that site). Env: the strategies_cv_link Cloudflare token vars.
 outputs: --report JSON (counts and account ids only; never names, emails or CV text); stdout the same counts and
   IDENTITY PASS|FAIL. Exit 0 pass, 1 fail. Reads only: no writes to D1 or R2.
@@ -128,8 +130,11 @@ def main() -> int:
                 o for o in (owner_of.get(e) for e in set(EMAIL.findall(t)))
                 if o and o["id"] != r["account_id"] and not same_person(o, r)
             ]
-            if others and not (r.get("first_name") or "").strip() and not (r.get("last_name") or "").strip():
-                ambiguous.append(r["account_id"])  # nameless owner: cannot tell a second sign-up from a stranger
+            own_first = fold(r.get("first_name") or "").split()
+            if others and not own_first and not fold(r.get("last_name") or "").split():
+                ambiguous.append((r["account_id"], "blank_owner"))  # cannot tell a second sign-up from a stranger
+            elif others and own_first and all(fold(o.get("first_name") or "").split() == own_first for o in others):
+                ambiguous.append((r["account_id"], "same_first_name"))  # e.g. a surname change between sign-ups
             elif others:  # the CV carries another member's address and not its owner's name or email
                 wrong.append(r["account_id"])
         other = rng.choice(rows)
@@ -145,8 +150,9 @@ def main() -> int:
         "readable": readable, "no_text": len(no_text), "match": match, "match_rate": round(rate, 4),
         "baseline_match": baseline, "baseline_rate": round(base, 4), "min_match": a.min_match,
         "max_baseline": a.max_baseline, "wrong_person": len(wrong), "max_wrong": a.max_wrong,
-        "ambiguous_blank_owner": len(ambiguous), "max_ambiguous": a.max_ambiguous, "single_site": a.single_site,
-        "wrong_person_account_ids": wrong, "ambiguous_account_ids": ambiguous, "mismatch_account_ids": mismatch, "pass": ok,
+        "ambiguous": len(ambiguous),
+        "ambiguous_by_reason": {k: sum(1 for _, x in ambiguous if x == k) for k in ("blank_owner", "same_first_name")}, "max_ambiguous": a.max_ambiguous, "single_site": a.single_site,
+        "wrong_person_account_ids": wrong, "ambiguous_account_ids": [i for i, _ in ambiguous], "mismatch_account_ids": mismatch, "pass": ok,
     }
     Path(a.report).write_text(json.dumps(rep, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if not k.endswith("_ids")}))
