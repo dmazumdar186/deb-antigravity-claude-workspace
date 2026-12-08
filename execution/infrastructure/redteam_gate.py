@@ -532,6 +532,18 @@ def _sentence_start(line: str, pos: int) -> bool:
     return i < 0 or line[i] in _SENT_END
 
 
+_URL_SENT_END_RE = re.compile(r"\s+[^\W\d_]")
+
+
+def _mask_url(m: re.Match) -> str:
+    # _URL_RE's \S+ swallows a sentence-final '.' ("live on www.x.co.uk. You can..."); keep it when
+    # whitespace and a capital follow, so the next word stays sentence-initial (GRE-4, 8 Dec 2026).
+    nxt = _URL_SENT_END_RE.match(m.string, m.end())
+    if m.group(0).endswith(".") and nxt and nxt.group(0)[-1].isupper():
+        return " ."
+    return " "
+
+
 def extract_names(draft_text: str, is_html: bool = False) -> list[dict]:
     """Title-Case words/sequences not at a sentence start, and email addresses."""
     raw = html_to_text(draft_text) if is_html else draft_text
@@ -542,7 +554,7 @@ def extract_names(draft_text: str, is_html: bool = False) -> list[dict]:
             addr = m.group(0).strip(".")
             if addr.lower() not in NAME_ALLOW_EMAILS:
                 out.append({"text": addr, "kind": "name", "tokens": [addr], "email": True})
-        line = _EMAIL_RE.sub(" ", _URL_RE.sub(" ", line))
+        line = _EMAIL_RE.sub(" ", _URL_RE.sub(_mask_url, line))
         words: list[tuple[str, bool, int, int]] = []
         for m in _WORD_RE.finditer(line):
             w = re.sub(r"['\u2019]s$", "", m.group(0)).rstrip("'\u2019-")
