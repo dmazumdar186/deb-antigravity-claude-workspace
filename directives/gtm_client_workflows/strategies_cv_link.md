@@ -18,6 +18,9 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
 4. `--prefix` (default `cv_inbox`, the fetch step's `--r2-prefix`); `--live` (default dry run: reads only);
    `--verify` with `--sample N` (default 200); `--limit N` (first N accounts, canary); `--workers` (default 12);
    `--report FILE` (required).
+   `--names` may be a zip holding one JSON map (the UK map is >2 MB; the redteam gate blocks commands naming files
+   >2 MB). `--exclude-keys FILE` (one archive key per line) skips archive objects that belong to the other site
+   (13,484 IE objects misfiled under `uk/`, F2).
 5. Env: `CLOUDFLARE_ACCOUNT_ID`; archive S3 key (`R2_*`, read only); one of `GREENJOBS_CF_TOKEN`,
    `CLOUDFLARE_API_TOKEN`, `GREENJOBS_CF_TOKEN_B` (D1 + R2 REST; all are rotated). The archive S3 key gets 403 on
    the CV buckets, so target objects go through the Cloudflare REST object API.
@@ -68,6 +71,13 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
    failed 0; unmatched `no_candidate_account_for_id` 108; verify PASS (sha sample 500, 0 mismatch); rerun no-op
    (already_linked 13304); Worker check 10/10.
 
+6. Staging UK, 2026-12-08: staging's UK `account_sources` held synthetic source_ids (non-numeric), so every UK file
+   was unmatched. Fix (operator-approved): remap staging's 147,847 UK candidate rows to production's numeric source_ids
+   and cv_filenames in sorted order (scratch script, idempotent, rerun no-op). After the remap the plan matched:
+   archive 80,059 (after excluding 13,484), accounts 74,689, files 79,017, unmatched 1,042.
+7. A full UK dry run converts every file (~80 s per 1,000 accounts, ~100 min); run it in the background with a
+   2-hour timeout, or skip to the canary once the plan counts match.
+
 ## Edge cases
 1. D1 batch fails after the R2 PUT (after 6 tries with backoff on 429/5xx): the batch is recorded in the report
    (`failed_batches`), the run goes on, and exits 1 at the end; rerun re-PUTs the same key (idempotent) and inserts
@@ -87,4 +97,5 @@ file failed or any D1 batch failed (also `--verify` FAIL), 2 if the names map do
 ## Changelog
 | Date | Change |
 |------|--------|
+| 2026-12-08 | `--names` zip, `--exclude-keys`; staging UK synthetic-ID remap; dry-run duration. |
 | 2026-12-08 | Required `--target staging\|production`; staging-first operator rule with Worker check on Pages hosts; failed D1 batches reported + exit 1; promote step repairs previous-only accounts; `salvage()` (RMS, junk-prefixed PDF, text as rtf/html/txt, small fragments); `to_pdf` separate outdir; proof block; staging IE evidence. |
