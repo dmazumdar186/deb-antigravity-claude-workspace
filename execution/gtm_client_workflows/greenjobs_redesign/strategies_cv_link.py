@@ -309,6 +309,11 @@ def main(argv: list[str] | None = None) -> int:
         default=0,
         help="process only the first N accounts (canary)",
     )
+    ap.add_argument(
+        "--exclude-keys",
+        help="file of archive rels (one per line) that sit under --site but belong "
+        "to another export (F2: 5104 IE files filed under uk/); each must exist",
+    )
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument(
         "--target",
@@ -342,6 +347,20 @@ def main(argv: list[str] | None = None) -> int:
         for o in arc.list_objects(f"{a.site}/")
         if o["rel"].startswith(f"{a.site}/")
     }
+    if a.exclude_keys:
+        excl = {
+            ln.strip() for ln in Path(a.exclude_keys).read_text().splitlines() if ln.strip()
+        }
+        absent = excl - set(archive)
+        overlap = excl & set(names)
+        if absent or overlap:
+            print(
+                f"exclude-keys rejected: absent_in_archive {len(absent)} "
+                f"also_in_names {len(overlap)}"
+            )
+            return 2
+        archive = {k: v for k, v in archive.items() if k not in excl}
+        print(f"excluded {len(excl)} archive keys (another export)")
     if set(archive) != set(names):
         print(
             f"names map mismatch: archive {len(archive)} names {len(names)} "
