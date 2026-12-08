@@ -67,7 +67,7 @@ CT = {
 }
 PREF = {"pdf": 0, "docx": 1, "doc": 2}
 SQL_BATCH = 40
-TRIES = 6
+TRIES = 10  # ~5 min of capped backoff: production R2/D1 throttles longer than staging (2026-12-08: 29 failed at 6 tries)
 
 
 class Fail(Exception):
@@ -479,6 +479,7 @@ def main(argv: list[str] | None = None) -> int:
             except Exception as e:  # noqa: BLE001  one bad file is reported as failed, never aborts the run
                 o["outcome"] = "failed"
                 o["error"] = str(e)[:200]
+                print(f"  FAILED: {o['error'][:160]}", file=sys.stderr, flush=True)  # HTTP code / ext only, no key or name
             results.append(o)
         if stmts or existing_by_acct.get(aid):  # also repairs an earlier run that left only 'previous' imports; 0 rows when a current exists
             stmts.append(
