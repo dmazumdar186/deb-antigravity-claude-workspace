@@ -192,7 +192,7 @@ def salvage(data: bytes, src_ext: str) -> tuple[bytes, str, str | None]:
     if b"MSMAMARPCRYPT" in data[:64]:
         return data, src_ext, "encrypted by Microsoft rights management (MSMAMARPCRYPT header); unreadable without the sender's key"
     i = data.find(b"%PDF-", 0, 4096)
-    if i > 0:  # junk prefix (5105: 22 bytes of text before %PDF-, no %%EOF; pdftotext reads 350 words)
+    if i > 0 and b"endobj" in data[i:]:  # junk prefix (5105: 22 bytes of text before %PDF-, no %%EOF; pdftotext reads 350 words)
         return data[i:], "pdf", None
     if data and sum(32 <= c < 127 or c in (9, 10, 13) for c in data[:65536]) / min(len(data), 65536) >= 0.95:
         head = data[:16].lstrip().lower()
