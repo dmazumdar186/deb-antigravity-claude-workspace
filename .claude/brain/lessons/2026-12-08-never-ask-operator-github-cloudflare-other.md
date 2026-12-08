@@ -2,7 +2,7 @@
 id: 2026-12-08-never-ask-operator-github-cloudflare-other
 triggers: secret, secrets, cloudflare_api_token, preflight, github actions, empty secret
 scope: all
-strength: 2
+strength: 3
 status: active
 created: 2026-12-08
 confirmed: 2026-12-08
