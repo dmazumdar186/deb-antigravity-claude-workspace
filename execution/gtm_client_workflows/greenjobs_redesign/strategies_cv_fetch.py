@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import sys
+import time
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -92,6 +93,68 @@ def check_url(url: str) -> str:
     )
 
 
+RANGE_CHUNK = 64 * 1024 * 1024
+
+
+def _range_get(url: str, start: int, end: int) -> requests.Response:
+    return requests.get(
+        url, headers={"Range": f"bytes={start}-{end}"}, timeout=(15, 300)
+    )
+
+
+def fetch_ranged(url: str, dest: Path, workers: int = 8, tries: int = 6) -> int | None:
+    """Download by parallel HTTP Range requests (Google Drive serves byte ranges when a whole-file GET hits its
+    download quota). Returns bytes, or None when the server does not serve ranges (caller then streams normally).
+    Every chunk must come back 206, non-HTML, exact length; the file is assembled at its offsets in dest.
+    """
+    try:
+        probe = _range_get(url, 0, 0)
+    except requests.RequestException:
+        return None
+    cr = probe.headers.get("Content-Range", "")
+    if (
+        probe.status_code != 206
+        or "html" in probe.headers.get("Content-Type", "")
+        or "/" not in cr
+    ):
+        return None
+    total = int(cr.rsplit("/", 1)[1])
+    if total > MAX_DOWNLOAD:
+        raise DataError("download larger than the cap")
+    with dest.open("wb") as fh:
+        fh.truncate(total)
+
+    def chunk(start: int) -> int:
+        end = min(start + RANGE_CHUNK, total) - 1
+        last = "no answer"
+        for attempt in range(tries):
+            try:
+                r = _range_get(url, start, end)
+                body = r.content
+                if (
+                    r.status_code == 206
+                    and "html" not in r.headers.get("Content-Type", "")
+                    and len(body) == end - start + 1
+                ):
+                    fd = os.open(dest, os.O_WRONLY)
+                    try:
+                        os.pwrite(fd, body, start)
+                    finally:
+                        os.close(fd)
+                    return len(body)
+                last = f"HTTP {r.status_code}"
+            except requests.RequestException as e:
+                last = type(e).__name__
+            time.sleep(min(60, 2**attempt))
+        raise bot.TransportError(f"CV link range failed after {tries} tries: {last}")
+
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        got = sum(pool.map(chunk, range(0, total, RANGE_CHUNK)))
+    if got != total or dest.stat().st_size != total:
+        raise bot.TransportError("CV link ranged download incomplete")
+    return total
+
+
 def fetch(url: str, dest: Path) -> int:
     """Stream the link into dest (inside the run folder). Returns bytes."""
     n = 0
@@ -101,6 +164,9 @@ def fetch(url: str, dest: Path) -> int:
             raise DataError("download larger than the cap")
         shutil.copyfile(src, dest)
         return dest.stat().st_size
+    ranged = fetch_ranged(url, dest)
+    if ranged is not None:
+        return ranged
     try:
         with requests.get(url, stream=True, timeout=(15, 300)) as r:
             if r.status_code != 200:
