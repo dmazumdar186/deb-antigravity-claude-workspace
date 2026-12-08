@@ -278,10 +278,24 @@ def build_plan(
     return dict(per), unmatched
 
 
+def load_names(p: Path) -> dict:
+    """Names map from JSON, or from a .zip holding exactly one .json member
+    (the 80k-row UK map is >2 MB; the redteam gate vouches only for data zips)."""
+    if p.suffix.lower() != ".zip":
+        return json.loads(p.read_text())
+    import zipfile
+
+    with zipfile.ZipFile(p) as zf:
+        members = [n for n in zf.namelist() if not n.endswith("/")]
+        if len(members) != 1 or not members[0].endswith(".json"):
+            raise SystemExit(f"names zip must hold exactly one .json, has {len(members)}")
+        return json.loads(zf.read(members[0]))
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--site", required=True, choices=["ie", "uk"])
-    ap.add_argument("--names", help="JSON {archive rel -> zip file name}")
+    ap.add_argument("--names", help="JSON {archive rel -> zip file name}, or a .zip holding that one JSON")
     ap.add_argument(
         "--prefix",
         default="cv_inbox",
@@ -340,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if not a.names:
         ap.error("--names is required unless --verify")
-    names = json.loads(Path(a.names).read_text())
+    names = load_names(Path(a.names))
     arc = bot.R2.from_env(a.prefix, out)
     archive = {
         o["rel"]: o["size"]
