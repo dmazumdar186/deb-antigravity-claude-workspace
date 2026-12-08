@@ -176,6 +176,28 @@ class CF:
                 return out
 
 
+def salvage(data: bytes, src_ext: str) -> tuple[bytes, str, str | None]:
+    """Repair what the export mangled before conversion. Returns (bytes, ext for LibreOffice, unreadable_reason).
+
+    Seen in 5104.zip: a real PDF behind a junk prefix; LaTeX/plain text saved as .pdf; Microsoft RMS-encrypted
+    .docx (MSMAMARPCRYPT, needs the sender's tenant key); a 162-byte fragment."""
+    if b"MSMAMARPCRYPT" in data[:64]:
+        return data, src_ext, "encrypted by Microsoft rights management (MSMAMARPCRYPT header); unreadable without the sender's key"
+    i = data.find(b"%PDF-", 0, 4096)
+    if i > 0 and b"%%EOF" in data[-2048:]:
+        return data[i:], "pdf", None
+    if data and sum(32 <= c < 127 or c in (9, 10, 13) for c in data[:65536]) / min(len(data), 65536) >= 0.95:
+        head = data[:16].lstrip().lower()
+        if head.startswith(b"{\\rtf"):
+            return data, "rtf", None
+        if head.startswith((b"<!doctype html", b"<html")):
+            return data, "html", None
+        return data, "txt", None
+    if len(data) < 1024 and not cv_kind(data):
+        return data, src_ext, f"{len(data)}-byte fragment with no document signature"
+    return data, src_ext, None
+
+
 def to_pdf(data: bytes, src_ext: str, work: Path) -> bytes | None:
     """LibreOffice headless conversion; one profile dir per thread (parallel soffice shares nothing)."""
     soffice = shutil.which("soffice") or shutil.which("libreoffice")
@@ -184,6 +206,7 @@ def to_pdf(data: bytes, src_ext: str, work: Path) -> bytes | None:
     d = Path(tempfile.mkdtemp(dir=work))
     try:
         src = d / f"in.{re.sub(r'[^a-z0-9]', '', src_ext.lower()) or 'bin'}"
+        (d / "out").mkdir()  # separate outdir: a .pdf input must never be its own output
         src.write_bytes(data)
         prof = work / f"lo_{threading.get_ident()}"
         subprocess.run(
@@ -194,14 +217,16 @@ def to_pdf(data: bytes, src_ext: str, work: Path) -> bytes | None:
                 "--convert-to",
                 "pdf",
                 "--outdir",
-                str(d),
+                str(d / "out"),
                 str(src),
             ],
             capture_output=True,
+            encoding="utf-8",
+            errors="replace",
             timeout=180,
             check=False,
         )
-        pdf = d / "in.pdf"
+        pdf = d / "out" / "in.pdf"
         if pdf.exists() and pdf.read_bytes()[:5] == b"%PDF-":
             return pdf.read_bytes()
         return None
@@ -406,15 +431,20 @@ def main(argv: list[str] | None = None) -> int:
                     raise Fail("archive sha mismatch")
                 if len(data) != r["bytes"]:
                     raise Fail("archive size mismatch")
+                data, src_ext, unreadable = salvage(data, r["ext"])
+                if unreadable:  # nobody can open it (encrypted / fragment): listed with evidence, nothing stored
+                    o["outcome"], o["reason"] = "unreadable_source", unreadable
+                    results.append(o)
+                    continue
                 k = cv_kind(data[:2_000_000])
                 if k:
                     ext, stored = k[0], data
                     o["converted"] = False
                 else:
-                    stored = to_pdf(data, r["ext"], work)
+                    stored = to_pdf(data, src_ext, work)
                     if stored is None:
                         raise Fail(
-                            f"not pdf/doc/docx and conversion failed (.{r['ext']})"
+                            f"not pdf/doc/docx and conversion failed (.{r['ext']} as .{src_ext})"
                         )
                     ext, o["converted"] = "pdf", True
                 ssha = hashlib.sha256(stored).hexdigest()
