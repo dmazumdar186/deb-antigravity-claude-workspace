@@ -405,6 +405,12 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      staging artifact; `release.py promote --execute` (previous versions, D1 export to the client's R2,
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
+  3b. Cloud route (operator 8 Dec, option 2; GitHub Actions has no Cloudflare secrets and the proxy blocks
+     writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
+     session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
+     origin/main = local HEAD and the tracked tree is clean (hook-written brain observations are stashed for the
+     run). Token map: staging `CLOUDFLARE_*`; production and the R2 ledger `GREENJOBS_CF_TOKEN`, account
+     6b0991735e0b119bf486ac8a99291402. greenjobs-ci must be green on that sha first (verify-promotable).
   4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs. If the
      record says `previous.first_deploy = true`, rollback.sh runs `release.py unroute` instead (production
      only; dry-run by default): it deletes only this Worker's routes on the two production zones (zone must be
