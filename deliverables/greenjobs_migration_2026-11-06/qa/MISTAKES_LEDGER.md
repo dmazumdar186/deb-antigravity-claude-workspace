@@ -18,3 +18,5 @@ Gate column says which kind protects it today: CODE (enforced), HOOK (injected t
 | 11 | 3 Dec | CVs not visible to employers (CV_STORAGE attach) | P0 | tests on stored CV + live apply E2E | CODE |
 | 12 | 6 Dec | No logo upload exists; never surfaced as a gap | client expectation | tracker row needed | NONE |
 | 13 | 6 Dec | Monitoring and backup workflows never ran (GREENJOBS_MONITOR_READY unset) | no alerting | NONE | NONE |
+| 14 | 8 Dec | staging-gj smoke Access secret stored nowhere (GitHub secrets write refused by the cloud proxy, env vars plain text), so the GRE-4 release could not run its full smoke | GRE-4 release ~6 h late | cloud_release.sh stage rotates the staging-only token per run, memory only, probes IE/UK 200 | CODE |
+| 15 | 8 Dec | Release paused for the operator's "GO" on a transient Cloudflare 971 throttle, after the operator had said keep going | ~15 min idle, operator stuck | 971 backoff in cloud_release.sh (rotate, ledger push/pull); brain lesson | CODE |
