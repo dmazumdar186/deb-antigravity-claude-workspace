@@ -35,7 +35,7 @@ HOSTS = {  # deploy/environments.json board_urls (staging-gj: Pages hosts; worke
         "ie": "https://greenjobs-gj-stg-ie.pages.dev",
         "uk": "https://greenjobs-gj-stg-uk.pages.dev",
     },
-    "production": {"ie": "https://greenjobs.ie", "uk": "https://greenjobs.co.uk"},
+    "production": {"ie": "https://www.greenjobs.ie", "uk": "https://www.greenjobs.co.uk"},
 }
 COOKIE = "__Host-gj_acct"
 
