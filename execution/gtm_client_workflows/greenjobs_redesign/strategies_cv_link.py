@@ -92,6 +92,13 @@ class CF:
         self._lock = threading.Lock()
         self.base = f"https://api.cloudflare.com/client/v4/accounts/{self.acct}"
         self.calls = collections.Counter()
+        self._local = threading.local()  # one keep-alive Session per worker thread (0.80 s -> 0.43 s per call, 2026-12-08)
+
+    def _sess(self) -> requests.Session:
+        s = getattr(self._local, "s", None)
+        if s is None:
+            s = self._local.s = requests.Session()
+        return s
 
     def _tok(self) -> str:
         with self._lock:
@@ -99,14 +106,15 @@ class CF:
 
     def req(self, method: str, url: str, ok=(200,), **kw) -> requests.Response:
         last = None
+        extra = kw.pop("headers", {})  # popped once: a retry after 429 keeps Content-Type
         for i in range(TRIES):
             try:
-                r = requests.request(
+                r = self._sess().request(
                     method,
                     url,
                     headers={
                         "Authorization": "Bearer " + self._tok(),
-                        **kw.pop("headers", {}),
+                        **extra,
                     },
                     timeout=180,
                     **kw,
