@@ -4,7 +4,10 @@ description: Guardrail for the Strategies CV import: a sample of imported curren
   a CV linked to the wrong person (an off-by-one or wrong-site mapping), which size and sha checks cannot see.
 inputs: --site ie|uk, --target staging|production, --sample N (default 200), --report FILE, --min-match (default
   0.80 of CVs with readable text), --max-baseline (default 0.05), --max-wrong (default 0: sampled CVs that miss
-  their owner but carry another account's email). Env: the strategies_cv_link Cloudflare token vars.
+  their owner but carry another account's email), --max-ambiguous (default 0.01 of readable: the same, but the owner
+  account has no first or last name, so the legacy site may hold one person under two sign-ups; counted and listed,
+  never silently passed), --single-site (staging only: skip accounts that also hold a CV-bearing source on the other
+  site, whose current CV may come from that site). Env: the strategies_cv_link Cloudflare token vars.
 outputs: --report JSON (counts and account ids only; never names, emails or CV text); stdout the same counts and
   IDENTITY PASS|FAIL. Exit 0 pass, 1 fail. Reads only: no writes to D1 or R2.
 """
@@ -69,12 +72,11 @@ def names_person(text: str, acct: dict) -> bool:
 
 
 def same_person(x: dict, y: dict) -> bool:
-    """Two accounts of one person (a second sign-up address): names equal, a blank name part matches anything."""
-    def eq(f: str) -> bool:
-        u, v = fold(x.get(f) or "").split(), fold(y.get(f) or "").split()
-        return not u or not v or u == v
-    return bool(fold(x.get("first_name") or "").split() or fold(y.get("first_name") or "").split()) and eq(
-        "first_name") and eq("last_name")
+    """Two accounts of one person (a second sign-up address): both first names present and equal; last names equal,
+    or one of them blank (a sign-up that skipped the surname). A blank first name never excuses a wrong-person hit."""
+    fx, fy = fold(x.get("first_name") or "").split(), fold(y.get("first_name") or "").split()
+    lx, ly = fold(x.get("last_name") or "").split(), fold(y.get("last_name") or "").split()
+    return bool(fx) and fx == fy and (not lx or not ly or lx == ly)
 
 
 def main() -> int:
@@ -85,6 +87,8 @@ def main() -> int:
     ap.add_argument("--min-match", type=float, default=0.80)
     ap.add_argument("--max-baseline", type=float, default=0.05)
     ap.add_argument("--max-wrong", type=int, default=0)
+    ap.add_argument("--max-ambiguous", type=float, default=0.01)
+    ap.add_argument("--single-site", action="store_true")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--report", required=True)
     a = ap.parse_args()
@@ -94,7 +98,10 @@ def main() -> int:
         "SELECT c.account_id, c.store_key, a.email_norm, a.first_name, a.last_name FROM account_cvs c "
         "JOIN accounts a ON a.id = c.account_id WHERE c.origin = 'import' AND c.status = 'current' "
         f"AND c.account_id IN (SELECT account_id FROM account_sources WHERE site = {link.L(a.site)} "
-        "AND kind = 'candidate') ORDER BY c.account_id"
+        "AND kind = 'candidate') "
+        + (f"AND c.account_id NOT IN (SELECT account_id FROM account_sources WHERE site <> {link.L(a.site)} "
+           "AND kind = 'candidate' AND cv_filename IS NOT NULL AND cv_filename <> '') " if a.single_site else "")
+        + "ORDER BY c.account_id"
     )
     owner_of = {
         r["email_norm"]: r
@@ -105,7 +112,7 @@ def main() -> int:
     rng = random.Random(a.seed)
     sample = rng.sample(rows, min(a.sample, len(rows)))
     readable = match = baseline = 0
-    no_text, mismatch, wrong = [], [], []
+    no_text, mismatch, wrong, ambiguous = [], [], [], []
     for r in sample:
         b = cf.get(r["store_key"])
         t = fold(text_of(b or b""))
@@ -121,7 +128,9 @@ def main() -> int:
                 o for o in (owner_of.get(e) for e in set(EMAIL.findall(t)))
                 if o and o["id"] != r["account_id"] and not same_person(o, r)
             ]
-            if others:  # the CV carries another member's address and not its owner's name or email
+            if others and not (r.get("first_name") or "").strip() and not (r.get("last_name") or "").strip():
+                ambiguous.append(r["account_id"])  # nameless owner: cannot tell a second sign-up from a stranger
+            elif others:  # the CV carries another member's address and not its owner's name or email
                 wrong.append(r["account_id"])
         other = rng.choice(rows)
         while other["account_id"] == r["account_id"] and len(rows) > 1:
@@ -130,13 +139,14 @@ def main() -> int:
     rate = match / readable if readable else 0.0
     base = baseline / readable if readable else 1.0
     ok = (readable >= FLOOR_TEXT and rate >= a.min_match and base <= a.max_baseline
-          and len(wrong) <= a.max_wrong)
+          and len(wrong) <= a.max_wrong and len(ambiguous) <= a.max_ambiguous * max(readable, 1))
     rep = {
         "site": a.site, "target": a.target, "current_import_cvs": len(rows), "sampled": len(sample),
         "readable": readable, "no_text": len(no_text), "match": match, "match_rate": round(rate, 4),
         "baseline_match": baseline, "baseline_rate": round(base, 4), "min_match": a.min_match,
         "max_baseline": a.max_baseline, "wrong_person": len(wrong), "max_wrong": a.max_wrong,
-        "wrong_person_account_ids": wrong, "mismatch_account_ids": mismatch, "pass": ok,
+        "ambiguous_blank_owner": len(ambiguous), "max_ambiguous": a.max_ambiguous, "single_site": a.single_site,
+        "wrong_person_account_ids": wrong, "ambiguous_account_ids": ambiguous, "mismatch_account_ids": mismatch, "pass": ok,
     }
     Path(a.report).write_text(json.dumps(rep, indent=1))
     print(json.dumps({k: v for k, v in rep.items() if not k.endswith("_ids")}))
