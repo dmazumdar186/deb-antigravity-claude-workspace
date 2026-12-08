@@ -31,6 +31,7 @@ import re
 import shutil
 import sys
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -215,7 +216,9 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
         existing = {o["rel"]: o for o in r2.list_objects(f"{a.site}/")}
         matched = unmatched = size = skipped = failed = 0
         every = max(1, a.progress_every)
-        for idx, f in enumerate(files, 1):
+
+        def one(f: Path) -> tuple[str, bool, int]:
+            """Upload one file; returns (status, keyed_by_member, bytes)."""
             parts = list(f.relative_to(base).parts)
             m = member_of(parts, a.site)
             rel = (
@@ -224,25 +227,33 @@ def run(a: argparse.Namespace, out: bot.Out) -> int:
                 else f"{a.site}/_unmatched/{hashlib.sha256('/'.join(parts).encode()).hexdigest()[:12]}{f.suffix.lower()}"
             )
             if already_stored(existing.get(rel), f):  # already uploaded (resume / idempotent re-run)
-                skipped += 1
-            else:
-                body = f.read_bytes()
-                digest = hashlib.sha256(body).hexdigest()
-                ctype = (
-                    "application/octet-stream"
-                    if f.suffix.lower() in NO_RENDER
-                    else mimetypes.guess_type(f.name)[0] or "application/octet-stream"
-                )
-                try:
-                    r2.put_file(rel, f, digest, ctype)
-                except bot.TransportError:  # counted and reported; the re-run resumes it
+                return "skipped", bool(m), 0
+            body = f.read_bytes()
+            digest = hashlib.sha256(body).hexdigest()
+            ctype = (
+                "application/octet-stream"
+                if f.suffix.lower() in NO_RENDER
+                else mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+            )
+            try:
+                r2.put_file(rel, f, digest, ctype)
+            except bot.TransportError:  # counted and reported; the re-run resumes it
+                return "failed", bool(m), 0
+            return "ok", bool(m), len(body)
+
+        # Uploads run in parallel (--workers); R2 calls are stateless requests with their own retries.
+        with ThreadPoolExecutor(max_workers=max(1, a.workers)) as pool:
+            for idx, (status, keyed, n) in enumerate(pool.map(one, files), 1):
+                if status == "skipped":
+                    skipped += 1
+                elif status == "failed":
                     failed += 1
                 else:
-                    matched += bool(m)
-                    unmatched += not m
-                    size += len(body)
-            if idx % every == 0:
-                out.say(f"progress {a.site}: {idx}/{len(files)} done, {skipped} skipped, {failed} failed, {size} bytes")
+                    matched += keyed
+                    unmatched += not keyed
+                    size += n
+                if idx % every == 0:
+                    out.say(f"progress {a.site}: {idx}/{len(files)} done, {skipped} skipped, {failed} failed, {size} bytes")
         out.say(
             f"{a.site}: {len(files)} CV file(s), {size} bytes uploaded to R2 {a.r2_prefix}/{a.site}/: "
             f"{matched} keyed by member, {unmatched} under _unmatched/ (staff match them by hand), "
@@ -264,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--r2", action="store_true")
     ap.add_argument("--r2-prefix", default="cv_inbox")
     ap.add_argument("--member")
+    ap.add_argument("--workers", type=int, default=8, help="parallel R2 uploads (default 8)")
     ap.add_argument("--progress-every", type=int, default=500, help="log a progress line every N files")
     ap.add_argument("--password-stdin", action="store_true",
                     help="read the zip password from stdin (one line); else env GJ_CV_ZIP_PASSWORD. Never an argument")
