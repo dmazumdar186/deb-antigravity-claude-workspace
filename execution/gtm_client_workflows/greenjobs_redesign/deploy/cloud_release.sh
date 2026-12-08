@@ -6,7 +6,8 @@
 # Usage: cloud_release.sh stage      # staging deploy + full smoke + verify-promotable + R2 ledger
 #        cloud_release.sh promote    # production promote from the staging record (rollback on smoke failure)
 # Inputs (env names only, values never printed): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN
-# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET, GH_TOKEN.
+# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN; staging-gj smoke pair is rotated per run
+# (or GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ if set).
 set -euo pipefail
 MODE="${1:?stage|promote}"
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
@@ -36,6 +37,38 @@ ledger() { CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="" p
 if [ "$MODE" = stage ]; then
   ENV=$STAGE_ENV; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_STAGING_BUILD_TOKEN:-}"
+  # staging-gj smoke credential (operator 8 Dec, MISTAKES_LEDGER): its secret is stored nowhere (the cloud proxy
+  # blocks the GitHub secrets API, and env vars are plain text), so each stage run rotates the staging-only Access
+  # service token and keeps the new pair in this process's memory. Production tokens and Access are not touched.
+  STG_TOKEN_ID=89e14512-6005-4bfa-8f6e-3b243db08595
+  if [ -z "${GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ:-}" ]; then
+    # Cloudflare error 971 (account-wide throttle, 8 Dec) is transient: back off and retry, never stop for a human.
+    for w in 60 120 240 480 0; do
+      resp="$(curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+        "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/access/service_tokens/$STG_TOKEN_ID/rotate")" \
+        || resp='{"errors":[{"code":971}]}'  # network error: treat as transient
+      jq -e . >/dev/null 2>&1 <<<"$resp" || resp='{"errors":[{"code":971}]}'  # HTML 5xx: transient
+      [ "$(jq -r '[.errors[]?.code] | index(971)' <<<"$resp")" = null ] && break
+      [ "$w" = 0 ] || { echo "Cloudflare throttle (971); retrying rotate in ${w}s"; sleep "$w"; }
+    done
+    GREENJOBS_SMOKE_ACCESS_CLIENT_ID="$(jq -r '.result.client_id // empty' <<<"$resp")"
+    GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$(jq -r '.result.client_secret // empty' <<<"$resp")"
+    unset resp
+    [ -n "$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" ] || { echo "refusing: staging-gj service token rotate failed"; exit 5; }
+    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET
+    ok=0; for i in $(seq 1 12); do
+      a=$(curl -s -o /dev/null -w '%{http_code}' -H "CF-Access-Client-Id: $GREENJOBS_SMOKE_ACCESS_CLIENT_ID" \
+        -H "CF-Access-Client-Secret: $GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" https://greenjobs-gj-stg-ie.pages.dev/api/admin/jobs) || a=000
+      b=$(curl -s -o /dev/null -w '%{http_code}' -H "CF-Access-Client-Id: $GREENJOBS_SMOKE_ACCESS_CLIENT_ID" \
+        -H "CF-Access-Client-Secret: $GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET" https://greenjobs-gj-stg-uk.pages.dev/api/admin/jobs) || b=000
+      [ "$a" = 200 ] && [ "$b" = 200 ] && { ok=1; break; }; sleep 8
+    done
+    [ "$ok" = 1 ] || { echo "refusing: rotated staging-gj token not accepted (IE $a, UK $b)"; exit 5; }
+    echo "staging-gj smoke token rotated; IE/UK admin 200"
+  else
+    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID="${GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ:?set both _STAGING_GJ vars}" \
+           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ"
+  fi
   npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
   python3 "$GJ/release.py" preflight --env $ENV
   ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
@@ -51,15 +84,23 @@ if [ "$MODE" = stage ]; then
   fi
   # The record goes to R2 whatever happened (workflow parity: if: always()).
   names=(); for f in deploy_record.json smoke.json; do [ -f "$LEDGER/$f" ] && names+=("$f"); done
-  [ ${#names[@]} = 0 ] || ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute \
-    || echo "R2 LEDGER PUSH FAILED"
+  # promote pulls this record; a throttled push (8 Dec) blocked the promote, so retry with backoff.
+  if [ ${#names[@]} != 0 ]; then
+    for w in 60 120 240 480 0; do
+      ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute && break
+      [ "$w" = 0 ] && { echo "R2 LEDGER PUSH FAILED"; break; }; sleep "$w"
+    done
+  fi
   [ "$rc" = 0 ] || { echo "STAGING FAILED (rc=$rc)"; exit "$rc"; }
   echo "STAGE OK $SHA"
 elif [ "$MODE" = promote ]; then
   ENV=production; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"; rm -rf staging_ledger
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_PROD_CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" \
          GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID=$PROD_ACCOUNT GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_PROD_BUILD_TOKEN:-}"
-  ledger pull --env "$STAGE_ENV" --sha "$SHA" --local-dir staging_ledger --execute
+  for w in 60 120 240 480 0; do  # transient R2/Cloudflare throttle (8 Dec): retry, never wait for a human
+    ledger pull --env "$STAGE_ENV" --sha "$SHA" --local-dir staging_ledger --execute && break
+    [ "$w" = 0 ] && { echo "refusing: staging record pull failed"; exit 3; }; sleep "$w"
+  done
   python3 "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
   npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
   python3 "$GJ/release.py" preflight --env $ENV
