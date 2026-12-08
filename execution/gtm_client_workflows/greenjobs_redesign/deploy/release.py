@@ -1029,7 +1029,9 @@ def ci_deploy_problem(
     live, only for the exact commit at the tip of origin/main: --sha == origin/main (read live) == local HEAD, with no
     tracked-file edits. That keeps failure (a) of 7 Dec (a stale branch's sha deployed by hand) impossible.
     Anything else (a laptop terminal, another branch, a dirty tree, an old sha) is refused."""
-    if (environ.get("GITHUB_ACTIONS") or "") == "true":
+    # A Claude cloud session always takes route 2, even if GITHUB_ACTIONS=true is set in its shell (audit 8 Dec:
+    # otherwise exporting GITHUB_ACTIONS/GITHUB_REF would skip the origin/main checks).
+    if (environ.get("GITHUB_ACTIONS") or "") == "true" and (environ.get("CLAUDE_CODE_REMOTE") or "") != "true":
         ref = environ.get("GITHUB_REF") or ""
         if not CI_REFS.match(ref):
             return f"--execute runs only from main or a release/* branch (GITHUB_REF={ref or '<unset>'})"

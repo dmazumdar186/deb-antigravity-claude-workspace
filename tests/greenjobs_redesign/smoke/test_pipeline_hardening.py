@@ -113,6 +113,7 @@ def test_execute_in_ci_runs_the_preflight_first(monkeypatch, tmp_path, capsys):
     for k in list(release.os.environ):
         if k.startswith(("GREENJOBS_", "CLOUDFLARE_")):
             monkeypatch.delenv(k)
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setattr(release, "Release", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
@@ -399,3 +400,11 @@ def test_env_ledger_push_refuses_a_record_of_another_env_or_sha(tmp_path):
     assert L.main(["push", "--env", "staging-gj", "--sha", "c" * 40, "--local-dir", str(tmp_path), "--execute"],
                   runner=r2, environ=R2ENV) == 2
     assert r2.store == {}
+
+
+def test_cloud_session_cannot_spoof_github_actions_route():
+    """Audit 8 Dec: GITHUB_ACTIONS=true exported in a cloud shell must not bypass the origin/main checks."""
+    r = release
+    env = {"CLAUDE_CODE_REMOTE": "true", "GITHUB_ACTIONS": "true", "GITHUB_REF": "refs/heads/main"}
+    assert r.ci_deploy_problem(env, sha="a" * 40, main_sha="b" * 40, head_sha="a" * 40, clean=True)
+    assert r.ci_deploy_problem(env, sha="a" * 40, main_sha="a" * 40, head_sha="a" * 40, clean=True) is None

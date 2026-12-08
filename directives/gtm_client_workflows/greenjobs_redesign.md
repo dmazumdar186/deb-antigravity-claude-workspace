@@ -409,8 +409,11 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
      session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
      origin/main = local HEAD and the tracked tree is clean (hook-written brain observations are stashed for the
-     run). Token map: staging `CLOUDFLARE_*`; production and the R2 ledger `GREENJOBS_CF_TOKEN`, account
-     6b0991735e0b119bf486ac8a99291402. greenjobs-ci must be green on that sha first (verify-promotable).
+     run). Stage targets `staging-gj` (standing order); promote pulls that env's R2 record. Token map:
+     staging-gj `CLOUDFLARE_*` (mapped to `GREENJOBS_STAGING_GJ_CLOUDFLARE_*`); production and the R2 ledger
+     `GREENJOBS_CF_TOKEN`, account 6b0991735e0b119bf486ac8a99291402. greenjobs-ci must be green on that sha first.
+     Stage pushes whatever record exists to R2 even on failure (workflow `if: always()` parity). In a cloud
+     session a spoofed `GITHUB_ACTIONS=true` is ignored: the origin/main checks always apply.
   4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs. If the
      record says `previous.first_deploy = true`, rollback.sh runs `release.py unroute` instead (production
      only; dry-run by default): it deletes only this Worker's routes on the two production zones (zone must be
