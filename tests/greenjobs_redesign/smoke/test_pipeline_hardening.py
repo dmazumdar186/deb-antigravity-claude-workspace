@@ -59,9 +59,37 @@ def test_ci_gate_allows_main_and_release(ref):
     assert release.ci_deploy_problem({"GITHUB_ACTIONS": "true", "GITHUB_REF": ref}) is None
 
 
+M = "a" * 40
+CLOUD = {"CLAUDE_CODE_REMOTE": "true"}
+
+
+def test_cloud_gate_allows_only_origin_main_tip_clean():
+    assert release.ci_deploy_problem(CLOUD, M, M, M, True) is None
+
+
+@pytest.mark.parametrize(
+    "sha,main_sha,head,clean",
+    [
+        ("b" * 40, M, M, True),  # stale / other sha
+        (M, M, "b" * 40, True),  # local HEAD behind origin/main
+        (M, M, M, False),  # dirty tree
+        (M, M, M, None),  # git status failed
+        (M, None, M, True),  # ls-remote failed
+        (None, M, M, True),  # no --sha
+    ],
+)
+def test_cloud_gate_refuses_anything_but_main_tip(sha, main_sha, head, clean):
+    assert release.ci_deploy_problem(CLOUD, sha, main_sha, head, clean)
+
+
+def test_cloud_gate_needs_remote_flag():
+    assert release.ci_deploy_problem({"CLAUDE_CODE_REMOTE": "false"}, M, M, M, True)
+
+
 @pytest.mark.parametrize("cmd,env", [("stage", "staging-gj"), ("promote", "production")])
 def test_execute_refused_outside_ci_before_anything_runs(cmd, env, monkeypatch, tmp_path, capsys):
     monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
     monkeypatch.setenv("GREENJOBS_RELEASE_TARGET", env)
 
     def boom(*a, **k):  # nothing may be constructed, let alone run

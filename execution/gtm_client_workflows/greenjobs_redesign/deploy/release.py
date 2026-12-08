@@ -10,11 +10,12 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     A first production deploy has no previous Worker version (wrangler answers "does not exist", recorded
     as previous.first_deploy); its fallback is `unroute` (takes the Worker routes off both zones, so every path
     falls through to the Pages sites), not `rollback`.
-    CI-only (operator 7 Dec): stage/promote --execute refuse unless GITHUB_ACTIONS=true on main or release/*, and
-    run the offline config preflight first (toml pins, required secret names, smoke Access token suffix).
+    Deploy origin (operator 7 Dec, widened 8 Dec): stage/promote --execute run only in GitHub Actions on main or
+    release/*, OR in a Claude cloud session (CLAUDE_CODE_REMOTE=true) whose --sha equals origin/main (fetched live)
+    and equals a clean local HEAD; then the offline config preflight (toml pins, secret names, smoke token suffix).
 inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
     check-config [--golive] | preflight --env | scan-secrets); --sha; --ledger-dir; --execute; env
-    GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF;
+    GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF or CLAUDE_CODE_REMOTE;
     Cloudflare token/account read from the env var names in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
     stdout plan. Exit 0 ok, 1 step failed, 2 usage/config, 3 gate refused (promote without a passing
@@ -1014,20 +1015,58 @@ def verify_promotable(
 CI_REFS = re.compile(r"^refs/heads/(main|release/[A-Za-z0-9._/-]+)$")
 
 
-def ci_deploy_problem(environ: dict[str, str] | Any) -> str | None:
-    """None when this process may run stage/promote --execute: GitHub Actions (GITHUB_ACTIONS=true) on main or a
-    release/* branch. Anything else (a terminal, a cloud session, another branch) is refused: failure (a) of 7 Dec was a
-    stale branch's sha deployed by hand from a session."""
-    if (environ.get("GITHUB_ACTIONS") or "") != "true":
-        return (
-            "--execute runs only in GitHub Actions (GITHUB_ACTIONS=true). Staging deploys come from greenjobs-cd-staging "
-            "on a green greenjobs-ci run on main; production from greenjobs-promote (workflow_dispatch, approval). "
-            "Drop --execute for a local dry run."
-        )
-    ref = environ.get("GITHUB_REF") or ""
-    if not CI_REFS.match(ref):
-        return f"--execute runs only from main or a release/* branch (GITHUB_REF={ref or '<unset>'})"
-    return None
+def ci_deploy_problem(
+    environ: dict[str, str] | Any,
+    sha: str | None = None,
+    main_sha: str | None = None,
+    head_sha: str | None = None,
+    clean: bool | None = None,
+) -> str | None:
+    """None when this process may run stage/promote --execute.
+
+    Route 1: GitHub Actions (GITHUB_ACTIONS=true) on main or a release/* branch.
+    Route 2 (operator 8 Dec, "option 2"): a Claude cloud session (CLAUDE_CODE_REMOTE=true), where the Cloudflare keys
+    live, only for the exact commit at the tip of origin/main: --sha == origin/main (read live) == local HEAD, with no
+    tracked-file edits. That keeps failure (a) of 7 Dec (a stale branch's sha deployed by hand) impossible.
+    Anything else (a laptop terminal, another branch, a dirty tree, an old sha) is refused."""
+    if (environ.get("GITHUB_ACTIONS") or "") == "true":
+        ref = environ.get("GITHUB_REF") or ""
+        if not CI_REFS.match(ref):
+            return f"--execute runs only from main or a release/* branch (GITHUB_REF={ref or '<unset>'})"
+        return None
+    if (environ.get("CLAUDE_CODE_REMOTE") or "") == "true":
+        if not sha or not main_sha:
+            return "cloud deploy needs --sha and a live read of origin/main (git ls-remote failed?)"
+        if sha != main_sha:
+            return f"cloud deploy only ships the tip of origin/main ({main_sha[:12]}), not {sha[:12]}"
+        if head_sha != main_sha:
+            return f"local HEAD ({(head_sha or '<unknown>')[:12]}) is not origin/main ({main_sha[:12]}): pull first"
+        if clean is not True:
+            return "cloud deploy refused: tracked files have uncommitted edits"
+        return None
+    return (
+        "--execute runs only in GitHub Actions (main or release/*) or a Claude cloud session on origin/main's tip. "
+        "Drop --execute for a local dry run."
+    )
+
+
+def _cloud_origin_facts() -> tuple[str | None, str | None, bool | None]:
+    """(origin/main sha read live, local HEAD sha, tracked tree clean). Any git failure gives None (fails closed)."""
+    def run(*cmd: str) -> str | None:
+        try:
+            r = subprocess.run(
+                ["git", *cmd], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60
+            )
+        except (OSError, subprocess.SubprocessError) as e:
+            print(f"git {cmd[0]} failed: {e}", file=sys.stderr)
+            return None
+        return r.stdout.strip() if r.returncode == 0 else None
+
+    remote = run("ls-remote", "origin", "refs/heads/main")
+    main_sha = remote.split()[0] if remote else None
+    head = run("rev-parse", "HEAD")
+    status = run("status", "--porcelain", "--untracked-files=no")
+    return main_sha, head, (status == "" if status is not None else None)
 
 
 def _token_ids(raw: Any) -> list[str]:
@@ -2269,7 +2308,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0 if rec["smoke"]["status"] == "pass" else 1
 
         if args.cmd in ("stage", "promote") and args.execute:
-            why = ci_deploy_problem(os.environ)
+            cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+            main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
+            why = ci_deploy_problem(os.environ, args.sha, main_sha, head_sha, clean)
             if why:
                 raise GateError(why)
             probs = config_preflight(cfg, args.env, os.environ)
