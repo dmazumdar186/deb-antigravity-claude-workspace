@@ -1188,5 +1188,29 @@
   "site": "ie",
   "fetched": "2026-09-28",
   "name": "Thomson Environmental Consultants"
+ },
+ "Balfour Beatty": {
+  "file": "Logo_73181.png",
+  "source": "https://www.balfourbeatty.com/images/logos/logo.svg",
+  "bytes": 16717,
+  "site": "uk"
+ },
+ "Egis": {
+  "file": "Logo_83016.png",
+  "source": "https://www.egis-group.com/_next/static/media/egis-logo.adb39a60.png",
+  "bytes": 2340,
+  "site": "uk"
+ },
+ "RES": {
+  "file": "Logo_21531.png",
+  "source": "https://www.res-group.com/wp-content/uploads/2023/05/header-logo.svg",
+  "bytes": 7418,
+  "site": "uk"
+ },
+ "JBA Consulting": {
+  "file": "Logo_64129.png",
+  "source": "https://www.jbaconsulting.com/wp-content/uploads/2025/01/JBA_GR_Logo.png",
+  "bytes": 6390,
+  "site": "uk"
  }
 }
