@@ -9,7 +9,8 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
 ## Tools/Scripts
 `execution/gtm_client_workflows/greenjobs_redesign/strategies_cv_link.py` (link + verify);
 `strategies_cv_names.py` (rebuild the names map from a zip's central directory);
-`strategies_cv_identity.py` (identity gate: sampled CVs must name their own account holder).
+`strategies_cv_identity.py` (identity gate: sampled CVs must name their own account holder);
+`strategies_cv_serve_check.py` (serve check: the live Worker serves each sampled import CV byte-identical to D1).
 
 ## Inputs
 1. `--site ie|uk`.
@@ -38,6 +39,10 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
    `--seed`, `--report FILE`, `--min-match` (default 0.80), `--max-baseline` (default 0.05), `--max-wrong` (default 0),
    `--max-ambiguous` (default 0.01 of readable), `--single-site` (staging only: skip accounts that also hold a
    CV-bearing candidate source on the other site). Env: the same Cloudflare token vars as the link script.
+9. Serve check (`strategies_cv_serve_check.py`): `--site`, `--target`, `--sample N` (default 10), `--seed` (default 1),
+   `--report FILE`. Env: `CLOUDFLARE_ACCOUNT_ID` + the same Cloudflare token vars. Writes D1 `account_sessions` rows
+   (one 10-minute session per sampled account, same shape as `createSession`) and deletes each in `finally`; no other
+   table is written. Hosts: staging Pages hosts, production `greenjobs.ie` / `greenjobs.co.uk`.
 
 ## Mapping rule
 1. `CV_<n>.<ext>` → account with `account_sources(site, 'candidate', source_id=n)`.
@@ -76,14 +81,19 @@ sha256 re-hashes equal; one current CV per account; a rerun links 0.
    `same_first_name`: every other account the CV names shares the owner's first name with a different surname),
    account ids only; prints `IDENTITY PASS|FAIL`. PASS = readable >= 20, match_rate >= 0.80, baseline_rate <= 0.05,
    wrong_person <= 0, ambiguous <= 0.01 x readable. Exit 0 pass, 1 fail.
+7. Serve-check report: site, target, host, pool, sampled, served_identical, anonymous_status, sessions_left, per-sample
+   status/sha_ok/error (account ids only); prints `SERVE PASS|FAIL`. PASS = every sample 200 with body sha256 equal to
+   `account_cvs.sha256`, anonymous GET (no cookie) answers 401, 0 sessions left. Empty pool → FAIL. Exit 0 pass, 1 fail.
 
 ## Steps
 1. Operator rule: every live run goes to `--target staging` first, in full, in this order; only then `--target production`:
    1. the live run (`--live`);
    2. `--verify --sample 500` (expect `VERIFY PASS`);
    3. a rerun that must show `linked` 0 (no-op, `already_linked` only);
-   4. a Worker check: a temp session per sampled account, GET `/<site>/account/` and `/<site>/account/cv`; the
-      served sha256 equals the D1 row.
+   4. the serve check (`strategies_cv_serve_check.py --site --target`), final gate after verify + identity: samples N
+      current-import CVs of active accounts, inserts a 10-minute `account_sessions` row each, GETs `/<site>/account/cv`
+      with the `__Host-gj_acct` cookie, compares body sha256 to D1, deletes every session it made, and checks an
+      anonymous request gets 401 (expect `SERVE PASS`).
 2. Within a target: dry run (default) with `--limit 300`; then `--live --limit 5` canary; `--verify`; rerun the canary
    (expect `already_linked` only); then the full `--live` run and steps 1.2–1.4.
    Full run order per site: staging `--live`; staging `--verify --sample 500`; staging rerun that links 0; production
@@ -130,6 +140,7 @@ file failed or any D1 batch failed (also `--verify` FAIL), 2 if the names map do
 ## Changelog
 | Date | Change |
 |------|--------|
+| 2026-12-08 | `strategies_cv_serve_check.py` added as the final gate (serve check): temp sessions, cookie GET of `/<site>/account/cv`, sha256 vs D1, anonymous 401, sessions cleaned up; `SERVE PASS\|FAIL`, exit 0/1. |
 | 2026-12-08 | `strategies_cv_names.py` (names map from zip central directory via Range) and `strategies_cv_identity.py` (identity gate: `--single-site`, `--max-ambiguous` 0.01 with `blank_owner`/`same_first_name`, `wrong_person` must be 0) documented; `salvage()` closes truncated RTF, junk-prefixed PDF needs no `%%EOF`; new `unconvertible()` → `unreadable_source` for MZ, >=50% zeros, XPS, no signature (5105: 6 files); `TRIES` 10; full staging→production run order with canary + identity 3x300; staging UK accounts synthetic so identity invalid there. |
 | 2026-12-08 | `--names` zip, `--exclude-keys`; staging UK synthetic-ID remap; dry-run duration. |
 | 2026-12-08 | Required `--target staging\|production`; staging-first operator rule with Worker check on Pages hosts; failed D1 batches reported + exit 1; promote step repairs previous-only accounts; `salvage()` (RMS, junk-prefixed PDF, text as rtf/html/txt, small fragments); `to_pdf` separate outdir; proof block; staging IE evidence. |
