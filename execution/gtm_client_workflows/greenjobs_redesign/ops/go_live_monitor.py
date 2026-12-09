@@ -1074,7 +1074,7 @@ def run(
     # downgraded note, or an alert delivered with --send), so a dry run or a failed send re-reports it next run.
     es = results.get("employer_scope_gap", {})
     scope_to = state.get("employer_scope_to")
-    if es.get("status") in (OK, NOTE) or (es.get("status") == ALERT and not es.get("blind") and send and sent_ok):
+    if es.get("status") in (OK, NOTE) or (es.get("status") == ALERT and send and sent_ok):
         scope_to = iso(now)
     new_state = {
         "last_run": iso(now),

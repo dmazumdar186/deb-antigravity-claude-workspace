@@ -122,7 +122,9 @@ export async function recoverVerified(env, recoveryId, accountId, now) {
   const taken = await db.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND id <> ?2 AND status <> 'deleted'").bind(r.new_email_norm, accountId).first();
   if (taken) return { ok: false, code: 'email_in_use' };
   const t = nowIso(now);
-  const emps = (await db.prepare("SELECT employer_id FROM account_sources WHERE account_id = ?1 AND kind = 'employer' AND employer_id IS NOT NULL").bind(accountId).all()).results;
+  // Imported employers, minus any link staff disabled on purpose (a recovery must not re-enable it).
+  const emps = (await db.prepare(`SELECT s.employer_id FROM account_sources s WHERE s.account_id = ?1 AND s.kind = 'employer' AND s.employer_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM employer_accounts ea JOIN accounts a ON a.id = ?1 WHERE ea.email_norm = a.email_norm AND ea.employer_id = s.employer_id AND ea.status <> 'active')`).bind(accountId).all()).results;
   const old = await db.prepare('SELECT email_norm FROM accounts WHERE id = ?1').bind(accountId).first();
   // 9 Dec incident: links staff added by hand (created_by staff:*) have no account_sources row. Carry every link that
   // is active on the old address to the new one, so a recovery never silently drops an employer the account posts for.

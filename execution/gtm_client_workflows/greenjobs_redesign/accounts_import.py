@@ -1905,6 +1905,12 @@ def parser() -> argparse.ArgumentParser:
         help="JSON list of {employer_id_pair, account_id or email_hash, reason}: one-sided logins accepted as is",
     )
     ap.add_argument(
+        "--skip-cross-site-gate",
+        action="store_true",
+        help="run without the other site's Recruiters export (9 Dec incident: the cross-site gate is on by default; "
+        "skipping it must be explicit and is recorded in the summary)",
+    )
+    ap.add_argument(
         "--link-cross-site",
         action="store_true",
         help="emit employer_accounts rows (created_by 'import:cross-site') for one-sided logins of CONFIRMED pairs",
@@ -1941,6 +1947,11 @@ def run(argv: list[str]) -> tuple[int, dict]:
     args.other_site_recruiters_csv = [si.check_input(p) for p in args.other_site_recruiters_csv]
     if set(args.other_site_recruiters_csv) & set(args.recruiters_csv):
         raise si.UsageError("--other-site-recruiters-csv must be the other site's export, not this site's")
+    if args.recruiters_csv and not args.other_site_recruiters_csv and not args.skip_cross_site_gate:
+        raise si.UsageError(
+            "--recruiters-csv needs --other-site-recruiters-csv (the other site's Recruiters export) so logins linked "
+            "on one site only are caught; pass --skip-cross-site-gate to run without it"
+        )
     if (args.link_cross_site or args.cross_site_allowlist or args.cross_site_detail_out) and not (
         args.other_site_recruiters_csv and args.recruiters_csv
     ):
@@ -1998,7 +2009,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
         summary["cross_site"] = xs["summary"]
     else:
         summary["cross_site"] = {
-            "status": "not_checked",
+            "status": "skipped" if args.skip_cross_site_gate else "not_checked",
             "reason": "give --recruiters-csv and --other-site-recruiters-csv (the other site's Recruiters export) "
             "to check logins linked on one site only",
         }
