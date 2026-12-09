@@ -26,3 +26,17 @@
 
 ## Left behind
 - Closed job ie:gj:94b478d3-507f-42b5-8a0f-ba7ed77b8a1a, employer row "GreenJobs internal test", application ie:apply:6f8c69a0-b5b9-48f9-830b-9c6d8e1cf7be, R2 CV object above, candidate account (+gjcand1209), audit rows. No config, DNS, Access or token change.
+
+# Round 2: signed-in apply with CV (2026-12-09 UTC)
+- Digest window (07:00Z) re-checked: outside it; job live 19:16:22Z to 19:16:30Z (8 s).
+- Sign-in by emailed link: link mail id 1a25c3b95369b73f (19:15:37Z), verify POST 303, account page shows signed-in state: PASS.
+- Profile CV upload via UI: POST /ie/account/cv 303 at 19:16:20Z. D1 account_cvs for acct:82e50c7269bfc4c740f99e0f: 1 row (version 1, 597 bytes, pdf, origin upload, status current); R2 object accounts/acct:82e50c7269bfc4c740f99e0f/cv/v1-4lKFJ1m4p_Wc.pdf 597 bytes: PASS.
+- Job 2 ie:gj:54ab5fea-b959-4e1a-af69-ea1a19ad1f03 created 201 at 19:16:22Z. Apply form while signed in (form NOT prefilled): POST /api/apply 201 at 19:16:30Z. Closed 200 at 19:16:30Z.
+- Checks:
+  1. applications.candidate_id NOT NULL: FAIL. Row ie:apply:9f8ccde2-fe7f-4507-8dc5-7ef57cf3186b has candidate_id NULL. By design: routes/apply.js never reads the session, candidate_id is only in the INSERT column list; no candidates row exists for the account (members live in accounts) and application_accounts has 0 rows for the account.
+  2. R2 application CV cv/ie/2026/12/1b3213e3-eb38-4604-9765-1134aae28e59.pdf, 597 bytes: PASS.
+  3. Employer mail id 1a25c3c635f03130 (19:16:30Z): labels INBOX, CATEGORY_UPDATES, not spam: PASS.
+  4. /ie/account/applications 200 lists both applications (jobs 1 and 2, closed), matched by email: PASS.
+  5. Profile page: "CV Stored: PDF, 1 KB, uploaded 2026-12-09" = 1 CV; D1 account_cvs rows = 1: count matches. The two application CVs are not shown on the profile (not copied there): PASS for profile CV, note.
+- Public job URL: 200 at 19:17:07Z, 410 at 19:17:38Z: PASS.
+- Left behind: closed job 2, application above, its R2 object, profile CV (R2 + D1 row), sign-in token/session rows.
