@@ -252,7 +252,7 @@ export function listRow(j, today, edCur) {
     + `<button class="save" type="button" data-save="${esc(j.id)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></article>`;
 }
 
-export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '', edOrigins = null }) {
+export function listPage({ site, today, all, shown, page, pages, filters, tally, canonical, indexable, heading = '', samePath = 'jobs/index.html', reqHost = '', edOrigins = null, baseSector = '' }) {
   const ed = edition(site);
   const topRegions = tally.regions.filter((r) => r.on_map);
   const facets = datasetFacets(site, all, tally);
@@ -260,6 +260,8 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
     today, jobs: all.map((j) => slim(j)), sectors: facets.sectors, regions: facets.regions, types: facets.types, contracts: facets.contracts,
     currency: facets.currency, regionUnit: facets.regionUnit, jobsHref: `/${site}/jobs/index.html`, home: facets.home, edition: site,
     live: true, // rendered from D1 on this request: api.js does not re-fetch it
+    // F24: a sector page's own sector; jobs.js starts its filter there so it lists what the server rendered
+    ...(baseSector ? { sector: baseSector } : {}),
   };
   const pagesPalette = jsonEmbed([...NAV.map(([href, lbl]) => ({ t: lbl, h: `/${site}/${href}` })), { t: 'Home', h: `/${site}/index.html` }]);
   const mapList = topRegions.map((r) => `<a href="/${site}/jobs/index.html?loc=${qs(r.name)}"${r.n ? '' : ' class="is-zero"'}><span>${esc(r.name)}</span><b class="num">${r.n}</b></a>`).join('');
