@@ -32,6 +32,8 @@ brief is complete; worktrees for parallel implementers.
 - `/rewind` (warm cache) over `/compact` to drop a dead end; compact before idling, never on a cold cache;
   `/compact <focus>` after a push or deploy; `/clear` at a task switch; read narrowly; never re-read what is in
   context; background long jobs, never sleep-poll; batch independent calls.
+- Main cache TTL is already 1 h; a wake after > 60 min rewrites the prefix at 2x. Self-scheduled wakes and
+  watchers land <= 55 min out and re-arm (hook `cache_warm_wake.py`; `cold-ok` for waits > 9 h, after /compact).
 - Weekly pacing: daily burn <= (weekly % left) / (days to reset, Sun 07:00). Before spawning a worker or a lens
   round, get the `/usage` weekly % if not given this session; over pace -> P0-with-deadline work only.
 

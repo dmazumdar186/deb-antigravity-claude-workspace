@@ -6,7 +6,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|mcp__.*",
+        "matcher": "Bash|mcp__.*|mcp__claude-code-remote__send_later|ScheduleWakeup",
         "hooks": [
           {
             "type": "command",

@@ -205,6 +205,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "mcp__claude-code-remote__send_later|ScheduleWakeup",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PROJECT_DIR}/.claude/hooks/cache_warm_wake.py\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PostToolUse": [

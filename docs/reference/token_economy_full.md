@@ -60,3 +60,15 @@ Rejected for now (no stated saving, or cost risk): 1h cache TTL for main/sub-age
 when a context idles > 5 min), BASH_MAX_OUTPUT_LENGTH cut, spawn depth 1 (would break workflows that nest),
 CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS (we rely on git flow). No verifiable Cherny/Karpathy posts Jun-Dec 2026
 (X blocks automated reads; one secondhand Cherny quote: "I use Fable for everything").
+
+## Cache fix 2026-12-09 ("fix tha cache issue then")
+1. Measured (local transcripts, main session, 503 calls): every main cache write is already `ephemeral_1h`, so a
+   TTL setting cannot help. 8 cold rewrites, all after gaps of 3,641-5,537 s (61-92 min), totalled 917,756 written
+   tokens = 38.1% of main writes. Wakers: 6 queued remote notifications (self-scheduled check-ins), 1 background
+   task end, 1 operator prompt. Sub-agents: 0 expiry rewrites (their 21.7% write share is fresh-prefix cost).
+2. Cost per cold wake at ~140k prefix: write 2x = ~280k token-eq vs warm read 0.1x + turn = ~25k. A 55-min re-arm
+   chain is cheaper up to ~11 hops (~9 h); past that, /compact and accept one cold start.
+3. Fix: `.claude/hooks/cache_warm_wake.py` (PreToolUse on send_later / ScheduleWakeup, global via the dispatcher)
+   refuses 56 min-9 h delays unless the message says `cold-ok`. Watchers (`run_in_background` loops) are sliced at
+   <= 55 min by rule. Canary: a live 90-min send_later was refused with the hook's message.
+4. Rejected: `CLAUDE_CODE_PROMPT_CACHE_TTL=1h` (already 1h); sub-agent 1h TTL (0 sub-agent expiries, +60% write cost).
