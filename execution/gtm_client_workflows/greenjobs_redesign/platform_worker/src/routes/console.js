@@ -18,67 +18,100 @@ const CONSOLE_HEADERS = {
   'Cross-Origin-Opener-Policy': 'same-origin',
 };
 
-// Description formatting toolbar (operator 3 Dec 2026): buttons insert only tags the board's sanitiser keeps
-// (render/sanitise.js KEEP: b, i, ul, ol, li, p, br, a with an http(s)/mailto href). No library; native buttons, so
-// Tab / Enter / Space work; Ctrl+B / Ctrl+I in the textarea.
+// Description editor (GRE-5, 9 Dec 2026; replaces the 3 Dec textarea toolbar that inserted raw tags). A
+// contenteditable box shows formatted text, never markup; the browser edits it natively, so the caret and the native
+// undo stack (Ctrl+Z / Ctrl+Y, plus the Undo / Redo buttons) survive every edit: the script NEVER rewrites the box
+// while the user types. The stored value lives in the hidden textarea name="description": it is replaced by
+// serialiseEditor(box) only on Save and only if the box was edited, so opening a job and saving it unedited keeps the
+// stored description byte-identical. Markup produced: p, br, b, i, ul, ol, li, h3 and a (http/https/mailto href);
+// the board still sanitises at render (render/sanitise.js).
 const DESC_TOOLS = [['b', '<b>B</b>', 'Bold'], ['i', '<i>I</i>', 'Italic'], ['ul', '&bull; List', 'Bulleted list'],
-  ['ol', '1. List', 'Numbered list'], ['a', 'Link', 'Link']];
+  ['ol', '1. List', 'Numbered list'], ['a', 'Link', 'Link'], ['undo', 'Undo', 'Undo (Ctrl+Z)'], ['redo', 'Redo', 'Redo (Ctrl+Y)']];
 
 /**
- * Pure: apply one toolbar action to the textarea value and selection. Returns {value, start, end} (the new
- * selection) or {error}. A plain-text description (no tags yet) is first turned into the paragraphs the board would
- * show for it (blank line = new paragraph, newline = <br>, & < > escaped), so adding one tag never loses its line
- * breaks; the selection is carried across. Runs in the browser (embedded in console.js) and in the tests.
+ * Pure over any DOM-like tree (nodeType, nodeName, nodeValue, childNodes, getAttribute): the allow-listed markup of
+ * an editor box (or of a parsed stored description / pasted HTML). Text is escaped (a no-break space becomes &nbsp;
+ * so typed double spaces survive); inline runs and line breaks are kept; blocks become paragraphs; anything else is
+ * unwrapped to its text or dropped (script, style, media, form controls). Runs in the browser and in the tests.
  */
-export function formatDesc(value, start, end, action, url) {
-  let v = String(value == null ? '' : value).replace(/\r\n?/g, '\n');
-  let s = Math.max(0, Math.min(Number(start) || 0, v.length));
-  let e = Math.max(s, Math.min(Number(end) || 0, v.length));
-  const escText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  if (!/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(v)) {
-    let out = '<p>';
-    let ns = -1;
-    let ne = -1;
-    for (let i = 0; i <= v.length; i++) {
-      if (i === s && ns < 0) ns = out.length;
-      if (i === e && ne < 0) ne = out.length;
-      if (i === v.length) break;
-      if (v[i] === '\n') {
-        let j = i;
-        while (j < v.length && v[j] === '\n') j++;
-        const rep = j - i > 1 ? '</p>\n<p>' : '<br>\n';
-        for (let k = i + 1; k < j; k++) {
-          if (k === s && ns < 0) ns = out.length + rep.length;
-          if (k === e && ne < 0) ne = out.length + rep.length;
-        }
-        out += rep;
-        i = j - 1;
-      } else out += escText(v[i]);
+export function serialiseEditor(root) {
+  const esc = (t) => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/ /g, '&nbsp;');
+  const BLOCK = /^(P|DIV|H[1-6]|BLOCKQUOTE|TABLE|THEAD|TBODY|TFOOT|TR|TD|TH|SECTION|ARTICLE|HEADER|FOOTER|MAIN|NAV|ASIDE|PRE|UL|OL|LI|HR|DL|DT|DD|FIGURE|ADDRESS)$/;
+  const DROP = /^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT|IFRAME|OBJECT|EMBED|SVG|MATH|IMG|PICTURE|VIDEO|AUDIO|CANVAS|INPUT|TEXTAREA|SELECT|BUTTON|FORM|HEAD|TITLE|META|LINK|BASE)$/;
+  const HREF = /^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>@]+@[^\s"'<>@]+\.[^\s"'<>]+)$/i;
+  const kids = (n) => Array.from(n.childNodes || []);
+  const tag = (n) => String(n.nodeName || '').toUpperCase();
+  const visible = (h) => h.replace(/<[^>]*>|&nbsp;|\s/g, '') !== '';
+  const trimBr = (h) => h.replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, '');
+  function inline(n) {
+    let s = '';
+    for (const c of kids(n)) s += one(c);
+    return s;
+  }
+  function one(c) {
+    if (c.nodeType === 3) return esc(c.nodeValue || '');
+    if (c.nodeType !== 1) return '';
+    const t = tag(c);
+    if (DROP.test(t)) return '';
+    if (t === 'BR') return '<br>';
+    if (t === 'UL' || t === 'OL') return list(c);
+    const inner = inline(c);
+    if (BLOCK.test(t)) return visible(inner) ? '<br>' + trimBr(inner) + '<br>' : ''; // a block inside a line: its own line
+    if (t === 'B' || t === 'STRONG') return visible(inner) ? '<b>' + inner + '</b>' : inner;
+    if (t === 'I' || t === 'EM') return visible(inner) ? '<i>' + inner + '</i>' : inner;
+    if (t === 'A') {
+      const h = String((c.getAttribute && c.getAttribute('href')) || '').trim();
+      return HREF.test(h) && visible(inner) ? '<a href="' + h.replace(/&/g, '&amp;') + '">' + inner + '</a>' : inner;
     }
-    v = out + '</p>';
-    s = ns;
-    e = ne;
+    // Safari can write bold/italic as styled spans; keep them as <b>/<i> instead of losing the formatting
+    const st = c.style || {};
+    if (visible(inner) && (st.fontWeight === 'bold' || Number(st.fontWeight) >= 600)) return '<b>' + inner + '</b>';
+    if (visible(inner) && st.fontStyle === 'italic') return '<i>' + inner + '</i>';
+    return inner; // span, font, u, sup ...: keep the text
   }
-  const before = v.slice(0, s);
-  const sel = v.slice(s, e);
-  const after = v.slice(e);
-  const put = (open, inner, close) => ({ value: before + open + inner + close + after, start: s + open.length, end: s + open.length + inner.length });
-  if (action === 'b' || action === 'i') return put('<' + action + '>', sel, '</' + action + '>');
-  if (action === 'a') {
-    const u = String(url == null ? '' : url).trim();
-    if (!/^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>@]+@[^\s"'<>@]+\.[^\s"'<>]+)$/i.test(u)) return { error: 'A link must start with https://, http:// or mailto: and be a full address.' };
-    return put('<a href="' + u.replace(/&/g, '&amp;').replace(/"/g, '&quot;') + '">', sel || escText(u.replace(/^mailto:/i, '')), '</a>');
+  function list(n) {
+    const t = tag(n) === 'OL' ? 'ol' : 'ul';
+    const items = [];
+    for (const c of kids(n)) {
+      if (c.nodeType === 3 && !String(c.nodeValue || '').trim()) continue;
+      const li = trimBr(c.nodeType === 1 && tag(c) === 'LI' ? inline(c) : one(c)).replace(/<br>(<[uo]l>)/g, '$1').replace(/(<\/[uo]l>)<br>/g, '$1');
+      if (visible(li)) items.push('<li>' + li + '</li>');
+    }
+    return items.length ? '<' + t + '>' + items.join('') + '</' + t + '>' : '';
   }
-  if (action === 'ul' || action === 'ol') {
-    const lines = sel.split(/<br\s*\/?>|<\/?p>|\n/i).map((x) => x.trim()).filter(Boolean);
-    const items = (lines.length ? lines : ['']).map((x) => '<li>' + x + '</li>').join('\n');
-    const low = v.toLowerCase();
-    const inP = (at) => low.lastIndexOf('<p>', at - 1) > low.lastIndexOf('</p>', at - 1);
-    const open = (inP(s) ? '</p>\n' : '') + '<' + action + '>\n';
-    const close = '\n</' + action + '>' + (inP(e) ? '\n<p>' : '');
-    return put(open, items, close);
+  function blocks(n) {
+    const out = [];
+    let buf = '';
+    const flush = () => {
+      const b = trimBr(buf.replace(/(?:<br>){3,}/g, '<br><br>'));
+      if (visible(b)) out.push('<p>' + b + '</p>');
+      buf = '';
+    };
+    for (const c of kids(n)) {
+      const t = c.nodeType === 1 ? tag(c) : '';
+      if (!t || !BLOCK.test(t)) { buf += one(c); continue; }
+      flush();
+      if (t === 'UL' || t === 'OL') { const l = list(c); if (l) out.push(l); }
+      else if (/^H[1-6]$/.test(t)) { const h = trimBr(inline(c)).replace(/<br>/g, ' '); if (visible(h)) out.push('<h3>' + h + '</h3>'); }
+      else if (t === 'LI') { const l = trimBr(inline(c)); if (visible(l)) out.push('<ul><li>' + l + '</li></ul>'); }
+      else if (t !== 'HR') out.push(...blocks(c));
+    }
+    flush();
+    return out;
   }
-  return { error: 'unknown action' };
+  return blocks(root).join('\n');
+}
+
+/**
+ * Pure: the editor box markup for a stored description. Plain text (no tags) shows as the board renders it (blank
+ * line = paragraph, newline = line break, & < > escaped); stored HTML is parsed (parse: string -> DOM-like root; in
+ * the browser an inert DOMParser document) and rebuilt by serialiseEditor, so no stored tag reaches the page as code.
+ */
+export function storedToEditor(stored, parse) {
+  const s = String(stored == null ? '' : stored).replace(/\r\n?/g, '\n');
+  if (/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(s)) return serialiseEditor(parse(s));
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  return s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n');
 }
 
 /**
@@ -99,6 +132,16 @@ export function saveErrorText(status, data, staff) {
 }
 
 const opt =(v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
+
+// F29 (Gaia, 9 Dec): the salary currency is chosen once and stored on every site row of a cross-post (no conversion).
+// The poster's own site currency is listed first and selected, so a form reset and a browser agree on the default.
+const SITE_CURRENCY = { ie: 'EUR', uk: 'GBP' };
+const CURRENCY_LABEL = { EUR: 'EUR (&euro;)', GBP: 'GBP (&pound;)' };
+function currencyOpts(site) {
+  const own = SITE_CURRENCY[site] || 'EUR';
+  return [own, ...Object.keys(CURRENCY_LABEL).filter((c) => c !== own)]
+    .map((c) => `<option value="${c}"${c === own ? ' selected' : ''}>${CURRENCY_LABEL[c]}</option>`).join('');
+}
 
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
@@ -130,12 +173,14 @@ ${regionSelect('uk')}
 <label>Salary text <input name="sal_text" maxlength="120" placeholder="e.g. EUR 55,000 - 65,000"></label>
 <label>Salary from <input name="sal_min" type="number" min="0" step="1"></label>
 <label>Salary to <input name="sal_max" type="number" min="0" step="1"></label>
+<label>Salary currency <select name="currency">${currencyOpts(site)}</select></label>
 <label>Salary per <select name="period"><option value="">year</option><option value="month">month</option><option value="day">day</option><option value="hour">hour</option></select></label>
 <label>Summary <input name="summary" maxlength="300"></label>
-<div class="desc"><label for="desc">Description</label>
-<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc">${DESC_TOOLS.map(([k, label, title]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}">${label}</button>`).join('')}</div>
-<textarea id="desc" name="description" required minlength="20" maxlength="20000" rows="10" aria-describedby="desc-hint"></textarea>
-<p id="desc-hint" class="hint">Select text, then use a button (Ctrl+B bold, Ctrl+I italic). Links: https://, http:// or mailto: only.</p></div>
+<div class="desc"><span id="desc-label" class="lbl">Description</span>
+<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc-editor">${DESC_TOOLS.map(([k, label, title]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}">${label}</button>`).join('')}</div>
+<div id="desc-editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="desc-label" aria-describedby="desc-hint" spellcheck="true"></div>
+<textarea id="desc" name="description" maxlength="20000" rows="10" hidden tabindex="-1" aria-hidden="true"></textarea>
+<p id="desc-hint" class="hint">Type as in a document: Enter starts a new paragraph, Shift+Enter a new line. Select text, then use a button (Ctrl+B bold, Ctrl+I italic, Ctrl+Z undo). Links: https://, http:// or mailto: only.</p></div>
 <label>Closing date <input name="closing" type="date"></label>
 <label>Apply via <select name="apply_mode"><option value="email">Email (on-site form)</option><option value="link">External link (ATS)</option></select></label>
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
@@ -166,7 +211,9 @@ fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}
 button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
 .desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
-.tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible{outline:2px solid #14301f;outline-offset:2px}
+.tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible,.editor:focus-visible{outline:2px solid #14301f;outline-offset:2px}
+.lbl{display:block;margin:0 0 .2rem}.editor{box-sizing:border-box;max-width:100%;width:42rem;min-height:12rem;max-height:32rem;overflow:auto;padding:.5rem .6rem;border:1px solid #767676;border-radius:2px;background:#fff;overflow-wrap:anywhere}
+.editor p,.editor ul,.editor ol,.editor h3{margin:0 0 .75em}.editor h3{font-size:1.05em}.editor a{color:#0b5d2a}
 .hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}
 header,td{overflow-wrap:anywhere}input,select,textarea,fieldset{box-sizing:border-box;max-width:100%}#pager button:disabled{opacity:.5;cursor:default}
 @media (max-width:640px){body{padding:.6rem}table.jobs,table.jobs tbody,table.jobs tr,table.jobs td{display:block;width:auto}
@@ -367,11 +414,14 @@ const CONSOLE_JS = `'use strict';
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const site = j.id.split(':')[0];
+    // F29: a job saved before the currency choice existed has none stored; the server reads that as the row's site currency
+    if (!form.elements.currency.value) form.elements.currency.value = site === 'uk' ? 'GBP' : 'EUR';
     if (j.region) form.elements['region_' + site].value = j.region;
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
     form.elements.featured.checked = Boolean(j.featured);
-    syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []);
+    syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []); loadEditor();
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
+    form.scrollIntoView({ block: 'start' }); // F31: the form sits above the jobs table; Edit brings it into view
   }
   // B4: Copy = a NEW job with the original's content. The original is never touched: job_id/version stay empty, so
   // Save POSTs a create; the closing date is left empty and required (staff set a new one).
@@ -385,6 +435,7 @@ const CONSOLE_JS = `'use strict';
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const own = String(j.id).split(':')[0];
+    if (!form.elements.currency.value) form.elements.currency.value = own === 'uk' ? 'GBP' : own === 'ie' ? 'EUR' : (SITE === 'uk' ? 'GBP' : 'EUR'); // F29
     const sites = j.sites && j.sites.length ? j.sites : [own];
     for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
     if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
@@ -392,8 +443,9 @@ const CONSOLE_JS = `'use strict';
     form.elements.closing.value = ''; form.elements.closing.required = true;
     form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
     copying = j.id;
-    syncMode(); syncSites(); showView([]);
+    syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'New job (copied from "' + j.title + '")';
+    form.scrollIntoView({ block: 'start' }); // F31
     say('Copied. Set a new closing date, check the details, then Save to post it as a new job.');
   }
   // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)
@@ -401,15 +453,19 @@ const CONSOLE_JS = `'use strict';
     copying = null; form.elements.closing.required = false;
     HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
-    syncMode(); syncSites(); showView([]);
+    syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'Post a job';
   });
   form.addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = form.elements;
     if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: invalid_input (closing). A copied job needs a new closing date.'); return; }
+    // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text)
+    if (editor && dirty) f.description.value = serialiseEditor(editor);
+    if (editor && !f.description.value.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
+    if (f.description.value.length > 20000) { say('Not saved: the description is ' + (f.description.value.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
     const body = {};
-    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'status', 'job_type', 'workplace', 'period']) {
+    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
     }
     for (const k of ['sal_min', 'sal_max']) body[k] = f[k].value === '' ? null : Number(f[k].value);
@@ -441,33 +497,76 @@ const CONSOLE_JS = `'use strict';
     }
     load();
   });
-  // Description formatting toolbar (formatDesc above, embedded verbatim)
+  // Description editor (GRE-5; serialiseEditor / storedToEditor above, embedded verbatim). The browser edits the box
+  // natively: no handler here ever rewrites it while the user types, so the caret and the native undo stack survive.
   // the bundler wraps named functions in __name(...) (esbuild keepNames); define it so the embedded copy runs in the browser
   var __name = (f) => f;
-  const formatDesc = ${formatDesc.toString()};
+  const serialiseEditor = ${serialiseEditor.toString()};
+  const storedToEditor = ${storedToEditor.toString()};
   const saveErrorText = ${saveErrorText.toString()};
   const desc = document.getElementById('desc');
+  const editor = document.getElementById('desc-editor');
   const tools = document.getElementById('desc-tools');
+  let dirty = false; // the box was edited since the stored description was loaded
+  let saved = null; // the last selection inside the box (a toolbar click may move focus)
+  const parse = (h) => new DOMParser().parseFromString(String(h), 'text/html').body; // inert: nothing in it runs
+  const exec = (cmd, arg) => document.execCommand(cmd, false, arg);
+  function loadEditor() {
+    if (!editor || typeof DOMParser === 'undefined') return;
+    // the allow-listed rebuild, parsed inert and moved in as nodes (never the stored markup itself, no HTML sink)
+    editor.replaceChildren(...Array.from(parse(storedToEditor(desc ? desc.value : '', parse)).childNodes));
+    dirty = false; saved = null;
+  }
+  function restoreSelection() {
+    editor.focus();
+    const sel = window.getSelection();
+    if (saved && sel && editor.contains(saved.startContainer)) { sel.removeAllRanges(); sel.addRange(saved); }
+  }
   function applyFmt(action) {
-    if (!desc) return;
-    const url = action === 'a' ? window.prompt('Link address (https://... or mailto:...)', 'https://') : '';
-    if (action === 'a' && url == null) { desc.focus(); return; }
-    const r = formatDesc(desc.value, desc.selectionStart, desc.selectionEnd, action, url);
-    if (r.error) { say(r.error); desc.focus(); return; }
-    desc.value = r.value;
-    desc.focus();
-    desc.setSelectionRange(r.start, r.end);
+    if (!editor) return;
+    if (action === 'undo' || action === 'redo') { restoreSelection(); exec(action); return; }
+    if (action === 'a') {
+      const keep = saved;
+      const url = String(window.prompt('Link address (https://... or mailto:...)', 'https://') || '').trim();
+      saved = keep;
+      if (!url || url === 'https://') { restoreSelection(); return; }
+      if (!/^(https?:\\/\\/[^\\s"'<>]+\\.[^\\s"'<>]+|mailto:[^\\s"'<>@]+@[^\\s"'<>@]+\\.[^\\s"'<>]+)$/i.test(url)) { say('A link must start with https://, http:// or mailto: and be a full address.'); restoreSelection(); return; }
+      restoreSelection();
+      const sel = window.getSelection();
+      if (sel && !sel.isCollapsed) exec('createLink', url);
+      else { const a = document.createElement('a'); a.href = url; a.textContent = url.replace(/^mailto:/i, ''); exec('insertHTML', a.outerHTML); }
+      return;
+    }
+    restoreSelection();
+    exec({ b: 'bold', i: 'italic', ul: 'insertUnorderedList', ol: 'insertOrderedList' }[action]);
+  }
+  if (editor && editor.addEventListener && document.addEventListener) {
+    try { exec('defaultParagraphSeparator', 'p'); exec('styleWithCSS', false); } catch (e) { /* older engines: divs, serialised as paragraphs */ }
+    editor.addEventListener('input', () => { dirty = true; });
+    document.addEventListener('selectionchange', () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer)) saved = sel.getRangeAt(0).cloneRange();
+    });
+    // paste: only the allow-listed markup (or plain text) goes in, through execCommand so Ctrl+Z undoes it
+    editor.addEventListener('paste', (ev) => {
+      const cd = ev.clipboardData;
+      if (!cd) return;
+      ev.preventDefault();
+      const html = cd.getData('text/html');
+      if (html) exec('insertHTML', serialiseEditor(parse(html)) || ' ');
+      else exec('insertText', cd.getData('text/plain'));
+    });
+    editor.addEventListener('drop', (ev) => ev.preventDefault()); // dragged-in markup would skip the paste filter
+    const label = document.getElementById('desc-label');
+    if (label) label.addEventListener('click', () => editor.focus());
   }
   if (tools && tools.querySelectorAll) {
-    for (const b of tools.querySelectorAll('button[data-fmt]')) b.addEventListener('click', () => applyFmt(b.getAttribute('data-fmt')));
+    for (const b of tools.querySelectorAll('button[data-fmt]')) {
+      b.addEventListener('mousedown', (ev) => ev.preventDefault()); // keep the selection in the box
+      b.addEventListener('click', () => applyFmt(b.getAttribute('data-fmt')));
+    }
   }
-  if (desc) {
-    desc.addEventListener('keydown', (ev) => {
-      if (!(ev.ctrlKey || ev.metaKey) || ev.altKey) return;
-      const k = String(ev.key || '').toLowerCase();
-      if (k === 'b' || k === 'i') { ev.preventDefault(); applyFmt(k); }
-    });
-  }
+  loadEditor();
   syncSites();
   load();
 })();

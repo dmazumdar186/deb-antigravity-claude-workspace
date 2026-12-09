@@ -31,3 +31,17 @@ Decision: hand off at **160,000 tokens** (`HANDOFF_TOKENS`), auto-compact window
 Shrink the 95k fixed prefix: every token removed there is saved on every call in every session and sub-agent.
 Targets: unused MCP servers and plugin skills, skill descriptions over 250 chars, unscoped rules.
 If the prefix drops to ~50k, lower `HANDOFF_TOKENS` to ~120k with no loss of working room.
+
+## Re-measured 2026-12-09 (supersedes the 160k figure above; live value 170,000)
+1. Main session transcripts in this container: 442 calls, first call 99,025 tokens, call-weighted growth 1,589/call.
+   Sub-agents: 24 calls, median first call 17,446, growth 5,055/call.
+2. Cost per call ~ 1.25*P*g/(C-P) + 0.05*(P+C) (cache write 1.25x, read 0.1x). Optimum C* = P + 5*sqrt(P*g) = ~162k.
+   170k costs +0.3% vs optimum; 400k costs +58% and never fires (auto-compact at ~183k comes first).
+3. Decision: keep HANDOFF_TOKENS=170000, global via scripts/global_layer (every project). Re-derive when P moves by >10k.
+4. Limitation: one main session was measured here. All sessions run in Anthropic cloud containers (Windows desktop app front end), so there is no local history; the workspace-wide re-measure uses the cloud session history (claude-code-remote list_sessions + list_events kind "result", usage.iterations per call).
+
+## Cloud-history sample 2026-12-09 (7 sessions, .tmp/context_measure_2026-12-09/)
+P 95,522 (n=1 true start), g median 997 (p25 909, p75 1,248) -> C* ~144k. Cost vs C*: 170k +3.1%, 200k +10.3%,
+250k +25%, 400k +74%. Decision: keep 170k (within 3.1% of optimum; moving to 145k saves ~3% per call but doubles
+handoffs). 2/7 sessions ran past 170k with no drop on 6-7 Dec (max 259,784): check that the cap fires in new sessions.
+Caveat: per-call sizes are interpolated (iterations holds the last call per turn); sample is small.

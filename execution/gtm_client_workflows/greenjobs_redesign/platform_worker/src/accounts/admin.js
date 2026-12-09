@@ -122,8 +122,18 @@ export async function recoverVerified(env, recoveryId, accountId, now) {
   const taken = await db.prepare("SELECT id FROM accounts WHERE email_norm = ?1 AND id <> ?2 AND status <> 'deleted'").bind(r.new_email_norm, accountId).first();
   if (taken) return { ok: false, code: 'email_in_use' };
   const t = nowIso(now);
-  const emps = (await db.prepare("SELECT employer_id FROM account_sources WHERE account_id = ?1 AND kind = 'employer' AND employer_id IS NOT NULL").bind(accountId).all()).results;
+  // Imported employers, minus any link staff disabled on purpose (a recovery must not re-enable it).
+  const emps = (await db.prepare(`SELECT s.employer_id FROM account_sources s WHERE s.account_id = ?1 AND s.kind = 'employer' AND s.employer_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM employer_accounts ea JOIN accounts a ON a.id = ?1 WHERE ea.email_norm = a.email_norm AND ea.employer_id = s.employer_id AND ea.status <> 'active')`).bind(accountId).all()).results;
   const old = await db.prepare('SELECT email_norm FROM accounts WHERE id = ?1').bind(accountId).first();
+  // 9 Dec incident: links staff added by hand (created_by staff:*) have no account_sources row. Carry every link that
+  // is active on the old address to the new one, so a recovery never silently drops an employer the account posts for.
+  if (old && old.email_norm) {
+    // Only links that still grant access today, carried with their own expiry (never widened to open-ended).
+    const live = (await db.prepare("SELECT employer_id, expires_at FROM employer_accounts WHERE email_norm = ?1 AND status = 'active' AND (expires_at IS NULL OR expires_at > ?2)").bind(old.email_norm, t).all()).results;
+    const seen = new Set(emps.map((e) => e.employer_id));
+    for (const l of live) if (!seen.has(l.employer_id)) { seen.add(l.employer_id); emps.push(l); }
+  }
   const stmts = [
     db.prepare("UPDATE accounts SET email_norm = ?2, status = 'active', recovery_reason = NULL, updated_at = ?3 WHERE id = ?1").bind(accountId, r.new_email_norm, t),
     db.prepare("UPDATE account_recoveries SET status = 'verified', verified_at = ?2, updated_at = ?2 WHERE id = ?1").bind(r.id, t),
@@ -131,7 +141,7 @@ export async function recoverVerified(env, recoveryId, accountId, now) {
     db.prepare(SQL_AUDIT).bind(t, 'account', 'account.recovery_verified', 'account', accountId, `recover:${r.id}`, JSON.stringify({ recovery_id: r.id, ticket: r.ticket })),
   ];
   if (old && old.email_norm) stmts.push(db.prepare("UPDATE employer_accounts SET status = 'disabled', updated_at = ?2 WHERE email_norm = ?1").bind(old.email_norm, t));
-  for (const e of emps) stmts.push(db.prepare(Q.EMPLOYER_ACCOUNT_UPSERT).bind(r.new_email_norm, e.employer_id, 'active', null, 'recovery', t));
+  for (const e of emps) stmts.push(db.prepare(Q.EMPLOYER_ACCOUNT_UPSERT).bind(r.new_email_norm, e.employer_id, 'active', e.expires_at ?? null, 'recovery', t));
   await db.batch(stmts);
   return { ok: true };
 }

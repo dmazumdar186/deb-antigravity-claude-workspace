@@ -2988,13 +2988,24 @@ def salary_strip(j: dict[str, Any], jobs: list[dict[str, Any]], sym: str, unit: 
            f' — <a href="../index.html?loc={qs(county)}&amp;sector={qs(sector)}">see them</a></p>' if same_county
            else f'<p class="sits__sim sits__sim--none">No other live roles like this {where} right now.</p>')
     if not mine:
-        if in_sector:
+        # F30 (Gaia, 9 Dec): a salary given only as text (or figures the chart cannot place) IS published: never say
+        # it is not, and never offer a sector range as a stand-in. Only a job with no salary at all gets the line.
+        has_salary = (
+            bool(str(j.get("sal_text") or "").strip())
+            or j.get("sal_min") is not None
+            or j.get("sal_max") is not None
+        )
+        line = ""
+        if has_salary:
+            pass  # the similar-roles line below stays; the Salary fact above shows the text as typed
+        elif in_sector:
             lo = min(a[0] for _, a in in_sector)
             hi = max(a[1] for _, a in in_sector)
             line = f"This employer hasn't published a salary. {esc(sector)} roles that do: {money_k(lo, sym)}–{money_k(hi, sym)} ({len(in_sector)})."
         else:
             line = f"This employer hasn't published a salary, and no other live {esc(sector)} role does either."
-        return f'<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2><p class="sits__line">{line}</p>{sim}</div></section>'
+        line_html = f'<p class="sits__line">{line}</p>' if line else ""
+        return f'<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2>{line_html}{sim}</div></section>'
     vals = [a[2] for _, a in overall] + [mine[0], mine[1]]
     lo_ax, hi_ax = min(vals), max(vals)
     lo_ax = (lo_ax // 10000) * 10000
@@ -3787,7 +3798,7 @@ def build_edition(
         jp = page("job", 3, "jobs", f"{j['title']} — {j['employer']} | GreenJobs {ed['short']}", (j["summary"] or j["title"])[:155],
                   {
                       "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
-                      "meta": meta_tags, "dl": dl, "desc_html": body_html, **apply_ctx(j, esc(data["site"]), data["ed"]), "domain": esc(data["site"]), "source_line": source_line(j, esc(data["site"])), "id": esc(j["id"]), "region": esc((j.get("regions") or [""])[0]), "closing": esc(j.get("closing") or ""), "sal_sticky": f'<span class="job__sticky-sal">{esc(sal or "Salary not disclosed")}</span>',
+                      "meta": meta_tags, "dl": dl, "desc_html": body_html, **apply_ctx(j, esc(data["site"]), data["ed"]), "domain": esc(data["site"]), "source_line": source_line(j, esc(data["site"])), "id": esc(j["id"]), "region": esc((j.get("regions") or [""])[0]), "closing": esc(j.get("closing") or ""), "sal_sticky": f'<span class="job__sticky-sal">{esc(sal or str(j.get("sal_text") or "").strip() or "Salary not disclosed")}</span>',
                       "similar": "".join(role_card(s, "../../../", "../", today, ed["currency"]) for s in similar),
                       "similar_hidden": "" if similar else " hidden",  # eye M5: no empty block when nothing is similar
                       "sector_link": f'../index.html?sector={qs(j["sectors"][0])}', "sector": esc(j["sectors"][0]),

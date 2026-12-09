@@ -294,8 +294,11 @@ def instructions(pct: float) -> str:
         f"[context-handoff] Context is ~{int(pct * _token_limit() / 100):,} tokens "
         f"(handoff at {_token_limit():,}; auto-compact window {AUTO_COMPACT_WINDOW:,}). "
         "Finish the current atomic step, commit and push, then hand off now:\n"
-        f"1. Write {rel}: goal, done so far (with commit shas), exact next step, open questions, "
-        "files in play. Under 12,000 chars.\n"
+        f"1. Write {rel}: goal, done so far (with commit shas), running background jobs (output path; do not "
+        "re-run), decisions made (do not re-open), then every open item in exactly one bucket: Go-approved (each "
+        "with the operator's verbatim quote and date, or the standing order it falls under), Waiting on operator, "
+        "Ideas (proposed by Claude, not approved: never act on them; when unsure it is an Idea); files in play. "
+        "Under 12,000 chars.\n"
         "2. Open the new context with that handoff as its first prompt "
         "(`python3 execution/infrastructure/context_handoff.py prompt` prints it):\n"
         f"   - cloud session: push first (`{push_command(br)}`), then "
@@ -320,7 +323,7 @@ def build_prompt(path: Path, embed: bool = True) -> str:
         f"(branch {handoff_branch()}). "
     )
     if not embed:
-        return head + f"Read {rel} first, then do its next step."
+        return head + f"Read {rel} first, then do only its Go-approved steps. Never act on its Ideas."
     try:
         text = path.read_text(encoding="utf-8").strip()
     except OSError:
@@ -329,7 +332,7 @@ def build_prompt(path: Path, embed: bool = True) -> str:
         raise SystemExit(f"handoff file missing or empty: {rel}")
     if len(text) > MAX_EMBED_CHARS:
         text = text[:MAX_EMBED_CHARS] + f"\n[truncated; full file at {rel}]"
-    return head + "Handoff:\n\n" + text + "\n\nStart with its next step."
+    return head + "Handoff:\n\n" + text + "\n\nDo only its Go-approved steps, never its Ideas, and re-run nothing listed as running."
 
 
 def launch_command(system: str, prompt: str, cwd: Path, claude_exe: str | None = None) -> list[str] | None:

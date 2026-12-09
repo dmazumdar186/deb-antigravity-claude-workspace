@@ -6,7 +6,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "Bash|mcp__.*",
+        "matcher": "Bash|mcp__.*|mcp__claude-code-remote__send_later|ScheduleWakeup",
         "hooks": [
           {
             "type": "command",
@@ -95,6 +95,17 @@
             "type": "command",
             "command": "bash \"${HOME}/.claude/global_layer/pushback.sh\"",
             "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PreCompact",
+            "timeout": 15
           }
         ]
       }

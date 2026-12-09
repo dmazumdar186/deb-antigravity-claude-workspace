@@ -338,6 +338,7 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 ## Changelog
 
 - 2026-11-20 (ops): redirects (bulk list + Worker table + M2 coverage), DNS watcher, uptime/posting probe with incidents and service levels, metrics runner + status page + client measures object, daily D1 backup + restore drill, 10-day acceptance checks, weekly and monthly report renderers; network domains marked optional.
+- 2026-12-09 (monitor): `ops/go_live_monitor.py` gains the `employer_scope_gap` check (cross-site employer login with no scope on the sign-in site; state key `employer_scope_to`); a dead clause removed.
 - 2026-11-28 (backup/restore, f4a5c32): new `ops/d1_dump_order.py` (parents-first reorder of a D1 export); `d1_restore_drill.py` reorders before replay and its `--sqlite` check runs with foreign keys ON; `import_rehearsal.py --remote-d1` reorders before its restore and records `load_error_shape`.
 ## Classifier, D1 import, review queue, employer posting (migration, 2026-11-20)
 
@@ -420,6 +421,14 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ` skips the rotation. Cloudflare error 971 (account
      throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
      (MISTAKES_LEDGER 15). Run from a detached `origin/main` checkout and commit nothing during the run.
+  3c. Staging posting journey (9 Dec, P0, J1-POST-001 class; run after `stage`, before `promote`):
+     `node tests/greenjobs_redesign/staging/editor_journey_staging.mjs` (cloud session, `CLOUDFLARE_API_TOKEN` +
+     `CLOUDFLARE_ACCOUNT_ID`). Real Chromium posts a "QA journey test - delete" job to IE+UK (EUR, salary
+     from/to) through the console, types/bolds/undoes/lists in the description editor, checks both public job
+     pages (paragraph gap, bold, list, € on UK too) and Edit-from-the-bottom scroll, then always closes the
+     jobs (410). Rotates the staging-only token like `stage` (memory only), so it exits 3 while a
+     `cloud_release.sh` runs. The service token cannot load `/admin/` (staff only), so the console shell
+     comes from this checkout's build and every API call goes to staging. Exit 0 = all PASS (~25 s).
   4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs. If the
      record says `previous.first_deploy = true`, rollback.sh runs `release.py unroute` instead (production
      only; dry-run by default): it deletes only this Worker's routes on the two production zones (zone must be
@@ -623,6 +632,7 @@ script cannot break them by accident.
 
 ## Changelog
 
+- 2026-12-09 (accounts import): cross-site gate ON by default in `accounts_import.py`: `--recruiters-csv` without `--other-site-recruiters-csv` exits 2 unless `--skip-cross-site-gate` (summary `cross_site.status` "skipped"); open one-sided logins exit 4, no SQL.
 - 2026-11-24 (DPA guards): `dpa_guard.py` (run folder, deletion log, masking, signed marker) wired into the export bot (live = R2 only), the importers' inputs and outputs, reconcile_accounts, and the D1 backup and restore drill, with 17 tests. The promote step uses a D1 Time Travel bookmark and no longer exports D1 on the runner. Password import was removed. The monthly report gives uptime as a figure with no target.
 - 2026-11-20 (export bot, P16): `strategies_export_bot.py` + config + 22 mock-site tests; selectors unverified until a `--discover` run on the real admin.
 - 2026-11-07 (migration platform): `platform_worker/` skeleton (console post/edit/close, `/api/apply`, Access JWT, rate limits, dry-run default), D1 schema + idempotent upserts, BDD features + 121 offline node tests, frozen red-team checklist, SAST report, decision table for the twelve questions.
@@ -775,7 +785,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 
 **Goal:** operator ruling 2026-11-21: no one loses access to their account at the switch on 3 Dec. Every existing candidate AND employer account holder on the live boards keeps working access on the new boards.
 
-**Inputs:** the Strategies final export per site (Members registration details, Members profile data, Jobs By Email, Recruiters; REAL header names in `REAL_HEADERS_2026-11-19.json`), plus, once Strategies supplies them, the saved-jobs CSV (`CandidatePK, JobPK, DateAdded`) and the CV files (see IMPORT_MAPPING.md "Accounts: must request from Strategies"). Worker secret `ACCOUNT_SIGNING_KEY` (>= 32 chars) per env.
+**Inputs:** the Strategies final export per site (Members registration details, Members profile data, Jobs By Email, Recruiters; REAL header names in `REAL_HEADERS_2026-11-19.json`), plus, once Strategies supplies them, the saved-jobs CSV (`CandidatePK, JobPK, DateAdded`) and the CV files (see IMPORT_MAPPING.md "Accounts: must request from Strategies"). With `--recruiters-csv`, also the OTHER site's Recruiters export (`--other-site-recruiters-csv`, repeatable; 9 Dec 2026 cross-site gate) and optionally `--cross-site-allowlist` JSON (`{employer_id_pair, account_id | email_hash, reason}`; never an email). Worker secret `ACCOUNT_SIGNING_KEY` (>= 32 chars) per env.
 
 **Tools/Scripts:**
 - Worker `platform_worker/src/accounts/` (`core.js` tokens, sessions, CSRF, CV store, mail; `routes.js` `/{site}/account/...`; `admin.js` staff recovery `/admin/accounts`, `/api/admin/accounts*`, the staging smoke hook). D1 migration `0006_accounts.sql`. Flags: `ACCOUNTS_ENABLED`, `ACCOUNT_CV_STORE` (r2 | d1 staging only), `ACCOUNT_DEBUG_HOOK` (staging only), `ACCOUNT_CV_KEEP_VERSIONS`, `RATE_SIGNIN_PER_10MIN`; employer sessions reach `/employer` when `EMPLOYER_POSTING_ENABLED="1"`.
@@ -786,7 +796,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 **Outputs:** D1 rows (accounts, account_sources, account_saved_jobs, account_cvs, account_login_tokens, account_sessions, account_recoveries, account_cv_blobs, account_import_batches), CV objects (R2 `accounts/{id}/cv/v{n}-{rand}.{ext}`), the reconciliation JSON (masked emails only).
 
 **Steps:**
-1. Import per site after recruiters + jobs: `strategies_import.py --report accounts --site S ... --emit-sql OUT --cv-manifest-out PLAN` (outside the repo); apply the SQL; upload the CVs in PLAN to R2.
+1. Import per site after recruiters + jobs: `strategies_import.py --report accounts --site S ... --recruiters-csv THIS --other-site-recruiters-csv OTHER --emit-sql OUT --cv-manifest-out PLAN` (outside the repo); apply the SQL; upload the CVs in PLAN to R2. With `--recruiters-csv`, the other site's Recruiters export is required (cross-site gate, 9 Dec 2026 incident: a login linked on one site only); `--skip-cross-site-gate` only where that export truly does not exist (recorded as `cross_site.status` "skipped").
 2. Export the CV manifest (`GET /api/admin/accounts/cv-manifest`, pages merged) and D1 (`wrangler d1 export`).
 3. Run `reconcile_accounts.py` per site; open a staff ticket (`/admin/accounts`) for every needs-staff-recovery holder; re-run until exit 0 (CUTOVER_RUNBOOK T-1 hard gate, again at 08:50 on switch day).
 4. Production: `ACCOUNTS_ENABLED="1"` (set), secret `ACCOUNT_SIGNING_KEY` put before go-live; `EMPLOYER_POSTING_ENABLED` stays "0" until the operator says.
@@ -800,6 +810,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - Staging has no R2 (code 10042): CVs live in D1 parts (`ACCOUNT_CV_STORE="d1"`); check-config refuses d1 and the smoke hook on production.
 - Delete-my-account: CVs, saved jobs, sessions, alerts and candidate rows go; a tombstone (no PII) keeps the reconciliation honest; a re-import never resurrects it; suppression stops any alert mail.
 - Until Strategies supplies CV files and saved jobs, holders with a CV are `needs-staff-recovery` (`cv_not_in_export`) and the gate fails loud: that is intended.
+- Cross-site gate (`accounts_import.py`, 9 Dec 2026: a login linked on ie only got the candidate page on uk). ON by default: `--recruiters-csv` without `--other-site-recruiters-csv` is a usage error (exit 2) unless `--skip-cross-site-gate` is passed, which is recorded as `cross_site.status` "skipped" (no recruiters CSV at all = "not_checked"). Also exit 2: the other-site file is this site's export, a row carries the wrong site tag, a malformed allowlist entry, or `--link-cross-site` / `--cross-site-allowlist` / `--cross-site-detail-out` without both Recruiters exports. With both exports, companies are paired by `name_norm` (phone / non-free-mail email domain = "confirmed"); every login linked on one side only must be linked (`--link-cross-site`, confirmed pairs only, `created_by 'import:cross-site'`) or allowlisted, else `status` "cross_site_failed", exit 4, no SQL written (the reject-rate gate, exit 3, takes precedence). Dry runs check too. stdout `cross_site` block: counts + ids only (open cases capped at 500); `--cross-site-detail-out` holds emails/names (member-data path rules).
 
 ## Jobs + applications: full history, full-export import and reconciliation gate (2026-11-22)
 
@@ -831,7 +842,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 - **Real-data rehearsal** `ops/import_rehearsal.py` (28 Nov): `python3 execution/gtm_client_workflows/greenjobs_redesign/dpa_guard.py run -- python3 execution/gtm_client_workflows/greenjobs_redesign/ops/import_rehearsal.py --evidence deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_rehearsal_<date>.json`. Needs `.tmp/greenjobs_dpa_signed.json` ({"signed_on", "signed_by": role only, no other key}) and the R2 env (`R2_BUCKET=greenjobs-archive`, keys, endpoint). Downloads every current (not superseded) file in `strategies_export/manifest.json` (sha256 checked; 288 files, 419 MB on 28 Nov), imports accounts (every holder) -> jobs -> applications, applies all accounts of BOTH sites before any job and all jobs before any application (an IE applicant may hold only a UK account), applies twice (second pass must change no table; `version` excluded), FK check, `reconcile_jobs.py` + `reconcile_accounts.py`, retention dry runs at 24 months and none. ~45 min. Gotchas: read SQL with `newline=""` (as wrangler does): `read_text()` turns a CRLF description's `\r` into `\n`, a false mismatch on ~75% of jobs; reconcile_accounts exits 1 until CV files exist (members with a CV need the Strategies CV drop, 3 Dec), so the rehearsal gates on accounts **present** and reports recovery reasons. `reconcile_jobs.py` on UK takes ~3 min. `--remote-d1` phase (28 Nov): loads the real SQL into a scratch remote D1, exports it, reorders the export with `ops/d1_dump_order.py` (a raw export replays `jobs` after its child tables) before restoring it into a second scratch D1, then deletes both; a file D1 refuses gets a counts-only `load_error_shape` (statements, longest, over the 100 KB statement limit, empty, CR / U+2028 / non-BMP / `\'` counts, first keyword mix, first bad index) in the evidence.
 - **Production (GreenJobs' account), 28 Nov:** D1 `greenjobs` id `80afd052-3b92-419e-8ad9-b5b3d8fc445b` (WEUR, as the R2 buckets), schema + migrations applied (`d1 execute greenjobs --env production --remote --file build/d1/schema.sql`, then `d1 migrations apply greenjobs --env production --remote`); Pages `greenjobs-ie` / `greenjobs-uk` (pages.dev only). The production Worker deploy attaches the live routes, so it runs only in the switch-day promote. Corrected 2026-12-06 (checked with get_environment and a live accounts call): there is no proxy secret for api.cloudflare.com. The cloud environment variables `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (and `GREENJOBS_CF_TOKEN`/`_B`) themselves hold the GreenJobs account (`6b0991…`, "Accounts@greenjobs.ie's Account") and reach only that account. The operator's own Cloudflare account is not reachable from cloud sessions until a separate token is added (proposed names `PRODCRAFT_CF_TOKEN` / `PRODCRAFT_CF_ACCOUNT_ID`). `ops/d1_import_capacity.py`: synthetic big-file import into a scratch D1 (refuses `greenjobs`); 250 MB loaded in 27 s, CRs intact; D1 serves no queries during an import.
 - **Prod-scale synthetic staging data (6 Dec):** `ops/staging_synthetic_seed.py --env staging-gj [--execute]` writes generated rows at production's row counts (read-only COUNTs 6 Dec: jobs 19,499 IE / 53,678 UK, all `closed` so the public boards are unchanged, + job_facets/job_flags; employers 423/1,626; applications 24,113/254,248; accounts 171,527 + 180,075 account_sources; every address `@example.com`, ids carry `syn`) into the staging D1 via `wrangler d1 execute --file` (files ≤ 90 MB, statements < 90 KB). Idempotent: `ON CONFLICT DO NOTHING` + marker row `audit_log.action = 'staging.synthetic_seed'` (entity_id = SEED_VERSION); a re-run with the marker and the job count present is a no-op. Refuses a non-staging env, production's D1 name/id and a CLOUDFLARE_ACCOUNT_ID that is not the env's pinned account. Dry run (default) writes the SQL and prints the commands. Run it once per fresh staging D1, before `stage.sh` (the boards rebuild from `/api/stats`). Never production data.
-- **Scheduled ops (28 Nov):** hourly `ops/go_live_monitor.py --state-r2 greenjobs-backups/monitor/state.json --send` and daily 02:23 UTC `ops/d1_backup.py --live` run as scheduled tasks in the cloud session "GreenJobs ops runner" (repo attached; Telegram + Cloudflare credentials from the environment). The GitHub workflows `greenjobs_monitor.yml` / `greenjobs_backup.yml` are the alternative once repo secrets exist (`GREENJOBS_MONITOR_READY`). Certificates are graded from crt.sh when TLS is intercepted (cloud sandbox); `ops/monitor_known_failures.json` takes dated entries (`until`).
+- **Scheduled ops (28 Nov):** hourly `ops/go_live_monitor.py --state-r2 greenjobs-backups/monitor/state.json --send` and daily 02:23 UTC `ops/d1_backup.py --live` run as scheduled tasks in the cloud session "GreenJobs ops runner" (repo attached; Telegram + Cloudflare credentials from the environment). The GitHub workflows `greenjobs_monitor.yml` / `greenjobs_backup.yml` are the alternative once repo secrets exist (`GREENJOBS_MONITOR_READY`). Certificates are graded from crt.sh when TLS is intercepted (cloud sandbox); `ops/monitor_known_failures.json` takes dated entries (`until`). Check `employer_scope_gap` (9 Dec 2026): accounts that signed in on site S since the last run (at most 24 h back) with no active employer scope on S but an active `employer_accounts` link on the other site or a company-email-domain match to an `employers` row on S (webmail and greenjobs domains excluded) = alert, ids only, at most 200 rows read, 10 named per line; the window advances only once the answer was seen (ok, note, or an alert delivered with `--send`), so a dry run re-reports next run. Missing tables = unknown, not counted towards "monitor blind".
 - Test-import evidence (counts only): `deliverables/greenjobs_migration_2026-11-06/qa/evidence/import_test_2026-11-27.json`. Delete each run folder after reading its counts (DPA).
 
 ## Panel review 24 Nov 2026: CSV-only cutover fixes (rethink_2026-11-24)
@@ -908,3 +919,50 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
   Worker cron mails real recipients without any visitor (expiry reminders, digests to consented imported alerts): the two
   sending keys go in right after the DNS flip (CUTOVER_RUNBOOK row 7c). An importer that keeps 0 rows writes no SQL file.
   Production has `workers_dev = false`: before the flip nothing can reach the Worker.
+
+## Matrix runner (2026-12-09)
+
+`matrix_run.py` turns the 97-case TEST_MATRIX.md (commit b50f955f) into code. The cases live in
+`tests/greenjobs_matrix/cases.json`; `tests/greenjobs_matrix/test_cases_registry.py` pins the count (97), the 43 P0 ids,
+the schema and the counts by journey, status and needs.
+- Inputs: `--env live|staging|staging-gj` (hosts from `deploy/environments.json`), `--needs` (default `live_ro`),
+  `--ids`, `--sites ie,uk`, `--out` (extension optional), `--gap` (floor 1.0 s), `--sample-jobs` (default 6),
+  `--plan` (offline counts). On staging-gj it sends the Access service-token headers from
+  `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET`, and only to board hosts.
+- Outputs: `<out>.json` (meta, summary, one row per case and site) and a self-contained `<out>.html`. Rows have
+  `{case_id, env, site, status, reason, evidence{url, assertion, screenshot, checks}, ran_at, duration_ms}`.
+  Screenshots go to `.tmp/matrix/<date>/`. Default out: `deliverables/greenjobs_migration_2026-11-06/qa/evidence/matrix_<needs>[_<env>]_<date>`.
+  Exit codes: 0 means everything passed or was NOT_AUTOMATED; 1 means any FAIL or BLOCKED; 2 means the runner broke.
+- Status rules:
+  1. PASS needs at least one assertion that executed and no failures.
+  2. FAIL quotes the first failed assertion.
+  3. BLOCKED quotes the sub-run error, or notes that no assertion ran.
+  4. NOT_AUTOMATED names the case's `needs`: live_signin, inbox, staging_write, live_write, ci, or NOT-BUILT.
+- Read-only by construction:
+  1. Every browser request that is not GET/HEAD/OPTIONS is aborted. A POST self-test to a `.invalid` host must be aborted
+     before the first page, or the run exits.
+  2. Analytics hosts are aborted.
+  3. The HTTP client refuses write methods.
+  4. The only form submitted is the GET hero search. Alert and newsletter forms are never touched. The apply form is
+     only rendered and checked.
+  5. The expired-token probe uses a forged JWT for `expired-probe@example.invalid`, with no real user.
+- Politeness: at most 2 browser contexts (laptop 1366x900, phone 390x844), one shared pacer of at least 1 s between
+  navigations and HTTP requests, and a 6-job sample per site.
+- Counts are checked against an independent recompute: a Python port of lib.js `filterJobs` (q, loc, sector) over the
+  paginated `/api/jobs?view=board`, with closed jobs dropped by closing date. Counts are also checked against `/api/stats`.
+- Edge cases:
+  1. Staging has one host per site, so apex sub-runs are skipped with a note.
+  2. Legacy sector domains (`build/dns/network_forward_map.json`) are checked on live only. Each must end at its map
+     target with 200 and a valid certificate, the sector select must hold the sector, and the count must equal the
+     recompute (conservation is the GRE-6 check).
+  3. The closed-job check uses seed ids from `src/data/<site>.json` that are no longer listed and answer 410.
+  4. Timings run from the cloud container through its egress proxy, so a PERF FAIL is a signal, not proof. Budgets:
+     load 3 s on laptop and 4 s on phone, TTFB 800 ms, API max 800 ms (PERF_TEST_2026-11-22).
+  5. Evidence masks `q`/email/name URL values and employer slugs (`/employers/*/`, `/browse-jobs/*/`), and never
+     stores names, emails or CV text.
+  6. The hero search is submitted with Enter in `#s-q`. Escape clears it, because it is `type=search`. A click on the
+     button can land on an open typeahead suggestion on a phone, and a "place" pick empties `q`. Both were seen 9 Dec.
+  7. Company pages are `/{ed}/employers/<employerSlug>/`. The job page is checked for a link to one. If there is no
+     link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
+     id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
+     out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).

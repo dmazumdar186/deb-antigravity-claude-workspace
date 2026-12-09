@@ -31,7 +31,7 @@ Mirror the GreenJobs open-items tracker, plus the Gmail sweep asks, into Prodcra
 2. Write: add `--execute`. The script re-plans and exits 1 if anything is still pending.
 3. Re-run without `--execute`. It must show `create=0 update=0`.
 4. `--list-staff-only` prints the keys that still lack a client_title.
-5. `--brief` prints open P0/P1 tickets, at most 40 lines. `.claude/hooks/session-start.sh` calls it under a 6 s timeout.
+5. `--brief` prints open P0/P1 tickets across all tenants, at most 200 lines. `.claude/hooks/session-start.sh` (run in every project by the global layer) calls it under a 6 s timeout and injects P0 titles (<= 20) plus one P1 count line; P1 titles are read on demand.
 
 ## Field split
 1. Client-visible fields carry neutral text only: client_title, severity, status, owner, due_date, and the progress_note (status default).

@@ -75,9 +75,9 @@ chmod +x "$G/.dispatch.sh.tmp" && mv -f "$G/.dispatch.sh.tmp" "$G/dispatch.sh"
 GL_DISPATCH="$G/dispatch.sh" GL_SETTINGS="$C/settings.json" python3 - <<'PY' || echo "global_layer: WARNING settings merge failed"
 import json, os, re, shutil; d, p = os.environ["GL_DISPATCH"], os.environ["GL_SETTINGS"]
 # keep in sync with scripts/global_layer/settings.user.json (tests/infrastructure/test_global_layer.py checks)
-ev = {"PreToolUse": ("Bash|mcp__.*", 110), "SessionStart": (None, 45), "Stop": (None, 70),
+ev = {"PreToolUse": ("Bash|mcp__.*|mcp__claude-code-remote__send_later|ScheduleWakeup", 110), "SessionStart": (None, 45), "Stop": (None, 70),
       "PostToolUse": ("Edit|Write|mcp__.*[Gg]mail.*__(create_draft|update_draft)", 610),
-      "SubagentStop": (None, 610), "UserPromptSubmit": (None, 610)}
+      "SubagentStop": (None, 610), "UserPromptSubmit": (None, 610), "PreCompact": (None, 15)}
 try: cur = json.load(open(p, encoding="utf-8-sig")) if os.path.exists(p) and os.path.getsize(p) else {}
 except ValueError: raise SystemExit("global_layer: %s is not valid JSON; left untouched" % p)
 new = dict(cur, env={**(cur.get("env") or {}), "HANDOFF_TOKENS": "170000", "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "200000"})

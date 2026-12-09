@@ -42,6 +42,7 @@ import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
+import { employerScopeHintHtml } from '../accounts/scope_hints.js';
 import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
 
@@ -279,8 +280,11 @@ export async function refusedPage(env, site, request, now, who) {
     body = `<p class="lede" role="status">GreenJobs could not approve the registration of ${co}, so this account cannot post jobs. If you think this is a mistake, email ${mail}.</p>`;
   } else {
     title = 'No company to post for';
+    // 9 Dec incident: say where the employer account is, or that the company is already here (registering it again
+    // would make a duplicate: register.js has no duplicate-company check). Flagged, fail open, message only (still 403).
+    const hint = who.email ? await employerScopeHintHtml(env, { email: who.email, site, now, url: new URL(request.url) }) : '';
     body = `<p class="lede" role="status">This account (${esc(who.email || 'not known')}) is not linked to an approved company on this board, so it cannot post jobs here.</p>
-<p>Hiring? <a href="/${site}/account/register-company">Register your company</a>. Already advertise with GreenJobs under another email address? Sign in with that address, or email ${mail}.</p>`;
+${hint || `<p>Hiring? <a href="/${site}/account/register-company">Register your company</a>. Already advertise with GreenJobs under another email address? Sign in with that address, or email ${mail}.</p>`}`;
   }
   return htmlPage(env, site, new URL(request.url), now, title, `<h1>${title}</h1>${body}<p><a class="btn" href="/${site}/account/">Back to your account</a></p>`, 403);
 }

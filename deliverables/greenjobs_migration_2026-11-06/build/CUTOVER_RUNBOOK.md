@@ -126,7 +126,8 @@ and the current mail host**. Only the web records change on switch day. This spl
       **[OPERATOR CHANGE]** apply to production D1. Re-run shows zero new rows (`import_batches`).
 - [ ] **Accounts (operator ruling 21 Nov: nobody loses access).** Per site, from the same final export:
       `python3 execution/gtm_client_workflows/greenjobs_redesign/accounts_import.py --site S --registration-csv ...
-      --profiles-csv ... --alerts-csv ... --recruiters-csv ... [--saved-jobs-csv ...] --cv-dir $GJ_RUN_DIR/cvs
+      --profiles-csv ... --alerts-csv ... --recruiters-csv ... --other-site-recruiters-csv <other site's Recruiters export>
+      [--saved-jobs-csv ...] --cv-dir $GJ_RUN_DIR/cvs
       --as-of <today> --emit-sql $GJ_RUN_DIR/sql/S_7_accounts.sql --cv-manifest-out $GJ_RUN_DIR/sql/S_cv_upload.json`
       (inside the run folder; `mkdir -p $GJ_RUN_DIR/cvs/S` first, empty until Strategies sends the CVs), then
       **[OPERATOR CHANGE]** apply it to
@@ -358,7 +359,7 @@ row5() {  # functions return instead of exit: an exit would end the dpa_guard sh
 # generate all SQL in parallel (10 importer runs), stop on any non-zero exit
 for S in ie uk; do
   UKJ=(); [ $S = ie ] && UKJ=(--uk-jobs-csv $R/uk_jobs.csv)
-  bg ${S}_accounts python3 $GJ/accounts_import.py --site $S $(acct $S) --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts.sql --cv-manifest-out $R/${S}_cv_upload.json
+  bg ${S}_accounts python3 $GJ/accounts_import.py --site $S $(acct $S) --other-site-recruiters-csv $R/$([ $S = ie ] && echo uk || echo ie)_recruiters.csv --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts.sql --cv-manifest-out $R/${S}_cv_upload.json
   bg ${S}_candidates python3 $GJ/strategies_import.py --site $S --report candidates --csv $R/${S}_registration.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_candidates.sql
   bg ${S}_profiles python3 $GJ/strategies_import.py --site $S --report profiles --csv $R/${S}_profiles.csv --candidates-csv $R/${S}_registration.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_profiles.sql
   bg ${S}_jobs python3 $GJ/strategies_import.py --site $S --report jobs --csv $R/${S}_jobs.csv "${UKJ[@]}" --as-of $D --emit-sql $R/${S}_jobs.sql --max-reject-rate 0.05
@@ -426,7 +427,7 @@ waitall || { echo "9b: export failed (see $R/pull_*.log); re-run row9b (done win
 python3 $GJ/ops/assemble_import_inputs.py "${CU[@]}" "${BASE[@]}" --reports recruiters,candidates,jobs,applications,alerts --suffix _cu --out-dir $R --execute || return 1
 for S in ie uk; do   # --max-reject-rate 0.25: the changed set is small, a few of the ~0.4% too_long rows can tip 0.05; every refused row is kept verbatim and listed
   UKJ=(); [ $S = ie ] && UKJ=(--uk-jobs-csv $R/uk_jobs_cu_full.csv)
-  bg cu_${S}_accounts python3 $GJ/accounts_import.py --site $S --registration-csv $R/${S}_registration_cu.csv --profiles-csv $R/${S}_profiles.csv --alerts-csv $R/${S}_alerts_cu.csv --recruiters-csv $R/${S}_recruiters_cu.csv --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts_cu.sql --cv-manifest-out $R/${S}_cv_upload_cu.json
+  bg cu_${S}_accounts python3 $GJ/accounts_import.py --site $S --registration-csv $R/${S}_registration_cu.csv --profiles-csv $R/${S}_profiles.csv --alerts-csv $R/${S}_alerts_cu.csv --recruiters-csv $R/${S}_recruiters_cu.csv --other-site-recruiters-csv $R/$([ $S = ie ] && echo uk || echo ie)_recruiters_cu_full.csv --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts_cu.sql --cv-manifest-out $R/${S}_cv_upload_cu.json
   bg cu_${S}_candidates python3 $GJ/strategies_import.py --site $S --report candidates --csv $R/${S}_registration_cu.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_candidates_cu.sql
   bg cu_${S}_jobs python3 $GJ/strategies_import.py --site $S --report jobs --csv $R/${S}_jobs_cu.csv "${UKJ[@]}" --as-of $D --emit-sql $R/${S}_jobs_cu.sql --max-reject-rate 0.25
   bg cu_${S}_applications python3 $GJ/strategies_import.py --site $S --report applications --csv $R/${S}_applications_cu.csv --jobs-csv $R/${S}_jobs_cu_full.csv --as-of $D --emit-sql $R/${S}_applications_cu.sql --max-reject-rate 0.25
@@ -452,7 +453,7 @@ row9b_recon || return 1   # 9b's reconciles first, on D1 before 9c's profile imp
 okx $X --sites ie,uk --reports profiles --since 2005-01-01 --months 12 --r2-prefix $C/profiles || return 1
 python3 $GJ/ops/assemble_import_inputs.py --prefix $C/profiles --prefix $C/ie_ids --prefix $C/uk_ids --prefix $C/ie_today --prefix $C/uk_today --reports profiles,candidates,recruiters,alerts --suffix _9c "${BASE[@]}" --changed-since $C/ie_ids --changed-since $C/uk_ids --out-dir $R --execute || return 1
 for S in ie uk; do   # registration _9c = the members whose profile changed or who hold an alert (the importers need them side by side)
-  bg c9_${S}_accounts python3 $GJ/accounts_import.py --site $S --registration-csv $R/${S}_registration_9c.csv --profiles-csv $R/${S}_profiles_9c.csv --alerts-csv $R/${S}_alerts_9c.csv --recruiters-csv $R/${S}_recruiters_9c.csv --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts_9c.sql --cv-manifest-out $R/${S}_cv_upload_9c.json
+  bg c9_${S}_accounts python3 $GJ/accounts_import.py --site $S --registration-csv $R/${S}_registration_9c.csv --profiles-csv $R/${S}_profiles_9c.csv --alerts-csv $R/${S}_alerts_9c.csv --recruiters-csv $R/${S}_recruiters_9c.csv --other-site-recruiters-csv $R/$([ $S = ie ] && echo uk || echo ie)_recruiters_9c_full.csv --cv-dir $R/cvs --as-of $D --emit-sql $R/${S}_accounts_9c.sql --cv-manifest-out $R/${S}_cv_upload_9c.json
   bg c9_${S}_profiles python3 $GJ/strategies_import.py --site $S --report profiles --csv $R/${S}_profiles_9c.csv --candidates-csv $R/${S}_registration_9c.csv --candidate-config $R/candidate_config.json --allow-low-yield --as-of $D --emit-sql $R/${S}_profiles_9c.sql
 done
 waitall || { echo "9c: importer failed, nothing applied"; return 1; }

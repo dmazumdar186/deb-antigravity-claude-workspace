@@ -91,6 +91,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"       # POST /api/admin/import writes only when "1" (Gaia feed: never promised for 3 Dec; dry runs always work)
 IMPORT_MAX_CLOSE_SHARE = "0.5"  # a feed batch that would close more than this share of open feed jobs is refused (409)
 EMPLOYER_POSTING_ENABLED = "0"  # /employer + /api/employer: phase 2 (CHM Recruit, Mattinson); "0" = 404
+EMPLOYER_SCOPE_HINTS_ENABLED = "0"  # 9 Dec incident: other-site / company-here sign-in hints (scope_hints.js); off until the operator OKs the copy
 ACCOUNTS_ENABLED = "0"  # accounts (migration 0006, src/accounts/): email-link sign-in; secret ACCOUNT_SIGNING_KEY (>= 32 chars)
 ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
@@ -203,6 +204,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
+EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
@@ -310,6 +312,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"
+EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
 ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
@@ -413,6 +416,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # as production (operator ruling 2026-11-21: ON at the switch)
+EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "1"       # access = board_service_token (6 Dec): the smoke sign-in hook, reached only with the service token through the board host; debugHookOn also needs DRY_RUN + MAIL_PROVIDER none
@@ -522,6 +526,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"
+EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
@@ -712,6 +717,7 @@ RATE_ALERTS_PER_10MIN = "5"
 FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"  # ON at the switch (operator ruling 2026-11-21: customers see no change; CHM, Mattinson and other employers keep self-posting)
+EMPLOYER_SCOPE_HINTS_ENABLED = "0"  # 9 Dec incident hints: OFF in production until the operator OKs the client-visible copy and staging smoke passes
 ACCOUNTS_ENABLED = "1"  # ON at the switch (operator ruling 2026-11-21: nobody loses access); needs secret ACCOUNT_SIGNING_KEY
 ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production

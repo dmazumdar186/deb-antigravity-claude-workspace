@@ -705,7 +705,79 @@ def test_currency_label_never_converts():
     a = build_site.annual_mid(g, "EUR")
     check(a and abs(a[0] - 58500) < 1 and abs(a[1] - 70200) < 1, "currency: annual_mid converts into the edition currency for comparison")
     check(build_site.annual_mid(g) == (50000, 60000, 55000), "currency: annual_mid without an edition currency is untouched")
-    check(build_site.median_salary([g], "€", "EUR") == "€64.4k" and build_site.median_salary([g], "£", "GBP") == "£55k", "currency: median in the edition currency, never relabelled")
+    check(
+        build_site.median_salary([g], "€", "EUR") == "€64.4k"
+        and build_site.median_salary([g], "£", "GBP") == "£55k",
+        "currency: median in the edition currency, never relabelled",
+    )
+
+
+def test_f30_salary_strip_text_only_salary():
+    """F30 (Gaia, 9 Dec): a salary typed only in the Salary text box is published; the strip never says otherwise."""
+    mk = lambda i, lo, hi: {
+        "id": f"s{i}",
+        "title": f"Role {i}",
+        "employer": "Acme",
+        "sectors": ["Solar energy"],
+        "regions": ["London"],
+        "sal_min": lo,
+        "sal_max": hi,
+        "cur": "GBP",
+        "period": "year",
+        "sal_text": "",
+    }  # noqa: E731
+    others = [mk(1, 45000, 55000), mk(2, 50000, 60000), mk(3, 65000, 75000)]
+    text_only = {**mk(9, None, None), "sal_text": "55000€ - 90000€"}
+    strip = build_site.salary_strip(
+        text_only, others + [text_only], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        "hasn't published" not in strip
+        and "roles that do" not in strip
+        and "£45k" not in strip
+        and "sits__line" not in strip,
+        "F30: a text-only salary never gets 'hasn't published a salary' nor a sector range stand-in",
+    )
+    check(
+        '<h2 id="h-sits">Where this role sits</h2>' in strip and "sits__sim" in strip,
+        "F30: the text-only block keeps its heading and similar-roles line (never empty)",
+    )
+    none = {**mk(8, None, None), "sal_text": ""}
+    s2 = build_site.salary_strip(
+        none, others + [none], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        re.search(r"hasn't published a salary\. .* roles that do: £45k–£75k \(3\)", s2)
+        is not None,
+        "F30: a job with no salary at all keeps the sector-range line",
+    )
+    ws = {**mk(7, None, None), "sal_text": "   "}
+    check(
+        "hasn't published"
+        in build_site.salary_strip(
+            ws, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: whitespace-only salary text still counts as no salary",
+    )
+    num = mk(6, 52000, 58000)
+    check(
+        build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        )
+        == build_site.salary_strip(
+            {**num, "sal_text": "£52-58k"},
+            others,
+            "£",
+            "region",
+            on_map={"London"},
+            ed_cur="GBP",
+        )
+        and "sits__svg"
+        in build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: a numeric salary job keeps its chart, unchanged by salary text",
+    )
 
 
 def test_similar_jobs_and_landings(tmp_root: Path):
@@ -1678,9 +1750,22 @@ def test_r2b_visitor_voice_and_shell(tmp_root: Path):
     # 18: hero keeps search + Post a job only
     hero = home.split('class="hero"')[1].split('class="hero__alerts"')[0]
     check("Find a job" not in hero and "Post a job" not in hero and 'hero__search' in hero, "r2b visual 18 (superseded 2026-09-29): hero has no CTA pills, search only")
-    # 19: footer wordmark carries the leaf and a long-form date
+    # 19: footer wordmark carries the brand logo and a long-form date
+    # (superseded 2026-12-09: the client's new logo, Rashieda, Gmail 1a25b2ef3695ab5e, replaces the leaf icon + text
+    # wordmark in the header, menu and footer)
     ftr = home.split('<footer class="ftr">')[1]
-    check('class="logo logo--ftr"><svg' in ftr and not re.search(r'live roles on [^<]* as of', ftr) and 'data-live="n_jobs"' in ftr, "r2b visual 19 / eye B3: footer logo has the leaf icon; the live-roles count is data-live with no frozen as-of date")
+    logo_img = r'<img src="(?:\.\./)*assets/greenjobs-logo\.png" srcset="(?:\.\./)*assets/greenjobs-logo@2x\.png 2x" width="169" height="36" alt="GreenJobs">'
+    check(
+        re.search(r'class="logo logo--ftr">' + logo_img, ftr) is not None
+        and not re.search(r"live roles on [^<]* as of", ftr)
+        and 'data-live="n_jobs"' in ftr,
+        "r2b visual 19 / eye B3: footer logo is the client's logo image (1x/2x); the live-roles count is data-live with no frozen as-of date",
+    )
+    check(
+        len(re.findall(r'class="logo(?: logo--ftr)?"[^>]*>\s*' + logo_img, home)) == 3
+        and "M16 2c6 6 12 10" not in home,
+        "logo 2026-12-09: header, menu and footer all show the client's logo image; the old leaf mark is gone",
+    )
     # 21: client sentence verbatim beside the input; share note honest about contents
     check("Your information is processed on your device and is not uploaded or stored." in jobs and "The link contains your search words." in jobs, "r2b R036 / visual 21: fit hint verbatim, share note names the search words")
     # 26: guides: empty heading gone, closing line once

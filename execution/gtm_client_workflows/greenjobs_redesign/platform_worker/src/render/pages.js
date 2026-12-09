@@ -187,7 +187,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   const body = {
     jsonld, vt_name: 'jt-' + String(j.id).replace(/[^A-Za-z0-9_-]/g, '-'), title: esc(noBreakDash(j.title)), employer: esc(j.employer), logo: logoImg(j, '/', 'job__logo'), sal_caveat: salCaveat, closed_chip: closedChip,
     meta, dl, desc_html: bodyHtml, ...applyCtx(j, domain), domain, source_line: sourceLine(j, domain), id: esc(j.id), region: esc(j.regions[0] || ''), closing: esc(j.closing || ''),
-    sal_sticky: `<span class="job__sticky-sal">${esc(sal || 'Salary not disclosed')}</span>`,
+    sal_sticky: `<span class="job__sticky-sal">${esc(sal || String(j.sal_text || '').trim() || 'Salary not disclosed')}</span>`, // G73: a text-only salary is published
     similar: similar.map((s) => roleCard(s, '/', '', today, ed.currency)).join(''),
     similar_hidden: similar.length ? '' : ' hidden', // eye M5: no empty block when nothing is similar
     sector_link: `../index.html?sector=${qs(sector)}`, sector: esc(sector),

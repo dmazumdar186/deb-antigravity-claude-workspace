@@ -192,18 +192,35 @@ def salvage(data: bytes, src_ext: str) -> tuple[bytes, str, str | None]:
     if b"MSMAMARPCRYPT" in data[:64]:
         return data, src_ext, "encrypted by Microsoft rights management (MSMAMARPCRYPT header); unreadable without the sender's key"
     i = data.find(b"%PDF-", 0, 4096)
-    if i > 0 and b"%%EOF" in data[-2048:]:
+    if i > 0 and b"endobj" in data[i:]:  # junk prefix (5105: 22 bytes of text before %PDF-, no %%EOF; pdftotext reads 350 words)
         return data[i:], "pdf", None
     if data and sum(32 <= c < 127 or c in (9, 10, 13) for c in data[:65536]) / min(len(data), 65536) >= 0.95:
         head = data[:16].lstrip().lower()
         if head.startswith(b"{\\rtf"):
-            return data, "rtf", None
+            gap = data.count(b"{") - data.count(b"}")  # truncated export: close the groups so the text survives
+            return (data + b"}" * gap if gap > 0 else data), "rtf", None
         if head.startswith((b"<!doctype html", b"<html")):
             return data, "html", None
         return data, "txt", None
     if len(data) < 1024 and not cv_kind(data):
         return data, src_ext, f"{len(data)}-byte fragment with no document signature"
     return data, src_ext, None
+
+
+def unconvertible(data: bytes) -> str | None:
+    """Why a file that LibreOffice could not convert is not a document (evidence string), or None if unknown.
+
+    Seen in 5105: a Windows executable saved as .doc, zero-filled and signature-less blobs, an XPS document as .docx."""
+    if data[:2] == b"MZ":
+        return "Windows executable (MZ header), not a document; never stored"
+    if data and data.count(0) / len(data) >= 0.5:
+        return f"{data.count(0) * 100 // len(data)}% zero bytes, no document content"
+    if data[:4] == b"PK\x03\x04" and b"FixedDocumentSequence" in data:
+        return "XPS document (FixedDocumentSequence), no XPS converter in this pipeline"
+    sigs = (b"%PDF-", b"\xd0\xcf\x11\xe0", b"PK\x03\x04", b"{\\rtf", b"<html", b"<!DOCTYPE", b"\xdb\xa5")
+    if not any(x in data[:4096] for x in sigs):
+        return f"no document signature (first bytes {data[:8].hex()})"
+    return None
 
 
 def to_pdf(data: bytes, src_ext: str, work: Path) -> bytes | None:
@@ -336,6 +353,13 @@ def main(argv: list[str] | None = None) -> int:
         help="file of archive rels (one per line) that sit under --site but belong "
         "to another export (F2: 5104 IE files filed under uk/); each must exist",
     )
+    ap.add_argument(
+        "--skip-first",
+        type=int,
+        default=0,
+        help="resume after a crash: skip the first N accounts of the sorted plan (keep a margin "
+        "below the last progress line; the closing full rerun still covers every account)",
+    )
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument(
         "--target",
@@ -402,6 +426,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     }
     accts = sorted(per)
+    if a.skip_first:
+        accts = accts[a.skip_first :]
     if a.limit:
         accts = accts[: a.limit]
     n_files = sum(len(per[x]) for x in accts)
@@ -483,6 +509,10 @@ def main(argv: list[str] | None = None) -> int:
                     o["converted"] = False
                 else:
                     stored = to_pdf(data, src_ext, work)
+                    if stored is None and (why := unconvertible(data)):
+                        o["outcome"], o["reason"] = "unreadable_source", why
+                        results.append(o)
+                        continue
                     if stored is None:
                         raise Fail(
                             f"not pdf/doc/docx and conversion failed (.{r['ext']} as .{src_ext})"

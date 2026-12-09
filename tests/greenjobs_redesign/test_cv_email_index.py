@@ -25,7 +25,7 @@ def _ie(
     a[a.index("--cv-dir") + 1] = str(cv_dir)
     if reg is not None:
         a[a.index("--registration-csv") + 1] = str(reg)
-    return a + (extra or [])
+    return a + ["--skip-cross-site-gate"] + (extra or [])  # single-site fixture; not a cross-site test
 
 
 def _dir_with(tmp_path: Path, *names: str) -> Path:

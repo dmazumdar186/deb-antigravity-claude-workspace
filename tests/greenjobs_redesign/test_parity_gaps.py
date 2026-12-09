@@ -61,7 +61,7 @@ def fresh_db(path: Path) -> sqlite3.Connection:
 
 def imported(tmp_path: Path) -> tuple[sqlite3.Connection, Path, Path]:
     sql = tmp_path / "acct.sql"
-    code, _s = ai.run([*ARGS, "--emit-sql", str(sql)])
+    code, _s = ai.run([*ARGS, "--skip-cross-site-gate", "--emit-sql", str(sql)])  # single-site fixture
     assert code == 0
     db = tmp_path / "d1.sqlite"
     c = fresh_db(db)

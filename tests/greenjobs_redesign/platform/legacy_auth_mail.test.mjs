@@ -36,7 +36,7 @@ function importSql() {
   };
   sqlCache = [
     run(['--suppression-csv', `${FX}/ie_suppression.csv`], 'sup.sql'), // the full export's lists arrive first
-    run(['--registration-csv', `${FX}/ie_registration.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`,
+    run(['--registration-csv', `${FX}/ie_registration.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate',
       '--alert-confirm-mail'], 'main.sql'), // opt-in: these tests cover the confirm mail; the default is no mail (panel 24 Nov)
     legacyHashSql(`${FX}/ie_passwords_sha1.csv`, 'sha1'),
     legacyHashSql(`${FX}/ie_passwords_bcrypt.csv`, 'bcrypt'),
