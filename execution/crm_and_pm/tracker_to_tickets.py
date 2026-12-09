@@ -37,7 +37,7 @@ ROW_RE = re.compile(r"^\|\s*([A-Z]\d+(?:\.\d+)?)\s*\|")
 GMAIL_RE = re.compile(r"^(\d+)\.\s+(1a2[0-9a-f]{13}(?:,\s*1a2[0-9a-f]{13})*)\s*\|(.*)$")
 MSG_RE = re.compile(r"\b1a2[0-9a-f]{13}\b")
 Q_RE = re.compile(r"\bQ(\d{1,2})\b")
-CLOSED_WORDS = ("CLOSED", "DONE", "ANSWERED", "SENT")
+CLOSED_WORDS = ("CLOSED", "DONE", "ANSWERED", "SENT", "SUPERSEDED")
 SEV_FOR = {"P0": "S1", "P1": "S2", "P2": "S3", "P3": "S4"}
 NEUTRAL = {
     "new": "Logged; not started yet.",
