@@ -911,3 +911,50 @@ On failure it prints one line naming the first failing tier/test; `--alert` send
   Worker cron mails real recipients without any visitor (expiry reminders, digests to consented imported alerts): the two
   sending keys go in right after the DNS flip (CUTOVER_RUNBOOK row 7c). An importer that keeps 0 rows writes no SQL file.
   Production has `workers_dev = false`: before the flip nothing can reach the Worker.
+
+## Matrix runner (2026-12-09)
+
+`matrix_run.py` turns the 97-case TEST_MATRIX.md (commit b50f955f) into code. The cases live in
+`tests/greenjobs_matrix/cases.json`; `tests/greenjobs_matrix/test_cases_registry.py` pins the count (97), the 43 P0 ids,
+the schema and the counts by journey, status and needs.
+- Inputs: `--env live|staging|staging-gj` (hosts from `deploy/environments.json`), `--needs` (default `live_ro`),
+  `--ids`, `--sites ie,uk`, `--out` (extension optional), `--gap` (floor 1.0 s), `--sample-jobs` (default 6),
+  `--plan` (offline counts). On staging-gj it sends the Access service-token headers from
+  `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET`, and only to board hosts.
+- Outputs: `<out>.json` (meta, summary, one row per case and site) and a self-contained `<out>.html`. Rows have
+  `{case_id, env, site, status, reason, evidence{url, assertion, screenshot, checks}, ran_at, duration_ms}`.
+  Screenshots go to `.tmp/matrix/<date>/`. Default out: `deliverables/greenjobs_migration_2026-11-06/qa/evidence/matrix_<needs>[_<env>]_<date>`.
+  Exit codes: 0 means everything passed or was NOT_AUTOMATED; 1 means any FAIL or BLOCKED; 2 means the runner broke.
+- Status rules:
+  1. PASS needs at least one assertion that executed and no failures.
+  2. FAIL quotes the first failed assertion.
+  3. BLOCKED quotes the sub-run error, or notes that no assertion ran.
+  4. NOT_AUTOMATED names the case's `needs`: live_signin, inbox, staging_write, live_write, ci, or NOT-BUILT.
+- Read-only by construction:
+  1. Every browser request that is not GET/HEAD/OPTIONS is aborted. A POST self-test to a `.invalid` host must be aborted
+     before the first page, or the run exits.
+  2. Analytics hosts are aborted.
+  3. The HTTP client refuses write methods.
+  4. The only form submitted is the GET hero search. Alert and newsletter forms are never touched. The apply form is
+     only rendered and checked.
+  5. The expired-token probe uses a forged JWT for `expired-probe@example.invalid`, with no real user.
+- Politeness: at most 2 browser contexts (laptop 1366x900, phone 390x844), one shared pacer of at least 1 s between
+  navigations and HTTP requests, and a 6-job sample per site.
+- Counts are checked against an independent recompute: a Python port of lib.js `filterJobs` (q, loc, sector) over the
+  paginated `/api/jobs?view=board`, with closed jobs dropped by closing date. Counts are also checked against `/api/stats`.
+- Edge cases:
+  1. Staging has one host per site, so apex sub-runs are skipped with a note.
+  2. Legacy sector domains (`build/dns/network_forward_map.json`) are checked on live only. Each must end at its map
+     target with 200 and a valid certificate, the sector select must hold the sector, and the count must equal the
+     recompute (conservation is the GRE-6 check).
+  3. The closed-job check uses seed ids from `src/data/<site>.json` that are no longer listed and answer 410.
+  4. Timings run from the cloud container through its egress proxy, so a PERF FAIL is a signal, not proof. Budgets:
+     load 3 s on laptop and 4 s on phone, TTFB 800 ms, API max 800 ms (PERF_TEST_2026-11-22).
+  5. Evidence masks `q`/email/name URL values and employer slugs (`/employers/*/`, `/browse-jobs/*/`), and never
+     stores names, emails or CV text.
+  6. The hero search is submitted with Enter in `#s-q`. Escape clears it, because it is `type=search`. A click on the
+     button can land on an open typeahead suggestion on a phone, and a "place" pick empties `q`. Both were seen 9 Dec.
+  7. Company pages are `/{ed}/employers/<employerSlug>/`. The job page is checked for a link to one. If there is no
+     link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
+     id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
+     out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
