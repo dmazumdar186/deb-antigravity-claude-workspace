@@ -31,7 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "execution/crm_and_pm/prodcraft_tickets"
 TITLES = Path(__file__).resolve().parent / "tracker_client_titles.json"
-DEFAULT_REF = "origin/claude/gj-handoff-1207-evening"
+DEFAULT_REF = "origin/main"  # MASTER is merged to main each unit; the 1207 branch went stale (9 Dec)
 DEFAULT_PATH = "deliverables/greenjobs_migration_2026-11-06/qa/MASTER_OPEN_ITEMS.md"
 ROW_RE = re.compile(r"^\|\s*([A-Z]\d+(?:\.\d+)?)\s*\|")
 GMAIL_RE = re.compile(r"^(\d+)\.\s+(1a2[0-9a-f]{13}(?:,\s*1a2[0-9a-f]{13})*)\s*\|(.*)$")
@@ -291,7 +291,7 @@ class D1:
 
 
 # ---------- sync ----------
-def plan(db, rows: list[dict], tenant_id: int, titles: dict) -> dict:
+def plan(db, rows: list[dict], tenant_id: int, titles: dict, allow_publish: bool = False) -> dict:
     existing = {
         r["external_key"]: r
         for r in db.q(
@@ -303,6 +303,9 @@ def plan(db, rows: list[dict], tenant_id: int, titles: dict) -> dict:
     for r in rows:
         t = to_ticket(r, titles)
         cur = existing.get(r["key"])
+        if cur is not None and int(cur["internal"] or 0) == 1 and not t["internal"] and not allow_publish:
+            # A staff-only row never turns client-visible by sync alone (9 Dec: F4-2 leaked as GRE-7 for ~2 min).
+            t = {**t, "internal": 1}
         if cur is None:
             out["create"].append((r["key"], t))
         elif any(str(cur[f]) != str(t[f]) for f in FIELDS):
@@ -409,6 +412,11 @@ def main() -> int:
     )
     ap.add_argument("--tenant", default="greenjobs")
     ap.add_argument(
+        "--allow-publish",
+        action="store_true",
+        help="let a titled row that is staff-only in D1 become client-visible (default: keep it staff-only)",
+    )
+    ap.add_argument(
         "--execute",
         action="store_true",
         help="write to D1 (default: dry run, counts only)",
@@ -451,7 +459,7 @@ def main() -> int:
         print(" ".join(r["key"] for r, t in zip(rows, tickets) if t["internal"]))
     db = SqliteDB(a.sqlite) if a.sqlite else D1()
     tenant_id, reporter_id = context(db, a.tenant)
-    p = plan(db, rows, tenant_id, titles)
+    p = plan(db, rows, tenant_id, titles, a.allow_publish)
     vis = sum(1 for t in tickets if not t["internal"])
     print(
         f"{'EXECUTE' if a.execute else 'DRY-RUN'} rows={len(rows)} client_visible={vis} staff_only={len(rows) - vis} "
@@ -460,7 +468,7 @@ def main() -> int:
     )
     if a.execute:
         apply(db, p, tenant_id, reporter_id)
-        after = plan(db, rows, tenant_id, titles)
+        after = plan(db, rows, tenant_id, titles, a.allow_publish)
         print(
             f"VERIFY pending_create={len(after['create'])} pending_update={len(after['update'])}"
         )
