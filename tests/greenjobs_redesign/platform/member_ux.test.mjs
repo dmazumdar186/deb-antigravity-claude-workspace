@@ -27,7 +27,7 @@ function importSql() {
   };
   sqlCache = [
     run(['--site', 'ie', '--registration-csv', `${FX}/ie_registration.csv`, '--profiles-csv', `${FX}/ie_profiles.csv`, '--alerts-csv', `${FX}/ie_alerts.csv`,
-      '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`], 'ie.sql'),
+      '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate'], 'ie.sql'),
     run(['--site', 'uk', '--registration-csv', `${FX}/uk_registration.csv`], 'uk.sql'),
   ];
   return sqlCache;

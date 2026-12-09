@@ -21,7 +21,7 @@ function importSql() {
   if (sql) return sql;
   const dir = mkdtempSync(join(tmpdir(), 'gj-colleague-'));
   const r = spawnSync('python3', [IMPORT, '--report', 'accounts', '--site', 'ie', '--registration-csv', `${FX}/ie_registration.csv`,
-    '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--emit-sql', join(dir, 'ie.sql')], { encoding: 'utf-8' });
+    '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate', '--emit-sql', join(dir, 'ie.sql')], { encoding: 'utf-8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   sql = readFileSync(join(dir, 'ie.sql'), 'utf8');
   return sql;

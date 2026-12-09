@@ -11,6 +11,8 @@ import sqlite3
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 PKG = ROOT / "execution/gtm_client_workflows/greenjobs_redesign"
 sys.path.insert(0, str(PKG))
@@ -246,10 +248,15 @@ def test_detail_file_holds_full_detail(tmp_path, monkeypatch):
     assert {c["email_norm"] for c in d["cases"]} == {IE_USER, UK_USER}
 
 
-def test_without_other_site_is_reported_not_checked(tmp_path):
+def test_gate_on_by_default_skip_must_be_explicit(tmp_path):
+    """9 Dec 2026 incident: --recruiters-csv without the other site's export is refused (exit 2); running without it
+    needs --skip-cross-site-gate, recorded as cross_site.status "skipped"."""
     ie, _ = _sites(tmp_path)
-    code, s = ai.run(["--site", "ie", "--recruiters-csv", str(ie)])
-    assert code == 0 and s["cross_site"]["status"] == "not_checked"
+    assert ai.main(["--site", "ie", "--recruiters-csv", str(ie)]) == 2
+    with pytest.raises(ai.si.UsageError, match="--other-site-recruiters-csv"):
+        ai.run(["--site", "ie", "--recruiters-csv", str(ie)])
+    code, s = ai.run(["--site", "ie", "--recruiters-csv", str(ie), "--skip-cross-site-gate"])
+    assert code == 0 and s["cross_site"]["status"] == "skipped"
 
 
 def test_bad_allowlist_and_wrong_site_export_are_usage_errors(tmp_path):

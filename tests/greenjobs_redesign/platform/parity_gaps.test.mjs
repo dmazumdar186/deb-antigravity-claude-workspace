@@ -24,7 +24,7 @@ function importSql() {
   const dir = mkdtempSync(join(tmpdir(), 'gj-parity-'));
   const out = join(dir, 'ie.sql');
   const r = spawnSync('python3', [IMPORT, '--report', 'accounts', '--site', 'ie', '--registration-csv', `${FX}/ie_registration.csv`, '--profiles-csv', `${FX}/ie_profiles.csv`,
-    '--alerts-csv', `${FX}/ie_alerts.csv`, '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--emit-sql', out], { encoding: 'utf-8' });
+    '--alerts-csv', `${FX}/ie_alerts.csv`, '--saved-jobs-csv', `${FX}/ie_saved_jobs.csv`, '--recruiters-csv', `${FX}/ie_recruiters.csv`, '--skip-cross-site-gate', '--emit-sql', out], { encoding: 'utf-8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
   sqlCache = readFileSync(out, 'utf8');
   return sqlCache;

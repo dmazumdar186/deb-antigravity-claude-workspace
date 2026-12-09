@@ -76,7 +76,7 @@ def test_confirm_mail_only_with_explicit_flag(tmp_path):
 def test_reconcile_counts_legacy_pending_recruiters_granted(tmp_path):
     rec = T._recruiters(tmp_path)
     code, s, sql = T.run_import(
-        tmp_path, args=["--site", "ie", "--recruiters-csv", str(rec)]
+        tmp_path, args=["--site", "ie", "--recruiters-csv", str(rec), "--skip-cross-site-gate"]
     )
     assert code == 0 and s["stats"]["employers_legacy_pending_granted"] == 1
     db = tmp_path / "d1.sqlite"

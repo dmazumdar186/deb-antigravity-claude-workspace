@@ -341,6 +341,7 @@ def test_no_unmasked_email_in_stdout_stderr_or_report(tmp_path, capsys):
         str(ACC / "ie_alerts.csv"),
         "--recruiters-csv",
         str(ACC / "ie_recruiters.csv"),
+        "--skip-cross-site-gate",
         "--cv-dir",
         str(ACC / "cvs"),
         "--cv-index",

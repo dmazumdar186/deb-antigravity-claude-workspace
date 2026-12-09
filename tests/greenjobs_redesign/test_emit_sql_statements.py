@@ -43,7 +43,7 @@ def test_accounts_sql_has_no_empty_statement(tmp_path):
     p = subprocess.run([sys.executable, str(SI), "--site", "ie", "--report", "accounts",
                         "--registration-csv", str(a / "ie_registration.csv"), "--profiles-csv", str(a / "ie_profiles.csv"),
                         "--alerts-csv", str(a / "ie_alerts.csv"), "--saved-jobs-csv", str(a / "ie_saved_jobs.csv"),
-                        "--recruiters-csv", str(a / "ie_recruiters.csv"), "--emit-sql", str(out)],
+                        "--recruiters-csv", str(a / "ie_recruiters.csv"), "--skip-cross-site-gate", "--emit-sql", str(out)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     assert p.returncode == 0, p.stdout + p.stderr
     assert out.stat().st_size > 0 and empty_statements(out) == []

@@ -45,6 +45,7 @@ ARGS = [
     str(F / "ie_saved_jobs.csv"),
     "--recruiters-csv",
     str(F / "ie_recruiters.csv"),
+    "--skip-cross-site-gate",
     "--cv-dir",
     str(F / "cvs"),
 ]
