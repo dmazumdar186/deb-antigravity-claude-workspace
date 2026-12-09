@@ -76,7 +76,7 @@ def test_confirm_mail_only_with_explicit_flag(tmp_path):
 def test_reconcile_counts_legacy_pending_recruiters_granted(tmp_path):
     rec = T._recruiters(tmp_path)
     code, s, sql = T.run_import(
-        tmp_path, args=["--site", "ie", "--recruiters-csv", str(rec), "--skip-cross-site-gate"]
+        tmp_path, args=["--site", "ie", "--recruiters-csv", str(rec)]
     )
     assert code == 0 and s["stats"]["employers_legacy_pending_granted"] == 1
     db = tmp_path / "d1.sqlite"
@@ -108,7 +108,7 @@ def test_reconcile_counts_legacy_pending_recruiters_granted(tmp_path):
 def _cv_args(cv_dir: Path, extra: list[str] | None = None) -> list[str]:
     a = list(T.IE_ARGS)
     a[a.index("--cv-dir") + 1] = str(cv_dir)
-    return a + (extra or [])
+    return a + ["--skip-cross-site-gate"] + (extra or [])  # single-site fixture; not a cross-site test
 
 
 def test_cv_never_linked_by_bare_file_name(tmp_path):

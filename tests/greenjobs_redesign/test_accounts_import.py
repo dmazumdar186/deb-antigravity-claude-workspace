@@ -43,7 +43,6 @@ IE_ARGS = [
     str(F / "ie_saved_jobs.csv"),
     "--recruiters-csv",
     str(F / "ie_recruiters.csv"),
-    "--skip-cross-site-gate",  # single-site fixture; cross-site gate: test_accounts_import_crosssite.py
     "--cv-dir",
     str(F / "cvs"),
 ]
@@ -62,7 +61,9 @@ def run_import(
     tmp_path: Path, extra: list[str] | None = None, args=IE_ARGS
 ) -> tuple[int, dict, Path]:
     sql = tmp_path / "acct.sql"
-    code, summary = ai.run([*args, "--emit-sql", str(sql), *(extra or [])])
+    # single-site fixtures: the cross-site gate is tested in test_accounts_import_crosssite.py
+    gate = ["--skip-cross-site-gate"] if "--recruiters-csv" in args and "--other-site-recruiters-csv" not in args else []
+    code, summary = ai.run([*args, *gate, "--emit-sql", str(sql), *(extra or [])])
     return code, summary, sql
 
 
@@ -341,7 +342,6 @@ MAIL_ARGS = [
     str(FM / "ie_alerts.csv"),
     "--recruiters-csv",
     str(FM / "ie_recruiters.csv"),
-    "--skip-cross-site-gate",
     "--suppression-csv",
     str(FM / "ie_suppression.csv"),
 ]
@@ -554,7 +554,7 @@ def _recruiters(tmp_path: Path) -> Path:
 
 def test_0010_pending_and_expiry_email_kept(tmp_path):
     code, s, sql = run_import(
-        tmp_path, args=["--site", "ie", "--recruiters-csv", str(_recruiters(tmp_path)), "--skip-cross-site-gate"]
+        tmp_path, args=["--site", "ie", "--recruiters-csv", str(_recruiters(tmp_path))]
     )
     assert code == 0, s
     # Panel B L2.2 (24 Nov): a legacy Pending recruiter keeps posting rights on 3 Dec; the row is counted
