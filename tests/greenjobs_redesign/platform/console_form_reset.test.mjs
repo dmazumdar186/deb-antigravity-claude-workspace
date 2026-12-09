@@ -45,6 +45,7 @@ class El {
   addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
   async fire(t, ev = {}) { for (const fn of this.listeners[t] || []) await fn({ preventDefault() {}, ...ev }); }
   click() { for (const fn of this.listeners.click || []) fn({ preventDefault() {} }); }
+  scrollIntoView() { this.scrolled = (this.scrolled || 0) + 1; } // F31: Edit/Copy scroll the form into view (a real DOM method)
   append(...xs) { for (const x of xs) if (typeof x !== 'string') this.children.push(x); }
   replaceChildren(...xs) { this.children = []; this.append(...xs); }
   querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
