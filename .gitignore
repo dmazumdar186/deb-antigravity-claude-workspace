@@ -174,3 +174,6 @@ deliverables/afv_property_*/research/hero_cine/*.mp4
 # eval run history: only projects with operator-graded golden rows keep it in git
 evals/*/history.jsonl
 !evals/greenjobs/history.jsonl
+
+# cloud_release.sh promote pulls the staging record here each run (scratch, re-created per release)
+/staging_ledger/
