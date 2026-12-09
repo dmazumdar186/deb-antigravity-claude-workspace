@@ -19,3 +19,12 @@
 4. 4 active CHM-domain accounts; 2 linked to CHM, 2 unlinked (offered to link on client confirmation).
 5. Sessions for acct:67224b9dd9b102aef40a7212 re-read 19:45Z and 19:46Z: 2 total, 0 after the 12:40:00Z link.
 6. Reply draft sha d614d9e7f33e: round 2 lenses grounding PASS; reputation, counterparty, downside FAIL on 1 shared MAJOR (unanchored "not used since"), fixed in this sha. Gate round cap reached: operator waiver needed before sending.
+
+## Post-send re-verification (production D1 19:52:19Z, live site, code)
+1. Point 1: active links on uk:strat:64739 = exactly the 2 addresses in the reply (set equality, True).
+2. Point 2: uk:strat:64739 email field = the chmrecruit address, AdAccess ON to 01/06/2027; ie:strat:64740 email = the chm.co.uk address, AdAccess EXPIRED 31/03/2021.
+3. Point 3: 4 job.update rows by the chmrecruit address, 13:37:08Z to 13:59:36Z, all on ONE job (uk:gj:befa6515-1e03-4780-9c4c-70267266b981, employer uk:strat:64739). Reply said "CHM jobs" (plural): imprecise, 1 job.
+4. Point 4: gabriella sessions 11:49:09Z and 11:58:02Z, both site uk, before the 12:40:00Z UK link; 0 sessions after. Button shown iff EMPLOYER_SCOPE non-empty for the site (accounts/routes.js:382,406; sql_0003.js:84); link is active, no expiry, site uk.
+5. Point 5: both other chm.co.uk accounts active, 0 employer links.
+6. Point 6: live /uk/account/ HTTP 200 and contains "Email me a sign-in link"; TOKEN_TTL_MIN = 15, single use via used_at IS NULL (accounts/core.js:19,113).
+7. Name search "chm" also matched uk:strat:81807 (London Borough of Richmond, "ri-chm-ond"): not CHM, no link to any of the 4 addresses.
