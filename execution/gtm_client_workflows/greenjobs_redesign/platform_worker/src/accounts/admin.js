@@ -124,6 +124,13 @@ export async function recoverVerified(env, recoveryId, accountId, now) {
   const t = nowIso(now);
   const emps = (await db.prepare("SELECT employer_id FROM account_sources WHERE account_id = ?1 AND kind = 'employer' AND employer_id IS NOT NULL").bind(accountId).all()).results;
   const old = await db.prepare('SELECT email_norm FROM accounts WHERE id = ?1').bind(accountId).first();
+  // 9 Dec incident: links staff added by hand (created_by staff:*) have no account_sources row. Carry every link that
+  // is active on the old address to the new one, so a recovery never silently drops an employer the account posts for.
+  if (old && old.email_norm) {
+    const live = (await db.prepare("SELECT employer_id FROM employer_accounts WHERE email_norm = ?1 AND status = 'active'").bind(old.email_norm).all()).results;
+    const seen = new Set(emps.map((e) => e.employer_id));
+    for (const l of live) if (!seen.has(l.employer_id)) { seen.add(l.employer_id); emps.push(l); }
+  }
   const stmts = [
     db.prepare("UPDATE accounts SET email_norm = ?2, status = 'active', recovery_reason = NULL, updated_at = ?3 WHERE id = ?1").bind(accountId, r.new_email_norm, t),
     db.prepare("UPDATE account_recoveries SET status = 'verified', verified_at = ?2, updated_at = ?2 WHERE id = ?1").bind(r.id, t),

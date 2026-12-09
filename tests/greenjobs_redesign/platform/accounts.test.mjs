@@ -516,3 +516,17 @@ test('one-click apply with CV_STORAGE r2: the application keeps its own CV copy 
   assert.equal((await (await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s)).json()).status, 'already_received');
   assert.equal(w.r2.objects.size, before);
 });
+
+test('recovery keeps employer links staff added by hand (9 Dec CHM incident: no account_sources row for them)', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  const other = w.db.q("SELECT id FROM employers WHERE id <> 'ie:strat:900' ORDER BY id LIMIT 1")[0];
+  assert.ok(acct && other, 'fixture has the employer account and a second employer');
+  w.db.q("INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) VALUES ('jobs@acme-ecology.example', ?1, 'active', NULL, 'staff:ops', '2026-12-09T10:00:00Z', '2026-12-09T10:00:00Z')", other.id);
+  const body = { account_id: acct.id, ticket: 'GJ-777', kind: 'email', new_email: 'owner2@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  const links = w.db.q("SELECT employer_id, status FROM employer_accounts WHERE email_norm = 'owner2@acme.example' ORDER BY employer_id").map((x) => [x.employer_id, x.status]);
+  assert.deepEqual(links, [['ie:strat:900', 'active'], [other.id, 'active']].sort((a, b) => a[0].localeCompare(b[0])));
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'jobs@acme-ecology.example' AND status = 'active'")[0].n, 0);
+});

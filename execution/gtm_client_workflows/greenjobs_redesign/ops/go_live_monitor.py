@@ -13,7 +13,9 @@ description: Closes go-live guardrail gaps 2, 3, 5, 9, 11 and 12
   proxied host, else from the CT log (crt.sh, then Cert Spotter)), no_applications (after the switch, zero
   applications with source 'apply' over the last --quiet-hours of Dublin daytime, checked 07:00-22:00 Europe/Dublin
   only), signin_links (after the switch, sign_in tokens in account_login_tokens issued vs used in the last 6 h: alert at
-  >= 10 issued and < 20% used), cf_token_expiry (Cloudflare /user/tokens/verify expires_on under --token-min-days;
+  >= 10 issued and < 20% used), employer_scope_gap (accounts that signed in on site S since the last run, at most
+  24 h back, with no active employer scope on S but an active employer_accounts link on the other site or a company
+  email domain matching an employers row on S; ids only, at most 200 rows read), cf_token_expiry (Cloudflare /user/tokens/verify expires_on under --token-min-days;
   D1 HTTP mode only), and a heartbeat ("monitor alive" once every --heartbeat-hours). Each
   check returns ok / alert / unknown / note with a counts-only message, never
   row contents. A check that cannot run twice in a row raises "monitor blind".
@@ -78,8 +80,11 @@ CHECKS = (
     "no_applications",
     "signin_links",
     "cf_token_expiry",
+    "employer_scope_gap",
 )
-DB_CHECKS = ("failed_deliveries", "dry_run_after_switch", "mail_caps", "no_applications", "signin_links")
+DB_CHECKS = (
+    "failed_deliveries", "dry_run_after_switch", "mail_caps", "no_applications", "signin_links", "employer_scope_gap",
+)
 TOKEN_VERIFY_URL = "https://api.cloudflare.com/client/v4/user/tokens/verify"
 DUBLIN = "Europe/Dublin"
 ACTIVE_FROM, ACTIVE_TO = 7, 22  # local hours [07:00, 22:00) in which "no applications" is checked
@@ -369,6 +374,134 @@ def check_signin_links(q: Query, now: datetime, switch_at: datetime) -> dict[str
         "used": used,
         "message": f"{issued} sign-in links issued, {used} used in the last {SIGNIN_WINDOW_H:g} h"
         f" (alert at >= {SIGNIN_MIN_ISSUED} issued and < {SIGNIN_MIN_USED_SHARE:.0%} used)",
+    }
+
+
+# employer_scope_gap (9 Dec 2026: an employer's login was linked only to their greenjobs.ie employers row, they signed
+# in on greenjobs.co.uk, and the Worker's EMPLOYER_SCOPE (platform_worker/src/sql_0003.js) silently gave them the
+# candidate page). Public webmail and GreenJobs' own domains never count as a company-domain match (staff accounts
+# sign in on both sites; the schema has no test/staff employer flag, so staff linked on one site can still fire the
+# other-site rule).
+SCOPE_LOOKBACK_H = 24.0  # first run, and the furthest back a window reaches after a gap
+SCOPE_MAX_ROWS = 200
+SCOPE_LIST_MAX = 10  # account ids named in one alert line
+WEBMAIL_DOMAINS = (
+    "gmail.com",
+    "googlemail.com",
+    "outlook.com",
+    "outlook.ie",
+    "hotmail.com",
+    "hotmail.co.uk",
+    "icloud.com",
+    "me.com",
+    "mac.com",
+    "aol.com",
+    "msn.com",
+    "eircom.net",
+    "proton.me",
+    "protonmail.com",
+    "gmx.com",
+    "mail.com",
+    "greenjobs.ie",
+    "greenjobs.co.uk",
+)
+WEBMAIL_PREFIXES = ("yahoo.", "ymail.", "live.", "hotmail.", "outlook.", "btinternet.")
+
+
+def employer_scope_sql() -> tuple[str, int]:
+    """The SELECT (D1/SQLite compatible) and the number of its first parameter after ?1 start, ?2 now, ?3 limit.
+    EMPLOYER_SCOPE semantics exactly: ea.status = 'active' AND (ea.expires_at IS NULL OR ea.expires_at > now_iso)
+    AND e.site = the sign-in site (a plain text comparison, as the Worker binds nowIso).
+    """
+    n = 4
+    names = ", ".join(f"?{n + i}" for i in range(len(WEBMAIL_DOMAINS)))
+    p = n + len(WEBMAIL_DOMAINS)
+    prefixes = " AND ".join(
+        f"c.dom NOT LIKE ?{p + i}" for i in range(len(WEBMAIL_PREFIXES))
+    )
+    sql = (
+        "SELECT account_id, site, other_site, same_domain FROM ("
+        " SELECT c.account_id AS account_id, c.site AS site,"
+        " (SELECT group_concat(ea.employer_id) FROM employer_accounts ea JOIN employers e ON e.id = ea.employer_id"
+        " WHERE ea.email_norm = c.email_norm AND ea.status = 'active'"
+        " AND (ea.expires_at IS NULL OR ea.expires_at > ?2) AND e.site <> c.site) AS other_site,"
+        " (SELECT group_concat(e.id) FROM employers e WHERE e.site = c.site AND e.contact_email IS NOT NULL"
+        " AND lower(trim(substr(e.contact_email, instr(e.contact_email, '@') + 1))) = c.dom"
+        f" AND c.dom NOT IN ({names}) AND {prefixes}) AS same_domain"
+        " FROM (SELECT s.account_id AS account_id, s.site AS site, a.email_norm AS email_norm,"
+        " substr(a.email_norm, instr(a.email_norm, '@') + 1) AS dom"
+        " FROM (SELECT account_id, site FROM account_sessions"
+        " WHERE julianday(created_at) >= julianday(?1) AND julianday(created_at) <= julianday(?2)"
+        " UNION SELECT account_id, site FROM account_login_tokens"
+        " WHERE purpose = 'sign_in' AND used_at IS NOT NULL AND account_id IS NOT NULL"
+        " AND julianday(used_at) >= julianday(?1) AND julianday(used_at) <= julianday(?2)) s"
+        " JOIN accounts a ON a.id = s.account_id"
+        " WHERE a.email_norm IS NOT NULL AND a.status = 'active'"
+        " AND NOT EXISTS (SELECT 1 FROM employer_accounts ea JOIN employers e ON e.id = ea.employer_id"
+        " WHERE ea.email_norm = a.email_norm AND ea.status = 'active'"
+        " AND (ea.expires_at IS NULL OR ea.expires_at > ?2) AND e.site = s.site)) c)"
+        " WHERE other_site IS NOT NULL OR same_domain IS NOT NULL"
+        " ORDER BY account_id, site LIMIT ?3"
+    )
+    return sql, n
+
+
+def employer_scope_rows(
+    q: Query, start: datetime, now: datetime, limit: int
+) -> list[dict[str, Any]]:
+    """Accounts that signed in on site S in [start, now] with no active employer scope on S, but an active
+    employer_accounts link on the other site or a company-domain match to an employers row on S. Ids only.
+    """
+    sql, _ = employer_scope_sql()
+    params: list[Any] = [
+        iso(start),
+        iso(now),
+        int(limit),
+        *WEBMAIL_DOMAINS,
+        *(p + "%" for p in WEBMAIL_PREFIXES),
+    ]
+    return q(sql, params)
+
+
+def check_employer_scope_gap(
+    q: Query, now: datetime, since: datetime | None
+) -> dict[str, Any]:
+    floor = now - timedelta(hours=SCOPE_LOOKBACK_H)
+    start = floor if since is None or since < floor or since > now else since
+    rows = employer_scope_rows(q, start, now, SCOPE_MAX_ROWS + 1)
+    if any(
+        not isinstance(r, dict)
+        or not r.get("account_id")
+        or r.get("site") not in ("ie", "uk")
+        for r in rows
+    ):
+        raise CheckError("employer scope query returned rows without account_id/site")
+    capped = len(rows) > SCOPE_MAX_ROWS
+    rows = rows[:SCOPE_MAX_ROWS]
+    other = sum(1 for r in rows if r.get("other_site"))
+    dom = sum(1 for r in rows if r.get("same_domain"))
+    span = f"since {iso(start)}"
+    if not rows:
+        return {
+            "status": OK,
+            "count": 0,
+            "message": f"0 sign-ins without employer scope on a likely employer ({span})",
+        }
+
+    def ids(v: Any) -> str:
+        return "+".join(sorted({x for x in str(v or "").split(",") if x})) or "-"
+
+    named = [
+        f"{r['account_id']}@{r['site']} (other-site {ids(r.get('other_site'))}; same-domain {ids(r.get('same_domain'))})"
+        for r in rows[:SCOPE_LIST_MAX]
+    ]
+    more = f" +{len(rows) - SCOPE_LIST_MAX} more" if len(rows) > SCOPE_LIST_MAX else ""
+    cap = f" (capped at {SCOPE_MAX_ROWS} rows read)" if capped else ""
+    return {
+        "status": ALERT,
+        "count": len(rows),
+        "message": f"{len(rows)} sign-ins got the candidate page but look like an employer{cap} ({span}): "
+        f"{other} linked only on the other site, {dom} company-domain match: {', '.join(named)}{more}",
     }
 
 
@@ -842,6 +975,12 @@ def run(
     streak: dict[str, int] = dict(state.get("unknown_streak") or {})
     prev_supp = state.get("suppression_total")
     prev_supp = prev_supp if isinstance(prev_supp, int) else None
+    scope_since: datetime | None = None
+    if isinstance(state.get("employer_scope_to"), str):
+        try:
+            scope_since = parse_iso(state["employer_scope_to"])
+        except ValueError:
+            scope_since = None  # unreadable mark: the check falls back to its 24 h lookback
 
     runners: dict[str, Callable[[], dict[str, Any]]] = {
         "failed_deliveries": lambda: check_failed_deliveries(q, now, window_h),
@@ -850,6 +989,7 @@ def run(
         "cert_expiry": lambda: check_cert_expiry(cert_hosts or [], now, cert_min_days, cert_cf_lookup),
         "no_applications": lambda: check_no_applications(q, now, switch_at, quiet_h),
         "signin_links": lambda: check_signin_links(q, now, switch_at),
+        "employer_scope_gap": lambda: check_employer_scope_gap(q, now, scope_since),
         "cf_token_expiry": lambda: (
             check_cf_token_expiry(token_expiry(), now, token_min_days)
             if token_expiry
@@ -930,11 +1070,18 @@ def run(
             print(f"would send: {hb_line}", file=sys.stderr)
 
     mc = results.get("mail_caps", {})
+    # employer_scope_gap reads "since the last run": the window only moves on once its answer was seen (ok, a
+    # downgraded note, or an alert delivered with --send), so a dry run or a failed send re-reports it next run.
+    es = results.get("employer_scope_gap", {})
+    scope_to = state.get("employer_scope_to")
+    if es.get("status") in (OK, NOTE) or (es.get("status") == ALERT and not es.get("blind") and send and sent_ok):
+        scope_to = iso(now)
     new_state = {
         "last_run": iso(now),
         "last_heartbeat": new_hb,
         "unknown_streak": streak,
         "suppression_total": mc.get("suppression_total", prev_supp),
+        "employer_scope_to": scope_to,
     }
     state_saved = False
     if state_error is None:

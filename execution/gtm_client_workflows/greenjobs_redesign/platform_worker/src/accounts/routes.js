@@ -34,6 +34,7 @@ import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
 import { recoverVerified } from './admin.js';
+import { employerScopeHint, scopeHintHtml } from './scope_hints.js';
 import { candidateApplications } from '../routes/applications.js';
 import { loadProfile, profileFormHtml, profileView, profileWrites, readProfileEdits } from './profile.js';
 import { MODERN, PASSWORD_MAX, allowedLegacy, dummyWork, hashModern, passwordSignInEnabled, verifyCredential } from './passwords.js';
@@ -362,8 +363,10 @@ async function summary(env, account, site, now) {
     const e = await db.prepare('SELECT job_credits FROM employer_entitlements WHERE employer_id = ?1').bind(r.employer_id).first();
     if (e && e.job_credits === 0) noCredits.push(r.company);
   }
-  const employers = env.EMPLOYER_POSTING_ENABLED === '1'
-    ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results.filter((e) => !held.has(e.employer_id)) : [];
+  const scope = env.EMPLOYER_POSTING_ENABLED === '1' ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
+  const employers = scope.filter((e) => !held.has(e.employer_id));
+  // 9 Dec incident: no scope on this board -> say where the employer account is (flagged, fail open, message only)
+  const hint = scope.length ? null : await employerScopeHint(env, { email: account.email_norm, site, now, hasScopeHere: false });
   const parse = (s) => { try { return JSON.parse(s || '{}'); } catch { return {}; } };
   const profile = profileView(await loadProfile(db, account.id, site));
   return {
@@ -376,7 +379,7 @@ async function summary(env, account, site, now) {
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
     cv_versions: versions,
     cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
-    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits },
+    employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits, ...(hint ? { hint } : {}) },
     registrations,
   };
 }
@@ -399,6 +402,7 @@ ${s.registrations.filter((r) => r.status !== 'approved').map((r) => `<p class="n
     ? 'GreenJobs staff review every new company; you will get an email when this one is approved. Posting a job also needs job credits: a new company starts with 0, and GreenJobs adds credits with your advertising package.'
     : `GreenJobs could not approve this company registration. If you think this is a mistake, email ${esc(staffAddress(site))}.`}</p>`).join('')}
 ${(s.employer.no_credits || []).map((n) => `<p class="note" role="status">${esc(n)}: approved. You have no job credits yet, so you cannot post a job until GreenJobs staff add credits with your advertising package. Email <a href="mailto:${esc(staffAddress(site))}">${esc(staffAddress(site))}</a> to arrange them.</p>`).join('')}
+${scopeHintHtml(c.env, site, c.url, s.employer.hint)}
 ${s.employer.posting ? `<p><a class="btn" href="/employer/">Post and manage your jobs</a> (${s.employer.employers.map((e) => esc(e.name)).join(', ')})</p>` : ''}
 <h2>Profile</h2><form method="post" action="/${site}/account/profile">${hid}${f('first_name', 'First name', a.first_name, 60)}${f('last_name', 'Last name', a.last_name, 60)}${f('phone', 'Phone', a.phone, 40, 'tel')}${f('location', 'Preferred work area', a.location, 120)}${f('headline', 'Job title or headline', a.headline, 200)}
 ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'last_name'))}

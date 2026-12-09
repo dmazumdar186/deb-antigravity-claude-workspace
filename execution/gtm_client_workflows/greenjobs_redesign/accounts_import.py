@@ -24,7 +24,11 @@ description: Operator ruling 2026-11-21: nobody loses access to their account at
   employer_mail_prefs (the job expiry reminder, listmail/expiry.js; a pending recruiter cannot post until staff
   approve); --credit-history-csv -> employer_credit_history (E19); --cv-folders-csv -> employer_cv_folders + items
   (E21, "Manage Folders"); --newsletter-csv -> newsletter_subscribers (E42: recorded consent -> active, none ->
-  pending and never mailed, an explicit 0 / unsubscribed / suppressed address -> unsubscribed). Dry run by default: a JSON summary
+  pending and never mailed, an explicit 0 / unsubscribed / suppressed address -> unsubscribed). Cross-site link check
+  (9 Dec 2026: a client linked on ie only got a candidate page on uk): with --other-site-recruiters-csv, every company
+  on both sites (same name_norm; phone / contact-email domain reported as corroboration) whose login is linked on one
+  side only must be linked (--link-cross-site: confirmed pairs only, created_by 'import:cross-site') or listed in
+  --cross-site-allowlist, else the run stops (exit 4, no SQL). Dry run by default: a JSON summary
   with counts only (no email, name or phone). Run as `strategies_import.py --report accounts ...` or directly.
 inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv, --saved-jobs-csv (format requested
   from Strategies: CandidatePK, JobPK, DateAdded), --recruiters-csv, --cv-dir DIR (+ --cv-index CSV CandidatePK,path
@@ -34,11 +38,14 @@ inputs: --site ie|uk; --registration-csv (repeat), --profiles-csv, --alerts-csv,
   --alert-policy hold|consented_only|carry, --alert-confirm-mail,
   --as-of, --emit-sql PATH, --cv-manifest-out PATH (CV upload plan), --report-out PATH, --done-sha256 FILE,
   --suppression-csv (repeat) [+ --suppression-default],
-  --mail-capacity [--members-total N], --credit-history-csv, --cv-folders-csv, --newsletter-csv (each repeatable)
+  --mail-capacity [--members-total N], --credit-history-csv, --cv-folders-csv, --newsletter-csv (each repeatable),
+  --other-site-recruiters-csv (repeat), --cross-site-allowlist JSON, --link-cross-site, --cross-site-detail-out PATH
 outputs: stdout JSON summary (emails masked); optional SQL + CV manifest (member data: only inside $GJ_RUN_DIR,
   dpa_guard.py; under <repo>/.tmp/ only when every input is a
-  tests/**/fixtures/ synthetic file), report JSON. No network, no D1 call.
-exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiable rows above --max-reject-rate)
+  tests/**/fixtures/ synthetic file), report JSON, cross-site detail JSON (member data, same path rules); stdout
+  cross_site block holds counts + employer/account ids only. No network, no D1 call.
+exit codes: 0 ok / no-op, 2 usage or header error, 3 gate failure (unidentifiable rows above --max-reject-rate),
+  4 cross-site gate failure (one-sided logins neither linked nor allowlisted)
 """
 
 from __future__ import annotations
@@ -1526,6 +1533,311 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
     return "\n".join(out) + "\n"
 
 
+# --------------------------------------------------------------------------- cross-site link check
+# 9 Dec 2026 (production): the same company is two employers rows (site ie + site uk, same name_norm) with different
+# contact emails, and the import links a login only to the employer whose contact email it is. A client user linked
+# on ie only signed in on uk and silently got a candidate page (329 ie/uk pairs; 110 logins at 58 companies one-sided).
+# This check runs on every import (dry run included) when --other-site-recruiters-csv is given: each one-sided login
+# must be linked (--link-cross-site, corroborated pairs only) or allowlisted, else the run stops with EXIT_CROSS_SITE.
+
+EXIT_CROSS_SITE = 4
+CROSS_SITE_CREATED_BY = "import:cross-site"
+CROSS_SITE_LIST_CAP = 500  # open cases listed in the stdout summary (ids only); the full list goes to the detail file
+FREE_MAIL = frozenset(
+    {
+        "gmail.com",
+        "googlemail.com",
+        "hotmail.com",
+        "hotmail.co.uk",
+        "hotmail.ie",
+        "outlook.com",
+        "outlook.ie",
+        "live.com",
+        "live.ie",
+        "live.co.uk",
+        "msn.com",
+        "yahoo.com",
+        "yahoo.co.uk",
+        "yahoo.ie",
+        "icloud.com",
+        "me.com",
+        "aol.com",
+        "eircom.net",
+        "btinternet.com",
+        "protonmail.com",
+        "proton.me",
+        "mail.com",
+        "gmx.com",
+        "zoho.com",
+    }
+)
+
+
+def phone_key(raw: str | None) -> str | None:
+    """Digits of a phone number with the ie/uk country prefix and trunk 0 removed; None under 7 digits."""
+    d = re.sub(r"\D", "", raw or "")
+    if d.startswith("00"):
+        d = d[2:]
+    for cc in ("353", "44"):
+        if d.startswith(cc) and len(d) - len(cc) >= 7:
+            d = d[len(cc) :]
+            break
+    d = d.lstrip("0")
+    return d if len(d) >= 7 else None
+
+
+def mail_domain(email: str | None) -> str | None:
+    """The contact email's domain, or None for an absent address or a free-mail domain (no corroboration value)."""
+    if not email or "@" not in email:
+        return None
+    dom = email.rsplit("@", 1)[1].strip().lower()
+    return None if not dom or dom in FREE_MAIL else dom
+
+
+def load_cross_site_allowlist(raw: str | None) -> list[dict]:
+    """--cross-site-allowlist JSON: a list (or {"entries": [...]}) of {employer_id_pair: [a, b], account_id or
+    email_hash, reason}. Holds ids and hashes only. Any malformed entry is a usage error (exit 2), never ignored.
+    """
+    if not raw:
+        return []
+    p = Path(raw).expanduser().resolve()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise si.UsageError(f"--cross-site-allowlist unreadable: {p.name}: {e}") from e
+    entries = data.get("entries") if isinstance(data, dict) else data
+    if not isinstance(entries, list):
+        raise si.UsageError(
+            '--cross-site-allowlist: expected a JSON list or {"entries": [...]}'
+        )
+    out = []
+    for i, e in enumerate(entries):
+        pair = e.get("employer_id_pair") if isinstance(e, dict) else None
+        if not (
+            isinstance(pair, list)
+            and len(pair) == 2
+            and all(isinstance(x, str) and x for x in pair)
+        ):
+            raise si.UsageError(
+                f"--cross-site-allowlist entry {i}: employer_id_pair must be two employer ids"
+            )
+        who = e.get("account_id") or e.get("email_hash") or e.get("email_norm_hash")
+        if not isinstance(who, str) or not who.strip():
+            raise si.UsageError(
+                f"--cross-site-allowlist entry {i}: needs account_id or email_hash"
+            )
+        if not isinstance(e.get("reason"), str) or not e["reason"].strip():
+            raise si.UsageError(
+                f"--cross-site-allowlist entry {i}: needs a non-empty reason"
+            )
+        if "@" in who:
+            raise si.UsageError(
+                f"--cross-site-allowlist entry {i}: give the account id or email hash, not an email"
+            )
+        out.append(
+            {
+                "pair": frozenset(pair),
+                "who": who.strip().lower(),
+                "reason": e["reason"].strip(),
+            }
+        )
+    return out
+
+
+def read_other_site(
+    args: argparse.Namespace, mapping: dict, other: str
+) -> dict[str, dict]:
+    """The other site's Recruiters rows by ClientPK (latest wins). Read in full: --done-sha256 never skips it and its
+    rejects/warnings do not count against this site's gate."""
+    ctx = si.Ctx(
+        site=other,
+        report="recruiters",
+        as_of=datetime.now(timezone.utc).date(),
+        cutoff_iso="",
+        date_formats=mapping["date_formats"],
+    )
+    recs: dict[str, dict] = {}
+    for _f, _l, v in read_rows(
+        args.other_site_recruiters_csv,
+        lenient(mapping["reports"]["recruiters"]),
+        ctx,
+        "recruiters_other_site",
+        set(),
+        [],
+    ):
+        tag = (v.get("site_tag") or "").strip().lower()
+        if tag and tag != other:
+            raise si.UsageError(
+                f"--other-site-recruiters-csv: a row is tagged site '{tag}', expected '{other}' (wrong export?)"
+            )
+        v["_act"] = v.get("last_job_live") or v.get("registered")
+        recs[v["strategies_id"]] = latest(recs.get(v["strategies_id"]), v)
+    return recs
+
+
+def cross_site_check(
+    res: dict,
+    site: str,
+    other: str,
+    other_recs: dict[str, dict],
+    allow: list[dict],
+    link: bool,
+) -> dict:
+    """Pair this site's and the other site's employers by name_norm; list every login linked on one side only.
+
+    A pair is 'confirmed' when the phone or the (non free-mail) contact-email domain also matches; only confirmed
+    pairs are auto-linked (--link-cross-site). Every case is resolved only by a link or an allowlist entry.
+    Deterministic: sorted by employer ids, then account id."""
+    mine: dict[str, list[dict]] = {}
+    for s in res["sources"]:
+        r = s.get("rec") or {}
+        if s["kind"] != "employer" or not r.get("name"):
+            continue
+        nn = si.name_norm(r["name"]) or r["name"].lower()
+        mine.setdefault(nn, []).append(
+            {
+                "id": s["employer_id"],
+                "email": s["account"].get("email"),
+                "phone": r.get("phone"),
+                "name": r["name"],
+            }
+        )
+    theirs: dict[str, list[dict]] = {}
+    for sid, r in other_recs.items():
+        if not r.get("name"):
+            continue
+        nn = si.name_norm(r["name"]) or r["name"].lower()
+        theirs.setdefault(nn, []).append(
+            {
+                "id": si.stable_id(other, sid),
+                "email": r.get("contact_email"),
+                "phone": r.get("phone"),
+                "name": r["name"],
+            }
+        )
+    pairs, cases = [], []
+    for nn in sorted(set(mine) & set(theirs)):
+        for a in sorted(mine[nn], key=lambda x: x["id"]):
+            for b in sorted(theirs[nn], key=lambda x: x["id"]):
+                matched = []
+                pa, pb = phone_key(a["phone"]), phone_key(b["phone"])
+                if pa and pa == pb:
+                    matched.append("phone")
+                da, db = mail_domain(a["email"]), mail_domain(b["email"])
+                if da and da == db:
+                    matched.append("email_domain")
+                confirmed = bool(matched)
+                pairs.append(
+                    {
+                        "pair": [a["id"], b["id"]],
+                        "matched_on": matched,
+                        "confirmed": confirmed,
+                    }
+                )
+                for holder, target in ((a, b), (b, a)):
+                    em = holder["email"]
+                    if not em or em == target["email"]:
+                        continue  # no login to carry, or the same login is linked on both sides already
+                    cases.append(
+                        {
+                            "employer_id_pair": [a["id"], b["id"]],
+                            "account_id": acct_id(f"email|{em}"),
+                            "email_hash": email_hash(em),
+                            "linked_on": holder["id"],
+                            "missing_on": target["id"],
+                            "matched_on": matched,
+                            "confirmed": confirmed,
+                            "_email": em,
+                            "_names": [a["name"], b["name"]],
+                        }
+                    )
+    cases.sort(key=lambda c: (c["employer_id_pair"], c["account_id"], c["missing_on"]))
+    used: set[int] = set()
+    links = []
+    for c in cases:
+        hit = next(
+            (
+                i
+                for i, e in enumerate(allow)
+                if e["pair"] == frozenset(c["employer_id_pair"])
+                and e["who"] in (c["account_id"], c["email_hash"])
+            ),
+            None,
+        )
+        if link and c["confirmed"]:
+            c["resolution"] = "linked"
+            links.append({"email": c["_email"], "employer_id": c["missing_on"]})
+        elif hit is not None:
+            c["resolution"] = "allowlisted"
+            c["allow_reason"] = allow[hit]["reason"]
+            used.add(hit)
+        else:
+            c["resolution"] = "open"
+    open_cases = [c for c in cases if c["resolution"] == "open"]
+    public = [
+        {k: v for k, v in c.items() if not k.startswith("_") and k != "email_hash"}
+        for c in open_cases
+    ]
+    summary = {
+        "status": "failed" if open_cases else "ok",
+        "other_site": other,
+        "pairs_by_name": len(pairs),
+        "pairs_confirmed": sum(p["confirmed"] for p in pairs),
+        "pairs_unconfirmed": sum(not p["confirmed"] for p in pairs),
+        "pairs_matched_on": {
+            k: sum(k in p["matched_on"] for p in pairs)
+            for k in ("phone", "email_domain")
+        },
+        "one_sided_logins": len(cases),
+        "one_sided_logins_confirmed": sum(c["confirmed"] for c in cases),
+        "one_sided_logins_unconfirmed": sum(not c["confirmed"] for c in cases),
+        "linked": sum(c["resolution"] == "linked" for c in cases),
+        "allowlisted": sum(c["resolution"] == "allowlisted" for c in cases),
+        "open": len(open_cases),
+        "open_cases": public[:CROSS_SITE_LIST_CAP],
+        "open_cases_truncated": max(0, len(public) - CROSS_SITE_LIST_CAP),
+        "allowlist_entries": len(allow),
+        "allowlist_entries_unused": len(allow) - len(used),
+    }
+    detail = {
+        "site": site,
+        "other_site": other,
+        "pairs": pairs,
+        "cases": [
+            {
+                **{k: v for k, v in c.items() if not k.startswith("_")},
+                "email_norm": c["_email"],
+                "names": c["_names"],
+            }
+            for c in cases
+        ],
+    }
+    return {"summary": summary, "links": links, "detail": detail}
+
+
+def emit_cross_site(links: list[dict], now: str) -> str:
+    """Extra employer_accounts rows for confirmed one-sided logins. Idempotent (ON CONFLICT DO NOTHING); a no-op
+    until both the employer and a non-deleted account for the email exist (the second site's SQL completes it);
+    a row staff disabled is never re-enabled."""
+    out = [
+        "-- cross-site links (--link-cross-site): confirmed ie/uk pairs only; created_by 'import:cross-site'"
+    ]
+    seen = set()
+    for lk in links:
+        key = (lk["email"], lk["employer_id"])
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append(
+            "INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) "
+            f"SELECT {L(lk['email'])}, {L(lk['employer_id'])}, 'active', NULL, {L(CROSS_SITE_CREATED_BY)}, {L(now)}, {L(now)} "
+            f"WHERE EXISTS (SELECT 1 FROM employers WHERE id = {L(lk['employer_id'])}) "
+            f"AND EXISTS (SELECT 1 FROM accounts WHERE email_norm = {L(lk['email'])} AND status <> 'deleted') "
+            "ON CONFLICT (email_norm, employer_id) DO NOTHING;"
+        )
+    return "\n".join(out) + "\n"
+
+
 # --------------------------------------------------------------------------- CLI
 
 
@@ -1582,6 +1894,25 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--emit-sql")
     ap.add_argument("--cv-manifest-out")
     ap.add_argument("--report-out")
+    ap.add_argument(
+        "--other-site-recruiters-csv",
+        action="append",
+        default=[],
+        help="the OTHER site's Recruiters export: enables the cross-site link check (same company on ie and uk)",
+    )
+    ap.add_argument(
+        "--cross-site-allowlist",
+        help="JSON list of {employer_id_pair, account_id or email_hash, reason}: one-sided logins accepted as is",
+    )
+    ap.add_argument(
+        "--link-cross-site",
+        action="store_true",
+        help="emit employer_accounts rows (created_by 'import:cross-site') for one-sided logins of CONFIRMED pairs",
+    )
+    ap.add_argument(
+        "--cross-site-detail-out",
+        help="full cross-site detail JSON (emails + names: member data, same path rules as --emit-sql)",
+    )
     ap.add_argument("--mapping", default=str(si.DEFAULT_MAPPING))
     ap.add_argument("--upserts", default=str(si.DEFAULT_UPSERTS))
     return ap
@@ -1607,6 +1938,17 @@ def run(argv: list[str]) -> tuple[int, dict]:
         "newsletter_csv",
     ):
         setattr(args, k, [si.check_input(p) for p in getattr(args, k)])
+    args.other_site_recruiters_csv = [si.check_input(p) for p in args.other_site_recruiters_csv]
+    if set(args.other_site_recruiters_csv) & set(args.recruiters_csv):
+        raise si.UsageError("--other-site-recruiters-csv must be the other site's export, not this site's")
+    if (args.link_cross_site or args.cross_site_allowlist or args.cross_site_detail_out) and not (
+        args.other_site_recruiters_csv and args.recruiters_csv
+    ):
+        raise si.UsageError(
+            "--link-cross-site / --cross-site-allowlist / --cross-site-detail-out need --recruiters-csv "
+            "and --other-site-recruiters-csv"
+        )
+    allow = load_cross_site_allowlist(args.cross_site_allowlist)
     inputs = [
         *args.registration_csv,
         *args.profiles_csv,
@@ -1617,6 +1959,7 @@ def run(argv: list[str]) -> tuple[int, dict]:
         *args.credit_history_csv,
         *args.cv_folders_csv,
         *args.newsletter_csv,
+        *args.other_site_recruiters_csv,
     ]
     if args.alerts_csv and not args.registration_csv:
         raise si.UsageError(
@@ -1646,8 +1989,34 @@ def run(argv: list[str]) -> tuple[int, dict]:
         summary["mail_capacity"] = mail_capacity(
             members, subs, len(res["alerts"]), args.members_total, transactional_per_day=args.transactional_per_day
         )
+    other = "uk" if args.site == "ie" else "ie"
+    xs = None
+    if args.other_site_recruiters_csv and args.recruiters_csv:
+        xs = cross_site_check(
+            res, args.site, other, read_other_site(args, mapping, other), allow, args.link_cross_site
+        )
+        summary["cross_site"] = xs["summary"]
+    else:
+        summary["cross_site"] = {
+            "status": "not_checked",
+            "reason": "give --recruiters-csv and --other-site-recruiters-csv (the other site's Recruiters export) "
+            "to check logins linked on one site only",
+        }
     code = EXIT_OK
-    if rows_in and rejected / rows_in > args.max_reject_rate:
+    if xs is not None and args.cross_site_detail_out:
+        si.atomic_write(
+            si.check_output(args.cross_site_detail_out, synthetic_only(inputs), inputs, member_data=True),
+            json.dumps(xs["detail"], indent=2, ensure_ascii=False) + "\n",
+        )
+    if xs is not None and xs["summary"]["open"] and not (rows_in and rejected / rows_in > args.max_reject_rate):
+        summary["status"] = "cross_site_failed"
+        summary["gate"] = (
+            f"{xs['summary']['open']} login(s) linked to a company on one site only (same company on {args.site} "
+            f"and {other}); link them (--link-cross-site, confirmed pairs) or list them in --cross-site-allowlist; "
+            "no SQL written"
+        )
+        code = EXIT_CROSS_SITE
+    elif rows_in and rejected / rows_in > args.max_reject_rate:
         summary["status"] = "gate_failed"
         summary["gate"] = (
             f"{rejected} of {rows_in} rows have no readable account id (ceiling {args.max_reject_rate}); no SQL written"
@@ -1660,9 +2029,10 @@ def run(argv: list[str]) -> tuple[int, dict]:
         if args.emit_sql and (res["accounts"] or res["suppression"] or res["credit_history"]
                               or res["cv_folders"] or res["newsletter"]):
             out = si.check_output(args.emit_sql, allow_tmp, inputs, member_data=True)
-            si.atomic_write(
-                out, emit(res, args.site, now, si.load_upserts(Path(args.upserts)))
-            )
+            sql = emit(res, args.site, now, si.load_upserts(Path(args.upserts)))
+            if xs is not None and xs["links"]:
+                sql += emit_cross_site(xs["links"], now)
+            si.atomic_write(out, sql)
             summary["sql_written"] = True
         if args.cv_manifest_out:
             out = si.check_output(args.cv_manifest_out, allow_tmp, inputs, member_data=True)
