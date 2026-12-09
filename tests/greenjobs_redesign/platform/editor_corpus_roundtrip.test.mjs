@@ -235,7 +235,7 @@ test('GRE-5 editor over every stored production description: round-trip, no raw 
   // then Save unedited on a fresh load and compare the PUT body byte for byte.
   const rand = rng(SEED);
   const picked = new Set();
-  const chm = rows.findIndex((r) => r.id === CHM);
+  const chm = rows.findIndex((r) => r.id === CHM || r.id.endsWith(':' + CHM.replace(/^gj-/, 'gj:')));
   while (picked.size < Math.min(20, rows.length - (chm >= 0 ? 1 : 0))) { const i = Math.floor(rand() * rows.length); if (i !== chm) picked.add(i); }
   const sim = [...picked];
   if (chm >= 0) sim.push(chm);
