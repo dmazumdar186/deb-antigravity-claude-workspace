@@ -71,7 +71,9 @@ def download(r2, manifest: dict, run: Path, sites: list[str]) -> dict:
     for key, e in sorted(manifest["entries"].items()):
         if (
             e.get("superseded_by")
-            or e["site"] not in sites
+            # the other site's Recruiters export is always fetched: accounts_import's cross-site gate needs it
+            # (9 Dec 2026 incident), even on a single-site --sites run
+            or (e["site"] not in sites and not (e["report"] == "recruiters" and e["site"] in ("ie", "uk")))
             or e["report"] not in REPORTS
         ):
             continue
@@ -539,6 +541,10 @@ def main(argv: list[str] | None = None) -> int:
         ):
             for f in files(s, rep):
                 args += [flag, f]
+        # cross-site gate (9 Dec 2026 incident: a login linked on one site only). Never skipped here: if the archive
+        # has no other-site Recruiters export, accounts_import refuses (exit 2) and the rehearsal shows it.
+        for f in files("uk" if s == "ie" else "ie", "recruiters"):
+            args += ["--other-site-recruiters-csv", f]
         code, d, t = run_tool(AI, args, f"{s} accounts")
         S["accounts"] = {"exit": code, "seconds": round(t), "summary": numbers_only(d)}
         sql_order.append(outd / f"{s}_accounts.sql")

@@ -786,7 +786,7 @@ Staging boards (2026-11-21): `greenjobs-stg-ie` / `greenjobs-stg-uk` on pages.de
 **Outputs:** D1 rows (accounts, account_sources, account_saved_jobs, account_cvs, account_login_tokens, account_sessions, account_recoveries, account_cv_blobs, account_import_batches), CV objects (R2 `accounts/{id}/cv/v{n}-{rand}.{ext}`), the reconciliation JSON (masked emails only).
 
 **Steps:**
-1. Import per site after recruiters + jobs: `strategies_import.py --report accounts --site S ... --emit-sql OUT --cv-manifest-out PLAN` (outside the repo); apply the SQL; upload the CVs in PLAN to R2.
+1. Import per site after recruiters + jobs: `strategies_import.py --report accounts --site S ... --recruiters-csv THIS --other-site-recruiters-csv OTHER --emit-sql OUT --cv-manifest-out PLAN` (outside the repo); apply the SQL; upload the CVs in PLAN to R2. With `--recruiters-csv`, the other site's Recruiters export is required (cross-site gate, 9 Dec 2026 incident: a login linked on one site only); `--skip-cross-site-gate` only where that export truly does not exist (recorded as `cross_site.status` "skipped").
 2. Export the CV manifest (`GET /api/admin/accounts/cv-manifest`, pages merged) and D1 (`wrangler d1 export`).
 3. Run `reconcile_accounts.py` per site; open a staff ticket (`/admin/accounts`) for every needs-staff-recovery holder; re-run until exit 0 (CUTOVER_RUNBOOK T-1 hard gate, again at 08:50 on switch day).
 4. Production: `ACCOUNTS_ENABLED="1"` (set), secret `ACCOUNT_SIGNING_KEY` put before go-live; `EMPLOYER_POSTING_ENABLED` stays "0" until the operator says.
