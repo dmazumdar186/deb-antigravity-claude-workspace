@@ -63,6 +63,10 @@ export function serialiseEditor(root) {
       const h = String((c.getAttribute && c.getAttribute('href')) || '').trim();
       return HREF.test(h) && visible(inner) ? '<a href="' + h.replace(/&/g, '&amp;') + '">' + inner + '</a>' : inner;
     }
+    // Safari can write bold/italic as styled spans; keep them as <b>/<i> instead of losing the formatting
+    const st = c.style || {};
+    if (visible(inner) && (st.fontWeight === 'bold' || Number(st.fontWeight) >= 600)) return '<b>' + inner + '</b>';
+    if (visible(inner) && st.fontStyle === 'italic') return '<i>' + inner + '</i>';
     return inner; // span, font, u, sup ...: keep the text
   }
   function list(n) {
@@ -443,6 +447,7 @@ const CONSOLE_JS = `'use strict';
     // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text)
     if (editor && dirty) f.description.value = serialiseEditor(editor);
     if (editor && !f.description.value.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
+    if (f.description.value.length > 20000) { say('Not saved: the description is ' + (f.description.value.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
     const body = {};
     for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
