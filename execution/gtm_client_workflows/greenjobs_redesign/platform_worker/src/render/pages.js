@@ -3,12 +3,12 @@
 // (/{site}/jobs/<slug>/), so the templates' relative links (../../index.html, ../index.html?sector=)
 // land on the same pages as in the static build. Every value is escaped; descriptions are sanitised.
 
-import { ANALYTICS, BRIEF, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
+import { ANALYTICS, BRIEF, LANDING_LOC, LANDINGS, MAPS, SHELL, TEMPLATES } from '../site_assets.gen.js';
 import { bannerSlots } from './brand.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
   FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
-  roleCard, salaryLabel, salaryStrip, similarJobs, isUnverified, sepPair,
+  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair,
 } from './lib.js';
 
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
@@ -334,6 +334,76 @@ export function employerPage({ site, today, name, profile, jobs, all, canonical,
   const ctx = shellCtx(site, {
     page: 'employers', title: `${name} jobs | GreenJobs ${ed.short}`, desc: `${name}: company profile and live green jobs on GreenJobs ${ed.short}.`,
     samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
+  });
+  return shellPage(ctx, content, []);
+}
+
+// P0 9 Dec: the SEO landing pages (G2) rendered from live D1 rows with build_site.py's rules (LANDINGS, LANDING_LOC,
+// landing_pages, landing_intro, landing_jsonld, landing_search_href), so their counts never lag a static build.
+/** Counter.most_common(k): count desc, ties in first-seen order (Array sort is stable). */
+const mostCommon = (items, k) => {
+  const m = new Map();
+  for (const x of items) m.set(x, (m.get(x) || 0) + 1);
+  return [...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, k).map(([x]) => x);
+};
+/** The landing spec of `site` named `slug`, or null. */
+export const landingSpec = (site, slug) => (LANDINGS[site] || []).find((s) => s.slug === slug) || null;
+/** build_site.landing_pages() for one spec: the roles the board's "only" toggle keeps (LANDING_LOC), then the sector
+ *  (any of) or the region. */
+export function landingJobs(site, spec, all) {
+  const loc = new Set(LANDING_LOC[site] || []);
+  const pool = all.filter((j) => loc.has(j.loc_class));
+  if (spec.kind === 'sector') {
+    const want = new Set(spec.sectors);
+    return pool.filter((j) => j.sectors.some((s) => want.has(s)));
+  }
+  return pool.filter((j) => j.regions.includes(spec.region));
+}
+/** build_site.landing_intro(): plain language, every figure from the jobs; escaped. */
+export function landingIntro(site, spec, jobs) {
+  const ed = edition(site);
+  const n = jobs.length;
+  const nEmp = new Set(jobs.map((j) => j.employer)).size;
+  const stats = salaryStats(jobs, ed);
+  const top = mostCommon(jobs.map((j) => j.employer), 2);
+  const onMap = new Set(ed.regions);
+  const regions = mostCommon(jobs.flatMap((j) => j.regions.filter((r) => onMap.has(r))), Infinity);
+  const sectors = mostCommon(jobs.flatMap((j) => j.sectors), 3);
+  const empPhrase = site === 'uk' && nEmp >= 5 ? ` from ${nEmp} employers` : '';
+  let p1 = `GreenJobs ${ed.short} lists ${n} live ${spec.topic} ${n === 1 ? 'role' : 'roles'} in ${spec.region || ed.name} this week${empPhrase}`
+    + `${top.length ? (empPhrase ? ' including ' : ' from ') + top.join(' and ') : ''}. `;
+  p1 += stats.n_disc ? `${stats.n_disc} of them publish a salary; the median is ${stats.median} a year. ` : 'None of them publishes a salary yet. ';
+  if (spec.kind === 'sector' && regions.length) p1 += regions.length > 1 ? `Most are in ${regions.slice(0, 2).join(' and ')}. ` : `All are in ${regions[0]}. `;
+  else if (spec.kind !== 'sector' && sectors.length) p1 += `Mainly ${sectors.map((s) => s.toLowerCase()).join(', ')}. `;
+  p1 += `Every listing links to the original advert on ${SHELL[site].site}.`;
+  return esc(p1);
+}
+export function landingSearchHref(spec, jobsHref = '../jobs/index.html') {
+  return spec.kind === 'sector' ? `${jobsHref}?sector=${qs([...spec.sectors].sort().join('|'))}&only=1` : `${jobsHref}?loc=${qs(spec.region)}&only=1`;
+}
+/** A landing page, or null when no live role matches (build_site builds none; the caller answers 404). */
+export function landingPage({ site, today, spec, all, canonical, indexable, reqHost = '', edOrigins = null }) {
+  const ed = edition(site);
+  const built = (LANDINGS[site] || []).map((s) => [s, landingJobs(site, s, all)]).filter(([, js]) => js.length);
+  const inPage = (built.find(([s]) => s.slug === spec.slug) || [null, []])[1];
+  const n = inPage.length;
+  if (!n) return null;
+  const items = inPage.slice(0, 50).map((j, i) => {
+    const item = { ...jobJsonLdPayload(j, site) };
+    delete item['@context'];
+    return { '@type': 'ListItem', position: i + 1, url: j.url, item };
+  });
+  const related = built.filter(([s]) => s.slug !== spec.slug).map(([s]) => `<li><a href="../${s.slug}/index.html">${esc(s.h1)}</a></li>`).join('')
+    + '<li><a href="../guides/salary-guide/index.html">Green salary guide</a></li>';
+  const content = render(TEMPLATES.landing, {
+    jsonld: `<script type="application/ld+json">${jsonLd({ '@context': 'https://schema.org', '@type': 'ItemList', itemListElement: items })}</script>`,
+    h1: esc(spec.h1), intro: landingIntro(site, spec, inPage), search_href: landingSearchHref(spec), n: String(n),
+    roles: inPage.map((j) => roleCard(j, '/', '', today, ed.currency)).join(''), related,
+  });
+  const ctx = shellCtx(site, {
+    page: 'jobs', title: `${spec.h1} — ${n} live ${n === 1 ? 'role' : 'roles'} | GreenJobs ${ed.short}`,
+    desc: `${n} live ${spec.topic} roles in ${spec.region || ed.name} on GreenJobs ${ed.short}, with disclosed salaries and employers.`,
+    samePath: `${spec.slug}/index.html`, switchPath: 'jobs/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
   });
   return shellPage(ctx, content, []);
 }
