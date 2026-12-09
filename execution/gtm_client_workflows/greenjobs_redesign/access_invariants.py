@@ -1,4 +1,4 @@
-"""GreenJobs access invariants: prove over EVERY production account that every customer can still reach their own data.
+"""description: GreenJobs access invariants: prove over EVERY production account that every customer can still reach their own data.
 
 Directive: directives/gtm_client_workflows/greenjobs_access_invariants.md
 
@@ -60,7 +60,7 @@ UNION
 SELECT a.id FROM accounts a WHERE {LOGIN_OK} AND ?2 IS NOT NULL
   AND EXISTS (SELECT 1 FROM links l JOIN employers o ON o.id = l.employer_id
               JOIN employers h ON h.site = ?1 AND h.name_norm = o.name_norm AND o.site <> ?1
-              WHERE l.email_norm = a.email_norm AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = h.id))"""
+              WHERE l.email_norm = a.email_norm AND h.id IN (SELECT employer_id FROM jobs))"""
 I1_FAIL = f"""WITH {LINKS}
 SELECT a.id AS id, 'employer_profile_no_scope_on_site' AS why FROM accounts a WHERE {LOGIN_OK}
   AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'employer')
@@ -69,7 +69,7 @@ UNION ALL
 SELECT a.id, 'company_has_jobs_here_login_has_no_scope_here' FROM accounts a WHERE {LOGIN_OK}
   AND EXISTS (SELECT 1 FROM links l JOIN employers o ON o.id = l.employer_id
               JOIN employers h ON h.site = ?1 AND h.name_norm = o.name_norm AND o.site <> ?1
-              WHERE l.email_norm = a.email_norm AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = h.id))
+              WHERE l.email_norm = a.email_norm AND h.id IN (SELECT employer_id FROM jobs))
   AND NOT {SCOPE_ON_SITE}
 UNION ALL
 SELECT s.account_id, 'profile_owner_account_missing' FROM account_sources s WHERE s.site = ?1
@@ -77,8 +77,8 @@ SELECT s.account_id, 'profile_owner_account_missing' FROM account_sources s WHER
 ORDER BY 1, 2"""
 
 # I2: employers with jobs (any status) must have an active, unexpired, signed-in-able login.
-I2_POP = "SELECT e.id AS id FROM employers e WHERE e.site = ?1 AND ?2 IS NOT NULL AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = e.id) ORDER BY 1"
-I2_FAIL = """SELECT e.id AS id, 'no_login_can_reach_employer' AS why FROM employers e WHERE e.site = ?1 AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = e.id)
+I2_POP = "SELECT e.id AS id FROM employers e WHERE e.site = ?1 AND ?2 IS NOT NULL AND e.id IN (SELECT employer_id FROM jobs) ORDER BY 1"
+I2_FAIL = """SELECT e.id AS id, 'no_login_can_reach_employer' AS why FROM employers e WHERE e.site = ?1 AND e.id IN (SELECT employer_id FROM jobs)
   AND NOT EXISTS (SELECT 1 FROM employer_accounts ea JOIN accounts a ON a.email_norm = ea.email_norm
                   WHERE ea.employer_id = e.id AND ea.status = 'active' AND (ea.expires_at IS NULL OR ea.expires_at > ?2)
                   AND a.status = 'active')
@@ -90,7 +90,7 @@ I3_FAIL = """SELECT s.source_id AS id, 'owner_account_missing' AS why FROM accou
   AND NOT EXISTS (SELECT 1 FROM accounts a WHERE a.id = s.account_id) AND ?2 IS NOT NULL
 UNION ALL
 SELECT s.source_id, 'owner_login_holds_several_profiles_on_site' FROM account_sources s WHERE s.site = ?1 AND s.kind = 'candidate'
-  AND (SELECT COUNT(*) FROM account_sources t WHERE t.account_id = s.account_id AND t.site = s.site AND t.kind = 'candidate') > 1 AND ?2 IS NOT NULL
+  AND s.account_id IN (SELECT account_id FROM account_sources WHERE site = ?1 AND kind = 'candidate' GROUP BY account_id HAVING COUNT(*) > 1) AND ?2 IS NOT NULL
 UNION ALL
 SELECT s.source_id, 'owner_login_cannot_sign_in' FROM account_sources s JOIN accounts a ON a.id = s.account_id
   WHERE s.site = ?1 AND s.kind = 'candidate' AND NOT (a.status = 'active' AND a.email_norm IS NOT NULL)
@@ -106,7 +106,7 @@ DEAD_ONLY = (
 LIVE_PEER = (
     "EXISTS (SELECT 1 FROM employer_accounts d JOIN employers o ON o.id = d.employer_id "
     "JOIN employers h ON h.name_norm = o.name_norm AND h.id <> o.id "
-    "WHERE d.email_norm = a.email_norm AND o.site = ?1 AND (EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = h.id AND j.status = 'live') "
+    "WHERE d.email_norm = a.email_norm AND o.site = ?1 AND (h.id IN (SELECT employer_id FROM jobs WHERE status = 'live') "
     "OR EXISTS (SELECT 1 FROM employer_accounts x WHERE x.employer_id = h.id AND x.status = 'active' AND (x.expires_at IS NULL OR x.expires_at > ?2))))"
 )
 I5_POP = f"""SELECT a.id AS id FROM accounts a WHERE {LOGIN_OK} AND {DEAD_ONLY}
