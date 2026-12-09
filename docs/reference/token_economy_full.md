@@ -51,3 +51,12 @@ Account sharing or reselling is prohibited; multiple accounts are an AUP risk, n
 ## 6. Measure
 
 Weekly or when limits pinch: `python3 execution/infrastructure/token_usage_report.py` (`directives/infrastructure/token_usage_report.md`) plus `/usage`. Red flags: main session dominating volume (delegation failing), zero sub-agent spawns on multi-file work, cache-miss share ≥10%, skills unused for a month (archive to `docs/reference/skills-archive/`). Quarterly: re-measure `wc -c CLAUDE.md .claude/rules/*` and the skill-description total.
+
+## Docs + developer-post sweep 2026-12-09
+Adopted: CLAUDE.md mid-session edits keep the cache (prompt-caching page), /rewind over /compact for dead ends,
+/usage "Prompt cache (main)" line in the weekly measure. Already true: CLI 2.1.340 >= 2.1.316 (background sub-agent
+status ~99% cheaper, @ClaudeDevs 2026-11-05, secondhand); idle compaction floor 200k sits above our 170k handoff.
+Rejected for now (no stated saving, or cost risk): 1h cache TTL for main/sub-agents (write 2x vs 1.25x; wins only
+when a context idles > 5 min), BASH_MAX_OUTPUT_LENGTH cut, spawn depth 1 (would break workflows that nest),
+CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS (we rely on git flow). No verifiable Cherny/Karpathy posts Jun-Dec 2026
+(X blocks automated reads; one secondhand Cherny quote: "I use Fable for everything").

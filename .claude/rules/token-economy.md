@@ -9,7 +9,8 @@ re-sent on every call in every context.
 - CLAUDE.md <= 7,000 chars; unscoped rules <= ~12k chars total; reference text goes to `directives/` or
   `docs/reference/`, or gets `paths:` frontmatter. Skill `description:` <= ~250 chars; operator-only skills carry
   `disable-model-invocation: true`. Register only MCP servers in use; prefer `curl`/`gh`.
-- Keep the prefix byte-stable: batch edits to CLAUDE.md, rules and settings (each edit misses the cache once).
+- Keep the prefix byte-stable. A mid-session CLAUDE.md edit keeps the cache and loads only at the next /clear,
+  /compact or restart (code.claude.com/docs/en/prompt-caching); batch edits so the rebuild happens once.
 - Only SessionStart / UserPromptSubmit hook stdout enters context; keep it small.
 
 ## 2. Models and effort
@@ -28,11 +29,13 @@ brief is complete; worktrees for parallel implementers.
 - Token cap: `HANDOFF_TOKENS` = 170,000 absolute tokens (never a %); auto-compact window 200,000
   (`directives/infrastructure/context_handoff.md`). Optimum = P + 5*sqrt(P*g) for fixed prefix P and growth g
   per call (9 Dec: P 99k, g 1.6k -> ~162k); re-derive when P changes.
-- `/compact <focus>` after a push or deploy; `/clear` at a task switch; read narrowly; never re-read what is in
+- `/rewind` (warm cache) over `/compact` to drop a dead end; compact before idling, never on a cold cache;
+  `/compact <focus>` after a push or deploy; `/clear` at a task switch; read narrowly; never re-read what is in
   context; background long jobs, never sleep-poll; batch independent calls.
 - Weekly pacing: daily burn <= (weekly % left) / (days to reset, Sun 07:00). Before spawning a worker or a lens
   round, get the `/usage` weekly % if not given this session; over pace -> P0-with-deadline work only.
 
 ## 5. Measure
-Weekly or when limits pinch: `python3 execution/infrastructure/token_usage_report.py` plus `/usage`. Red flags:
+Weekly or when limits pinch: `python3 execution/infrastructure/token_usage_report.py` plus `/usage` (its
+"Prompt cache (main)" line gives hit share and the last miss cause; it also attributes spend per skill/agent/MCP). Red flags:
 main session dominating volume, no sub-agents on multi-file work, cache-miss share >= 10%, skills unused a month.
