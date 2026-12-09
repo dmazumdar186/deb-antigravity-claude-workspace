@@ -177,13 +177,17 @@
     });
     return parts.length ? '?' + parts.join('&') : '';
   }
+  /* The searchable text: the same fields as the Worker's applyFilters (board.js), the description (`text`) included,
+     so the client never lists fewer roles than the server rendered for the same ?q= (live sweep 9 Dec, F24). */
   function haystack(j) {
-    return j._h || (j._h = norm([j.title, j.employer, j.location, (j.sectors || []).join(' '), j.type, j.summary].join(' ')));
+    return j._h || (j._h = norm([j.title, j.employer, j.location, (j.sectors || []).join(' '), j.type, j.summary, j.text].join(' ')));
   }
   function matchesQ(j, q) {
     if (!q) return true;
     var h = haystack(j), words = tokens(q);
-    if (!words.length) return h.indexOf(norm(q)) >= 0;
+    /* No content token (stopwords / 1-char words only): every whitespace word must appear, as on the server, never
+       the whole phrase (narrower than the server). */
+    if (!words.length) words = norm(q).split(/\s+/).filter(Boolean);
     return words.every(function (w) { return h.indexOf(w) >= 0; });
   }
   /* opts: { cur: edition currency for the salary range, home: loc classes
@@ -211,8 +215,13 @@
   }
   function filterJobs(jobs, st, opts) {
     opts = opts || {};
+    var raw = st || {}, typ0 = norm(raw.type);
     st = normaliseState(st);
     var loc = norm(st.loc), typ = norm(st.type);
+    /* ?type= is also the Worker's server filter (board.js applyFilters: the scraped type, or the contract tag). A job
+       that rule keeps stays listed even where the alias translated it to a ct / wp facet the job lacks (F24). */
+    var tyWp = typ0 && !raw.wp && st.wp, tyCt = typ0 && !raw.ct && st.ct;
+    function typHit(j) { return norm(j.type) === typ0 || (j.contract || []).indexOf(typ0.replace(/ /g, '-')) >= 0; }
     /* sector accepts several values joined with "|" (any-of), as the multi-sector landing pages link */
     var secs = norm(st.sector).split('|').map(function (x) { return x.trim(); }).filter(Boolean);
     var smin = st.smin ? parseFloat(st.smin) : null, smax = st.smax ? parseFloat(st.smax) : null;
@@ -223,11 +232,11 @@
       if (!matchesQ(j, st.q)) return false;
       if (loc && !(norm(j.location).indexOf(loc) >= 0 || (j.regions || []).some(function (r) { return norm(r) === loc; }))) return false;
       if (secs.length && !(j.sectors || []).some(function (s) { return secs.indexOf(norm(s)) >= 0; })) return false;
-      if (typ && norm(j.type) !== typ) return false;
+      if (typ && !typHit(j)) return false;
       if (st.sal && j.sal_min == null && j.sal_max == null) return false;
-      if (st.wp && (j.workplace || 'unspecified') !== st.wp) return false;
+      if (st.wp && (j.workplace || 'unspecified') !== st.wp && !(tyWp && typHit(j))) return false;
       if (st.level && j.level !== st.level) return false;
-      if (st.ct && contractTags(j).indexOf(st.ct) < 0) return false;
+      if (st.ct && contractTags(j).indexOf(st.ct) < 0 && !(tyCt && typHit(j))) return false;
       if (smin != null || smax != null) {
         var a = annual(j, opts.cur);
         if (!a) return false;
