@@ -34,7 +34,7 @@ Previous session stopped at 93% of the 5-hour usage window. Run this in a FRESH 
 4. MASTER_OPEN_ITEMS + MISTAKES_LEDGER updated in the same commit as the evidence.
 5. Email to Keith, Diana, Rashieda: /redteam, numbered points, no signature, text in chat only (do not send or
    draft). Only proven-on-live facts.
-6. Gmail sweep; stop at 21:00 CET.
+6. Gmail sweep. NO 21:00 stop tonight (operator 9 Dec: "we cannot stop at 21H tonight, we need to fix everything"); run to the end. If the 5-hour window nears 90%, finish or roll back the current release step, push, and write the next handoff.
 
 ## Still running
 UK CV chain watcher (shell, no tokens): log at scratchpad cd/prd_uk_full4.log in the old container. This log is
