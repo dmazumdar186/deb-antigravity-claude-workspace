@@ -133,6 +133,16 @@ export function saveErrorText(status, data, staff) {
 
 const opt =(v, label = v) => `<option value="${escapeHtml(v)}">${escapeHtml(label)}</option>`;
 
+// F29 (Gaia, 9 Dec): the salary currency is chosen once and stored on every site row of a cross-post (no conversion).
+// The poster's own site currency is listed first and selected, so a form reset and a browser agree on the default.
+const SITE_CURRENCY = { ie: 'EUR', uk: 'GBP' };
+const CURRENCY_LABEL = { EUR: 'EUR (&euro;)', GBP: 'GBP (&pound;)' };
+function currencyOpts(site) {
+  const own = SITE_CURRENCY[site] || 'EUR';
+  return [own, ...Object.keys(CURRENCY_LABEL).filter((c) => c !== own)]
+    .map((c) => `<option value="${c}"${c === own ? ' selected' : ''}>${CURRENCY_LABEL[c]}</option>`).join('');
+}
+
 export function consoleHtml(site, email) {
   const sectorOpts = TAXONOMY.sectors.map((s) => opt(s.name)).join('');
   const regionSelect = (s) => `<label data-region-for="${s}">Region (${s.toUpperCase()}) <select name="region_${s}">${regionChoices(s).map((r) => opt(r)).join('')}</select></label>`;
@@ -163,6 +173,7 @@ ${regionSelect('uk')}
 <label>Salary text <input name="sal_text" maxlength="120" placeholder="e.g. EUR 55,000 - 65,000"></label>
 <label>Salary from <input name="sal_min" type="number" min="0" step="1"></label>
 <label>Salary to <input name="sal_max" type="number" min="0" step="1"></label>
+<label>Salary currency <select name="currency">${currencyOpts(site)}</select></label>
 <label>Salary per <select name="period"><option value="">year</option><option value="month">month</option><option value="day">day</option><option value="hour">hour</option></select></label>
 <label>Summary <input name="summary" maxlength="300"></label>
 <div class="desc"><span id="desc-label" class="lbl">Description</span>
@@ -403,6 +414,8 @@ const CONSOLE_JS = `'use strict';
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const site = j.id.split(':')[0];
+    // F29: a job saved before the currency choice existed has none stored; the server reads that as the row's site currency
+    if (!form.elements.currency.value) form.elements.currency.value = site === 'uk' ? 'GBP' : 'EUR';
     if (j.region) form.elements['region_' + site].value = j.region;
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
     form.elements.featured.checked = Boolean(j.featured);
@@ -421,6 +434,7 @@ const CONSOLE_JS = `'use strict';
     const secs = j.sectors || [];
     form.elements.sector1.value = secs[0] || ''; form.elements.sector2.value = secs[1] || ''; form.elements.sector3.value = secs[2] || '';
     const own = String(j.id).split(':')[0];
+    if (!form.elements.currency.value) form.elements.currency.value = own === 'uk' ? 'GBP' : own === 'ie' ? 'EUR' : (SITE === 'uk' ? 'GBP' : 'EUR'); // F29
     const sites = j.sites && j.sites.length ? j.sites : [own];
     for (const s of ['ie', 'uk']) form.elements['site_' + s].checked = sites.indexOf(s) >= 0;
     if (j.region && form.elements['region_' + own]) form.elements['region_' + own].value = j.region;
@@ -449,7 +463,7 @@ const CONSOLE_JS = `'use strict';
     if (editor && !f.description.value.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
     if (f.description.value.length > 20000) { say('Not saved: the description is ' + (f.description.value.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
     const body = {};
-    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'status', 'job_type', 'workplace', 'period']) {
+    for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
     }
     for (const k of ['sal_min', 'sal_max']) body[k] = f[k].value === '' ? null : Number(f[k].value);

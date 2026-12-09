@@ -705,7 +705,79 @@ def test_currency_label_never_converts():
     a = build_site.annual_mid(g, "EUR")
     check(a and abs(a[0] - 58500) < 1 and abs(a[1] - 70200) < 1, "currency: annual_mid converts into the edition currency for comparison")
     check(build_site.annual_mid(g) == (50000, 60000, 55000), "currency: annual_mid without an edition currency is untouched")
-    check(build_site.median_salary([g], "€", "EUR") == "€64.4k" and build_site.median_salary([g], "£", "GBP") == "£55k", "currency: median in the edition currency, never relabelled")
+    check(
+        build_site.median_salary([g], "€", "EUR") == "€64.4k"
+        and build_site.median_salary([g], "£", "GBP") == "£55k",
+        "currency: median in the edition currency, never relabelled",
+    )
+
+
+def test_f30_salary_strip_text_only_salary():
+    """F30 (Gaia, 9 Dec): a salary typed only in the Salary text box is published; the strip never says otherwise."""
+    mk = lambda i, lo, hi: {
+        "id": f"s{i}",
+        "title": f"Role {i}",
+        "employer": "Acme",
+        "sectors": ["Solar energy"],
+        "regions": ["London"],
+        "sal_min": lo,
+        "sal_max": hi,
+        "cur": "GBP",
+        "period": "year",
+        "sal_text": "",
+    }  # noqa: E731
+    others = [mk(1, 45000, 55000), mk(2, 50000, 60000), mk(3, 65000, 75000)]
+    text_only = {**mk(9, None, None), "sal_text": "55000€ - 90000€"}
+    strip = build_site.salary_strip(
+        text_only, others + [text_only], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        "hasn't published" not in strip
+        and "roles that do" not in strip
+        and "£45k" not in strip
+        and "sits__line" not in strip,
+        "F30: a text-only salary never gets 'hasn't published a salary' nor a sector range stand-in",
+    )
+    check(
+        '<h2 id="h-sits">Where this role sits</h2>' in strip and "sits__sim" in strip,
+        "F30: the text-only block keeps its heading and similar-roles line (never empty)",
+    )
+    none = {**mk(8, None, None), "sal_text": ""}
+    s2 = build_site.salary_strip(
+        none, others + [none], "£", "region", on_map={"London"}, ed_cur="GBP"
+    )
+    check(
+        re.search(r"hasn't published a salary\. .* roles that do: £45k–£75k \(3\)", s2)
+        is not None,
+        "F30: a job with no salary at all keeps the sector-range line",
+    )
+    ws = {**mk(7, None, None), "sal_text": "   "}
+    check(
+        "hasn't published"
+        in build_site.salary_strip(
+            ws, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: whitespace-only salary text still counts as no salary",
+    )
+    num = mk(6, 52000, 58000)
+    check(
+        build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        )
+        == build_site.salary_strip(
+            {**num, "sal_text": "£52-58k"},
+            others,
+            "£",
+            "region",
+            on_map={"London"},
+            ed_cur="GBP",
+        )
+        and "sits__svg"
+        in build_site.salary_strip(
+            num, others, "£", "region", on_map={"London"}, ed_cur="GBP"
+        ),
+        "F30: a numeric salary job keeps its chart, unchanged by salary text",
+    )
 
 
 def test_similar_jobs_and_landings(tmp_root: Path):
