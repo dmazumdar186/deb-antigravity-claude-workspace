@@ -82,6 +82,13 @@ export function fxConvert(amount, from, to) {
   if (from === 'EUR' && to === 'GBP') return amount / FX_GBP_EUR;
   return amount;
 }
+/** fx_round(): round a converted equivalent by its magnitude, so hourly/daily/small monthly figures stay
+ * meaningful ('about £17/hr', not '£0/hr'): < 100 to the whole unit, < 1,000 to the nearest 10, else the
+ * nearest 100 (unchanged for annual and >= 1k monthly figures). */
+export function fxRound(v) {
+  const a = Math.abs(v);
+  return rnd(v, a >= 1000 ? -2 : a >= 100 ? -1 : 0);
+}
 
 // ---- salary (salary_label, currency_note, annual_mid, median_salary, salary_bands, salary_stats)
 /** Python str.lstrip(chars). */
@@ -105,8 +112,8 @@ export function salaryLabel(j, edCur = '') {
   };
   let label = fmt(lo, hi, sym);
   if (edCur && cur && cur !== edCur && fxConvert(1, cur, edCur) !== 1) {
-    const eqLo = lo !== null ? rnd(fxConvert(lo, cur, edCur), -2) : null;
-    const eqHi = hi !== null ? rnd(fxConvert(hi, cur, edCur), -2) : null;
+    const eqLo = lo !== null ? fxRound(fxConvert(lo, cur, edCur)) : null;
+    const eqHi = hi !== null ? fxRound(fxConvert(hi, cur, edCur)) : null;
     label += ` (advertised in ${CUR_NAME[cur] || cur}, about ${fmt(eqLo, eqHi, CUR_SYM[edCur] || '')})`;
   }
   return label;
