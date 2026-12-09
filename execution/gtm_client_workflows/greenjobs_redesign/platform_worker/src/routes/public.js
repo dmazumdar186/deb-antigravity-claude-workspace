@@ -5,6 +5,7 @@ import { renderDescription, safeParam } from '../validate.js';
 import { liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
 import { descriptionHtml, redactContacts } from '../render/sanitise.js';
+import { feedHtml } from '../render/lib.js';
 import { boardOrigin } from '../formpage.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
@@ -105,7 +106,7 @@ export async function getJob(env, site, rawId, now, cors) {
       ...toJobsJson(r),
       description: shown(r, r.description),
       // GRE-5: editor-saved descriptions are HTML; sanitise them like the board page does, never escape the tags
-      description_html: shown(r, descriptionHtml(r.description, `${boardOrigin(env, site) || ''}/`, renderDescription)),
+      description_html: shown(r, feedHtml(descriptionHtml(r.description, `${boardOrigin(env, site) || ''}/`, renderDescription))),
       ...publicApply(r),
     },
     200,
