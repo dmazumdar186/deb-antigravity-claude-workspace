@@ -571,7 +571,7 @@ workers_dev = false
 # host, and each pattern keeps its apex twin (tests/greenjobs_redesign/platform/routes.test.mjs fails if one lacks
 # it). The apex catch-all <zone>/* sends every other apex request to the Worker too, which 301s (308 for writes) to
 # CANONICAL_ORIGIN_<SITE> (src/index.js twinRedirect). There is no www.<zone>/* catch-all: www home, guides and
-# assets stay on Pages, except the exact /<ed>/ and /<ed>/dashboard/ pages: live figures on the Pages file (src/stat_overlay.js).
+# assets stay on Pages.
 routes = [
   { pattern = "www.greenjobs.ie/api/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/admin*", zone_name = "greenjobs.ie" },
@@ -582,8 +582,6 @@ routes = [
   { pattern = "www.greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
-  { pattern = "www.greenjobs.ie/ie/", zone_name = "greenjobs.ie" },
-  { pattern = "www.greenjobs.ie/ie/dashboard/", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/admin*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/employer*", zone_name = "greenjobs.co.uk" },
@@ -593,8 +591,6 @@ routes = [
   { pattern = "www.greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
-  { pattern = "www.greenjobs.co.uk/uk/", zone_name = "greenjobs.co.uk" },
-  { pattern = "www.greenjobs.co.uk/uk/dashboard/", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.ie/*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.co.uk/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.ie/api/*", zone_name = "greenjobs.ie" },
@@ -606,8 +602,6 @@ routes = [
   { pattern = "greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
-  { pattern = "greenjobs.ie/ie/", zone_name = "greenjobs.ie" },
-  { pattern = "greenjobs.ie/ie/dashboard/", zone_name = "greenjobs.ie" },
   { pattern = "greenjobs.co.uk/api/*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/admin*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/employer*", zone_name = "greenjobs.co.uk" },
@@ -617,8 +611,6 @@ routes = [
   { pattern = "greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
-  { pattern = "greenjobs.co.uk/uk/", zone_name = "greenjobs.co.uk" },
-  { pattern = "greenjobs.co.uk/uk/dashboard/", zone_name = "greenjobs.co.uk" },
 ]
 
 [env.production.triggers]

@@ -33,7 +33,6 @@ import { REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffDecideRegistration, staff
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
-import { STAT_PAGE, statPage } from './stat_overlay.js';
 
 const JOB_PATH = /^\/api\/jobs\/([^/]+)$/;
 const ADMIN_JOB_PATH = /^\/api\/admin\/jobs\/([^/]+)$/;
@@ -270,8 +269,6 @@ export function createHandler(deps = {}) {
         return new Response(null, { status: 301, headers: { Location: `${board}${path}${url.search}`, 'Cache-Control': 'public, max-age=300' } });
       }
     }
-    // P0 9 Dec: the home and KPI dashboard pages carry the live /api/stats figures, not the release-time ones (stat_overlay.js).
-    if ((method === 'GET' || method === 'HEAD') && STAT_PAGE.test(path)) return statPage(request, { env, now, ctx, originFetch });
     if (isAccountPath(path)) return accountRoute({ request, env, site, url, now, rate, mailer });
     if (method === 'GET' && path === '/api/export/jobs') return exportJobs(request, env, now);
     if (!path.startsWith('/api/')) {
