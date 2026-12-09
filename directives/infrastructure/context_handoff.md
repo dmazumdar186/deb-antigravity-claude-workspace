@@ -46,8 +46,10 @@ ABSOLUTE number of tokens re-sent each call, not with the share of the window (e
 1. `check` (hook): at or above the threshold, once per session per 5-point band, it prints an instruction telling
    Claude to finish the atomic step, commit and push, write the handoff, open the new session, tell the operator
    in one line, and stop.
-2. Handoff file: `.tmp/handoff/<branch>.md` (`context_handoff.py path`). Goal, done so far with shas, exact next
-   step, open questions, files in play; under 12,000 chars. Not `HANDOFF.md` (that is the Accessory Masters
+2. Handoff file: `.tmp/handoff/<branch>.md` (`context_handoff.py path`). Goal, done so far with shas, running jobs (output path, never re-run), decisions made (never
+   re-opened), and every open item in one bucket: Go-approved (operator's verbatim quote + date, or the standing order),
+   Waiting on operator, Ideas (never acted on; unsure = Idea; adopted 2026-12-09 after review of an external guide:
+   a resumed context must not turn proposals into orders), files in play; under 12,000 chars. Not `HANDOFF.md` (that is the Accessory Masters
    client handoff). `.tmp/` is uncommitted, so the prompt embeds the text for remote sessions.
 3. Open the new context, by surface:
    1. Cloud session: push the branch first, then `mcp__claude-code-remote__create_session(prompt=$(context_handoff.py
