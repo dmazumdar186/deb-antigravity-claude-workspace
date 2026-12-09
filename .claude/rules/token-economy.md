@@ -1,53 +1,38 @@
 # Token Economy (Always Active)
 
-**Adopted 2026-09-01, rewritten 2026-09-21** after the operator kept hitting the 5-hour cap. Evidence and sources: `docs/reference/token_usage_research_2026-09-21.md` (read it before changing this rule). Two facts drive everything: the Max plan is one rolling 5-hour + weekly pool shared by every model, sub-agent, workflow and teammate; and every auto-loaded byte (CLAUDE.md, unscoped rules, skill descriptions, MCP schemas) is re-sent on **every model call in every context**, including each sub-agent's.
+Slim rule (2026-12-09, operator: "trim the fixed context"). Full text, rationale and history:
+`docs/reference/token_economy_full.md`; evidence: `docs/reference/token_usage_research_2026-09-21.md`.
+One Max pool (5-hour + weekly) is shared by every model, sub-agent and workflow, and every auto-loaded byte is
+re-sent on every call in every context.
 
 ## 1. Fixed context is rent
+- CLAUDE.md <= 7,000 chars; unscoped rules <= ~12k chars total; reference text goes to `directives/` or
+  `docs/reference/`, or gets `paths:` frontmatter. Skill `description:` <= ~250 chars; operator-only skills carry
+  `disable-model-invocation: true`. Register only MCP servers in use; prefer `curl`/`gh`.
+- Keep the prefix byte-stable: batch edits to CLAUDE.md, rules and settings (each edit misses the cache once).
+- Only SessionStart / UserPromptSubmit hook stdout enters context; keep it small.
 
-- CLAUDE.md ≤ 7,000 chars. Unscoped rules ≤ ~12k chars total; anything reference-shaped goes to `directives/` or `docs/reference/`, or gets `paths:` frontmatter so it loads only for matching files.
-- Skill `description:` ≤ ~250 chars. Operator-only skills carry `disable-model-invocation: true` so their descriptions leave the prefix entirely.
-- Register only MCP servers in active use; prefer `curl`/`gh`. Tool search keeps schemas deferred; `MAX_MCP_OUTPUT_TOKENS` stays default.
-- Keep the prefix byte-stable: cache reads are cheap only while nothing before them changes. Batch edits to CLAUDE.md, rules and settings; a model switch, MCP toggle or CLAUDE.md edit misses the cache for every open session.
-- Hooks: only SessionStart / UserPromptSubmit stdout enters context. Keep `session-start.sh` small. PostToolUse stdout on exit 0 is discarded (free, but does nothing).
+## 2. Models and effort
+Tiers per prompt via `/jev on` or a script's `--mode`: `claude-sonnet-5-5` bulk, `claude-opus-5-5` standard,
+`claude-fable-5-1` judgement (session + sub-agent default). Haiku banned; full IDs only. Effort `low` everywhere
+unless the operator names another for a task. Never put a thinking model in a tight poll loop.
 
-## 2. Model doctrine — Jev-routed tiers, effort low (2026-10-06)
-
-- Three tiers, chosen per prompt by the `/jev on` router (`directives/infrastructure/jev.md`) or a script's `--mode`: `claude-sonnet-5-5` (bulk: search, reformat, lookups, per-row work), `claude-opus-5-5` (standard: routine coding/writing, implementation from a plan), `claude-fable-5-1` (judgement: the session, architecture, debugging, audits). Fable stays the session default and `CLAUDE_CODE_SUBAGENT_MODEL`; `model_registry` tiers are `bulk`/`default`/`premium`. Haiku stays banned; pin full IDs, never aliases. Supersedes "Fable 5.1 only" (2026-09-21).
-- One effort everywhere: `low` (`effortLevel` + `modelSettings` in settings.json, `effort: low` on every agent, `llm_client.default_effort()` on API calls for all three families). No medium unless the operator names it for a task.
-- Why this is the cheap shape: cheaper tiers take the mechanical volume, one effort level means fewer tool calls and less preamble per turn, and the judgement model's prefix stays cache-warm. Fable cannot disable thinking; thinking bills as output, so never put it in a tight poll loop.
-
-## 3. Work-splitting — small units, fresh contexts
-
-- **Fable never grinds.** Exploration >2-3 files, implementation from an approved plan, bulk per-row work, and every audit lens go to a worker with a complete brief up front. Workers return a ≤300-word conclusion; large output goes to a file the brain reads narrowly.
-- Cheapest to most expensive for the orchestrator's context: Dynamic Workflow (`ultracode:`; only the final value returns) < sub-agent (final text only) < Agent Team (every teammate message lands in the lead; ~proportional to team size). `CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS` stays `0`; enable per session only when teammates must talk to each other.
-- Scale effort to the task (Anthropic's multi-agent guidance): one worker with 3-10 calls for a lookup, 2-4 workers for a comparison, a workflow for >5 independent units. Workers own disjoint files; brief them once, fully.
-- `omitClaudeMd: true` on agents whose brief is self-contained. Use `isolation: worktree` for parallel implementers.
+## 3. Work-splitting
+The judgement model never grinds: exploration > 2-3 files, implementation from a plan, per-row work and audit
+lenses go to a fully briefed worker returning <= 300 words; large output goes to a file. Cheapest first:
+workflow < sub-agent < Agent Team (teams stay off). Workers own disjoint files; `omitClaudeMd: true` when the
+brief is complete; worktrees for parallel implementers.
 
 ## 4. In-session hygiene
+- Images never enter the main context: a worker reads them and returns PASS or defects.
+- Token cap: `HANDOFF_TOKENS` = 170,000 absolute tokens (never a %); auto-compact window 200,000
+  (`directives/infrastructure/context_handoff.md`). Optimum = P + 5*sqrt(P*g) for fixed prefix P and growth g
+  per call (9 Dec: P 99k, g 1.6k -> ~162k); re-derive when P changes.
+- `/compact <focus>` after a push or deploy; `/clear` at a task switch; read narrowly; never re-read what is in
+  context; background long jobs, never sleep-poll; batch independent calls.
+- Weekly pacing: daily burn <= (weekly % left) / (days to reset, Sun 07:00). Before spawning a worker or a lens
+  round, get the `/usage` weekly % if not given this session; over pace -> P0-with-deadline work only.
 
-- **Images never enter the main context.** Screenshots, PDFs-as-images and design mocks are Read by a
-  worker that returns PASS or a defect list; the brain reads text only. One PNG costs ~1.5k tokens on
-  every later call for the rest of the session (2026-10-05: twelve PNGs ≈ a quarter of a 70k prefix).
-- **Token cap (2026-12-07, operator; supersedes the 35% cap of 2026-12-06).** Quality loss and per-call cost scale with
-  ABSOLUTE tokens, not with the window (evidence: `docs/reference/context_threshold_2026-12-07.md`). At 170,000 tokens
-  (`HANDOFF_TOKENS`) the `context-handoff` hook makes Claude write `.tmp/handoff/<branch>.md` and open a new session;
-  `CLAUDE_CODE_AUTO_COMPACT_WINDOW=200000` is the backstop. The fixed prefix alone is ~95k (measured 7 Dec), so the
-  cheapest lever is shrinking it: `directives/infrastructure/context_handoff.md`.
-- **Compact at every deploy, clear at every task switch.** `/compact <what to keep>` right after a push
-  or deploy; `/clear` before an unrelated task (a skill build after a site build is unrelated).
-- **One worker per build, briefed once.** No sleep-and-check calls while it runs (every check re-sends
-  the prefix); background workers notify on completion. `omitClaudeMd: true` when the brief is complete.
-
-- `/clear` between unrelated tasks (free); `/compact <focus>` at milestones; `/rewind` beats compact; `/btw` for side questions. Don't resume a large session after >1h idle without compacting first (full-prefix cache miss).
-- Read narrowly (`offset`/`limit`, `head_limit`); never cat a large file; never re-read what is in context; `bashOutputMaxChars` caps tool output.
-- **Weekly pool pacing (2026-12-07, operator).** Daily burn ≤ (weekly % left) / (days to reset Sun 07:00). Before spawning a worker, widening a running worker's scope or starting a lens round, ask the operator for the `/usage` weekly % if not given this session; over pace → P0-with-deadline work only, the rest to backlog.
-- Batch independent tool calls (`always-parallelize.md`); long jobs `run_in_background: true`, never sleep-poll.
-- `/usage` shows the session, cache line and per-skill/sub-agent attribution; check it when the cap pinches. `/insights` itself bills tokens.
-
-## 5. Not levers (don't chase)
-
-Account sharing or reselling is prohibited; multiple accounts are an AUP risk, not a strategy; proxies that strip `cache_control` cost more; nothing makes cached or sub-agent tokens free. The official overflow path is `/usage-credits`.
-
-## 6. Measure
-
-Weekly or when limits pinch: `python3 execution/infrastructure/token_usage_report.py` (`directives/infrastructure/token_usage_report.md`) plus `/usage`. Red flags: main session dominating volume (delegation failing), zero sub-agent spawns on multi-file work, cache-miss share ≥10%, skills unused for a month (archive to `docs/reference/skills-archive/`). Quarterly: re-measure `wc -c CLAUDE.md .claude/rules/*` and the skill-description total.
+## 5. Measure
+Weekly or when limits pinch: `python3 execution/infrastructure/token_usage_report.py` plus `/usage`. Red flags:
+main session dominating volume, no sub-agents on multi-file work, cache-miss share >= 10%, skills unused a month.

@@ -83,9 +83,9 @@ fi
 export JEV_NOTE
 
 # Export so python reads via os.environ (safer than heredoc string interp).
-# ----- Open P0/P1 Prodcraft tickets (titles only, <=40 lines; silent offline or without PRODCRAFT_CF_TOKEN) -----
+# ----- Open P0/P1 Prodcraft tickets (P0 titles only, <=20 lines (P1 via tracker_to_tickets.py --brief); silent offline or without PRODCRAFT_CF_TOKEN) -----
 TICKETS_NOTE=""
-[ -n "${PRODCRAFT_CF_TOKEN:-}" ] && TICKETS_NOTE="$($TIMEOUT_CMD 6 "$PY" execution/crm_and_pm/tracker_to_tickets.py --brief 2>/dev/null | head -40)"
+[ -n "${PRODCRAFT_CF_TOKEN:-}" ] && TICKETS_NOTE="$($TIMEOUT_CMD 6 "$PY" execution/crm_and_pm/tracker_to_tickets.py --brief 2>/dev/null | grep " P0 " | head -20)"
 export GIT_STATUS UNTRACKED_COUNT LAST_COMMIT CLAUDE_VERSION USAGE_DIGEST LOCAL_MD_NOTE JEV_NOTE TICKETS_NOTE
 
 "$PY" -c '
@@ -110,7 +110,7 @@ body = (
     "**Claude Code CLI:** " + os.environ.get("CLAUDE_VERSION", "(unknown)") + "\n\n"
     "**Jev:** " + jev_note + "\n"
     + usage_block + local_block
-    + ("\n**Open P0/P1 tickets:**\n```\n" + os.environ["TICKETS_NOTE"] + "\n```\n" if os.environ.get("TICKETS_NOTE") else "")
+    + ("\n**Open P0 tickets:**\n```\n" + os.environ["TICKETS_NOTE"] + "\n```\n" if os.environ.get("TICKETS_NOTE") else "")
 )
 print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": body}}))  # top-level additionalContext is ignored by Claude Code
 ' 2>/dev/null
