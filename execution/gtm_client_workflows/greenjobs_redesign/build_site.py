@@ -1849,6 +1849,13 @@ def rnd(x: float, ndigits: int = 0) -> float:
     return int(v) if ndigits <= 0 else v
 
 
+def fx_round(v: float) -> int:
+    """Round a converted equivalent by its magnitude (mirror of lib.js fxRound): < 100 to the whole unit,
+    < 1,000 to the nearest 10, else the nearest 100, so 'about £17/hr' never collapses to '£0/hr'."""
+    a = abs(v)
+    return rnd(v, -2 if a >= 1000 else -1 if a >= 100 else 0)
+
+
 JOB_ID_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 
 
@@ -1972,8 +1979,8 @@ def salary_label(j: dict[str, Any], ed_cur: str = "") -> str:
         return f"{prefix}{money(a if a is not None else b, s)}{per}"  # type: ignore[arg-type]
     label = fmt(lo, hi, sym)
     if ed_cur and cur and cur != ed_cur and fx_convert(1, cur, ed_cur) != 1:
-        eq_lo = rnd(fx_convert(lo, cur, ed_cur), -2) if lo is not None else None
-        eq_hi = rnd(fx_convert(hi, cur, ed_cur), -2) if hi is not None else None
+        eq_lo = fx_round(fx_convert(lo, cur, ed_cur)) if lo is not None else None
+        eq_hi = fx_round(fx_convert(hi, cur, ed_cur)) if hi is not None else None
         label += f" (advertised in {CUR_NAME.get(cur, cur)}, about {fmt(eq_lo, eq_hi, CUR_SYM.get(ed_cur, ''))})"
     return label
 

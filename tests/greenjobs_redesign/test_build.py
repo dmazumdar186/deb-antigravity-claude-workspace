@@ -697,8 +697,56 @@ def test_currency_label_never_converts():
     check(build_site.salary_label(j) == "€5.1k–6k/mo", "currency: label in the advertised currency")
     uk = build_site.salary_label(j, "GBP")
     check(uk.startswith("€5.1k–6k/mo (advertised in euros, about £") and "£" in uk, f"currency: on the UK edition the euro salary keeps € and gains a sterling equivalent ({uk})")
-    check(build_site.salary_label(j, "EUR") == "€5.1k–6k/mo", "currency: same currency -> no note")
-    g = {"sal_min": 50000, "sal_max": 60000, "cur": "GBP", "period": "year", "sal_text": ""}
+    check(
+        build_site.salary_label(j, "EUR") == "€5.1k–6k/mo",
+        "currency: same currency -> no note",
+    )
+    fx_cases = [
+        (
+            {"sal_min": 20, "sal_max": 25, "cur": "EUR", "period": "hour"},
+            "GBP",
+            "€20–25/hr (advertised in euros, about £17–21/hr)",
+        ),
+        (
+            {"sal_min": 20, "sal_max": 25, "cur": "GBP", "period": "hour"},
+            "EUR",
+            "£20–25/hr (advertised in sterling, about €23–29/hr)",
+        ),
+        (
+            {"sal_min": 1000, "sal_max": 1000, "cur": "EUR", "period": "month"},
+            "GBP",
+            "€1k/mo (advertised in euros, about £850/mo)",
+        ),
+        (
+            {"sal_min": 45000, "sal_max": 55000, "cur": "EUR", "period": "year"},
+            "GBP",
+            "€45k–55k (advertised in euros, about £38.5k–47k)",
+        ),
+        (
+            {
+                "sal_min": 30,
+                "sal_max": None,
+                "cur": "EUR",
+                "period": "hour",
+                "sal_text": "",
+            },
+            "GBP",
+            "€30/hr (advertised in euros, about £26/hr)",
+        ),
+    ]
+    for x, ed_cur, want in fx_cases:
+        got = build_site.salary_label(x, ed_cur)
+        check(
+            got == want,
+            f"currency: equivalent rounded by magnitude, never 'about £0/hr' ({got})",
+        )
+    g = {
+        "sal_min": 50000,
+        "sal_max": 60000,
+        "cur": "GBP",
+        "period": "year",
+        "sal_text": "",
+    }
     ie = build_site.salary_label(g, "EUR")
     check(ie.startswith("£50k–60k (advertised in sterling, about €58.5k–70.2k)"), f"currency: sterling on IE -> euro equivalent at 1.17 ({ie})")
     check(build_site.currency_note(g, "EUR") == "Advertised in sterling" and build_site.currency_note(g, "GBP") == "", "currency: note only when currencies differ")
