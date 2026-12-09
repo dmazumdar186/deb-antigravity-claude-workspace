@@ -47,3 +47,10 @@ Token rule: steps 1, 2, 4 are plain scripts (0 tokens per run). Grinding on clau
    real apply with CV, mail in inbox; roll back first on any failure).
 5. Then plan steps 1 (wire), 3, 4; CV 1:1 re-run; G76 + candidate confirmation mail in the next release.
 6. Gmail sweep before the session ends.
+
+## Incident to investigate (operator saw it 9 Dec 23:28 CET)
+1. Uptime alert: www.greenjobs.co.uk/uk/jobs/ timeout at 19:40:54Z (Gmail 1a25c53004071ed4). Only 1 alert in 2 days;
+   the cron checks every 10 min and re-alerts hourly, so no repeat = it recovered. Live check 22:28Z: /uk/jobs/ 200 x3
+   (0.3-1.7 s), /ie/jobs/ 200 x3. Possible cause, NOT PROVEN: the CV serve check (12 parallel downloads, started
+   ~19:33Z) ran at that moment. Pull Worker logs/analytics for 19:30-19:50Z; a timeout on 1 of ~6 checks/hour is a
+   P1 until the cause is known.
