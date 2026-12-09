@@ -269,6 +269,9 @@ const CONSOLE_JS = `'use strict';
   const STAFF = document.body.getAttribute('data-staff') || '';
   let all = [];
   let copying = null; // B4: the job a Copy was taken from (the closing date must be set again before Save)
+  // the stored description exactly as the API sent it: a textarea's value turns CRLF into LF (HTML spec), so an
+  // unedited Save sends this, never the textarea (53,729 prod rows hold CR; 9 Dec corpus run)
+  let storedDesc = null;
   const say = (t) => { msg.textContent = t; };
   async function api(method, path, body) {
     const headers = { 'Content-Type': 'application/json' };
@@ -453,6 +456,7 @@ const CONSOLE_JS = `'use strict';
     if (j.region) form.elements['region_' + site].value = j.region;
     form.elements.status.value = j.status === 'closed' ? 'live' : j.status;
     form.elements.featured.checked = Boolean(j.featured);
+    storedDesc = j.description == null ? null : String(j.description);
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []); loadEditor();
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
     form.scrollIntoView({ block: 'start' }); // F31: the form sits above the jobs table; Edit brings it into view
@@ -477,6 +481,7 @@ const CONSOLE_JS = `'use strict';
     form.elements.closing.value = ''; form.elements.closing.required = true;
     form.elements.featured.checked = !form.elements.featured.disabled && Boolean(j.featured); // employer page: bought, never copied
     copying = j.id;
+    storedDesc = j.description == null ? null : String(j.description);
     syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'New job (copied from "' + j.title + '")';
     form.scrollIntoView({ block: 'start' }); // F31
@@ -484,7 +489,7 @@ const CONSOLE_JS = `'use strict';
   }
   // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)
   document.getElementById('new-job').addEventListener('click', () => {
-    copying = null; form.elements.closing.required = false;
+    copying = null; storedDesc = null; form.elements.closing.required = false;
     HTMLFormElement.prototype.reset.call(form); form.elements.job_id.value = ''; form.elements.version.value = '';
     form.elements['site_' + SITE].checked = true;
     syncMode(); syncSites(); showView([]); loadEditor();
@@ -495,13 +500,15 @@ const CONSOLE_JS = `'use strict';
     const f = form.elements;
     if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: invalid_input (closing). A copied job needs a new closing date.'); return; }
     // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text)
-    if (editor && dirty) f.description.value = serialiseEditor(editor);
-    if (editor && !f.description.value.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
-    if (f.description.value.length > 20000) { say('Not saved: the description is ' + (f.description.value.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
+    if (editor && dirty) { f.description.value = serialiseEditor(editor); storedDesc = null; }
+    const descOut = storedDesc != null ? storedDesc : f.description.value; // unedited: byte-identical, CR included
+    if (editor && !descOut.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
+    if (descOut.length > 20000) { say('Not saved: the description is ' + (descOut.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
     const body = {};
     for (const k of ['title', 'employer', 'location', 'description', 'summary', 'closing', 'apply_mode', 'sal_text', 'currency', 'status', 'job_type', 'workplace', 'period']) {
       if (f[k].value !== '') body[k] = f[k].value;
     }
+    if (descOut !== '') body.description = descOut;
     for (const k of ['sal_min', 'sal_max']) body[k] = f[k].value === '' ? null : Number(f[k].value);
     body.sectors = [f.sector1.value, f.sector2.value, f.sector3.value].filter(Boolean);
     // Always sent, blank included, so switching mode on an edit clears the old target.
@@ -545,6 +552,21 @@ const CONSOLE_JS = `'use strict';
   let saved = null; // the last selection inside the box (a toolbar click may move focus)
   const parse = (h) => new DOMParser().parseFromString(String(h), 'text/html').body; // inert: nothing in it runs
   const exec = (cmd, arg) => document.execCommand(cmd, false, arg);
+  // One button = one undo step. A list or heading made in two native commands (formatBlock, then the list) leaves two
+  // history entries, so one Ctrl+Z only undid half of it (20 of 21 corpus edit simulations, 9 Dec). The number of
+  // entries the last compound action left is kept here and Undo / Redo walk that many; any other edit clears it.
+  let undoSteps = 0;
+  let redoSteps = 0;
+  function steps(fns) { // run the commands; count those that changed the box (an unchanged one adds no history entry)
+    let n = 0;
+    for (const fn of fns) { const before = editor.innerHTML; fn(); if (editor.innerHTML !== before) n++; }
+    undoSteps = n > 1 ? n : 0; redoSteps = 0;
+  }
+  function history(action) {
+    const n = action === 'undo' ? undoSteps : redoSteps;
+    for (let k = 0; k < Math.max(1, n); k++) exec(action);
+    if (action === 'undo') { redoSteps = n; undoSteps = 0; } else { undoSteps = n; redoSteps = 0; }
+  }
   const emojiBox = document.getElementById('desc-emoji');
   const emojiBtn = tools && tools.querySelector ? tools.querySelector('button[data-fmt="emoji"]') : null;
   const descCount = document.getElementById('desc-count');
@@ -562,7 +584,7 @@ const CONSOLE_JS = `'use strict';
     if (!editor || typeof DOMParser === 'undefined') return;
     // the allow-listed rebuild, parsed inert and moved in as nodes (never the stored markup itself, no HTML sink)
     editor.replaceChildren(...Array.from(parse(storedToEditor(desc ? desc.value : '', parse)).childNodes));
-    dirty = false; saved = null;
+    dirty = false; saved = null; undoSteps = 0; redoSteps = 0;
     showCount(); syncPressed(); showEmoji(false);
   }
   function restoreSelection() {
@@ -618,26 +640,26 @@ const CONSOLE_JS = `'use strict';
   function applyFmt(action) {
     if (!editor) return;
     if (action === 'emoji') { showEmoji(!!(emojiBox && emojiBox.hidden), true); return; }
-    if (action === 'undo' || action === 'redo') { restoreSelection(); exec(action); syncPressed(); return; }
+    if (action === 'undo' || action === 'redo') { restoreSelection(); history(action); syncPressed(); return; }
     if (action === 'clear') { restoreSelection(); exec('removeFormat'); syncPressed(); return; }
     if (LIST[action]) {
       restoreSelection();
       const at = caretAt();
       // v2 (GRE-5 list bug): Chrome builds a list made from a <p> or a heading INSIDE it (<p><ul>...</ul></p>, which
       // also swallows the paragraphs after it); made from a div it stands on its own, so a paragraph becomes a div first
-      if (!within(/^LI$/)) exec('formatBlock', 'div');
-      exec(LIST[action]);
+      const inLi = within(/^LI$/);
+      steps([() => { if (!inLi) exec('formatBlock', 'div'); }, () => exec(LIST[action])]);
       caretTo(at);
       syncPressed();
       return;
     }
     if (action === 'h') {
       restoreSelection();
-      if (isHeading()) exec('formatBlock', 'p');
+      if (isHeading()) steps([() => exec('formatBlock', 'p')]);
       else {
         const li = within(/^LI$/);
-        if (li) exec(li.parentNode && li.parentNode.nodeName === 'OL' ? LIST.ol : LIST.ul); // out of the list first: a heading never wraps a list
-        exec('formatBlock', 'h3');
+        // out of the list first: a heading never wraps a list
+        steps([() => { if (li) exec(li.parentNode && li.parentNode.nodeName === 'OL' ? LIST.ol : LIST.ul); }, () => exec('formatBlock', 'h3')]);
       }
       syncPressed();
       return;
@@ -660,7 +682,10 @@ const CONSOLE_JS = `'use strict';
   }
   if (editor && editor.addEventListener && document.addEventListener) {
     try { exec('defaultParagraphSeparator', 'p'); exec('styleWithCSS', false); } catch (e) { /* older engines: divs, serialised as paragraphs */ }
-    editor.addEventListener('input', () => { dirty = true; });
+    editor.addEventListener('input', (ev) => {
+      dirty = true;
+      if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') { undoSteps = 0; redoSteps = 0; } // steps() sets them after its commands
+    });
     // the count and the pressed states only read the box (document-level, so the box keeps its one input handler)
     document.addEventListener('input', (ev) => { if (ev.target === editor) showCount(); });
     document.addEventListener('keyup', (ev) => { if (ev.target === editor) syncPressed(); });
@@ -678,6 +703,9 @@ const CONSOLE_JS = `'use strict';
       else if (alt && !ev.shiftKey && ev.code === 'Digit2') a = 'h';
       else if (!ev.shiftKey && !ev.altKey && (ev.key === '\\\\' || ev.code === 'Backslash')) a = 'clear';
       else if (!ev.shiftKey && !ev.altKey && String(ev.key).toLowerCase() === 'k') a = 'a';
+      // Ctrl+Z / Ctrl+Y / Ctrl+Shift+Z stay native unless the last button left several history entries
+      else if (!ev.altKey && String(ev.key).toLowerCase() === 'z' && (ev.shiftKey ? redoSteps : undoSteps)) a = ev.shiftKey ? 'redo' : 'undo';
+      else if (!ev.altKey && !ev.shiftKey && String(ev.key).toLowerCase() === 'y' && redoSteps) a = 'redo';
       if (!a) return;
       ev.preventDefault();
       applyFmt(a);

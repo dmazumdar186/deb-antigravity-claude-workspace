@@ -139,7 +139,10 @@ export function escapeHtml(s) {
 
 /** Plain text (stored as text) -> safe HTML paragraphs for render. */
 export function renderDescription(text) {
+  // CRLF and lone CR are line breaks too (corpus 2026-12-09: ~740 plain rows separate lines with
+  // bare CR only, which rendered as one glued paragraph). Same normalisation as the console editor.
   return String(text ?? '')
+    .replace(/\r\n?/g, '\n')
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean)
