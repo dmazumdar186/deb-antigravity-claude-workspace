@@ -27,6 +27,8 @@ export default {
         headers: PROXY_HEADERS,
       });
     }
+    // The Worker's own read of a static page it overlays (src/stat_overlay.js, /<ed>/ and /<ed>/dashboard/): the file.
+    if (request.headers.get('x-gj-origin') === 'static' && (request.method === 'GET' || request.method === 'HEAD') && env.ASSETS && typeof env.ASSETS.fetch === 'function') return env.ASSETS.fetch(request);
     return env.GJ_WORKER.fetch(request);
   },
 };
