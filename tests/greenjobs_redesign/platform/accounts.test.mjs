@@ -530,3 +530,19 @@ test('recovery keeps employer links staff added by hand (9 Dec CHM incident: no 
   assert.deepEqual(links, [['ie:strat:900', 'active'], [other.id, 'active']].sort((a, b) => a[0].localeCompare(b[0])));
   assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'jobs@acme-ecology.example' AND status = 'active'")[0].n, 0);
 });
+
+test('recovery never widens access: expired links are not carried, time-limited links keep their expiry', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  const others = w.db.q("SELECT id FROM employers WHERE id <> 'ie:strat:900' ORDER BY id LIMIT 2");
+  assert.equal(others.length, 2, 'fixture has two more employers');
+  const ins = "INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) VALUES ('jobs@acme-ecology.example', ?1, 'active', ?2, 'staff:ops', '2026-12-01T10:00:00Z', '2026-12-01T10:00:00Z')";
+  w.db.q(ins, others[0].id, '2000-01-01T00:00:00Z');
+  w.db.q(ins, others[1].id, '2999-01-01T00:00:00Z');
+  const body = { account_id: acct.id, ticket: 'GJ-778', kind: 'email', new_email: 'owner3@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  const got = Object.fromEntries(w.db.q("SELECT employer_id, expires_at FROM employer_accounts WHERE email_norm = 'owner3@acme.example'").map((x) => [x.employer_id, x.expires_at]));
+  assert.ok(!(others[0].id in got), 'expired link not carried');
+  assert.equal(got[others[1].id], '2999-01-01T00:00:00Z');
+});
