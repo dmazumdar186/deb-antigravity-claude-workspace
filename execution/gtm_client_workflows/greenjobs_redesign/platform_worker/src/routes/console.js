@@ -500,7 +500,8 @@ const CONSOLE_JS = `'use strict';
     const f = form.elements;
     if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: invalid_input (closing). A copied job needs a new closing date.'); return; }
     // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text)
-    if (editor && dirty) { f.description.value = serialiseEditor(editor); storedDesc = null; }
+    if (editor && dirty) f.description.value = serialiseEditor(editor);
+    if (editor && dirty) storedDesc = null;
     const descOut = storedDesc != null ? storedDesc : f.description.value; // unedited: byte-identical, CR included
     if (editor && !descOut.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
     if (descOut.length > 20000) { say('Not saved: the description is ' + (descOut.length - 20000) + ' characters over the 20,000 limit (formatting counts). Shorten it and save again.'); if (editor) editor.focus(); return; }
@@ -557,9 +558,10 @@ const CONSOLE_JS = `'use strict';
   // entries the last compound action left is kept here and Undo / Redo walk that many; any other edit clears it.
   let undoSteps = 0;
   let redoSteps = 0;
+  let edits = 0; // input events from the box; a native command that changed it fires one synchronously
   function steps(fns) { // run the commands; count those that changed the box (an unchanged one adds no history entry)
     let n = 0;
-    for (const fn of fns) { const before = editor.innerHTML; fn(); if (editor.innerHTML !== before) n++; }
+    for (const fn of fns) { const before = edits; fn(); if (edits !== before) n++; }
     undoSteps = n > 1 ? n : 0; redoSteps = 0;
   }
   function history(action) {
@@ -682,12 +684,14 @@ const CONSOLE_JS = `'use strict';
   }
   if (editor && editor.addEventListener && document.addEventListener) {
     try { exec('defaultParagraphSeparator', 'p'); exec('styleWithCSS', false); } catch (e) { /* older engines: divs, serialised as paragraphs */ }
-    editor.addEventListener('input', (ev) => {
-      dirty = true;
+    editor.addEventListener('input', () => { dirty = true; });
+    // the count, the pressed states and the undo grouping only read the box (document-level, so the box keeps its one input handler)
+    document.addEventListener('input', (ev) => {
+      if (ev.target !== editor) return;
+      edits++;
       if (ev.inputType !== 'historyUndo' && ev.inputType !== 'historyRedo') { undoSteps = 0; redoSteps = 0; } // steps() sets them after its commands
+      showCount();
     });
-    // the count and the pressed states only read the box (document-level, so the box keeps its one input handler)
-    document.addEventListener('input', (ev) => { if (ev.target === editor) showCount(); });
     document.addEventListener('keyup', (ev) => { if (ev.target === editor) syncPressed(); });
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
