@@ -252,12 +252,11 @@ def test_run_folder_deleted_after_forced_exception_in_export_bot(mock, monkeypat
 
 
 def test_run_folder_deleted_on_keyboard_interrupt():
-    with pytest.raises(KeyboardInterrupt):
-        with dpa_guard.RunDir() as d:
-            (d / "member.csv").write_text(
-                "Email\naoife@greenjobs.ie\n", encoding="utf-8"
-            )
-            raise KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt), dpa_guard.RunDir() as d:
+        (d / "member.csv").write_text(
+            "Email\naoife@greenjobs.ie\n", encoding="utf-8"
+        )
+        raise KeyboardInterrupt
     assert not d.exists()
     (line,) = _log_lines()
     assert line["files"] == 1 and line["bytes"] > 0 and line["deleted"] is True

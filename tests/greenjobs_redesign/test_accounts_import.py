@@ -5,6 +5,7 @@ Fixtures: tests/greenjobs_redesign/fixtures/strategies/accounts/ (make_fixtures.
 
 from __future__ import annotations
 
+import re
 import glob
 import hashlib
 import json
@@ -47,6 +48,13 @@ IE_ARGS = [
     str(F / "cvs"),
 ]
 
+
+
+def _count_sql(table: str) -> str:
+    """Row-count SQL for a fixed test table name (identifier-checked, never user input)."""
+    if not re.fullmatch(r"[a-z_]+", table):
+        raise ValueError(f"unexpected table {table!r}")
+    return "SELECT COUNT(*) FROM " + table
 
 def fresh_db(path: Path) -> sqlite3.Connection:
     c = sqlite3.connect(path)
@@ -118,7 +126,7 @@ def test_sql_idempotent_and_cross_site_one_account(tmp_path):
         c.executescript(uk.read_text())
         counts.append(
             [
-                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                c.execute(_count_sql(t)).fetchone()[0]
                 for t in (
                     "accounts",
                     "account_sources",
@@ -388,7 +396,7 @@ def test_0008_sql_idempotent_hashes_never_in_summary(tmp_path):
         c.executescript(sql.read_text())
         counts.append(
             [
-                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                c.execute(_count_sql(t)).fetchone()[0]
                 for t in (
                     "account_passwords",
                     "account_login_names",
@@ -668,7 +676,7 @@ def test_0010_credit_history_folders_newsletter(tmp_path):
         c.executescript(sql.read_text())
         counts.append(
             [
-                c.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
+                c.execute(_count_sql(t)).fetchone()[0]
                 for t in (
                     "employer_credit_history",
                     "employer_cv_folders",

@@ -1239,9 +1239,8 @@ def build(args: argparse.Namespace, mapping: dict) -> dict:
         verdict = si.consent_verdict(v.get("consent"), v.get("marketing"))
         h = list_hash(em)
         if ("unsub" in st_raw or st_raw in {"optedout", "optout", "removed", "cancelled", "canceled", "inactive"}
-                or verdict in ("candidate_consent_0", "candidate_marketing_0")):
-            status = "unsubscribed"
-        elif (site, h) in sup_hashes or ("all", h) in sup_hashes:
+                or verdict in ("candidate_consent_0", "candidate_marketing_0")
+                or (site, h) in sup_hashes or ("all", h) in sup_hashes):
             status = "unsubscribed"
         elif verdict is None:
             status = "active"
