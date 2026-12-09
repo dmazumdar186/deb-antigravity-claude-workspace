@@ -421,6 +421,14 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ` skips the rotation. Cloudflare error 971 (account
      throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
      (MISTAKES_LEDGER 15). Run from a detached `origin/main` checkout and commit nothing during the run.
+  3c. Staging posting journey (9 Dec, P0, J1-POST-001 class; run after `stage`, before `promote`):
+     `node tests/greenjobs_redesign/staging/editor_journey_staging.mjs` (cloud session, `CLOUDFLARE_API_TOKEN` +
+     `CLOUDFLARE_ACCOUNT_ID`). Real Chromium posts a "QA journey test - delete" job to IE+UK (EUR, salary
+     from/to) through the console, types/bolds/undoes/lists in the description editor, checks both public job
+     pages (paragraph gap, bold, list, € on UK too) and Edit-from-the-bottom scroll, then always closes the
+     jobs (410). Rotates the staging-only token like `stage` (memory only), so it exits 3 while a
+     `cloud_release.sh` runs. The service token cannot load `/admin/` (staff only), so the console shell
+     comes from this checkout's build and every API call goes to staging. Exit 0 = all PASS (~25 s).
   4. Rollback by hand: `deploy/rollback.sh --record <deploy_record.json>` prints, `--execute` runs. If the
      record says `previous.first_deploy = true`, rollback.sh runs `release.py unroute` instead (production
      only; dry-run by default): it deletes only this Worker's routes on the two production zones (zone must be
