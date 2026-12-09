@@ -11,3 +11,11 @@
 10. Live: https://www.greenjobs.co.uk/uk/account/ 200 and https://www.greenjobs.ie/ie/account/ 200 with "Email me a sign-in link"; https://www.greenjobs.co.uk/employer/ 401 without a session.
 11. Not proven live: an actual signed-in CHM session clicking through to /employer/ (needs the client's inbox).
 12. Sites: greenjobs.co.uk is the UK site; greenjobs.ie is the Ireland site.
+
+## Rashieda 20:33 ask (which addresses sign in to CHM), production D1 read 9 Dec
+1. Employer uk:strat:64739: 2 active login links (chm.co.uk contact address, added 12:40:00Z; chmrecruit.co.uk address, added 2 Dec). Profile contact email = the chmrecruit.co.uk address.
+2. Employer ie:strat:64740 (expired IE profile): 1 active link (the chm.co.uk contact address).
+3. Duplicate uk:gj:7efbea8d: chmrecruit link disabled.
+4. 4 active CHM-domain accounts; 2 linked to CHM, 2 unlinked (offered to link on client confirmation).
+5. Sessions for acct:67224b9dd9b102aef40a7212 re-read 19:45Z and 19:46Z: 2 total, 0 after the 12:40:00Z link.
+6. Reply draft sha d614d9e7f33e: round 2 lenses grounding PASS; reputation, counterparty, downside FAIL on 1 shared MAJOR (unanchored "not used since"), fixed in this sha. Gate round cap reached: operator waiver needed before sending.
