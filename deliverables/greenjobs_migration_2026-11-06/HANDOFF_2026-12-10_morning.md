@@ -19,9 +19,11 @@ I NEED TO KNOW THAT 100% TEST RUN WAS DONE."
    2. public_glued: mostly detector false positives (phrase already on one stored line). Real glue:
       uk:strat:11351936 (empty `<p></p>` dropped, joins neighbours). Check uk:strat:11512796.
    3. Corpus files are in .tmp/corpus_2026-12-09/editor/.
-2. CV 1:1 check (bijection serve check, 13,496 rows) was at 10,000: 9,994 ok, 6 errors, when stopped watching.
-   Scratch dir is lost with the container: re-run the check from the CV audit script and report PROVEN /
-   NOT PROVEN with gaps. Until then the answer to the operator's 1:1 question is NO.
+2. CV 1:1 (qa/evidence_cv_bijection_2026-12-09.md): DATA 1:1 with 0 violations; 13,496/13,496 served bytes match.
+   DISPLAY NOT PROVEN: one `current` CV shown, no site filter (3,046 dual-edition people see the IE CV on both
+   sites); 6,986 imported CVs hidden on 6,214 accounts. cvUpload (accounts, lines 576-590) DELETES previous
+   versions beyond ACCOUNT_CV_KEEP_VERSIONS=2 on a new upload: imported CVs can be lost. FIRST task tomorrow:
+   a test that fails today, then stop the pruning and list every CV tagged by site. B2 live proof needs go-ahead.
 3. Access invariants (commit 1bfac88d, on main): I1 93 fails, I2 11, I3 7, I4 0. Manual review pending.
 4. G78 (CHM reply): SENT by the operator; re-verified 19:52Z.
 
