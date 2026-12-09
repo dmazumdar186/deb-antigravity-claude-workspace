@@ -15,5 +15,8 @@ Data: this container's transcripts (main session 442 calls, prefix P 99,025, gro
 | Status band with context use | context-meter mod | same | Already have |
 | Handoff trigger below auto-compact | 170k < ~183k | same | Already have |
 
-Open idea (not adopted): give auto-compaction the same buckets via a PreCompact hook; needs proof that the hook
-can steer the summary before it is built.
+Adopted 2026-12-09 (was open idea): auto/manual compaction gets the same buckets via `.claude/hooks/pre-compact.sh`
+(PreCompact). Evidence: docs (code.claude.com/docs/en/hooks: "Claude Code uses its stdout as instructions for the
+compaction summary", cap 10,000 chars) plus a live canary: a throwaway session compacted with a hook printing
+ZEBRA-CANARY-7731; the compact summary began with that token (1/1). Registered via .claude/settings.json, the global
+layer (settings.user.json) and cloud_setup.sh, so it runs in every session.

@@ -80,3 +80,7 @@ ledger (one launch per handoff version; `--force` repeats); a new window or sess
 4. Re-runs: the band marker and launch ledger make repeats no-ops.
 
 Tests: `python3 -m pytest tests/test_context_handoff.py`.
+
+## Compaction uses the same buckets (2026-12-09)
+`.claude/hooks/pre-compact.sh` (PreCompact, manual + auto) prints the bucket rules; Claude Code uses that stdout as the
+compaction summary's instructions (canary-proven). Keep its text in step with `context_handoff.py instructions()`.

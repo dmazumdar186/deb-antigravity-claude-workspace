@@ -98,6 +98,17 @@
           }
         ]
       }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${HOME}/.claude/global_layer/dispatch.sh\" PreCompact",
+            "timeout": 15
+          }
+        ]
+      }
     ]
   }
 }

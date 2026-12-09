@@ -39,3 +39,9 @@ If the prefix drops to ~50k, lower `HANDOFF_TOKENS` to ~120k with no loss of wor
    170k costs +0.3% vs optimum; 400k costs +58% and never fires (auto-compact at ~183k comes first).
 3. Decision: keep HANDOFF_TOKENS=170000, global via scripts/global_layer (every project). Re-derive when P moves by >10k.
 4. Limitation: one main session was measured here. All sessions run in Anthropic cloud containers (Windows desktop app front end), so there is no local history; the workspace-wide re-measure uses the cloud session history (claude-code-remote list_sessions + list_events kind "result", usage.iterations per call).
+
+## Cloud-history sample 2026-12-09 (7 sessions, .tmp/context_measure_2026-12-09/)
+P 95,522 (n=1 true start), g median 997 (p25 909, p75 1,248) -> C* ~144k. Cost vs C*: 170k +3.1%, 200k +10.3%,
+250k +25%, 400k +74%. Decision: keep 170k (within 3.1% of optimum; moving to 145k saves ~3% per call but doubles
+handoffs). 2/7 sessions ran past 170k with no drop on 6-7 Dec (max 259,784): check that the cap fires in new sessions.
+Caveat: per-call sizes are interpolated (iterations holds the last call per turn); sample is small.
