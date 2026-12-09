@@ -23,3 +23,12 @@
 9. 7c PASS with 1 SKIP: production read_only smoke on IE and UK: 36 checks, 35 PASS, 1 SKIP (export_auth: GREENJOBS_SMOKE_BUILD_TOKEN not set for production in this session).
 10. 7d NOT PROVEN: no live job routes its applications to a mailbox we read. The only way to create one is the smoke --canary or an admin create, and both need the production Access credential, which the operator ruled out of scope ("production tokens stay untouched"). Applying to a real employer's job would send a test CV to that employer.
 11. 7e PASS: production Access apps (sha256 e96e441d...) and policies (ca96dce0...) are byte-identical before and after. GET /api/admin/jobs with no credentials returns 302 on www.greenjobs.ie and on www.greenjobs.co.uk. Staff sign-in NOT PROVEN (needs a human staff login).
+
+## 2026-12-09: JBA Consulting logo replaced (Rashieda, msg 1a2598715c1c5708)
+
+1. Ask: Rashieda 06:39Z said the JBA logo on the website was wrong and attached the correct one (JBA Consulting.jpeg, 200x200).
+2. Change: `Logo_64129.png` replaced with the supplied file (PNG, 18,397 B, sha256 30918d4ebb2cb0d1...); logos.json and site_assets.gen.js (dimensions 553x513 -> 200x200) regenerated. Commit 8ce1cb92.
+3. Staging-gj full smoke: PASS, 0 SKIP. greenjobs-ci run 48276843937: success.
+4. Production: PROMOTE OK 8ce1cb92; read-only smoke PASS (1 SKIP: export_auth, no build token in session).
+5. Live check (this session, curl): www.greenjobs.co.uk and www.greenjobs.ie `/assets/logos/Logo_64129.png` HTTP 200, sha256 30918d4ebb2cb0d1 = repo file. JBA job page gj-961fce36 HTTP 200 renders the logo at width 200 height 200.
+6. Not proven: staff sign-in on IE/UK and /api/admin/jobs 200 (anonymous gets 302 to Access; needs a human sign-in).
