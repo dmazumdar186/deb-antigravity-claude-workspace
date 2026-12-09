@@ -405,15 +405,20 @@ export function salaryStrip(j, jobs, sym, unit, onMap, edCur = '') {
     ? `<p class="sits__sim"><b class="num">${sameCounty.length}</b> similar ${sameCounty.length === 1 ? 'role' : 'roles'} ${where} — <a href="../index.html?loc=${qs(county)}&amp;sector=${qs(sector)}">see them</a></p>`
     : `<p class="sits__sim sits__sim--none">No other live roles like this ${where} right now.</p>`;
   if (!mine) {
-    let line;
-    if (inSector.length) {
+    // F30 (Gaia, 9 Dec): a salary given only as text (or figures the chart cannot place) IS published: never say it
+    // is not, and never offer a sector range as a stand-in. Only a job with no salary at all gets the line.
+    const hasSalary = String(j.sal_text || '').trim() !== '' || j.sal_min != null || j.sal_max != null;
+    let line = '';
+    if (hasSalary) {
+      // the similar-roles line below stays; the Salary fact above shows the text as typed
+    } else if (inSector.length) {
       const lo = Math.min(...inSector.map(([, a]) => a[0]));
       const hi = Math.max(...inSector.map(([, a]) => a[1]));
       line = `This employer hasn't published a salary. ${esc(sector)} roles that do: ${moneyK(lo, sym)}–${moneyK(hi, sym)} (${inSector.length}).`;
     } else {
       line = `This employer hasn't published a salary, and no other live ${esc(sector)} role does either.`;
     }
-    return `<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2><p class="sits__line">${line}</p>${sim}</div></section>`;
+    return `<section class="sits sits--none" aria-labelledby="h-sits"><div class="wrap"><h2 id="h-sits">Where this role sits</h2>${line ? `<p class="sits__line">${line}</p>` : ''}${sim}</div></section>`;
   }
   const vals = [...overall.map(([, a]) => a[2]), mine[0], mine[1]];
   const loAx = Math.floor(Math.min(...vals) / 10000) * 10000;

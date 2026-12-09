@@ -161,7 +161,8 @@ try {
   const board = await (await fetch(base + 'ie/jobs/index.html')).text();
   const data = JSON.parse(board.match(/id="gj-data">(.*?)<\/script>/s)[1]);
   const withSal = data.jobs.find((j) => j.sal_min != null && j.sal_max != null);
-  const noSal = data.jobs.find((j) => j.sal_min == null && j.sal_max == null);
+  // F30: a salary given only as text is published, so it never gets the "hasn't published" line
+  const noSal = data.jobs.find((j) => j.sal_min == null && j.sal_max == null && !String(j.sal_text || '').trim());
   const jp = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   await jp.goto(base + 'ie/jobs/' + withSal.href, { waitUntil: 'load' });
   check(await jp.$eval('.sits', (s) => !!s.querySelector('.sits__svg') && s.querySelectorAll('.sits__mark[tabindex="0"]').length > 0 && !!s.querySelector('.sits__table table')), `job ${withSal.id}: salary strip with focusable marks and a table`);

@@ -69,6 +69,8 @@ function sectorsOf(job) {
  * keywords: every word must appear (title, summary, description, employer); sectors/category: any overlap;
  * region: equals job.region or appears in location; job_type: case-insensitive contains;
  * sal_min: excludes only jobs whose known top salary is below it. label, vicinity, period, sal_max: not filters.
+ * F29: a job advertised in the other board's currency (a EUR job on the UK board, a GBP job on the IE board) counts as
+ * unknown salary for sal_min: its figures are never compared with the board-currency threshold, so it is not dropped.
  */
 export function jobMatches(job, q) {
   const lc = (s) => String(s || '').toLowerCase();
@@ -87,7 +89,9 @@ export function jobMatches(job, q) {
     if (lc(job.region) !== r && !lc(job.location).includes(r)) return false;
   }
   if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
-  const top = job.sal_max ?? job.sal_min;
+  const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
+  const foreign = Boolean(job.currency && boardCur && job.currency !== boardCur);
+  const top = foreign ? null : (job.sal_max ?? job.sal_min);
   if (q.sal_min != null && top != null && Number(top) < Number(q.sal_min)) return false;
   return true;
 }
@@ -374,7 +378,7 @@ async function reconfirmImports(ctx, secret, stats) {
 }
 
 async function liveJobs(db, site, since, now) {
-  const { results } = await db.prepare(`SELECT j.id, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
+  const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
       j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer
     FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
     WHERE j.site = ?1 AND ${liveWhere('j', '?4')}
