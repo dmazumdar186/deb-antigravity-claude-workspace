@@ -408,6 +408,7 @@ const CONSOLE_JS = `'use strict';
     form.elements.featured.checked = Boolean(j.featured);
     syncMode(); syncSites(); showView(j.status === 'live' ? [j.url] : []); loadEditor();
     document.getElementById('form-title').textContent = j.status === 'closed' ? 'Edit closed job (Save reopens it)' : 'Edit job';
+    form.scrollIntoView({ block: 'start' }); // F31: the form sits above the jobs table; Edit brings it into view
   }
   // B4: Copy = a NEW job with the original's content. The original is never touched: job_id/version stay empty, so
   // Save POSTs a create; the closing date is left empty and required (staff set a new one).
@@ -430,6 +431,7 @@ const CONSOLE_JS = `'use strict';
     copying = j.id;
     syncMode(); syncSites(); showView([]); loadEditor();
     document.getElementById('form-title').textContent = 'New job (copied from "' + j.title + '")';
+    form.scrollIntoView({ block: 'start' }); // F31
     say('Copied. Set a new closing date, check the details, then Save to post it as a new job.');
   }
   // B3: reset via the prototype; no control inside the form may take a form member as id/name (it would shadow it)

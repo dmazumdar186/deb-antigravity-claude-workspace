@@ -179,6 +179,19 @@ test('GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes,
     assert.equal(after, loaded, 'nothing to undo yet: the loaded job is unchanged');
   });
 
+  // F31 (Kirsty, 9 Dec: "When I click edit, I have to scroll back up"): Edit and Copy bring the form into view.
+  for (const btn of ['Edit', 'Copy']) {
+    await t.test(btn + ' from the bottom of the jobs table scrolls the form into view', async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const before = await page.$eval('#job-form', (f) => f.getBoundingClientRect().top);
+      assert.ok(before < 0, 'precondition: the form starts above the viewport (top ' + before + ')');
+      await page.click(`#jobs tr:has-text("Solar lead ie:1") button:has-text("${btn}")`);
+      const top = await page.$eval('#job-form', (f) => f.getBoundingClientRect().top);
+      const h = await page.evaluate(() => window.innerHeight);
+      assert.ok(top >= -1 && top < h / 2, 'form top in the upper half of the viewport after ' + btn + ': ' + top);
+    });
+  }
+
   assert.deepEqual(errors, [], 'no page errors');
   await ctx.close();
 });
