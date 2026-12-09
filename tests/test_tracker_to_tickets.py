@@ -157,3 +157,9 @@ def test_sync_never_publishes_staff_only_row(tmp_path):
     tt.apply(db, tt.plan(db, rows, tid, titles, allow_publish=True), tid, rid)
     v = db.q("SELECT number FROM tickets WHERE internal=0")
     assert len(v) == 1 and v[0]["number"] == 1
+
+
+def test_superseded_row_closes_ticket():
+    # 9 Dec: G50 read "SUPERSEDED 8 Dec: 5105.zip fetched" yet synced as an open need_info ticket (GRE-INT-109).
+    assert tt.map_status("SUPERSEDED 8 Dec: 5105.zip fetched") == "closed"
+    assert tt.map_status("NEEDS-CLIENT") == "need_info"
