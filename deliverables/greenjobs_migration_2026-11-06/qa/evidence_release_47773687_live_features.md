@@ -18,5 +18,5 @@ Not covered here: a real save of an edited job (would write to a client job); re
 
 ## UK CV import, production (9 Dec evening)
 1. Link verify: 74,800 accounts; 74,798 current CVs; 0 missing in R2; 0 sha mismatch in 500 sampled; 0 accounts without a current CV.
-2. Right-person check, 3 seeds x 300 sampled: wrong_person 0, ambiguous 0 in every seed; seed 1 match 288/299 readable (96.3%), baseline 0. IDENTITY PASS x3.
+2. Right-person check, 3 seeds x 300 sampled: wrong_person 0 in every seed; ambiguous 0, 0, 1 (limit 1%); match 288, 283, 281 of 300 (96.3%, 94.7%, 94.3%; floor 80%); baseline 0. IDENTITY PASS x3.
 3. Serve check on www.greenjobs.co.uk: 10/10 served byte-identical to the stored CV; anonymous request 401. SERVE PASS.
