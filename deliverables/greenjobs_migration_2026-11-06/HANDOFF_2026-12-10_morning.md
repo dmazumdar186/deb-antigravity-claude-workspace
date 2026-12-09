@@ -12,6 +12,13 @@ I NEED TO KNOW THAT 100% TEST RUN WAS DONE."
    + `edited_save_text_changed.length === 0` + idempotent second save. Open: the literal &nbsp;/&lt; on the
    public page (961 closed jobs); 59 glued jobs (1 live: ie:strat:11509534). Corpus export
    .tmp/corpus_2026-12-09/ is container scratch: re-export if missing.
+   Worker a085079f275101088 stopped with NO code change (branch still 8e8eb3ee). Its offline findings:
+   1. public_code: 960/961 reproduce, all closed, all plain text (837 `&nbsp;`, 123 `&lt;`). 26,392 plain rows
+      hold entity codes (mostly `&#x..;`) shown literally; 88 become HTML once decoded (e.g. ie:strat:782019).
+      Fix: decode plain entities in descriptionHtml and storedToEditor the same way.
+   2. public_glued: mostly detector false positives (phrase already on one stored line). Real glue:
+      uk:strat:11351936 (empty `<p></p>` dropped, joins neighbours). Check uk:strat:11512796.
+   3. Corpus files are in .tmp/corpus_2026-12-09/editor/.
 2. CV 1:1 check (bijection serve check, 13,496 rows) was at 10,000: 9,994 ok, 6 errors, when stopped watching.
    Scratch dir is lost with the container: re-run the check from the CV audit script and report PROVEN /
    NOT PROVEN with gaps. Until then the answer to the operator's 1:1 question is NO.
