@@ -546,3 +546,14 @@ test('recovery never widens access: expired links are not carried, time-limited 
   assert.ok(!(others[0].id in got), 'expired link not carried');
   assert.equal(got[others[1].id], '2999-01-01T00:00:00Z');
 });
+
+test('recovery never re-enables an imported employer link that staff disabled on purpose', async () => {
+  const w = await world();
+  const acct = w.db.q("SELECT id FROM accounts WHERE email_norm = 'jobs@acme-ecology.example'")[0];
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM account_sources WHERE account_id = ?1 AND kind = 'employer' AND employer_id = 'ie:strat:900'", acct.id)[0].n, 1, 'fixture: link comes from the import');
+  w.db.q("UPDATE employer_accounts SET status = 'disabled', updated_at = '2026-12-09T11:00:00Z' WHERE email_norm = 'jobs@acme-ecology.example' AND employer_id = 'ie:strat:900'");
+  const body = { account_id: acct.id, ticket: 'GJ-779', kind: 'email', new_email: 'owner4@acme.example' };
+  assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
+  assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
+  assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'owner4@acme.example' AND status = 'active'")[0].n, 0, 'disabled import link not re-enabled');
+});
