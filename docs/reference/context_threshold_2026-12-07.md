@@ -38,4 +38,4 @@ If the prefix drops to ~50k, lower `HANDOFF_TOKENS` to ~120k with no loss of wor
 2. Cost per call ~ 1.25*P*g/(C-P) + 0.05*(P+C) (cache write 1.25x, read 0.1x). Optimum C* = P + 5*sqrt(P*g) = ~162k.
    170k costs +0.3% vs optimum; 400k costs +58% and never fires (auto-compact at ~183k comes first).
 3. Decision: keep HANDOFF_TOKENS=170000, global via scripts/global_layer (every project). Re-derive when P moves by >10k.
-4. Limitation: one main session was measurable here; re-run on the Windows history with token_usage_report.py.
+4. Limitation: one main session was measured here. All sessions run in Anthropic cloud containers (Windows desktop app front end), so there is no local history; the workspace-wide re-measure uses the cloud session history (claude-code-remote list_sessions + list_events kind "result", usage.iterations per call).
