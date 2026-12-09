@@ -3,6 +3,8 @@
 //   (1) caret stays after Bold, (2) undo/redo, (3) no raw HTML codes in the editor, (4) paragraphs/spacing/bold/list
 //   survive on the PUBLIC job page of BOTH boards, (5) Edit from low in the table brings the form into view, and
 //   F29 (Diana): a job cross-posted to IE+UK with Salary currency EUR shows EUR on the UK page too.
+//   3f-3l / 4g-4k: real keyboard shortcuts (Ctrl+B/I/U, Ctrl+A/Z, Ctrl+C/X/V, Ctrl+Shift+V, Shift+Enter,
+//   Ctrl+Backspace, Shift+Home, Tab) and what each leaves on the public page. INFO rows are observations, never failures.
 //
 // Usage (Claude cloud session; needs CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID, names only, values never printed):
 //   node tests/greenjobs_redesign/staging/editor_journey_staging.mjs
@@ -33,15 +35,16 @@ const TITLE = `${PREFIX} ${RUN}`;
 const T0 = Date.now();
 
 const results = [];
-const rec = (step, ok, detail = '') => { results.push({ step, ok: ok === null ? null : Boolean(ok), detail: String(detail).slice(0, 200) }); return Boolean(ok); };
+// ok: true/false = PASS/FAIL, null = SKIP, 'info' = INFO (an observation row: recorded, never a failure)
+const rec = (step, ok, detail = '') => { results.push({ step, ok: ok === null || ok === 'info' ? ok : Boolean(ok), detail: String(detail).slice(0, 200) }); return ok === 'info' ? true : Boolean(ok); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 function report() {
   const w = Math.max(...results.map((r) => r.step.length), 4);
   console.log(`\nGreenJobs staging-gj posting journey, run ${RUN}, ${((Date.now() - T0) / 1000).toFixed(0)}s`);
   console.log('STEP'.padEnd(w) + '  RESULT  DETAIL');
-  for (const r of results) console.log(r.step.padEnd(w) + '  ' + (r.ok === null ? 'SKIP' : r.ok ? 'PASS' : 'FAIL').padEnd(6) + '  ' + r.detail);
+  for (const r of results) console.log(r.step.padEnd(w) + '  ' + (r.ok === null ? 'SKIP' : r.ok === 'info' ? 'INFO' : r.ok ? 'PASS' : 'FAIL').padEnd(6) + '  ' + r.detail);
   const fails = results.filter((r) => r.ok === false).length;
-  console.log(`${results.filter((r) => r.ok).length} PASS, ${fails} FAIL, ${results.filter((r) => r.ok === null).length} SKIP`);
+  console.log(`${results.filter((r) => r.ok === true).length} PASS, ${fails} FAIL, ${results.filter((r) => r.ok === 'info').length} INFO, ${results.filter((r) => r.ok === null).length} SKIP`);
   return fails;
 }
 
@@ -111,6 +114,7 @@ const browser = await pw.chromium.launch();
 const errors = [];
 try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: BOARDS.ie }); // Ctrl+C/X/V and the rich-paste setup
   // the access pair rides ONLY on /api/admin/* to the staging board hosts; the console shell comes from this build
   const shell = {
     html: await (await consoleHtml('ie', 'qa-journey@staging.invalid')).text(),
@@ -180,6 +184,87 @@ try {
   rec('3d new paragraph + 2-item list built in the editor', /<ul><li>Grid studies<\/li><li>Planning reports<\/li><\/ul>/.test(h2) && t2.includes('You will lead'), `${(h2.match(/<li>/g) || []).length} li`);
   rec('3e no raw "<" or "&lt;" visible in the editor (complaint 3)', !t2.includes('<') && !t2.includes('&lt;') && !t2.includes('&amp;'), `${t2.length} chars visible`);
 
+  // ---- 3f-3n. real keyboard shortcuts (Playwright keyboard.press, as a person types them). Each word is selected by a
+  // real double-click; public-page proof of B / I / U / Ctrl+Shift+V / Shift+Enter is in 4g-4k below.
+  const wordAt = (w) => page.evaluate((word) => { // on-screen centre of the first text occurrence of `word` in the box
+    const ed = document.getElementById('desc-editor'); const tw = document.createTreeWalker(ed, NodeFilter.SHOW_TEXT);
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+      const i = n.data.indexOf(word); if (i < 0) continue;
+      n.parentElement.scrollIntoView({ block: 'center' });
+      const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + word.length); const b = r.getBoundingClientRect();
+      return { x: b.left + b.width / 2, y: b.top + b.height / 2 };
+    }
+    return null;
+  }, w);
+  const pickWord = async (w) => { const p = await wordAt(w); if (!p) return ''; await page.mouse.dblclick(p.x, p.y); return page.evaluate(() => String(window.getSelection()).trim()); };
+  const blockOf = (w) => page.evaluate((word) => { // outerHTML of the innermost p/li/div holding `word` (the box can nest blocks)
+    const hits = Array.from(document.querySelectorAll('#desc-editor p, #desc-editor li, #desc-editor div')).filter((e) => e.textContent.includes(word));
+    return hits.length ? hits[hits.length - 1].outerHTML : ''; // document order: the last hit is the deepest
+  }, w);
+  const P3 = 'Shortcuts: alpha bravo charlie delta echo foxtrot golf.';
+  await page.keyboard.press('Enter'); await page.keyboard.press('Enter'); // empty list item + Enter = out of the list
+  await page.keyboard.type(P3);
+  const s1 = await pickWord('alpha'); await page.keyboard.press('Control+b');
+  const kb1 = await blockOf('alpha');
+  const kbB = /<(b|strong)>alpha<\/(b|strong)>/.test(kb1);
+  const s2 = await pickWord('bravo'); await page.keyboard.press('Control+i');
+  const kbI = /<(i|em)>bravo<\/(i|em)>/.test(await blockOf('bravo'));
+  const s3 = await pickWord('charlie'); await page.keyboard.press('Control+u');
+  const kbU = await page.evaluate(() => Array.from(document.querySelectorAll('#desc-editor u')).map((e) => e.textContent));
+  rec('3f Ctrl+B / Ctrl+I / Ctrl+U on a double-clicked word (editor)', s1 === 'alpha' && s2 === 'bravo' && s3 === 'charlie' && kbB && kbI, `selected ${s1}/${s2}/${s3}; editor <b>alpha ${kbB}, <i>bravo ${kbI}, <u> ${JSON.stringify(kbU)}`);
+
+  // Ctrl+A then typing replaces everything; Ctrl+Z restores it
+  const hA = await boxHtml();
+  await page.keyboard.press('Control+a'); await page.keyboard.type('Replaced');
+  const tA = await boxText();
+  let undos = 0, hZ = '';
+  for (; undos < 3; undos++) { hZ = await boxHtml(); if (hZ === hA) break; await page.keyboard.press('Control+z'); }
+  hZ = await boxHtml();
+  rec('3g Ctrl+A + typing replaces all text; Ctrl+Z restores', tA.trim() === 'Replaced' && hZ === hA, `after typing ${JSON.stringify(tA.trim().slice(0, 20))}; restored ${hZ === hA} after ${undos} Ctrl+Z`);
+
+  // Ctrl+C / Ctrl+X / Ctrl+V round-trip a word inside the editor (paste goes through the allow-list paste handler)
+  const sc = await pickWord('delta'); await page.keyboard.press('Control+c');
+  await page.keyboard.press('End'); await page.keyboard.type(' '); await page.keyboard.press('Control+v');
+  const sx = await pickWord('echo'); await page.keyboard.press('Control+x');
+  const tX = (await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#desc-editor > *')).find((c) => c.textContent.includes('foxtrot')); return b ? b.textContent : ''; })).replace(/\s+/g, ' ');
+  await page.keyboard.press('End'); await page.keyboard.type(' '); await page.keyboard.press('Control+v');
+  const tV = (await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#desc-editor > *')).find((c) => c.textContent.includes('foxtrot')); return b ? b.textContent : ''; })).replace(/\s+/g, ' ').trim();
+  const nOf = (t, w) => t.split(w).length - 1;
+  rec('3h Ctrl+C / Ctrl+X / Ctrl+V round-trip a word in the editor', sc === 'delta' && sx === 'echo' && !tX.includes('echo') && nOf(tV, 'delta') === 2 && nOf(tV, 'echo') === 1 && tV.endsWith('delta echo'), `after cut ${JSON.stringify(tX.slice(-40))}; after pastes ${JSON.stringify(tV.slice(-40))}`);
+
+  // Ctrl+Shift+V (paste as plain text) of rich HTML put on the clipboard: no formatting kept
+  const wrote = await page.evaluate(async () => {
+    try {
+      const html = '<p><b>RichBold</b> <i>RichItal</i> <a href="https://example.com/x">RichLink</a></p>';
+      await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob(['RichBold RichItal RichLink'], { type: 'text/plain' }) })]);
+      return 'ok';
+    } catch (e) { return String(e).slice(0, 60); }
+  });
+  await page.keyboard.type(' '); await page.keyboard.press('Control+Shift+v');
+  const hP = await blockOf('foxtrot');
+  const richTagged = /<(b|strong|i|em|a)\b[^>]*>\s*Rich/.test(hP);
+  rec('3i Ctrl+Shift+V pastes rich HTML as plain text (editor)', wrote === 'ok' && hP.includes('RichBold RichItal RichLink') && !richTagged, `clipboard write ${wrote}; editor ${JSON.stringify(hP.slice(hP.indexOf('Rich') - 10, hP.indexOf('Rich') + 50))}`);
+
+  // Shift+Enter: a line break inside one paragraph
+  await page.keyboard.press('Enter'); await page.keyboard.type('Line one'); await page.keyboard.press('Shift+Enter'); await page.keyboard.type('Line two');
+  const hBr = await blockOf('Line one');
+  rec('3j Shift+Enter breaks the line inside the paragraph (editor)', /^<p>Line one<br>Line two/.test(hBr), JSON.stringify(hBr.slice(0, 60)));
+
+  // Ctrl+Backspace deletes the word before the caret; Shift+Home selects to the start of the line
+  await page.keyboard.type(' zulu'); await page.keyboard.press('Control+Backspace');
+  const tBs = await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#desc-editor > *')).find((c) => c.textContent.includes('Line one')); return b ? b.innerText : ''; });
+  await page.keyboard.press('Shift+Home'); const sHome = await page.evaluate(() => String(window.getSelection()));
+  await page.keyboard.press('End');
+  if (/\s$/.test(tBs)) await page.keyboard.press('Backspace'); // the space Ctrl+Backspace leaves behind
+  rec('3k Ctrl+Backspace deletes a word; Shift+Home selects the line', !tBs.includes('zulu') && sHome.trim() === 'Line two', `after Ctrl+Backspace ${JSON.stringify(tBs.replace(/\n/g, '|'))}; Shift+Home selected ${JSON.stringify(sHome)}`);
+
+  // Tab: does focus leave the editor (or does it insert a tab)? An observation, never a failure
+  const tTab0 = await boxText();
+  await page.keyboard.press('Tab');
+  const tab = await page.evaluate(() => { const a = document.activeElement; return { inEditor: a && a.id === 'desc-editor', el: a ? (a.id ? '#' + a.id : a.tagName.toLowerCase() + (a.getAttribute('name') ? `[name=${a.getAttribute('name')}]` : a.getAttribute('data-fmt') ? `[data-fmt=${a.getAttribute('data-fmt')}]` : '') + (a.textContent ? ` "${a.textContent.trim().slice(0, 20)}"` : '')) : 'none' }; });
+  const tTab1 = await boxText();
+  rec('3l Tab in the editor: focus moves? (INFO)', 'info', `focus ${tab.inEditor ? 'STAYS in the editor' : 'LEAVES the editor'} -> ${tab.el}; text changed ${tTab0 !== tTab1}${tTab1.includes('\t') ? ' (tab char inserted)' : ''}`);
+
   // ---- save (POST /api/admin/jobs to staging)
   const respP = page.waitForResponse((r) => r.url().endsWith('/api/admin/jobs') && r.request().method() === 'POST', { timeout: 30000 }).catch(() => null);
   await page.click('#job-form button[type="submit"]');
@@ -187,15 +272,19 @@ try {
   const saved = resp ? await resp.json().catch(() => ({})) : {};
   for (const id of saved.ids || (saved.id ? [saved.id] : [])) created.add(id);
   const urls = saved.urls || [];
+  let postedDesc = ''; try { postedDesc = String((resp && resp.request().postDataJSON() || {}).description || ''); } catch { postedDesc = ''; }
+  const around = (h, w, n = 40) => { const i = h.indexOf(w); return i < 0 ? '(absent)' : h.slice(Math.max(0, i - n), i + w.length + n); };
   rec('4a Save creates the job on IE + UK', resp && resp.status() < 300 && created.size === 2 && urls.length === 2, `HTTP ${resp ? resp.status() : 'none'}, ids ${[...created].join(' ')}; msg ${JSON.stringify((await page.textContent('#msg')).slice(0, 60))}`);
 
   // ---- 4. the public job page on both boards, as a visitor
   const pub = await ctx.newPage();
   for (const url of urls) {
     const site = new URL(url).pathname.split('/')[1];
-    let st = 0, waited = 0;
+    let st = 0, waited = 0, lastRender = '-', served = '';
     for (; waited <= 180; waited += 10) {
       const r = await pub.goto(`${url}?qa=${RUN}-${waited}`).catch(() => null); st = r ? r.status() : 0;
+      lastRender = r ? (r.headers()['x-gj-render'] || '-') : '-';
+      served = r ? await r.text().catch(() => '') : ''; // the Worker's HTML, before the board's main.js runs
       if (st === 200 && await pub.$('.prose[data-source="employer"]')) break; await sleep(10000);
     }
     if (!rec(`4b[${site}] public job page renders`, st === 200, `HTTP ${st} after ~${waited}s (${new URL(url).pathname})`)) continue;
@@ -213,8 +302,32 @@ try {
     rec(`4c[${site}] >=2 paragraphs, visible gap between them (complaint 4)`, m.ps >= 2 && m.gap !== null && m.gap > 0, `${m.ps} <p>, gap ${m.gap === null ? '-' : m.gap.toFixed(1)}px, line-height ${m.lh === null ? '-' : m.lh.toFixed(1)}px`);
     rec(`4d[${site}] bold word in <strong>/<b>`, m.bold.some((t) => t.startsWith('solar')), `bold: ${JSON.stringify(m.bold).slice(0, 60)}`);
     rec(`4e[${site}] list as <ul><li> x2, no raw codes`, m.lis.length >= 2 && m.lis.includes('Grid studies') && !m.raw, `${m.lis.length} li, raw codes ${m.raw}`);
+    // The board's /js/main.js shortens the sticky bar to the short salary after load (source:
+    // deliverables/greenjobs_redesign_2026-09-22/src/js/main.js:376 strips " (advertised in X, about Y)"); the Worker's
+    // HTML (render/lib.js salaryLabel via pages.js:159) carries the conversion, and the header chip keeps it (.tag--fx).
     const sal = await pub.$eval('.job__sticky-sal', (e) => e.textContent.trim()).catch(() => '');
-    rec(`4f[${site}] salary shows € (F29${site === 'uk' ? ', UK board' : ''})`, sal.includes('€') && !sal.includes('£'), JSON.stringify(sal));
+    const servedSal = ((served.match(/<span class="job__sticky-sal">([^<]*)<\/span>/) || [])[1] || '').replace(/&amp;/g, '&').trim();
+    const fxChip = await pub.$eval('.job__meta .tag--fx', (e) => e.getAttribute('title') || e.textContent.trim()).catch(() => '');
+    const at = new URL(pub.url()); const canon = await pub.$eval('link[rel="canonical"]', (l) => l.href).catch(() => '');
+    const where = `${at.host}${at.pathname}, canonical ${canon ? new URL(canon).host + new URL(canon).pathname : '-'}, render ${lastRender}`;
+    if (site === 'uk') { // the UK edition (GBP) renders the page: the € figure stays, and lib.js salaryLabel may add a £ equivalent
+      const ukEd = at.origin === BOARDS.uk && at.pathname.startsWith('/uk/jobs/') && canon.startsWith(BOARDS.uk + '/uk/jobs/');
+      rec('4f[uk] salary shows € on the UK edition page (F29)', ukEd && sal.includes('€45k–55k') && servedSal.includes('€45k–55k'), `sticky shown ${JSON.stringify(sal)} (£ ${sal.includes('£') ? 'YES' : 'no'}); served ${JSON.stringify(servedSal)} (£ ${servedSal.includes('£') ? 'YES' : 'no'}); chip ${JSON.stringify(fxChip)}; UK edition ${ukEd}`);
+      rec('4f2[uk] page is the UK edition render', 'info', where);
+    } else rec(`4f[${site}] salary shows € (F29)`, sal.includes('€45k–55k') && !sal.includes('£') && !servedSal.includes('£'), `sticky shown ${JSON.stringify(sal)}; served ${JSON.stringify(servedSal)} (${where})`);
+
+    // keyboard-shortcut results as published (3f-3k)
+    const k = await pub.$eval('.prose[data-source="employer"]', (d) => {
+      const txt = (sel) => Array.from(d.querySelectorAll(sel)).map((e) => e.textContent.trim());
+      const blk = Array.from(d.querySelectorAll('p,li')).find((e) => e.textContent.includes('Line one'));
+      const rich = Array.from(d.querySelectorAll('b,strong,i,em,a,u')).filter((e) => /Rich/.test(e.textContent)).map((e) => e.tagName.toLowerCase());
+      return { b: txt('b,strong'), i: txt('i,em'), u: txt('u'), text: d.textContent.replace(/\s+/g, ' '), rich, br: blk ? blk.innerHTML.slice(0, 80) : '' };
+    });
+    rec(`4g[${site}] Ctrl+B word is bold on the public page`, k.b.includes('alpha'), `bold ${JSON.stringify(k.b)}; saved ${JSON.stringify(around(postedDesc, 'alpha', 12))}`);
+    rec(`4h[${site}] Ctrl+I word is <i>/<em> on the public page`, k.i.includes('bravo'), `italic ${JSON.stringify(k.i)}; saved ${JSON.stringify(around(postedDesc, 'bravo', 12))}`);
+    rec(`4i[${site}] Ctrl+U: editor vs public page (INFO)`, 'info', `editor <u> ${JSON.stringify(kbU)}; saved ${JSON.stringify(around(postedDesc, 'charlie', 12))}; public <u> ${JSON.stringify(k.u)}, "charlie" shown ${k.text.includes('charlie')}`);
+    rec(`4j[${site}] Ctrl+Shift+V rich paste published as plain text`, k.text.includes('RichBold RichItal RichLink') && k.rich.length === 0, `formatted Rich* elements ${JSON.stringify(k.rich)}; saved ${JSON.stringify(around(postedDesc, 'RichBold', 15))}`);
+    rec(`4k[${site}] Shift+Enter line break survives save`, /Line one\s*<br>\s*Line two/.test(k.br), `public block ${JSON.stringify(k.br)}; saved ${JSON.stringify(around(postedDesc, 'Line one', 20))}`);
   }
   await pub.close();
 
