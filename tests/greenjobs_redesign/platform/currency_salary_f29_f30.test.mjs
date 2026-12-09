@@ -85,6 +85,10 @@ test('F30 page: the UK job with salary "55000€ - 90000€" in the text box sho
   assert.match(sits(html), /Where this role sits/);
   const none = await (await w.fetch(get(UK, pagePath(noneId)))).text();
   assert.match(sits(none), /This employer hasn't published a salary\. Solar energy roles that do: £45k–£75k \(3\)\./, 'control: a job with no salary keeps the line');
+  // G73: the sticky salary bar shows the text salary, never "Salary not disclosed"; a job with no salary keeps it
+  const sticky = (h) => (h.match(/<span class="job__sticky-sal">([^<]*)<\/span>/) || [])[1];
+  assert.ok(sticky(html) && !/not disclosed/i.test(sticky(html)), `sticky shows the salary, got ${sticky(html)}`);
+  assert.equal(sticky(none), 'Salary not disclosed', 'control: no salary keeps the sticky wording');
 });
 
 // ---------------------------------------------------------------- F29: the form
