@@ -122,7 +122,7 @@ def test_brief_cli(tmp_path):
         errors="replace",
         timeout=20,
     ).stdout.splitlines()
-    assert 0 < len(out) <= 40 and all(re.match(r"GRE-INT-\d+ P[01] ", ln) for ln in out)
+    assert 0 < len(out) <= 200 and all(re.match(r"GRE-INT-\d+ P[01] ", ln) for ln in out)
     bad = subprocess.run(
         [
             sys.executable,

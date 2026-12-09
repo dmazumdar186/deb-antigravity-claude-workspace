@@ -31,3 +31,11 @@ Decision: hand off at **160,000 tokens** (`HANDOFF_TOKENS`), auto-compact window
 Shrink the 95k fixed prefix: every token removed there is saved on every call in every session and sub-agent.
 Targets: unused MCP servers and plugin skills, skill descriptions over 250 chars, unscoped rules.
 If the prefix drops to ~50k, lower `HANDOFF_TOKENS` to ~120k with no loss of working room.
+
+## Re-measured 2026-12-09 (supersedes the 160k figure above; live value 170,000)
+1. Main session transcripts in this container: 442 calls, first call 99,025 tokens, call-weighted growth 1,589/call.
+   Sub-agents: 24 calls, median first call 17,446, growth 5,055/call.
+2. Cost per call ~ 1.25*P*g/(C-P) + 0.05*(P+C) (cache write 1.25x, read 0.1x). Optimum C* = P + 5*sqrt(P*g) = ~162k.
+   170k costs +0.3% vs optimum; 400k costs +58% and never fires (auto-compact at ~183k comes first).
+3. Decision: keep HANDOFF_TOKENS=170000, global via scripts/global_layer (every project). Re-derive when P moves by >10k.
+4. Limitation: one main session was measurable here; re-run on the Windows history with token_usage_report.py.

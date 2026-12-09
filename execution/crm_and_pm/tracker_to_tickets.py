@@ -4,7 +4,7 @@ description: Upsert GreenJobs tracker rows + Gmail sweep asks into Prodcraft Tic
 inputs:  --source <MASTER_OPEN_ITEMS.md> (default: git show origin/claude/gj-handoff-1207-evening:<path>),
          --gmail <gmail sweep .md> (optional), --titles <client titles JSON> (default tracker_client_titles.json),
          --tenant greenjobs, --execute (default is a dry run), --sqlite <file> (tests/local only),
-         --brief (session-start: open P0/P1 tickets, <=40 lines, silent offline). Env: PRODCRAFT_CF_TOKEN.
+         --brief (session-start: open P0/P1 tickets, all tenants, <=200 lines; the hook shows P0 titles + a P1 count; silent offline). Env: PRODCRAFT_CF_TOKEN.
 outputs: dry run prints counts only; --execute upserts D1 rows on (tenant_id, external_key) and re-plans to
          verify 0 pending. Writes go straight to D1 (REST), so the Worker's notify (Telegram/email) never fires.
 Directive: directives/crm_and_pm/tracker_to_tickets.md
@@ -377,7 +377,7 @@ def read_source(src: str | None) -> str:
     ).stdout
 
 
-def brief(db, limit: int = 40) -> str:
+def brief(db, limit: int = 200) -> str:
     rows = db.q(
         "SELECT t.number, t.title, t.status, t.priority, tn.slug FROM tickets t JOIN tenants tn ON tn.id = t.tenant_id"
         " WHERE t.priority IN ('P0','P1') AND t.status IN ('new','in_progress','need_info')"
