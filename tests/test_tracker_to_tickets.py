@@ -17,7 +17,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "execution" / "crm_and_pm"))
 import tracker_to_tickets as tt  # noqa: E402
 
+# Frozen snapshot (127 rows) for the count tests; the live default ref moved to origin/main on 9 Dec.
+_live_ref, tt.DEFAULT_REF = tt.DEFAULT_REF, "origin/claude/gj-handoff-1207-evening"
 SRC = tt.read_source(os.environ.get("TRACKER_SOURCE"))
+tt.DEFAULT_REF = _live_ref
 GMAIL = os.environ.get(
     "GMAIL_SWEEP",
     "/tmp/claude-0/s/109947505983/scratchpad/gmail_sweep_2026-12-07_part2.md",
@@ -138,3 +141,19 @@ def test_brief_cli(tmp_path):
         timeout=20,
     )
     assert bad.stdout == "" and bad.returncode == 0
+
+
+def test_sync_never_publishes_staff_only_row(tmp_path):
+    db = tt.SqliteDB(fresh_db(tmp_path))
+    rows = tt.parse(SRC)
+    key = rows[0]["key"]
+    titles = {key: {"client_title": "Neutral client title", "due_date": "2026-12-12"}}
+    tid, rid = tt.context(db, "greenjobs")
+    tt.apply(db, tt.plan(db, rows, tid, {}), tid, rid)  # all staff-only
+    p = tt.plan(db, rows, tid, titles)  # titled now, but the default must not publish
+    tt.apply(db, p, tid, rid)
+    assert db.q("SELECT COUNT(id) n FROM tickets WHERE internal=0")[0]["n"] == 0
+    assert len(tt.plan(db, rows, tid, titles)["update"]) == 0  # converged, no flapping
+    tt.apply(db, tt.plan(db, rows, tid, titles, allow_publish=True), tid, rid)
+    v = db.q("SELECT number FROM tickets WHERE internal=0")
+    assert len(v) == 1 and v[0]["number"] == 1
