@@ -353,6 +353,13 @@ def main(argv: list[str] | None = None) -> int:
         help="file of archive rels (one per line) that sit under --site but belong "
         "to another export (F2: 5104 IE files filed under uk/); each must exist",
     )
+    ap.add_argument(
+        "--skip-first",
+        type=int,
+        default=0,
+        help="resume after a crash: skip the first N accounts of the sorted plan (keep a margin "
+        "below the last progress line; the closing full rerun still covers every account)",
+    )
     ap.add_argument("--workers", type=int, default=12)
     ap.add_argument(
         "--target",
@@ -419,6 +426,8 @@ def main(argv: list[str] | None = None) -> int:
         )
     }
     accts = sorted(per)
+    if a.skip_first:
+        accts = accts[a.skip_first :]
     if a.limit:
         accts = accts[: a.limit]
     n_files = sum(len(per[x]) for x in accts)
