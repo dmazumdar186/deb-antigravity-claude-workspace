@@ -127,6 +127,8 @@ deliverables/ad_creative/**/renders/
 !deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/clients/*.png
 # GreenJobs paid banners captured from the live boards (operator ruling 2026-11-21: banners stay on; data/brand_live.json)
 !deliverables/greenjobs_redesign_2026-09-22/src/assets/banners/*.png
+# GreenJobs site logo (client's new logo, Rashieda 9 Dec, Gmail 1a25b2ef3695ab5e): header/menu/footer on IE + UK
+!deliverables/greenjobs_redesign_2026-09-22/src/assets/greenjobs-logo*.png
 !deliverables/greenjobs_redesign_2026-09-22/site/**/*.png
 
 # Jev local indexes (written next to the corpus)

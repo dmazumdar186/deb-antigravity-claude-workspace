@@ -1678,9 +1678,22 @@ def test_r2b_visitor_voice_and_shell(tmp_root: Path):
     # 18: hero keeps search + Post a job only
     hero = home.split('class="hero"')[1].split('class="hero__alerts"')[0]
     check("Find a job" not in hero and "Post a job" not in hero and 'hero__search' in hero, "r2b visual 18 (superseded 2026-09-29): hero has no CTA pills, search only")
-    # 19: footer wordmark carries the leaf and a long-form date
+    # 19: footer wordmark carries the brand logo and a long-form date
+    # (superseded 2026-12-09: the client's new logo, Rashieda, Gmail 1a25b2ef3695ab5e, replaces the leaf icon + text
+    # wordmark in the header, menu and footer)
     ftr = home.split('<footer class="ftr">')[1]
-    check('class="logo logo--ftr"><svg' in ftr and not re.search(r'live roles on [^<]* as of', ftr) and 'data-live="n_jobs"' in ftr, "r2b visual 19 / eye B3: footer logo has the leaf icon; the live-roles count is data-live with no frozen as-of date")
+    logo_img = r'<img src="(?:\.\./)*assets/greenjobs-logo\.png" srcset="(?:\.\./)*assets/greenjobs-logo@2x\.png 2x" width="169" height="36" alt="GreenJobs">'
+    check(
+        re.search(r'class="logo logo--ftr">' + logo_img, ftr) is not None
+        and not re.search(r"live roles on [^<]* as of", ftr)
+        and 'data-live="n_jobs"' in ftr,
+        "r2b visual 19 / eye B3: footer logo is the client's logo image (1x/2x); the live-roles count is data-live with no frozen as-of date",
+    )
+    check(
+        len(re.findall(r'class="logo(?: logo--ftr)?"[^>]*>\s*' + logo_img, home)) == 3
+        and "M16 2c6 6 12 10" not in home,
+        "logo 2026-12-09: header, menu and footer all show the client's logo image; the old leaf mark is gone",
+    )
     # 21: client sentence verbatim beside the input; share note honest about contents
     check("Your information is processed on your device and is not uploaded or stored." in jobs and "The link contains your search words." in jobs, "r2b R036 / visual 21: fit hint verbatim, share note names the search words")
     # 26: guides: empty heading gone, closing line once

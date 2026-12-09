@@ -145,9 +145,11 @@ p{text-wrap:pretty}
 .hdr--dark.is-stuck{border-bottom-color:var(--dark-3);background:var(--dark-1)}
 .hdr__in{display:flex;align-items:center;gap:clamp(12px,2vw,28px);min-height:72px;padding-block:8px}
 .logo{display:inline-flex;align-items:center;gap:10px;text-decoration:none;font-family:"Fraunces",serif;font-weight:700;font-size:1.35rem;letter-spacing:-.02em;line-height:1;min-height:44px}
-.logo svg{width:32px;height:32px;flex:none}
-.logo b{color:var(--accent-ink)}
-.hdr--dark .logo b,[data-theme="dark"] .logo b{color:var(--honey)}
+/* the client's logo (Rashieda, 9 Dec 2026): transparent PNG, 1x/2x via srcset, height drives width (169x36 at 36px).
+   The artwork is dark green, so on a dark ground (dark theme, the always-dark footer, the chooser) it sits on a
+   paper plate drawn with background + box-shadow spread, which adds no layout width. */
+.logo img{display:block;height:36px;width:auto;max-width:none;flex:none}
+[data-theme="dark"] .logo img,.hdr--dark .logo img,.logo--ftr img{background:#f6f0e6;border-radius:6px;box-shadow:0 0 0 4px #f6f0e6}
 .logo small{font-family:"Nunito",sans-serif;font-weight:500;font-size:.75rem;color:var(--fg-3);letter-spacing:.02em;margin-left:2px;align-self:end;padding-bottom:1px}
 .hdr--dark .logo small{color:var(--dark-fg-2)}
 .nav{display:none;gap:4px;margin-left:8px}
@@ -171,7 +173,7 @@ p{text-wrap:pretty}
 [data-theme="dark"] .theme .sun{display:block}
 .burger{display:inline-flex}
 @media (min-width:1024px){.nav{display:flex}.burger{display:none}}
-@media (min-width:1024px) and (max-width:1239px){.nav a{padding:10px 5px;font-size:.8rem;white-space:nowrap}.hdr__in{gap:6px}.hdr__tools{gap:6px}.hdr__bcorp{font-size:.66rem;gap:5px;margin-left:0}.hdr__bcorp img{height:26px}.logo small{display:none}.logo{font-size:1.2rem;gap:6px}.hdr .btn--lime{padding-inline:14px}}
+@media (min-width:1024px) and (max-width:1239px){.nav a{padding:10px 5px;font-size:.8rem;white-space:nowrap}.hdr__in{gap:6px}.hdr__tools{gap:6px}.hdr__bcorp{font-size:.66rem;gap:5px;margin-left:0}.hdr__bcorp img{height:26px}.logo small{display:none}.logo{font-size:1.2rem;gap:6px}.hdr .logo img{height:30px}.hdr .btn--lime{padding-inline:14px}}
 .hdr .btn--lime{display:none}
 @media (min-width:720px){.hdr .btn--lime{display:inline-flex}}
 .movednote p{margin:0;padding:10px 0}.movednote{background:var(--bg-2)}
@@ -183,7 +185,7 @@ p{text-wrap:pretty}
 @media (min-width:720px){.hdr__bcorp{display:inline-flex}}
 .hdr--dark .hdr__bcorp{color:var(--dark-fg-2)}
 [data-theme="dark"] .hdr__bcorp img{filter:invert(1) brightness(1.1)}
-@media (max-width:420px){.edsw a{padding:6px 9px}.hdr__in{gap:8px}}
+@media (max-width:420px){.edsw a{padding:6px 9px}.hdr__in{gap:8px}.hdr .logo img{height:30px}}
 .menu{border:0;padding:0;background:var(--bg);color:var(--fg);width:min(100vw,420px);max-width:100vw;height:100dvh;max-height:100dvh;margin:0 0 0 auto;inset:0 0 0 auto;box-shadow:var(--shadow)}
 .menu::backdrop{background:rgba(30,26,23,.5);backdrop-filter:blur(2px)}
 .menu__in{padding:16px var(--gutter) 40px;display:flex;flex-direction:column;gap:6px;height:100%}
@@ -419,7 +421,7 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .doc .quote{margin:0 0 20px}.doc .quote blockquote{margin:0}.doc .quote figcaption{font-size:.9em;opacity:.75}
 .ftr__social a{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;border:1px solid var(--dark-3);padding:0}
 .ftr__social svg{width:18px;height:18px;fill:currentColor}
-.logo--ftr{color:#f3ece1;gap:8px}.logo--ftr b{color:var(--honey)}.logo--ftr small{color:var(--dark-fg-2);margin-left:0;padding-bottom:2px}
+.logo--ftr{color:#f3ece1;gap:12px}.logo--ftr small{color:var(--dark-fg-2);margin-left:0;padding-bottom:2px}
 .ftr .bcorp{height:72px;width:auto;filter:invert(1) brightness(1.1);opacity:.9}
 .ftr .edsw{border-color:var(--dark-4);background:var(--dark-2)}
 .ftr .edsw a{color:var(--dark-fg-2);padding:6px 11px;min-height:40px}
@@ -692,6 +694,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .evid small{display:block;font-weight:400;font-size:var(--tiny)}
 .choose{min-height:100dvh;display:grid;place-items:center;background:var(--dark-1);color:var(--dark-fg);padding:var(--gutter)}
 .choose__in{width:100%;max-width:1100px;display:grid;gap:28px}
+.choose .logo{justify-self:start}.choose .logo img{height:40px}
 .choose h1{font-size:clamp(2.2rem,1.5rem + 3vw,4.5rem);max-width:16ch}
 .choose__tiles{display:grid;gap:14px;grid-template-columns:1fr}
 @media (min-width:640px){.choose__tiles{grid-template-columns:1fr 1fr}}
@@ -1043,7 +1046,7 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 .maplist a,.hbar{min-height:44px}
 }
 /* Eye review r4 R4-4: the IE/UK switch stays in the header down to 360 px (logo tagline drops, tighter gaps). */
-@media (max-width:380px){.logo small{display:none}.logo{font-size:1.2rem;gap:8px}.hdr__in{gap:6px}.hdr__tools{gap:4px}}
+@media (max-width:380px){.logo small{display:none}.logo{font-size:1.2rem;gap:8px}.hdr .logo img{height:26px}.hdr__in{gap:6px}.hdr__tools{gap:4px}}
 /* GAP 4/5/7 (operator ruling 2026-11-21: the job posters' logos and banners stay on, as on the live boards).
    Paid banner slots: the 468x60 leaderboard under the header, the 120x60 Featured Employers tiles above the footer;
    featured adverts carry a "Featured" tag and an accent border, as live's featuredJob card. */
