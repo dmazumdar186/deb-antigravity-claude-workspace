@@ -36,7 +36,7 @@ Status values: OPEN, IN-PROGRESS, NEEDS-OPERATOR, NEEDS-CLIENT, CLOSED.
 |---|---|---|---|---|
 | B1 | Run all 97 matrix cases (71 never run, including 26 of 43 P0) on staging AND live | P0 | OPEN | per-case PASS with evidence, 100% executed |
 | B2 | Migrated candidate signs in by emailed link on live, sees migrated profile/CV | P0 | OPEN | real sign-in evidence |
-| B3 | Migrated employer (e.g. Aether) signs in by link on live, sees jobs/applications | P0 | OPEN | real sign-in evidence |
+| B3 | Migrated employer (e.g. Aether) signs in by link on live, sees jobs/applications | P0 | OPEN | real sign-in evidence. 9 Dec (live D1, thread 1a25aa405218dcb6): CHM Recruit login was mapped only to the expired .ie employer, so on .co.uk it saw a candidate page; audited upsert linked it to uk:strat:64739 (request_id ops:chm-uk-login-2026-12-09); scope query now returns ie+uk for CHM and Mattinson; sweep found no other active cross-site gap. Signed-in click-through NOT proven (needs client inbox). Reply to Rashieda blocked at redteam round cap, sha12 3233acdaa5b6. Evidence: qa/evidence_chm_login_2026-12-09.md |
 | B4 | Candidate sees own applications in profile after applying | P1 | OPEN | live E2E |
 | B5 | Every staff address signs in on live: keith@, accounts@, diana@, rashieda.ely@, rashieda@ (debanjan@ done) | P0 | NEEDS-CLIENT (they sign in once) | each sign-in observed |
 | B6 | Cross-employer CV isolation proven on LIVE (staging only so far) | P1 | OPEN | live 404 evidence |
