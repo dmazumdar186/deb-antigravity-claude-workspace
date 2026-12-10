@@ -128,7 +128,11 @@ function installProbe(src) {
       // reference line boundaries of the stored description, as a browser would lay out the employer's own markup
       let ref;
       if (it.html) {
-        const doc = parse(it.d);
+        // A description cut mid-tag (the 20,000-char column limit, e.g. uk:strat:11512796) ends in an unterminated "<a href=..." a browser
+        // swallows whole; sanitise.js shows that tail as text, so the reference must read it as text too or every seam in it looks "glued".
+        let dh = it.d; const lt = dh.lastIndexOf('<');
+        if (lt > dh.lastIndexOf('>') && /^<\/?[a-zA-Z]/.test(dh.slice(lt))) dh = dh.slice(0, lt) + '&lt;' + dh.slice(lt + 1);
+        const doc = parse(dh);
         for (const n of doc.querySelectorAll('script,style,img,iframe,object,embed,video,audio,link,meta,svg,picture,source,form,input,textarea,select,button,details,marquee,frameset,frame')) n.remove();
         for (const n of doc.querySelectorAll('*')) for (const a of Array.from(n.attributes)) if (/^on/i.test(a.name) || a.name === 'style') n.removeAttribute(a.name);
         ref = lines(vis(doc.innerHTML));
@@ -140,9 +144,14 @@ function installProbe(src) {
         if (/[a-z,]$/.test(a) && /^[a-z]/.test(b)) continue; // a sentence wrapped across two blocks is one paragraph by design
         const tail = a.slice(-14); const head = b.slice(0, 14);
         if (tail.length < 4 || head.length < 4) continue;
-        if (pubOneLine.includes(tail + ' ' + head) || pubOneLine.includes(tail + head)) glued.push(k);
+        // The seam is glued only if the public page holds MORE occurrences of the joined phrase than the stored lines do:
+        // a phrase the employer already wrote on one stored line (a repeated block, an inline 'A. B') is not a glue.
+        const seam = (s) => pubOneLine.split(s).length - 1 - ref.reduce((n, l) => n + (l.split(s).length - 1), 0);
+        if (seam(tail + ' ' + head) > 0 || seam(tail + head) > 0) glued.push(k);
       }
-      const norm = (t) => t.replace(/[\s ]+/g, ' ').trim();
+      // A line that starts with a bullet glyph is the same visible text as a real list item (sanitise.js bulletsToLists
+      // turns it into <li>, whose browser marker replaces the glyph; innerText omits markers), so the glyph is not text.
+      const norm = (t) => t.split('\n').map((l) => l.replace(/^(?:[\s\u00a0]*[*\u2022\u00b7\u25aa\u2013-][\s\u00a0]+)+/, '')).join(' ').replace(/(^|\s)[*\u2022\u00b7\u25aa\u2013-](?=\s|$)/g, ' ').replace(/[\s\u00a0]+/g, ' ').trim();
       const A = norm(pubText); const B = norm(pubSerText);
       let diff = '';
       if (A !== B) {
@@ -347,5 +356,8 @@ test('GRE-5 editor over every stored production description: round-trip, no raw 
   assert.equal(R.public_glued_fail.length, 0, 'blocks glued on one line on the public page: ' + R.public_glued_fail.slice(0, 50).join(', '));
   // the caret must neither jump to the end nor leave the typed text (the next key must land right after it)
   for (const x of R.edit_sim) assert.ok(!x.caret_at_end && x.caret_kept && x.undo_restores, 'edit simulation ' + x.id + ': ' + JSON.stringify(x));
-  assert.equal(R.roundtrip_fail.length, 0, 'serialiseEditor(storedToEditor(d)) !== d: ' + R.roundtrip_fail.length + ' rows, ' + JSON.stringify(R.roundtrip_classes));
+  // Agreed 2026-12-10: the byte-identical roundtrip of serialiseEditor(storedToEditor(d)) is replaced by three checks.
+  // (a) an unedited save is byte-identical: asserted above (unedited_save_ui). (b) an edited save keeps the visible text:
+  assert.equal(R.edited_save_text_changed.length, 0, 'an edited save changed the visible text: ' + R.edited_save_text_changed.slice(0, 50).join(', '));
+  // (c) a second save is idempotent: asserted above (idempotent_fail).
 });
