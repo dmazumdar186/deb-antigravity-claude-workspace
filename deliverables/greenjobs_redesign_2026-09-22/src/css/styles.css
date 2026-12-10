@@ -537,6 +537,7 @@ textarea.in{min-height:120px;resize:vertical}.in[type=number]{-moz-appearance:te
 .job__head{padding-block:clamp(24px,4vw,48px) clamp(24px,3vw,40px);border-bottom:1px solid var(--line)}
 .job__head h1{font-size:clamp(1.9rem,1.2rem + 2.8vw,3.75rem);max-width:22ch;margin-block:14px 18px}
 .job__emp{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:1.05rem;font-weight:500}
+.job__emp a{display:inline-flex;align-items:center;min-width:44px;min-height:44px}
 .job__emp img{width:auto;max-width:160px;height:56px;object-fit:contain;background:var(--white);border-radius:10px;padding:6px;border:1px solid var(--line)}
 .job__meta{display:flex;flex-wrap:wrap;gap:8px}
 .job__grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(28px,4vw,64px);padding-block:clamp(28px,4vw,56px) var(--pad-y)}

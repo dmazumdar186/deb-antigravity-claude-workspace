@@ -3812,7 +3812,7 @@ def build_edition(
                      "wp_select": select_pairs("f-wp", "Workplace", [(k, WORKPLACE_LABEL[k]) for k in ("office", "hybrid", "remote", "site", "unspecified") if any(j["workplace"] == k for j in jobs)], "Any workplace"),
                      "level_select": select_pairs("f-level", "Career level", [(lv, lv) for lv in LEVEL_ORDER if any(j["level"] == lv for j in jobs)], "Any level"),
                      "ct_select": select_pairs("f-ct", "Contract", [(k, CONTRACT_LABEL[k]) for k in CONTRACT_LABEL if any(k in j["contract"] for j in jobs)], "Any contract"),
-                     "close_select": select_pairs("f-close", "Closing date", [("7", "Closing within 7 days"), ("14", "Closing within 14 days"), ("30", "Closing within 30 days"), ("open", "Hide closed roles")], "Any closing date"),
+                     "close_select": select_pairs("f-close", "Closing date", [("7", "Closing within 7 days"), ("14", "Closing within 14 days"), ("30", "Closing within 30 days")], "Any closing date"),
                      "emp_select": select_pairs("f-emp", "Advertised by", [("direct", "Direct employer"), ("agency", "Recruitment agency")], "Employers and agencies"),
                      "only_label": esc("Hide UK/abroad-only roles" if ed_key == "ie" else "Hide Ireland/abroad-only roles"),
                      "only_hint": esc("Keeps Ireland, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in the UK or abroad." if ed_key == "ie" else "Keeps UK, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in Ireland or abroad."),
@@ -3855,9 +3855,13 @@ def build_edition(
         # un-hides once the closing date has passed (closed roles never build).
         sal_caveat = (f'<p class="job__sal-caveat muted" data-sal-caveat>{esc(UNVERIFIED_NOTE)}.</p>' if sal and is_unverified(j) else "")
         closed_chip = f'<span class="tag tag--closed" data-closed-chip{"" if is_closed(j, today) else " hidden"}>Closed</span>'
+        # the employer's company page (written below for every employer with a live role; the Worker serves the same
+        # slug, pages.js employerLink()); a slug the Worker route refuses (> 120 chars) stays plain text
+        eslug = slugify(j["employer"])
+        employer_link = f'<a href="../../employers/{esc(eslug)}/index.html">{esc(j["employer"])}</a>' if len(eslug) <= 120 else esc(j["employer"])
         jp = page("job", 3, "jobs", f"{j['title']} — {j['employer']} | GreenJobs {ed['short']}", (j["summary"] or j["title"])[:155],
                   {
-                      "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
+                      "jsonld": job_jsonld(j, data), "vt_name": vt_name(j["id"]), "title": esc(no_break_dash(j["title"])), "employer": esc(j["employer"]), "employer_link": employer_link, "logo": logo_img(j, "../../../", "job__logo"), "sal_caveat": sal_caveat, "closed_chip": closed_chip,
                       "meta": meta_tags, "dl": dl, "desc_html": body_html, **apply_ctx(j, esc(data["site"]), data["ed"]), "domain": esc(data["site"]), "source_line": source_line(j, esc(data["site"])), "id": esc(j["id"]), "region": esc((j.get("regions") or [""])[0]), "closing": esc(j.get("closing") or ""), "sal_sticky": f'<span class="job__sticky-sal">{esc(sal or str(j.get("sal_text") or "").strip() or "Salary not disclosed")}</span>',
                       "similar": "".join(role_card(s, "../../../", "../", today, ed["currency"]) for s in similar),
                       "similar_hidden": "" if similar else " hidden",  # eye M5: no empty block when nothing is similar

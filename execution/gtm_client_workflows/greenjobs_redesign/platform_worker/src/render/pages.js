@@ -151,6 +151,13 @@ export function sourceLine(j, domain) {
   return `Description as published ${host ? `on ${esc(host)}` : `by the employer on ${domain}`}; reference ${esc(j.slug || j.id)}.`;
 }
 
+/** The job page's employer name, linked to its company page (routes/board.js employerRoute: a 200 for every employer
+ * with a live job); a slug that route refuses (> 120 chars) stays plain text. Mirrors build_site.py. */
+export function employerLink(site, name) {
+  const slug = employerSlug(name);
+  return slug.length <= 120 ? `<a href="/${site}/employers/${esc(slug)}/">${esc(name)}</a>` : esc(name);
+}
+
 /** One job page: the per-job loop body of build_edition(). */
 export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = '', edOrigins = null }) {
   const ed = edition(site);
@@ -185,7 +192,7 @@ export function jobPage(j, jobs, { site, today, canonical, indexable, reqHost = 
   const sector = j.sectors[0] || '';
   const jsonld = `<script type="application/ld+json">${jsonLd(jobJsonLdPayload(j, site))}</script>`;
   const body = {
-    jsonld, vt_name: 'jt-' + String(j.id).replace(/[^A-Za-z0-9_-]/g, '-'), title: esc(noBreakDash(j.title)), employer: esc(j.employer), logo: logoImg(j, '/', 'job__logo'), sal_caveat: salCaveat, closed_chip: closedChip,
+    jsonld, vt_name: 'jt-' + String(j.id).replace(/[^A-Za-z0-9_-]/g, '-'), title: esc(noBreakDash(j.title)), employer: esc(j.employer), employer_link: employerLink(site, j.employer), logo: logoImg(j, '/', 'job__logo'), sal_caveat: salCaveat, closed_chip: closedChip,
     meta, dl, desc_html: bodyHtml, ...applyCtx(j, domain), domain, source_line: sourceLine(j, domain), id: esc(j.id), region: esc(j.regions[0] || ''), closing: esc(j.closing || ''),
     sal_sticky: `<span class="job__sticky-sal">${esc(sal || String(j.sal_text || '').trim() || 'Salary not disclosed')}</span>`, // G73: a text-only salary is published
     similar: similar.map((s) => roleCard(s, '/', '', today, ed.currency)).join(''),
@@ -281,7 +288,7 @@ export function listPage({ site, today, all, shown, page, pages, filters, tally,
     wp_select: selectPairs('f-wp', 'Workplace', ['office', 'hybrid', 'remote', 'site', 'unspecified'].filter((k) => has((j) => j.workplace === k)).map((k) => [k, WORKPLACE_LABEL[k]]), 'Any workplace'),
     level_select: selectPairs('f-level', 'Career level', TAXONOMY.levels.filter((lv) => has((j) => j.level === lv)).map((lv) => [lv, lv]), 'Any level'),
     ct_select: selectPairs('f-ct', 'Contract', Object.keys(CONTRACT_LABEL).filter((k) => has((j) => j.contract.includes(k))).map((k) => [k, CONTRACT_LABEL[k]]), 'Any contract'),
-    close_select: selectPairs('f-close', 'Closing date', [['7', 'Closing within 7 days'], ['14', 'Closing within 14 days'], ['30', 'Closing within 30 days'], ['open', 'Hide closed roles']], 'Any closing date'),
+    close_select: selectPairs('f-close', 'Closing date', [['7', 'Closing within 7 days'], ['14', 'Closing within 14 days'], ['30', 'Closing within 30 days']], 'Any closing date'),
     emp_select: selectPairs('f-emp', 'Advertised by', [['direct', 'Direct employer'], ['agency', 'Recruitment agency']], 'Employers and agencies'),
     only_label: esc(site === 'ie' ? 'Hide UK/abroad-only roles' : 'Hide Ireland/abroad-only roles'),
     only_hint: esc(site === 'ie' ? 'Keeps Ireland, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in the UK or abroad.' : 'Keeps UK, Northern Ireland, remote and Ireland-and-UK roles; hides roles advertised only in Ireland or abroad.'),

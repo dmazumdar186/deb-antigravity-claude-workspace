@@ -236,11 +236,8 @@
         if (smax != null && a.lo > smax) return false;
       }
       if (st.only && home.indexOf(j.loc_class) < 0) return false;
-      if (st.close) {
-        var d = daysUntil(j.closing, opts.now);
-        if (st.close === 'open') { if (d != null && d < 0) return false; }
-        else if (!closingWithin(j.closing, parseInt(st.close, 10), opts.now)) return false;
-      }
+      var cn = parseInt(st.close, 10);
+      if (cn && !closingWithin(j.closing, cn, opts.now)) return false;
       if (st.emp === 'agency' && !j.agency) return false;
       if (st.emp === 'direct' && j.agency) return false;
       return true;

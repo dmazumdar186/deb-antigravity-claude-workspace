@@ -207,7 +207,7 @@ test('filterJobs: workplace, level, contract, salary range, only-toggle, closing
   assert.deepEqual(ids({ only: '' }, { home: ['ie', 'cross', 'remote'] }), ['a', 'b', 'c']);
   assert.deepEqual(ids({ only: undefined }, {}), ['a', 'b', 'c']);
   assert.deepEqual(ids({ close: '7' }, { now: NOW }), ['a']);
-  assert.deepEqual(ids({ close: 'open' }, { now: NOW }), ['a', 'c']);
+  assert.deepEqual(ids({ close: 'open' }, { now: NOW }), ids({}, { now: NOW }), 'the retired "Hide closed roles" value filters nothing');
   assert.deepEqual(ids({ emp: 'agency' }), ['a']);
   assert.deepEqual(ids({ emp: 'direct' }), ['b', 'c']);
   assert.deepEqual(ids({}), ['a', 'b', 'c']);

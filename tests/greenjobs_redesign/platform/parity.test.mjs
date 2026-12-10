@@ -8,6 +8,7 @@
 //   helpers   : salary_label, level_of, is_agency, sanitise_html on the same inputs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import { makeWorld, REPO, workerModule } from './helpers.mjs';
@@ -95,6 +96,44 @@ for (const site of ['ie', 'uk']) {
     const got = new Set(structure(mainOf(await res.text())).classes);
     const missing = structure(mainOf(B.sites[site].list_html)).classes.filter((c) => !got.has(c));
     assert.deepEqual([...new Set(missing)], []);
+  });
+
+  // 10 Dec release fix 1: the employer name on a job page links to its company page, in both renderers.
+  test(`parity ${site}: the job page's employer links to /${site}/employers/<slug>/ (build_site.py and the Worker), and the page exists`, async () => {
+    const { employerSlug } = await workerModule('render/pages.js');
+    const w = await worldFor(site);
+    const unesc = (s) => s.replace(/&#x27;|&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+    const empOf = (html) => /<div class="job__emp">(?:<img\b[^>]*>|<div class="job__logo[^>]*>[^<]*<\/div>)?<span>(.*?)<\/span><\/div>/.exec(html);
+    for (const [id, staticHtml] of Object.entries(B.sites[site].pages)) {
+      const row = B.sites[site].rows.find((r) => r.id.split(':').pop() === id || staticHtml.includes(`data-ev-job="${r.id}"`));
+      const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/${id}/`));
+      const mine = empOf(await res.text());
+      assert.ok(mine, `${site} ${id}: Worker employer block`);
+      const m = /^<a href="([^"]+)">([^<]+)<\/a>$/.exec(mine[1]);
+      assert.ok(m, `${site} ${id}: Worker employer is a link: ${mine[1]}`);
+      const slug = employerSlug(unesc(m[2]));
+      if (row) assert.equal(slug, employerSlug(row.employer), `${site} ${id}: the slug is the employer's`);
+      assert.equal(m[1], `/${site}/employers/${slug}/`, `${site} ${id}: Worker href`);
+      assert.equal((await w.fetch(new Request(`https://${HOST[site]}${m[1]}`))).status, 200, `${site} ${id}: the Worker serves the linked company page`);
+      // the static build: same visible text, the relative form of the same URL (validate_site.py: relative paths only)
+      const theirs = empOf(staticHtml);
+      assert.ok(theirs, `${site} ${id}: static employer block`);
+      assert.equal(theirs[1], `<a href="../../employers/${slug}/index.html">${m[2]}</a>`, `${site} ${id}: static href`);
+      assert.equal(new URL(`../../employers/${slug}/index.html`, `https://${HOST[site]}/${site}/jobs/${id}/index.html`).pathname, `${m[1]}index.html`);
+      assert.ok(existsSync(resolve(REPO, '.tmp/parity_bridge', site, 'employers', slug, 'index.html')), `${site} ${id}: the static company page is built`);
+    }
+  });
+
+  // 10 Dec release fix 2: closed roles never reach the list, so the "Hide closed roles" option is gone everywhere.
+  test(`parity ${site}: the jobs page has no "Hide closed roles" option; the other closing-date options stay (both renderers)`, async () => {
+    const w = await worldFor(site);
+    const res = await w.fetch(new Request(`https://${HOST[site]}/${site}/jobs/`));
+    for (const [who, html] of [['Worker', await res.text()], ['static', B.sites[site].list_html]]) {
+      assert.ok(!html.includes('Hide closed roles'), `${who}: option removed`);
+      const sel = /<select\b[^>]*id="f-close"[^>]*>([\s\S]*?)<\/select>/.exec(html);
+      assert.ok(sel, `${who}: the closing-date select is still there`);
+      assert.deepEqual([...sel[1].matchAll(/<option value="([^"]*)"/g)].map((x) => x[1]), ['', '7', '14', '30'], `${who}: options`);
+    }
   });
 
   test(`parity ${site}: /api/stats equals build_site.py's figures exactly`, async () => {

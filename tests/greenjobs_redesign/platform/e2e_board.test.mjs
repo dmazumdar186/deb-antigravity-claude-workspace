@@ -89,7 +89,7 @@ test('E2E: console post -> live job page, list, sector view, sitemap, stats -> e
   const edit = await w.fetch(await adminRequest('PUT', `/api/admin/jobs/${ieId}`, { body: { version: 1, sectors: ['Climate & carbon'], employer: 'Atlantic Offshore Ltd' } }));
   assert.equal(edit.status, 200);
   const edited = await (await w.fetch(get('greenjobs.ie', `/ie/jobs/gj-${slug}/`))).text();
-  assert.match(edited, /<span>Atlantic Offshore Ltd<\/span>/);
+  assert.match(edited, /<span><a href="\/ie\/employers\/atlantic-offshore-ltd\/">Atlantic Offshore Ltd<\/a><\/span>/);
   assert.match(edited, /<dt>Sector<\/dt><dd>Climate &amp; carbon<\/dd>/);
 
   // 5. Close -> 410 with a link back to the list; gone from the list, sitemap and stats.
