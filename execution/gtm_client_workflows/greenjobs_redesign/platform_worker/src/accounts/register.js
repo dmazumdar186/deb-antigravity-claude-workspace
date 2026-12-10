@@ -584,19 +584,16 @@ export function dedupeDomain(url) {
   return h;
 }
 
-const employerView = (e) => (e ? { id: e.id, name: e.name, website: e.website || null } : null);
-
-export async function staffCreateCompany(ctx, mailer) {
-  const { env, site, now, actor, idemKey } = ctx;
-  const db = env.DB;
-  const rb = await readJson(ctx.request);
-  if (!rb.ok) return rb.res;
-  const b = rb.body;
-  // Operator 10 Dec: EVERY field is mandatory and none may carry markup. Each value must be a string (job_credits an
-  // integer), is checked raw for markup / control characters (hasMarkup), then trimmed and length-capped (FIELD_MAX).
+/**
+ * The one field check for a staff-entered company (Create company AND Edit company, so both refuse the same input):
+ * each of `keys` must be a non-blank string without markup / control characters (hasMarkup), trimmed length <= FIELD_MAX;
+ * then company_name (2+ chars, no < > or controls), website (https URL <= 200), contact_name (a person's name),
+ * contact_email and phone get their own rules. Returns {bad: [field...], raw, company, web, contact}.
+ */
+export function checkCompanyFields(b, keys) {
   const bad = [];
   const raw = {};
-  for (const k of CREATE_TEXT_FIELDS) {
+  for (const k of keys) {
     const v = b[k];
     if (typeof v !== 'string' || v.trim() === '' || hasMarkup(v) || v.trim().length > FIELD_MAX[k]) bad.push(k);
     else raw[k] = v.trim();
@@ -609,6 +606,43 @@ export async function staffCreateCompany(ctx, mailer) {
   if (raw.contact_name !== undefined && !contact) bad.push('contact_name');
   if (raw.contact_email !== undefined && !isValidEmail(raw.contact_email)) bad.push('contact_email');
   if (raw.phone !== undefined && !isConsolePhone(raw.phone)) bad.push('phone');
+  return { bad, raw, company, web, contact };
+}
+
+/**
+ * The duplicate rule for a company on a board (Create company AND Edit company): same normalised name, or the same
+ * website host (dedupeDomain: shared hosts such as gov.uk or LinkedIn never count), or a 0019 claim on either.
+ * `selfId` (edit) never matches itself. Returns {match: 'name'|'domain', employer} or null.
+ */
+export async function findCompanyDuplicate(db, site, norm, domain, selfId = null) {
+  const byName = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND name_norm = ?2 AND id IS NOT ?3 ORDER BY id LIMIT 1').bind(site, norm, selfId).first();
+  if (byName) return { match: 'name', employer: employerView(byName) };
+  if (domain) {
+    // narrow with instr, then compare the exact normalised host (no false match on a longer or shorter domain)
+    const { results } = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND website IS NOT NULL AND instr(lower(website), ?2) > 0 ORDER BY id LIMIT 50')
+      .bind(site, domain).all();
+    const hit = results.find((e) => e.id !== selfId && websiteDomain(/^https?:\/\//i.test(e.website) ? e.website : `https://${e.website}`) === domain);
+    if (hit) return { match: 'domain', employer: employerView(hit) };
+  }
+  // the 0019 claims (backfilled from every employer, plus each console create): checked with or without a website,
+  // so a claim whose employer was renamed answers 409 company_exists, never a 503 from the batch's PRIMARY KEY
+  const claim = await db.prepare('SELECT kind, employer_id FROM employer_dedupe_keys WHERE site = ?1 AND ((kind = \'name\' AND key = ?2) OR (kind = \'domain\' AND key = ?3)) AND employer_id IS NOT ?4 ORDER BY kind DESC LIMIT 1')
+    .bind(site, norm, domain, selfId).first();
+  if (claim) return { match: claim.kind, employer: employerView(await db.prepare('SELECT id, name, website FROM employers WHERE id = ?1').bind(claim.employer_id).first()) || { id: claim.employer_id } };
+  return null;
+}
+
+const employerView = (e) => (e ? { id: e.id, name: e.name, website: e.website || null } : null);
+
+export async function staffCreateCompany(ctx, mailer) {
+  const { env, site, now, actor, idemKey } = ctx;
+  const db = env.DB;
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  const b = rb.body;
+  // Operator 10 Dec: EVERY field is mandatory and none may carry markup. Each value must be a string (job_credits an
+  // integer), is checked raw for markup / control characters (hasMarkup), then trimmed and length-capped (FIELD_MAX).
+  const { bad, raw, company, web, contact } = checkCompanyFields(b, CREATE_TEXT_FIELDS);
   const wantsLogin = true; // contact_email is mandatory: every created company gets its contact's login and one mail
   const credits = b.job_credits;
   if (!Number.isInteger(credits) || credits < 0 || credits > 1000) bad.push('job_credits');
@@ -628,28 +662,13 @@ export async function staffCreateCompany(ctx, mailer) {
 
   const norm = nameNorm(company.value) || company.value.toLowerCase();
   const domain = dedupeDomain(web.value);
-  const existing = async () => {
-    const byName = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND name_norm = ?2 ORDER BY id LIMIT 1').bind(site, norm).first();
-    if (byName) return { match: 'name', employer: employerView(byName) };
-    if (domain) {
-      // narrow with instr, then compare the exact normalised host (no false match on a longer or shorter domain)
-      const { results } = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND website IS NOT NULL AND instr(lower(website), ?2) > 0 ORDER BY id LIMIT 50')
-        .bind(site, domain).all();
-      const hit = results.find((e) => websiteDomain(/^https?:\/\//i.test(e.website) ? e.website : `https://${e.website}`) === domain);
-      if (hit) return { match: 'domain', employer: employerView(hit) };
-    }
-    // the 0019 claims (backfilled from every employer, plus each console create): checked with or without a website,
-    // so a claim whose employer was renamed answers 409 company_exists, never a 503 from the batch's PRIMARY KEY
-    const claim = await db.prepare('SELECT kind, employer_id FROM employer_dedupe_keys WHERE site = ?1 AND ((kind = \'name\' AND key = ?2) OR (kind = \'domain\' AND key = ?3)) ORDER BY kind DESC LIMIT 1')
-      .bind(site, norm, domain).first();
-    if (claim) return { match: claim.kind, employer: employerView(await db.prepare('SELECT id, name, website FROM employers WHERE id = ?1').bind(claim.employer_id).first()) || { id: claim.employer_id } };
-    return null;
-  };
+  const existing = () => findCompanyDuplicate(db, site, norm, domain);
   const dup = await existing();
   if (dup) return json({ error: 'company_exists', ...dup, employer_id: dup.employer.id }, 409);
 
   let email = null;
   let accountId = null;
+  let linkExisting = false;
   if (wantsLogin) {
     email = normEmail(b.contact_email);
     const holder = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(email).first();
@@ -658,8 +677,17 @@ export async function staffCreateCompany(ctx, mailer) {
     accountId = await acctIdFor(email);
     const link = await db.prepare('SELECT employer_id FROM employer_accounts WHERE email_norm = ?1 ORDER BY employer_id LIMIT 1').bind(email).first();
     if (holder || link || (await db.prepare('SELECT 1 AS x FROM accounts WHERE id = ?1').bind(accountId).first())) {
-      // another account (a candidate, another company's login, a deleted row) holds this address
-      return json({ error: 'email_in_use', employer_id: link ? link.employer_id : null }, 409);
+      // 10 Dec gap 3: the contact already signs in for a company on the OTHER board only (an active account whose every
+      // company login is active and on the other site). That one account is linked to the new company too
+      // (link_existing: true, the console asks first); never a second account. Anything else stays refused.
+      const other = site === 'ie' ? 'uk' : 'ie';
+      const links = holder && holder.status === 'active' && link
+        ? (await db.prepare('SELECT employer_id, status FROM employer_accounts WHERE email_norm = ?1 LIMIT 50').bind(email).all()).results : [];
+      const linkable = links.length > 0 && links.every((l) => l.status === 'active' && String(l.employer_id).startsWith(`${other}:`));
+      if (!linkable) return json({ error: 'email_in_use', employer_id: link ? link.employer_id : null }, 409); // candidate, same-board login, deleted row
+      if (b.link_existing !== true) return json({ error: 'email_in_use', employer_id: link.employer_id, linkable: true, other_site: other }, 409);
+      accountId = holder.id;
+      linkExisting = true;
     }
   }
 
@@ -678,9 +706,11 @@ export async function staffCreateCompany(ctx, mailer) {
       VALUES (?1, ?2, ?3, 0, 'console', ?4, ?4)`).bind(eid, site, credits, t),
   );
   if (wantsLogin) {
+    if (!linkExisting) {
+      stmts.push(db.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, origin, created_at, updated_at)
+        VALUES (?1, ?2, 'active', ?3, ?4, 'signup', ?5, ?5)`).bind(accountId, email, contact ? contact.first : null, contact ? contact.last : null, t));
+    }
     stmts.push(
-      db.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, origin, created_at, updated_at)
-        VALUES (?1, ?2, 'active', ?3, ?4, 'signup', ?5, ?5)`).bind(accountId, email, contact ? contact.first : null, contact ? contact.last : null, t),
       db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
         VALUES (?1, ?2, 'active', NULL, ?3, ?4, ?4)`).bind(email, eid, actor, t),
     );
@@ -690,14 +720,14 @@ export async function staffCreateCompany(ctx, mailer) {
       VALUES (?1, 'adjust', ?2, ?3, ?4, ?5)`).bind(eid, idemKey, credits, actor, t));
   }
   stmts.push(db.prepare(SQL_AUDIT).bind(t, actor, CREATE_ACTION, 'employer', eid, idemKey,
-    JSON.stringify({ account_id: accountId, ticket, job_credits: credits, login: wantsLogin, email_hash: email ? (await sha256Hex(email)).slice(0, 12) : null })));
+    JSON.stringify({ account_id: accountId, ticket, job_credits: credits, login: wantsLogin, linked_existing: linkExisting, email_hash: email ? (await sha256Hex(email)).slice(0, 12) : null })));
   try {
     await db.batch(stmts);
   } catch (e) {
     // a constraint lost a race (same name/domain claimed, or the address taken meanwhile): nothing was written
     const won = await existing();
     if (won) return json({ error: 'company_exists', ...won, employer_id: won.employer.id }, 409);
-    if (email && (await db.prepare('SELECT 1 AS x FROM accounts WHERE email_norm = ?1').bind(email).first())) return json({ error: 'email_in_use', employer_id: null }, 409);
+    if (email && !linkExisting && (await db.prepare('SELECT 1 AS x FROM accounts WHERE email_norm = ?1').bind(email).first())) return json({ error: 'email_in_use', employer_id: null }, 409);
     console.error('accounts: create company failed', String(e && e.message || e).slice(0, 200));
     return err('write_failed', 503);
   }
@@ -730,5 +760,5 @@ export async function staffCreateCompany(ctx, mailer) {
       console.error('accounts: create company mail-failure audit row failed', eid);
     }
   }
-  return json({ status: 'created', replayed: false, employer_id: eid, account_id: accountId, job_credits: credits, mail, staff_mail: staffMail }, 201);
+  return json({ status: 'created', replayed: false, employer_id: eid, account_id: accountId, linked_existing: linkExisting, job_credits: credits, mail, staff_mail: staffMail }, 201);
 }

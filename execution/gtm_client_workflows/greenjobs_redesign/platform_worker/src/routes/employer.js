@@ -64,8 +64,13 @@ async function approvedOnly(db, results) {
   const { results: p } = await db.prepare(
     'SELECT employer_id FROM employer_entitlements WHERE pending = 1 AND employer_id IN (SELECT value FROM json_each(?1))',
   ).bind(ids).all();
+  // 0020: a company staff disabled cannot post either (it is not "pending": the answer stays 403 forbidden)
+  const { results: off } = await db.prepare(
+    'SELECT employer_id FROM employer_status WHERE disabled = 1 AND employer_id IN (SELECT value FROM json_each(?1))',
+  ).bind(ids).all();
   const held = new Set(p.map((r) => r.employer_id));
-  const employers = results.filter((r) => !held.has(r.employer_id));
+  const disabled = new Set(off.map((r) => r.employer_id));
+  const employers = results.filter((r) => !held.has(r.employer_id) && !disabled.has(r.employer_id));
   return { employers, pending: held.size > 0 && !employers.length };
 }
 

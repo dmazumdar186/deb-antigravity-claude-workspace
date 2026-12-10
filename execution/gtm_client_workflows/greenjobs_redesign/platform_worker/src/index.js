@@ -31,6 +31,7 @@ import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
 import { CREATE_COMPANY_PATH, REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffCreateCompany, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
+import { COMPANIES_API, COMPANY_PATH, companiesConsoleHtml, companiesConsoleJs, disableCompany, editCompany, enableCompany, listCompanies } from './accounts/companies.js';
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
@@ -206,6 +207,9 @@ export function createHandler(deps = {}) {
       if (path === '/admin/accounts') return accountsConsoleHtml(site, auth.email);
       if (path === '/admin/accounts.js') return accountsConsoleJs();
       if (path === '/api/admin/accounts') return accountLookup(ctx);
+      if (path === '/admin/companies') return auth.kind === 'staff' ? companiesConsoleHtml(site, auth.email) : err('forbidden', 403);
+      if (path === '/admin/companies.js') return companiesConsoleJs();
+      if (path === COMPANIES_API) return auth.kind === 'staff' ? listCompanies(ctx) : err('forbidden', 403);
       if (path === REGISTRATIONS_PATH) return auth.kind === 'staff' ? staffListRegistrations(ctx) : err('forbidden', 403);
       if (path === CV_MANIFEST_PATH) return cvManifest(ctx);
       if (path === '/admin/entitlements') return toolsHtml(site, auth.email, true);
@@ -236,6 +240,14 @@ export function createHandler(deps = {}) {
     if (method === 'POST' && path === CREATE_COMPANY_PATH) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person creates a company, never a service token
       return staffCreateCompany(ctx, mailer);
+    }
+    const co = COMPANY_PATH.exec(path);
+    if (co && ((method === 'PUT' && !co[2]) || (method === 'POST' && co[2]))) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person edits / disables a company, never a service token
+      if (!co[1].startsWith(`${site}:`)) return err('not_found', 404);
+      if (co[2] === 'disable') return disableCompany(ctx, co[1]);
+      if (co[2] === 'enable') return enableCompany(ctx, co[1]);
+      return editCompany(ctx, co[1]);
     }
     const decide = REGISTRATION_DECIDE.exec(path);
     if (method === 'POST' && decide) {

@@ -27,7 +27,8 @@ import * as Q from '../sql_0003.js';
 export const TICKET_RE =/^[A-Za-z0-9._#-]{3,64}$/;
 const ACCT_RE = /^acct:[0-9a-f]{24}$/;
 const SRC_RE = /^(ie|uk):(candidate|employer):([A-Za-z0-9_.-]{1,40})$/;
-const RECRUITER_RE = /^(?:(ie|uk):strat:)?([A-Za-z0-9_.-]{1,40})$/;
+// a ClientPK, '{site}:strat:{ClientPK}', or a staff-created / self-registered company's full id '{site}:gj:{uuid}' (10 Dec)
+const RECRUITER_RE = /^(?:(ie|uk):strat:)?([A-Za-z0-9_.-]{1,40})$|^(ie|uk):gj:([0-9a-f-]{36})$/;
 const PAGE = 50;
 
 export const SMOKE_LINK_PATH = '/api/admin/accounts/smoke-link';
@@ -160,12 +161,13 @@ export async function addColleague(ctx, mailer) {
   const b = rb.body;
   const bad = [];
   const rm = typeof b.recruiter === 'string' ? RECRUITER_RE.exec(b.recruiter.trim()) : null;
-  if (!rm || (rm[1] && rm[1] !== site)) bad.push('recruiter'); // another site's recruiter is never touched from here
+  const rmSite = rm && (rm[1] || rm[3]);
+  if (!rm || (rmSite && rmSite !== site)) bad.push('recruiter'); // another site's recruiter is never touched from here
   if (typeof b.email !== 'string' || !isValidEmail(b.email)) bad.push('email');
   if (typeof b.ticket !== 'string' || !TICKET_RE.test(b.ticket)) bad.push('ticket');
   for (const k of ['apply', 'send_link']) if (b[k] !== undefined && typeof b[k] !== 'boolean') bad.push(k);
   if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
-  const employerId = `${site}:strat:${rm[2]}`;
+  const employerId = rm[4] ? `${site}:gj:${rm[4]}` : `${site}:strat:${rm[2]}`;
   const emp = await db.prepare('SELECT id FROM employers WHERE id = ?1 AND site = ?2').bind(employerId, site).first();
   if (!emp) return err('recruiter_not_found', 404);
   const email = normEmail(b.email);
@@ -255,7 +257,7 @@ export function accountsConsoleHtml(site, email) {
   const e = (s) => String(s).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
   return new Response(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GreenJobs account recovery (${e(site)})</title><link rel="stylesheet" href="/admin/console.css"></head>
-<body data-site="${e(site)}"><header><h1>Account recovery</h1><p>Site <strong>${e(site)}</strong> &middot; signed in as ${e(email)} &middot; <a href="/admin/">Posting console</a></p></header>
+<body data-site="${e(site)}"><header><h1>Account recovery</h1><p>Site <strong>${e(site)}</strong> &middot; signed in as ${e(email)} &middot; <a href="/admin/">Posting console</a> &middot; <a href="/admin/companies">Companies (edit, disable, enable)</a></p></header>
 <main><section><h2>Find an account</h2><form id="find"><label>Email, account id, <code>ie:candidate:12345</code> or <code>needs_recovery</code> <input name="q" required maxlength="300"></label><button type="submit">Find</button></form>
 <pre id="found" aria-live="polite"></pre></section>
 <section><h2>Re-attach to a new verified email / open a ticket</h2><form id="recover">
@@ -266,7 +268,7 @@ export function accountsConsoleHtml(site, email) {
 <button type="submit">Open recovery</button></form><p id="result" role="status"></p>
 <p>The account moves to the new address only when its holder opens the link sent there. Every step is in the audit log.</p></section>
 <section><h2>Add a colleague to a recruiter account</h2><p>Only after the recruiter's main contact has confirmed the colleague's address by email (ticket = that email's reference). Preview first; tick Apply to write.</p><form id="colleague">
-<label>Recruiter (ClientPK or <code>${e(site)}:strat:ClientPK</code>) <input name="recruiter" required maxlength="60"></label>
+<label>Recruiter (ClientPK, <code>${e(site)}:strat:ClientPK</code>, or a company id <code>${e(site)}:gj:...</code> from Create company or Companies) <input name="recruiter" required maxlength="60"></label>
 <label>Colleague email <input name="email" type="email" required maxlength="254"></label>
 <label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#-]{3,64}"></label>
 <label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
@@ -339,7 +341,7 @@ const JS = `(() => {
   }
   $('#pending-reload').addEventListener('click', pending);
   pending();
-  const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has an account on GreenJobs',
+  const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has a GreenJobs account (a candidate, or a login for a company on this board), so nothing was created. Use a different contact email, or for a colleague of an existing company use Add a colleague',
     login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please fill in every field, without < > or HTML codes:' };
   let companyKey = null; // one key per filled-in form: a double click or a retry never creates a second company
   $('#company').addEventListener('input', () => { companyKey = null; });
@@ -349,9 +351,17 @@ const JS = `(() => {
     const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'),
       contact_email: f.get('contact_email'), phone: f.get('phone'), job_credits: f.get('job_credits') === '' ? null : Number(f.get('job_credits')), ticket: f.get('ticket') };
     companyKey = companyKey || uuid();
-    const r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
+    let r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': companyKey }, body: JSON.stringify(body) });
-    const j = await r.json().catch(() => ({}));
+    let j = await r.json().catch(() => ({}));
+    // the contact already signs in for a company on the other board: link that one login to the new company too
+    if (r.status === 409 && j.linkable && confirm('This contact already has a GreenJobs login for a company on the ' + String(j.other_site || '').toUpperCase()
+      + ' board. Create the company here and give that same login access to it too? (No second account is made.)')) {
+      companyKey = uuid();
+      r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': companyKey }, body: JSON.stringify({ ...body, link_existing: true }) });
+      j = await r.json().catch(() => ({}));
+    }
     $('#company-result').textContent = r.ok
       ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Contact email: ' + j.mail + '.')
         + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
