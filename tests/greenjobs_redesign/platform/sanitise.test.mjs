@@ -85,6 +85,18 @@ test('an empty paragraph between bare text runs keeps them apart (uk:strat:11351
   assert.equal(sanitiseHtml('<p>a</p><p></p><p>b</p>', BASE), '<p>a</p><p>b</p>');
 });
 
+test('empty paragraphs only between tags add no blank line; mixed contexts keep each text run apart (uk:strat:11512796)', () => {
+  // 11512796 shape: every empty <p> (also &nbsp; / <br> filled, also from an empty <div>) sits between block tags
+  const tagOnly = sanitiseHtml('<p>Role</p><p></p><p>&nbsp;</p><div></div><ul><li>a</li></ul><p><br></p><h3>About</h3><p></p><p>Us</p>', BASE);
+  assert.ok(!/<br>/.test(tagOnly), tagOnly);
+  assert.ok(!/<p>(?:\s|&nbsp;|<br>)*<\/p>/.test(tagOnly), tagOnly);
+  // text|text with &nbsp;/<br> filler and spaces around it still keeps a blank line; text|tag and tag|text add none
+  const mixed = sanitiseHtml('<p>Intro</p>Alpha <p>&nbsp;<br></p> Beta<p></p><p>Gamma</p><p></p>Delta', BASE);
+  assert.match(mixed, /Alpha<br><br>Beta/);
+  assert.ok(!/Beta\s*<br>|<br>\s*Delta/.test(mixed), mixed);
+  assert.ok(!/AlphaBeta|BetaGamma|GammaDelta/.test(mixed.replace(/<[^>]+>/g, ' ')), mixed);
+});
+
 test('a malformed "</b</p>" end tag never shows as visible code (uk:gj:cc609dbd)', () => {
   const out = sanitiseHtml('<p><b>Apply now</b</p>> then more', BASE);
   assert.ok(!/&lt;\/b|<\/b</.test(out), out);
