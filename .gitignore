@@ -155,6 +155,12 @@ data/linkedin_connect/
 !deliverables/greenjobs_migration_2026-11-06/build/
 deliverables/greenjobs_migration_2026-11-06/**/*.csv
 deliverables/greenjobs_migration_2026-11-06/**/*.sql.out
+# Correspondence library (2026-12-10): derived copies of client mail are rebuilt from raw_messages.jsonl (the
+# tracked capture) by correspondence_library.py ingest; do not commit a second copy of the text.
+deliverables/greenjobs_migration_2026-11-06/correspondence/messages/
+deliverables/greenjobs_migration_2026-11-06/correspondence/index.jsonl
+deliverables/greenjobs_migration_2026-11-06/correspondence/INDEX.md
+deliverables/greenjobs_migration_2026-11-06/correspondence/thread.json
 **/strategies_export*/
 
 # Jeevana site: shipped brand PNGs (favicons, touch icons) in site/ and revamp/
