@@ -23,6 +23,8 @@ after(async () => { if (browser) await browser.close(); });
 // Stored descriptions as they exist in the database: legacy HTML with raw newlines, odd spacing and entities, and plain text.
 const TRICKY = '<p>Lead the <b>solar</b> team &amp; grow it.</p>\n<ul>\n<li>Site surveys</li>\n<li>Grid  studies</li>\n</ul>\n<div>We build &nbsp;wind farms.</div>\n<p>5 &lt; 6</p>';
 const PLAIN = 'Line one\nline two\n\n\nSecond   paragraph & more <not a tag>';
+// Legacy import capped at 20,000 chars: the stored markup ends inside an unclosed tag (162 prod rows, 9 Dec corpus run).
+const TRUNCATED = '<p>Intro <b>bold</b></p>\n<ul style="color:red; tail text & more';
 
 function job(id, description) {
   return {
@@ -36,7 +38,7 @@ async function startServer() {
   const html = await consoleHtml('ie', 'staff@example.ie').text();
   const js = await consoleAsset('console.js').text();
   const css = await consoleAsset('console.css').text();
-  const jobs = [job('ie:1', TRICKY), job('ie:2', PLAIN)];
+  const jobs = [job('ie:1', TRICKY), job('ie:2', PLAIN), job('ie:3', TRUNCATED)];
   const puts = [];
   const posts = [];
   const server = createServer((req, res) => {
@@ -164,6 +166,20 @@ test('GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes,
       assert.equal(puts[n].description, id === 'ie:1' ? TRICKY : PLAIN);
     });
   }
+
+  await t.test('stored markup cut off inside a tag: the dangling text stays visible and an edited Save keeps it', async () => {
+    await page.click('#jobs tr:has-text("Solar lead ie:3") button:has-text("Edit")');
+    assert.ok((await boxText(page)).includes('tail text & more'), 'the fragment the board shows is in the box');
+    await page.click('#desc-editor');
+    await page.keyboard.press(mod + '+End');
+    await page.keyboard.type(' Zq');
+    await makeValid(page);
+    const n = puts.length;
+    await page.click('#job-form button[type="submit"]');
+    await page.waitForFunction(() => /Saved|Not saved/.test(document.getElementById('msg').textContent));
+    assert.equal(puts.length, n + 1, 'saved: ' + await page.textContent('#msg'));
+    assert.match(puts[n].description, /&lt;ul style="color:red; tail text &amp; more Zq<\/p>$/, puts[n].description);
+  });
 
   await t.test('loading another job then Ctrl+Z never brings back the previous job text', async () => {
     await page.click('#new-job');
