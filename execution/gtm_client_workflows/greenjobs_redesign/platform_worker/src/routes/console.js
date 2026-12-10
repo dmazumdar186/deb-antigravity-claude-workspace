@@ -108,15 +108,8 @@ export function serialiseEditor(root) {
  * the browser an inert DOMParser document) and rebuilt by serialiseEditor, so no stored tag reaches the page as code.
  */
 export function storedToEditor(stored, parse) {
-  let s = String(stored == null ? '' : stored).replace(/\r\n?/g, '\n');
-  if (/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(s)) {
-    // Stored markup cut off inside a tag (imports capped at 20,000 chars, e.g. `...</p><ul style="...` with no `>`):
-    // a browser parser swallows that dangling fragment, so an edited Save would drop text the public page shows.
-    // Keep it as visible text instead.
-    const cut = s.lastIndexOf('<');
-    if (cut >= 0 && s.indexOf('>', cut) < 0) s = s.slice(0, cut) + '&lt;' + s.slice(cut + 1);
-    return serialiseEditor(parse(s));
-  }
+  const s = String(stored == null ? '' : stored).replace(/\r\n?/g, '\n');
+  if (/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(s)) return serialiseEditor(parse(s));
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n');
 }
