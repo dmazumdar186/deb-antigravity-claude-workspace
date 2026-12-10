@@ -172,7 +172,7 @@ const VISIBLE_SQL = `SELECT a.id, a.first_name, a.last_name, a.headline, a.locat
     (SELECT value FROM account_profile_fields p WHERE p.account_id = a.id AND p.site = ?1 AND p.field = 'desired_job_title') AS desired,
     (SELECT value FROM account_profile_fields p WHERE p.account_id = a.id AND p.site = ?1 AND p.field = 'preferred_industry_sector') AS pref_sector,
     (SELECT value FROM account_profile_fields p WHERE p.account_id = a.id AND p.site = ?1 AND p.field = 'preferred_work_region') AS pref_region
-  FROM accounts a JOIN account_cvs c ON c.account_id = a.id AND c.status = 'current'
+  FROM accounts a JOIN account_cvs c ON c.account_id = a.id AND c.status = 'current' AND (c.site = ?1 OR (c.site IS NULL AND NOT EXISTS (SELECT 1 FROM account_cvs c2 WHERE c2.account_id = a.id AND c2.status = 'current' AND c2.site = ?1)))
   WHERE a.status = 'active' AND a.email_norm IS NOT NULL
     AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'candidate')`;
 
@@ -223,7 +223,7 @@ async function cvView(ctx, who, url, accountId) {
   const { env, now, site } = ctx;
   const r = await env.DB.prepare(`${VISIBLE_SQL} AND a.id = ?2`).bind(site, accountId).first();
   if (!r || !cvVisible(r)) return err('not_found', 404);
-  const row = await env.DB.prepare("SELECT store_key, ext, content_type FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(accountId).first();
+  const row = await env.DB.prepare("SELECT store_key, ext, content_type FROM account_cvs WHERE account_id = ?1 AND status = 'current' AND (site = ?2 OR site IS NULL) ORDER BY (site = ?2) DESC LIMIT 1").bind(accountId, site).first();
   const store = cvStore(env);
   if (!row || !store) return err('cv_storage_unavailable', 503);
   const bytes = await store.get(row.store_key);

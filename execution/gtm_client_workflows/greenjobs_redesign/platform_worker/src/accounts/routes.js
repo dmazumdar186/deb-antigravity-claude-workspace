@@ -353,8 +353,12 @@ async function summary(env, account, site, now) {
   const today = todayUtc(now);
   const alerts = (await db.prepare(`SELECT id, site, query_json, frequency, status FROM alert_subscriptions WHERE email_norm = ?1 AND status <> 'unsubscribed'
     ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
-  const cv = await db.prepare("SELECT version, bytes, ext, uploaded_at, origin FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(account.id).first();
-  const versions = (await db.prepare("SELECT COUNT(*) AS n FROM account_cvs WHERE account_id = ?1 AND status IN ('current','previous')").bind(account.id).first())?.n || 0;
+  // CVs of THIS board (plus legacy untagged rows), current first; the other board's CVs are never shown here.
+  const cvRows = (await db.prepare(`SELECT version, bytes, ext, uploaded_at, origin, status, site FROM account_cvs
+    WHERE account_id = ?1 AND status <> 'deleted' AND (site = ?2 OR site IS NULL)
+    ORDER BY (site = ?2) DESC, (status = 'current') DESC, version DESC LIMIT 50`).bind(account.id, site).all()).results;
+  const cv = cvRows.find((x) => x.status === 'current') || null;
+  const versions = cvRows.length;
   const registrations = await registrationsOf(db, account.id);
   const held = new Set(registrations.filter((r) => r.status !== 'approved').map((r) => r.employer_id)); // not postable yet
   // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits
@@ -377,6 +381,7 @@ async function summary(env, account, site, now) {
       live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
+    cvs: cvRows.map((x) => ({ version: x.version, bytes: x.bytes, ext: x.ext, uploaded_at: x.uploaded_at, origin: x.origin, site: x.site, current: x === cv })),
     cv_versions: versions,
     cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
     employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits, ...(hint ? { hint } : {}) },
@@ -573,21 +578,16 @@ async function cvUpload(c) {
   const t = nowIso(c.now);
   try {
     await db.batch([
-      db.prepare("UPDATE account_cvs SET status = 'previous', updated_at = ?2 WHERE account_id = ?1 AND status = 'current'").bind(aid, t),
-      db.prepare(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'upload', 'current', ?8, ?8)`).bind(aid, version, key, sha, bytes.length, kind.ext, kind.type, t),
+      db.prepare("UPDATE account_cvs SET status = 'previous', updated_at = ?2 WHERE account_id = ?1 AND status = 'current' AND (site = ?3 OR site IS NULL)").bind(aid, t, c.site),
+      db.prepare(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at, site)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'upload', 'current', ?8, ?8, ?9)`).bind(aid, version, key, sha, bytes.length, kind.ext, kind.type, t, c.site),
       audit(c.env, c.now, 'account', 'cv.upload', aid, `cv:${key}`, { version, type: kind.ext, bytes: bytes.length }),
     ]);
   } catch {
     await store.del(key); // a concurrent upload took this version number: keep theirs, drop ours
     return fail(c, 'conflict', 409, 'Another upload finished first. Please reload the page.');
   }
-  // Keep the newest ACCOUNT_CV_KEEP_VERSIONS (current + previous); older objects are deleted.
-  const old = (await db.prepare("SELECT version, store_key FROM account_cvs WHERE account_id = ?1 AND status = 'previous' ORDER BY version DESC").bind(aid).all()).results;
-  for (const o of old.slice(Math.max(0, keepVersions(c.env) - 1))) {
-    await store.del(o.store_key);
-    await db.prepare("UPDATE account_cvs SET status = 'deleted', updated_at = ?3 WHERE account_id = ?1 AND version = ?2").bind(aid, o.version, t).run();
-  }
+  // Never delete a prior CV here (P0 12-2026): older versions stay as 'previous'. Only the account holder's explicit delete removes CVs.
   console.log('accounts: cv stored', JSON.stringify({ type: kind.ext, bytes: bytes.length, store: store.kind }));
   return done(c, 'cv', { version, sha256: sha, bytes: bytes.length });
 }
@@ -609,8 +609,8 @@ async function cvDelete(c) {
   return done(c, 'cv_deleted');
 }
 
-async function currentCv(env, aid) {
-  const row = await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(aid).first();
+async function currentCv(env, aid, site) {
+  const row = await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND status = 'current' AND (site = ?2 OR site IS NULL) ORDER BY (site = ?2) DESC LIMIT 1").bind(aid, site).first();
   if (!row) return null;
   const store = cvStore(env);
   const bytes = store ? await store.get(row.store_key) : null;
@@ -629,7 +629,7 @@ function cvMissing(c, awaiting) {
 async function cvDownload(c) {
   const sess = await currentSession(c.request, c.env, c.now);
   if (!sess) return fail(c, 'unauthenticated', 401);
-  const cv = await currentCv(c.env, sess.account.id);
+  const cv = await currentCv(c.env, sess.account.id, c.site);
   if (!cv) return fail(c, 'not_found', 404, 'No CV stored.');
   return new Response(cv.bytes, { status: 200, headers: { 'Content-Type': cv.content_type, 'Content-Disposition': `attachment; filename="cv.${cv.ext}"`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
 }
@@ -659,7 +659,7 @@ async function applyStored(c) {
   if (!v.ok) return wantsJson(request) ? json({ error: 'profile_incomplete', fields: v.errors }, 400) : fail(c, 'profile_incomplete', 400, 'Add your name (and a valid phone, if any) to your profile first.');
   const dkey = await dedupeKey(site, job.id, v.value.email);
   if (await env.DB.prepare('SELECT id FROM applications WHERE dedupe_key = ?1').bind(dkey).first()) return done(c, 'already_applied', { status: 'already_received' });
-  const cvRow = await currentCv(env, a.id);
+  const cvRow = await currentCv(env, a.id, site);
   if (!cvRow) return cvMissing(c, await cvAwaiting(env.DB, a.id));
   const route = routeApplication(env, site, job);
   if (!route.to || !isValidEmail(route.to)) return fail(c, 'routing_not_configured', 503);

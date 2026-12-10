@@ -1516,10 +1516,10 @@ def emit(res: dict, site: str, now: str, upserts: dict) -> str:
     for c in res["cvs"]:
         aid = live(c["sid"])
         out.append(
-            "INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at) "
+            "INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at, site) "
             f"SELECT {aid}, (SELECT COALESCE(MAX(version), 0) + 1 FROM account_cvs WHERE account_id = {aid}), {L(c['key'])}, {L(c['sha256'])}, "
             f"{c['bytes']}, {L(c['ext'])}, {L(c['content_type'])}, 'import', "
-            f"CASE WHEN EXISTS (SELECT 1 FROM account_cvs WHERE account_id = {aid} AND status = 'current') THEN 'previous' ELSE 'current' END, {L(now)}, {L(now)} "
+            f"CASE WHEN EXISTS (SELECT 1 FROM account_cvs WHERE account_id = {aid} AND status = 'current' AND site = {L(site)}) THEN 'previous' ELSE 'current' END, {L(now)}, {L(now)}, {L(site)} "
             f"WHERE {not_deleted(c['sid'])} AND NOT EXISTS (SELECT 1 FROM account_cvs WHERE store_key = {L(c['key'])}) "
             f"AND NOT EXISTS (SELECT 1 FROM account_cvs WHERE account_id = {aid} AND origin = 'import' AND sha256 = {L(c['sha256'])});"
         )

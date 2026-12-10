@@ -228,7 +228,13 @@ test('migration 0002: applies twice, survives a re-run of 0001, keeps facets', a
   const w = await makeWorld();
   seedJob(w, { id: 'ie:strat:5001' });
   w.db.sqlite.prepare(`INSERT INTO job_facets (job_id, sectors_json, taxonomy_version, set_by, updated_at) VALUES ('ie:strat:5001', '["Wind energy"]', 1, 'import', 't')`).run();
-  for (const m of [...MIGRATIONS, ...MIGRATIONS]) w.db.sqlite.exec('BEGIN;\n' + m + '\nCOMMIT;');
+  for (const m of [...MIGRATIONS, ...MIGRATIONS]) {
+    try { w.db.sqlite.exec('BEGIN;\n' + m + '\nCOMMIT;'); } catch (e) {
+      // 0018 is a plain ALTER ... ADD COLUMN (SQLite has no IF NOT EXISTS for columns); wrangler applies it once per DB.
+      if (!/duplicate column name: site/.test(String(e.message))) throw e;
+      w.db.sqlite.exec('ROLLBACK');
+    }
+  }
   assert.deepEqual(w.db.q('SELECT job_id, sectors_json FROM job_facets'), [{ job_id: 'ie:strat:5001', sectors_json: '["Wind energy"]' }]);
   assert.deepEqual(w.db.q('PRAGMA foreign_key_check'), []);
   assert.throws(() => w.db.sqlite.prepare(`INSERT INTO job_facets (job_id, workplace, taxonomy_version, set_by, updated_at) VALUES ('ie:strat:5001x', 'moon', 1, 'import', 't')`).run());

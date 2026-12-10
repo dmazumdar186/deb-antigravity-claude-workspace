@@ -252,7 +252,7 @@ function cvForm(s, bytes, name = 'cv.pdf') {
   return fd;
 }
 
-test('CV: upload, replace (versioned, previous kept), keep 2, download, delete; type and size checked', async () => {
+test('CV: upload, replace (versioned, previous kept), download, delete; type and size checked', async () => {
   const w = await world();
   const s = await signIn(w, 'old.timer@example.org');
   const up = (bytes, name) => w.fetch(req('POST', '/ie/account/cv', { cookie: s.cookie, form: cvForm(s, bytes, name) }));
@@ -268,8 +268,8 @@ test('CV: upload, replace (versioned, previous kept), keep 2, download, delete; 
   assert.equal(w.r2.objects.get(rows[1].store_key).customMetadata.sha256.length, 64);
   r = await up(PDF_BYTES);
   rows = w.db.q('SELECT version, status FROM account_cvs ORDER BY version');
-  assert.deepEqual(rows.map((x) => [x.version, x.status]), [[1, 'deleted'], [2, 'previous'], [3, 'current']]);
-  assert.equal(w.r2.objects.size, 2);
+  assert.deepEqual(rows.map((x) => [x.version, x.status]), [[1, 'previous'], [2, 'previous'], [3, 'current']]);
+  assert.equal(w.r2.objects.size, 3);
   const dl = await w.fetch(req('GET', '/ie/account/cv', { cookie: s.cookie }));
   assert.equal(dl.status, 200);
   assert.deepEqual(new Uint8Array(await dl.arrayBuffer()), PDF_BYTES);
@@ -556,4 +556,60 @@ test('recovery never re-enables an imported employer link that staff disabled on
   assert.equal((await w.fetch(await adminRequest('POST', '/api/admin/accounts/recover', { body }))).status, 201);
   assert.equal((await w.fetch(req('POST', '/ie/account/verify', { body: { t: tokenFrom(w.mail) } }))).status, 200);
   assert.equal(w.db.q("SELECT COUNT(*) n FROM employer_accounts WHERE email_norm = 'owner4@acme.example' AND status = 'active'")[0].n, 0, 'disabled import link not re-enabled');
+});
+
+// ---- CVs are never deleted by an upload; every CV is tagged by site (0018) and shown 1:1 on its own site ----
+function seedImportedCvs(w, email) {
+  const aid = w.db.q('SELECT id FROM accounts WHERE email_norm = ?1', email)[0].id;
+  const rows = [['uk', 'previous'], ['uk', 'current'], ['ie', 'previous'], ['ie', 'current']];
+  const keys = [];
+  rows.forEach(([site, status], i) => {
+    const key = `accounts/${aid}/cv/import-${site}${i}.pdf`;
+    w.r2.objects.set(key, { bytes: new Uint8Array(PDF_BYTES), httpMetadata: {}, customMetadata: {} });
+    w.db.sqlite.prepare(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at, site)
+      VALUES (?1, ?2, ?3, ?4, 10, 'pdf', 'application/pdf', 'import', ?5, '2026-11-01T00:00:00Z', '2026-11-01T00:00:00Z', ?6)`)
+      .run(aid, i + 1, key, String(i).repeat(64).slice(0, 64), status, site);
+    keys.push(key);
+  });
+  return { aid, keys };
+}
+
+test('CV: an upload never deletes imported or previous CVs (R2 object and D1 row stay)', async () => {
+  const w = await world();
+  const s = await signIn(w, 'old.timer@example.org', 'uk');
+  const { keys } = seedImportedCvs(w, 'old.timer@example.org');
+  for (let n = 0; n < 3; n++) {
+    const r = await w.fetch(req('POST', '/uk/account/cv', { site: 'uk', cookie: s.cookie, form: cvForm(s, PDF_BYTES) }));
+    assert.equal(r.status, 200);
+  }
+  for (const k of keys) assert.ok(w.r2.objects.has(k), 'imported object kept in R2');
+  assert.equal(w.db.q("SELECT COUNT(*) AS n FROM account_cvs WHERE status = 'deleted'")[0].n, 0);
+  assert.equal(w.db.q('SELECT COUNT(*) AS n FROM account_cvs')[0].n, 7);
+  assert.equal(w.r2.objects.size, 7);
+});
+
+test('CV: 2 UK + 2 IE CVs -> UK page lists its 2 UK, IE page its 2 IE, 4 in total; the other site is never current', async () => {
+  const w = await world();
+  const su = await signIn(w, 'old.timer@example.org', 'uk');
+  const si = await signIn(w, 'old.timer@example.org', 'ie');
+  seedImportedCvs(w, 'old.timer@example.org');
+  const uk = await (await w.fetch(req('GET', '/uk/account/', { site: 'uk', cookie: su.cookie }))).json();
+  const ie = await (await w.fetch(req('GET', '/ie/account/', { site: 'ie', cookie: si.cookie }))).json();
+  assert.deepEqual(uk.cvs.map((c) => [c.site, c.current]), [['uk', true], ['uk', false]]);
+  assert.deepEqual(ie.cvs.map((c) => [c.site, c.current]), [['ie', true], ['ie', false]]);
+  assert.equal(uk.cvs.length + ie.cvs.length, 4);
+  assert.equal(uk.cv.version, 2);
+  assert.equal(ie.cv.version, 4);
+});
+
+test("CV: apply on a site attaches that site's CV, not the other site's", async () => {
+  const w = await world();
+  const s = await signIn(w, 'old.timer@example.org', 'ie');
+  const { keys } = seedImportedCvs(w, 'old.timer@example.org');
+  w.r2.objects.set(keys[3], { bytes: new Uint8Array(docxBytes()), httpMetadata: {}, customMetadata: {} }); // IE current
+  w.db.sqlite.prepare("UPDATE account_cvs SET ext = 'docx', content_type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' WHERE store_key = ?1").run(keys[3]);
+  const n = w.mail.calls.length;
+  const r = await post(w, '/ie/account/apply', { job_id: 'ie:strat:1002', consent: 'yes' }, s);
+  assert.equal(r.status, 201);
+  assert.equal(w.mail.calls[n].payload.attachments[0].filename, 'cv.docx');
 });
