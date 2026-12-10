@@ -14,7 +14,7 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     release/*, OR in a Claude cloud session (CLAUDE_CODE_REMOTE=true) whose --sha equals origin/main (fetched live)
     and equals a clean local HEAD; then the offline config preflight (toml pins, secret names, smoke token suffix).
 inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
-    check-config [--golive] | preflight --env | scan-secrets); --sha; --ledger-dir; --execute; env
+    check-config [--golive] | preflight --env | scan-secrets); promote also needs --matrix-results --smoke-result --run-id (release_count_gate.py, 97/97); --sha; --ledger-dir; --execute; env
     GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF or CLAUDE_CODE_REMOTE;
     Cloudflare token/account read from the env var names in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
@@ -60,6 +60,7 @@ WRANGLER = ["npx", "--no-install", "--prefix=execution/gtm_client_workflows/gree
 CF_API = "https://api.cloudflare.com/client/v4"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 DRY = "<dry-run>"
+GATE_EVIDENCE_DIR: Path | None = None  # tests redirect the gate report; default is qa/evidence/
 
 
 # Pages builds abort when an edition's live /api/stats count is below this (prod 3 Dec: ie 106, uk 84).
@@ -2143,6 +2144,29 @@ def git_sha() -> str:
     return p.stdout.strip() or "unknown"
 
 
+def enforce_release_gate(args: argparse.Namespace) -> None:
+    """Blocking 97/97 count gate before any promote (operator 10 Dec: nothing may be skipped). Dry-run runs it too:
+    results given and failing -> refuse; results absent -> printed 'would refuse' (as with --staging-record)."""
+    import importlib.util  # noqa: PLC0415
+
+    spec = importlib.util.spec_from_file_location("release_count_gate", HERE / "release_count_gate.py")
+    gate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gate)
+    if not (args.matrix_results and args.smoke_result and args.run_id):
+        msg = "promote needs --matrix-results, --smoke-result and --run-id (100% matrix run, 97/97 PASS)"
+        if args.execute:
+            raise GateError(msg)
+        print(f"[production] GATE (would refuse on --execute): {msg}")
+        return
+    try:
+        rep = gate.run_gate(args.matrix_results, args.smoke_result, args.run_id, args.max_age_min, **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}))
+    except ValueError as e:
+        raise GateError(f"release count gate: {e}") from e
+    if rep["verdict"] != "PASS":
+        raise GateError("release count gate FAIL: " + "; ".join(rep["problems"]))
+    print(f"release count gate PASS: {rep['cases_pass']}/{rep['cases_expected']} cases, run {rep['run_id']}")
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="GreenJobs release pipeline (dry-run unless --execute)"
@@ -2180,6 +2204,10 @@ def main(argv: list[str] | None = None) -> int:
         help="deploy_record.json from the staging run of this sha",
     )
     pp.add_argument("--allow-destructive", action="store_true")
+    pp.add_argument("--matrix-results", type=Path, default=None, help="matrix_run results JSON (all 97 cases PASS)")
+    pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP)")
+    pp.add_argument("--run-id", default=None, help="this release run id; must equal meta.run_id of the matrix results")
+    pp.add_argument("--max-age-min", type=int, default=120, help="reject matrix results older than this (default 120)")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     pp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")
     rp = sub.add_parser("rollback")
@@ -2309,6 +2337,8 @@ def main(argv: list[str] | None = None) -> int:
             # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
             return 0 if rec["smoke"]["status"] == "pass" else 1
 
+        if args.cmd == "promote":
+            enforce_release_gate(args)
         if args.cmd in ("stage", "promote") and args.execute:
             cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
             main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
