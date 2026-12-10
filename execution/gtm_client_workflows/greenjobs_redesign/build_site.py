@@ -948,7 +948,19 @@ def social_links(src: Path, ed_key: str) -> list[str]:
                 clean = url.split("?")[0]
                 if clean not in out:
                     out.append(clean)
-    return out[:3]
+    # GRE-10 (ticket 179): the boards' LinkedIn group has no edition handle in its URL, so it comes from the live
+    # boards' own social tiles (brand_live.json banners, href_rule social_profile), never a typed-in URL.
+    sites = (load_brand(src).get("sites") or {}).get(ed_key) or {}
+    for slot in BANNER_SLOTS:
+        for b in (sites.get("banners") or {}).get(slot) or []:
+            url = str(b.get("href") or "").split("?")[0]
+            if (
+                b.get("href_rule") == "social_profile"
+                and re.match(r"https://(www\.)?linkedin\.com/", url)
+                and url not in out
+            ):
+                out.append(url)
+    return out[:4]
 
 
 # The source site serves some adverts in the wrong encoding, so "£" arrives
@@ -3916,7 +3928,8 @@ def build_edition(
         if ed_key != "uk"
         else (
             '<section class="wrap band--tight" aria-labelledby="h-trust"><div class="sec-head"><div><h2 id="h-trust">Trusted across the UK</h2></div>'
-            f'<a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a></div>'
+            f'<span class="mailcopy"><a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a>'
+            f'<span class="mailcopy__to">{_emp_email}</span><button type="button" class="mailcopy__btn" data-copy="{_emp_email}" aria-label="Copy the email address {_emp_email}">Copy</button></span></div>'
             f"{testimonials_html(data)}"
             f'<p class="netline" style="margin-top:24px"><b>Network coverage:</b> {network_inline(data)}</p></section>'
         )

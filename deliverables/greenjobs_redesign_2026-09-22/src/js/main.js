@@ -313,6 +313,15 @@
     });
   });
 
+  /* ------------------------------------------------ copy an email address (GRE-9; the mailto link stays) */
+  $$('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.getAttribute('data-copy');
+      if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { say('Copied ' + t); }, function () { say(t); });
+      else say(t);
+    });
+  });
+
   /* ------------------------------------------------ region map (shared by home + jobs) */
   var tip = doc.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); body.appendChild(tip);
   window.GJTip = {

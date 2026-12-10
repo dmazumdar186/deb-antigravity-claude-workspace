@@ -321,3 +321,41 @@ def test_featured_tile_never_off_site():
     tiles = re.findall(r'<a class="ad ad--fea" href="([^"]+)"', out["banner_fea"])
     assert [unescape(h) for h in tiles] == ["/ie/jobs/index.html?q=Acme%20Energy", "/ie/jobs/index.html?q=Beta%20%26%20Co"]
     assert 'href="https://acme.example/"' in out["banner_top"]
+
+
+LINKEDIN = "https://www.linkedin.com/groups/2052280/"  # the live boards' own LinkedIn tile (brand_live.json)
+
+
+def test_footer_links_linkedin_on_both_editions(site):
+    """GRE-10 (ticket 179): the static footer links the LinkedIn group on IE and UK; the URL is the live boards' own
+    social tile, never a typed-in one. The Worker side: tests/greenjobs_redesign/platform/footer_linkedin.test.mjs."""
+    for ed in ("ie", "uk"):
+        tiles = [b["href"] for slot in BRAND["sites"][ed]["banners"].values() for b in slot
+                 if b.get("href_rule") == "social_profile" and "linkedin.com" in b.get("href", "")]
+        assert tiles == [LINKEDIN], ed
+        assert LINKEDIN in bs.social_links(SRC, ed), ed
+        for page in ("index.html", "employers/index.html", "jobs/index.html"):
+            html = (site / ed / page).read_text(encoding="utf-8")
+            social = re.search(r'<div class="ftr__social">(.*?)</div>', html, re.S)
+            assert social, (ed, page)
+            links = re.findall(r'href="([^"]+)"', social.group(1))
+            assert [u for u in links if "linkedin" in u] == [LINKEDIN], (ed, page, links)
+            assert 2 <= len(links) <= 4, (ed, page, links)
+
+
+def test_employer_mailto_links_show_the_address_with_a_copy_button(site):
+    """GRE-9 (ticket 178): "Request advertising rates" and "Email your job details" keep their mailto and show the
+    address as text with a Copy button next to each; the copy runs from main.js (no inline script, CSP 'self')."""
+    for ed in ("ie", "uk"):
+        html = (site / ed / "employers" / "index.html").read_text(encoding="utf-8")
+        groups = re.findall(r'<span class="mailcopy">(.*?</button>)</span>', html, re.S)
+        kinds = [("rates" if "Advertising%20rates" in g else "details" if "Job%20posting" in g else "?") for g in groups]
+        assert kinds.count("details") == 1 and kinds.count("rates") >= 2 and "?" not in kinds, (ed, kinds)
+        for g in groups:
+            to = re.search(r'href="mailto:([^"?]+)\?subject=', g).group(1)
+            assert "@" in to, g
+            assert f'<span class="mailcopy__to">{to}</span>' in g, g
+            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}"' in g and ">Copy</button>" in g, g
+        assert "onclick" not in html and html.count("<script>") <= 1, ed  # CSP: the one hashed inline script only
+    js = (site / "js" / "main.js").read_text(encoding="utf-8")
+    assert "[data-copy]" in js and "clipboard" in js

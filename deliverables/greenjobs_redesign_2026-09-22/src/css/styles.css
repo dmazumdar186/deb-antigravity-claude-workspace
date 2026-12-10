@@ -749,7 +749,9 @@ h2[tabindex="-1"]:focus{outline:none}
 .emp__sub{margin-top:clamp(28px,4vw,48px);font-size:1.2rem}
 .ratecta{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:22px}
 .ratecta .note{flex:0 0 100%;max-width:none}.ratecta .arw{color:inherit}
-@media (max-width:599px){.ratecta .btn{width:100%;min-height:52px}}
+.mailcopy{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}.mailcopy__to{font-weight:600;overflow-wrap:anywhere}
+.mailcopy__btn{min-height:44px;padding:0 14px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer}
+@media (max-width:599px){.ratecta .btn{width:100%;min-height:52px}.ratecta .mailcopy{width:100%}}
 .tbc{font-size:var(--small);color:var(--fg-2);margin-top:10px}
 
 @media (min-width:1200px){.cmp thead th{position:sticky;top:var(--hdr-h,72px)}}
