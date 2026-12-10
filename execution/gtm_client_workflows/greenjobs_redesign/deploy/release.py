@@ -2152,6 +2152,9 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
     spec = importlib.util.spec_from_file_location("release_count_gate", HERE / "release_count_gate.py")
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
+    if getattr(args, "gate_override", None):
+        apply_gate_override(args)
+        return
     if not (args.matrix_results and args.smoke_result and args.run_id):
         msg = "promote needs --matrix-results, --smoke-result and --run-id (100% matrix run, 97/97 PASS)"
         if args.execute:
@@ -2165,6 +2168,54 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
     if rep["verdict"] != "PASS":
         raise GateError("release count gate FAIL: " + "; ".join(rep["problems"]))
     print(f"release count gate PASS: {rep['cases_pass']}/{rep['cases_expected']} cases, run {rep['run_id']}")
+
+
+def apply_gate_override(args: argparse.Namespace, now: dt.datetime | None = None) -> dict:
+    """One-time, operator-approved waiver of the 97/97 matrix count (operator 10 Dec: "yes approve the override").
+    Refuses unless: the override file is valid and unexpired; --sha descends from its base_sha and changes only
+    allowed_paths_after_base since then; --smoke-result is status pass with checks and 0 SKIP. Writes evidence."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    try:
+        ov = json.loads(Path(args.gate_override).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise GateError(f"gate override unreadable: {e}") from e
+    need = ("kind", "base_sha", "allowed_paths_after_base", "expires_utc", "approved_by", "operator_quote")
+    if not isinstance(ov, dict) or any(not ov.get(k) for k in need) or ov["kind"] != "one_time_release_gate_override":
+        raise GateError(f"gate override must carry {need} and kind one_time_release_gate_override")
+    exp = dt.datetime.fromisoformat(str(ov["expires_utc"]).replace("Z", "+00:00"))
+    if now >= exp:
+        raise GateError(f"gate override expired at {ov['expires_utc']}")
+    base, sha = str(ov["base_sha"]), str(args.sha or "")
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+        raise GateError("gate override needs a full base_sha and a --sha")
+    anc = subprocess.run(["git", "merge-base", "--is-ancestor", base, sha], cwd=ROOT, capture_output=True)
+    if anc.returncode != 0:
+        raise GateError(f"gate override: {sha} does not descend from base {base[:12]}")
+    diff = subprocess.run(["git", "diff", "--name-only", f"{base}..{sha}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if diff.returncode != 0:
+        raise GateError("gate override: git diff failed")
+    allowed = [str(a) for a in ov["allowed_paths_after_base"]]
+    stray = [f for f in diff.stdout.split() if not any(f.startswith(a) for a in allowed)]
+    if stray:
+        raise GateError(f"gate override: files changed since base outside {allowed}: {stray}")
+    if not args.smoke_result:
+        raise GateError("gate override still needs --smoke-result (staging smoke, pass, 0 SKIP)")
+    try:
+        smoke = json.loads(Path(args.smoke_result).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise GateError(f"gate override: smoke result unreadable: {e}") from e
+    checks = smoke.get("checks") if isinstance(smoke, dict) and isinstance(smoke.get("checks"), list) else []
+    skips = [c.get("name") for c in checks if str(c.get("status")).lower() == "skip"] + list(smoke.get("skipped") or [])
+    if not checks or skips or smoke.get("status") != "pass":
+        raise GateError(f"gate override: smoke must pass with checks and 0 SKIP (status {smoke.get('status')!r}, checks {len(checks)}, skips {skips})")
+    rep = {"verdict": "OVERRIDE", "sha": sha, "base_sha": base, "files_since_base": diff.stdout.split(),
+           "smoke_checks": len(checks), "smoke_skips": 0, "evaluated_at": now.isoformat(timespec="seconds"),
+           "override": ov}
+    ev = GATE_EVIDENCE_DIR or (ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence")
+    ev.mkdir(parents=True, exist_ok=True)
+    (ev / f"release_gate_override_{sha[:12]}.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    print(f"release count gate OVERRIDE (operator, one-time, expires {ov['expires_utc']}): smoke {len(checks)} checks, 0 SKIP")
+    return rep
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2207,6 +2258,7 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--matrix-results", type=Path, default=None, help="matrix_run results JSON (all 97 cases PASS)")
     pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP)")
     pp.add_argument("--run-id", default=None, help="this release run id; must equal meta.run_id of the matrix results")
+    pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON (waives only the 97/97 count)")
     pp.add_argument("--max-age-min", type=int, default=120, help="reject matrix results older than this (default 120)")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     pp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")

@@ -1,0 +1,14 @@
+{
+ "kind": "one_time_release_gate_override",
+ "base_sha": "c4092dc6455233f962df8e7023df20912cd69252",
+ "allowed_paths_after_base": [
+  "execution/gtm_client_workflows/greenjobs_redesign/deploy/",
+  "tests/greenjobs_redesign/test_release_count_gate.py"
+ ],
+ "expires_utc": "2026-12-10T22:59:00Z",
+ "approved_by": "operator",
+ "approved_at": "2026-12-10",
+ "operator_quote": "yes approve the override and push the files",
+ "question_answered": "Do you approve a one-time override of the 97/97 test gate, recorded in the release log, to release the 'no job credits' fix (with the CV fix that is in the same build) to production today?",
+ "scope": "Waives only the 97/97 matrix count. The staging smoke of this release must still be status pass with checks and 0 SKIP; the staging record, preflight, lock, production smoke and auto-rollback all still run."
+}

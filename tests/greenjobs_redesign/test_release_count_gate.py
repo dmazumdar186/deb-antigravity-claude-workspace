@@ -217,3 +217,66 @@ def test_release_execute_outside_ci_refused_by_ci_check_first(promote_spy, tmp_p
 def test_release_calls_promote_when_gate_passes(promote_spy, tmp_path):
     assert release.main(_argv(tmp_path, _matrix())) == 0
     assert len(promote_spy) == 1
+
+
+# --- one-time operator gate override (10 Dec) ---------------------------------------------------------------
+import argparse as _ap  # noqa: E402
+import subprocess as _sp  # noqa: E402
+
+OVR = CODE / "deploy" / "gate_override_2026-12-10.json"
+BASE = json.loads(OVR.read_text(encoding="utf-8"))["base_sha"]
+BEFORE_EXPIRY = dt.datetime(2026, 12, 10, 12, 0, tzinfo=dt.timezone.utc)
+
+
+def _ovr_args(tmp_path, sha, smoke=None, override=OVR):
+    sp = tmp_path / "smoke.json"
+    sp.write_text(json.dumps(smoke if smoke is not None else _smoke()), encoding="utf-8")
+    return _ap.Namespace(gate_override=override, sha=sha, smoke_result=sp)
+
+
+def _has_base():
+    return _sp.run(["git", "cat-file", "-e", BASE], cwd=REPO, capture_output=True).returncode == 0
+
+
+needs_base = pytest.mark.skipif(not _has_base(), reason="base commit not in this clone")
+
+
+@needs_base
+def test_override_passes_on_base_with_clean_smoke(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path)
+    rep = release.apply_gate_override(_ovr_args(tmp_path, BASE), now=BEFORE_EXPIRY)
+    assert rep["verdict"] == "OVERRIDE" and (tmp_path / f"release_gate_override_{BASE[:12]}.json").exists()
+
+
+@needs_base
+def test_override_refuses_after_expiry(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path)
+    late = dt.datetime(2026, 12, 11, 0, 0, tzinfo=dt.timezone.utc)
+    with pytest.raises(release.GateError, match="expired"):
+        release.apply_gate_override(_ovr_args(tmp_path, BASE), now=late)
+
+
+@needs_base
+def test_override_refuses_smoke_skip(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path)
+    bad = _smoke()
+    bad["checks"] = list(bad["checks"]) + [{"name": "x", "status": "skip"}]
+    with pytest.raises(release.GateError, match="0 SKIP"):
+        release.apply_gate_override(_ovr_args(tmp_path, BASE, smoke=bad), now=BEFORE_EXPIRY)
+
+
+@needs_base
+def test_override_refuses_sha_not_descending_from_base(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path)
+    parent = _sp.run(["git", "rev-parse", BASE + "~1"], cwd=REPO, capture_output=True, text=True,
+                     encoding="utf-8", errors="replace").stdout.strip()
+    with pytest.raises(release.GateError, match="does not descend"):
+        release.apply_gate_override(_ovr_args(tmp_path, parent), now=BEFORE_EXPIRY)
+
+
+def test_override_refuses_wrong_kind(tmp_path, monkeypatch):
+    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path)
+    f = tmp_path / "o.json"
+    f.write_text(json.dumps({"kind": "other"}), encoding="utf-8")
+    with pytest.raises(release.GateError, match="kind"):
+        release.apply_gate_override(_ovr_args(tmp_path, BASE, override=f), now=BEFORE_EXPIRY)
