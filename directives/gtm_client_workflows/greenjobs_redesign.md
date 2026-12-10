@@ -947,7 +947,25 @@ the schema and the counts by journey, status and needs.
   2. FAIL quotes the first failed assertion.
   3. BLOCKED quotes the sub-run error, or notes that no assertion ran.
   4. NOT_AUTOMATED names the case's `needs`: live_signin, inbox, staging_write, live_write, ci, or NOT-BUILT.
-- Read-only by construction:
+- All-rows staging mode (2026-12-10): `matrix_run.py --env staging-gj --needs all` runs every case x site row and
+  leaves none NOT_AUTOMATED: live_ro through the browser runner, live_signin / ci / live_write through
+  `matrix_signin.run_one`, staging_write / inbox through `matrix_staging.py` (one shared context per site).
+  1. Refused (exit 2) on any env other than staging-gj. It writes test data (jobs, applications, registrations
+     for run-unique `@example.com` addresses) on staging only, and closes every job it created at the end.
+  2. Needs the staging Access service token in the process env (rotate as `deploy/cloud_release.sh` does, after
+     checking the R2 deploy lock); without it the write rows are BLOCKED, never passed.
+  3. PASS needs an executed assertion; a handler that asserted nothing is BLOCKED. A failed assertion wins over a
+     later block. A row whose main outcome was asserted while a variant could not run is PASS with
+     `evidence.partial` and a reason starting `PARTIAL:` that lists what was NOT RUN.
+  4. BLOCKED reasons are fixed and name the unblocker: staff session (staff-only route, code mailed to a real
+     mailbox), real mailbox (staging mail is dry run, tokens stored hashed), seeded account state, feature not built.
+  5. Rate limits: apply / register 429s wait once for the next ten-minute window; the two cases that provoke a 429
+     (J5-NEG-006, J6-PERF-002) run last, in the last 50 s of a window. Each run uses about 1 sign-in link for
+     synthetic employer A and 2 for B per site (cap 3 an hour, 6 a day, shared with release runs), so leave an hour
+     between full runs.
+  6. Evidence holds no address, token, cookie or CV text. Tests: `tests/greenjobs_matrix/test_matrix_staging.py`
+     (row accounting: enumerated = PASS + FAIL + BLOCKED, no drops, no pass without a check).
+- Read-only by construction (every mode except `--needs all` on staging-gj):
   1. Every browser request that is not GET/HEAD/OPTIONS is aborted. A POST self-test to a `.invalid` host must be aborted
      before the first page, or the run exits.
   2. Analytics hosts are aborted.

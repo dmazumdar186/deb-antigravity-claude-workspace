@@ -2400,7 +2400,12 @@ def parse_args(argv=None):
         description="Run the GreenJobs 97-case matrix (live_ro cases) and write JSON + HTML."
     )
     ap.add_argument("--env", choices=("live", "staging", "staging-gj"), default="live")
-    ap.add_argument("--needs", choices=NEEDS, default="live_ro")
+    ap.add_argument(
+        "--needs",
+        choices=NEEDS + ("all",),
+        default="live_ro",
+        help="one needs class, or `all` (staging-gj only): every case x site row ends PASS, FAIL or BLOCKED",
+    )
     ap.add_argument(
         "--ids", default="", help="comma list of case ids (default: all 97)"
     )
@@ -2439,10 +2444,14 @@ def main(argv=None) -> int:
         print(f"error: unknown case ids: {sorted(unknown)}", file=sys.stderr)
         return 2
     sel = [c for c in cases if not ids or c["id"] in ids]
+    run_all = args.needs == "all"
+    if run_all and args.env != "staging-gj":
+        print("error: --needs all writes test data, so it runs on --env staging-gj only", file=sys.stderr)
+        return 2
     runnable = [
         c
         for c in sel
-        if args.needs == "live_ro"
+        if args.needs in ("live_ro", "all")
         and c["needs"] == "live_ro"
         and c.get("matrix_status") != "NOT-BUILT"
         and "-" not in c.get("sites", [])
@@ -2521,13 +2530,24 @@ def main(argv=None) -> int:
             [c for c in sel if c["needs"] == args.needs], args.env, args.gap, out.parent
         ):
             results[(row["case_id"], row["site"])] = row
+    if run_all and not args.plan:
+        import matrix_staging  # staging_write / inbox checks + the all-rows driver
+
+        staged, info = matrix_staging.run_all(sel, sites, args.env, args.gap, out.parent)
+        for row in staged:
+            results[(row["case_id"], row["site"])] = row
+        meta["staging"] = info
     rows = []
     for c in sel:
         for s in case_sites(c, sites):
             rows.append(
                 results.get((c["id"], s))
                 or static_row(
-                    c, s, args.env, "NOT_AUTOMATED", not_automated_reason(c, args.needs)
+                    c,
+                    s,
+                    args.env,
+                    "BLOCKED" if run_all else "NOT_AUTOMATED",
+                    not_automated_reason(c, "live_ro" if run_all else args.needs),
                 )
             )
     meta["finished_at"] = dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
