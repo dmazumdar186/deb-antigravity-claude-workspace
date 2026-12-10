@@ -1,0 +1,131 @@
+{
+ "meta": {
+  "env": "staging-gj",
+  "needs": "all",
+  "sites": [
+   "ie"
+  ],
+  "date": "2026-12-10",
+  "gap_s": 1.0,
+  "started_at": "2026-12-10T09:04:50+00:00",
+  "finished_at": "2026-12-10T09:04:50+00:00",
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0",
+  "browser": null,
+  "blocked_writes": 0,
+  "blocked_analytics": 0,
+  "guard_selftest": {},
+  "navigations": 0,
+  "http_requests": 0,
+  "idle_timeouts": 0,
+  "access_service_token": false,
+  "hosts": {
+   "ie": {
+    "www": "https://greenjobs-gj-stg-ie.pages.dev",
+    "apex": null,
+    "api": "https://greenjobs-platform-staging.greenjobs.workers.dev"
+   }
+  },
+  "data": {},
+  "source": "tests/greenjobs_matrix/cases.json (TEST_MATRIX.md @ b50f955f)",
+  "budgets": {
+   "load_laptop_ms": 3000,
+   "load_phone_ms": 4000,
+   "ttfb_ms": 800,
+   "api_ms": 800
+  }
+ },
+ "summary": {
+  "cases": 1,
+  "rows": 1,
+  "total": {
+   "PASS": 0,
+   "FAIL": 0,
+   "BLOCKED": 1,
+   "NOT_AUTOMATED": 0,
+   "enumerated": 1,
+   "executed": 0
+  },
+  "by_journey": {
+   "J6": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   }
+  },
+  "by_site": {
+   "ie": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   }
+  },
+  "cases_by_needs": {
+   "live_ro": 0,
+   "live_signin": 0,
+   "live_write": 0,
+   "staging_write": 0,
+   "inbox": 1,
+   "ci": 0
+  },
+  "rows_by_needs": {
+   "inbox": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   }
+  },
+  "matrix_executions": 2,
+  "matrix_executions_covered": 0
+ },
+ "rows": [
+  {
+   "case_id": "J6-EMAIL-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [types_received] Blocked: no mail type was observable this run: the inbox was unreachable (IMAP imap.gmail.com:993 connection refused from this environment) or no mail arrived; staff code, approval, application+CV, unsubscribe confirm an (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "types_received",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: no mail type was observable this run: the inbox was unreachable (IMAP imap.gmail.com:993 connection refused from this environment) or no mail arrived; staff code, approval, application+CV, unsubscribe confirm an",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "types_received",
+      "error": "Blocked: no mail type was observable this run: the inbox was unreachable (IMAP imap.gmail.com:993 connection refused from this environment) or no mail arrived; staff code, approval, application+CV, unsubscribe confirm an"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100904"
+   },
+   "ran_at": "2026-12-10T09:04:50+00:00",
+   "duration_ms": 135,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  }
+ ]
+}

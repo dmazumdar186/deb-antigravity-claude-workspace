@@ -2399,7 +2399,7 @@ def parse_args(argv=None):
         description="Run the GreenJobs 97-case matrix (live_ro cases) and write JSON + HTML."
     )
     ap.add_argument("--env", choices=("live", "staging", "staging-gj"), default="live")
-    ap.add_argument("--needs", choices=NEEDS, default="live_ro")
+    ap.add_argument("--needs", choices=NEEDS + ("all",), default="live_ro")
     ap.add_argument(
         "--ids", default="", help="comma list of case ids (default: all 97)"
     )
@@ -2510,6 +2510,18 @@ def main(argv=None) -> int:
             finally:
                 runner.br.close()
         meta["http_requests"] = runner.http.count
+    if args.needs in ("all", "staging_write", "inbox"):
+        # staging_write + inbox cases run in matrix_staging (staging-gj only); live_ro path above is untouched
+        if args.env != "staging-gj":
+            print("error: staging_write/inbox cases need --env staging-gj", file=sys.stderr)
+            return 2
+        import matrix_staging
+
+        want = ("staging_write", "inbox") if args.needs == "all" else (args.needs,)
+        for row in matrix_staging.run_cases(
+            [c for c in sel if c["needs"] in want], args.env, args.gap, out, sites=sites
+        ):
+            results[(row["case_id"], row["site"])] = row
     rows = []
     for c in sel:
         for s in case_sites(c, sites):

@@ -1,0 +1,2895 @@
+{
+ "meta": {
+  "env": "staging-gj",
+  "needs": "all",
+  "sites": [
+   "ie"
+  ],
+  "date": "2026-12-10",
+  "gap_s": 1.0,
+  "started_at": "2026-12-10T08:33:24+00:00",
+  "finished_at": "2026-12-10T09:03:59+00:00",
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0",
+  "browser": null,
+  "blocked_writes": 0,
+  "blocked_analytics": 0,
+  "guard_selftest": {},
+  "navigations": 0,
+  "http_requests": 0,
+  "idle_timeouts": 0,
+  "access_service_token": false,
+  "hosts": {
+   "ie": {
+    "www": "https://greenjobs-gj-stg-ie.pages.dev",
+    "apex": null,
+    "api": "https://greenjobs-platform-staging.greenjobs.workers.dev"
+   }
+  },
+  "data": {},
+  "source": "tests/greenjobs_matrix/cases.json (TEST_MATRIX.md @ b50f955f)",
+  "budgets": {
+   "load_laptop_ms": 3000,
+   "load_phone_ms": 4000,
+   "ttfb_ms": 800,
+   "api_ms": 800
+  }
+ },
+ "summary": {
+  "cases": 59,
+  "rows": 59,
+  "total": {
+   "PASS": 8,
+   "FAIL": 2,
+   "BLOCKED": 49,
+   "NOT_AUTOMATED": 0,
+   "enumerated": 59,
+   "executed": 10
+  },
+  "by_journey": {
+   "J1": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 26,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 26,
+    "executed": 0
+   },
+   "J2": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 7,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 7,
+    "executed": 0
+   },
+   "J3": {
+    "PASS": 0,
+    "FAIL": 1,
+    "BLOCKED": 6,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 7,
+    "executed": 1
+   },
+   "J4": {
+    "PASS": 1,
+    "FAIL": 0,
+    "BLOCKED": 6,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 7,
+    "executed": 1
+   },
+   "J5": {
+    "PASS": 6,
+    "FAIL": 0,
+    "BLOCKED": 3,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 9,
+    "executed": 6
+   },
+   "J6": {
+    "PASS": 1,
+    "FAIL": 1,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 3,
+    "executed": 2
+   }
+  },
+  "by_site": {
+   "-": {
+    "PASS": 1,
+    "FAIL": 0,
+    "BLOCKED": 2,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 3,
+    "executed": 1
+   },
+   "ie": {
+    "PASS": 7,
+    "FAIL": 2,
+    "BLOCKED": 47,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 56,
+    "executed": 9
+   }
+  },
+  "cases_by_needs": {
+   "live_ro": 0,
+   "live_signin": 0,
+   "live_write": 0,
+   "staging_write": 40,
+   "inbox": 19,
+   "ci": 0
+  },
+  "rows_by_needs": {
+   "inbox": {
+    "PASS": 0,
+    "FAIL": 2,
+    "BLOCKED": 17,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 19,
+    "executed": 2
+   },
+   "staging_write": {
+    "PASS": 8,
+    "FAIL": 0,
+    "BLOCKED": 32,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 40,
+    "executed": 8
+   }
+  },
+  "matrix_executions": 155,
+  "matrix_executions_covered": 12
+ },
+ "rows": [
+  {
+   "case_id": "J1-SIGNIN-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-006",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-008",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [unlisted_alias] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (2 assertions passed before that)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/",
+    "assertion": "[unlisted_alias] admin_behind_access: HTTP 302 without credentials",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "unlisted_alias",
+      "name": "admin_behind_access",
+      "ok": true,
+      "detail": "HTTP 302 without credentials",
+      "url": "https://greenjobs-gj-stg-ie.pages.dev/admin/"
+     },
+     {
+      "sub": "unlisted_alias",
+      "name": "redirect_is_access_login",
+      "ok": true,
+      "detail": "redirect host misty-sea-a24f.cloudflareaccess.com",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "unlisted_alias",
+      "dim": true,
+      "asserts": 2,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "unlisted_alias",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:53+00:00",
+   "duration_ms": 328,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-009",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-010",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [access_otp] Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "access_otp",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "access_otp",
+      "error": "Blocked: the Cloudflare Access one-time PIN is emailed only to an Access-listed staff address (redacted, operator-held); the test inbox's plus-aliases are not Access-allowed identities, and only mail to a gjtest alias ma"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-POST-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_job_console] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_job_console",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_job_console",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-POST-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_job_console] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_job_console",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_job_console",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-POST-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_job_console] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_job_console",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_job_console",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-POST-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_job_console] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_job_console",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_job_console",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-POST-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [job_post_refusals] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "job_post_refusals",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "job_post_refusals",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-006",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [logo_upload] Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "logo_upload",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "logo_upload",
+      "error": "Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-COMPANY-007",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [logo_upload] Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "logo_upload",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "logo_upload",
+      "error": "Blocked: company logo upload (no route in the Worker for a service token or an unauthenticated caller; staff console) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, e"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-006",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-008",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [staff_flow] Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "staff_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "staff_flow",
+      "error": "Blocked: staff console unreachable for the service token: HTTP 401 from greenjobs-gj-stg-ie.pages.dev/api/admin/jobs (Cloudflare Access rejected the service token)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_signin_link] Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_signin_link",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_signin_link",
+      "error": "Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_signin_link] Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_signin_link",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_signin_link",
+      "error": "Blocked: existing migrated employer logins are redacted, operator-held addresses; the matrix inbox cannot receive their links, and a new employer cannot be approved without staff"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "2 sub-run(s) could not complete; first: [no_enumeration] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[bad_links] tampered_link_400: HTTP 400",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "bad_links",
+      "name": "tampered_link_400",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "no_enumeration",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "bad_links",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "employer_states",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: disabled login / needs_recovery / rejected-registration sign-in need a staff-created or staff-rejected account (staff-only route); only unknown-address and bad-link are reachable",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "no_enumeration",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "employer_states",
+      "error": "Blocked: disabled login / needs_recovery / rejected-registration sign-in need a staff-created or staff-rejected account (staff-only route); only unknown-address and bad-link are reachable"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:27+00:00",
+   "duration_ms": 1079,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J2-JOBS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_flow] Blocked: post, edit, close, reopen with credit use: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created fr (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: post, edit, close, reopen with credit use: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created fr",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_flow",
+      "error": "Blocked: post, edit, close, reopen with credit use: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created fr"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_flow] Blocked: post refused at 0 / NULL credits: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outsid (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: post refused at 0 / NULL credits: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outsid",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_flow",
+      "error": "Blocked: post refused at 0 / NULL credits: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outsid"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_flow] Blocked: documents / reference field: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: documents / reference field: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_flow",
+      "error": "Blocked: documents / reference field: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_flow] Blocked: multi-region post: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: multi-region post: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_flow",
+      "error": "Blocked: multi-region post: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created from outside"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-PROFILE-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [imported_candidate] Blocked: an imported candidate with migrated data lives under its own (redacted) address; the test alias has no imported account and importing is staff-only (POST /api/admin/import) (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "imported_candidate",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: an imported candidate with migrated data lives under its own (redacted) address; the test alias has no imported account and importing is staff-only (POST /api/admin/import)",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "imported_candidate",
+      "error": "Blocked: an imported candidate with migrated data lives under its own (redacted) address; the test alias has no imported account and importing is staff-only (POST /api/admin/import)"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:29+00:00",
+   "duration_ms": 0,
+   "journey": "J3",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-PROFILE-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [None] IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [
+     {
+      "sub": null,
+      "error": "IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:28+00:00",
+   "duration_ms": 0,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-PROFILE-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "2 sub-run(s) could not complete; first: [deleted_account_signin] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[expired_link] garbage_link_400: HTTP 400",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "expired_link",
+      "name": "garbage_link_400",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "deleted_account_signin",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "expired_link",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "needs_recovery",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: a needs_recovery account exists only from an import flagged by staff; none can be created from outside",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "deleted_account_signin",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "needs_recovery",
+      "error": "Blocked: a needs_recovery account exists only from an import flagged by staff; none can be created from outside"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:28+00:00",
+   "duration_ms": 891,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J3-PROFILE-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [hostile_profile] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "hostile_profile",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "hostile_profile",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:28+00:00",
+   "duration_ms": 0,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-ALERTS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "1 of 1 assertions failed; first: [signup_confirm_unsubscribe] signup_202: HTTP 500",
+   "evidence": {
+    "url": null,
+    "assertion": "[signup_confirm_unsubscribe] signup_202: HTTP 500",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "signup_confirm_unsubscribe",
+      "name": "signup_202",
+      "ok": false,
+      "detail": "HTTP 500",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "signup_confirm_unsubscribe",
+      "dim": true,
+      "asserts": 1,
+      "failed": 1,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "alert_digest_mail",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the alert digest mail is produced by the scheduled cron tick; no endpoint triggers it for a test alias, so 'receive alert in real inbox' is not observable",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "signup_confirm_unsubscribe",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "alert_digest_mail",
+      "error": "Blocked: the alert digest mail is produced by the scheduled cron tick; no endpoint triggers it for a test alias, so 'receive alert in real inbox' is not observable"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:29+00:00",
+   "duration_ms": 15015,
+   "journey": "J3",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-ALERTS-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_application_mail] Blocked: staging delivers applications DRY_RUN (delivery=dry_run): the employer mail with the CV is never sent, so no attachment can arrive (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[employer_application_mail] apply_recorded: HTTP 201 delivery=dry_run",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "employer_application_mail",
+      "name": "apply_recorded",
+      "ok": true,
+      "detail": "HTTP 201 delivery=dry_run",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "employer_application_mail",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": "Blocked: staging delivers applications DRY_RUN (delivery=dry_run): the employer mail with the CV is never sent, so no attachment can arrive",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_application_mail",
+      "error": "Blocked: staging delivers applications DRY_RUN (delivery=dry_run): the employer mail with the CV is never sent, so no attachment can arrive"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:45+00:00",
+   "duration_ms": 4678,
+   "journey": "J3",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J3-ALERTS-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [ledger] Blocked: 'no list_mail_ledger row' / 'no alert after unsubscribe' are D1 facts; no endpoint exposes the ledger and the service token has no D1 read (2 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[tampered_unsubscribe] tampered_400: HTTP 400",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "tampered_unsubscribe",
+      "name": "tampered_400",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     },
+     {
+      "sub": "tampered_unsubscribe",
+      "name": "tampered_confirm_400",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "tampered_unsubscribe",
+      "dim": true,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "ledger",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: 'no list_mail_ledger row' / 'no alert after unsubscribe' are D1 facts; no endpoint exposes the ledger and the service token has no D1 read",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "ledger",
+      "error": "Blocked: 'no list_mail_ledger row' / 'no alert after unsubscribe' are D1 facts; no endpoint exposes the ledger and the service token has no D1 read"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:44+00:00",
+   "duration_ms": 1055,
+   "journey": "J3",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J4-ONBOARD-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "2 sub-run(s) could not complete; first: [register_and_pending] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "register_and_pending",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "staff_approve",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: approve and the 'approved' email (POST /api/admin/registrations/:id/approve) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, edit; index.js admin() refuses a ",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "register_and_pending",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "staff_approve",
+      "error": "Blocked: approve and the 'approved' email (POST /api/admin/registrations/:id/approve) needs a staff Access identity: staff-only route (Access staff identity: people approve, set credits, edit; index.js admin() refuses a "
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:30+00:00",
+   "duration_ms": 1151,
+   "journey": "J4",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-ONBOARD-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [employer_flow] Blocked: receive credits from staff, post first job: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created f (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "employer_flow",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: receive credits from staff, post first job: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created f",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "employer_flow",
+      "error": "Blocked: receive credits from staff, post first job: needs an approved employer with credits; approval and credits are staff-only (index.js admin(): service token refused), so no employer console session can be created f"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:29+00:00",
+   "duration_ms": 0,
+   "journey": "J4",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-ONBOARD-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "3 sub-run(s) could not complete; first: [pending_cannot_post] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[tampered_link_refused] bad_link_400: HTTP 400",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "tampered_link_refused",
+      "name": "bad_link_400",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "pending_cannot_post",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "no_approval_mail_before_approval",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "tampered_link_refused",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "reused_link_refused",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "pending_cannot_post",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "no_approval_mail_before_approval",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "reused_link_refused",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:31+00:00",
+   "duration_ms": 741,
+   "journey": "J4",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J4-NEG-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [company_edge_input] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[company_edge_input] register_accepted: HTTP 200",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "company_edge_input",
+      "name": "register_accepted",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "company_edge_input",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "company_edge_input",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:29+00:00",
+   "duration_ms": 1093,
+   "journey": "J4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-NEG-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [duplicate_company] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "duplicate_company",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "duplicate_company",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:32+00:00",
+   "duration_ms": 0,
+   "journey": "J4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J4-NEG-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "4 assertions passed across 4 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[bad_email] refused_email: HTTP 400 fields=['email']",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "bad_email",
+      "name": "refused_email",
+      "ok": true,
+      "detail": "HTTP 400 fields=['email']",
+      "url": null
+     },
+     {
+      "sub": "bad_phone",
+      "name": "refused_phone",
+      "ok": true,
+      "detail": "HTTP 400 fields=['phone']",
+      "url": null
+     },
+     {
+      "sub": "bad_website",
+      "name": "refused_website",
+      "ok": true,
+      "detail": "HTTP 400 fields=['website']",
+      "url": null
+     },
+     {
+      "sub": "bad_length",
+      "name": "refused_length",
+      "ok": true,
+      "detail": "HTTP 400 fields=['company_name']",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "bad_email",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "bad_phone",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "bad_website",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "bad_length",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:32+00:00",
+   "duration_ms": 597005,
+   "journey": "J4",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J4-NEG-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [post_before_approval] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "post_before_approval",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "post_before_approval",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:32+00:00",
+   "duration_ms": 0,
+   "journey": "J4",
+   "priority": "P0",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J5-REGISTER-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [register_signin] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[register_signin] register_accepted: HTTP 200",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "register_signin",
+      "name": "register_accepted",
+      "ok": true,
+      "detail": "HTTP 200",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "register_signin",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "register_signin",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:24+00:00",
+   "duration_ms": 676,
+   "journey": "J5",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J5-REGISTER-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [None] IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [
+     {
+      "sub": null,
+      "error": "IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:24+00:00",
+   "duration_ms": 0,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J5-REGISTER-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "2 sub-run(s) could not complete; first: [reused_link] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "reused_link",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "existing_address_no_enumeration",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "reused_link",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "existing_address_no_enumeration",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:24+00:00",
+   "duration_ms": 0,
+   "journey": "J5",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J5-NEG-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "2 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[edge_apply] plus_address_cv_5mb_accepted: HTTP 201 delivery=dry_run",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "edge_apply",
+      "name": "plus_address_cv_5mb_accepted",
+      "ok": true,
+      "detail": "HTTP 201 delivery=dry_run",
+      "url": null
+     },
+     {
+      "sub": "edge_apply",
+      "name": "apply_once_one_row",
+      "ok": true,
+      "detail": "second HTTP 200 status=already_received",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "edge_apply",
+      "dim": true,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:50+00:00",
+   "duration_ms": 1686,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J5-NEG-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "3 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[bad_email] bad_email_12: HTTP 400 fields=['email']",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "bad_email",
+      "name": "bad_email_12",
+      "ok": true,
+      "detail": "HTTP 400 fields=['email']",
+      "url": null
+     },
+     {
+      "sub": "bad_email",
+      "name": "bad_email_3",
+      "ok": true,
+      "detail": "HTTP 400 fields=['email']",
+      "url": null
+     },
+     {
+      "sub": "bad_email",
+      "name": "bad_email_312",
+      "ok": true,
+      "detail": "HTTP 400 fields=['email']",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "bad_email",
+      "dim": true,
+      "asserts": 3,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:33:24+00:00",
+   "duration_ms": 2543,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J5-NEG-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "2 assertions passed across 2 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[oversize] oversize_413: HTTP 413 error=cv_too_large",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "oversize",
+      "name": "oversize_413",
+      "ok": true,
+      "detail": "HTTP 413 error=cv_too_large",
+      "url": null
+     },
+     {
+      "sub": "wrong_type",
+      "name": "wrong_type_415_or_400",
+      "ok": true,
+      "detail": "HTTP 415 error=cv_type",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "oversize",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     },
+     {
+      "name": "wrong_type",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:51+00:00",
+   "duration_ms": 2088,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J5-NEG-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "2 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[double_apply] first_accepted: HTTP 201",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "double_apply",
+      "name": "first_accepted",
+      "ok": true,
+      "detail": "HTTP 201",
+      "url": null
+     },
+     {
+      "sub": "double_apply",
+      "name": "second_deduplicated",
+      "ok": true,
+      "detail": "HTTP 200 status=already_received",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "double_apply",
+      "dim": true,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:43:53+00:00",
+   "duration_ms": 597784,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J5-NEG-005",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "9 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[hostile_fields] script_not_5xx: HTTP 201",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "hostile_fields",
+      "name": "script_not_5xx",
+      "ok": true,
+      "detail": "HTTP 201",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "script_not_reflected_raw",
+      "ok": true,
+      "detail": "response carries no raw markup",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "sql_not_5xx",
+      "ok": true,
+      "detail": "HTTP 201",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "sql_not_reflected_raw",
+      "ok": true,
+      "detail": "response carries no raw markup",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "crlf_name_not_5xx",
+      "ok": true,
+      "detail": "HTTP 400",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "crlf_name_not_reflected_raw",
+      "ok": true,
+      "detail": "response carries no raw markup",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "crlf_refused",
+      "ok": true,
+      "detail": "HTTP 400 (header injection refused)",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "note_script_not_5xx",
+      "ok": true,
+      "detail": "HTTP 201",
+      "url": null
+     },
+     {
+      "sub": "hostile_fields",
+      "name": "note_script_not_reflected_raw",
+      "ok": true,
+      "detail": "response carries no raw markup",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "hostile_fields",
+      "dim": true,
+      "asserts": 9,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T08:53:51+00:00",
+   "duration_ms": 601582,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J5-NEG-006",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "PASS",
+   "reason": "2 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[apply_rate_limit] 429_past_limit: status sequence [201, 201, 201, 201, 201, 429]",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "apply_rate_limit",
+      "name": "429_past_limit",
+      "ok": true,
+      "detail": "status sequence [201, 201, 201, 201, 201, 429]",
+      "url": null
+     },
+     {
+      "sub": "apply_rate_limit",
+      "name": "never_5xx",
+      "ok": true,
+      "detail": "max 429",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "apply_rate_limit",
+      "dim": true,
+      "asserts": 2,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:54+00:00",
+   "duration_ms": 5060,
+   "journey": "J5",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J6-EMAIL-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "2 of 2 assertions failed; first: [types_received] confirm_received: sign-up / company confirmation mail received",
+   "evidence": {
+    "url": null,
+    "assertion": "[types_received] confirm_received: sign-up / company confirmation mail received",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "types_received",
+      "name": "confirm_received",
+      "ok": false,
+      "detail": "sign-up / company confirmation mail received",
+      "url": null
+     },
+     {
+      "sub": "types_received",
+      "name": "alert_mail_received",
+      "ok": false,
+      "detail": "alert confirmation mail received",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "types_received",
+      "dim": true,
+      "asserts": 2,
+      "failed": 2,
+      "error": "Blocked: types not observable: alert, application_cv, approval, confirm, ops_alert, signin_link, staff_code, unsubscribe_confirm (staff code: Access to staff only; approval: staff-only route; application+CV: DRY_RUN; uns",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "types_received",
+      "error": "Blocked: types not observable: alert, application_cv, approval, confirm, ops_alert, signin_link, staff_code, unsubscribe_confirm (staff code: Access to staff only; approval: staff-only route; application+CV: DRY_RUN; uns"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-EMAIL-002",
+   "env": "staging-gj",
+   "site": "-",
+   "status": "BLOCKED",
+   "reason": "1 sub-run(s) could not complete; first: [suppression_cap] Blocked: bounce/suppression, the daily cap and the retry cron are D1 + scheduler facts (mail_events); no external trigger or read exists. Suppressed-address re-send is unit-tested in the Worker repo (0 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": null,
+    "screenshot": null,
+    "checks": [],
+    "subs": [
+     {
+      "name": "suppression_cap",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: bounce/suppression, the daily cap and the retry cron are D1 + scheduler facts (mail_events); no external trigger or read exists. Suppressed-address re-send is unit-tested in the Worker repo",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "suppression_cap",
+      "error": "Blocked: bounce/suppression, the daily cap and the retry cron are D1 + scheduler facts (mail_events); no external trigger or read exists. Suppressed-address re-send is unit-tested in the Worker repo"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:59+00:00",
+   "duration_ms": 0,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-PERF-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "3 assertions passed across 1 sub-runs",
+   "evidence": {
+    "url": null,
+    "assertion": "[burst] no_5xx: 0 of 40 responses were 5xx",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "burst",
+      "name": "no_5xx",
+      "ok": true,
+      "detail": "0 of 40 responses were 5xx",
+      "url": null
+     },
+     {
+      "sub": "burst",
+      "name": "limit_returns_429",
+      "ok": true,
+      "detail": "2 x HTTP 429 of 40",
+      "url": null
+     },
+     {
+      "sub": "burst",
+      "name": "no_transport_errors",
+      "ok": true,
+      "detail": "0 transport errors",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "burst",
+      "dim": true,
+      "asserts": 3,
+      "failed": 0,
+      "error": null,
+      "skipped": null
+     }
+    ],
+    "errors": [],
+    "notes": [],
+    "run_id": "12100833"
+   },
+   "ran_at": "2026-12-10T09:03:53+00:00",
+   "duration_ms": 1169,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "staging_write",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  }
+ ]
+}

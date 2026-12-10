@@ -1,0 +1,226 @@
+{
+ "meta": {
+  "env": "staging-gj",
+  "needs": "all",
+  "sites": [
+   "ie"
+  ],
+  "date": "2026-12-10",
+  "gap_s": 1.0,
+  "started_at": "2026-12-10T09:04:34+00:00",
+  "finished_at": "2026-12-10T09:04:36+00:00",
+  "ua": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0",
+  "browser": null,
+  "blocked_writes": 0,
+  "blocked_analytics": 0,
+  "guard_selftest": {},
+  "navigations": 0,
+  "http_requests": 0,
+  "idle_timeouts": 0,
+  "access_service_token": false,
+  "hosts": {
+   "ie": {
+    "www": "https://greenjobs-gj-stg-ie.pages.dev",
+    "apex": null,
+    "api": "https://greenjobs-platform-staging.greenjobs.workers.dev"
+   }
+  },
+  "data": {},
+  "source": "tests/greenjobs_matrix/cases.json (TEST_MATRIX.md @ b50f955f)",
+  "budgets": {
+   "load_laptop_ms": 3000,
+   "load_phone_ms": 4000,
+   "ttfb_ms": 800,
+   "api_ms": 800
+  }
+ },
+ "summary": {
+  "cases": 2,
+  "rows": 2,
+  "total": {
+   "PASS": 0,
+   "FAIL": 1,
+   "BLOCKED": 1,
+   "NOT_AUTOMATED": 0,
+   "enumerated": 2,
+   "executed": 1
+  },
+  "by_journey": {
+   "J3": {
+    "PASS": 0,
+    "FAIL": 0,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 0
+   },
+   "J6": {
+    "PASS": 0,
+    "FAIL": 1,
+    "BLOCKED": 0,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 1,
+    "executed": 1
+   }
+  },
+  "by_site": {
+   "ie": {
+    "PASS": 0,
+    "FAIL": 1,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 2,
+    "executed": 1
+   }
+  },
+  "cases_by_needs": {
+   "live_ro": 0,
+   "live_signin": 0,
+   "live_write": 0,
+   "staging_write": 0,
+   "inbox": 2,
+   "ci": 0
+  },
+  "rows_by_needs": {
+   "inbox": {
+    "PASS": 0,
+    "FAIL": 1,
+    "BLOCKED": 1,
+    "NOT_AUTOMATED": 0,
+    "enumerated": 2,
+    "executed": 1
+   }
+  },
+  "matrix_executions": 4,
+  "matrix_executions_covered": 0
+ },
+ "rows": [
+  {
+   "case_id": "J3-ALERTS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "2 sub-run(s) could not complete; first: [signup_confirm_unsubscribe] Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111 (1 assertions passed before that)",
+   "evidence": {
+    "url": null,
+    "assertion": "[signup_confirm_unsubscribe] signup_202: HTTP 202",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "signup_confirm_unsubscribe",
+      "name": "signup_202",
+      "ok": true,
+      "detail": "HTTP 202",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "signup_confirm_unsubscribe",
+      "dim": true,
+      "asserts": 1,
+      "failed": 0,
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111",
+      "skipped": null
+     },
+     {
+      "name": "alert_digest_mail",
+      "dim": true,
+      "asserts": 0,
+      "failed": 0,
+      "error": "Blocked: the alert digest mail is produced by the scheduled cron tick; no endpoint triggers it for a test alias, so 'receive alert in real inbox' is not observable",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "signup_confirm_unsubscribe",
+      "error": "Blocked: IMAP imap.gmail.com:993 unreachable from this environment: ConnectionRefusedError 111"
+     },
+     {
+      "sub": "alert_digest_mail",
+      "error": "Blocked: the alert digest mail is produced by the scheduled cron tick; no endpoint triggers it for a test alias, so 'receive alert in real inbox' is not observable"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100904"
+   },
+   "ran_at": "2026-12-10T09:04:34+00:00",
+   "duration_ms": 1028,
+   "journey": "J3",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-EMAIL-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "2 of 2 assertions failed; first: [types_received] confirm_received: sign-up / company confirmation mail received",
+   "evidence": {
+    "url": null,
+    "assertion": "[types_received] confirm_received: sign-up / company confirmation mail received",
+    "screenshot": null,
+    "checks": [
+     {
+      "sub": "types_received",
+      "name": "confirm_received",
+      "ok": false,
+      "detail": "sign-up / company confirmation mail received",
+      "url": null
+     },
+     {
+      "sub": "types_received",
+      "name": "alert_mail_received",
+      "ok": false,
+      "detail": "alert confirmation mail received",
+      "url": null
+     }
+    ],
+    "subs": [
+     {
+      "name": "types_received",
+      "dim": true,
+      "asserts": 2,
+      "failed": 2,
+      "error": "Blocked: no mail type was observable this run: the inbox was unreachable (IMAP imap.gmail.com:993 connection refused from this environment) or no mail arrived; staff code, approval, application+CV, unsubscribe confirm an",
+      "skipped": null
+     },
+     {
+      "name": "types_received",
+      "dim": true,
+      "asserts": 2,
+      "failed": 2,
+      "error": "Blocked: types not observable: alert, application_cv, approval, confirm, ops_alert, signin_link, staff_code, unsubscribe_confirm (staff code: Access to staff only; approval: staff-only route; application+CV: DRY_RUN; uns",
+      "skipped": null
+     }
+    ],
+    "errors": [
+     {
+      "sub": "types_received",
+      "error": "Blocked: no mail type was observable this run: the inbox was unreachable (IMAP imap.gmail.com:993 connection refused from this environment) or no mail arrived; staff code, approval, application+CV, unsubscribe confirm an"
+     },
+     {
+      "sub": "types_received",
+      "error": "Blocked: types not observable: alert, application_cv, approval, confirm, ops_alert, signin_link, staff_code, unsubscribe_confirm (staff code: Access to staff only; approval: staff-only route; application+CV: DRY_RUN; uns"
+     }
+    ],
+    "notes": [],
+    "run_id": "12100904"
+   },
+   "ran_at": "2026-12-10T09:04:36+00:00",
+   "duration_ms": 0,
+   "journey": "J6",
+   "priority": "P0",
+   "needs": "inbox",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  }
+ ]
+}
