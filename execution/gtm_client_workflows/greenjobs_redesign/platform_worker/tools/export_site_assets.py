@@ -3,10 +3,8 @@
 description: The Worker renders job pages from D1 with the SAME templates and
   shell as build_site.py. It cannot read src/templates at runtime, so this
   script freezes them into src/site_assets.gen.js (templates _shell, job, jobs,
-  _fit, landing; the two edition maps; per-site shell data: contact, network sites,
-  social links, B Corp / 1% badge sizes; quick-match examples; the SEO landing
-  specs build_site.LANDINGS and their location set LANDING_LOC, so the Worker
-  renders /{ed}/<landing-slug>/ from D1 with the same rules). --check exits 1
+  _fit; the two edition maps; per-site shell data: contact, network sites,
+  social links, B Corp / 1% badge sizes; quick-match examples). --check exits 1
   when the committed file is stale, so a template edit cannot silently drift
   from the Worker (run_tests.sh runs --check).
 inputs: --src <redesign src dir> (default: deliverables/greenjobs_redesign_2026-09-22/src),
@@ -29,7 +27,7 @@ sys.path.insert(0, str(WORKER.parent))
 import build_site  # noqa: E402
 
 OUT = WORKER / "src" / "site_assets.gen.js"
-TEMPLATES = ("_shell", "job", "jobs", "_fit", "landing")
+TEMPLATES = ("_shell", "job", "jobs", "_fit")
 
 
 def payload(src: Path) -> dict:
@@ -69,15 +67,6 @@ def payload(src: Path) -> dict:
             for ed in ("ie", "uk")
         },
         "shell": shell,
-        # P0 9 Dec: the SEO landing pages (G2) are Worker-rendered from D1; sets become sorted lists
-        "landings": {
-            ed: [
-                {k: sorted(v) if isinstance(v, set) else v for k, v in spec.items()}
-                for spec in specs
-            ]
-            for ed, specs in build_site.LANDINGS.items()
-        },
-        "landing_loc": {ed: sorted(v) for ed, v in build_site.LANDING_LOC.items()},
         "nations": build_site.UK_NATION_PLACES,  # eye r3 m3: displayLocation's nation check (same table as build_site)
         "analytics": analytics(src),
         "brand": brand(src),

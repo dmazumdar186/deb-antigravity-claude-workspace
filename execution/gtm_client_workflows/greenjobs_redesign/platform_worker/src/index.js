@@ -20,7 +20,6 @@ import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
 import { boardJobsRoute, boardRoute, configRoute, statsRoute } from './routes/board.js';
-import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
@@ -42,32 +41,7 @@ const NEWSLETTER_ADMIN = /^\/api\/admin\/newsletters(\/|$)/;
 const OLD_JOB_PATH = /^\/jobs\/(\d{1,20})\/[^/]*\.asp$/i;
 // Cron retry lease: a row a tick claimed is not picked again for 5 min (> 25 rows x 10 s send timeout).
 const RETRY_LEASE_MS = 5 * 60 * 1000;
-const STATIC_UNDER_ROUTE = /^\/(ie|uk)\/(sectors|employers)\/(index\.html)?$/;
-// P0 9 Dec: the header on the Worker's own static-fallback subrequest (see staticFallback).
-export const FALLBACK_HEADER = 'x-gj-fallback';
-const liveUnavailable = () => new Response('Service temporarily unavailable. Please try again in a minute.', {
-  status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' },
-});
-/**
- * The static copy of an employer / landing page (Pages, the origin behind the route) when the live render failed.
- * Marked `x-gj-render: static-fallback` and never cached, so the live page returns as soon as D1 answers. The origin
- * failing too = 503 (fail loud: no stale page and no 500).
- */
-async function staticFallback(request, originFetch) {
-  const headers = new Headers(request.headers);
-  headers.set(FALLBACK_HEADER, '1');
-  let res;
-  try {
-    res = await originFetch(new Request(request.url, { method: request.method, headers, redirect: 'manual' }));
-  } catch (e) {
-    console.error('worker: static fallback failed', e && e.name ? e.name : 'Error', new URL(request.url).pathname);
-    return liveUnavailable();
-  }
-  const out = new Response(res.body, res);
-  out.headers.set('x-gj-render', 'static-fallback');
-  out.headers.set('Cache-Control', 'no-store');
-  return out;
-}
+const STATIC_UNDER_ROUTE =/^\/(ie|uk)\/sectors\/(index\.html)?$/;
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
@@ -306,25 +280,9 @@ export function createHandler(deps = {}) {
         const live = (await getJob(env, site, `${site}:strat:${old[1]}`, now, null)).status === 200;
         return new Response(null, { status: 301, headers: { Location: `/${site}/jobs/${live ? `${old[1]}/` : ''}`, 'Cache-Control': 'public, max-age=300' } });
       }
-      // P0 9 Dec: employer and landing pages are rendered here from D1 (their wrangler.toml routes); their static copy
-      // is only the fallback when the render fails (D1 down). A request that already is that fallback (staging: the
-      // Pages proxy hands it back to this Worker) answers 503 instead of looping.
-      const livePage = isLivePagePath(path);
-      if (livePage && request.headers.get(FALLBACK_HEADER)) return liveUnavailable();
-      const slash = method === 'GET' || method === 'HEAD' ? slashRedirectPath(path) : null;
-      if (slash) return new Response(null, { status: 301, headers: { Location: `${slash}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
-      let page;
-      try {
-        page = await cached(request, ctx, async () => markWorkerRender((await boardRoute(request, env, site, now)) || (await landingRoute(request, env, site, now))));
-      } catch (e) {
-        if (!livePage) throw e;
-        const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
-        console.error('worker: live page failed, static fallback', e && e.name ? e.name : 'Error', msg, path);
-        return staticFallback(request, originFetch);
-      }
+      const page = await cached(request, ctx, async () => markWorkerRender(await boardRoute(request, env, site, now)));
       if (page) return page;
-      // The /{site}/sectors/* and /{site}/employers/* routes also cover the static overviews: hand them back to the
-      // origin (Pages).
+      // The /{site}/sectors/* route also covers the static sectors overview: hand it back to the origin (Pages).
       if (STATIC_UNDER_ROUTE.test(path)) return originFetch(request);
     }
 
