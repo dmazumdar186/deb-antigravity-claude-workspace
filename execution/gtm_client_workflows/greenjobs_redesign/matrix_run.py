@@ -31,6 +31,7 @@ outputs: <out>.json and <out>.html (default
 from __future__ import annotations
 
 import argparse
+import hashlib
 import base64
 import datetime as dt
 import html
@@ -2419,6 +2420,7 @@ def parse_args(argv=None):
         help=f"seconds between navigations/requests (floor {MIN_GAP})",
     )
     ap.add_argument("--sample-jobs", type=int, default=6)
+    ap.add_argument("--run-id", default="", help="release run id, recorded as meta.run_id (read by release_count_gate.py)")
     return ap.parse_args(argv)
 
 
@@ -2470,6 +2472,8 @@ def main(argv=None) -> int:
         "needs": args.needs,
         "sites": sites,
         "date": date,
+        "run_id": args.run_id or None,
+        "cases_sha256": hashlib.sha256(CASES_PATH.read_bytes()).hexdigest(),
         "gap_s": args.gap,
         "started_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "finished_at": None,

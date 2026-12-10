@@ -406,6 +406,15 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      staging artifact; `release.py promote --execute` (previous versions, D1 export to the client's R2,
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
+  3a. Release count gate (operator 10 Dec: "ALL TEST CASES SHOULD BE RUN, NOTHING CAN BE SKIPPED"): before any
+     promote, run `matrix_run.py --run-id <id>` (writes meta.run_id, cases_sha256) and `smoke.py --out smoke.json`,
+     then `release.py promote ... --matrix-results <matrix.json> --smoke-result smoke.json --run-id <id>
+     [--max-age-min 120]`. promote calls `deploy/release_count_gate.py` (also runnable alone) and refuses (exit 3)
+     unless all 97 case ids of `tests/greenjobs_matrix/cases.json` are PASS (no NOT_AUTOMATED, BLOCKED, SKIP, FAIL,
+     missing or duplicate rows), the results carry this run id, are under 120 min old, cases.json sha matches, and
+     the smoke has 0 SKIP. `--execute` without the three flags is refused; dry-run prints "would refuse". Report:
+     `deliverables/greenjobs_migration_2026-11-06/qa/evidence/release_gate_<run_id>.json`. Tests:
+     `tests/greenjobs_redesign/test_release_count_gate.py`.
   3b. Cloud route (operator 8 Dec, option 2; GitHub Actions has no Cloudflare secrets and the proxy blocks
      writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
      session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
