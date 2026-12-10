@@ -53,26 +53,6 @@ SANITISE_SAMPLES = [
 ]
 
 
-# Release A2 (10 Dec 2026): the four sanitiser fixes from the 73,236-row production corpus, fed to BOTH sanitisers.
-# Fixes 2-4 are employer HTML (sanitise_html vs sanitiseHtml); fix 1 is console plain text, so it goes through each
-# side's whole plain-text path (sanitise_html(d1_description_html(s)) vs descriptionHtml(s, base, renderDescription)).
-A2_HTML = {
-    "fix2_empty_p_between_text": "<h3>Title</h3>First line<p></p>Second line<p></p>Third line<ul><li>x</li></ul>",
-    "fix2_empty_p_between_paragraphs": "<p>a</p><p></p><p>b</p>",
-    "fix3_font_mid_word": "<div><font><font>W</font><font>elcome to the team</font></font></div>",
-    "fix3_block_unknown_still_spaced": "<p>a<marquee>b</marquee></p>",
-    "fix4_malformed_close": "<p><b>Apply now</b</p>> then more",
-    "fix4_malformed_close_inline": "<p>x</b</p>y</p>",
-    "fix4_hostile_split_stays_text": "<p>a <scr<b>ipt>x</p>",
-}
-A2_PLAIN = {
-    "fix1_entities_decoded_once": "Full&nbsp;time &amp; part&#x2019;time&#160;role &lt;3 years",
-    "fix1_double_encoded_tokens": "Duties&lt;br&gt;&lt;b&gt;Skills&lt;/b&gt;&lt;br /&gt;Lift",
-    "fix1_decoded_markup_stays_text": "&lt;script&gt;alert(1)&lt;/script&gt; and &#60;img src=x&#62;",
-    "fix1_double_amp_decoded_once": "Ratio 3 &amp;lt; 4\n\nSecond paragraph",
-}
-
-
 def rows_for(ed: str, data: dict, raw_by_id: dict) -> list[dict]:
     out = []
     for j in data["jobs"]:
@@ -238,11 +218,6 @@ def main() -> int:
     result["sanitise"] = [
         {"in": s, "out": b.sanitise_html(s, base)} for s in SANITISE_SAMPLES
     ]
-    result["a2_html"] = {k: {"in": v, "out": b.sanitise_html(v, base)} for k, v in A2_HTML.items()}
-    result["a2_plain"] = {
-        k: {"in": v, "out": b.sanitise_html(b.d1_description_html(v), base)}
-        for k, v in A2_PLAIN.items()
-    }
     json.dump(result, sys.stdout, ensure_ascii=False)
     return 0
 

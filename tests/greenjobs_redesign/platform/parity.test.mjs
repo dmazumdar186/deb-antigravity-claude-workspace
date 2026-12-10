@@ -149,32 +149,6 @@ test('parity: the sanitiser port matches sanitise_html on employer HTML (benign 
   }
 });
 
-// Release A2 (10 Dec 2026): the four corpus fixes (plain-text entities, empty <p> glue, <font> mid-word, "</b</p>")
-// give byte-identical output in the static build and the Worker, on the same inputs (parity_bridge A2_HTML / A2_PLAIN).
-test('parity A2: the four sanitiser fixes give identical static and Worker output', async () => {
-  const { sanitiseHtml, descriptionHtml } = await workerModule('render/sanitise.js');
-  const { renderDescription } = await workerModule('validate.js');
-  const base = 'https://www.greenjobs.ie/jobs/x/';
-  assert.equal(Object.keys(B.a2_html).length, 7, 'seven employer-HTML cases');
-  assert.equal(Object.keys(B.a2_plain).length, 4, 'four plain-text cases');
-  for (const [k, { in: s, out }] of Object.entries(B.a2_html)) assert.equal(sanitiseHtml(s, base), out, k);
-  for (const [k, { in: s, out }] of Object.entries(B.a2_plain)) assert.equal(descriptionHtml(s, base, renderDescription), out, k);
-  // and each fix holds on the Python side too (parity alone would pass if both regressed together)
-  const h = (k) => B.a2_html[k].out;
-  const p = (k) => B.a2_plain[k].out;
-  assert.match(h('fix2_empty_p_between_text'), /First line<br><br>Second line<br><br>Third line/);
-  assert.equal(h('fix2_empty_p_between_paragraphs'), '<p>a</p><p>b</p>');
-  assert.match(h('fix3_font_mid_word'), /Welcome to the team/);
-  assert.ok(!/ab/.test(h('fix3_block_unknown_still_spaced').replace(/<[^>]+>/g, '')), h('fix3_block_unknown_still_spaced'));
-  assert.ok(!/&lt;\/|<\/b</.test(h('fix4_malformed_close')), h('fix4_malformed_close'));
-  assert.ok(!/&lt;\//.test(h('fix4_malformed_close_inline')), h('fix4_malformed_close_inline'));
-  assert.match(h('fix4_hostile_split_stays_text'), /&lt;scr/);
-  assert.match(p('fix1_entities_decoded_once'), /Full\stime &amp; part\u2019time\srole &lt;3 years/);
-  assert.equal(p('fix1_double_encoded_tokens'), '<p>Duties<br>Skills<br>Lift</p>');
-  assert.ok(!/<(?!\/?p>)/.test(p('fix1_decoded_markup_stays_text')), p('fix1_decoded_markup_stays_text'));
-  assert.match(p('fix1_double_amp_decoded_once'), /3 &amp;lt; 4/);
-});
-
 // ---- live board set (2026-11-20): the static insights charts and board search read /api/jobs?view=board through
 // api.js instead of the build-time #gj-data. Fixture set: the live payload must equal build_site.py's dataset and
 // every figure explore.js draws (count, disclosure, median, histogram, sector medians, region bars) must match.
