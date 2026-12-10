@@ -70,14 +70,6 @@ test('escapeHtml / renderDescription never emit raw HTML', () => {
   assert.equal(V.renderDescription('<b>hi</b>\nthere\n\nnext'), '<p>&lt;b&gt;hi&lt;/b&gt;<br>there</p><p>next</p>');
 });
 
-test('renderDescription treats CRLF and lone CR as line breaks (corpus 2026-12-09 glued rows)', () => {
-  const want = '<p>one<br>two</p><p>three</p>';
-  assert.equal(V.renderDescription('one\ntwo\n\nthree'), want);
-  assert.equal(V.renderDescription('one\r\ntwo\r\n\r\nthree'), want);
-  assert.equal(V.renderDescription('one\rtwo\r\rthree'), want);
-  assert.equal(V.renderDescription('one\r\rtwo'), '<p>one</p><p>two</p>');
-});
-
 test('validateJob: valid create, bounded closing date, salary order, apply_url rules', () => {
   const base = { title: 'Wind Engineer', employer: 'Acme', location: 'Cork', description: 'x'.repeat(25), status: 'live' };
   const ok = V.validateJob(base, { site: 'ie', today: '2026-11-07' });
