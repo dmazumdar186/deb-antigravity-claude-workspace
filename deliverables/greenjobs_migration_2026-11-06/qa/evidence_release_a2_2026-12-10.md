@@ -30,3 +30,11 @@ Verdict: staging-gj deployed and full smoke green, but one render check FAILS (e
 
 ## Defect found (blocks production)
 Worker log: `D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR`, then a static fallback that ends in 522. Cause: `employerRoute` in `platform_worker/src/routes/board.js` (commit 11279077, new in A2) binds `%token%token%...%` built from the whole slug; D1 rejects a long pattern (here 61 chars, 9 tokens). Any employer with a long name loses its page. Fix: cap the LIKE pattern (e.g. the first few tokens, under D1's limit) and keep the exact `employerSlug` post-filter, plus a test with a long name.
+
+## Round 2 (10 Dec, after the DHLGH 522 fix)
+
+1. Fix d94f73a2 (main): employerRoute prefilters on the first 3 slug words (employerLikePattern, <= 50 chars), exact-slug filter kept. Cause: D1 rejects LIKE patterns over 50 bytes; the DHLGH slug built a 59-char pattern. New test enforces the 50-char cap and fails against the old code.
+2. Local: platform node 346/0 (1 corpus skip) + 298/0 (1 corpus skip); static js 30/30. greenjobs-ci 48550218020 success.
+3. cloud_release.sh stage: STAGE OK d94f73a2, worker version 7ebb2620-52f9-49a6-bb43-c347f3ce44a7, full smoke 64 PASS / 0 FAIL / 0 SKIP, promotable.
+4. staging-gj checks: employer pages IE 4/4, UK 22/22 return 200 with all their jobs (DHLGH included); 0 "about £0/hr" pages (0 hourly pages at all), 0 entity codes, ConservationJobs "17 roles of 81" = 17 rows; Logo_arbtech.png 200 image/png sha256 18a5e60a...191df1c on both boards.
+5. cloud_release.sh promote: refused at release.py's count gate ("promote needs --matrix-results, --smoke-result and --run-id (100% matrix run, 97/97 PASS)"), exit 3, before any deploy; lock released. The 10 Dec gate override is scoped to deploy/ files after c4092dc6, so it cannot cover A2 and was not used or edited. Production unchanged.
