@@ -613,3 +613,13 @@ test("CV: apply on a site attaches that site's CV, not the other site's", async 
   assert.equal(r.status, 201);
   assert.equal(w.mail.calls[n].payload.attachments[0].filename, 'cv.docx');
 });
+
+test('cv-manifest lists every live CV (current and previous, all boards) with status and site', async () => {
+  const w = await world();
+  await signIn(w, 'old.timer@example.org');
+  seedImportedCvs(w, 'old.timer@example.org');
+  const m = await (await w.fetch(await adminRequest('GET', '/api/admin/accounts/cv-manifest'))).json();
+  assert.equal(m.cvs.length, 4);
+  assert.deepEqual(m.cvs.map((c) => [c.site, c.status]).sort(), [['ie', 'current'], ['ie', 'previous'], ['uk', 'current'], ['uk', 'previous']]);
+  assert.ok(m.cvs.every((c) => c.present));
+});

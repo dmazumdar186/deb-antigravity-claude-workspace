@@ -211,7 +211,7 @@ export async function addColleague(ctx, mailer) {
 export async function cvManifest(ctx) {
   const { env } = ctx;
   const after = String(new URL(ctx.request.url).searchParams.get('after') || '');
-  const { results } = await env.DB.prepare(`SELECT account_id, version, store_key, sha256, origin FROM account_cvs WHERE status = 'current' AND store_key > ?1
+  const { results } = await env.DB.prepare(`SELECT account_id, version, store_key, sha256, origin, status, site FROM account_cvs WHERE status <> 'deleted' AND store_key > ?1
     ORDER BY store_key LIMIT ${PAGE}`).bind(after).all();
   const store = cvStore(env);
   const cvs = [];
@@ -225,7 +225,7 @@ export async function cvManifest(ctx) {
         stored = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((x) => x.toString(16).padStart(2, '0')).join('');
       }
     }
-    cvs.push({ account_id: r.account_id, version: r.version, key: r.store_key, sha256: r.sha256, origin: r.origin, present, stored_sha256: stored });
+    cvs.push({ account_id: r.account_id, version: r.version, key: r.store_key, sha256: r.sha256, origin: r.origin, status: r.status, site: r.site, present, stored_sha256: stored });
   }
   return json({ cvs, store: store ? store.kind : null, next: results.length === PAGE ? results[results.length - 1].store_key : null });
 }

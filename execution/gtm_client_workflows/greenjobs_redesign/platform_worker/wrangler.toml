@@ -95,7 +95,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "0"  # 9 Dec incident: other-site / company-here 
 ACCOUNTS_ENABLED = "0"  # accounts (migration 0006, src/accounts/): email-link sign-in; secret ACCOUNT_SIGNING_KEY (>= 32 chars)
 ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # password sign-in (migration 0008); an account with no hash uses the email link
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
@@ -208,7 +208,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "1"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
@@ -316,7 +316,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
 ACCOUNT_CV_STORE = "d1"         # legacy debanjan186 staging: no R2 bucket bound here; deployed staging is staging-gj (r2)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
@@ -420,7 +420,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # staging: accounts testable end to end (DRY_RUN: no sign-in mail leaves); CVs in D1 (no R2 on our account)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "1"       # access = board_service_token (6 Dec): the smoke sign-in hook, reached only with the service token through the board host; debugHookOn also needs DRY_RUN + MAIL_PROVIDER none
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
@@ -530,7 +530,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "1"
 ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
@@ -741,7 +741,7 @@ EMPLOYER_SCOPE_HINTS_ENABLED = "0"  # 9 Dec incident hints: OFF in production un
 ACCOUNTS_ENABLED = "1"  # ON at the switch (operator ruling 2026-11-21: nobody loses access); needs secret ACCOUNT_SIGNING_KEY
 ACCOUNT_CV_STORE = "r2"         # r2 (CVS binding) | d1 (staging only; check-config refuses it on production)
 ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
-ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
+ACCOUNT_CV_KEEP_VERSIONS = "2"   # UNUSED since 0018: uploads never prune CVs (kept only so old env files still parse)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # OFF (panel 24 Nov): every account signs in by emailed link, as the evidence file and notices say; release.py check-config refuses "1" while LEGACY_PASSWORD_SCHEMES is empty
 LEGACY_PASSWORD_SCHEMES = ""      # imported Strategies hash schemes accepted (src/accounts/passwords.js); set once Strategies states it, e.g. "sha1"
