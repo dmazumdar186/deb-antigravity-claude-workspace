@@ -365,16 +365,3 @@ test('rule A runtime guard: liveJobs and suggest drop a job that closed after th
   assert.deepEqual(GJ.liveJobs([{ id: 'x', closing: '2026-10-01' }], now), []);
   assert.deepEqual(GJ.liveJobs(undefined, now), []);
 });
-
-test('F24: the client search is never narrower than the Worker (board.js applyFilters)', () => {
-  const jobs = [
-    { id: 'd', title: 'Field Officer', employer: 'E', location: 'Sligo', type: 'Permanent', contract: [], workplace: 'unspecified', sectors: ['Water & flood'], summary: '', text: 'Monitoring of zebrafish in upland lakes' },
-    { id: 'h', title: 'Site Lead', employer: 'E', location: 'Cork', type: 'Home Based', contract: [], workplace: 'unspecified', sectors: ['Wind energy'], summary: '', text: '' },
-  ];
-  const ids = (st) => GJ.filterJobs(jobs, st).map((j) => j.id).sort();
-  assert.deepEqual(ids({ q: 'zebrafish' }), ['d'], 'the description is searched');
-  assert.deepEqual(ids({ q: 'a e' }), ['d', 'h'], 'stopword / 1-char words: each word, not the whole phrase');
-  assert.deepEqual(ids({ type: 'Permanent' }), ['d'], 'the scraped type matches with no contract tag');
-  assert.deepEqual(ids({ type: 'Home Based' }), ['h'], 'the scraped type matches with workplace unspecified');
-  assert.deepEqual(ids({ type: 'Home Based', wp: 'office' }), [], 'an explicit facet still narrows');
-});

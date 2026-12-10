@@ -9,12 +9,6 @@
   if (!board) return;
   var data = JSON.parse($('#gj-data').textContent), jobs = data.jobs, ROOT = doc.body.getAttribute('data-root') || '';
   var st = G.parseState(window.location.search), view = st.view || 'list';
-  /* F24 (live sweep 9 Dec): a Worker sector page (/{site}/sectors/<slug>/) names its sector in #gj-data and the server
-     ignores ?sector= there, so the board starts on that sector (it re-rendered the whole board before). While the
-     sector stays the page's own, the URL keeps the sector path; any other sector (or none) moves the URL to the jobs
-     list with ?sector=, which the server renders the same way on a reload. */
-  var BASE_SECTOR = data.sector || '', BASE_PATH = window.location.pathname;
-  if (BASE_SECTOR) st.sector = BASE_SECTOR;
   var list = $('[data-list]'), count = $('[data-count]'), chips = $('[data-chips]'), rail = $('[data-rail]'), railHome = rail.parentNode;
   /* UX audit 1 Dec M1: the Worker renders a page of rows plus a ?page=N pager for no-JS readers and crawlers; once this
      script runs it lists EVERY matching role, so the server pager would only change its label. Hide it. */
@@ -99,12 +93,8 @@
     if (f.only) f.only.checked = !!st.only;
   }
   function sync() {
-    var path = window.location.pathname, q = st;
-    if (BASE_SECTOR) {
-      if (st.sector === BASE_SECTOR) { path = BASE_PATH; q = Object.assign({}, st, { sector: '' }); }
-      else path = String(data.jobsHref || path).replace(/index\.html$/, '');
-    }
-    history.replaceState(null, '', path + G.toQuery(q) + window.location.hash);
+    var qs = G.toQuery(st);
+    history.replaceState(null, '', window.location.pathname + qs + window.location.hash);
   }
   function paintChips() {
     chips.innerHTML = CHIP_KEYS.filter(function (k) { return st[k]; }).map(function (k) {

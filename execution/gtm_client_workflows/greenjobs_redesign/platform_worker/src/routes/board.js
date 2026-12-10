@@ -239,7 +239,6 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
   const html = listPage({
     site, today, all: jobs, shown, page: pageNo, pages, filters: { ...filters, total: matched.length, ...(kind === 'sectors' ? { sector: '' } : {}) },
     tally, canonical, indexable, heading, samePath, reqHost: url.hostname, edOrigins: edOrigins(env),
-    baseSector: kind === 'sectors' ? filters.sector : '',
   });
   return htmlResponse(html, 200);
 }
