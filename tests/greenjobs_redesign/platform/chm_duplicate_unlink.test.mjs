@@ -198,9 +198,10 @@ test('AFTER: post, list, edit, applications, session scope, duplicate untouched,
   const s = await signIn(w);
   assert.equal(s.me.employer.posting, true);
   assert.deepEqual(s.me.employer.employers.map((e) => e.id), [STRAT]);
-  // residue (message only, not a blocker): the account page derives "approved, no job credits" from the
-  // registration row, so it still names the duplicate company after the unlink
-  assert.equal(s.me.employer.no_credits.length, 1);
+  // 10 Dec CHM incident: the "approved, no job credits" notice must not name a company this login can no longer post for
+  assert.deepEqual(s.me.employer.no_credits, []);
+  const page0 = await (await w.fetch(req('GET', `/${SITE}/account/`, { cookie: s.cookie, json: false }))).text();
+  assert.doesNotMatch(page0, /no job credits yet/);
   r = await w.fetch(req('GET', '/employer/', { cookie: s.cookie, json: false }));
   assert.equal(r.status, 200);
   r = await w.fetch(req('POST', '/api/employer/jobs', { cookie: s.cookie, body: consoleCreateBody({ title: 'Grid Connections Lead' }) }));

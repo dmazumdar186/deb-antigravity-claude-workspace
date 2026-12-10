@@ -365,13 +365,16 @@ async function summary(env, account, site, now) {
   const versions = cvs.length;
   const registrations = await registrationsOf(db, account.id);
   const held = new Set(registrations.filter((r) => r.status !== 'approved').map((r) => r.employer_id)); // not postable yet
-  // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits
+  const scope = env.EMPLOYER_POSTING_ENABLED === '1' ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
+  // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits.
+  // Only companies this login can still post for (active link = in scope): 10 Dec CHM incident, a duplicate whose link
+  // staff disabled kept telling the client "you have no job credits" next to the real company that had 22.
+  const inScope = new Set(scope.map((e) => e.employer_id));
   const noCredits = [];
-  for (const r of registrations.filter((x) => x.status === 'approved' && x.site === site)) {
+  for (const r of registrations.filter((x) => x.status === 'approved' && x.site === site && inScope.has(x.employer_id))) {
     const e = await db.prepare('SELECT job_credits FROM employer_entitlements WHERE employer_id = ?1').bind(r.employer_id).first();
     if (e && e.job_credits === 0) noCredits.push(r.company);
   }
-  const scope = env.EMPLOYER_POSTING_ENABLED === '1' ? (await db.prepare(Q.EMPLOYER_SCOPE).bind(account.email_norm, nowIso(now), site).all()).results : [];
   const employers = scope.filter((e) => !held.has(e.employer_id));
   // 9 Dec incident: no scope on this board -> say where the employer account is (flagged, fail open, message only)
   const hint = scope.length ? null : await employerScopeHint(env, { email: account.email_norm, site, now, hasScopeHere: false });
