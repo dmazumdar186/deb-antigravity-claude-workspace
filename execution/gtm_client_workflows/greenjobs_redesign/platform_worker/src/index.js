@@ -20,7 +20,7 @@ import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
 import { isLogoServePath, listEmployerLogos, LOGO_UPLOAD_PATH, serveLogo, uploadLogo } from './routes/logos.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
-import { boardJobsRoute, boardRoute, configRoute, statsRoute } from './routes/board.js';
+import { boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute, htmlResponse, statsRoute } from './routes/board.js';
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
@@ -70,6 +70,44 @@ async function staticFallback(request, originFetch) {
   out.headers.set('Cache-Control', 'no-store');
   return out;
 }
+// F25 A (10 Dec): /{site}/employers/ is the static page (Pages) with the live employer list (every employer with a live
+// job, then approved console companies with none yet) injected from D1 on the request, so a company staff create shows
+// without a rebuild. Injected before the client wall's section, else before </main>; an origin page that is not HTML
+// or not a 200 is passed through untouched. D1 failing = the static copy (staticFallback), the origin failing = 503.
+export const EMPLOYERS_INDEX = /^\/(ie|uk)\/employers\/(index\.html)?$/;
+export const LIVE_EMPLOYERS_ANCHORS = ['<section class="wrap band--tight" aria-labelledby="h-orgs">', '</main>'];
+export function injectLiveEmployers(html, section) {
+  if (!section || html.includes('data-live-employers=')) return html;
+  for (const at of LIVE_EMPLOYERS_ANCHORS) {
+    const i = html.indexOf(at);
+    if (i >= 0) return html.slice(0, i) + section + html.slice(i);
+  }
+  return html;
+}
+async function employersIndex(request, env, site, now, url, originFetch) {
+  let section;
+  try {
+    section = await employersIndexHtml(env, site, now, url);
+  } catch (e) {
+    const msg = e && typeof e.message === 'string' && e.message.startsWith('D1_') ? e.message.slice(0, 200) : '';
+    console.error('worker: live employers index failed, static fallback', e && e.name ? e.name : 'Error', msg, url.pathname);
+    return staticFallback(request, originFetch);
+  }
+  const headers = new Headers(request.headers);
+  for (const h of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(h); // the body is rewritten: never a 304 / 206
+  headers.set(FALLBACK_HEADER, '1');
+  let res;
+  try {
+    res = await originFetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }));
+  } catch (e) {
+    console.error('worker: employers index origin failed', e && e.name ? e.name : 'Error', url.pathname);
+    return liveUnavailable();
+  }
+  if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  const body = injectLiveEmployers(await res.text(), section);
+  return markWorkerRender(htmlResponse(request.method === 'HEAD' ? null : body, 200));
+}
+
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
 // else under /admin and /api/admin is staff only. The import path is handled before admin() (see route()).
 const SERVICE_SCOPES = [
@@ -350,6 +388,11 @@ export function createHandler(deps = {}) {
       if (page) return page;
       // The /{site}/sectors/* and /{site}/employers/* routes also cover the static overviews: hand them back to the
       // origin (Pages).
+      const empIndex = EMPLOYERS_INDEX.exec(path);
+      if (empIndex && empIndex[1] === site && (method === 'GET' || method === 'HEAD')) {
+        if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable(); // a proxy handed our own subrequest back: no loop
+        return cached(request, ctx, () => employersIndex(request, env, site, now, url, originFetch));
+      }
       if (STATIC_UNDER_ROUTE.test(path)) return originFetch(request);
     }
 
@@ -357,6 +400,7 @@ export function createHandler(deps = {}) {
     if (cors === null) return err('origin_not_allowed', 403);
     if (method === 'GET' && path === '/api/stats') return cached(request, ctx, () => statsRoute(env, site, now, url, cors));
     if (method === 'GET' && path === '/api/config') return configRoute(env, readSite(url, site), cors);
+    if (method === 'GET' && path === '/api/home') return cached(request, ctx, () => homeRoute(env, readSite(url, site), now, url, cors));
     if (method === 'GET' && path === '/api/jobs' && url.searchParams.get('view') === 'board') {
       return cached(request, ctx, () => boardJobsRoute(env, readSite(url, site), now, url, cors));
     }
