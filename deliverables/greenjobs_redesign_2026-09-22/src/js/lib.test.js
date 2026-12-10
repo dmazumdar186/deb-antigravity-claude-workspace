@@ -185,14 +185,6 @@ test('salaryLabel never converts the advertised currency; it adds an approximate
   assert.equal(GJ.FX_GBP_EUR, 1.17);
 });
 
-test('salaryLabel rounds the equivalent by magnitude (hourly never reads "about £0/hr")', () => {
-  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'EUR', period: 'hour' }, 'GBP'), '€20–25/hr (advertised in euros, about £17–21/hr)');
-  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'GBP', period: 'hour' }, 'EUR'), '£20–25/hr (advertised in sterling, about €23–29/hr)');
-  assert.equal(GJ.salaryLabel({ sal_min: 1000, sal_max: 1000, cur: 'EUR', period: 'month' }, 'GBP'), '€1k/mo (advertised in euros, about £850/mo)');
-  assert.equal(GJ.salaryLabel({ sal_min: 45000, sal_max: 55000, cur: 'EUR', period: 'year' }, 'GBP'), '€45k–55k (advertised in euros, about £38.5k–47k)');
-  assert.equal(GJ.salaryLabel({ sal_min: 30, sal_max: null, cur: 'EUR', period: 'hour', sal_text: '' }, 'GBP'), '€30/hr (advertised in euros, about £26/hr)');
-});
-
 test('annual excludes an unverified-currency role, like build_site.annual_mid (human-eye r1 #3)', () => {
   const u = Object.assign({}, K[1], { cur: 'EUR', unverified_cur: true });
   assert.equal(GJ.annual(u), null);

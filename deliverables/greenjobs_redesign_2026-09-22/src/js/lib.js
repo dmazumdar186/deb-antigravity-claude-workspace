@@ -32,13 +32,6 @@
     if (from === 'EUR' && to === 'GBP') return n / FX_GBP_EUR;
     return n;
   }
-  /* Round a converted equivalent by its magnitude (mirrors build_site.fx_round): < 100 to the whole
-     unit, < 1,000 to the nearest 10, else the nearest 100, so hourly figures never read 'about £0/hr'. */
-  function fxRound(v) {
-    var a = Math.abs(v);
-    var f = a >= 1000 ? 100 : a >= 100 ? 10 : 1;
-    return Math.round(v / f) * f;
-  }
   function money(n, cur) {
     if (n == null || isNaN(n)) return '';
     var s = SYM[cur] || '';
@@ -58,8 +51,8 @@
     }
     var label = fmt(j.sal_min, j.sal_max, j.cur);
     if (edCur && j.cur && j.cur !== edCur && fxConvert(1, j.cur, edCur) !== 1) {
-      var lo = j.sal_min != null ? fxRound(fxConvert(j.sal_min, j.cur, edCur)) : null;
-      var hi = j.sal_max != null ? fxRound(fxConvert(j.sal_max, j.cur, edCur)) : null;
+      var lo = j.sal_min != null ? Math.round(fxConvert(j.sal_min, j.cur, edCur) / 100) * 100 : null;
+      var hi = j.sal_max != null ? Math.round(fxConvert(j.sal_max, j.cur, edCur) / 100) * 100 : null;
       label += ' (advertised in ' + (CUR_NAME[j.cur] || j.cur) + ', about ' + fmt(lo, hi, edCur) + ')';
     }
     return label;
