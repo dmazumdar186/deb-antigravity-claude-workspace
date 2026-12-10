@@ -483,21 +483,12 @@ function jobLocations(loc, country) {
   return use.length > 1 ? use.map(place) : place(use[0] || displayLocations(loc));
 }
 
-/**
- * Pure (editor v2, 9 Dec 2026): the board's sanitised description HTML as third-party output (JSON-LD, feeds) takes it.
- * Underline is unwrapped to its plain text (it reads as a link elsewhere) and each heading becomes a bold paragraph;
- * the public page keeps both.
- */
-export function feedHtml(html) {
-  return String(html || '').replace(/<\/?u\b[^>]*>/gi, '').replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi, '<p><strong>$2</strong></p>');
-}
-
 /** job_jsonld_payload(): schema.org JobPosting with the same keys as the static page. */
 export function jobJsonLdPayload(j, site) {
   const lc = j.loc_class || '';
   const country = { ie: 'IE', uk: 'GB', ni: 'GB' }[lc] || (site === 'ie' ? 'IE' : 'GB');
   const p = {
-    '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: feedHtml(j.description_html) || `<p>${esc(j.summary)}</p>`,
+    '@context': 'https://schema.org', '@type': 'JobPosting', title: j.title, description: j.description_html || `<p>${esc(j.summary)}</p>`,
     hiringOrganization: { '@type': 'Organization', name: j.employer },
     jobLocation: jobLocations(j.location, country),
     url: j.url, directApply: j.apply_mode === 'email',

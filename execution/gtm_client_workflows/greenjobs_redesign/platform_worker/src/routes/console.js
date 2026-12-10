@@ -23,22 +23,10 @@ const CONSOLE_HEADERS = {
 // undo stack (Ctrl+Z / Ctrl+Y, plus the Undo / Redo buttons) survive every edit: the script NEVER rewrites the box
 // while the user types. The stored value lives in the hidden textarea name="description": it is replaced by
 // serialiseEditor(box) only on Save and only if the box was edited, so opening a job and saving it unedited keeps the
-// stored description byte-identical. Markup produced: p, br, b, i, u, ul, ol, li, h3 and a (http/https/mailto href);
-// the board still sanitises at render (render/sanitise.js). Editor v2 (9 Dec 2026): Heading (h3 <-> paragraph),
-// Clear formatting, an emoji picker, a character count, and lists that are never nested inside a paragraph.
-// [data-fmt, label, title (with its shortcut), toggles (carries aria-pressed)]
-const DESC_TOOLS = [['b', '<b>B</b>', 'Bold (Ctrl+B)', 1], ['i', '<i>I</i>', 'Italic (Ctrl+I)', 1],
-  ['h', 'Heading', 'Heading (Ctrl+Alt+2)', 1], ['ul', '&bull; List', 'Bulleted list (Ctrl+Shift+8)', 1],
-  ['ol', '1. List', 'Numbered list (Ctrl+Shift+7)', 1], ['a', 'Link', 'Link (Ctrl+K)', 0],
-  ['clear', 'Clear formatting', 'Clear formatting (Ctrl+\\)', 0],
-  ['emoji', 'Emoji', 'Emoji (also Win+. or Ctrl+Cmd+Space)', 0],
-  ['undo', 'Undo', 'Undo (Ctrl+Z)', 0], ['redo', 'Redo', 'Redo (Ctrl+Y)', 0]];
-// The emoji picker: common emoji, inserted as the characters themselves (never entities)
-const DESC_EMOJI = [['\u{1F44D}', 'Thumbs up'], ['\u{1F600}', 'Grinning face'], ['\u{1F642}', 'Slightly smiling face'],
-  ['\u{1F389}', 'Party popper'], ['✅', 'Check mark'], ['⭐', 'Star'], ['\u{1F331}', 'Seedling'],
-  ['\u{1F333}', 'Tree'], ['\u{1F30D}', 'Globe'], ['♻️', 'Recycling symbol'], ['☀️', 'Sun'],
-  ['\u{1F4A1}', 'Light bulb'], ['\u{1F49A}', 'Green heart'], ['\u{1F4CD}', 'Pin'], ['\u{1F4C5}', 'Calendar'],
-  ['\u{1F680}', 'Rocket']];
+// stored description byte-identical. Markup produced: p, br, b, i, ul, ol, li, h3 and a (http/https/mailto href);
+// the board still sanitises at render (render/sanitise.js).
+const DESC_TOOLS = [['b', '<b>B</b>', 'Bold'], ['i', '<i>I</i>', 'Italic'], ['ul', '&bull; List', 'Bulleted list'],
+  ['ol', '1. List', 'Numbered list'], ['a', 'Link', 'Link'], ['undo', 'Undo', 'Undo (Ctrl+Z)'], ['redo', 'Redo', 'Redo (Ctrl+Y)']];
 
 /**
  * Pure over any DOM-like tree (nodeType, nodeName, nodeValue, childNodes, getAttribute): the allow-listed markup of
@@ -53,7 +41,6 @@ export function serialiseEditor(root) {
   const HREF = /^(https?:\/\/[^\s"'<>]+\.[^\s"'<>]+|mailto:[^\s"'<>@]+@[^\s"'<>@]+\.[^\s"'<>]+)$/i;
   const kids = (n) => Array.from(n.childNodes || []);
   const tag = (n) => String(n.nodeName || '').toUpperCase();
-  const hasList = (n) => kids(n).some((k) => k.nodeType === 1 && (/^(UL|OL)$/.test(tag(k)) || hasList(k)));
   const visible = (h) => h.replace(/<[^>]*>|&nbsp;|\s/g, '') !== '';
   const trimBr = (h) => h.replace(/^(?:\s|<br>)+|(?:\s|<br>)+$/g, '');
   function inline(n) {
@@ -72,19 +59,15 @@ export function serialiseEditor(root) {
     if (BLOCK.test(t)) return visible(inner) ? '<br>' + trimBr(inner) + '<br>' : ''; // a block inside a line: its own line
     if (t === 'B' || t === 'STRONG') return visible(inner) ? '<b>' + inner + '</b>' : inner;
     if (t === 'I' || t === 'EM') return visible(inner) ? '<i>' + inner + '</i>' : inner;
-    if (t === 'U') return visible(inner) ? '<u>' + inner + '</u>' : inner;
     if (t === 'A') {
       const h = String((c.getAttribute && c.getAttribute('href')) || '').trim();
       return HREF.test(h) && visible(inner) ? '<a href="' + h.replace(/&/g, '&amp;') + '">' + inner + '</a>' : inner;
     }
-    // Safari can write bold/italic/underline as styled spans; keep them as <b>/<i>/<u> instead of losing the formatting
+    // Safari can write bold/italic as styled spans; keep them as <b>/<i> instead of losing the formatting
     const st = c.style || {};
-    if (!visible(inner)) return inner;
-    let out = inner; // span, font, sup ...: keep the text
-    if (/underline/.test(String(st.textDecoration || '') + ' ' + String(st.textDecorationLine || ''))) out = '<u>' + out + '</u>';
-    if (st.fontStyle === 'italic') out = '<i>' + out + '</i>';
-    if (st.fontWeight === 'bold' || Number(st.fontWeight) >= 600) out = '<b>' + out + '</b>';
-    return out;
+    if (visible(inner) && (st.fontWeight === 'bold' || Number(st.fontWeight) >= 600)) return '<b>' + inner + '</b>';
+    if (visible(inner) && st.fontStyle === 'italic') return '<i>' + inner + '</i>';
+    return inner; // span, font, u, sup ...: keep the text
   }
   function list(n) {
     const t = tag(n) === 'OL' ? 'ol' : 'ul';
@@ -106,14 +89,9 @@ export function serialiseEditor(root) {
     };
     for (const c of kids(n)) {
       const t = c.nodeType === 1 ? tag(c) : '';
-      // a list never stays inside a paragraph or a heading: an inline wrapper (or heading) around one is flattened
-      if (!t || !BLOCK.test(t)) {
-        if (t && !DROP.test(t) && hasList(c)) { flush(); out.push(...blocks(c)); } else buf += one(c);
-        continue;
-      }
+      if (!t || !BLOCK.test(t)) { buf += one(c); continue; }
       flush();
       if (t === 'UL' || t === 'OL') { const l = list(c); if (l) out.push(l); }
-      else if (/^H[1-6]$/.test(t) && hasList(c)) out.push(...blocks(c));
       else if (/^H[1-6]$/.test(t)) { const h = trimBr(inline(c)).replace(/<br>/g, ' '); if (visible(h)) out.push('<h3>' + h + '</h3>'); }
       else if (t === 'LI') { const l = trimBr(inline(c)); if (visible(l)) out.push('<ul><li>' + l + '</li></ul>'); }
       else if (t !== 'HR') out.push(...blocks(c));
@@ -206,12 +184,10 @@ ${regionSelect('uk')}
 <label>Salary per <select name="period"><option value="">year</option><option value="month">month</option><option value="day">day</option><option value="hour">hour</option></select></label>
 <label>Summary <input name="summary" maxlength="300"></label>
 <div class="desc"><span id="desc-label" class="lbl">Description</span>
-<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc-editor">${DESC_TOOLS.map(([k, label, title, toggles]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}"${toggles ? ' aria-pressed="false"' : ''}${k === 'emoji' ? ' aria-expanded="false" aria-controls="desc-emoji"' : ''}>${label}</button>`).join('')}</div>
-<div id="desc-emoji" class="emoji" role="group" aria-label="Insert an emoji" hidden>${DESC_EMOJI.map(([e, name]) => `<button type="button" data-emoji="${e}" title="${name}" aria-label="${name}">${e}</button>`).join('')}</div>
-<div id="desc-editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="desc-label" aria-describedby="desc-hint desc-count" spellcheck="true"></div>
+<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc-editor">${DESC_TOOLS.map(([k, label, title]) => `<button type="button" data-fmt="${k}" title="${title}" aria-label="${title}">${label}</button>`).join('')}</div>
+<div id="desc-editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="desc-label" aria-describedby="desc-hint" spellcheck="true"></div>
 <textarea id="desc" name="description" maxlength="20000" rows="10" hidden tabindex="-1" aria-hidden="true"></textarea>
-<p id="desc-count" class="hint count">0 characters</p>
-<p id="desc-hint" class="hint">Type as in a document: Enter starts a new paragraph, Shift+Enter a new line. Select text, then use a button (Ctrl+B bold, Ctrl+I italic, Ctrl+U underline, Ctrl+Z undo). Heading turns the line into a heading and back. Links: https://, http:// or mailto: only.</p></div>
+<p id="desc-hint" class="hint">Type as in a document: Enter starts a new paragraph, Shift+Enter a new line. Select text, then use a button (Ctrl+B bold, Ctrl+I italic, Ctrl+Z undo). Links: https://, http:// or mailto: only.</p></div>
 <label>Closing date <input name="closing" type="date"></label>
 <label>Apply via <select name="apply_mode"><option value="email">Email (on-site form)</option><option value="link">External link (ATS)</option></select></label>
 <label data-apply-for="email">Apply email (blank = site default inbox) <input name="apply_email" type="email" maxlength="254"></label>
@@ -244,10 +220,7 @@ button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
 .desc{margin:.4rem 0}.desc label{margin:0 0 .2rem}.tools{display:flex;flex-wrap:wrap;gap:.3rem;margin:.2rem 0}
 .tools button{padding:.2rem .6rem}.tools button:focus-visible,textarea:focus-visible,.editor:focus-visible{outline:2px solid #14301f;outline-offset:2px}
 .lbl{display:block;margin:0 0 .2rem}.editor{box-sizing:border-box;max-width:100%;width:42rem;min-height:12rem;max-height:32rem;overflow:auto;padding:.5rem .6rem;border:1px solid #767676;border-radius:2px;background:#fff;overflow-wrap:anywhere}
-.editor p,.editor ul,.editor ol,.editor h3,.editor div{margin:0 0 .75em}.editor div div{margin:0}.editor h3{font-size:1.05em}.editor a{color:#0b5d2a}
-.tools button[aria-pressed="true"]{background:#14301f;color:#fff}.count{text-align:right;max-width:42rem}
-.emoji{display:flex;flex-wrap:wrap;gap:.2rem;max-width:20rem;margin:.2rem 0;padding:.3rem;border:1px solid #767676;border-radius:4px;background:#fff}
-.emoji[hidden]{display:none}.emoji button{padding:.15rem .35rem;font-size:1.2em;line-height:1}.emoji button:focus-visible{outline:2px solid #14301f;outline-offset:1px}
+.editor p,.editor ul,.editor ol,.editor h3{margin:0 0 .75em}.editor h3{font-size:1.05em}.editor a{color:#0b5d2a}
 .hint{margin:.2rem 0;font-size:.85em;color:#3c5a47}
 header,td{overflow-wrap:anywhere}input,select,textarea,fieldset{box-sizing:border-box;max-width:100%}#pager button:disabled{opacity:.5;cursor:default}
 @media (max-width:640px){body{padding:.6rem}table.jobs,table.jobs tbody,table.jobs tr,table.jobs td{display:block;width:auto}
@@ -545,103 +518,20 @@ const CONSOLE_JS = `'use strict';
   let saved = null; // the last selection inside the box (a toolbar click may move focus)
   const parse = (h) => new DOMParser().parseFromString(String(h), 'text/html').body; // inert: nothing in it runs
   const exec = (cmd, arg) => document.execCommand(cmd, false, arg);
-  const emojiBox = document.getElementById('desc-emoji');
-  const emojiBtn = tools && tools.querySelector ? tools.querySelector('button[data-fmt="emoji"]') : null;
-  const descCount = document.getElementById('desc-count');
-  const LIST = { ul: 'insertUnorderedList', ol: 'insertOrderedList' };
-  const STATE = { b: 'bold', i: 'italic', ul: 'insertUnorderedList', ol: 'insertOrderedList' };
-  // v2: the visible text length (user-perceived characters, so an emoji counts once); the 20,000 limit is unchanged
-  function showCount() {
-    if (!editor || !descCount) return;
-    const t = String(editor.innerText == null ? editor.textContent : editor.innerText).replace(/\\n/g, '');
-    let n = 0;
-    if (typeof Intl !== 'undefined' && Intl.Segmenter) { for (const _ of new Intl.Segmenter().segment(t)) n++; } else n = Array.from(t).length;
-    descCount.textContent = n.toLocaleString('en-IE') + (n === 1 ? ' character' : ' characters');
-  }
   function loadEditor() {
     if (!editor || typeof DOMParser === 'undefined') return;
     // the allow-listed rebuild, parsed inert and moved in as nodes (never the stored markup itself, no HTML sink)
     editor.replaceChildren(...Array.from(parse(storedToEditor(desc ? desc.value : '', parse)).childNodes));
     dirty = false; saved = null;
-    showCount(); syncPressed(); showEmoji(false);
   }
   function restoreSelection() {
-    // a shortcut typed in the box: the live caret is right, and the saved one can lag a keystroke (selectionchange is async)
-    if (document.activeElement === editor && inBox()) return;
     editor.focus();
     const sel = window.getSelection();
     if (saved && sel && editor.contains(saved.startContainer)) { sel.removeAllRanges(); sel.addRange(saved); }
   }
-  function inBox() {
-    const sel = window.getSelection();
-    return !!(editor && sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer));
-  }
-  function within(re) { // the nearest element around the caret whose tag matches, inside the box
-    const sel = window.getSelection();
-    let n = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
-    for (; n && n !== editor; n = n.parentNode) if (n.nodeType === 1 && re.test(n.nodeName)) return n;
-    return null;
-  }
-  // Chrome puts the caret at the start of a line it turns into a list item; these keep it where it was (counted in
-  // non-space characters from the top of the box, which the list command does not change). Selection only: no edit.
-  function caretAt() {
-    const sel = window.getSelection();
-    if (!sel || !sel.isCollapsed || !sel.anchorNode || sel.anchorNode.nodeType !== 3 || !sel.anchorOffset || !editor.contains(sel.anchorNode)) return 0;
-    const r = document.createRange(); r.setStart(editor, 0); r.setEnd(sel.anchorNode, sel.anchorOffset);
-    return r.toString().replace(/\\s/g, '').length;
-  }
-  function caretTo(at) {
-    if (at < 1) return;
-    const w = document.createTreeWalker(editor, 4);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-      const v = n.nodeValue || '';
-      for (let k = 0; k < v.length; k++) if (!/\\s/.test(v[k]) && --at === 0) { window.getSelection().collapse(n, k + 1); return; }
-    }
-  }
-  function isHeading() { try { return String(document.queryCommandValue('formatBlock')).toLowerCase() === 'h3'; } catch (e) { return false; } }
-  function syncPressed() { // aria-pressed on the toggle buttons follows the formatting at the caret
-    if (!tools || !tools.querySelectorAll) return;
-    const here = inBox();
-    for (const b of tools.querySelectorAll('button[aria-pressed]')) {
-      const k = b.getAttribute('data-fmt');
-      let on = false;
-      if (here) { try { on = k === 'h' ? isHeading() : document.queryCommandState(STATE[k]); } catch (e) { on = false; } }
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    }
-  }
-  function showEmoji(open, focusFirst) {
-    if (!emojiBox || !emojiBtn) return;
-    emojiBox.hidden = !open;
-    emojiBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open && focusFirst) { const first = emojiBox.querySelector('button'); if (first) first.focus(); }
-  }
   function applyFmt(action) {
     if (!editor) return;
-    if (action === 'emoji') { showEmoji(!!(emojiBox && emojiBox.hidden), true); return; }
-    if (action === 'undo' || action === 'redo') { restoreSelection(); exec(action); syncPressed(); return; }
-    if (action === 'clear') { restoreSelection(); exec('removeFormat'); syncPressed(); return; }
-    if (LIST[action]) {
-      restoreSelection();
-      const at = caretAt();
-      // v2 (GRE-5 list bug): Chrome builds a list made from a <p> or a heading INSIDE it (<p><ul>...</ul></p>, which
-      // also swallows the paragraphs after it); made from a div it stands on its own, so a paragraph becomes a div first
-      if (!within(/^LI$/)) exec('formatBlock', 'div');
-      exec(LIST[action]);
-      caretTo(at);
-      syncPressed();
-      return;
-    }
-    if (action === 'h') {
-      restoreSelection();
-      if (isHeading()) exec('formatBlock', 'p');
-      else {
-        const li = within(/^LI$/);
-        if (li) exec(li.parentNode && li.parentNode.nodeName === 'OL' ? LIST.ol : LIST.ul); // out of the list first: a heading never wraps a list
-        exec('formatBlock', 'h3');
-      }
-      syncPressed();
-      return;
-    }
+    if (action === 'undo' || action === 'redo') { restoreSelection(); exec(action); return; }
     if (action === 'a') {
       const keep = saved;
       const url = String(window.prompt('Link address (https://... or mailto:...)', 'https://') || '').trim();
@@ -655,32 +545,14 @@ const CONSOLE_JS = `'use strict';
       return;
     }
     restoreSelection();
-    if (STATE[action]) exec(STATE[action]);
-    syncPressed();
+    exec({ b: 'bold', i: 'italic', ul: 'insertUnorderedList', ol: 'insertOrderedList' }[action]);
   }
   if (editor && editor.addEventListener && document.addEventListener) {
     try { exec('defaultParagraphSeparator', 'p'); exec('styleWithCSS', false); } catch (e) { /* older engines: divs, serialised as paragraphs */ }
     editor.addEventListener('input', () => { dirty = true; });
-    // the count and the pressed states only read the box (document-level, so the box keeps its one input handler)
-    document.addEventListener('input', (ev) => { if (ev.target === editor) showCount(); });
-    document.addEventListener('keyup', (ev) => { if (ev.target === editor) syncPressed(); });
     document.addEventListener('selectionchange', () => {
       const sel = window.getSelection();
-      if (sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer)) { saved = sel.getRangeAt(0).cloneRange(); syncPressed(); }
-    });
-    // shortcuts for the buttons the browser has no key for (Ctrl+B / I / U / Z / Y stay native); Cmd on a Mac
-    document.addEventListener('keydown', (ev) => {
-      if (ev.target !== editor || !(ev.ctrlKey || ev.metaKey)) return;
-      const alt = ev.altKey && !(ev.getModifierState && ev.getModifierState('AltGraph')); // AltGr types characters
-      let a = '';
-      if (ev.shiftKey && !ev.altKey && ev.code === 'Digit8') a = 'ul';
-      else if (ev.shiftKey && !ev.altKey && ev.code === 'Digit7') a = 'ol';
-      else if (alt && !ev.shiftKey && ev.code === 'Digit2') a = 'h';
-      else if (!ev.shiftKey && !ev.altKey && (ev.key === '\\\\' || ev.code === 'Backslash')) a = 'clear';
-      else if (!ev.shiftKey && !ev.altKey && String(ev.key).toLowerCase() === 'k') a = 'a';
-      if (!a) return;
-      ev.preventDefault();
-      applyFmt(a);
+      if (sel && sel.rangeCount && editor.contains(sel.getRangeAt(0).startContainer)) saved = sel.getRangeAt(0).cloneRange();
     });
     // paste: only the allow-listed markup (or plain text) goes in, through execCommand so Ctrl+Z undoes it
     editor.addEventListener('paste', (ev) => {
@@ -700,25 +572,6 @@ const CONSOLE_JS = `'use strict';
       b.addEventListener('mousedown', (ev) => ev.preventDefault()); // keep the selection in the box
       b.addEventListener('click', () => applyFmt(b.getAttribute('data-fmt')));
     }
-  }
-  if (emojiBox && emojiBox.querySelectorAll) {
-    for (const b of emojiBox.querySelectorAll('button[data-emoji]')) {
-      b.addEventListener('mousedown', (ev) => ev.preventDefault());
-      b.addEventListener('click', () => { showEmoji(false); restoreSelection(); exec('insertText', b.getAttribute('data-emoji')); });
-    }
-    emojiBox.addEventListener('keydown', (ev) => {
-      const all = Array.from(emojiBox.querySelectorAll('button'));
-      const i = all.indexOf(document.activeElement);
-      if (ev.key === 'Escape') { ev.preventDefault(); showEmoji(false); if (emojiBtn) emojiBtn.focus(); }
-      else if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && i >= 0) {
-        ev.preventDefault();
-        all[(i + (ev.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length].focus();
-      }
-    });
-    emojiBox.addEventListener('focusout', (ev) => {
-      const to = ev.relatedTarget;
-      if (to && !emojiBox.contains(to) && to !== emojiBtn) showEmoji(false);
-    });
   }
   loadEditor();
   syncSites();
