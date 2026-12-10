@@ -185,6 +185,14 @@ test('salaryLabel never converts the advertised currency; it adds an approximate
   assert.equal(GJ.FX_GBP_EUR, 1.17);
 });
 
+test('salaryLabel rounds the equivalent by magnitude (hourly never reads "about £0/hr")', () => {
+  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'EUR', period: 'hour' }, 'GBP'), '€20–25/hr (advertised in euros, about £17–21/hr)');
+  assert.equal(GJ.salaryLabel({ sal_min: 20, sal_max: 25, cur: 'GBP', period: 'hour' }, 'EUR'), '£20–25/hr (advertised in sterling, about €23–29/hr)');
+  assert.equal(GJ.salaryLabel({ sal_min: 1000, sal_max: 1000, cur: 'EUR', period: 'month' }, 'GBP'), '€1k/mo (advertised in euros, about £850/mo)');
+  assert.equal(GJ.salaryLabel({ sal_min: 45000, sal_max: 55000, cur: 'EUR', period: 'year' }, 'GBP'), '€45k–55k (advertised in euros, about £38.5k–47k)');
+  assert.equal(GJ.salaryLabel({ sal_min: 30, sal_max: null, cur: 'EUR', period: 'hour', sal_text: '' }, 'GBP'), '€30/hr (advertised in euros, about £26/hr)');
+});
+
 test('annual excludes an unverified-currency role, like build_site.annual_mid (human-eye r1 #3)', () => {
   const u = Object.assign({}, K[1], { cur: 'EUR', unverified_cur: true });
   assert.equal(GJ.annual(u), null);
@@ -364,4 +372,17 @@ test('rule A runtime guard: liveJobs and suggest drop a job that closed after th
   // a dataset embedded on 22 Sept with today 2026-09-22 cannot keep a job alive past its closing date
   assert.deepEqual(GJ.liveJobs([{ id: 'x', closing: '2026-10-01' }], now), []);
   assert.deepEqual(GJ.liveJobs(undefined, now), []);
+});
+
+test('F24: the client search is never narrower than the Worker (board.js applyFilters)', () => {
+  const jobs = [
+    { id: 'd', title: 'Field Officer', employer: 'E', location: 'Sligo', type: 'Permanent', contract: [], workplace: 'unspecified', sectors: ['Water & flood'], summary: '', text: 'Monitoring of zebrafish in upland lakes' },
+    { id: 'h', title: 'Site Lead', employer: 'E', location: 'Cork', type: 'Home Based', contract: [], workplace: 'unspecified', sectors: ['Wind energy'], summary: '', text: '' },
+  ];
+  const ids = (st) => GJ.filterJobs(jobs, st).map((j) => j.id).sort();
+  assert.deepEqual(ids({ q: 'zebrafish' }), ['d'], 'the description is searched');
+  assert.deepEqual(ids({ q: 'a e' }), ['d', 'h'], 'stopword / 1-char words: each word, not the whole phrase');
+  assert.deepEqual(ids({ type: 'Permanent' }), ['d'], 'the scraped type matches with no contract tag');
+  assert.deepEqual(ids({ type: 'Home Based' }), ['h'], 'the scraped type matches with workplace unspecified');
+  assert.deepEqual(ids({ type: 'Home Based', wp: 'office' }), [], 'an explicit facet still narrows');
 });

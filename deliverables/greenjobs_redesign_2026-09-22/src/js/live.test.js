@@ -91,3 +91,18 @@ test('rule A (3 Dec): a home row whose closing date has passed is removed; today
   assert.equal(L.dropClosed(doc, '2026-12-04'), 1);
   assert.deepEqual(kept.map((r) => r.c), ['2026-12-04', '2027-01-10', 'bad']);
 });
+
+test('P0 9 Dec: a home row whose job is not in /api/stats live_ids is removed; no list or an unjudgeable key drops nothing', () => {
+  const mk = (href, id) => ({ id, getAttribute(k) { return k === 'data-id' ? this.id : null; }, querySelector: (q) => (q === 'a[href]' && href !== null ? { getAttribute: () => href } : null), parentNode: null });
+  const rows = [mk('jobs/11501460/index.html', '11501460'), mk('/ie/jobs/gj-abc/', 'gj-abc'), mk('jobs/999/', '999'), mk(null, '777'), mk('jobs/some-title/', 'some-title')];
+  const kept = [...rows];
+  const parent = { removeChild(el) { kept.splice(kept.indexOf(el), 1); } };
+  rows.forEach((r) => { r.parentNode = parent; });
+  const doc = { querySelectorAll: (q) => (q === '.list--home [data-id]' ? rows.filter((r) => kept.includes(r)) : []) };
+  assert.equal(L.dropNotLive(doc, undefined), 0, 'no live_ids (older Worker): nothing dropped');
+  assert.equal(L.dropNotLive(doc, 'x'), 0);
+  assert.equal(L.dropNotLive(doc, ['11501460', 'gj-abc']), 2, 'closed 999 (by href) and 777 (by data-id) go');
+  assert.deepEqual(kept.map((r) => r.id), ['11501460', 'gj-abc', 'some-title']);
+  assert.equal(L.dropNotLive(doc, []), 2, 'no live job at all: every judgeable row goes');
+  assert.deepEqual(kept.map((r) => r.id), ['some-title']);
+});

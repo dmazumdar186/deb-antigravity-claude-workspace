@@ -529,8 +529,9 @@ def production_route_paths(data: dict[str, Any], site: str) -> list[str]:
 
 
 def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
-    """Pages _routes.json: include = the production-routed paths; exclude the static sectors overview, which the
-    Worker hands back to the origin in production (index.js STATIC_UNDER_ROUTE) and which would loop here.
+    """Pages _routes.json: include = the production-routed paths; exclude the static sectors and employers
+    overviews, which the Worker hands back to the origin in production (index.js STATIC_UNDER_ROUTE) and which would
+    loop here.
     """
     inc = production_route_paths(data, site)
     if not inc or len(inc) > 90:  # floor and ceiling (Pages allows 100 rules in all)
@@ -540,7 +541,12 @@ def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
     return {
         "version": 1,
         "include": inc,
-        "exclude": [f"/{site}/sectors/", f"/{site}/sectors/index.html"],
+        "exclude": [
+            f"/{site}/sectors/",
+            f"/{site}/sectors/index.html",
+            f"/{site}/employers/",
+            f"/{site}/employers/index.html",
+        ],
     }
 
 

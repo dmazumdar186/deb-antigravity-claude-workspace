@@ -53,11 +53,18 @@ function parse(html) {
 }
 const ser = (html) => serialiseEditor(parse(html));
 
-test('console page: 7 native toolbar buttons, a contenteditable box and the hidden description field; no raw-code textarea', async () => {
+test('console page: 10 native toolbar buttons, a contenteditable box and the hidden description field; no raw-code textarea', async () => {
   const html = await consoleHtml('ie', 'staff@greenjobs.ie').text();
   assert.match(html, /<div id="desc-tools" class="tools" role="toolbar" aria-label="Format the description" aria-controls="desc-editor">/);
-  const btns = [...html.matchAll(/<button type="button" data-fmt="([a-z]+)" title="([^"]+)" aria-label="[^"]+">/g)].map((m) => m[1]);
-  assert.deepEqual(btns, ['b', 'i', 'ul', 'ol', 'a', 'undo', 'redo']);
+  const tags = [...html.matchAll(/<button type="button" data-fmt="([a-z]+)" title="([^"]+)" aria-label="[^"]+"([^>]*)>/g)];
+  assert.deepEqual(tags.map((m) => m[1]), ['b', 'i', 'h', 'ul', 'ol', 'a', 'clear', 'emoji', 'undo', 'redo']);
+  for (const m of tags) {
+    assert.match(m[2], /\((Ctrl|also )[^)]+\)$/, `${m[1]}: the title shows its shortcut`);
+    assert.equal(/aria-pressed="false"/.test(m[3]), ['b', 'i', 'h', 'ul', 'ol'].includes(m[1]), `${m[1]}: aria-pressed only on toggles`);
+  }
+  assert.doesNotMatch(html, /data-fmt="(u|color|colour|highlight|size|img|image|table)"/, 'no underline button, colour, highlight, size, image or table');
+  assert.equal((html.match(/<button type="button" data-emoji="/g) || []).length, 16, '16 emoji in the picker');
+  assert.match(html, /<p id="desc-count" class="hint count"[^>]*>0 characters<\/p>/);
   assert.match(html, /<div id="desc-editor" class="editor" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="desc-label"/);
   assert.match(html, /<textarea id="desc" name="description" maxlength="20000" rows="10" hidden tabindex="-1" aria-hidden="true"><\/textarea>/);
   const js = await consoleAsset('console.js').text();
@@ -109,6 +116,26 @@ test('stored plain text loads as the board shows it; stored HTML loads rebuilt; 
   assert.ok(!/</.test(storedToEditor('Plain <not a tag> text', parse).replace(/<\/?p>/g, '')), 'a "<" in plain text is escaped, never markup');
 });
 
+test('stored plain text with entity codes loads exactly as descriptionHtml decodes it (A2 item 2)', () => {
+  // every NAMED entity the board decodes (incl. &colon; &Tab; &NewLine;), &nbsp; as U+00A0 (not a plain space),
+  // a decoded &#13; normalised like a stored CR, numerics, an invalid numeric, and an unknown name left as typed
+  const visible = (h) => unescapeHtml(h.replace(/\n/g, '').replace(/<br>/g, '\n').replace(/<\/p>/g, '\n\n').replace(/<[^>]+>/g, ''));
+  const cases = [
+    'Salary&colon; 40k&Tab;DOE&NewLine;Hybrid role',
+    'Full&nbsp;time &amp; part&rsquo;time &lt;3 years&gt;',
+    'Line one&#13;Line two&#13;&#13;Para two&#13;&#10;Para two line',
+    '&bull; Surveys &ndash; grid &mdash; &pound;5 &euro;6 &hellip; &copy; &reg; &middot; &quot;q&quot; &apos;a&apos; &lsquo;s&rsquo; &ldquo;d&rdquo;',
+    'Code &#x41;&#66; bad &#0; &#xD800; kept &unknown; &amp;lt;br&amp;gt; double',
+    'Lead &lt;br&gt;Second line &lt;b&gt;bold&lt;/b&gt; &lt;script&gt;x',
+  ];
+  for (const plain of cases) {
+    const e = storedToEditor(plain, parse);
+    assert.equal(visible(e), visible(render(plain)), `editor text = board text for ${JSON.stringify(plain)}`);
+    assert.ok(!/<(?!\/?(?:p|br)>)/.test(e), 'decoded < > stay text in the editor');
+  }
+  assert.ok(storedToEditor('a&nbsp;b', parse).includes('a b'), '&nbsp; is U+00A0 as on the board');
+});
+
 const HOSTILE = [
   '<script>alert(1)</script><p>ok</p>',
   '<img src=x onerror=alert(1)><p>ok</p>',
@@ -124,12 +151,12 @@ const HOSTILE = [
   '<a href="https://ok.example/" onmouseover="alert(1)">ok</a>',
 ];
 test('XSS: hostile pasted or stored markup is stripped by the editor serialiser AND by the board sanitiser', () => {
-  const UNSAFE = /<(?!\/?(p|br|b|i|ul|ol|li|h3|a)\b)[a-z]|\son[a-z]+\s*=|javascript:|data:text|style=/i;
+  const UNSAFE = /<(?!\/?(p|br|b|i|u|ul|ol|li|h3|a)\b)[a-z]|\son[a-z]+\s*=|javascript:|data:text|style=/i;
   for (const h of HOSTILE) {
     const out = ser(h);
     assert.doesNotMatch(out, UNSAFE, `${h} -> ${out}`);
     assert.ok(/ok/.test(out), `text kept: ${h} -> ${out}`);
-    for (const t of out.match(/<[^>]*>/g) || []) assert.match(t, /^<\/?(p|br|b|i|ul|ol|li|h3|a)>$|^<a href="(https?:|mailto:)[^"]*">$/, `${h} -> ${t}`);
+    for (const t of out.match(/<[^>]*>/g) || []) assert.match(t, /^<\/?(p|br|b|i|u|ul|ol|li|h3|a)>$|^<a href="(https?:|mailto:)[^"]*">$/, `${h} -> ${t}`);
     const board = sanitiseHtml(out, BASE);
     assert.doesNotMatch(board, /<script|<img|<svg|<iframe|\son[a-z]+\s*=|javascript:/i, `${h} -> ${board}`);
     assert.equal(storedToEditor(h, parse), out, 'stored hostile HTML loads rebuilt the same way');
