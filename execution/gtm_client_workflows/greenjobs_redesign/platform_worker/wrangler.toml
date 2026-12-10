@@ -527,9 +527,9 @@ FEED_IMPORT_ENABLED = "0"
 IMPORT_MAX_CLOSE_SHARE = "0.5"
 EMPLOYER_POSTING_ENABLED = "1"
 EMPLOYER_SCOPE_HINTS_ENABLED = "1"
-ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; no smoke hook (no Access app here)
+ACCOUNTS_ENABLED = "1"  # UK staging host: same D1 + accounts; smoke hook on (10 Dec, same Access app + service token as IE)
 ACCOUNT_CV_STORE = "r2"         # = production (parity, 6 Dec): CVS binds greenjobs-cvs-staging, so the R2 account-CV path is exercised on staging
-ACCOUNT_DEBUG_HOOK = "0"       # "1" staging only: smoke sign-in hook (service token + dry-run pins); check-config refuses it on production
+ACCOUNT_DEBUG_HOOK = "1"       # access = board_service_token (10 Dec, same as staging-gj): the smoke sign-in hook, reached only with the service token through the board host; debugHookOn also needs DRY_RUN + MAIL_PROVIDER none
 ACCOUNT_CV_KEEP_VERSIONS = "2"   # stored CV versions kept per account (current + previous)
 RATE_SIGNIN_PER_10MIN = "5"     # sign-in link requests per IP per 10 min (and 3 per address per hour)
 PASSWORD_SIGNIN_ENABLED = "0"  # = production (parity, 6 Dec): no staging smoke uses password sign-in; the path is unit-tested in tests/greenjobs_redesign/platform/*.mjs

@@ -7,7 +7,7 @@
 // that a JWT that DID (right issuer + AUD + staff email) is accepted (positive control).
 // Since 6 Dec (access = "board_service_token") the same app also admits ONE staging smoke service token: the Worker lists
 // its client id in ACCESS_SERVICE_TOKEN_IDS and lets it reach only SERVICE_SCOPES (staff-only routes stay 403); the
-// smoke sign-in hook is on for IE only (debugHookOn also needs the dry-run pins). Another account's token stays 403.
+// smoke sign-in hook is on for IE and (since 10 Dec) UK (debugHookOn also needs the dry-run pins). Another account's token stays 403.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,12 +37,12 @@ for (const section of ['staging-gj', 'staging-gj-uk']) {
   const host = Object.keys(JSON.parse(v.HOST_SITE_MAP))[0];
   const ours = { aud: [GJ_AUD], iss: `https://${GJ_TEAM}`, email: 'debanjan@prodcraft.fyi' };
 
-  test(`${section}: board_service_token vars (team, AUD, the six staff, the smoke token; hook IE only)`, () => {
+  test(`${section}: board_service_token vars (team, AUD, the six staff, the smoke token; hook on for both)`, () => {
     assert.equal(v.ACCESS_TEAM_DOMAIN, GJ_TEAM);
     assert.equal(v.ACCESS_AUD, GJ_AUD);
     assert.equal(v.STAFF_EMAILS, 'accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie'); // operator 4 Dec: the six staff addresses on every staff list
     assert.equal(v.ACCESS_SERVICE_TOKEN_IDS, GJ_SMOKE_TOKEN);
-    assert.equal(v.ACCOUNT_DEBUG_HOOK, section === 'staging-gj' ? '1' : '0');
+    assert.equal(v.ACCOUNT_DEBUG_HOOK, '1'); // 10 Dec: on for both staging-gj sections (matrix sign-in cases run on IE + UK)
     assert.equal(v.DRY_RUN, '1');
     assert.equal(v.MAIL_PROVIDER, 'none');
     assert.ok(host.endsWith('.greenjobs.workers.dev'), host);

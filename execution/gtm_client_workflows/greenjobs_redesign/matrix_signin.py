@@ -32,7 +32,6 @@ import tempfile
 import time
 import uuid
 import tomllib
-import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from urllib.parse import quote, urlsplit
@@ -52,6 +51,8 @@ TAG = "matrix_signin"
 SMOKE_ACCOUNT = "smoke-account@example.com"
 SIGNIN_NEEDS = ("live_signin", "ci", "live_write")
 RELEASE_TARGET = "staging-gj"
+# Cases that end the shared session (sign-out): run last for their site so every other case reuses one sign-in.
+SESSION_ENDERS = ("J2-SIGNIN-003",)
 
 
 class Blocked(Exception):
@@ -66,6 +67,14 @@ def idem(seed: str) -> str:
 
 def emp_email(site: str, which: str) -> str:
     return f"matrix-employer-{which}-{site}@example.com"
+
+
+def who(email: str) -> str:
+    """A log-safe label for a synthetic account (never the address itself)."""
+    local = email.split("@")[0]
+    if local.startswith("matrix-"):
+        return local[len("matrix-") :]
+    return f"{local[:1]}***"
 
 
 # --------------------------------------------------------------------------- network
@@ -158,7 +167,8 @@ class Ctx:
     run_id: str
     out_dir: Path
     _svc: dict = field(default_factory=dict)
-    _sess: dict = field(default_factory=dict)
+    _sess: dict = field(default_factory=dict)  # email -> {cookie, csrf} or the Blocked reason; one sign-in per run
+    sign_ins: int = 0  # smoke-link calls made (each one counts against the Worker's per-address cap)
     browser: object = (
         None  # injectable: callable(url, cookie_name, cookie_val, width) -> {scrollWidth, innerWidth}
     )
@@ -198,13 +208,18 @@ class Ctx:
         return {"Accept": "application/json", **kw}
 
     def session(self, email: str) -> dict:
-        """Sign in as a synthetic @example.com account via the smoke-link hook; {cookie, csrf}. Raises Blocked."""
+        """Sign in as a synthetic @example.com account via the smoke-link hook; {cookie, csrf}. Raises Blocked.
+
+        One sign-in per (account, site) per run: the result (or the Blocked reason) is cached on this site's Ctx and
+        reused by every later case, because issueToken caps each address (core.js recipientCapped: 3 an hour, 6 a day).
+        """
         if email in self._sess:
             if isinstance(self._sess[email], str):
                 raise Blocked(self._sess[email])
             return self._sess[email]
         try:
             self.svc_ok()
+            self.sign_ins += 1
             r = self.net.call(
                 "POST",
                 f"{self.board}/api/admin/accounts/smoke-link",
@@ -218,8 +233,16 @@ class Ctx:
             )
             if r.status == 404:
                 raise Blocked(
-                    f"smoke-link 404 for the synthetic account {email.split('@')[0]}: not seeded in staging-gj D1 "
-                    f"(apply the SQL from `matrix_signin.py --emit-seed-sql`) or ACCOUNT_DEBUG_HOOK is off"
+                    f"smoke-link 404 for the synthetic account {who(email)} on {self.env} ({self.site}): either the "
+                    f"account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or "
+                    f"ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the {self.site} board (debugHookOn "
+                    f"answers 404 when the hook is off); the Worker does not say which"
+                )
+            if r.status == 429:
+                raise Blocked(
+                    f"smoke-link 429 rate_limited for {who(email)} ({self.site}): the Worker's per-address cap "
+                    f"(core.js recipientCapped: 3 sign-in links an hour, 6 a day per address) is reached; it clears "
+                    f"as the oldest link in the window ages out (1 h / 24 h after it was issued)"
                 )
             tok = (r.json() or {}).get("token") if r.status == 201 else None
             if not tok:
@@ -622,7 +645,10 @@ def c_j2_signin_003(ctx, rec):
     rec.check(
         "old cookie no longer works", after.status in (401, 403), f"HTTP {after.status}"
     )
-    ctx._sess.pop(emp_email(ctx.site, "a"), None)
+    # The cookie is dead now; any later case on this site is BLOCKED rather than spending another capped sign-in.
+    ctx._sess[emp_email(ctx.site, "a")] = (
+        f"session for {who(emp_email(ctx.site, 'a'))} was signed out by J2-SIGNIN-003 earlier in this run"
+    )
 
 
 def _own_jobs(ctx, email):
@@ -1450,7 +1476,8 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
     envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
     rows = []
     ctxs: dict[str, Ctx] = {}
-    for c in cases:
+    # Stable sort: the sign-out case runs after every case that reuses the shared session.
+    for c in sorted(cases, key=lambda c: c["id"] in SESSION_ENDERS):
         if c["needs"] not in SIGNIN_NEEDS:
             continue
         for site in mr.case_sites(c, ["ie", "uk"]):
