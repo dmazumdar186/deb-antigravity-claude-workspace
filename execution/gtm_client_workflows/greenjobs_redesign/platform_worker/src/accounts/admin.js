@@ -15,6 +15,7 @@
 //        account (409 email_in_use) or its login to this employer was disabled (409 login_disabled). Audit row
 //        account.colleague_add (account id, ticket, never the address). send_link: the normal sign-in link, only
 //        when the login was created now. Procedure: handover/RUNBOOK.md "Add a colleague to a recruiter account".
+//   POST /api/admin/accounts/create-company         staff "Create company" (register.js staffCreateCompany; form below).
 // Writes carry index.js admin()'s CSRF (same-origin Origin), JSON body and Idempotency-Key.
 
 import { readJson, SQL_AUDIT } from '../routes/admin.js';
@@ -23,7 +24,7 @@ import { isValidEmail, normEmail } from '../validate.js';
 import { accountKey, accountOrigin, cvStore, issueToken, signInEmail } from './core.js';
 import * as Q from '../sql_0003.js';
 
-const TICKET_RE = /^[A-Za-z0-9._#-]{3,64}$/;
+export const TICKET_RE =/^[A-Za-z0-9._#-]{3,64}$/;
 const ACCT_RE = /^acct:[0-9a-f]{24}$/;
 const SRC_RE = /^(ie|uk):(candidate|employer):([A-Za-z0-9_.-]{1,40})$/;
 const RECRUITER_RE = /^(?:(ie|uk):strat:)?([A-Za-z0-9_.-]{1,40})$/;
@@ -271,6 +272,14 @@ export function accountsConsoleHtml(site, email) {
 <label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
 <label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
 <button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section>
+<section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. It is created approved, with the job credits you enter. Give a contact email to create their login: they get one email telling them how to sign in (no password to set). Leave it empty to create the company without a login. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p><form id="company">
+<label>Company name <input name="company_name" required maxlength="200"></label>
+<label>Website (optional) <input name="website" maxlength="200" placeholder="https://"></label>
+<label>Contact name (optional) <input name="contact_name" maxlength="120"></label>
+<label>Contact email (optional: creates their login) <input name="contact_email" type="email" maxlength="254"></label>
+<label>Job credits (0 to 1000) <input name="job_credits" type="number" min="0" max="1000" step="1" value="0" required></label>
+<label>Ticket reference (optional) <input name="ticket" maxlength="64" pattern="[A-Za-z0-9._#-]{3,64}"></label>
+<button type="submit">Create company</button></form><p id="company-result" role="status"></p></section>
 <section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting.</p>
 <p><button type="button" id="pending-reload">Refresh</button></p><table><thead><tr><th>Registered</th><th>Company</th><th>Contact</th><th>Email</th><th>Phone</th><th>Website</th><th>Boards</th><th>Decision</th></tr></thead><tbody id="pending"></tbody></table>
 <p id="pending-result" role="status"></p></section></main>
@@ -329,6 +338,23 @@ const JS = `(() => {
   }
   $('#pending-reload').addEventListener('click', pending);
   pending();
+  const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has an account on GreenJobs',
+    login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please check' };
+  let companyKey = null; // one key per filled-in form: a double click or a retry never creates a second company
+  $('#company').addEventListener('input', () => { companyKey = null; });
+  $('#company').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    const body = { company_name: f.get('company_name'), job_credits: Number(f.get('job_credits') || 0) };
+    for (const k of ['website', 'contact_name', 'contact_email', 'ticket']) if (f.get(k)) body[k] = f.get(k);
+    companyKey = companyKey || uuid();
+    const r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': companyKey }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    $('#company-result').textContent = r.ok
+      ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : !j.account_id ? ' No login created.' : j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Email: ' + j.mail + '.')
+      : 'Not done: ' + (COMPANY_ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
+  });
   $('#colleague').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);

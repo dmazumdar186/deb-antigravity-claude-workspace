@@ -29,7 +29,7 @@ import { newRun } from './listmail/core.js';
 import { listMeasures, writeMeasures } from './listmail/measures.js';
 import { isMailEventsPath, mailEventsRoute } from './mail_events.js';
 import { accountRoute, isAccountPath } from './accounts/routes.js';
-import { REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
+import { CREATE_COMPANY_PATH, REGISTRATION_DECIDE, REGISTRATIONS_PATH, staffCreateCompany, staffDecideRegistration, staffListRegistrations } from './accounts/register.js';
 import { ADD_COLLEAGUE_PATH, addColleague, accountsConsoleHtml, accountsConsoleJs, CV_MANIFEST_PATH, cvManifest, lookup as accountLookup, recover as accountRecover, SMOKE_LINK_PATH, smokeLink } from './accounts/admin.js';
 import { SIGNUPS_PATH, signupsCardHtml, signupsExport } from './routes/signups.js';
 import { newsletterAdmin, newsletterConsoleHtml, newsletterConsoleJs, newsletterRoute, runNewsletter } from './listmail/newsletter.js';
@@ -206,6 +206,10 @@ export function createHandler(deps = {}) {
     if (method === 'POST' && path === ADD_COLLEAGUE_PATH) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person adds logins, never a service token
       return addColleague(ctx, mailer);
+    }
+    if (method === 'POST' && path === CREATE_COMPANY_PATH) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // a person creates a company, never a service token
+      return staffCreateCompany(ctx, mailer);
     }
     const decide = REGISTRATION_DECIDE.exec(path);
     if (method === 'POST' && decide) {
