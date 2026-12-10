@@ -1,0 +1,16 @@
+{
+ "kind": "one_time_release_gate_override",
+ "base_sha": "d7cb37d32e7e4fe09e6f2465940510d5f1001c5d",
+ "allowed_paths_after_base": [
+  "deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/Logo_arbtech.png",
+  "deliverables/greenjobs_redesign_2026-09-22/src/assets/logos/logos.json",
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js",
+  "execution/gtm_client_workflows/greenjobs_redesign/deploy/gate_override_2026-12-10b.json"
+ ],
+ "expires_utc": "2026-12-10T19:59:00Z",
+ "approved_by": "operator",
+ "approved_at": "2026-12-10",
+ "operator_quote": "I give permission to release the Arbtech request by Diana, bypass other permissions, and make sure it does not break the site",
+ "question_answered": "Release Diana's Arbtech request (company logo) to production today without the 97/97 matrix run?",
+ "scope": "Waives only the 97/97 matrix count for live d7cb37d3 plus the Arbtech logo (3 files). The staging smoke must still pass with 0 SKIP; staging record, preflight, lock, production smoke and auto-rollback all still run."
+}
