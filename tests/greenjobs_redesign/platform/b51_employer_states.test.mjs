@@ -55,9 +55,14 @@ test('saveErrorText: each refusal code has a true message; only stale_version sa
   assert.ok(forb.includes(STAFF_IE));
   assert.match(saveErrorText(401, { error: 'unauthenticated' }, STAFF_IE), /signed out/);
   assert.match(saveErrorText(429, {}, STAFF_IE), /too many requests/);
-  assert.equal(saveErrorText(400, { error: 'invalid_input', fields: ['title', 'closing'] }, STAFF_IE), 'Not saved: invalid_input (title, closing)');
-  assert.equal(saveErrorText(409, { error: 'name_taken' }, STAFF_IE), 'Not saved: name_taken', 'an unknown 409 is never the clash text');
-  assert.equal(saveErrorText(500, null, ''), 'Not saved: 500');
+  assert.equal(saveErrorText(400, { error: 'invalid_input', fields: ['title', 'closing'] }, STAFF_IE), 'Not saved. Please check: enter a job title of 3 to 160 characters; choose a closing date that is today or later and within the allowed period.');
+  // operator QA 10 Dec 2026: no machine wording ("invalid_input", "sal_max", "internal") reaches the person posting
+  assert.equal(saveErrorText(400, { error: 'invalid_input', fields: ['sal_max'] }, STAFF_IE), 'Not saved. Please check: the maximum salary must be a whole number that is not lower than the minimum salary.');
+  assert.equal(saveErrorText(400, { error: 'invalid_input', fields: ['employer_' + 'id'] }, STAFF_IE), 'Not saved. Please check: choose a company.');
+  assert.equal(saveErrorText(400, { error: 'invalid_input', fields: ['new_thing'] }, STAFF_IE), 'Not saved. Please check: new thing.');
+  for (const [st, body] of [[500, { error: 'internal' }], [500, null], [400, { error: 'invalid_input', fields: ['sal_max', 'apply_url'] }], [409, { error: 'name_taken' }]]) assert.doesNotMatch(saveErrorText(st, body, STAFF_IE), /_|internal|\b500\b/, 'plain words only');
+  assert.equal(saveErrorText(409, { error: 'name_taken' }, STAFF_IE), 'Not saved: name taken.', 'an unknown 409 is never the clash text');
+  assert.equal(saveErrorText(500, null, ''), 'Not saved: the site could not complete this just now. Nothing was changed. Wait a minute and Save again.');
   assert.match(saveErrorText(409, { error: 'no_job_credits' }, ''), /email GreenJobs staff\./, 'no address: still true');
   for (const c of ['no_job_credits', 'pending_approval', 'forbidden', 'unauthenticated']) assert.notEqual(saveErrorText(409, { error: c }, STAFF_IE), clash, c);
 });

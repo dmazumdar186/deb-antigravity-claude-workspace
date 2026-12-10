@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS jobs (
   UNIQUE (site, source, source_id)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS jobs_live ON jobs (site, status, closing_at);
+CREATE INDEX IF NOT EXISTS jobs_employer_status ON jobs (employer_id, status);
 CREATE INDEX IF NOT EXISTS jobs_site_updated ON jobs (site, updated_at DESC, id); -- 0016_admin_jobs_index.sql (2026-12-06): admin jobs list order, no full sort
 
 CREATE TABLE IF NOT EXISTS candidates (

@@ -153,7 +153,7 @@ test('Save without a closing date: validation error, nothing created; with one: 
   let from = calls.length;
   await form.fire('submit');
   assert.deepEqual(writes(calls, from), [], 'no write without a closing date');
-  assert.match(msg(), /^Not saved: invalid_input \(closing\)/);
+  assert.match(msg(), /^Not saved: a copied job needs a new closing date\.$/);
   form.elements.region_uk.value = UK_REGION;
   form.elements.closing.value = '2026-12-31';
   from = calls.length;

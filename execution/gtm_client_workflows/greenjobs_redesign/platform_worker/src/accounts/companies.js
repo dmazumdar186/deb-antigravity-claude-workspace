@@ -208,26 +208,38 @@ export function companiesConsoleHtml(site, email) {
 
 const JS = `(() => {
   const $ = (s) => document.querySelector(s);
-  const ERR = { company_exists: 'another company on this board already has this name or website', invalid_input: 'please fill in every field, without < > or HTML codes:',
+  const ERR = { company_exists: 'another company on this board already has this name or website', invalid_input: 'please check these fields (every field is needed, without < > or HTML codes):', internal: 'the site could not complete this just now; nothing was changed. Wait a minute and try again', rate_limited: 'too many requests; wait a minute and try again', network: 'the request did not reach the site; check your connection and try again',
     not_found: 'company not found on this board', forbidden: 'staff only' };
   let q = '';
   let offset = 0;
   let rows = [];
+  const LABEL = { company_name: 'Company name', website: 'Website', contact_name: 'Contact name', contact_email: 'Contact email', phone: 'Phone', reopen: 'Reopen jobs' };
   const say = (t) => { $('#result').textContent = t; };
+  const DOWN = { r: { ok: false, status: 0 }, j: { error: 'network' } };
   const send = async (method, path, body) => {
-    const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(body) });
-    return { r, j: await r.json().catch(() => ({})) };
+    try {
+      const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(body) });
+      return { r, j: await r.json().catch(() => ({})) };
+    } catch (e) { return DOWN; }
   };
-  const fail = (r, j) => 'Not done: ' + (ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + ')' : '');
+  const show = (sec, form) => { $(sec).hidden = false; $(sec).scrollIntoView({ block: 'start' }); const el = $(form).querySelector('input:not([type=hidden]),button'); if (el) el.focus({ preventScroll: true }); };
+  const fail = (r, j) => 'Not done: ' + (ERR[j.error] || String(j.error || r.status).replace(/_/g, ' ')) + (j.fields ? ' ' + j.fields.map((k) => LABEL[k] || k).join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + ')' : '');
   const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); return b; };
   const cell = (tr, text) => { const td = document.createElement('td'); td.textContent = text == null ? '' : String(text); tr.appendChild(td); return td; };
   async function load() {
-    const r = await fetch('/api/admin/companies?offset=' + offset + (q ? '&q=' + encodeURIComponent(q) : ''), { credentials: 'same-origin' });
-    const j = await r.json().catch(() => ({}));
+    let r = DOWN.r; let j = DOWN.j;
+    try {
+      r = await fetch('/api/admin/companies?offset=' + offset + (q ? '&q=' + encodeURIComponent(q) : ''), { credentials: 'same-origin' });
+      j = await r.json().catch(() => ({}));
+    } catch (e) { /* shown below */ }
     const body = $('#rows');
     body.replaceChildren();
     rows = j.companies || [];
-    if (!r.ok) { say('Not loaded: ' + (j.error || r.status)); return; }
+    if (!r.ok) {
+      $('#page').textContent = ''; $('#prev').disabled = true; $('#next').disabled = true;
+      say('The company list did not load: ' + (ERR[j.error] || String(j.error || r.status).replace(/_/g, ' ')) + '.');
+      return;
+    }
     for (const c of rows) {
       const tr = document.createElement('tr');
       cell(tr, c.name + ' (' + c.id + ')'); cell(tr, c.website); cell(tr, [c.contact_name, c.contact_email, c.phone].filter(Boolean).join(', '));
@@ -244,19 +256,20 @@ const JS = `(() => {
     const f = $('#edit');
     f.employer_id.value = c.id; f.company_name.value = c.name || ''; f.website.value = c.website || ''; f.contact_name.value = c.contact_name || '';
     f.contact_email.value = c.contact_email || ''; f.phone.value = c.phone || '';
-    $('#edit-section').hidden = false; $('#enable-section').hidden = true;
+    $('#enable-section').hidden = true; show('#edit-section', '#edit');
   }
   async function disable(c) {
     if (!confirm('Disable ' + c.name + '? It can no longer post jobs, and its ' + c.live_jobs + ' live job(s) will be closed. You can enable it again later.')) return;
     const { r, j } = await send('POST', '/api/admin/companies/' + encodeURIComponent(c.id) + '/disable', {});
-    say(r.ok ? 'Disabled ' + c.name + (j.already_disabled ? ' (it was already disabled).' : '; ' + j.jobs_closed + ' live job(s) closed.') : fail(r, j));
-    load();
+    const done = r.ok ? 'Disabled ' + c.name + (j.already_disabled ? ' (it was already disabled).' : '; ' + j.jobs_closed + ' live job(s) closed.') + ' It stays in this list, marked Disabled, with Edit and Enable.' : fail(r, j);
+    await load();
+    say(done);
   }
   function enable(c) {
     const f = $('#enable');
     f.employer_id.value = c.id; f.reopen.checked = true;
     $('#reopen-label').textContent = 'Also reopen the ' + c.closed_by_disable + ' job(s) closed when this company was disabled';
-    $('#enable-section').hidden = false; $('#edit-section').hidden = true;
+    $('#edit-section').hidden = true; show('#enable-section', '#enable');
   }
   $('#find').addEventListener('submit', (ev) => { ev.preventDefault(); q = new FormData(ev.target).get('q').trim(); offset = 0; load(); });
   $('#prev').addEventListener('click', () => { offset = Math.max(0, offset - 50); load(); });

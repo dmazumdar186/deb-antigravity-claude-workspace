@@ -5,7 +5,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminRequest, makeWorld, validJobBody } from './helpers.mjs';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { adminRequest, makeWorld, validJobBody, MIGRATIONS_DIR, SCHEMA_PATH } from './helpers.mjs';
 
 const KEY = 'test-account-signing-key-0123456789abcdef';
 const SVC = 'svc-smoke.access';
@@ -237,4 +239,56 @@ test('enable without reopen reopens nothing; a job changed after the disable is 
   assert.equal((await act(w, id, 'disable', {}, { origin: 'https://evil.example' })).status, 403);
   assert.equal((await act(w, id, 'enable', { reopen: true }, { idem: null })).status, 400);
   assert.equal((await act(w, id, 'disable', {}, { host: 'greenjobs.co.uk' })).status, 404);
+});
+
+// Operator QA on staging, 10 Dec 2026: "the search button doesn't work always". Measured on the staging database: the
+// unfiltered IE list read 4,706,105 rows in 13.8 s (the live-jobs count scanned the jobs table once per company) and the
+// next requests were refused as overloaded. Migration 0021 adds jobs (employer_id, status); after it the same query read
+// 1,048 rows in 1 ms.
+test('company list: the live-jobs count uses the (employer_id, status) index, never a jobs table scan (query plan)', async () => {
+  const w = await world();
+  await createCompany(w);
+  for (const qs of ['', '?q=tidal']) {
+    w.db.log.length = 0;
+    assert.equal((await get(w, `/api/admin/companies${qs}`)).status, 200);
+    const sqls = w.db.log.filter((x) => /FROM jobs/.test(x) && /employers/.test(x));
+    assert.ok(sqls.length >= 1, `the list query with the jobs count ran for "${qs}"`);
+    for (const sql of sqls) {
+      const params = (sql.match(/\?\d+/g) || []).reduce((m, p) => Math.max(m, Number(p.slice(1))), 0);
+      const plan = w.db.sqlite.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...Array(params).fill(null)).map((x) => x.detail).join(' | ');
+      assert.match(plan, /jobs_employer_status/, `jobs count walks the index: ${plan}`);
+      assert.doesNotMatch(plan, /\bSCAN (jobs|j)\b(?! USING)/, `no jobs table scan: ${plan}`);
+    }
+  }
+});
+
+test('migration 0021 is additive, has its down file and is in schema.sql', () => {
+  const line = 'CREATE INDEX IF NOT EXISTS jobs_employer_status ON jobs (employer_id, status);';
+  const up = readFileSync(resolve(MIGRATIONS_DIR, '0021_jobs_employer_index.sql'), 'utf8').replace(/--[^\n]*/g, '').trim();
+  assert.equal(up, line);
+  assert.ok(readFileSync(resolve(MIGRATIONS_DIR, '../migrations_down/0021_jobs_employer_index.down.sql'), 'utf8').includes('DROP INDEX IF EXISTS jobs_employer_status'));
+  assert.ok(readFileSync(SCHEMA_PATH, 'utf8').includes(line));
+});
+
+// Same QA: "edit doesn't do anything" (the form opened below a long table, out of view), "disable says it will disable
+// but the page still shows the company" (the row must stay, marked Disabled, with Edit and Enable only), machine wording.
+test('companies page script: Edit and Enable bring the form into view; a failed load says so plainly; no machine wording', async () => {
+  const w = await world();
+  const page = await (await get(w, '/admin/companies.js')).text();
+  assert.match(page, /scrollIntoView\(\{ ?block: ?'start'/);
+  assert.match(page, /const show = /);
+  assert.doesNotThrow(() => new Function(page), 'the page script parses');
+  assert.match(page, /The company list did not load/);
+  assert.match(page, /It stays in this list, marked Disabled, with Edit and Enable\./);
+  assert.match(page, /internal: '[a-z][^'_]{20,}'/, 'a server fault has a plain sentence');
+  assert.match(page, /network: '[a-z][^'_]{20,}'/, 'a lost connection has a plain sentence');
+});
+
+test('posting page styles: anything marked hidden is not displayed (the stored description field showed as a big empty box)', async () => {
+  const w = await world();
+  const page = await (await get(w, '/admin/')).text();
+  const css = page.includes('[hidden]') ? page : await (await get(w, '/admin/console.css')).text();
+  const hid = css.indexOf('[hidden]{display:none!important}');
+  assert.ok(hid >= 0, 'the hidden rule is served');
+  assert.match(page, /<textarea[^>]*id="desc"[^>]*hidden/, 'the stored description field is marked hidden');
 });

@@ -350,7 +350,8 @@ const JS = `(() => {
   $('#pending-reload').addEventListener('click', pending);
   pending();
   const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has a GreenJobs account (a candidate, or a login for a company on this board), so nothing was created. Use a different contact email, or for a colleague of an existing company use Add a colleague',
-    login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please fill in every field, without < > or HTML codes:' };
+    login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please check these fields (every field is needed, without < > or HTML codes):', internal: 'the site could not complete this just now; nothing was created. Wait a minute and try again', rate_limited: 'too many requests; wait a minute and try again' };
+  const COMPANY_LABEL = { company_name: 'Company name', website: 'Website', contact_name: 'Contact name', contact_email: 'Contact email', phone: 'Phone', job_credits: 'Job credits', ticket: 'Ticket reference' };
   const LOGO_ERR = { unsupported_image: 'that file is not a PNG, JPEG or WebP image', logo_too_large: 'the file is over 1 MB', invalid_dimensions: 'the image must be 16 to 4096 pixels a side',
     logo_store_unavailable: 'logo storage is not available right now; try again later', not_found: 'no such company on this board', forbidden: 'only GreenJobs staff can set a logo' };
   const fileB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => fail(fr.error); fr.readAsDataURL(file); });
@@ -392,6 +393,11 @@ const JS = `(() => {
     const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'),
       contact_email: f.get('contact_email'), phone: f.get('phone'), job_credits: f.get('job_credits') === '' ? null : Number(f.get('job_credits')), ticket: f.get('ticket') };
     companyKey = companyKey || uuid();
+    const go = ev.target.querySelector('button');
+    if (go) go.disabled = true;
+    $('#company-result').textContent = 'Working: creating the company...';
+    $('#company-logo-result').textContent = '';
+    try {
     let r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': companyKey }, body: JSON.stringify(body) });
     let j = await r.json().catch(() => ({}));
@@ -406,11 +412,14 @@ const JS = `(() => {
     $('#company-result').textContent = r.ok
       ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Contact email: ' + j.mail + '.')
         + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
-      : 'Not done: ' + (COMPANY_ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
+      : 'Not done: ' + (COMPANY_ERR[j.error] || String(j.error || r.status).replace(/_/g, ' ')) + (j.fields ? ' ' + j.fields.map((k) => COMPANY_LABEL[k] || k).join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
     // the logo is separate: the company exists whatever happens to it (add it later under Company logo)
     const logo = $('#create-company input[name=logo]').files[0];
     $('#company-logo-result').textContent = r.ok && j.employer_id && logo && logo.size
       ? await sendLogo(j.employer_id, logo).catch(() => 'Logo not saved: the upload failed. Add it under Company logo.') : '';
+    } catch (e) {
+      $('#company-result').textContent = 'Not done: the request did not reach the site, so check the company list before trying again. If the company is not there, press Create company again.';
+    } finally { if (go) go.disabled = false; }
   });
   $('#colleague').addEventListener('submit', async (ev) => {
     ev.preventDefault();
