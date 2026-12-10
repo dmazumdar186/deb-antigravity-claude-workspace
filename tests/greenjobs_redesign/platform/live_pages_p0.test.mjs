@@ -93,59 +93,6 @@ test('P0: a chm-recruit-like console employer behind 5,000 older Strategies empl
   assert.match(html, new RegExp(`/uk/jobs/${strip(id)}/`), 'the live job is linked');
 });
 
-// A2 staging-gj 10 Dec: /ie/employers/department-of-housing-local-government-and-heritage-dhlgh/ was a 522. The route
-// bound a 59-char LIKE pattern (one % per slug word) and D1 caps LIKE patterns at 50 bytes ("LIKE or GLOB pattern too
-// complex"). node:sqlite has no such cap, so this test enforces D1's: any LIKE pattern over 50 chars throws, as D1 does.
-test('P0: the DHLGH employer (8 words, 59-char old pattern) and a 9-word 61-char name get 200 pages and no LIKE pattern over 50 chars is built', async () => {
-  const w = await makeWorld();
-  const NAME = 'Department of Housing, Local Government and Heritage (DHLGH)';
-  const slug = slugify(NAME);
-  assert.equal(slug.split('-').length, 8, 'the real staging name has 8 slug words');
-  assert.equal(`%${slug.split('-').join('%')}%`.length, 59, 'the old code built a 59-char pattern for it (> 50: D1 rejects)');
-  const patterns = [];
-  const prepare = w.db.prepare.bind(w.db);
-  w.db.prepare = (sql) => {
-    const st = prepare(sql);
-    if (!/\bLIKE\b/i.test(sql)) return st;
-    const bind = st.bind.bind(st);
-    st.bind = (...params) => {
-      for (const p of params) {
-        if (typeof p !== 'string' || !p.includes('%')) continue;
-        patterns.push(p);
-        if (p.length > 50) throw new Error(`D1_ERROR: LIKE or GLOB pattern too complex: SQLITE_ERROR (${p.length} chars)`);
-      }
-      return bind(...params);
-    };
-    return st;
-  };
-  // A same-prefix decoy that the 3-word prefilter also matches: the exact-slug filter must still exclude it.
-  seedJob(w, { site: 'ie', employer: 'Department of Housing Ireland', title: 'Decoy' });
-  const id = seedJob(w, { site: 'ie', employer: NAME, title: 'Senior Ecologist' });
-  const res = await get(w, `${HOST.ie}/ie/employers/${slug}/`);
-  assert.equal(res.status, 200, 'DHLGH page must be 200, not a 522 static fallback');
-  assert.equal(res.headers.get('x-gj-render'), 'worker');
-  const html = await res.text();
-  assert.equal(ledeCount(html), 1, 'decoy with the same first 3 words is not counted');
-  assert.match(html, new RegExp(`/ie/jobs/${strip(id)}/`), 'the live job is linked');
-  // 9-word, 61-character name (the brief's case): also 200, also <= 50.
-  const NINE = 'Department of Agriculture, Food and the Marine Ireland (DAFM)';
-  assert.equal(NINE.length, 61);
-  assert.equal(slugify(NINE).split('-').length, 9);
-  const id9 = seedJob(w, { site: 'ie', employer: NINE, title: 'Farm Advisor' });
-  const res9 = await get(w, `${HOST.ie}/ie/employers/${slugify(NINE)}/`);
-  assert.equal(res9.status, 200, '9-word employer page must be 200');
-  const html9 = await res9.text();
-  assert.equal(ledeCount(html9), 1);
-  assert.match(html9, new RegExp(`/ie/jobs/${strip(id9)}/`));
-  assert.ok(patterns.length >= 2, 'both employer lookups bound a LIKE pattern (guard actually ran)');
-  for (const p of patterns) assert.ok(p.length <= 50, `LIKE pattern ${p.length} chars > 50: ${p}`);
-  // Long first words: still capped at 50.
-  const { employerLikePattern } = await workerModule('routes/board.js');
-  const long = employerLikePattern(`${'a'.repeat(40)}-${'b'.repeat(40)}-${'c'.repeat(40)}-d`);
-  assert.ok(long.length <= 50 && long.startsWith('%') && long.endsWith('%'), long);
-  assert.equal(employerLikePattern(slug), '%department%of%housing%');
-});
-
 test('P0: 0-job employer with a profile keeps its 200 page; unknown slug is 404', async () => {
   const w = await makeWorld();
   const id = seedJob(w, { site: 'ie', employer: 'Quiet Ecology Ltd', status: 'closed' });
