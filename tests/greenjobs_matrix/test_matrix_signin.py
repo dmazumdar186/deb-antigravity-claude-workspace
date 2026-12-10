@@ -1,0 +1,194 @@
+"""Offline tests for matrix_signin (no network): Access wall -> BLOCKED, payments -> FAIL, ci cases PASS."""
+
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(
+    0,
+    str(
+        Path(__file__).resolve().parents[2]
+        / "execution"
+        / "gtm_client_workflows"
+        / "greenjobs_redesign"
+    ),
+)
+import matrix_run as mr  # noqa: E402
+import matrix_signin as ms  # noqa: E402
+
+
+def case(cid):
+    return next(c for c in mr.load_cases() if c["id"] == cid)
+
+
+def ctx(transport):
+    net = ms.Net(
+        {"CF-Access-Client-Id": "x", "CF-Access-Client-Secret": "y"},
+        {"b.example"},
+        0,
+        transport,
+    )
+    return ms.Ctx("staging-gj", "ie", "https://b.example", net, "mxs-test", Path("."))
+
+
+def test_access_wall_is_blocked_with_status():
+    c = ctx(lambda m, u, h, b: ms.Resp(401, {}, "<html>cloudflareaccess</html>"))
+    row = ms.run_one(case("J1-LIST-001"), "ie", "staging-gj", c)
+    assert row["status"] == "BLOCKED" and "401" in row["reason"]
+
+
+def test_no_token_blocked():
+    net = ms.Net({}, {"b.example"}, 0, lambda *a: ms.Resp(200, {}, "{}"))
+    c = ms.Ctx("staging-gj", "ie", "https://b.example", net, "r", Path("."))
+    assert ms.run_one(case("J1-LIST-004"), "ie", "staging-gj", c)["status"] == "BLOCKED"
+
+
+def test_list_004_passes_on_empty_results():
+    body = json.dumps({"jobs": [], "total": 0, "next_offset": None})
+    c = ctx(lambda m, u, h, b: ms.Resp(200, {}, body))
+    assert ms.run_one(case("J1-LIST-004"), "ie", "staging-gj", c)["status"] == "PASS"
+
+
+def test_token_not_sent_to_foreign_host():
+    net = ms.Net(
+        {"CF-Access-Client-Id": "x", "CF-Access-Client-Secret": "y"},
+        {"b.example"},
+        0,
+        lambda *a: ms.Resp(200, {}, "{}"),
+    )
+    try:
+        net.call("GET", "https://evil.example/", svc=True)
+    except RuntimeError:
+        return
+    raise AssertionError("token sent to a foreign host")
+
+
+def test_signin_only_on_release_target():
+    row = ms.run_one(
+        case("J1-LIST-004"), "ie", "live", ctx(lambda *a: ms.Resp(200, {}, "{}"))
+    )
+    assert row["status"] == "BLOCKED" and "staging-gj" in row["reason"]
+
+
+def test_payments_not_built_fails():
+    row = ms.run_one(case("J2-JOBS-006"), "ie", "staging-gj", None)
+    assert row["status"] == "FAIL" and "feature not built" in row["reason"]
+
+
+def test_seed_sql_idempotent():
+    s = ms.seed_sql("ie")
+    assert s.count("\nINSERT OR IGNORE") == 4 and "DELETE" not in s
+
+
+def test_ci_cases_run_offline():
+    for cid in ("J1-SIGNIN-013", "J6-SANITY-002"):
+        assert ms.run_one(case(cid), "-", "staging-gj", None)["status"] == "PASS", cid
+
+
+# --------------------------------------------------------------------------- one sign-in per (account, site)
+
+
+class FakeBoard:
+    """Answers the smoke-link / verify / account calls; counts smoke-link hits per email."""
+
+    def __init__(self, link_status=201):
+        self.link_status, self.links = link_status, {}
+
+    def __call__(self, m, u, h, b):
+        if u.endswith("/api/admin/jobs?limit=1&offset=0&q=&status=&employer="):
+            return ms.Resp(200, {}, json.dumps({"jobs": []}))
+        if u.endswith("/api/admin/accounts/smoke-link"):
+            em = json.loads(b)["email"]
+            self.links[em] = self.links.get(em, 0) + 1
+            if self.link_status != 201:
+                return ms.Resp(self.link_status, {}, '{"error":"x"}')
+            return ms.Resp(201, {}, json.dumps({"token": "tok"}))
+        if u.endswith("/account/verify"):
+            return ms.Resp(200, {"set-cookie": "__Host-gj_acct=abc; Path=/"}, "{}")
+        if u.endswith("/account/"):
+            return ms.Resp(200, {}, json.dumps({"csrf": "c"}))
+        return ms.Resp(200, {}, "{}")
+
+
+def test_session_signs_in_once_per_account_and_reuses():
+    fb = FakeBoard()
+    c = ctx(fb)
+    em = ms.emp_email("ie", "a")
+    s1, s2 = c.session(em), c.session(em)
+    assert s1 is s2 and s1["cookie"].startswith("__Host-gj_acct=")
+    assert fb.links == {em: 1} and c.sign_ins == 1
+
+
+def test_session_429_is_blocked_with_cap_wording_and_not_retried():
+    fb = FakeBoard(429)
+    c = ctx(fb)
+    em = ms.emp_email("ie", "a")
+    for _ in range(3):
+        try:
+            c.session(em)
+        except ms.Blocked as e:
+            msg = str(e)
+        else:
+            raise AssertionError("429 not blocked")
+    assert "per-address cap" in msg and "@" not in msg
+    assert fb.links == {em: 1}
+
+
+def test_session_404_names_both_causes_without_the_address():
+    c = ctx(FakeBoard(404))
+    try:
+        c.session(ms.emp_email("uk", "b"))
+    except ms.Blocked as e:
+        msg = str(e)
+    else:
+        raise AssertionError("404 not blocked")
+    assert "not seeded" in msg and "ACCOUNT_DEBUG_HOOK" in msg and "@" not in msg
+
+
+def test_sign_out_case_runs_last_and_others_reuse_one_sign_in(monkeypatch, tmp_path):
+    fb = FakeBoard()
+    order = []
+
+    def fake(cid):
+        def run(cx, rec):
+            order.append(cid)
+            cx.session(ms.emp_email(cx.site, "a"))
+            rec.check("ok", True)
+
+        return run
+
+    ids = ["J2-SIGNIN-003", "J2-APPS-001", "J2-ISOLATION-001"]
+    for cid in ids:
+        monkeypatch.setitem(ms.SIGNIN, cid, fake(cid))
+    real = ms.make_ctx
+    monkeypatch.setattr(
+        ms, "make_ctx", lambda env, site, envs, gap, out: real(env, site, envs, 0, out, fb)
+    )
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "x")
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", "y")
+    monkeypatch.setattr(ms.Net, "call", _no_sleep_call(ms.Net.call))
+    rows = ms.run_cases([case(i) for i in ids], "staging-gj", 0, tmp_path)
+    assert [r["status"] for r in rows] == ["PASS"] * 6
+    assert order[-2:] == ["J2-SIGNIN-003", "J2-SIGNIN-003"]
+    assert sorted(fb.links.values()) == [1, 1]  # one sign-in per (account, site)
+
+
+def _no_sleep_call(orig):
+    def call(self, *a, **k):
+        self.gap = 0
+        return orig(self, *a, **k)
+
+    return call
+
+
+def test_signed_out_session_is_not_reissued():
+    fb = FakeBoard()
+    c = ctx(fb)
+    em = ms.emp_email("ie", "a")
+    c.session(em)
+    c._sess[em] = "signed out"
+    try:
+        c.session(em)
+    except ms.Blocked:
+        pass
+    assert fb.links == {em: 1}

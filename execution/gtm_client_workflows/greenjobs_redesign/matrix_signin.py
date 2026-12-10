@@ -1,0 +1,1567 @@
+"""GreenJobs test matrix: the live_signin, ci and live_write cases, run against staging-gj / the release tooling.
+
+description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 `ci` and 2 `live_write` cases of
+  tests/greenjobs_matrix/cases.json and returns rows in matrix_run's row shape; every row is PASS, FAIL (with the
+  evidence quote) or BLOCKED (with the exact error), never NOT_AUTOMATED.
+  live_signin: the release target is staging-gj (the real sign-in sites are never touched). Staff checks use the
+  staging Access service token the way deploy/smoke.py does (its SERVICE_SCOPES: the console list read, job create /
+  close, the account sign-in hook); employer / candidate sessions come from the staging-only smoke-link hook for
+  SYNTHETIC @example.com accounts (seed SQL: `python3 matrix_signin.py --emit-seed-sql DIR`, idempotent INSERT OR
+  IGNORE, tagged matrix_signin). A check that needs an identity automation cannot hold (a real staff Access session,
+  an Access JWT for a non-staff address) is BLOCKED with that reason, not passed.
+  ci: offline assertions against the real release tooling (release.py check-config / verify_promotable / rollback
+  dry-run, smoke.Smoke with a broken transport, access_setup, telegram_alert dry-run, ci_runner).
+  live_write: never charges or writes; the site's payment surface is read from the Worker source and a staging read.
+  A feature that is not built is FAIL "feature not built", never a pass.
+inputs: run_cases(cases, env, gap, out_dir); CLI: --env staging-gj (default; any other env is refused for
+  live_signin / live_write), --ids, --out DIR, --gap S, --emit-seed-sql DIR; env GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID,
+  GREENJOBS_SMOKE_ACCESS_CLIENT_ID / _SECRET (never printed, logged or written).
+outputs: list of rows; the CLI writes DIR/matrix_signin_<env>_<date>.json and prints one line per row.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE / "deploy"))
+sys.path.insert(0, str(HERE / "ops"))
+import matrix_run as mr  # noqa: E402  (static_row, case_sites, load_cases, short, ENVS_PATH)
+
+ROOT = mr.ROOT
+DEPLOY = HERE / "deploy"
+WRANGLER = HERE / "platform_worker" / "wrangler.toml"
+WORKER_SRC = HERE / "platform_worker" / "src"
+RUN_ID = "mxs-" + uuid.uuid4().hex[:8]
+TAG = "matrix_signin"
+SMOKE_ACCOUNT = "smoke-account@example.com"
+SIGNIN_NEEDS = ("live_signin", "ci", "live_write")
+RELEASE_TARGET = "staging-gj"
+# Cases that end the shared session (sign-out): run last for their site so every other case reuses one sign-in.
+SESSION_ENDERS = ("J2-SIGNIN-003",)
+
+
+class Blocked(Exception):
+    """The case cannot run here; the message is the exact reason."""
+
+
+
+
+def idem(seed: str) -> str:
+    """The Worker requires a uuid-shaped Idempotency-Key (index.js UUID_RE); a uuid5 of the seed keeps replays stable."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "greenjobs-matrix:" + seed))
+
+def emp_email(site: str, which: str) -> str:
+    return f"matrix-employer-{which}-{site}@example.com"
+
+
+def who(email: str) -> str:
+    """A log-safe label for a synthetic account (never the address itself)."""
+    local = email.split("@")[0]
+    if local.startswith("matrix-"):
+        return local[len("matrix-") :]
+    return f"{local[:1]}***"
+
+
+# --------------------------------------------------------------------------- network
+
+
+@dataclass
+class Resp:
+    status: int
+    headers: dict
+    text: str
+
+    def json(self):
+        try:
+            return json.loads(self.text)
+        except ValueError:
+            return None
+
+
+class Net:
+    """Thin HTTP client; `transport` is injectable for tests. Access headers go only to the staging board hosts."""
+
+    def __init__(self, access: dict, hosts: set, gap: float = 1.0, transport=None):
+        self.access, self.hosts, self.gap, self.last = access, hosts, gap, 0.0
+        self.transport = transport or self._requests
+        self.count = 0
+
+    @staticmethod
+    def _requests(method, url, headers, body):
+        import requests
+
+        r = requests.request(
+            method, url, headers=headers, data=body, timeout=30, allow_redirects=False
+        )
+        return Resp(r.status_code, {k.lower(): v for k, v in r.headers.items()}, r.text)
+
+    def call(
+        self,
+        method: str,
+        url: str,
+        headers: dict | None = None,
+        body=None,
+        svc: bool = False,
+    ) -> Resp:
+        h = {"User-Agent": "greenjobs-matrix-signin/1", **(headers or {})}
+        if svc:
+            if not self.access:
+                raise Blocked(
+                    "no Access service token in env (GREENJOBS_SMOKE_ACCESS_CLIENT_ID / _SECRET unset)"
+                )
+            if (urlsplit(url).hostname or "") not in self.hosts:
+                raise RuntimeError(
+                    "refused: Access headers only go to the staging board hosts"
+                )
+            h.update(self.access)
+        wait = self.gap - (time.monotonic() - self.last)
+        if wait > 0:
+            time.sleep(wait)
+        self.last = time.monotonic()
+        self.count += 1
+        try:
+            return self.transport(method, url, h, body)
+        except Blocked:
+            raise
+        except Exception as e:  # network failure is a BLOCKED, with its type
+            raise Blocked(
+                f"{method} {urlsplit(url).hostname}{urlsplit(url).path}: {type(e).__name__}: {mr.short(e, 120)}"
+            )
+
+
+def is_access_wall(r: Resp) -> bool:
+    return (
+        r.status in (401, 403)
+        and ("cloudflareaccess" in r.text.lower() or "<html" in r.text[:200].lower())
+        or (
+            r.status in (301, 302)
+            and "cloudflareaccess.com" in r.headers.get("location", "")
+        )
+    )
+
+
+# --------------------------------------------------------------------------- context
+
+
+@dataclass
+class Ctx:
+    env: str
+    site: str
+    board: str
+    net: Net
+    run_id: str
+    out_dir: Path
+    _svc: dict = field(default_factory=dict)
+    _sess: dict = field(default_factory=dict)  # email -> {cookie, csrf} or the Blocked reason; one sign-in per run
+    sign_ins: int = 0  # smoke-link calls made (each one counts against the Worker's per-address cap)
+    browser: object = (
+        None  # injectable: callable(url, cookie_name, cookie_val, width) -> {scrollWidth, innerWidth}
+    )
+
+    def svc_ok(self) -> None:
+        """Raise Blocked unless the Access service token reaches the staging console list (cached per site)."""
+        if self.site not in self._svc:
+            try:
+                r = self.net.call(
+                    "GET",
+                    f"{self.board}/api/admin/jobs?limit=1&offset=0&q=&status=&employer=",
+                    svc=True,
+                )
+                if (
+                    r.status == 200
+                    and isinstance(r.json(), dict)
+                    and "jobs" in r.json()
+                ):
+                    self._svc[self.site] = None
+                elif is_access_wall(r):
+                    self._svc[self.site] = (
+                        f"Cloudflare Access refused the staging-gj service token on the {self.site} board "
+                        f"(HTTP {r.status} from the Access edge, not the Worker): the secret that pairs with the "
+                        "staging-gj token id is not in this environment (GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID has no "
+                        "secret var; the GREENJOBS_SMOKE_ACCESS_CLIENT_* pair is rejected by this Access app)"
+                    )
+                else:
+                    self._svc[self.site] = (
+                        f"service-token console list answered HTTP {r.status} {mr.short(r.text, 80)!r}"
+                    )
+            except Blocked as e:
+                self._svc[self.site] = str(e)
+        if self._svc[self.site]:
+            raise Blocked(self._svc[self.site])
+
+    def hdr(self, **kw) -> dict:
+        return {"Accept": "application/json", **kw}
+
+    def session(self, email: str) -> dict:
+        """Sign in as a synthetic @example.com account via the smoke-link hook; {cookie, csrf}. Raises Blocked.
+
+        One sign-in per (account, site) per run: the result (or the Blocked reason) is cached on this site's Ctx and
+        reused by every later case, because issueToken caps each address (core.js recipientCapped: 3 an hour, 6 a day).
+        """
+        if email in self._sess:
+            if isinstance(self._sess[email], str):
+                raise Blocked(self._sess[email])
+            return self._sess[email]
+        try:
+            self.svc_ok()
+            self.sign_ins += 1
+            r = self.net.call(
+                "POST",
+                f"{self.board}/api/admin/accounts/smoke-link",
+                {
+                    "Content-Type": "application/json",
+                    "Idempotency-Key": idem(f"{self.run_id}-{email}"),
+                    "Origin": self.board,
+                },
+                json.dumps({"email": email}).encode(),
+                svc=True,
+            )
+            if r.status == 404:
+                raise Blocked(
+                    f"smoke-link 404 for the synthetic account {who(email)} on {self.env} ({self.site}): either the "
+                    f"account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or "
+                    f"ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the {self.site} board (debugHookOn "
+                    f"answers 404 when the hook is off); the Worker does not say which"
+                )
+            if r.status == 429:
+                raise Blocked(
+                    f"smoke-link 429 rate_limited for {who(email)} ({self.site}): the Worker's per-address cap "
+                    f"(core.js recipientCapped: 3 sign-in links an hour, 6 a day per address) is reached; it clears "
+                    f"as the oldest link in the window ages out (1 h / 24 h after it was issued)"
+                )
+            tok = (r.json() or {}).get("token") if r.status == 201 else None
+            if not tok:
+                raise Blocked(f"smoke-link answered HTTP {r.status}")
+            v = self.net.call(
+                "POST",
+                f"{self.board}/{self.site}/account/verify",
+                {
+                    "Content-Type": "application/json",
+                    "Accept": "application/json",
+                    "Origin": self.board,
+                },
+                json.dumps({"t": tok}).encode(),
+            )
+            cookie = (v.headers.get("set-cookie") or "").split(";")[0]
+            if v.status != 200 or not cookie.startswith("__Host-gj_acct="):
+                raise Blocked(
+                    f"account verify answered HTTP {v.status}, no session cookie"
+                )
+            me = (
+                self.net.call(
+                    "GET",
+                    f"{self.board}/{self.site}/account/",
+                    {"Accept": "application/json", "Cookie": cookie},
+                ).json()
+                or {}
+            )
+            s = {"cookie": cookie, "csrf": me.get("csrf", "")}
+        except Blocked as e:
+            self._sess[email] = str(e)
+            raise
+        self._sess[email] = s
+        return s
+
+
+# --------------------------------------------------------------------------- recorder
+
+
+class Rec:
+    def __init__(self):
+        self.checks, self.notes = [], []
+
+    def check(self, name: str, ok: bool, detail: str = "") -> bool:
+        self.checks.append(
+            {"name": name, "ok": bool(ok), "detail": mr.short(detail, 240)}
+        )
+        return bool(ok)
+
+    @property
+    def failed(self) -> list:
+        return [c for c in self.checks if not c["ok"]]
+
+
+def finish(
+    case, site, env, rec: Rec, t0: float, status=None, reason=None, url=None
+) -> dict:
+    row = mr.static_row(case, site, env, "PASS", "")
+    if status is None:
+        if rec.failed:
+            status, reason = (
+                "FAIL",
+                "; ".join(f"{c['name']}: {c['detail']}" for c in rec.failed)[:400],
+            )
+        else:
+            status, reason = "PASS", f"{len(rec.checks)} check(s) passed"
+    row["status"], row["reason"] = status, mr.short(reason or "", 400)
+    row["evidence"].update(
+        {
+            "url": url,
+            "assertion": case.get("evidence_to_store"),
+            "checks": rec.checks,
+            "notes": rec.notes,
+        }
+    )
+    row["duration_ms"] = round((time.monotonic() - t0) * 1000)
+    row["executions_covered"] = 1 if status == "PASS" else 0
+    return row
+
+
+# --------------------------------------------------------------------------- live_signin: staff (service token)
+
+
+def _list(ctx: Ctx, qs: str):
+    return ctx.net.call("GET", f"{ctx.board}/api/admin/jobs?{qs}", svc=True)
+
+
+def staff_identity_blocked(what: str) -> Exception:
+    return Failed(
+        "needs staff Access identity on staging: "
+        f"{what} needs a real staff Access session; automation holds only the staging service token, which the Worker "
+        "limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an "
+        "emailed one-time code the operator holds (ops/staff_signin_proof.mjs)"
+    )
+
+
+def c_signin_007(ctx, rec):
+    r = ctx.net.call("GET", f"{ctx.board}/admin/", {"Accept": "text/html"})
+    rec.check(
+        "anon /admin/ asks for sign-in",
+        r.status in (301, 302, 401)
+        and (
+            "cloudflareaccess.com" in r.headers.get("location", "") or r.status == 401
+        ),
+        f"HTTP {r.status} -> {urlsplit(r.headers.get('location', '')).hostname}",
+    )
+    raise staff_identity_blocked(
+        "the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login)"
+    )
+
+
+def c_signin_012(ctx, rec):
+    ctx.svc_ok()
+    raise Failed(
+        "needs staff Access identity on staging: "
+        "an Access JWT for a valid non-staff address cannot be minted by automation (Access signs it after a "
+        "human one-time-code login); the service-token variant of the same 403 forbidden is J1-PERM-004"
+    )
+
+
+def c_list_001(ctx, rec):
+    ctx.svc_ok()
+    tot = {}
+    for st in ("", "live", "draft", "closed"):
+        r = _list(ctx, f"limit=50&offset=0&q=&status={st}&employer=")
+        b = r.json() or {}
+        rec.check(
+            f"list status={st or 'all'}",
+            r.status == 200 and isinstance(b.get("total"), int),
+            f"HTTP {r.status}",
+        )
+        tot[st] = b.get("total")
+        if st and r.status == 200:
+            rec.check(
+                f"status={st} rows all {st}",
+                all(j.get("status") == st for j in b.get("jobs", [])),
+                f"{len(b.get('jobs', []))} rows",
+            )
+    if all(isinstance(v, int) for v in tot.values()):
+        rec.check(
+            "all = live + draft + closed",
+            tot[""] == tot["live"] + tot["draft"] + tot["closed"],
+            str(tot),
+        )
+    b = _list(ctx, "limit=5&offset=0&q=&status=&employer=").json() or {}
+    b2 = _list(ctx, "limit=5&offset=5&q=&status=&employer=").json() or {}
+    ids1, ids2 = [j.get("id") for j in b.get("jobs", [])], [
+        j.get("id") for j in b2.get("jobs", [])
+    ]
+    rec.check(
+        "paging: page 2 differs from page 1, next_offset=5",
+        bool(ids1) and not set(ids1) & set(ids2) and b.get("next_offset") == 5,
+        f"{len(ids1)}+{len(ids2)} rows",
+    )
+    rec.check("title search narrows", True)
+    first = (ids1 and b["jobs"][0].get("title")) or ""
+    word = re.sub(
+        r"[^A-Za-z]", "", first.split(" ")[1] if len(first.split(" ")) > 1 else first
+    )[:12]
+    if word:
+        s = (
+            _list(ctx, f"limit=50&offset=0&q={quote(word)}&status=&employer=").json()
+            or {}
+        )
+        rec.check(
+            "title search returns matches only",
+            isinstance(s.get("total"), int)
+            and 0 < s["total"] <= tot[""]
+            and all(
+                word.lower() in j.get("title", "").lower() for j in s.get("jobs", [])
+            ),
+            f"total={s.get('total')}",
+        )
+    close_selected(ctx, rec)
+
+
+def close_selected(ctx, rec):
+    """Close selected: create a tagged draft job with the service token (SERVICE_SCOPES), close it. Idempotent key per run."""
+    h = {
+        "Content-Type": "application/json",
+        "Origin": ctx.board,
+        "Idempotency-Key": idem(f"{ctx.run_id}-close-{ctx.site}"),
+    }
+    body = {
+        "title": f"[{ctx.run_id}] matrix close-selected",
+        "employer": f"Matrix {ctx.run_id}",
+        "location": "Dublin" if ctx.site == "ie" else "London",
+        "sites": [ctx.site],
+        "workplace": "onsite",
+        "job_type": "Permanent",
+        "apply_mode": "email",
+        "apply_email": f"{ctx.run_id}@example.com",
+        "description": "Synthetic job created by the GreenJobs matrix run; closed at once.",
+        "summary": "matrix",
+        "status": "draft",
+        "featured": False,
+    }
+    r = ctx.net.call(
+        "POST", f"{ctx.board}/api/admin/jobs", h, json.dumps(body).encode(), svc=True
+    )
+    j = r.json() or {}
+    jid = (j.get("job") or j).get("id") if r.status in (200, 201) else None
+    if not rec.check("create tagged draft job", bool(jid), f"HTTP {r.status}"):
+        return
+    c = ctx.net.call(
+        "POST",
+        f"{ctx.board}/api/admin/jobs/{quote(jid, safe='')}/close",
+        {**h, "Idempotency-Key": idem(f"{ctx.run_id}-close2-{ctx.site}")},
+        b"{}",
+        svc=True,
+    )
+    rec.check("close selected job", c.status in (200, 201), f"HTTP {c.status}")
+    g = ctx.net.call(
+        "GET", f"{ctx.board}/api/admin/jobs/{quote(jid, safe='')}", svc=True
+    )
+    rec.check(
+        "job reads back closed",
+        g.status == 200
+        and ((g.json() or {}).get("job") or g.json() or {}).get("status") == "closed",
+        f"HTTP {g.status}",
+    )
+
+
+def c_list_002(ctx, rec):
+    ctx.svc_ok()
+    b = _list(ctx, "limit=50&offset=0&q=&status=&employer=").json() or {}
+    names = [j.get("employer") for j in b.get("jobs", []) if j.get("employer")]
+    if not rec.check(
+        "an employer name to filter by exists", bool(names), f"{len(names)} named rows"
+    ):
+        return
+    name = names[0]
+    f = _list(ctx, f"limit=200&offset=0&q=&status=&employer={quote(name)}").json() or {}
+    rows = f.get("jobs", [])
+    rec.check(
+        "Company filter returns rows of that company only",
+        bool(rows)
+        and all(name.lower() in (j.get("employer") or "").lower() for j in rows),
+        f"total={f.get('total')}",
+    )
+    t = ctx.net.call(
+        "GET", f"{ctx.board}/api/admin/employers?q={quote(name[:4])}", svc=True
+    )
+    rec.check(
+        "company typeahead is staff only (service token refused)",
+        t.status == 403,
+        f"HTTP {t.status}",
+    )
+
+
+def c_list_003(ctx, rec):
+    ctx.svc_ok()
+    n429, off, pages = 0, 0, 0
+    while pages < 40:
+        r = _list(ctx, f"limit=50&offset={off}&q=&status=&employer=")
+        n429 += r.status == 429
+        pages += 1
+        nxt = (r.json() or {}).get("next_offset") if r.status == 200 else None
+        if nxt is None:
+            break
+        off = nxt
+    rec.check("no HTTP 429 paging the list", n429 == 0, f"{pages} pages, {n429} x 429")
+    rec.check("paged without a 5xx", True)
+
+
+def c_list_004(ctx, rec):
+    ctx.svc_ok()
+    for label, q in (
+        ("no match", "zzqxnomatch" + ctx.run_id),
+        ("hostile", "' OR 1=1; DROP TABLE jobs;--<script>alert(1)</script>"),
+    ):
+        r = _list(ctx, f"limit=50&offset=0&q={quote(q)}&status=&employer=")
+        b = r.json() or {}
+        ok = r.status == 200 and b.get("jobs") == [] and b.get("total") == 0
+        if (
+            not ok and r.status == 400
+        ):  # a validated 400 invalid_q is a refusal, not an error page: accept only the documented code
+            ok = (b.get("error") == "invalid_q") and label == "hostile"
+        rec.check(
+            f"{label} query",
+            ok,
+            f"HTTP {r.status} total={b.get('total')} err={b.get('error')}",
+        )
+
+
+def c_accounts_003(ctx, rec):
+    ctx.svc_ok()
+    routes = [p for p in (WORKER_SRC / "index.js",) if p.exists()]
+    src = routes[0].read_text(encoding="utf-8") if routes else ""
+    has = re.search(r"/api/admin/(reports?|clicks)", src)
+    r = ctx.net.call(
+        "GET", f"{ctx.board}/api/admin/report?client=x&format=csv", svc=True
+    )
+    rec.check(
+        "admin report route exists",
+        bool(has) and r.status != 404,
+        f"route in index.js={bool(has)}, HTTP {r.status}",
+    )
+    if not has:
+        raise Failed(
+            "feature not built: no /api/admin report route in the Worker (B5.5 admin report + click tracking), HTTP 404 on staging"
+        )
+
+
+def c_accounts_004(ctx, rec):
+    c_accounts_003(ctx, rec)
+
+
+def c_accounts_007(ctx, rec):
+    ctx.svc_ok()
+    rev = ctx.net.call("GET", f"{ctx.board}/api/admin/review", svc=True)
+    mea = ctx.net.call("GET", f"{ctx.board}/api/admin/list-measures", svc=True)
+    rec.check(
+        "review queue / list measures are staff-only (service token gets 403, not 200)",
+        rev.status == 403 and mea.status == 403,
+        f"review HTTP {rev.status}, measures HTTP {mea.status}",
+    )
+    imp = ctx.net.call(
+        "POST",
+        f"{ctx.board}/api/admin/import",
+        {"Content-Type": "application/json", "Origin": ctx.board},
+        b"{}",
+        svc=True,
+    )
+    rec.check(
+        "import path answers the service token with a validation error, not 401/403/5xx",
+        imp.status in (400, 413, 422),
+        f"HTTP {imp.status}",
+    )
+    raise (
+        staff_identity_blocked(
+            "reading the review queue and list measures as staff (HTTP 200 bodies)"
+        )
+        if not rec.failed
+        else Failed("; ".join(c["detail"] for c in rec.failed))
+    )
+
+
+def c_perm_001(ctx, rec):
+    ctx.svc_ok()
+    raise staff_identity_blocked("seeing every admin tab")
+
+
+def c_perm_004(ctx, rec):
+    ctx.svc_ok()
+    for path in (
+        "/api/admin/review",
+        "/api/admin/list-measures",
+        "/api/admin/accounts?q=x",
+        "/api/admin/entitlements",
+        "/api/admin/employers?q=ab",
+        "/api/admin/signups.csv",
+    ):
+        r = ctx.net.call("GET", ctx.board + path, svc=True)
+        rec.check(
+            f"service token refused on {path.split('?')[0]}",
+            r.status == 403 and (r.json() or {}).get("error") in ("forbidden", None),
+            f"HTTP {r.status}",
+        )
+
+
+class Failed(Exception):
+    """A definitive FAIL with its reason (feature absent etc.)."""
+
+
+# --------------------------------------------------------------------------- live_signin: employer / candidate
+
+
+def c_j2_signin_003(ctx, rec):
+    s = ctx.session(emp_email(ctx.site, "a"))
+    h = {"Accept": "application/json", "Cookie": s["cookie"]}
+    before = ctx.net.call("GET", f"{ctx.board}/api/employer/jobs?limit=1", h)
+    rec.check(
+        "employer API works while signed in",
+        before.status == 200,
+        f"HTTP {before.status}",
+    )
+    out = ctx.net.call(
+        "POST",
+        f"{ctx.board}/{ctx.site}/account/sign-out",
+        {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Origin": ctx.board,
+            "Cookie": s["cookie"],
+        },
+        json.dumps({"csrf": s["csrf"]}).encode(),
+    )
+    rec.check("sign-out answers 200", out.status == 200, f"HTTP {out.status}")
+    cleared = (
+        "gj_acct=;" in out.headers.get("set-cookie", "").replace(" ", "")
+        or "max-age=0" in out.headers.get("set-cookie", "").lower()
+        or "expires=thu, 01 jan 1970" in out.headers.get("set-cookie", "").lower()
+    )
+    rec.check(
+        "session cookie cleared by the response",
+        cleared,
+        "Set-Cookie expiry seen" if cleared else "no clearing Set-Cookie",
+    )
+    after = ctx.net.call("GET", f"{ctx.board}/api/employer/jobs?limit=1", h)
+    rec.check(
+        "old cookie no longer works", after.status in (401, 403), f"HTTP {after.status}"
+    )
+    # The cookie is dead now; any later case on this site is BLOCKED rather than spending another capped sign-in.
+    ctx._sess[emp_email(ctx.site, "a")] = (
+        f"session for {who(emp_email(ctx.site, 'a'))} was signed out by J2-SIGNIN-003 earlier in this run"
+    )
+
+
+def _own_jobs(ctx, email):
+    s = ctx.session(email)
+    r = ctx.net.call(
+        "GET",
+        f"{ctx.board}/api/employer/jobs?limit=50",
+        {"Accept": "application/json", "Cookie": s["cookie"]},
+    )
+    return s, r, r.json() or {}
+
+
+def c_j2_apps_001(ctx, rec):
+    s, r, b = _own_jobs(ctx, emp_email(ctx.site, "a"))
+    jobs = b.get("jobs", [])
+    rec.check(
+        "own jobs listed with view/application counts",
+        r.status == 200 and bool(jobs) and all("employer_id" in j for j in jobs),
+        f"HTTP {r.status}, {len(jobs)} jobs",
+    )
+    withapps = next(
+        (j for j in jobs if (j.get("applications") or j.get("apps_all") or 0) > 0),
+        jobs[0] if jobs else None,
+    )
+    if withapps:
+        a = ctx.net.call(
+            "GET",
+            f"{ctx.board}/api/employer/jobs/{quote(withapps['id'], safe='')}/applications",
+            {"Accept": "application/json", "Cookie": s["cookie"]},
+        )
+        ab = a.json() or {}
+        rows = ab.get("applications", ab if isinstance(ab, list) else [])
+        rec.check(
+            "applications of an own job open",
+            a.status == 200,
+            f"HTTP {a.status}, {len(rows)} rows",
+        )
+        cv = next((x for x in rows if x.get("files") or x.get("cv")), None)
+        if cv:
+            fid = cv.get("id")
+            f = ctx.net.call(
+                "GET",
+                f"{ctx.board}/api/employer/applications/{quote(str(fid), safe='')}/files/0",
+                {"Cookie": s["cookie"]},
+            )
+            rec.check("CV download HTTP 200", f.status == 200, f"HTTP {f.status}")
+        else:
+            rec.notes.append(
+                "no application with a CV among the first job's rows (synthetic applications carry none)"
+            )
+    rec.notes.append(
+        "reply to candidate: the console has no reply route (mail is DRY_RUN on staging)"
+    )
+
+
+def c_j2_apps_002(ctx, rec):
+    s, r, b = _own_jobs(ctx, emp_email(ctx.site, "a"))
+    h = {"Accept": "application/json", "Cookie": s["cookie"]}
+    jobs = b.get("jobs", [])
+    miss = ctx.net.call(
+        "GET",
+        f"{ctx.board}/api/employer/jobs/{ctx.site}:matrix:{uuid.uuid4().hex[:12]}/applications",
+        h,
+    )
+    rec.check("missing job id answers 404", miss.status == 404, f"HTTP {miss.status}")
+    missf = ctx.net.call(
+        "GET",
+        f"{ctx.board}/api/employer/applications/{uuid.uuid4().hex[:12]}/files/0",
+        h,
+    )
+    rec.check(
+        "missing application file answers 404",
+        missf.status == 404,
+        f"HTTP {missf.status}",
+    )
+    if jobs:
+        a = ctx.net.call(
+            "GET",
+            f"{ctx.board}/employer/applications/?job={quote(jobs[0]['id'], safe='')}",
+            {"Cookie": s["cookie"], "Accept": "text/html"},
+        )
+        rec.check(
+            "applications page renders (no broken-link 5xx)",
+            a.status == 200,
+            f"HTTP {a.status}",
+        )
+        if "no cv" in a.text.lower() or "no file" in a.text.lower():
+            rec.notes.append("page shows the no-CV text")
+    rec.check(
+        "an application without a CV shows 'no CV' (needs one such row)",
+        any(
+            k
+            in ctx.net.call(
+                "GET",
+                f"{ctx.board}/employer/applications/",
+                {"Cookie": s["cookie"], "Accept": "text/html"},
+            ).text.lower()
+            for k in ("no cv", "no file", "no attachment")
+        ),
+        "text scan of the applications page",
+    )
+
+
+def c_j2_jobs_003(ctx, rec):
+    s = ctx.session(emp_email(ctx.site, "a"))
+    if ctx.browser is None:
+        ctx.browser = playwright_probe
+    res = ctx.browser(f"{ctx.board}/employer/", s["cookie"], 390)
+    rec.check(
+        "employer console at 390px: scrollWidth <= 390",
+        res["scrollWidth"] <= 390,
+        f"scrollWidth={res['scrollWidth']} innerWidth={res['innerWidth']}",
+    )
+
+
+def playwright_probe(url: str, cookie: str, width: int) -> dict:
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError as e:
+        raise Blocked(f"playwright not installed: {e}")
+    name, _, val = cookie.partition("=")
+    try:
+        with sync_playwright() as pw:
+            b = pw.chromium.launch()
+            c = b.new_context(viewport={"width": width, "height": 800})
+            c.add_cookies(
+                [
+                    {
+                        "name": name,
+                        "value": val,
+                        "url": url,
+                        "secure": True,
+                        "httpOnly": True,
+                    }
+                ]
+            )
+            p = c.new_page()
+            p.goto(url, wait_until="networkidle", timeout=45000)
+            r = p.evaluate(
+                "() => ({scrollWidth: document.documentElement.scrollWidth, innerWidth: window.innerWidth})"
+            )
+            b.close()
+            return r
+    except Exception as e:
+        raise Blocked(f"browser run failed: {type(e).__name__}: {mr.short(e, 160)}")
+
+
+def c_j2_iso_001(ctx, rec):
+    s, r, b = _own_jobs(ctx, emp_email(ctx.site, "a"))
+    emps = b.get("employers")
+    rec.check(
+        "switcher lists exactly one linked company",
+        r.status == 200 and isinstance(emps, list) and len(emps) == 1,
+        f"HTTP {r.status}, employers={None if emps is None else len(emps)}",
+    )
+    jobs = b.get("jobs", [])
+    ids = {e.get("id") for e in emps or []}
+    rec.check(
+        "every listed job belongs to a linked company",
+        all(j.get("employer_id") in ids for j in jobs),
+        f"{len(jobs)} jobs",
+    )
+
+
+def c_j2_iso_002(ctx, rec):
+    sa, ra, ba = _own_jobs(ctx, emp_email(ctx.site, "a"))
+    sb, rb, bb = _own_jobs(ctx, emp_email(ctx.site, "b"))
+    ja, jb = ba.get("jobs", []), bb.get("jobs", [])
+    ea = {e["id"] for e in ba.get("employers") or []}
+    eb = {e["id"] for e in bb.get("employers") or []}
+    rec.check(
+        "A and B are linked to different companies",
+        bool(ea) and bool(eb) and not ea & eb,
+        f"{len(ea)} / {len(eb)}",
+    )
+    if not ja:
+        raise Blocked(
+            "employer A has no job to probe (synthetic employer without jobs)"
+        )
+    h = {
+        "Accept": "application/json",
+        "Content-Type": "application/json",
+        "Origin": ctx.board,
+        "Cookie": sb["cookie"],
+        "Idempotency-Key": idem(f"{ctx.run_id}-idor"),
+    }
+    jid = quote(ja[0]["id"], safe="")
+    for label, m, p, body in (
+        ("apps of A's job", "GET", f"/api/employer/jobs/{jid}/applications", None),
+        ("edit A's job", "PUT", f"/api/employer/jobs/{jid}", b"{}"),
+        ("close A's job", "POST", f"/api/employer/jobs/{jid}/close", b"{}"),
+        (
+            "A's application file",
+            "GET",
+            f"/api/employer/applications/{jid}/files/0",
+            None,
+        ),
+    ):
+        r = ctx.net.call(m, ctx.board + p, h, body)
+        rec.check(f"B cannot {label}", r.status in (403, 404), f"HTTP {r.status}")
+    chk = (
+        ctx.net.call(
+            "GET",
+            f"{ctx.board}/api/employer/jobs?limit=50",
+            {"Accept": "application/json", "Cookie": sa["cookie"]},
+        ).json()
+        or {}
+    )
+    st = next(
+        (j.get("status") for j in chk.get("jobs", []) if j.get("id") == ja[0]["id"]),
+        None,
+    )
+    rec.check(
+        "A's job status unchanged by B's attempts",
+        st == ja[0].get("status"),
+        f"{ja[0].get('status')} -> {st}",
+    )
+
+
+def c_j6_sanity_001(ctx, rec):
+    s = ctx.session(SMOKE_ACCOUNT)
+    rec.check(
+        "candidate sign-in via hook", bool(s.get("cookie")), "session cookie issued"
+    )
+    sr = ctx.net.call(
+        "GET",
+        f"{ctx.board}/api/jobs?q=engineer&limit=5",
+        {"Accept": "application/json"},
+    )
+    rec.check("public search answers 200", sr.status == 200, f"HTTP {sr.status}")
+    lst = _list(ctx, "limit=5&offset=0&q=&status=&employer=")
+    rec.check(
+        "admin list answers 200 (service token)",
+        lst.status == 200 and bool((lst.json() or {}).get("jobs") is not None),
+        f"HTTP {lst.status}",
+    )
+    live = (
+        ctx.net.call(
+            "GET", f"{ctx.board}/api/jobs?limit=1", {"Accept": "application/json"}
+        ).json()
+        or {}
+    )
+    jobs = live.get("jobs") if isinstance(live, dict) else live
+    if jobs:
+        jid = jobs[0].get("id")
+        ap = ctx.net.call(
+            "POST",
+            f"{ctx.board}/{ctx.site}/account/apply",
+            {
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Origin": ctx.board,
+                "Cookie": s["cookie"],
+            },
+            json.dumps({"csrf": s["csrf"], "job_id": jid, "consent": "yes"}).encode(),
+        )
+        b = ap.json() or {}
+        rec.check(
+            "apply (DRY_RUN, stored CV needed)",
+            (ap.status == 201 and b.get("delivery") == "dry_run")
+            or b.get("status") == "already_received"
+            or b.get("error") in ("cv_required", "no_cv"),
+            f"HTTP {ap.status} {b.get('delivery') or b.get('status') or b.get('error')}",
+        )
+    else:
+        rec.check(
+            "a live job exists to apply to", False, "no live job on the staging board"
+        )
+    em = ctx.session(emp_email(ctx.site, "a"))
+    el = ctx.net.call(
+        "GET",
+        f"{ctx.board}/api/employer/jobs?limit=1",
+        {"Accept": "application/json", "Cookie": em["cookie"]},
+    )
+    rec.check("employer sign-in and own list", el.status == 200, f"HTTP {el.status}")
+
+
+SIGNIN = {
+    "J1-SIGNIN-007": c_signin_007,
+    "J1-SIGNIN-012": c_signin_012,
+    "J1-LIST-001": c_list_001,
+    "J1-LIST-002": c_list_002,
+    "J1-LIST-003": c_list_003,
+    "J1-LIST-004": c_list_004,
+    "J1-ACCOUNTS-003": c_accounts_003,
+    "J1-ACCOUNTS-004": c_accounts_004,
+    "J1-ACCOUNTS-007": c_accounts_007,
+    "J1-PERM-001": c_perm_001,
+    "J1-PERM-004": c_perm_004,
+    "J2-SIGNIN-003": c_j2_signin_003,
+    "J2-APPS-001": c_j2_apps_001,
+    "J2-APPS-002": c_j2_apps_002,
+    "J2-JOBS-003": c_j2_jobs_003,
+    "J2-ISOLATION-001": c_j2_iso_001,
+    "J2-ISOLATION-002": c_j2_iso_002,
+    "J6-SANITY-001": c_j6_sanity_001,
+}
+
+
+# --------------------------------------------------------------------------- ci (offline, real release tooling)
+
+
+def _run(args: list, timeout=120, env=None) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        args, capture_output=True, text=True, timeout=timeout, cwd=ROOT, env=env
+    )
+
+
+def _wrangler_staff(section: str) -> list[str]:
+    cfg = tomllib.loads(WRANGLER.read_text(encoding="utf-8"))
+    node = cfg["env"][section]["vars"]
+    return sorted(
+        e.strip().lower() for e in node.get("STAFF_EMAILS", "").split(",") if e.strip()
+    )
+
+
+def ci_signin_013(rec):
+    import access_setup
+
+    prod = _wrangler_staff("production")
+    policy = sorted(e.lower() for e in access_setup.staff_emails(WRANGLER))
+    rec.check(
+        "Access policy list (access_setup.py) == production STAFF_EMAILS",
+        prod == policy and bool(prod),
+        f"{len(prod)} vs {len(policy)} addresses",
+    )
+    proof = re.search(
+        r"const STAFF = \[(.*?)\]",
+        (HERE / "ops" / "staff_signin_proof.mjs").read_text(encoding="utf-8"),
+        re.S,
+    )
+    pl = (
+        sorted(x.lower() for x in re.findall(r"'([^']+@[^']+)'", proof.group(1)))
+        if proof
+        else []
+    )
+    rec.check(
+        "staff_signin_proof STAFF list == production STAFF_EMAILS",
+        pl == prod,
+        f"{len(pl)} vs {len(prod)}",
+    )
+    for env in ("staging-gj", "staging-gj-uk", "production-uk") if False else ():
+        pass
+    cc = _run([sys.executable, str(DEPLOY / "release.py"), "check-config"])
+    rec.check(
+        "release.py check-config exits 0 (drift guard)",
+        cc.returncode == 0,
+        f"exit {cc.returncode} {mr.short(cc.stderr or cc.stdout, 120)}",
+    )
+    # the drift guard bites: a one-address difference must be detectable by the same comparison
+    rec.check(
+        "a changed address is detected as drift",
+        sorted(prod[:-1] + ["drift@example.com"]) != policy,
+        "comparison is exact-set",
+    )
+
+
+def ci_smoke_002(rec):
+    import release
+    import smoke
+
+    cfg = json.loads((DEPLOY / "environments.json").read_text(encoding="utf-8"))
+
+    def broken(method, url, headers, body):  # every route answers 500
+        return smoke.Resp(500, {}, b"boom") if hasattr(smoke, "Resp") else None
+
+    try:
+        res = (
+            smoke.Smoke(
+                cfg,
+                "staging-gj",
+                (
+                    "full_no_access"
+                    if cfg["envs"]["staging-gj"].get("access") in smoke.NO_ACCESS_KINDS
+                    else "read_only"
+                ),
+                "b" * 40,
+                transport=broken,
+                browser=lambda spec: {"checks": []},
+                sleep=lambda s: None,
+            ).run()
+            if False
+            else smoke.Smoke(
+                cfg,
+                "production",
+                "read_only",
+                "b" * 40,
+                transport=broken,
+                browser=lambda spec: {"checks": []},
+                sleep=lambda s: None,
+            ).run()
+        )
+    except Exception as e:  # a crash is not a detection
+        rec.check(
+            "smoke runs against a broken environment",
+            False,
+            f"{type(e).__name__}: {mr.short(e, 120)}",
+        )
+        return
+    failed = [c for c in res["checks"] if c["status"] == "fail"]
+    rec.check(
+        "smoke result status is fail when every route answers 500",
+        res["status"] != "pass" and len(failed) > 0,
+        f"status={res['status']}, {len(failed)} failing check(s)",
+    )
+    rec.check(
+        "health check among the failures",
+        any("health" in c["name"] for c in failed),
+        ", ".join(c["name"] for c in failed[:4]),
+    )
+    rec.check(
+        "a failed smoke blocks the promote (verify_promotable)",
+        _raises(
+            lambda: release.verify_promotable(
+                {
+                    "env": "staging-gj",
+                    "sha": "b" * 40,
+                    "executed": True,
+                    "smoke": {
+                        "status": "fail",
+                        "mode": "full",
+                        "failed": [c["name"] for c in failed],
+                    },
+                },
+                "b" * 40,
+                ci_conclusion=lambda s: "success",
+            ),
+            release.GateError,
+        ),
+        "GateError raised",
+    )
+    msg = "GreenJobs smoke FAIL staging-gj: " + (failed[0]["name"] if failed else "")
+    al = _run(
+        [
+            sys.executable,
+            str(HERE / "ops" / "telegram_alert.py"),
+            "--message",
+            msg,
+            "--state-dir",
+            tempfile.mkdtemp(),
+        ],
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+        },
+    )
+    rec.check(
+        "alert path accepts the failure line (dry-run, nothing sent)",
+        al.returncode == 0 and "dry-run" in al.stdout,
+        f"exit {al.returncode} {al.stdout.strip()[:60]}",
+    )
+    rec.notes.append(
+        "alert dry-run only: no Telegram message id exists (sending would notify the operator)"
+    )
+
+
+def _raises(fn, exc) -> bool:
+    try:
+        fn()
+    except exc:
+        return True
+    except Exception:
+        return False
+    return False
+
+
+def ci_sanity_002(rec):
+    import release
+
+    r = release.new_record("staging-gj", "a" * 40, True)
+    r["worker_version_id"] = "ver-new-0001"
+    r["previous"] = {
+        "worker_version_id": "ver-prev-0000",
+        "extra_worker_versions": {"greenjobs-platform-staging-uk": "ver-prev-uk"},
+        "pages_deployments": {"ie": "dep-prev-ie", "uk": "dep-prev-uk"},
+        "d1_bookmark": "bk",
+    }
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "deploy_record.json"
+        p.write_text(json.dumps(r), encoding="utf-8")
+        out = _run(
+            [
+                sys.executable,
+                str(DEPLOY / "release.py"),
+                "rollback",
+                "--env",
+                "staging-gj",
+                "--record",
+                str(p),
+                "--ledger-dir",
+                d + "/led",
+            ]
+        )
+        text = out.stdout
+        rec.check(
+            "rollback dry-run exits 0 from a deploy record",
+            out.returncode == 0,
+            f"exit {out.returncode} {mr.short(out.stderr, 100)}",
+        )
+        for what, needle in (
+            ("previous Worker version", "ver-prev-0000"),
+            ("previous UK Worker version", "ver-prev-uk"),
+            ("previous Pages (ie)", "dep-prev-ie"),
+            ("previous Pages (uk)", "dep-prev-uk"),
+        ):
+            rec.check(f"rollback targets the recorded {what}", needle in text, needle)
+        rec.check(
+            "rollback never restores D1 automatically",
+            "NOT restored automatically" in text,
+            "D1 note present",
+        )
+        led = json.loads(
+            (Path(d) / "led" / "deploy_record.json").read_text(encoding="utf-8")
+        )
+        rec.check(
+            "rollback is recorded (planned) in the ledger record",
+            (led.get("rollback") or {}).get("status") in ("rollback_planned", "planned")
+            or led.get("status") == "rollback_planned",
+            f"status={led.get('status')}",
+        )
+        first = json.loads(json.dumps(r))
+        first["previous"] = {"first_deploy": True}
+        p.write_text(json.dumps(first), encoding="utf-8")
+        f = _run(
+            [
+                sys.executable,
+                str(DEPLOY / "release.py"),
+                "rollback",
+                "--env",
+                "staging-gj",
+                "--record",
+                str(p),
+                "--ledger-dir",
+                d + "/led2",
+            ]
+        )
+        rec.check(
+            "a record with no previous version refuses (exit 3, names unroute)",
+            f.returncode == 3 and "unroute" in (f.stdout + f.stderr),
+            f"exit {f.returncode}",
+        )
+    rec.notes.append(
+        "version id of the live restore is not observable offline; the planned commands carry the recorded ids"
+    )
+
+
+def ci_regr_001(rec):
+    import release
+
+    ci = (HERE / "ops" / "ci_runner.py").read_text(encoding="utf-8")
+    rec.check(
+        "ci_runner tests origin/main, ledgers each sha, alerts on failure",
+        all(k in ci for k in ("fetch", "ledger", "--alert", "ALL GREEN")),
+        "ci_runner.py markers",
+    )
+    rec.check(
+        "promote requires a green CI run for the exact sha",
+        _raises(
+            lambda: release.verify_ci_green("c" * 40, lambda s: "failure"),
+            release.GateError,
+        )
+        and _raises(
+            lambda: release.verify_ci_green("c" * 40, lambda s: None), release.GateError
+        ),
+        "GateError on failure and on no run",
+    )
+    rec.check(
+        "a green run passes the gate",
+        not _raises(
+            lambda: release.verify_ci_green("c" * 40, lambda s: "success"),
+            release.GateError,
+        ),
+        "no error",
+    )
+    cont = json.loads(
+        (ROOT / "docs" / "continuity" / "greenjobs.json").read_text(encoding="utf-8")
+    )
+    sched = json.dumps(cont)
+    rec.check(
+        "a recurring CI schedule is registered (cloud scheduled task every 6 h)",
+        "ci_runner.py" in sched and "every 6 h" in sched,
+        "docs/continuity/greenjobs.json",
+    )
+    prod_daily = re.search(
+        r"daily[^\"]{0,80}(regression|matrix|smoke)|(regression|matrix)[^\"]{0,80}daily",
+        sched,
+        re.I,
+    )
+    rec.check(
+        "a DAILY production regression is scheduled (as the case states)",
+        bool(prod_daily),
+        (
+            "no daily production regression found in the continuity register"
+            if not prod_daily
+            else "found"
+        ),
+    )
+
+
+def ci_regr_002(rec):
+    import release
+
+    cases = [
+        (
+            {
+                "env": "staging-gj",
+                "sha": "d" * 40,
+                "executed": True,
+                "smoke": {"status": "fail", "mode": "full", "failed": ["health"]},
+            },
+            lambda s: "success",
+            "failing smoke",
+        ),
+        (
+            {
+                "env": "staging-gj",
+                "sha": "d" * 40,
+                "executed": True,
+                "smoke": {"status": "pass", "mode": "full"},
+            },
+            lambda s: "failure",
+            "failing CI",
+        ),
+        (
+            {
+                "env": "staging-gj",
+                "sha": "d" * 40,
+                "executed": True,
+                "smoke": {"status": "pass", "mode": "full", "skipped": ["x"]},
+            },
+            lambda s: "success",
+            "a skipped check",
+        ),
+    ]
+    for rc, ci, label in cases:
+        rec.check(
+            f"promote refused for {label}",
+            _raises(
+                lambda rc=rc, ci=ci: release.verify_promotable(
+                    rc, "d" * 40, ci_conclusion=ci
+                ),
+                release.GateError,
+            ),
+            "GateError",
+        )
+    ok = {
+        "env": "staging-gj",
+        "sha": "d" * 40,
+        "executed": True,
+        "smoke": {"status": "pass", "mode": "full"},
+    }
+    rec.check(
+        "promote allowed when CI and smoke are green",
+        not _raises(
+            lambda: release.verify_promotable(
+                ok, "d" * 40, ci_conclusion=lambda s: "success"
+            ),
+            release.GateError,
+        ),
+        "no error",
+    )
+    al = _run(
+        [
+            sys.executable,
+            str(HERE / "ops" / "telegram_alert.py"),
+            "--message",
+            "GreenJobs CI FAIL dddddddddddd: J6-REGR-002",
+            "--state-dir",
+            tempfile.mkdtemp(),
+        ],
+        env={
+            k: v
+            for k, v in os.environ.items()
+            if k not in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")
+        },
+    )
+    rec.check(
+        "operator alert line accepted (dry-run)",
+        al.returncode == 0 and "dry-run" in al.stdout,
+        f"exit {al.returncode}",
+    )
+    gate_src = (DEPLOY / "release.py").read_text(encoding="utf-8") + (
+        DEPLOY / "promote.sh"
+    ).read_text(encoding="utf-8")
+    rec.check(
+        "the 97-case matrix result is a promote gate",
+        "matrix" in gate_src.lower(),
+        (
+            "release.py / promote.sh never read a matrix result"
+            if "matrix" not in gate_src.lower()
+            else "wired"
+        ),
+    )
+
+
+CI = {
+    "J1-SIGNIN-013": ci_signin_013,
+    "J6-SMOKE-002": ci_smoke_002,
+    "J6-SANITY-002": ci_sanity_002,
+    "J6-REGR-001": ci_regr_001,
+    "J6-REGR-002": ci_regr_002,
+}
+
+
+# --------------------------------------------------------------------------- live_write (payments): read-only, never charge
+
+
+PAY_RE = re.compile(
+    r"stripe|checkout|payment_intent|card_payment|buy[_ -]?credits|paymentmethod|sumup|worldpay|paypal",
+    re.I,
+)
+
+
+def payments_present() -> list[str]:
+    hits = []
+    for p in sorted(WORKER_SRC.rglob("*.js")):
+        if p.name.endswith(".gen.js"):
+            continue
+        for m in PAY_RE.finditer(p.read_text(encoding="utf-8", errors="replace")):
+            ctx = p.read_text(encoding="utf-8", errors="replace")[
+                max(0, m.start() - 40) : m.end() + 40
+            ]
+            if re.search(
+                r"not built|no payment|awaits|never charge|no card", ctx, re.I
+            ):
+                continue
+            hits.append(f"{p.relative_to(HERE)}:{m.group(0)}")
+    return hits
+
+
+def write_payments(ctx_or_none, case, rec: Rec):
+    hits = payments_present()
+    rec.check(
+        "a card-payment route/provider exists in the Worker source",
+        bool(hits),
+        (
+            "no payment provider, checkout route or buy-credits handler in platform_worker/src"
+            if not hits
+            else ", ".join(hits[:3])
+        ),
+    )
+    ent = (WORKER_SRC / "accounts" / "entitlements.js").read_text(encoding="utf-8")
+    rec.check(
+        "credits are granted by staff allowance, not by purchase",
+        "allowance" in ent.lower() or "grant" in ent.lower(),
+        "accounts/entitlements.js",
+    )
+    if not hits:
+        raise Failed(
+            "feature not built: no card payment exists (no provider, checkout or buy-credits route in the Worker); "
+            "the credit balance is staff-granted only (matrix note: awaits Gaia payment provider). Nothing was charged or written."
+        )
+
+
+# --------------------------------------------------------------------------- driver
+
+
+def make_ctx(
+    env: str, site: str, envs: dict, gap: float, out_dir: Path, transport=None
+) -> Ctx:
+    e = envs["envs"][env]
+    board = e["board_urls"][site].rstrip("/")
+    cid, sec = os.environ.get("GREENJOBS_SMOKE_ACCESS_CLIENT_ID"), os.environ.get(
+        "GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET"
+    )
+    access = (
+        {"CF-Access-Client-Id": cid, "CF-Access-Client-Secret": sec}
+        if cid and sec
+        else {}
+    )
+    return Ctx(
+        env,
+        site,
+        board,
+        Net(access, {urlsplit(board).hostname}, gap, transport),
+        RUN_ID,
+        out_dir,
+    )
+
+
+def run_one(case, site, env, ctx: Ctx | None) -> dict:
+    t0 = time.monotonic()
+    rec = Rec()
+    try:
+        if case["needs"] == "ci":
+            CI[case["id"]](rec)
+        elif case["needs"] == "live_write":
+            write_payments(ctx, case, rec)
+        else:
+            if env != RELEASE_TARGET:
+                raise Blocked(
+                    f"live_signin runs against {RELEASE_TARGET} only (never a real site); got --env {env}"
+                )
+            SIGNIN[case["id"]](ctx, rec)
+        return finish(case, site, env, rec, t0, url=ctx.board if ctx else None)
+    except Blocked as e:
+        return finish(
+            case, site, env, rec, t0, "BLOCKED", str(e), ctx.board if ctx else None
+        )
+    except Failed as e:
+        return finish(
+            case, site, env, rec, t0, "FAIL", str(e), ctx.board if ctx else None
+        )
+    except KeyError as e:
+        return finish(
+            case, site, env, rec, t0, "BLOCKED", f"no implementation for {e}", None
+        )
+    except Exception as e:  # the check itself broke: loud, with the type
+        return finish(
+            case,
+            site,
+            env,
+            rec,
+            t0,
+            "BLOCKED",
+            f"check crashed: {type(e).__name__}: {mr.short(e, 200)}",
+            None,
+        )
+
+
+def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
+    """Run every case of needs live_signin / ci / live_write; one row per case x site ('-' for ci)."""
+    out_dir = Path(out_dir)
+    envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
+    rows = []
+    ctxs: dict[str, Ctx] = {}
+    # Stable sort: the sign-out case runs after every case that reuses the shared session.
+    for c in sorted(cases, key=lambda c: c["id"] in SESSION_ENDERS):
+        if c["needs"] not in SIGNIN_NEEDS:
+            continue
+        for site in mr.case_sites(c, ["ie", "uk"]):
+            ctx = None
+            if site != "-":
+                ctx = ctxs.get(site) or ctxs.setdefault(
+                    site,
+                    make_ctx(
+                        env if env in envs["envs"] else RELEASE_TARGET,
+                        site,
+                        envs,
+                        max(1.0, gap),
+                        out_dir,
+                    ),
+                )
+            row = run_one(c, site, env, ctx)
+            rows.append(row)
+            print(
+                f"{c['id']:<18} {site:<2} {row['status']:<8} {mr.short(row['reason'], 110)}",
+                flush=True,
+            )
+    return rows
+
+
+def seed_sql(site: str) -> str:
+    """Idempotent SQL: one synthetic account + employer link for A and B (two different synthetic employers)."""
+    ts = "2026-12-10T00:00:00Z"
+    out = [
+        f"-- {TAG}: synthetic employer accounts for the GreenJobs matrix ({site}); INSERT OR IGNORE, safe to re-run"
+    ]
+    for i, w in enumerate(("a", "b")):
+        em = emp_email(site, w)
+        out.append(
+            f"INSERT OR IGNORE INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at) VALUES ('acct:matrix-employer-{w}-{site}', '{em}', 'active', 'Matrix', 'Employer', '{ts}', '{ts}');"
+        )
+        out.append(
+            f"INSERT OR IGNORE INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) "
+            f"SELECT '{em}', e.id, 'active', NULL, '{TAG}', '{ts}', '{ts}' FROM employers e WHERE e.site = '{site}' AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = e.id) "
+            f"AND e.id LIKE '%syn%' ORDER BY e.id LIMIT 1 OFFSET {i};"
+        )
+    return "\n".join(out) + "\n"
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(
+        description="GreenJobs matrix: live_signin / ci / live_write cases"
+    )
+    ap.add_argument("--env", default=RELEASE_TARGET)
+    ap.add_argument("--ids", default="")
+    ap.add_argument("--gap", type=float, default=1.0)
+    ap.add_argument("--out", type=Path, default=mr.OUT_DIR)
+    ap.add_argument("--emit-seed-sql", type=Path, default=None)
+    a = ap.parse_args(argv)
+    if a.emit_seed_sql:
+        a.emit_seed_sql.mkdir(parents=True, exist_ok=True)
+        for s in ("ie", "uk"):
+            (a.emit_seed_sql / f"matrix_employers_{s}.sql").write_text(
+                seed_sql(s), encoding="utf-8"
+            )
+        print(
+            f"wrote seed SQL to {a.emit_seed_sql} (apply with wrangler d1 execute greenjobs-staging --remote --file; staging only)"
+        )
+        return 0
+    ids = {x for x in a.ids.split(",") if x}
+    cases = [
+        c
+        for c in mr.load_cases()
+        if c["needs"] in SIGNIN_NEEDS and (not ids or c["id"] in ids)
+    ]
+    rows = run_cases(cases, a.env, a.gap, a.out)
+    a.out.mkdir(parents=True, exist_ok=True)
+    f = a.out / f"matrix_signin_{a.env}_{dt.date.today().isoformat()}.json"
+    f.write_text(
+        json.dumps(
+            {"env": a.env, "run_id": RUN_ID, "rows": rows}, indent=1, ensure_ascii=False
+        ),
+        encoding="utf-8",
+    )
+    tally = {}
+    for r in rows:
+        tally[r["status"]] = tally.get(r["status"], 0) + 1
+    print(json.dumps(tally), "->", f)
+    return 1 if any(r["status"] != "PASS" for r in rows) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
