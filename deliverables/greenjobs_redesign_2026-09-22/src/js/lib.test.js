@@ -138,17 +138,6 @@ test('encodeFit / decodeFit round-trip distinct terms', () => {
   assert.equal(GJ.decodeFit('#fit=%E0'), '');
 });
 
-test('filmScrub holds, travels and fills the rail', () => {
-  assert.equal(GJ.filmScrub(0, 4).show, 0);
-  assert.equal(GJ.filmScrub(0, 4).g, 0);
-  const mid = GJ.filmScrub(0.92 * 0.5 / 4, 4);
-  assert.equal(mid.s, 0);
-  assert.ok(mid.g > 0 && mid.g < 1);
-  assert.equal(GJ.filmScrub(1, 4).show, 4);
-  assert.deepEqual(GJ.filmScrub(1, 4).fills, [1, 1, 1, 1, 0]);
-  assert.equal(GJ.filmScrub(0.5, 2).show, 1);
-});
-
 test('easeOutQuart and countAt', () => {
   assert.equal(GJ.easeOutQuart(0), 0);
   assert.equal(GJ.easeOutQuart(1), 1);
@@ -172,8 +161,6 @@ test('salaryLabel never converts the advertised currency; it adds an approximate
   assert.ok(uk.startsWith('€5.1k–6k/mo (advertised in euros, about £'), uk);
   assert.ok(/£4\.4k–5\.1k\/mo\)$/.test(uk), uk);
   assert.equal(GJ.salaryLabel(K[1], 'EUR'), '£40k–50k (advertised in sterling, about €46.8k–58.5k)');
-  assert.equal(GJ.currencyNote(K[1], 'EUR'), 'Advertised in sterling');
-  assert.equal(GJ.currencyNote(K[1], 'GBP'), '');
   assert.equal(GJ.FX_GBP_EUR, 1.17);
 });
 
@@ -247,17 +234,13 @@ test('daysUntil / daysAgo use whole calendar days against the build date', () =>
   assert.equal(GJ.daysUntil('nonsense', '2026-09-28'), null);
 });
 
-test('closingWithin (0..7) and newThisWeek (0..6) mirror build_site', () => {
+test('closingWithin (0..7) mirrors build_site', () => {
   const T = '2026-09-28';
   assert.equal(GJ.closingWithin('2026-09-28', 7, T), true);
   assert.equal(GJ.closingWithin('2026-10-05', 7, T), true);
   assert.equal(GJ.closingWithin('2026-10-06', 7, T), false);
   assert.equal(GJ.closingWithin('2026-09-27', 7, T), false);
   assert.equal(GJ.closingWithin('', 7, T), false);
-  assert.equal(GJ.newThisWeek('2026-09-28', T), true);
-  assert.equal(GJ.newThisWeek('2026-09-22', T), true);
-  assert.equal(GJ.newThisWeek('2026-09-21', T), false);
-  assert.equal(GJ.newThisWeek('2026-09-29', T), false, 'a future posted date is not new');
 });
 
 test('setToday pins the build date for every date helper', () => {

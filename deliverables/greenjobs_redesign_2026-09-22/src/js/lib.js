@@ -64,10 +64,6 @@
     }
     return label;
   }
-  function currencyNote(j, edCur) {
-    if (!j.cur || j.cur === edCur || (j.sal_min == null && j.sal_max == null)) return '';
-    return 'Advertised in ' + (CUR_NAME[j.cur] || j.cur);
-  }
   /* Annualised {lo, hi, mid} or null. Hourly/daily rates are annualised on
      standard full-time hours; that assumption is stated on the insights page.
      With edCur, figures are converted into the edition currency at the fixed
@@ -141,8 +137,6 @@
   function daysUntil(iso, now) { return dayDiff(iso, now); }
   /* Closing within n days: 0..n inclusive (today counts). */
   function closingWithin(iso, n, now) { var d = dayDiff(iso, now); return d != null && d >= 0 && d <= n; }
-  /* Posted in the last 7 days: 0..6 days ago (today counts, day 7 does not). */
-  function newThisWeek(iso, now) { var d = daysAgo(iso, now); return d != null && d <= 6 && dayDiff(iso, now) <= 0; }
   function ago(iso, now) {
     var d = daysAgo(iso, now);
     if (d == null) return '';
@@ -472,24 +466,13 @@
     try { return decodeURIComponent(m[1]).split('.').filter(Boolean).join(' '); } catch (e) { return ''; }
   }
 
-  /* ---------------------------------------------------------- motion maths (film scrub, count-up) */
+  /* ---------------------------------------------------------- motion maths (count-up) */
   function easeOutQuart(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return 1 - Math.pow(1 - t, 4); }
-  /* Scroll progress p (0..1) over a film of `last`+1 states: which state is
-     shown, the within-leg progress g (15% hold, 70% travel, 15% hold) and
-     the rail fills. The last 8% of scroll is a hold on the final state. */
-  function filmScrub(p, last) {
-    p = p < 0 ? 0 : p > 1 ? 1 : p;
-    var t = Math.min(last, (p / 0.92) * last), s = Math.floor(Math.min(t, last - 0.001)), f = t - s;
-    var g = Math.min(1, Math.max(0, (f - 0.15) / 0.7));
-    var fills = [];
-    for (var i = 0; i <= last; i++) fills.push(Math.min(1, Math.max(0, t - i)));
-    return { t: t, s: s, f: f, g: g, show: f < 0.5 ? s : Math.min(last, s + 1), fills: fills };
-  }
   function countAt(from, to, u) { return Math.round(from + (to - from) * easeOutQuart(u)); }
   return {
     stem: stem, fitIndex: fitIndex, fitMatch: fitMatch, salaryPosition: salaryPosition, encodeFit: encodeFit, decodeFit: decodeFit,
-    easeOutQuart: easeOutQuart, filmScrub: filmScrub, countAt: countAt,
-    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, currencyNote: currencyNote, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, newThisWeek: newThisWeek, setToday: setToday, today: today, utcToday: utcToday, liveJobs: liveJobs, annual: annual, median: median,
+    easeOutQuart: easeOutQuart, countAt: countAt,
+    norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, setToday: setToday, today: today, utcToday: utcToday, liveJobs: liveJobs, annual: annual, median: median,
     histogram: histogram, daysAgo: daysAgo, ago: ago, parseState: parseState, toQuery: toQuery, filterJobs: filterJobs,
     sortJobs: sortJobs, suggest: suggest, scoreSectors: scoreSectors,
     encodeAnswers: encodeAnswers, decodeAnswers: decodeAnswers, treemap: treemap, haystack: haystack, jobUrl: jobUrl,
