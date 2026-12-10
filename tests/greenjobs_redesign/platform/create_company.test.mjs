@@ -368,3 +368,29 @@ test('create company: shared hosts (gov.uk, gov.ie, LinkedIn, placeholders) neve
   assert.equal(dedupeDomain('https://forestry.gov.uk'), 'forestry.gov.uk');
   assert.equal(dedupeDomain('https://notlinkedin.com'), 'notlinkedin.com');
 });
+
+test('create company: the same contact on the OTHER board links the existing login (409 linkable, then 201 with link_existing); never a second account', async () => {
+  const w = await world();
+  const ie = await (await create(w)).json();
+  const uk = { host: 'greenjobs.co.uk', origin: 'https://greenjobs.co.uk' };
+  const ask = await create(w, { company_name: 'Tidal Power UK Ltd', website: 'tidal-power.co.uk', contact_email: 'Ciara@Tidal-Power.example' }, uk);
+  assert.equal(ask.status, 409);
+  assert.deepEqual(await ask.json(), { error: 'email_in_use', employer_id: ie.employer_id, linkable: true, other_site: 'ie' });
+  assert.equal(n(w, "SELECT COUNT(*) AS n FROM employers WHERE site = 'uk'"), 0, 'nothing written before the staff choice');
+  const r = await create(w, { company_name: 'Tidal Power UK Ltd', website: 'tidal-power.co.uk', contact_email: 'Ciara@Tidal-Power.example', link_existing: true }, uk);
+  assert.equal(r.status, 201, await r.clone().text());
+  const j = await r.json();
+  assert.match(j.employer_id, /^uk:gj:[0-9a-f-]{36}$/);
+  assert.equal(j.linked_existing, true);
+  assert.equal(n(w, 'SELECT COUNT(*) AS n FROM accounts WHERE email_norm = ?1', CONTACT), 1, 'one account, no duplicate');
+  assert.deepEqual(w.db.q("SELECT employer_id FROM employer_accounts WHERE email_norm = ?1 AND status = 'active' ORDER BY employer_id", CONTACT).map((x) => x.employer_id), [ie.employer_id, j.employer_id]);
+  // the same board is never "linkable" (one company per contact per board), and a candidate's address never is
+  const same = await create(w, { company_name: 'Another Co', website: 'another-co.example', link_existing: true });
+  assert.deepEqual(await same.json(), { error: 'email_in_use', employer_id: ie.employer_id });
+  const cand = await create(w, { company_name: 'Cand Co', website: 'cand-co.example', contact_email: 'cand@example.com', link_existing: true });
+  assert.equal(cand.status, 409);
+  assert.equal((await cand.json()).linkable, undefined);
+  // the console message points to a path that works
+  const js = await (await w.fetch(await adminRequest('GET', '/admin/accounts.js'))).text();
+  assert.ok(js.includes('link_existing'));
+});

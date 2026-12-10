@@ -212,17 +212,19 @@ export async function listAdminJobs(ctx) {
   return json({ jobs: results.slice(0, limit).map((r) => jobView(r, env)), next_offset: more ? offset + limit : null, offset, limit, total: count ? count.n : null });
 }
 
-/** B5.4.1: the Company box's typeahead: up to 20 distinct employer names on this site that have at least one job and
- * contain ?q= (case-insensitive, bound, 1..100 chars). Blank q = no suggestions. */
+/** B5.4.1: the Company box's typeahead: up to 20 distinct employer names on this site that contain ?q= (case-insensitive,
+ * bound, 1..100 chars) and either have at least one job or were created by staff (Create company, source 'console', so
+ * a new company with 0 jobs can be picked). Disabled companies (0020) are left out: they cannot post. Blank q = none. */
 export async function listAdminEmployers(ctx) {
   const { env, site, request } = ctx;
   const q = titleQuery(new URL(request.url).searchParams);
   if (q === false) return err('invalid_q', 400);
   if (q === null) return json({ employers: [] });
   const { results } = await env.DB.prepare(
-    `SELECT e.name AS name, COUNT(*) AS jobs FROM employers e JOIN jobs j ON j.employer_id = e.id
-      WHERE e.site = ?1 AND j.site = ?1 AND instr(lower(e.name), ?2) > 0
-      GROUP BY e.name ORDER BY (instr(lower(e.name), ?2) = 1) DESC, COUNT(*) DESC, e.name LIMIT 20`,
+    `SELECT e.name AS name, COUNT(j.id) AS jobs FROM employers e LEFT JOIN jobs j ON j.employer_id = e.id AND j.site = ?1
+      WHERE e.site = ?1 AND instr(lower(e.name), ?2) > 0 AND (j.id IS NOT NULL OR e.source = 'console')
+        AND NOT EXISTS (SELECT 1 FROM employer_status s WHERE s.employer_id = e.id AND s.disabled = 1)
+      GROUP BY e.name ORDER BY (instr(lower(e.name), ?2) = 1) DESC, COUNT(j.id) DESC, e.name LIMIT 20`,
   ).bind(site, q).all();
   return json({ employers: results.map((r) => ({ name: r.name, jobs: r.jobs })) });
 }
@@ -296,6 +298,10 @@ export async function createJob(ctx) {
     const id = `${s}:gj:${uuid}`;
     ids.push(id);
     const emp = await employerFor(db, s, job.employer, ts);
+    // 0020: a disabled company cannot post (Enable on /admin/companies first); nothing has been written yet
+    if (!emp.stmt && (await db.prepare('SELECT 1 AS x FROM employer_status WHERE employer_id = ?1 AND disabled = 1').bind(emp.id).first())) {
+      return json({ error: 'company_disabled', employer_id: emp.id }, 409);
+    }
     if (emp.stmt) stmts.push(emp.stmt);
     stmts.push(
       db.prepare(SQL_JOB_UPSERT).bind(

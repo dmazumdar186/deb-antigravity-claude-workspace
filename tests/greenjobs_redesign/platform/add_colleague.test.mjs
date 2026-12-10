@@ -126,3 +126,15 @@ test('add colleague: send_link mails the normal sign-in link once; the colleague
   const page = await (await w.fetch(await adminRequest('GET', '/admin/accounts'))).text();
   assert.match(page, /Add a colleague to a recruiter account/);
 });
+
+test('add colleague: a company made with Create company (id ie:gj:<uuid>) is accepted; another board\'s gj id is refused', async () => {
+  const w = await world();
+  const c = await (await w.fetch(await adminRequest('POST', '/api/admin/accounts/create-company', { body: { company_name: 'Tidal Power Ltd', website: 'tidal-power.example',
+    contact_name: 'Ciara Walsh', contact_email: 'ciara@tidal-power.example', phone: '+353 21 123 4567', job_credits: 0, ticket: 'GJ-901' } }))).json();
+  assert.match(c.employer_id, /^ie:gj:/);
+  const r = await add(w, { apply: true, recruiter: c.employer_id, email: 'second@tidal-power.example' });
+  assert.equal(r.status, 201, await r.clone().text());
+  assert.equal((await r.json()).employer_id, c.employer_id);
+  assert.equal(w.db.q("SELECT status FROM employer_accounts WHERE email_norm = 'second@tidal-power.example' AND employer_id = ?1", c.employer_id)[0].status, 'active');
+  assert.equal((await add(w, { apply: true, recruiter: c.employer_id.replace(/^ie:/, 'uk:'), email: 'third@tidal-power.example' })).status, 400);
+});
