@@ -331,3 +331,40 @@ test('create company: a name claim with no employer row (renamed) answers 409 co
   assert.equal(n(w, 'SELECT COUNT(*) AS n FROM employers'), before);
   assert.equal(w.mail.calls.length, 0);
 });
+
+test('create company: shared hosts (gov.uk, gov.ie, LinkedIn, placeholders) never count as the same company; a council subdomain still does; the name rule still applies', async () => {
+  const w = await world();
+  const s = w.db.sqlite;
+  const emp = s.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, website, created_at, updated_at)
+    VALUES (?1, 'ie', 'strategies', ?2, ?3, ?4, ?5, ?6, ?6)`);
+  emp.run('ie:strat:601', '601', 'Natural Body One', 'natural body one', 'https://www.gov.uk/government/organisations/body-one', T0);
+  emp.run('ie:strat:602', '602', 'Some Council', 'some council', 'https://www.somecouncil.gov.uk/jobs', T0);
+  emp.run('ie:strat:603', '603', 'Linked Co', 'linked co', 'https://uk.linkedin.com/company/linked-co', T0);
+  // the 0019 backfill would have claimed these hosts for the rows above
+  const claim = s.prepare(`INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at) VALUES ('ie', 'domain', ?1, ?2, ?3)`);
+  claim.run('gov.uk', 'ie:strat:601', T0);
+  claim.run('somecouncil.gov.uk', 'ie:strat:602', T0);
+  claim.run('uk.linkedin.com', 'ie:strat:603', T0);
+  const ok = [
+    { company_name: 'Natural Body Two', website: 'https://www.gov.uk/government/organisations/body-two', contact_email: 'a@body-two.example' },
+    { company_name: 'Department Three', website: 'gov.ie/en/organisation/dept-three', contact_email: 'b@dept-three.example' },
+    { company_name: 'Other Linked Co', website: 'https://ie.linkedin.com/company/other', contact_email: 'c@other.example' },
+    { company_name: 'Placeholder Site Co', website: 'greenjobs.ie', contact_email: 'd@placeholder.example' },
+  ];
+  for (const [i, b] of ok.entries()) {
+    const r = await create(w, b, { headers: { 'Idempotency-Key': `shared-host-${i}` } });
+    assert.equal(r.status, 201, `${b.website}: ${await r.clone().text()}`);
+  }
+  const council = await create(w, { company_name: 'Different Council Name', website: 'https://somecouncil.gov.uk/', contact_email: 'e@council.example' }, { headers: { 'Idempotency-Key': 'shared-host-c' } });
+  assert.equal(council.status, 409);
+  assert.equal((await council.json()).match, 'domain');
+  const sameName = await create(w, { company_name: 'Natural Body One', website: 'https://www.gov.uk/x', contact_email: 'f@x.example' }, { headers: { 'Idempotency-Key': 'shared-host-n' } });
+  assert.equal(sameName.status, 409);
+  assert.equal((await sameName.json()).match, 'name');
+  const { dedupeDomain } = await import('../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/register.js');
+  assert.equal(dedupeDomain('https://www.gov.uk/a'), null);
+  assert.equal(dedupeDomain('https://m.facebook.com/x'), null);
+  assert.equal(dedupeDomain('https://www.rwe.com/careers'), 'rwe.com');
+  assert.equal(dedupeDomain('https://forestry.gov.uk'), 'forestry.gov.uk');
+  assert.equal(dedupeDomain('https://notlinkedin.com'), 'notlinkedin.com');
+});

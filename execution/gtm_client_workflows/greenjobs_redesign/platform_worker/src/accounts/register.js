@@ -567,6 +567,23 @@ export function websiteDomain(url) {
   }
 }
 
+// Hosts many unrelated organisations share, so a matching host is not the same company (live 10 Dec: 15 UK employers
+// on gov.uk, 3 IE on gov.ie, placeholders on greenjobs.ie / greenjobs.co.uk / example.com). Exact: the apex only
+// (somerset.gov.uk stays one council). Suffix: the host or any subdomain (uk.linkedin.com, m.facebook.com).
+const SHARED_HOSTS_EXACT = new Set(['gov.uk', 'gov.ie', 'gov.scot', 'gov.wales', 'nhs.uk', 'nhs.scot', 'greenjobs.ie',
+  'greenjobs.co.uk', 'example.com', 'example.org', 'example.net']);
+const SHARED_HOSTS_SUFFIX = ['linkedin.com', 'facebook.com', 'fb.com', 'instagram.com', 'twitter.com', 'x.com',
+  'youtube.com', 'tiktok.com', 'google.com', 'gmail.com', 'googlemail.com', 'outlook.com', 'hotmail.com', 'live.com',
+  'yahoo.com', 'icloud.com', 'eircom.net', 'indeed.com', 'glassdoor.com', 'welcometothejungle.com', 'monster.com',
+  'monster.ie', 'monster.co.uk', 'irishjobs.ie', 'jobs.ie', 'linktr.ee', 'bit.ly'];
+
+/** Host used for the duplicate-by-website rule: websiteDomain, or null for a shared host (then only the name rule applies). */
+export function dedupeDomain(url) {
+  const h = websiteDomain(url);
+  if (!h || SHARED_HOSTS_EXACT.has(h) || SHARED_HOSTS_SUFFIX.some((s) => h === s || h.endsWith(`.${s}`))) return null;
+  return h;
+}
+
 const employerView = (e) => (e ? { id: e.id, name: e.name, website: e.website || null } : null);
 
 export async function staffCreateCompany(ctx, mailer) {
@@ -610,7 +627,7 @@ export async function staffCreateCompany(ctx, mailer) {
   }
 
   const norm = nameNorm(company.value) || company.value.toLowerCase();
-  const domain = websiteDomain(web.value);
+  const domain = dedupeDomain(web.value);
   const existing = async () => {
     const byName = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND name_norm = ?2 ORDER BY id LIMIT 1').bind(site, norm).first();
     if (byName) return { match: 'name', employer: employerView(byName) };
