@@ -247,6 +247,14 @@ CREATE TABLE IF NOT EXISTS account_cvs (
   PRIMARY KEY (account_id, version)
 ) STRICT;
 
+-- Edition of each stored CV (0018_account_cv_sites.sql, 2026-12-10). No row = site unknown.
+CREATE TABLE IF NOT EXISTS account_cv_sites (
+  account_id TEXT NOT NULL,
+  version    INTEGER NOT NULL CHECK (version >= 1),
+  site       TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  PRIMARY KEY (account_id, version)
+) STRICT;
+
 -- CV bytes on an environment without R2 (staging: R2 is not enabled on our account, code 10042). ACCOUNT_CV_STORE="d1"
 -- only; production stores CVs in R2 (release.py check-config refuses "d1" there). Base64 text in <= 1 MB parts.
 CREATE TABLE IF NOT EXISTS account_cv_blobs (
