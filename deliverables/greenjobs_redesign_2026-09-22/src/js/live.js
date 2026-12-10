@@ -77,6 +77,13 @@
     });
     return n;
   }
+  /* F25: home Latest roles and the hiring-employer strip, rendered (escaped) by the Worker from live D1. -> 1 if rows replaced */
+  function applyHome(doc, h) {
+    var l = doc.querySelector('.list--home'), c = doc.getElementById('h-clients'), e = h.employers, n = 0;
+    if (l && h.latest && h.latest.ids && h.latest.ids.length) { l.innerHTML = h.latest.html; n = 1; }
+    if (c && e && e.n && !doc.querySelector('[data-live-employers]')) c.parentNode.insertAdjacentHTML('beforeend', e.html);
+    return n;
+  }
   function init() {
     dropClosed(document, new Date().toISOString().slice(0, 10)); /* rule A (3 Dec): a closed job never shows */
     var ed = document.body && document.body.getAttribute('data-edition');
@@ -85,14 +92,20 @@
     if (document.body.getAttribute('data-live-api') !== '1') return;
     if ((ed !== 'ie' && ed !== 'uk') || typeof fetch !== 'function') return;
     var base = document.body.getAttribute('data-api-base') || '';
-    if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) base = ''; // '' = same origin; staging names the Worker origin
+    // '' = same origin; staging names the Worker origin
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) base = '';
+    var home = 0, json = function (r) { return r.ok ? r.json() : null; };
     fetch(base + '/api/stats?site=' + ed, { credentials: 'omit' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (s) { if (s && s.site === ed) { apply(document, s); dropNotLive(document, s.live_ids); } })
+      .then(json)
+      .then(function (s) { if (s && s.site === ed) { apply(document, s); if (!home) dropNotLive(document, s.live_ids); } })
       .catch(function () { /* offline or no Worker on this host (the static demo): keep the build-time figures */ });
+    if (document.querySelector('.list--home')) fetch(base + '/api/home?site=' + ed, { credentials: 'omit' })
+      .then(json)
+      .then(function (h) { if (h && h.site === ed) home = applyHome(document, h); })
+      .catch(function () {});
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
-  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed, dropNotLive: dropNotLive };
+  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed, dropNotLive: dropNotLive, applyHome: applyHome };
 });

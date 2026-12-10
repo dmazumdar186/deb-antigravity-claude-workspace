@@ -106,3 +106,29 @@ test('P0 9 Dec: a home row whose job is not in /api/stats live_ids is removed; n
   assert.equal(L.dropNotLive(doc, []), 2, 'no live job at all: every judgeable row goes');
   assert.deepEqual(kept.map((r) => r.id), ['some-title']);
 });
+
+test('F25: applyHome swaps Latest roles for the live rows and appends the hiring strip once; empty or bad payload keeps the build', () => {
+  const mkDoc = () => {
+    const list = { innerHTML: '<div data-id="old">x</div>' };
+    const wrap = { html: '', insertAdjacentHTML: (pos, h) => { assert.equal(pos, 'beforeend'); wrap.html += h; } };
+    const h2 = { parentNode: wrap };
+    const doc = {
+      list, wrap,
+      querySelector: (sel) => (sel === '.list--home' ? list : sel === '[data-live-employers]' ? (wrap.html ? {} : null) : null),
+      getElementById: (id) => (id === 'h-clients' ? h2 : null),
+    };
+    return doc;
+  };
+  const H = { site: 'ie', latest: { ids: ['gj-new-1'], html: '<div data-id="gj-new-1">new</div>' }, employers: { n: 1, html: '<div class="emp-live" data-live-employers="1">A</div>' } };
+  const doc = mkDoc();
+  assert.equal(L.applyHome(doc, H), 1);
+  assert.equal(doc.list.innerHTML, H.latest.html);
+  assert.equal(doc.wrap.html, H.employers.html);
+  L.applyHome(doc, H);
+  assert.equal(doc.wrap.html, H.employers.html, 'the strip is appended once');
+  const keep = mkDoc();
+  assert.equal(L.applyHome(keep, { site: 'ie', latest: { ids: [], html: '' }, employers: { n: 0, html: '' } }), 0);
+  assert.equal(keep.list.innerHTML, '<div data-id="old">x</div>');
+  assert.equal(keep.wrap.html, '');
+  assert.equal(L.applyHome(keep, { site: 'ie' }), 0);
+});

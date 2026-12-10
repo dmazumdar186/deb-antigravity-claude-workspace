@@ -8,7 +8,7 @@ import { bannerSlots } from './brand.js';
 import {
   CONTRACT_LABEL, LOC_LABEL, SAVE_ICON, TAXONOMY, UNVERIFIED_NOTE, UNVERIFIED_SOURCE, WORKPLACE_LABEL, ago, contractRow,
   FEATURED_TAG, currencyNote, dateLong, edition, esc, isClosed, jobJsonLdPayload, jsonEmbed, jsonLd, locBadge, logoImg, noBreakDash, qs,
-  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair,
+  roleCard, salaryLabel, salaryStats, salaryStrip, similarJobs, isUnverified, sepPair, levelOf,
 } from './lib.js';
 
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
@@ -321,21 +321,73 @@ export function profileParagraphs(text) {
   return String(text || '').split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean)
     .map((b) => `<p>${b.split('\n').map((ln) => esc(ln.trim())).join('<br>')}</p>`).join('');
 }
-export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null }) {
+// F25 E (10 Dec): a staff-created (console, approved) company with no live job yet still has a page: its name, its logo
+// when one is on file, "No open roles right now" and a link to the jobs page, never indexed (noindex on this variant only).
+export const NO_OPEN_ROLES = 'No open roles right now';
+export function employerPage({ site, today, name, profile, jobs, all, canonical, indexable, reqHost = '', edOrigins = null, logo = null, emptyConsole = false }) {
   const ed = edition(site);
   const n = jobs.length;
   const rows = jobs.map((j) => listRow(j, today, ed.currency)).join('');
-  const content = `<div class="wrap pagehead"><h1>${esc(name)}</h1>`
-    + `<p class="lede">${n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`}</p></div>`
+  // logo: logoFor()'s { logo, lw, lh } (brand capture). Hook: when employers.logo_key (R2) support lands in logoFor,
+  // the caller passes its result here unchanged; nothing else in this page changes.
+  const logoHtml = logo && logo.logo ? logoImg({ ...logo, employer: name }, '/', 'job__logo') : '';
+  const lede = n ? `${n} live ${n === 1 ? 'role' : 'roles'} on GreenJobs ${esc(ed.short)}.`
+    : emptyConsole ? `${NO_OPEN_ROLES}.` : `No live roles on GreenJobs ${esc(ed.short)} right now.`;
+  const content = `<div class="wrap pagehead">${logoHtml}<h1>${esc(name)}</h1>`
+    + `<p class="lede">${lede}</p></div>`
     + `<div class="wrap doc emp-profile" style="padding-bottom:var(--pad-y)">`
     + (profile ? `<section class="emp-profile__about" aria-label="About ${esc(name)}">${profileParagraphs(profile)}</section>` : '')
     + (rows ? `<div class="list">${rows}</div>` : '')
     + `<p><a class="btn btn--lime" href="/${site}/jobs/index.html">See all ${all.length} live roles<span class="arw" aria-hidden="true">→</span></a></p></div>`;
   const ctx = shellCtx(site, {
     page: 'employers', title: `${name} jobs | GreenJobs ${ed.short}`, desc: `${name}: company profile and live green jobs on GreenJobs ${ed.short}.`,
-    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable, reqHost, edOrigins, liveJobs: all,
+    samePath: 'employers/index.html', canonical, nJobs: all.length, today, indexable: emptyConsole ? false : indexable, reqHost, edOrigins, liveJobs: all,
   });
-  return shellPage(ctx, content, []);
+  const out = shellPage(ctx, content, []);
+  return emptyConsole ? out.replace('<meta name="robots" content="noindex,nofollow">', '<meta name="robots" content="noindex">') : out;
+}
+
+// F25 A/F (10 Dec): the live employer list injected into the static /{site}/employers/ page by the Worker. `hiring`:
+// employers with >= 1 live job ({ name, slug, n }), the count is the employer page's own (same live set, same
+// employerSlug); `waiting`: approved console companies with no live job yet, listed after them.
+export function employersIndexSection(site, hiring, waiting) {
+  const ed = edition(site);
+  const row = (e, label) => `<a class="secrow" href="/${site}/employers/${esc(e.slug)}/" data-emp="${esc(e.slug)}"><span><b>${esc(e.name)}</b></span><span>${label}</span></a>`;
+  const rows = hiring.map((e) => row(e, `${e.n} live ${e.n === 1 ? 'role' : 'roles'}`)).join('')
+    + waiting.map((e) => row(e, esc(NO_OPEN_ROLES))).join('');
+  if (!rows) return '';
+  return `<section class="wrap band--tight" aria-labelledby="h-live-emp" data-live-employers="${hiring.length + waiting.length}">`
+    + `<div class="sec-head"><div><h2 id="h-live-emp">Employers on GreenJobs ${esc(ed.short)}</h2>`
+    + `<p>${hiring.length} ${hiring.length === 1 ? 'organisation' : 'organisations'} with live roles today. Choose one for its profile and open roles.</p></div></div>`
+    + `<div class="seclist">${rows}</div></section>`;
+}
+
+// F25 B (10 Dec): build_site.py home_row(), the home "Latest roles" row, rendered from a live job so a role posted
+// after the last build shows on the home page (live.js inserts it). Links to the job page as the Worker serves it.
+export function homeRow(j, site, today, edCur = '') {
+  const sal = salaryLabel(j, edCur) || String(j.sal_text || '').trim().slice(0, 60);
+  const sec = j.sectors && j.sectors[0] ? `<span class="tag tag--sec"><i style="background:${esc(j.color || '')}"></i><span class="tag__t">${esc(j.sectors[0])}</span></span>` : '';
+  return `<article class="row${j.featured ? ' row--feat' : ''}" data-id="${esc(j.slug)}"${j.closing ? ` data-closing="${esc(String(j.closing).slice(0, 10))}"` : ''}>${logoImg(j, '/')}`
+    + `<div class="row__body"><h3><a href="/${site}/jobs/${esc(j.slug)}/">${esc(j.title)}</a></h3>`
+    + `<div class="row__meta"><span>${esc(j.employer)}</span><span aria-hidden="true">·</span><span>${esc(j.location)}</span>`
+    + (j.featured ? FEATURED_TAG : '') + `<span class="tag tag--lvl" title="Career level">${esc(levelOf(j.title))}</span>`
+    + (sal ? `<span class="tag tag--sal">${esc(sal)}</span>` : '') + locBadge(j) + `${sec}</div></div>`
+    + `<div class="row__r"><time datetime="${esc(j.posted || '')}">${esc(ago(j.posted, today))}</time><span>${esc(j.type || '')}</span></div>`
+    + `<button class="save" type="button" data-save="${esc(j.slug)}" data-title="${esc(j.title)}" aria-pressed="false" aria-label="Save: ${esc(j.title)}">${SAVE_ICON}</button></article>`;
+}
+
+// F25 G (10 Dec): the home strip of employers hiring now (build_site.py employers_strip() cell markup), live, shown
+// next to the curated client wall. Each tile links to the employer's page.
+export function homeEmployersStrip(site, hiring) {
+  if (!hiring.length) return '';
+  const cells = hiring.map((e) => {
+    const inner = e.logo
+      ? `<img src="/assets/logos/${esc(e.logo)}" alt="${esc(e.name)}" width="${Number(e.lw) || 200}" height="${Number(e.lh) || 80}" loading="lazy" decoding="async">`
+      : `<span class="mono" aria-hidden="true">${esc(String(e.name).slice(0, 1).toUpperCase())}</span><span>${esc(e.name)}</span>`;
+    return `<a class="emp" href="/${site}/employers/${esc(e.slug)}/">${inner}</a>`;
+  }).join('');
+  return `<div class="emp-live" data-live-employers="${hiring.length}"><h3 class="emp__sub" style="margin-top:24px">Employers hiring now</h3>`
+    + `<div class="marq marq--static" data-strip="hiring"><div class="marq__track">${cells}</div></div></div>`;
 }
 
 // P0 9 Dec: the SEO landing pages (G2) rendered from live D1 rows with build_site.py's rules (LANDINGS, LANDING_LOC,
