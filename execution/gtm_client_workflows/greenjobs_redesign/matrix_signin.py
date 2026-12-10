@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 import tomllib
 import uuid
 from dataclasses import dataclass, field
@@ -56,6 +57,12 @@ RELEASE_TARGET = "staging-gj"
 class Blocked(Exception):
     """The case cannot run here; the message is the exact reason."""
 
+
+
+
+def idem(seed: str) -> str:
+    """The Worker requires a uuid-shaped Idempotency-Key (index.js UUID_RE); a uuid5 of the seed keeps replays stable."""
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, "greenjobs-matrix:" + seed))
 
 def emp_email(site: str, which: str) -> str:
     return f"matrix-employer-{which}-{site}@example.com"
@@ -203,7 +210,7 @@ class Ctx:
                 f"{self.board}/api/admin/accounts/smoke-link",
                 {
                     "Content-Type": "application/json",
-                    "Idempotency-Key": f"{self.run_id}-{email}",
+                    "Idempotency-Key": idem(f"{self.run_id}-{email}"),
                     "Origin": self.board,
                 },
                 json.dumps({"email": email}).encode(),
@@ -393,7 +400,7 @@ def close_selected(ctx, rec):
     h = {
         "Content-Type": "application/json",
         "Origin": ctx.board,
-        "Idempotency-Key": f"{ctx.run_id}-close-{ctx.site}",
+        "Idempotency-Key": idem(f"{ctx.run_id}-close-{ctx.site}"),
     }
     body = {
         "title": f"[{ctx.run_id}] matrix close-selected",
@@ -419,7 +426,7 @@ def close_selected(ctx, rec):
     c = ctx.net.call(
         "POST",
         f"{ctx.board}/api/admin/jobs/{quote(jid, safe='')}/close",
-        {**h, "Idempotency-Key": f"{ctx.run_id}-close2-{ctx.site}"},
+        {**h, "Idempotency-Key": idem(f"{ctx.run_id}-close2-{ctx.site}")},
         b"{}",
         svc=True,
     )
@@ -800,7 +807,7 @@ def c_j2_iso_002(ctx, rec):
         "Content-Type": "application/json",
         "Origin": ctx.board,
         "Cookie": sb["cookie"],
-        "Idempotency-Key": f"{ctx.run_id}-idor",
+        "Idempotency-Key": idem(f"{ctx.run_id}-idor"),
     }
     jid = quote(ja[0]["id"], safe="")
     for label, m, p, body in (
