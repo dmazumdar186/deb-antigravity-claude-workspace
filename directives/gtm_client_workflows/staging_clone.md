@@ -10,14 +10,17 @@ staging-gj holds every account (~171k), job, table and row of production so stag
 
 ## Commands
 1. `python3 execution/gtm_client_workflows/greenjobs_redesign/staging_clone.py`: dry-run, reads prod, masks, digests, writes nothing to staging.
-2. `... --execute`: live (staging-gj only): replace changed tables, re-apply the matrix overlay, put CV placeholders.
+2. `... --execute`: live (staging-gj only), RESUMABLE, never wipes. Loads changed tables chunk by chunk, re-applies the overlay, then puts CV placeholders. Re-run the same command after any failure: done chunks (`_staging_clone_progress`) and done tables (`_staging_clone_ledger`) are skipped.
+   - `--fresh`: the only way to wipe. Deletes every table, clears progress, reloads all. Use once at the start of a new full clone.
+   - `--phase d1|r2|all` (default all): D1 tables and R2 CV placeholders are separate phases; `--phase r2` reads only CV keys from prod and skips D1 loading.
+   - `--chunk-mb 4` (D1 import file size), `--r2-rps 20` (R2 PUT rate), `--checkpoint 2000` (R2 progress row every N puts).
 3. `... --check`: release gate, per-table COUNT(*) prod vs staging (+ overlay rows); exit 1 on any difference.
 4. `... --verify`: sample of 200 ids per table (rowid stride, independent query path): non-masked columns equal, masked columns equal the mask of the prod value and never the prod value.
 5. `... --evidence`: runs 3 + 4 and writes the evidence file (counts only).
 
 ## Safety
 - The production handle is read-only in code (non-SELECT SQL and imports raise). Any `--env` other than `staging-gj` is refused; staging and prod D1 ids are looked up by name from `environments.json` and asserted different.
-- Idempotent: ledger table `_staging_clone_ledger` in staging holds a keyed digest of the masked rows per table. Unchanged digest and count means the table is untouched, so a second run performs zero staging writes (reads plus an R2 listing only). Changed tables are deleted (children first) and reloaded (parents first) through the D1 import API in files <= 40 MB; statements <= 80 KB and <= 100 rows.
+- Idempotent: ledger table `_staging_clone_ledger` in staging holds a keyed digest of the masked rows per table. Unchanged digest and count means the table is untouched, so a second run performs zero staging writes (reads plus an R2 listing only). Changed tables are deleted (children first) and reloaded (parents first) through the D1 import API in files <= 4 MB (40 MB overloaded D1: run7); statements <= 80 KB and <= 100 rows.
 - Default-deny: a table with no entry in `T` / `KEEP_TABLES`, or a `T` column prod lacks, aborts the run. A safety net masks email-shaped text in any kept column except public job advert text (hit counts reported in the manifest).
 - Spend: Cloudflare D1/R2 usage inside the existing plan, no LLM calls, no sends: spend 0.00.
 - Staging keeps its own schema (one migration ahead: `d1_migrations` not copied; staging-only tables `daily_counts`, `job_attachments`, `job_extras` untouched; extra table `_staging_clone_ledger`).
@@ -184,3 +187,10 @@ Every column of every cloned table; kept verbatim unless stated. `account_profil
 2. When it will reload tables it writes a row to staging table `_staging_clone_lock` first and deletes it when the overlay is re-applied. Matrix runners must treat a row in that table as "clone in progress" and wait or abort.
 3. Announce the window to the matrix owner before starting; a no-op run (nothing changed) never writes the lock.
 4. After any reload: `--reseed` re-applies the overlay plus `matrix_signin.seed_sql` (employer-a/b ie/uk, smoke-account) and confirms each by account id and employer link.
+
+## Resume, retry and lock (2026-12-10, after live runs 5-8 failed)
+1. Chunk = one import file. It carries its own `_staging_clone_progress(phase, tbl, chunk, digest, done_at)` row, so chunk and marker commit atomically; the last chunk writes the ledger row and clears the table's progress rows. A progress row only counts if its table digest still matches.
+2. Without `--fresh` nothing is deleted; chunks are `INSERT OR REPLACE`, so re-sending is safe. Tables whose staging rows drifted need `--fresh`.
+3. D1 import retries 6x with exponential backoff (5 s doubling, cap 120 s) on isOverloaded / timeout / 429 / 5xx / 7400. Run6's HTTP 400 code 7400 (`current_bookmark => Expected string, received null`) came from polling the import with a null bookmark; the poll now keeps the last non-null bookmark.
+4. R2: global rate limiter (`--r2-rps`), 429/503 backoff honours `Retry-After`, objects already present with the right type/size (bucket listing) are skipped, so a re-run continues where it stopped.
+5. `_staging_clone_lock` is set before loading and cleared only after a fully successful D1 phase; after a failure it stays set (staging is half-loaded; do not run the matrix) until the re-run completes.

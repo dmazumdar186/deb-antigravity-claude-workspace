@@ -53,7 +53,10 @@ EVIDENCE = QA_DIR / "evidence_staging_clone_2026-12-10.md"
 API = "https://api.cloudflare.com/client/v4"
 LEDGER = "_staging_clone_ledger"
 TARGET_ENV = "staging-gj"
-MAX_FILE = 40 * 1024 * 1024
+MAX_FILE = 4 * 1024 * 1024  # D1 import chunk (40 MB overloaded the DB in run7)
+PROGRESS = "_staging_clone_progress"
+IMPORT_TRIES = 6
+RETRY_RE = re.compile(r"isOverloaded|timeout|HTTP (429|5\d\d)|7400|reset", re.I)
 MAX_STMT = 80 * 1024
 EXCLUDED = {
     "d1_migrations"
@@ -430,6 +433,10 @@ def lit(v) -> str:
 
 
 # ── Cloudflare D1 / R2 REST ─────────────────────────────────────────────────────────────────────────────────────────
+def _sleep(s):
+    time.sleep(s)
+
+
 def _req(method, url, token, body=None, ctype="application/json", raw=False, tries=8):
     data = body if isinstance(body, (bytes, type(None))) else json.dumps(body).encode()
     for i in range(tries):
@@ -446,14 +453,19 @@ def _req(method, url, token, body=None, ctype="application/json", raw=False, tri
         except urllib.error.HTTPError as e:
             # 401 "Authentication error" is intermittent on the CF edge under load (token verifies active)
             if e.code in (401, 429, 500, 502, 503, 504) and i < tries - 1:
-                time.sleep(min(60, 2**i))
+                wait = min(60, 2**i)
+                try:  # honour Retry-After on 429/503
+                    wait = max(wait, min(120, float(e.headers.get("Retry-After", 0))))
+                except (TypeError, ValueError, AttributeError):
+                    pass
+                _sleep(wait)
                 continue
             raise CloneError(
                 f"{method} {url.split('/accounts/')[-1][:80]} -> HTTP {e.code} {e.read()[:200]!r}"
             )
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             if i < tries - 1:
-                time.sleep(min(60, 2**i))
+                _sleep(min(60, 2**i))
                 continue
             raise CloneError(f"{method} {url[-60:]} -> {e}")
 
@@ -485,8 +497,18 @@ class D1:
         return d["result"][0]["results"]
 
     def import_sql(self, text: bytes):
+        """Import with backoff+retry on overload/timeout/429/5xx/7400 (re-imports are idempotent: INSERT OR REPLACE)."""
         if not self.writable:
             raise CloneError(f"READ-ONLY handle {self.name}: refused import")
+        for i in range(IMPORT_TRIES):
+            try:
+                return self._import_once(text)
+            except CloneError as e:
+                if i == IMPORT_TRIES - 1 or not RETRY_RE.search(str(e)):
+                    raise
+                _sleep(min(120, 5 * 2**i))
+
+    def _import_once(self, text: bytes):
         # D1 de-duplicates imports by etag: a nonce keeps repeated identical files (DDL, DELETEs) from being skipped
         text = text + f"\n-- nonce {time.time_ns()}\n".encode()
         etag = hashlib.md5(text).hexdigest()
@@ -515,14 +537,14 @@ class D1:
                     raise CloneError(f"import failed: {str(res)[:300]}")
                 time.sleep(3)
                 return res
-            time.sleep(2)
+            _sleep(2)
             res = _req(
                 "POST",
                 self.base + "/import",
                 self.token,
                 {"action": "poll", "current_bookmark": bm},
             )["result"]
-            bm = res.get("at_bookmark", bm)
+            bm = res.get("at_bookmark") or bm  # never poll with a null bookmark (HTTP 400 code 7400)
             if "Not currently importing" in str(res.get("error", "")):
                 # import finished between polls; counts/ledger verify the outcome
                 return res
@@ -658,7 +680,7 @@ def read_pages(prod: D1, table, cols):
             return
 
 
-def build_table(table, cols, prod: D1, masker: Masker, out_dir: Path, cv_keys: dict):
+def build_table(table, cols, prod: D1, masker: Masker, out_dir: Path, cv_keys: dict, max_file: int = None):
     """Read prod rows, mask, write <=MAX_FILE insert files, return (rows, digest, files)."""
     names = [c["name"] for c in cols]
     head = f'INSERT OR REPLACE INTO "{table}" ({",".join(chr(34) + n + chr(34) for n in names)}) VALUES\n'
@@ -675,7 +697,7 @@ def build_table(table, cols, prod: D1, masker: Masker, out_dir: Path, cv_keys: d
 
     def spill(force=False):
         nonlocal buf, size
-        if buf and (force or size >= MAX_FILE):
+        if buf and (force or size >= (max_file or MAX_FILE)):
             p = out_dir / f"{table}.{len(files):04d}.sql"
             p.write_text("".join(buf), encoding="utf-8")
             files.append(p)
@@ -807,27 +829,67 @@ def r2_list(acct, token, bucket) -> dict[str, tuple[str, int]]:
             return out
 
 
-def r2_put_all(acct, token, bucket, keys: dict, log):
+class Throttle:
+    """Global requests-per-second limiter shared by R2 worker threads."""
+
+    def __init__(self, rps):
+        self.gap = 1.0 / rps if rps and rps > 0 else 0.0
+        self.next = 0.0
+        self.lock = threading.Lock()
+
+    def wait(self):
+        if not self.gap:
+            return
+        with self.lock:
+            now = time.monotonic()
+            at = max(now, self.next)
+            self.next = at + self.gap
+        if at > now:
+            _sleep(at - now)
+
+
+def r2_put_all(acct, token, bucket, keys: dict, log, rps=20.0, checkpoint=2000, on_checkpoint=None):
+    """Throttled, resumable: objects already present with the right type/size (bucket listing) are skipped."""
     have = r2_list(acct, token, bucket)
     todo = [k for k, ct in keys.items() if have.get(k) != (ct, len(PLACEHOLDER_PDF))]
     log(
-        f"r2: {len(keys)} cv keys, {len(keys) - len(todo)} already correct, {len(todo)} to put"
+        f"r2: {len(keys)} cv keys, {len(keys) - len(todo)} already correct, {len(todo)} to put (<= {rps} rps)"
     )
     done = [0]
     lock = threading.Lock()
+    thr = Throttle(rps)
 
     def put(k):
         u = f"{API}/accounts/{acct}/r2/buckets/{bucket}/objects/{urllib.parse.quote(k, safe='')}"
+        thr.wait()
         _req("PUT", u, token, PLACEHOLDER_PDF, ctype=keys[k], raw=True, tries=40)
         with lock:
             done[0] += 1
-            if done[0] % 5000 == 0:
+            if done[0] % checkpoint == 0:
                 log(f"r2: put {done[0]}/{len(todo)}")
+                if on_checkpoint:
+                    on_checkpoint(done[0])
 
-    with ThreadPoolExecutor(20) as ex:
+    with ThreadPoolExecutor(8) as ex:
         list(ex.map(put, todo))
     extra = len([k for k in have if k not in keys])
     return {"expected": len(keys), "put": len(todo), "extra_in_bucket": extra}
+
+
+def collect_cv_keys(prod: D1, ps: dict) -> dict:
+    """CV object keys straight from prod (read-only) for --phase r2, without building any D1 file."""
+    out: dict = {}
+    for t, col, ct in (("account_cvs", "store_key", None), ("applications", "cv_key", "application/pdf"), ("candidates", "cv_key", "application/pdf")):
+        if t not in ps:
+            continue
+        for rows in read_pages(prod, t, ps[t]):
+            for r in rows:
+                if r.get(col):
+                    if t == "account_cvs":
+                        out[r[col]] = r.get("content_type") or "application/pdf"
+                    else:
+                        out.setdefault(r[col], ct)
+    return out
 
 
 # ── ledger ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -839,6 +901,26 @@ LEDGER_DDL = (
 
 def ledger_row(t, digest, n, key_fp):
     return f"INSERT OR REPLACE INTO {LEDGER} VALUES ('{t}','{digest}',{n},'{key_fp}','{datetime.now(timezone.utc).isoformat(timespec='seconds')}');\n"
+
+
+PROGRESS_DDL = (
+    f"CREATE TABLE IF NOT EXISTS {PROGRESS} (phase TEXT NOT NULL, tbl TEXT NOT NULL, chunk INTEGER NOT NULL, "
+    "digest TEXT NOT NULL, done_at TEXT NOT NULL, PRIMARY KEY (phase, tbl, chunk));"
+)
+
+
+def progress_row(phase, t, chunk, digest):
+    return f"INSERT OR REPLACE INTO {PROGRESS} VALUES ('{phase}','{t}',{chunk},'{digest}','{datetime.now(timezone.utc).isoformat(timespec='seconds')}');\n"
+
+
+def read_progress(stg: D1) -> set:
+    try:
+        return {
+            (r["tbl"], r["chunk"], r["digest"])
+            for r in stg.query(f"SELECT tbl, chunk, digest FROM {PROGRESS} WHERE phase = 'd1'")
+        }
+    except CloneError:
+        return set()
 
 
 def read_ledger(stg: D1) -> dict:
@@ -902,6 +984,10 @@ def cmd_run(a, log):
     log(
         f"target {stg.name} ({stg.id[:8]}), source {prod.name} read-only; {len(order)} tables; mask key fp {key_fp}"
     )
+    phase = getattr(a, "phase", "all")
+    fresh = getattr(a, "fresh", False)
+    if phase == "r2":
+        return run_r2(a, log, acct, token, st, stg, prod, ps, only)
     run_dir = WORK / "run"
     run_dir.mkdir(parents=True, exist_ok=True)
     for f in run_dir.glob("*.sql"):
@@ -911,7 +997,7 @@ def cmd_run(a, log):
 
     def work(t):
         s = time.time()
-        n, dg, files = build_table(t, ps[t], prod, masker, run_dir, cv_keys)
+        n, dg, files = build_table(t, ps[t], prod, masker, run_dir, cv_keys, int(getattr(a, "chunk_mb", 4) * 1024 * 1024))
         res[t] = (n, dg, files)
         log(f"built {t}: {n} rows, {len(files)} file(s), {time.time() - s:.0f}s")
 
@@ -932,6 +1018,8 @@ def cmd_run(a, log):
     for t in order:
         if t not in changed and sc.get(t, -1) != res[t][0] + ovc.get(t, 0):
             changed.add(t)
+    if fresh:
+        changed = set(order)  # --fresh: full wipe + reload of every table
     reload = reload_closure(changed, order)
     log(
         f"digests: {len(changed)} changed, reload set {len(reload)} of {len(order)}; safety-net hits {masker.safety_hits}"
@@ -946,7 +1034,10 @@ def cmd_run(a, log):
         log("dry-run: nothing written to staging (use --execute)")
         (WORK / "manifest.json").write_text(json.dumps(manifest, indent=1))
         return 0
-    stg.import_sql(LEDGER_DDL.encode())
+    stg.import_sql((LEDGER_DDL + "\n" + PROGRESS_DDL).encode())
+    if fresh:
+        stg.import_sql(f"DELETE FROM {PROGRESS};\n".encode())
+    done_chunks = read_progress(stg)
     if reload and ov is None:
         ov = capture_overlay(stg, ss)
         QA_DIR.mkdir(parents=True, exist_ok=True)
@@ -963,22 +1054,33 @@ def cmd_run(a, log):
             ).encode()
         )
         order_r = [t for t in order if t in reload]
-        dele = "".join(
-            f"DELETE FROM \"{t}\";\nDELETE FROM {LEDGER} WHERE table_name = '{t}';\n"
-            for t in reversed(order_r)
-        )
-        stg.import_sql(("PRAGMA defer_foreign_keys = on;\n" + dele).encode())
-        log(f"staging cleared for {len(order_r)} tables")
+        if fresh:  # the ONLY place staging is wiped
+            dele = "".join(
+                f"DELETE FROM \"{t}\";\nDELETE FROM {LEDGER} WHERE table_name = '{t}';\n"
+                for t in reversed(order_r)
+            )
+            stg.import_sql(("PRAGMA defer_foreign_keys = on;\n" + dele).encode())
+            log(f"--fresh: staging cleared for {len(order_r)} tables")
+        else:
+            log(f"resume: no wipe; {len(order_r)} tables to (re)load, {len(done_chunks)} chunks already done")
         for t in order_r:
             n, dg, files = res[t]
+            skipped = 0
             for i, f in enumerate(files):
+                if (t, i, dg) in done_chunks:
+                    skipped += 1
+                    continue
                 body = f.read_text(encoding="utf-8")
                 if i == len(files) - 1:
-                    body += ledger_row(t, dg, n, key_fp)
+                    body += ledger_row(t, dg, n, key_fp) + f"DELETE FROM {PROGRESS} WHERE phase = 'd1' AND tbl = '{t}';\n"
+                else:
+                    body += progress_row("d1", t, i, dg)
                 stg.import_sql(("PRAGMA defer_foreign_keys = on;\n" + body).encode())
             if not files:
                 stg.import_sql(ledger_row(t, dg, n, key_fp).encode())
-            log(f"loaded {t}: {n} rows ({len(files)} file(s))")
+            elif skipped == len(files):  # every chunk was done but the closing ledger row was not
+                stg.import_sql((ledger_row(t, dg, n, key_fp) + f"DELETE FROM {PROGRESS} WHERE phase = 'd1' AND tbl = '{t}';\n").encode())
+            log(f"loaded {t}: {n} rows ({len(files)} file(s), {skipped} skipped)")
     if ov:
         ovsql = overlay_sql(ov, ss)
         ovd = hashlib.sha256(ovsql.encode()).hexdigest()
@@ -993,16 +1095,33 @@ def cmd_run(a, log):
             log(f"overlay re-applied: {ovc}")
     if reload:
         stg.import_sql(b"DELETE FROM _staging_clone_lock;\n")
-    # R2 placeholders
-    bucket = st["r2"]
-    r2 = (
-        r2_put_all(acct, token, bucket, cv_keys, log)
-        if (not only or "account_cvs" in only)
-        else {}
-    )
+    # R2 placeholders (separate phase: --phase d1 stops here)
+    r2 = {}
+    if phase == "all" and (not only or "account_cvs" in only):
+        r2 = r2_phase(a, log, acct, token, st, stg, cv_keys)
     manifest.update({"r2": r2, "elapsed_s": round(time.time() - t0)})
     (WORK / "manifest.json").write_text(json.dumps(manifest, indent=1))
     log(f"done in {time.time() - t0:.0f}s; reloaded {len(reload)} tables; r2 {r2}")
+    return 0
+
+
+def r2_phase(a, log, acct, token, st, stg, cv_keys):
+    def ck(n):
+        stg.import_sql(PROGRESS_DDL.encode() + b"\n" + progress_row("r2", "cv", n, "-").encode())
+
+    return r2_put_all(
+        acct, token, st["r2"], cv_keys, log,
+        rps=getattr(a, "r2_rps", 20.0), checkpoint=getattr(a, "checkpoint", 2000), on_checkpoint=ck,
+    )
+
+
+def run_r2(a, log, acct, token, st, stg, prod, ps, only):
+    cv_keys = collect_cv_keys(prod, ps)
+    if not a.execute:
+        log(f"dry-run r2: {len(cv_keys)} cv keys (use --execute)")
+        return 0
+    r2 = r2_phase(a, log, acct, token, st, stg, cv_keys)
+    log(f"r2 phase done: {r2}")
     return 0
 
 
@@ -1203,6 +1322,11 @@ def main(argv=None) -> int:
         help="run check+verify and write the evidence file",
     )
     ap.add_argument("--tables", default="")
+    ap.add_argument("--phase", choices=("all", "d1", "r2"), default="all", help="d1 = tables only, r2 = CV placeholders only")
+    ap.add_argument("--fresh", action="store_true", help="wipe + reload everything and reset progress (default: resume, never wipe)")
+    ap.add_argument("--r2-rps", type=float, default=20.0, help="R2 PUT requests per second (default 20)")
+    ap.add_argument("--chunk-mb", type=float, default=4.0, help="D1 import chunk size in MB (default 4)")
+    ap.add_argument("--checkpoint", type=int, default=2000, help="R2 progress checkpoint every N puts")
     a = ap.parse_args(argv)
     log = make_logger()
     try:
