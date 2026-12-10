@@ -85,7 +85,8 @@
     if (document.body.getAttribute('data-live-api') !== '1') return;
     if ((ed !== 'ie' && ed !== 'uk') || typeof fetch !== 'function') return;
     var base = document.body.getAttribute('data-api-base') || '';
-    if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) base = ''; // '' = same origin; staging names the Worker origin
+    // '' = same origin; staging names the Worker origin
+    if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) base = '';
     fetch(base + '/api/stats?site=' + ed, { credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (s) { if (s && s.site === ed) { apply(document, s); dropNotLive(document, s.live_ids); } })
