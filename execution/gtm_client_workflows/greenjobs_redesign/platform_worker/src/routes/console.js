@@ -117,6 +117,15 @@ export function storedToEditor(stored, parse) {
     if (cut >= 0 && s.indexOf('>', cut) < 0) s = s.slice(0, cut) + '&lt;' + s.slice(cut + 1);
     return serialiseEditor(parse(s));
   }
+  // plain text holding entity codes shows the characters (decoded once, then escaped: a decoded < or > stays text)
+  const NM = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–', mdash: '—', pound: '£', euro: '€', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®' };
+  const before = s;
+  s = s.replace(/&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);/g, (m, e) => {
+    if (e[0] !== '#') return Object.prototype.hasOwnProperty.call(NM, e) ? NM[e] : m;
+    const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    return !Number.isFinite(n) || n === 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '�' : String.fromCodePoint(n);
+  });
+  if (s !== before) s = s.replace(/<\/?(?:br|p|div|li|ul|ol|h[1-6]|tr|table)\s*\/?>/gi, '\n').replace(/<\/?(?:b|strong|i|em|u|span|font|html|body|a)\s*\/?>/gi, '');
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n');
 }
