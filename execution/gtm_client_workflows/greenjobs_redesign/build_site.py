@@ -379,7 +379,12 @@ _RAW_TEXT = {
     "plaintext",
     "noscript",
 }
-_TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>])")
+_TAG_OPEN = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)(?=[\s/>]|<)")
+# Unknown INLINE tags are dropped without a space (a browser shows their text inline, in the same word); every other
+# unknown tag is a block or a break and still becomes a space so words never glue across it. Same set as sanitise.js.
+_INLINE_UNKNOWN = {"font", "small", "big", "s", "strike", "del", "ins", "mark", "code", "tt", "abbr", "acronym", "cite",
+                   "q", "label", "kbd", "samp", "var", "time", "nobr", "bdi", "bdo", "wbr", "dfn", "data", "ruby", "rt", "rp",
+                   "o:p", "st1:place"}
 
 
 def _safe_href(body: str, base_url: str) -> str:
@@ -430,10 +435,14 @@ def rebuild_allowed(markup: str, base_url: str) -> str:
             i = e + 3 if e >= 0 else i + 1
             continue
         m = _TAG_OPEN.match(s, i)
-        gt = s.find(">", m.end()) if m else -1
+        # "<scr<b>" stays text (a hostile split); only a CLOSING "</b</p>" is the malformed end tag a browser swallows whole
+        gt = s.find(">", m.end()) if m and (m.group(1) == "/" or s[m.end()] != "<") else -1
         if not m or gt < 0:  # a "<" that never forms a tag is text
             out.append("&lt;")
             i += 1
+            continue
+        if s[m.end()] == "<":  # "</b</p>": a browser reads this as ONE malformed tag up to the next ">" and shows nothing
+            i = gt + 1
             continue
         closing, tag, body = m.group(1) == "/", m.group(2).lower(), s[m.end() : gt]
         i = gt + 1
@@ -445,6 +454,8 @@ def rebuild_allowed(markup: str, base_url: str) -> str:
             elif tag in _RAW_TEXT:
                 i = n
             out.append(" ")
+            continue
+        if tag in _INLINE_UNKNOWN:  # <font>W</font><font>elcome</font> is one word: a space here split it on the page
             continue
         if tag not in _KEEP_TAGS:
             out.append(" ")
@@ -575,7 +586,10 @@ def unwrap_bold_lines(markup: str) -> str:
 def collapse_blank_lines(markup: str) -> str:
     """No empty paragraphs, no run of more than two <br>, no blank line
     between paragraphs (human-eye r1 #32)."""
-    out = re.sub(r"<p>(?:\s|&nbsp;|&#160;|<br>)*</p>", "", markup or "")
+    # an empty <p></p> between two bare text runs (uk:strat:11351936) is the only thing separating them: keep it as a
+    # blank line (same rule as sanitise.js collapseBlankLines)
+    out = re.sub(r"([^>\s])[ \t]*<p>(?:\s|&nbsp;|&#160;|<br>)*</p>[ \t]*(?=[^<\s])", r"\1<br><br>", markup or "")
+    out = re.sub(r"<p>(?:\s|&nbsp;|&#160;|<br>)*</p>", "", out)
     out = re.sub(r"(<p>)(?:\s*<br>)+\s*", r"\1", out)
     out = re.sub(r"\s*(?:<br>\s*)+(</p>)", r"\1", out)
     out = re.sub(r"(</p>|</ul>|</ol>|</h3>)(?:\s*<br>)+\s*", r"\1", out)
@@ -2256,12 +2270,39 @@ LIVE_SOURCE = "d1"
 LIVE_META_KEYS = ("site", "base_url", "employers", "about", "about_source", "contact", "network_sites")
 
 
+# sanitise.js NAMED: the named entities employer adverts use (unescapeHtml / decodePlainEntities); others stay as typed.
+_NAMED = {"amp": "&", "lt": "<", "gt": ">", "colon": ":", "Tab": "\t", "NewLine": "\n", "quot": '"', "apos": "'", "nbsp": "\u00a0",
+          "bull": "\u2022", "ndash": "\u2013", "mdash": "\u2014", "pound": "\u00a3", "euro": "\u20ac", "hellip": "\u2026",
+          "rsquo": "\u2019", "lsquo": "\u2018", "rdquo": "\u201d", "ldquo": "\u201c", "middot": "\u00b7", "copy": "\u00a9", "reg": "\u00ae"}
+_FMT_BREAK = re.compile(r"</?(?:br|p|div|li|ul|ol|h[1-6]|tr|table)\s*/?>", re.I)
+_FMT_DROP = re.compile(r"</?(?:b|strong|i|em|u|span|font|html|body|a)\s*/?>", re.I)
+
+
+def _entity(m: re.Match[str]) -> str:
+    e = m.group(1)
+    if e[0] != "#":
+        return _NAMED.get(e, m.group(0))
+    n = int(e[2:], 16) if e[1] in "xX" else int(e[1:])
+    return "\ufffd" if n == 0 or n > 0x10FFFF or 0xD800 <= n <= 0xDFFF else chr(n)
+
+
+def decode_plain_entities(s: str) -> str:
+    """Plain text that holds entity codes (&nbsp; &lt; &#x2019; ...) from an HTML-to-text export shows the characters,
+    not the codes: decoded ONCE (semicolon required), then escaped by the caller, so a decoded < or > is text, never
+    markup. Double-encoded formatting tokens (&lt;br&gt; &lt;/b&gt;) are layout: break tokens -> newline, inline ones
+    dropped. Same rule as sanitise.js decodePlainEntities (A2 fix 1, static/Worker parity)."""
+    s = str(s)
+    t = re.sub(r"&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);", _entity, s)
+    return t if t == s else _FMT_DROP.sub("", _FMT_BREAK.sub("\n", t))
+
+
 def d1_description_html(text: str) -> str:
     """D1 description: imported adverts keep the employer's HTML (normalise() sanitises it, as the Worker's job page
-    does); console-written ones are plain text -> escaped paragraphs on blank lines."""
+    does); console-written ones are plain text -> entity codes decoded once, then escaped paragraphs on blank lines."""
     if re.search(r"<(p|div|br|ul|ol|li|strong|b|em|i|h[1-6]|a|span|table)\b", str(text or ""), re.I):
         return str(text)
-    paras = [p.strip() for p in re.split(r"\n\s*\n", str(text or "").replace("\r\n", "\n")) if p.strip()]
+    plain = decode_plain_entities(str(text or ""))
+    paras = [p.strip() for p in re.split(r"\n\s*\n", plain.replace("\r\n", "\n")) if p.strip()]
     return "".join("<p>" + html.escape(p).replace("\n", "<br>") + "</p>" for p in paras)
 
 
