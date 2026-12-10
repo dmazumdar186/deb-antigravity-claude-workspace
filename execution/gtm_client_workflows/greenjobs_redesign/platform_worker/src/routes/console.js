@@ -130,9 +130,8 @@ export function serialiseEditor(root) {
  * the browser an inert DOMParser document) and rebuilt by serialiseEditor, so no stored tag reaches the page as code.
  */
 export function storedToEditor(stored, parse) {
-  let s = String(stored == null ? '' : stored);
+  let s = String(stored == null ? '' : stored).replace(/\r\n?/g, '\n');
   if (/<\/?(p|br|ul|ol|li|div|b|strong|em|i|u|h[1-6]|a|span|table|tr|td|blockquote)\b[^>]*>/i.test(s)) {
-    s = s.replace(/\r\n?/g, '\n');
     // Stored markup cut off inside a tag (imports capped at 20,000 chars, e.g. `...</p><ul style="...` with no `>`):
     // a browser parser swallows that dangling fragment, so an edited Save would drop text the public page shows.
     // Keep it as visible text instead.
@@ -140,19 +139,15 @@ export function storedToEditor(stored, parse) {
     if (cut >= 0 && s.indexOf('>', cut) < 0) s = s.slice(0, cut) + '&lt;' + s.slice(cut + 1);
     return serialiseEditor(parse(s));
   }
-  // plain text holding entity codes shows the characters exactly as the board does (sanitise.js decodePlainEntities +
-  // validate.renderDescription): same NAMED map (&nbsp; = U+00A0, &colon; &Tab; &NewLine;), decoded once, then CR
-  // normalised (so a decoded &#13; breaks a line too), then escaped: a decoded < or > stays text. Self-contained on
-  // purpose: this function is embedded verbatim in the browser script and cannot import.
-  const NM = { amp: '&', lt: '<', gt: '>', colon: ':', Tab: '\t', NewLine: '\n', quot: '"', apos: "'", nbsp: '\u00a0', bull: '\u2022', ndash: '\u2013', mdash: '\u2014', pound: '\u00a3', euro: '\u20ac', hellip: '\u2026', rsquo: '\u2019', lsquo: '\u2018', rdquo: '\u201d', ldquo: '\u201c', middot: '\u00b7', copy: '\u00a9', reg: '\u00ae' };
+  // plain text holding entity codes shows the characters (decoded once, then escaped: a decoded < or > stays text)
+  const NM = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', bull: '•', ndash: '–', mdash: '—', pound: '£', euro: '€', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', middot: '·', copy: '©', reg: '®' };
   const before = s;
   s = s.replace(/&(#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);/g, (m, e) => {
     if (e[0] !== '#') return Object.prototype.hasOwnProperty.call(NM, e) ? NM[e] : m;
     const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    return !Number.isFinite(n) || n === 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '\ufffd' : String.fromCodePoint(n);
+    return !Number.isFinite(n) || n === 0 || n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? '�' : String.fromCodePoint(n);
   });
   if (s !== before) s = s.replace(/<\/?(?:br|p|div|li|ul|ol|h[1-6]|tr|table)\s*\/?>/gi, '\n').replace(/<\/?(?:b|strong|i|em|u|span|font|html|body|a)\s*\/?>/gi, '');
-  s = s.replace(/\r\n?/g, '\n');
   const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   return s.split(/\n{2,}/).map((p) => p.trim()).filter(Boolean).map((p) => '<p>' + esc(p).replace(/\n/g, '<br>') + '</p>').join('\n');
 }
