@@ -45,9 +45,14 @@ import validate_site  # noqa: E402
 RESULTS: list[tuple[bool, str]] = []
 
 
+_STRICT = False  # set by the pytest fixture below: a failed check fails the pytest test, not just a FAIL line
+
+
 def check(ok: bool, label: str) -> None:
     RESULTS.append((ok, label))
     print(("PASS  " if ok else "FAIL  ") + label)
+    if _STRICT and not ok:
+        raise AssertionError(label)
 
 
 def _has(fails: list[str], needle: str) -> bool:
@@ -438,6 +443,29 @@ def test_validator_every_message(tmp_root: Path):
     shutil.rmtree(site / "assets" / "fonts")
     check(_has(validate_site.validate(site, {}), "expected two self-hosted woff2 files"), "validate: fewer than two woff2 files")
 
+
+try:
+    import pytest
+
+    @pytest.fixture
+    def tmp_root():
+        """Same root as main(): a fresh dir under <repo>/.tmp (build_site.guard_output only allows outputs there)."""
+        base = REPO / ".tmp"
+        base.mkdir(exist_ok=True)
+        d = Path(tempfile.mkdtemp(prefix="greenjobs_test_gaps_pytest_", dir=str(base)))
+        try:
+            yield d
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
+    @pytest.fixture(autouse=True)
+    def _strict_checks(monkeypatch):
+        """Under pytest each test_* is its own test: a failed check() raises instead of only printing FAIL."""
+        monkeypatch.setattr(sys.modules[__name__], "_STRICT", True)
+        RESULTS.clear()
+        yield
+except ImportError:
+    pass  # pytest is optional: main() is the canonical runner; the fixtures only exist when pytest collects this file
 
 def run_all(tmp_root: Path) -> list[tuple[bool, str]]:
     import inspect

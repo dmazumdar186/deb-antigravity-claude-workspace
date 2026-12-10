@@ -20,6 +20,7 @@ import io
 import json
 import re
 import sys
+import tempfile
 import threading
 from datetime import date, datetime, timezone
 from http.cookies import SimpleCookie
@@ -433,6 +434,11 @@ def home_page() -> str:
 
 @pytest.fixture
 def mock(tmp_path, monkeypatch):
+    # R2-only runs take their RunLock in the system temp dir keyed on the R2 prefix; every test uses the same prefix,
+    # so a private temp dir per test keeps concurrent pytest processes on one machine from refusing each other's run.
+    systmp = tmp_path / "_systmp"
+    systmp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(systmp))
     state = MockState()
     srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(state))
     t = threading.Thread(target=srv.serve_forever, daemon=True)
