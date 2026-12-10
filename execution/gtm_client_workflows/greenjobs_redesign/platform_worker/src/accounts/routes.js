@@ -353,8 +353,16 @@ async function summary(env, account, site, now) {
   const today = todayUtc(now);
   const alerts = (await db.prepare(`SELECT id, site, query_json, frequency, status FROM alert_subscriptions WHERE email_norm = ?1 AND status <> 'unsubscribed'
     ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
-  const cv = await db.prepare("SELECT version, bytes, ext, uploaded_at, origin FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(account.id).first();
-  const versions = (await db.prepare("SELECT COUNT(*) AS n FROM account_cvs WHERE account_id = ?1 AND status IN ('current','previous')").bind(account.id).first())?.n || 0;
+  // Every live CV with its source edition (account_cv_sites; no row = unknown). This edition's CVs first, then unknown, then the
+  // other edition's; newest first inside each group. The headline CV is the first of the list.
+  const cvs = (await db.prepare(`SELECT c.version, c.bytes, c.ext, c.uploaded_at, c.origin, c.status, s.site FROM account_cvs c
+    LEFT JOIN account_cv_sites s ON s.account_id = c.account_id AND s.version = c.version
+    WHERE c.account_id = ?1 AND c.status IN ('current','previous')`).bind(account.id).all()).results
+    .map((r) => ({ version: r.version, bytes: r.bytes, ext: r.ext, uploaded_at: r.uploaded_at, origin: r.origin, site: r.site || null, current: r.status === 'current' }));
+  const rank = (x) => (x.site === site ? 0 : x.site ? 2 : 1);
+  cvs.sort((a, b) => rank(a) - rank(b) || b.version - a.version);
+  const cv = cvs[0] || null;
+  const versions = cvs.length;
   const registrations = await registrationsOf(db, account.id);
   const held = new Set(registrations.filter((r) => r.status !== 'approved').map((r) => r.employer_id)); // not postable yet
   // approved self-registered companies with 0 job credits: approved, but cannot post until staff add credits
@@ -376,7 +384,8 @@ async function summary(env, account, site, now) {
     saved_jobs: saved.map((r) => ({ job_id: r.job_id, title: r.title || null, site: r.site || null,
       live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
-    cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin } : null,
+    cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin, site: cv.site } : null,
+    cvs,
     cv_versions: versions,
     cv_awaiting: cv ? false : await cvAwaiting(db, account.id),
     employer: { posting: employers.length > 0, employers: employers.map((e) => ({ id: e.employer_id, name: e.name })), no_credits: noCredits, ...(hint ? { hint } : {}) },
@@ -410,7 +419,7 @@ ${profileFormHtml(s.profile.filter((x) => x.key !== 'first_name' && x.key !== 'l
 <h2>Applications</h2><p><a href="/${site}/account/applications">See every job you have applied for</a></p>
 <h2>Saved jobs</h2><ul class="account__list">${savedRows}</ul>
 <h2>Job alerts</h2><ul class="account__list">${alertRows}</ul>
-<h2 id="cv">CV</h2><p${s.cv_awaiting ? ' class="note" role="status"' : ''}>${s.cv ? `Stored: ${esc(s.cv.ext.toUpperCase())}, ${Math.ceil(s.cv.bytes / 1024)} KB, uploaded ${esc(s.cv.uploaded_at.slice(0, 10))}. <a href="/${site}/account/cv">Download</a>`
+<h2 id="cv">CV</h2>${s.cvs.length ? `<ul class="account__list">${s.cvs.map((v) => `<li>${esc(v.ext.toUpperCase())}, ${Math.ceil(v.bytes / 1024)} KB, uploaded ${esc(v.uploaded_at.slice(0, 10))}${v.site ? ` (${v.site === 'uk' ? 'UK' : 'Ireland'} site)` : ''}${v.current ? ' (used for one-click apply)' : ''}. <a href="/${site}/account/cv?v=${v.version}">Download</a></li>`).join('')}</ul>` : ''}<p${s.cv_awaiting ? ' class="note" role="status"' : ''}>${s.cv ? ''
     : s.cv_awaiting ? `${esc(CV_AWAITING_TEXT.replace(/ here\.$/, ''))} <a href="#ac-cv">here</a>.` : CV_NONE_TEXT}</p>
 <form method="post" action="/${site}/account/cv" enctype="multipart/form-data">${hid}<div class="field"><label for="ac-cv">${s.cv ? 'Replace' : 'Upload'} CV (PDF or Word, up to 5 MB)</label><input class="in in--file" id="ac-cv" name="cv" type="file" accept=".pdf,.doc,.docx" required></div><button class="btn" type="submit">Save CV</button></form>
 ${s.cv ? `<form method="post" action="/${site}/account/cv/delete">${hid}<button class="btn btn--small" type="submit">Delete my CV</button></form>` : ''}
@@ -576,14 +585,16 @@ async function cvUpload(c) {
       db.prepare("UPDATE account_cvs SET status = 'previous', updated_at = ?2 WHERE account_id = ?1 AND status = 'current'").bind(aid, t),
       db.prepare(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at)
         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'upload', 'current', ?8, ?8)`).bind(aid, version, key, sha, bytes.length, kind.ext, kind.type, t),
+      db.prepare('INSERT OR REPLACE INTO account_cv_sites (account_id, version, site) VALUES (?1, ?2, ?3)').bind(aid, version, c.site),
       audit(c.env, c.now, 'account', 'cv.upload', aid, `cv:${key}`, { version, type: kind.ext, bytes: bytes.length }),
     ]);
   } catch {
     await store.del(key); // a concurrent upload took this version number: keep theirs, drop ours
     return fail(c, 'conflict', 409, 'Another upload finished first. Please reload the page.');
   }
-  // Keep the newest ACCOUNT_CV_KEEP_VERSIONS (current + previous); older objects are deleted.
-  const old = (await db.prepare("SELECT version, store_key FROM account_cvs WHERE account_id = ?1 AND status = 'previous' ORDER BY version DESC").bind(aid).all()).results;
+  // Keep the newest ACCOUNT_CV_KEEP_VERSIONS of the user's OWN uploads (current + previous); older upload objects are deleted.
+  // Imported Strategies CVs (origin 'import') are never pruned: they are the candidate's old-site history (P0 10 Dec 2026).
+  const old = (await db.prepare("SELECT version, store_key FROM account_cvs WHERE account_id = ?1 AND status = 'previous' AND origin = 'upload' ORDER BY version DESC").bind(aid).all()).results;
   for (const o of old.slice(Math.max(0, keepVersions(c.env) - 1))) {
     await store.del(o.store_key);
     await db.prepare("UPDATE account_cvs SET status = 'deleted', updated_at = ?3 WHERE account_id = ?1 AND version = ?2").bind(aid, o.version, t).run();
@@ -598,6 +609,7 @@ async function deleteAllCvs(env, aid, now) {
   if (rows.length && !store) return false;
   for (const r of rows) await store.del(r.store_key);
   await env.DB.prepare("UPDATE account_cvs SET status = 'deleted', updated_at = ?2 WHERE account_id = ?1 AND status <> 'deleted'").bind(aid, nowIso(now)).run();
+  await env.DB.prepare('DELETE FROM account_cv_sites WHERE account_id = ?1').bind(aid).run();
   return true;
 }
 
@@ -609,8 +621,10 @@ async function cvDelete(c) {
   return done(c, 'cv_deleted');
 }
 
-async function currentCv(env, aid) {
-  const row = await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(aid).first();
+async function currentCv(env, aid, version = null) {
+  const row = version
+    ? await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND version = ?2 AND status IN ('current','previous')").bind(aid, version).first()
+    : await env.DB.prepare("SELECT store_key, ext, content_type, sha256 FROM account_cvs WHERE account_id = ?1 AND status = 'current'").bind(aid).first();
   if (!row) return null;
   const store = cvStore(env);
   const bytes = store ? await store.get(row.store_key) : null;
@@ -629,7 +643,9 @@ function cvMissing(c, awaiting) {
 async function cvDownload(c) {
   const sess = await currentSession(c.request, c.env, c.now);
   if (!sess) return fail(c, 'unauthenticated', 401);
-  const cv = await currentCv(c.env, sess.account.id);
+  const v = c.url.searchParams.get('v');
+  if (v !== null && !/^\d{1,6}$/.test(v)) return fail(c, 'not_found', 404, 'No CV stored.');
+  const cv = await currentCv(c.env, sess.account.id, v === null ? null : Number(v));
   if (!cv) return fail(c, 'not_found', 404, 'No CV stored.');
   return new Response(cv.bytes, { status: 200, headers: { 'Content-Type': cv.content_type, 'Content-Disposition': `attachment; filename="cv.${cv.ext}"`, 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });
 }
@@ -704,6 +720,7 @@ export async function deleteAccount(env, account, now, actor = 'account') {
     db.prepare('DELETE FROM account_login_tokens WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_passwords WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_login_names WHERE account_id = ?1').bind(aid),
+    db.prepare('DELETE FROM account_cv_sites WHERE account_id = ?1').bind(aid),
     db.prepare('DELETE FROM account_cv_blobs WHERE store_key IN (SELECT store_key FROM account_cvs WHERE account_id = ?1)').bind(aid),
     db.prepare('UPDATE account_sources SET source_email_hash = NULL, cv_filename = NULL WHERE account_id = ?1').bind(aid),
     db.prepare(`UPDATE accounts SET email_norm = NULL, first_name = NULL, last_name = NULL, phone = NULL, location = NULL, headline = NULL,
