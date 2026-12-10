@@ -45,6 +45,7 @@ import { cleanText, isValidEmail, normEmail, validHttpsUrl } from '../validate.j
 import { esc } from '../render/lib.js';
 import { nameNorm, readJson, SQL_AUDIT } from '../routes/admin.js';
 import { done, fail, htmlPage, readBody, str, wantsJson } from './routes.js';
+import { TICKET_RE } from './admin.js';
 
 const SITES = new Set(['ie', 'uk', 'both']);
 const PHONE_RE = /^[+()0-9 .\-/]{5,40}$/;
@@ -175,6 +176,13 @@ async function gate(c) {
   return { b };
 }
 
+/** An optional website as typed ("example.ie", "http://..."): {ok, value} with value an https URL or null when blank. */
+function websiteOf(w) {
+  if (!w) return { ok: true, value: null };
+  const u = validHttpsUrl(/^https?:\/\//i.test(w) ? w.replace(/^http:/i, 'https:') : `https://${w}`);
+  return u.ok && u.value.length <= 200 ? { ok: true, value: u.value } : { ok: false, value: null };
+}
+
 function personName(raw) {
   const v = cleanText(typeof raw === 'string' ? raw : '', { min: 1, max: 120, header: true });
   if (!v.ok || NAME_BAD.test(v.value)) return null;
@@ -238,13 +246,9 @@ export async function registerCompany(c) {
   if (!contact) bad.push('contact_name');
   const phone = cleanText(typeof b.get('phone') === 'string' ? b.get('phone') : '', { min: 5, max: 40, header: true });
   if (!phone.ok || !PHONE_RE.test(phone.value)) bad.push('phone');
-  let website = null;
-  const w = str(b.get('website'), 250);
-  if (w) {
-    const u = validHttpsUrl(/^https?:\/\//i.test(w) ? w.replace(/^http:/i, 'https:') : `https://${w}`);
-    if (!u.ok || u.value.length > 200) bad.push('website');
-    else website = u.value;
-  }
+  const web = websiteOf(str(b.get('website'), 250));
+  if (!web.ok) bad.push('website');
+  const website = web.value;
   const sites = str(b.get('sites'), 10) || c.site;
   if (!SITES.has(sites)) bad.push('sites');
   if (str(b.get('privacy'), 10) !== 'yes') bad.push('privacy');
@@ -487,4 +491,152 @@ export async function staffDecideRegistration(ctx, rawId, action, mailer) {
     if (r.status === 'failed') console.error('accounts: rejected mail failed', r.reason);
   }
   return json({ employer_id: id, status: next, job_credits: action === 'approve' ? credits : null, mail }, 200);
+}
+
+// ---------- staff: Create company (Diana, 10 Dec 2026) ----------
+//   POST /api/admin/accounts/create-company {company_name, website?, contact_name?, contact_email?, job_credits?, ticket?}
+//   (staff only, never a service token; index.js admin(): Access, same-origin Origin, JSON, Idempotency-Key).
+//   Creates an APPROVED company on THIS site in one D1 batch: the duplicate-guard claims (employer_dedupe_keys, migration
+//   0019: name_norm, website domain) FIRST, then the employers row (source 'console', '{site}:gj:{uuid}'),
+//   employer_entitlements (pending = 0, job_credits, default 0), a ledger 'adjust' row when credits > 0, and, only when
+//   contact_email is given, the contact's account + employer_accounts login; audit row employer.console_create (ids,
+//   ticket, credits; never the address). A login gets ONE mail: the existing "approved" mail pointing at the board's
+//   sign-in page (the normal email-link sign-in; staff never type a password). Nothing is created on a match:
+//   409 company_exists {match: name|domain, employer} (the existing record: use Add colleague); 409 login_disabled when a
+//   login or account of that address is not active (never re-enabled here); 409 email_in_use {employer_id?} when the
+//   address already has an account or login (the addColleague rule). Idempotent on Idempotency-Key: a replay answers the
+//   same ids (replayed: true) and mails nothing; a double submit with fresh keys loses at the claim (409, 1 row).
+
+export const CREATE_COMPANY_PATH = '/api/admin/accounts/create-company';
+const CREATE_ACTION = 'employer.console_create';
+
+/** Website host for the duplicate check: lower case, no "www.", no port. null when absent. */
+export function websiteDomain(url) {
+  try {
+    const h = new URL(url).hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+    return h || null;
+  } catch {
+    return null;
+  }
+}
+
+const employerView = (e) => (e ? { id: e.id, name: e.name, website: e.website || null } : null);
+
+export async function staffCreateCompany(ctx, mailer) {
+  const { env, site, now, actor, idemKey } = ctx;
+  const db = env.DB;
+  const rb = await readJson(ctx.request);
+  if (!rb.ok) return rb.res;
+  const b = rb.body;
+  const bad = [];
+  const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
+  const company = cleanText(typeof b.company_name === 'string' ? b.company_name : '', { min: 2, max: 200, header: true });
+  if (!company.ok || NAME_BAD.test(company.value)) bad.push('company_name');
+  const web = blank(b.website) ? { ok: true, value: null } : typeof b.website === 'string' ? websiteOf(b.website.trim().slice(0, 250)) : { ok: false };
+  if (!web.ok) bad.push('website');
+  let contact = null;
+  if (!blank(b.contact_name)) {
+    contact = personName(b.contact_name);
+    if (!contact) bad.push('contact_name');
+  }
+  const wantsLogin = !blank(b.contact_email);
+  if (wantsLogin && (typeof b.contact_email !== 'string' || !isValidEmail(b.contact_email))) bad.push('contact_email');
+  const credits = b.job_credits === undefined ? NEW_EMPLOYER_JOB_CREDITS : b.job_credits;
+  if (!Number.isInteger(credits) || credits < 0 || credits > 1000) bad.push('job_credits');
+  const ticket = blank(b.ticket) ? null : b.ticket;
+  if (ticket !== null && (typeof ticket !== 'string' || !TICKET_RE.test(ticket))) bad.push('ticket');
+  if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+
+  // a replayed Idempotency-Key answers what the first request did (no second write, no second mail)
+  const prior = await db.prepare('SELECT entity_id, detail_json FROM audit_log WHERE request_id = ?1 AND action = ?2 AND actor = ?3 ORDER BY id LIMIT 1')
+    .bind(idemKey, CREATE_ACTION, actor).first();
+  if (prior) {
+    let d = {};
+    try { d = JSON.parse(prior.detail_json); } catch { d = {}; }
+    return json({ status: 'created', replayed: true, employer_id: prior.entity_id, account_id: d.account_id || null, job_credits: d.job_credits ?? null, mail: null }, 200);
+  }
+
+  const norm = nameNorm(company.value) || company.value.toLowerCase();
+  const domain = websiteDomain(web.value);
+  const existing = async () => {
+    const byName = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND name_norm = ?2 ORDER BY id LIMIT 1').bind(site, norm).first();
+    if (byName) return { match: 'name', employer: employerView(byName) };
+    if (domain) {
+      // narrow with instr, then compare the exact normalised host (no false match on a longer or shorter domain)
+      const { results } = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND website IS NOT NULL AND instr(lower(website), ?2) > 0 ORDER BY id LIMIT 50')
+        .bind(site, domain).all();
+      const hit = results.find((e) => websiteDomain(/^https?:\/\//i.test(e.website) ? e.website : `https://${e.website}`) === domain);
+      if (hit) return { match: 'domain', employer: employerView(hit) };
+    }
+    // the 0019 claims (backfilled from every employer, plus each console create): checked with or without a website,
+    // so a claim whose employer was renamed answers 409 company_exists, never a 503 from the batch's PRIMARY KEY
+    const claim = await db.prepare('SELECT kind, employer_id FROM employer_dedupe_keys WHERE site = ?1 AND ((kind = \'name\' AND key = ?2) OR (kind = \'domain\' AND key = ?3)) ORDER BY kind DESC LIMIT 1')
+      .bind(site, norm, domain).first();
+    if (claim) return { match: claim.kind, employer: employerView(await db.prepare('SELECT id, name, website FROM employers WHERE id = ?1').bind(claim.employer_id).first()) || { id: claim.employer_id } };
+    return null;
+  };
+  const dup = await existing();
+  if (dup) return json({ error: 'company_exists', ...dup, employer_id: dup.employer.id }, 409);
+
+  let email = null;
+  let accountId = null;
+  if (wantsLogin) {
+    email = normEmail(b.contact_email);
+    const holder = await db.prepare('SELECT id, status FROM accounts WHERE email_norm = ?1').bind(email).first();
+    const off = await db.prepare("SELECT 1 AS x FROM employer_accounts WHERE email_norm = ?1 AND status <> 'active' LIMIT 1").bind(email).first();
+    if (off || (holder && holder.status !== 'active')) return err('login_disabled', 409); // re-enabling is a separate staff decision
+    accountId = await acctIdFor(email);
+    const link = await db.prepare('SELECT employer_id FROM employer_accounts WHERE email_norm = ?1 ORDER BY employer_id LIMIT 1').bind(email).first();
+    if (holder || link || (await db.prepare('SELECT 1 AS x FROM accounts WHERE id = ?1').bind(accountId).first())) {
+      // another account (a candidate, another company's login, a deleted row) holds this address
+      return json({ error: 'email_in_use', employer_id: link ? link.employer_id : null }, 409);
+    }
+  }
+
+  const uuid = await uuidFromSeed(`employer.console_create|${site}|${actor}|${idemKey}`);
+  const eid = `${site}:gj:${uuid}`;
+  const sid = `staff-${uuid}`;
+  const t = nowIso(now);
+  // the claims are plain INSERTs: a same-name / same-domain company created meanwhile aborts the WHOLE batch
+  const stmts = [db.prepare('INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at) VALUES (?1, \'name\', ?2, ?3, ?4)').bind(site, norm, eid, t)];
+  if (domain) stmts.push(db.prepare('INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at) VALUES (?1, \'domain\', ?2, ?3, ?4)').bind(site, domain, eid, t));
+  stmts.push(
+    db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_name, contact_email, phone, website, created_at, updated_at)
+      VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?9)`)
+      .bind(eid, site, sid, company.value, norm, contact ? contact.full : null, email, web.value, t),
+    db.prepare(`INSERT INTO employer_entitlements (employer_id, site, job_credits, pending, source, created_at, updated_at)
+      VALUES (?1, ?2, ?3, 0, 'console', ?4, ?4)`).bind(eid, site, credits, t),
+  );
+  if (wantsLogin) {
+    stmts.push(
+      db.prepare(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, origin, created_at, updated_at)
+        VALUES (?1, ?2, 'active', ?3, ?4, 'signup', ?5, ?5)`).bind(accountId, email, contact ? contact.first : null, contact ? contact.last : null, t),
+      db.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at)
+        VALUES (?1, ?2, 'active', NULL, ?3, ?4, ?4)`).bind(email, eid, actor, t),
+    );
+  }
+  if (credits > 0) {
+    stmts.push(db.prepare(`INSERT INTO employer_entitlement_ledger (employer_id, kind, ref, delta, actor, created_at)
+      VALUES (?1, 'adjust', ?2, ?3, ?4, ?5)`).bind(eid, idemKey, credits, actor, t));
+  }
+  stmts.push(db.prepare(SQL_AUDIT).bind(t, actor, CREATE_ACTION, 'employer', eid, idemKey,
+    JSON.stringify({ account_id: accountId, ticket, job_credits: credits, login: wantsLogin, email_hash: email ? (await sha256Hex(email)).slice(0, 12) : null })));
+  try {
+    await db.batch(stmts);
+  } catch (e) {
+    // a constraint lost a race (same name/domain claimed, or the address taken meanwhile): nothing was written
+    const won = await existing();
+    if (won) return json({ error: 'company_exists', ...won, employer_id: won.employer.id }, 409);
+    if (email && (await db.prepare('SELECT 1 AS x FROM accounts WHERE email_norm = ?1').bind(email).first())) return json({ error: 'email_in_use', employer_id: null }, 409);
+    console.error('accounts: create company failed', String(e && e.message || e).slice(0, 200));
+    return err('write_failed', 503);
+  }
+  let mail = null;
+  if (wantsLogin) {
+    const origin = accountOrigin(env, site, new URL(ctx.request.url));
+    const r = await mailer.deliver(env, db, companyApprovedEmail(env, { to: email, site, origin, company: company.value, credits }), { idempotencyKey: `emp-created:${eid}`, now });
+    mail = r.status;
+    if (r.status === 'failed') console.error('accounts: company created mail failed', r.reason);
+  }
+  return json({ status: 'created', replayed: false, employer_id: eid, account_id: accountId, job_credits: credits, mail }, 201);
 }
