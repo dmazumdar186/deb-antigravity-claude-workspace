@@ -23,7 +23,7 @@
   var f = { q: $('#f-q'), loc: $('#f-loc'), sector: $('#f-sector'), type: $('#f-type'), sal: $('#f-sal'), wp: $('#f-wp'), level: $('#f-level'), ct: $('#f-ct'),
     smin: $('#f-smin'), smax: $('#f-smax'), only: $('#f-only'), close: $('#f-close'), emp: $('#f-emp'), sort: $('#f-sort') };
   /* A sector page with 0 live roles renders no <option> for its sector: add it, or the first filter change drops it */
-  if (BASE_SECTOR && !$$('option', f.sector).some(function (o) { return o.value === BASE_SECTOR; })) f.sector.add(new Option(BASE_SECTOR, BASE_SECTOR));
+  if (BASE_SECTOR && f.sector && !$$('option', f.sector).some(function (o) { return o.value === BASE_SECTOR; })) f.sector.add(new Option(BASE_SECTOR, BASE_SECTOR));
   var CUR = data.currency || 'EUR', OPTS = { cur: CUR, home: data.home || ['ie', 'cross', 'remote'] };
   var LABEL = { q: 'Search', loc: 'Where', sector: 'Sector', type: 'Type', sal: 'Salary disclosed', wp: 'Workplace', level: 'Level', ct: 'Contract', smin: 'Min salary', smax: 'Max salary',
     only: data.edition === 'uk' ? 'Hide Ireland/abroad-only roles' : 'Hide UK/abroad-only roles', close: 'Closing', emp: 'Advertised by' };
@@ -85,14 +85,17 @@
   }
   function val(k) { return f[k] ? f[k].value : ''; }
   function readForm() {
-    st = { q: f.q.value.trim(), loc: f.loc.value.trim(), sector: f.sector.value, type: f.type.value, sal: f.sal.checked ? '1' : '', sort: f.sort.value, view: view,
+    st = { q: f.q.value.trim(), loc: f.loc.value.trim(), sector: val('sector'), type: f.type.value, sal: f.sal.checked ? '1' : '', sort: f.sort.value, view: view,
       wp: val('wp'), level: val('level'), ct: val('ct'), smin: val('smin').trim(), smax: val('smax').trim(), only: f.only && f.only.checked ? '1' : '', close: val('close'), emp: val('emp') };
   }
   function writeForm() {
-    f.q.value = st.q || ''; f.loc.value = st.loc || ''; f.sector.value = st.sector || ''; f.type.value = st.type || '';
+    f.q.value = st.q || ''; f.loc.value = st.loc || ''; f.type.value = st.type || '';
     f.sal.checked = !!st.sal; f.sort.value = st.sort || 'newest';
-    if (f.sector.value !== (st.sector || '')) f.sector.value = '';
-    f.sector.title = f.sector.value ? optText(f.sector, f.sector.value) : '';
+    if (f.sector) {
+      f.sector.value = st.sector || '';
+      if (f.sector.value !== (st.sector || '')) f.sector.value = '';
+      f.sector.title = f.sector.value ? optText(f.sector, f.sector.value) : '';
+    }
     ['wp', 'level', 'ct', 'close', 'emp', 'smin', 'smax'].forEach(function (k) {
       if (!f[k]) return;
       f[k].value = st[k] || '';

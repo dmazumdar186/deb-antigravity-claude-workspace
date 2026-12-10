@@ -202,6 +202,28 @@ test('F24: client never lists fewer roles than the server rendered (real Chromiu
       assert.deepEqual(bad, []);
     });
 
+    // Review LOW note (10 Dec): the filter init must not throw on a sector page whose form has no #f-sector.
+    await t.test('a sector page without #f-sector: jobs.js initialises without an error and lists the server count', async () => {
+      const path = '/ie/sectors/wind-energy/';
+      const want = await serverCount(path);
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+      await ctx.route(`${base}${path}`, async (route) => {
+        const r = await route.fetch();
+        const html = await r.text();
+        const stripped = html.replace(/<select[^>]*\bid="f-sector"[\s\S]*?<\/select>/, '');
+        assert.notEqual(stripped, html, 'the page had a #f-sector to remove (the check is not vacuous)');
+        await route.fulfill({ response: r, body: stripped });
+      });
+      const p3 = await ctx.newPage();
+      const got = await clientView(p3, path);
+      const hasSelect = await p3.evaluate(() => !!document.querySelector('#f-sector'));
+      await ctx.close();
+      assert.equal(hasSelect, false);
+      assert.deepEqual(got.errors, []);
+      assert.ok(want > 0);
+      assert.equal(got.rows, want);
+    });
+
     // Bug 3 (last: closes every role of one sector). A sector page with 0 live roles has no <option> for its sector;
     // changing any filter must keep the sector (URL stays on the sector path) and list the server's ids for that URL.
     await t.test('a 0-job sector page keeps its sector when another filter changes', async () => {
