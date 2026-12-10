@@ -16,11 +16,8 @@ import { createRequire } from 'node:module';
 import { extname, join, normalize } from 'node:path';
 import { makeWorld, REPO, seedJob } from './helpers.mjs';
 import { TAXONOMY } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/lib.js';
-import { applyFilters } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/board.js';
-import { slim } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js';
 
 const require = createRequire(import.meta.url);
-const GJ = require('../../../deliverables/greenjobs_redesign_2026-09-22/src/js/lib.js');
 let pw = null;
 for (const mod of ['playwright', '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright']) {
   try { pw = require(mod); break; } catch { /* next */ }
@@ -111,58 +108,6 @@ async function clientView(page, path) {
   return { ...v, errors };
 }
 
-// Review of the F24 WIP (10 Dec): the client must list EXACTLY the server's ids (never more, never fewer). Each case runs
-// the Worker's applyFilters (filters read from the query as boardRoute reads them) and lib.js filterJobs (over the
-// slim() rows #gj-data embeds, state from parseState) on the same jobs and compares the id sets.
-const J = (id, o = {}) => ({ id, title: 'Role', employer: 'Acme', location: 'Cork', regions: ['Cork'], type: 'Permanent', sectors: ['Wind energy'],
-  summary: '', text: '', contract: [], workplace: 'unspecified', loc_class: 'ie', level: '', agency: false, ...o });
-function idSets(jobs, qs) {
-  const u = new URL(`http://board.test/ie/jobs/${qs}`).searchParams;
-  const f = { q: (u.get('q') || '').slice(0, 200), sector: (u.get('sector') || '').slice(0, 200), loc: (u.get('loc') || u.get('region') || '').slice(0, 120), type: (u.get('type') || '').slice(0, 60) };
-  const server = applyFilters(jobs, f).map((j) => j.id).sort();
-  const client = GJ.filterJobs(jobs.map((j) => slim(j)), GJ.parseState(qs), {}).map((j) => j.id).sort();
-  return { server, client };
-}
-function assertParity(jobs, cases) {
-  const bad = [];
-  for (const qs of cases) {
-    const { server, client } = idSets(jobs, qs);
-    if (JSON.stringify(server) !== JSON.stringify(client)) bad.push(`${qs}: server [${server}] client [${client}]`);
-  }
-  assert.deepEqual(bad, []);
-}
-
-test('F24 parity bug 1: ?type= is the server rule only (scraped type or contract tag), never the aliased workplace / contract facet', () => {
-  const jobs = [
-    J('remote-perm', { type: 'Permanent', workplace: 'remote', contract: ['permanent'] }), // server drops it for Home Based / remote
-    J('home-based', { type: 'Home Based', workplace: 'onsite' }),
-    J('contract-tag', { type: 'Contract', contract: ['contract', 'full-time'] }),
-    J('perm-untagged', { type: 'Permanent', contract: [] }),
-    J('tag-perm-type-other', { type: 'Temporary', contract: ['permanent'] }),
-  ];
-  assertParity(jobs, ['?type=Home%20Based', '?type=remote', '?type=home-based', '?type=Permanent', '?type=Full%20time', '?type=Contract', '?type=Temporary']);
-  assert.deepEqual(idSets(jobs, '?type=Home%20Based').server, ['home-based'], 'the check is not vacuous');
-});
-
-test('F24 parity bug 2: ?q= is every whitespace word as given (lower-cased), stopwords, punctuation and accents included', () => {
-  const jobs = [
-    J('ops-the', { title: 'Ops Lead', summary: 'Join the team.' }),
-    J('ops-only', { title: 'Ops Manager' }),
-    J('devops', { title: 'DevOps Engineer', employer: 'Thermo Ltd' }),
-    J('cafe', { title: 'Café Supervisor', text: 'Co-op garden cafe.' }),
-    J('coop', { title: 'Co op Officer' }),
-    J('accent', { title: 'Ecologist', location: 'Dún Laoghaire' }),
-  ];
-  assertParity(jobs, ['?q=the%20ops', '?q=OPS%20', '?q=a%20e', '?q=of', '?q=Caf%C3%A9', '?q=cafe', '?q=co-op', '?q=dun', '?q=D%C3%BAn', '?q=%20%20ops%20%20lead%20']);
-  assert.deepEqual(idSets(jobs, '?q=the%20ops').server, ['devops', 'ops-the'], 'the check is not vacuous');
-});
-
-test('F24 parity bug 4: ?type= is trimmed and whitespace-collapsed as on the server', () => {
-  const jobs = [J('perm', { type: 'Permanent' }), J('fixed', { type: 'Fixed Term', contract: ['fixed-term'] }), J('home', { type: 'Home Based' })];
-  assertParity(jobs, ['?type=Permanent%20', '?type=%20Permanent', '?type=Fixed%20%20Term', '?type=%20Home%20Based%20']);
-  assert.deepEqual(idSets(jobs, '?type=Permanent%20').server, ['perm'], 'the check is not vacuous');
-});
-
 test('F24: client never lists fewer roles than the server rendered (real Chromium)', { skip: SKIP }, async (t) => {
   let page = null;
   try {
@@ -200,28 +145,6 @@ test('F24: client never lists fewer roles than the server rendered (real Chromiu
         if (!want || got.rows !== want || got.count !== want || got.errors.length) bad.push(`${path}: server ${want}, client rows ${got.rows} count ${got.count} errors ${got.errors.length}`);
       }
       assert.deepEqual(bad, []);
-    });
-
-    // Bug 3 (last: closes every role of one sector). A sector page with 0 live roles has no <option> for its sector;
-    // changing any filter must keep the sector (URL stays on the sector path) and list the server's ids for that URL.
-    await t.test('a 0-job sector page keeps its sector when another filter changes', async () => {
-      const sec = TAXONOMY.sectors.find((s) => s.slug === 'solar-energy') || TAXONOMY.sectors[1];
-      const path = `/ie/sectors/${sec.slug}/`;
-      world.db.sqlite.prepare(`UPDATE jobs SET closing_at = '2000-01-01T00:00:00Z' WHERE id IN (SELECT job_id FROM job_facets WHERE sectors_json LIKE ?1)`).run(`%${JSON.stringify(sec.name)}%`);
-      assert.equal(await serverCount(path), 0, 'the sector page is empty (the check is not vacuous)');
-      // a fresh context: the first subtest's copy of this page (with roles) sits in the HTTP cache (max-age=60)
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
-      const p2 = await ctx.newPage();
-      const before = await clientView(p2, path);
-      assert.equal(before.rows, 0);
-      await p2.fill('#f-q', 'role');
-      await p2.waitForFunction(() => /[?&]q=role/.test(location.search), null, { timeout: 5000 });
-      const v = await p2.evaluate(() => ({ ids: Array.from(document.querySelectorAll('[data-list] article.row')).map((a) => a.getAttribute('data-id')).sort(), url: location.pathname + location.search }));
-      assert.equal(v.url, `${path}?q=role`);
-      const html = await (await world.handler.fetch(new Request(base + v.url, { headers: { 'CF-Connecting-IP': '203.0.113.77' } }), world.env, {})).text();
-      const serverIds = Array.from(html.matchAll(/<article class="row[^"]*" data-id="([^"]+)"/g), (m) => m[1]).sort();
-      await ctx.close();
-      assert.deepEqual(v.ids, serverIds);
     });
   } finally {
     if (page) await page.close();

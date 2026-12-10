@@ -22,8 +22,6 @@
   var mapWrap = $('[data-jobs-map]'), mapList = $('[data-map-list]'), mapSvg = mapWrap ? $('svg', mapWrap) : null;
   var f = { q: $('#f-q'), loc: $('#f-loc'), sector: $('#f-sector'), type: $('#f-type'), sal: $('#f-sal'), wp: $('#f-wp'), level: $('#f-level'), ct: $('#f-ct'),
     smin: $('#f-smin'), smax: $('#f-smax'), only: $('#f-only'), close: $('#f-close'), emp: $('#f-emp'), sort: $('#f-sort') };
-  /* A sector page with 0 live roles renders no <option> for its sector: add it, or the first filter change drops it */
-  if (BASE_SECTOR && !$$('option', f.sector).some(function (o) { return o.value === BASE_SECTOR; })) f.sector.add(new Option(BASE_SECTOR, BASE_SECTOR));
   var CUR = data.currency || 'EUR', OPTS = { cur: CUR, home: data.home || ['ie', 'cross', 'remote'] };
   var LABEL = { q: 'Search', loc: 'Where', sector: 'Sector', type: 'Type', sal: 'Salary disclosed', wp: 'Workplace', level: 'Level', ct: 'Contract', smin: 'Min salary', smax: 'Max salary',
     only: data.edition === 'uk' ? 'Hide Ireland/abroad-only roles' : 'Hide UK/abroad-only roles', close: 'Closing', emp: 'Advertised by' };
@@ -189,7 +187,7 @@
     else {
       pages.forEach(function (p) { if (G.norm(p.t).indexOf(w) >= 0) out.push({ k: 'page', t: p.t, href: p.h }); });
       data.sectors.forEach(function (s) { if (G.norm(s.name).indexOf(w) >= 0) out.push({ k: 'sector', t: s.name, sub: s.n + ' roles', sector: s.name }); });
-      jobs.forEach(function (j) { if (out.length < 14 && G.norm(G.haystack(j)).indexOf(w) >= 0) out.push({ k: 'role', t: j.title, sub: j.employer + ' · ' + j.location, href: j.href }); });
+      jobs.forEach(function (j) { if (out.length < 14 && G.haystack(j).indexOf(w) >= 0) out.push({ k: 'role', t: j.title, sub: j.employer + ' · ' + j.location, href: j.href }); });
     }
     return out.slice(0, 14);
   }
