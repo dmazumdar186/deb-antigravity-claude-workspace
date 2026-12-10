@@ -460,6 +460,41 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
 - Exit criteria: CI green; staging record shows smoke `pass` (mode full) for the sha; production record shows
   smoke `pass` or `rolled_back` with the after-rollback smoke attached.
 
+### Hotfix lane (2026-12-10)
+
+Goal: a fix to live in about 25 minutes, without waiting for the newest main to clear 97/97. Only two gates are
+waived: "promote the newest origin/main" and the 97/97 rule. Every other gate still runs: the full
+`run_tests.sh` in CI, the full staging smoke with 0 SKIP, the post-release prod checks, and record-smoke.
+1. Branch `hotfix/<slug>` from the sha live on prod (`/api/health` release, or the production deploy record).
+2. Commit the fix. Write a manifest JSON (outside the repo, or under `.tmp/`): `kind: "greenjobs_hotfix_manifest"`,
+   `paths` (exact files, or folders ending in `/`, at most 20; no top-level files, no `..`, `*`, or leading `/`,
+   and no dotfiles except `.github/`), `approved_at_utc`, `expires_utc` (at most 48 h after approval),
+   `approved_by`, `operator_quote`, and optionally `sha` and `base_sha`. If the live sha predates this lane, also
+   list `.github/workflows/greenjobs_ci.yml`.
+3. Push the branch. CI runs on `hotfix/**` and scans only the diff from main's merge-base. To narrow the scan to
+   the live sha, run `gh workflow run greenjobs_ci.yml --ref hotfix/<slug> -f base=<live sha>`. The full tests
+   always run.
+4. Merge the hotfix commit into main (a normal merge, not a squash). The gate refuses any hotfix sha that is
+   not an ancestor of origin/main, so the next normal release cannot drop the fix.
+5. `GJ_HOTFIX_MANIFEST=<path> [GJ_LIVE_SHA=<sha>] deploy/cloud_release.sh stage`, then the same command with
+   `promote`. The script pulls the live production record from the ledger, and a hotfix refuses (exit 3)
+   without it. `release.py --hotfix` refuses when any of these holds: the sha is origin/main itself; it is not
+   a descendant of the live sha; it touches a path outside the manifest; the manifest has expired; CI is not
+   green; the staging smoke has a SKIP or is not a pass; or prod `/api/health` does not report the live sha.
+   On a pass it writes `qa/evidence/release_hotfix_gate_<sha12>_<stage>.json`.
+- `--hotfix` and `--gate-override` are exclusive.
+- No-revert gate (all promotes): a normal `promote --execute` refuses (exit 3) when the sha live on prod is not
+  an ancestor of the sha being promoted. The live sha comes from `/api/health`, falling back to `--live-record`
+  and then the ledger. If no source answers, the gate fails closed.
+- Rollback only after a production write: `deploy_started` in the record lists `d1`, `worker` and `pages:<site>`
+  as each step starts. `release.py needs-rollback --record R --sha S` returns exit 0 (roll back) only when this
+  run executed, started a write, and has not already rolled back. A missing record returns exit 1 (no
+  rollback). An unreadable record returns exit 0, so an uncertain case rolls back as before. `cloud_release.sh`
+  rolls back only on exit 0. It parks a stale record from an earlier run as `stale_deploy_record.json`.
+  Rollback restores the Worker and Pages, not D1: the D1 restore is still the printed Time Travel command.
+- Tests: `tests/greenjobs_redesign/smoke/test_hotfix_lane.py`. Each gate has a test that fails if the gate is
+  removed.
+
 ## Changelog
 
 - 2026-11-20 (release pipeline): staging + production wrangler envs, CI / CD-to-staging / gated promote

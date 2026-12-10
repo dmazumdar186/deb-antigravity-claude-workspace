@@ -13,8 +13,12 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     Deploy origin (operator 7 Dec, widened 8 Dec): stage/promote --execute run only in GitHub Actions on main or
     release/*, OR in a Claude cloud session (CLAUDE_CODE_REMOTE=true) whose --sha equals origin/main (fetched live)
     and equals a clean local HEAD; then the offline config preflight (toml pins, secret names, smoke token suffix).
-inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
-    check-config [--golive] | preflight --env | scan-secrets); promote also needs --matrix-results --smoke-result --run-id (release_count_gate.py, 97/97); --sha; --ledger-dir; --execute; env
+    Hotfix lane (10 Dec): stage/promote --hotfix MANIFEST.json waives only "newest origin/main" and the 97/97 count
+    (apply_hotfix_gate). promote --execute (normal path) refuses unless the live production sha is an ancestor of
+    --sha (no-revert gate). needs-rollback says whether a failed promote actually started a production write.
+inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | needs-rollback | seed-sql |
+    check-config [--golive] | preflight --env | scan-secrets); promote also needs --matrix-results --smoke-result --run-id (release_count_gate.py, 97/97)
+    or --gate-override or --hotfix MANIFEST.json (+ --smoke-result); --live-record; --sha; --ledger-dir; --execute; env
     GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF or CLAUDE_CODE_REMOTE;
     Cloudflare token/account read from the env var names in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
@@ -831,6 +835,9 @@ def new_record(env: str, sha: str, executed: bool) -> dict[str, Any]:
         "finished_at": None,
         "worker_version_id": None,
         "pages_deployments": {},
+        # hotfix lane 10 Dec: a step that changes what production serves is named here BEFORE it runs; rollback is
+        # only ever for a record of this sha whose list is non-empty (rollback_needed)
+        "deploy_started": [],
         "d1_migration_level": None,
         "previous": {
             "worker_version_id": None,
@@ -1022,6 +1029,8 @@ def ci_deploy_problem(
     main_sha: str | None = None,
     head_sha: str | None = None,
     clean: bool | None = None,
+    *,
+    hotfix: bool = False,
 ) -> str | None:
     """None when this process may run stage/promote --execute.
 
@@ -1038,6 +1047,15 @@ def ci_deploy_problem(
             return f"--execute runs only from main or a release/* branch (GITHUB_REF={ref or '<unset>'})"
         return None
     if (environ.get("CLAUDE_CODE_REMOTE") or "") == "true":
+        if hotfix:
+            # hotfix lane (operator 10 Dec): the sha is NOT main's tip by design; apply_hotfix_gate proves it descends
+            # from the live sha, touches only manifest paths, is not origin/main and has green CI. Here: the exact
+            # checked-out, clean commit.
+            if not sha or head_sha != sha:
+                return f"hotfix deploy: local HEAD ({(head_sha or '<unknown>')[:12]}) is not --sha ({(sha or '<unset>')[:12]})"
+            if clean is not True:
+                return "cloud deploy refused: tracked files have uncommitted edits"
+            return None
         if not sha or not main_sha:
             return "cloud deploy needs --sha and a live read of origin/main (git ls-remote failed?)"
         if sha != main_sha:
@@ -1423,6 +1441,9 @@ class Release:
     # -- steps
     def apply_schema_and_migrations(self) -> None:
         mdir = ROOT / self.cfg["migrations_dir"]
+        if self.execute:
+            # hotfix lane 10 Dec (coordinator): a D1 write counts as a deploy step for rollback_needed
+            self.record.setdefault("deploy_started", []).append("d1")
         self.run(
             "D1 schema (idempotent CREATE IF NOT EXISTS)",
             self.wr(
@@ -1530,6 +1551,8 @@ class Release:
 
     def deploy_worker(self) -> None:
         # RELEASE_SHA: GET /api/health reports which commit is serving (smoke and humans compare it to the sha)
+        if self.execute:
+            self.record.setdefault("deploy_started", []).append("worker")
         out = self.run(f"Worker deploy -> {self.ec['worker']}", self.wr("deploy", "--var", f"RELEASE_SHA:{self.sha}"))
         vid = DRY if not self.execute else parse_worker_version(out)
         if not vid:
@@ -1789,6 +1812,8 @@ class Release:
                 ],
             )
             overlay = self.board_proxy_overlay(site, project)
+            if self.execute:
+                self.record.setdefault("deploy_started", []).append(f"pages:{site}")
             self.run(
                 f"Pages deploy {site} -> {project}",
                 ["bash", deploy, rel, project, *([_rel(overlay)] if overlay else [])],
@@ -2144,6 +2169,13 @@ def git_sha() -> str:
     return p.stdout.strip() or "unknown"
 
 
+def hotfix_live_health(args: argparse.Namespace):
+    """--execute: the gate also reads production /api/health (read-only). Dry runs stay offline."""
+    if not getattr(args, "execute", False):
+        return None
+    return lambda: health_releases(env_cfg(load_config(), "production"))
+
+
 def enforce_release_gate(args: argparse.Namespace) -> None:
     """Blocking 97/97 count gate before any promote (operator 10 Dec: nothing may be skipped). Dry-run runs it too:
     results given and failing -> refuse; results absent -> printed 'would refuse' (as with --staging-record)."""
@@ -2152,6 +2184,11 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
     spec = importlib.util.spec_from_file_location("release_count_gate", HERE / "release_count_gate.py")
     gate = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gate)
+    if getattr(args, "hotfix", None) and getattr(args, "gate_override", None):
+        raise GateError("--hotfix and --gate-override are exclusive")
+    if getattr(args, "hotfix", None):
+        apply_hotfix_gate(args, live_health=hotfix_live_health(args))
+        return
     if getattr(args, "gate_override", None):
         apply_gate_override(args)
         return
@@ -2170,52 +2207,437 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
     print(f"release count gate PASS: {rep['cases_pass']}/{rep['cases_expected']} cases, run {rep['run_id']}")
 
 
-def apply_gate_override(args: argparse.Namespace, now: dt.datetime | None = None) -> dict:
+def _git(cwd: Path, *cmd: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", *cmd],
+        cwd=cwd,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+
+
+def check_paths_since_base(
+    base: str, sha: str, allowed: list[str], label: str, cwd: Path = ROOT
+) -> list[str]:
+    """Shared by the gate override and the hotfix gate: `sha` descends from `base` and every file changed in
+    base..sha starts with an `allowed` entry (an exact file, or a folder ending in /). Returns the changed files.
+    """
+    if _git(cwd, "merge-base", "--is-ancestor", base, sha).returncode != 0:
+        raise GateError(f"{label}: {sha} does not descend from base {base[:12]}")
+    diff = _git(cwd, "diff", "--name-only", f"{base}..{sha}")
+    if diff.returncode != 0:
+        raise GateError(f"{label}: git diff failed")
+    # an entry is an exact file, or a folder when it ends in "/" (so "a/f.py" never admits "a/f.py.bak")
+    stray = [
+        f
+        for f in diff.stdout.split()
+        if not any(f == a or (a.endswith("/") and f.startswith(a)) for a in allowed)
+    ]
+    if stray:
+        raise GateError(f"{label}: files changed since base outside {allowed}: {stray}")
+    return diff.stdout.split()
+
+
+def check_smoke_zero_skip(path: Path | None, label: str) -> int:
+    """Shared: the smoke.py --out JSON passed, has checks, and has 0 SKIP. Returns the check count."""
+    if not path:
+        raise GateError(
+            f"{label} still needs --smoke-result (staging smoke, pass, 0 SKIP)"
+        )
+    try:
+        smoke = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise GateError(f"{label}: smoke result unreadable: {e}") from e
+    if not isinstance(smoke, dict):
+        smoke = {}
+    checks = smoke.get("checks") if isinstance(smoke.get("checks"), list) else []
+    skips = [
+        c.get("name") for c in checks if str(c.get("status")).lower() == "skip"
+    ] + list(smoke.get("skipped") or [])
+    if not checks or skips or smoke.get("status") != "pass":
+        raise GateError(
+            f"{label}: smoke must pass with checks and 0 SKIP "
+            f"(status {smoke.get('status')!r}, checks {len(checks)}, skips {skips})"
+        )
+    return len(checks)
+
+
+def write_gate_evidence(name: str, rep: dict) -> Path:
+    ev = GATE_EVIDENCE_DIR or (
+        ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence"
+    )
+    ev.mkdir(parents=True, exist_ok=True)
+    out = ev / name
+    out.write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    return out
+
+
+def apply_gate_override(
+    args: argparse.Namespace, now: dt.datetime | None = None
+) -> dict:
     """One-time, operator-approved waiver of the 97/97 matrix count (operator 10 Dec: "yes approve the override").
     Refuses unless: the override file is valid and unexpired; --sha descends from its base_sha and changes only
-    allowed_paths_after_base since then; --smoke-result is status pass with checks and 0 SKIP. Writes evidence."""
+    allowed_paths_after_base since then; --smoke-result is status pass with checks and 0 SKIP. Writes evidence.
+    """
     now = now or dt.datetime.now(dt.timezone.utc)
     try:
         ov = json.loads(Path(args.gate_override).read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise GateError(f"gate override unreadable: {e}") from e
-    need = ("kind", "base_sha", "allowed_paths_after_base", "expires_utc", "approved_by", "operator_quote")
-    if not isinstance(ov, dict) or any(not ov.get(k) for k in need) or ov["kind"] != "one_time_release_gate_override":
-        raise GateError(f"gate override must carry {need} and kind one_time_release_gate_override")
+    need = (
+        "kind",
+        "base_sha",
+        "allowed_paths_after_base",
+        "expires_utc",
+        "approved_by",
+        "operator_quote",
+    )
+    if (
+        not isinstance(ov, dict)
+        or any(not ov.get(k) for k in need)
+        or ov["kind"] != "one_time_release_gate_override"
+    ):
+        raise GateError(
+            f"gate override must carry {need} and kind one_time_release_gate_override"
+        )
     exp = dt.datetime.fromisoformat(str(ov["expires_utc"]).replace("Z", "+00:00"))
     if now >= exp:
         raise GateError(f"gate override expired at {ov['expires_utc']}")
     base, sha = str(ov["base_sha"]), str(args.sha or "")
-    if not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(r"[0-9a-f]{7,40}", sha):
+    if not re.fullmatch(r"[0-9a-f]{40}", base) or not re.fullmatch(
+        r"[0-9a-f]{7,40}", sha
+    ):
         raise GateError("gate override needs a full base_sha and a --sha")
-    anc = subprocess.run(["git", "merge-base", "--is-ancestor", base, sha], cwd=ROOT, capture_output=True)
-    if anc.returncode != 0:
-        raise GateError(f"gate override: {sha} does not descend from base {base[:12]}")
-    diff = subprocess.run(["git", "diff", "--name-only", f"{base}..{sha}"], cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if diff.returncode != 0:
-        raise GateError("gate override: git diff failed")
-    allowed = [str(a) for a in ov["allowed_paths_after_base"]]
-    stray = [f for f in diff.stdout.split() if not any(f.startswith(a) for a in allowed)]
-    if stray:
-        raise GateError(f"gate override: files changed since base outside {allowed}: {stray}")
-    if not args.smoke_result:
-        raise GateError("gate override still needs --smoke-result (staging smoke, pass, 0 SKIP)")
-    try:
-        smoke = json.loads(Path(args.smoke_result).read_text(encoding="utf-8"))
-    except (OSError, ValueError) as e:
-        raise GateError(f"gate override: smoke result unreadable: {e}") from e
-    checks = smoke.get("checks") if isinstance(smoke, dict) and isinstance(smoke.get("checks"), list) else []
-    skips = [c.get("name") for c in checks if str(c.get("status")).lower() == "skip"] + list(smoke.get("skipped") or [])
-    if not checks or skips or smoke.get("status") != "pass":
-        raise GateError(f"gate override: smoke must pass with checks and 0 SKIP (status {smoke.get('status')!r}, checks {len(checks)}, skips {skips})")
-    rep = {"verdict": "OVERRIDE", "sha": sha, "base_sha": base, "files_since_base": diff.stdout.split(),
-           "smoke_checks": len(checks), "smoke_skips": 0, "evaluated_at": now.isoformat(timespec="seconds"),
-           "override": ov}
-    ev = GATE_EVIDENCE_DIR or (ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence")
-    ev.mkdir(parents=True, exist_ok=True)
-    (ev / f"release_gate_override_{sha[:12]}.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
-    print(f"release count gate OVERRIDE (operator, one-time, expires {ov['expires_utc']}): smoke {len(checks)} checks, 0 SKIP")
+    files = check_paths_since_base(
+        base, sha, [str(a) for a in ov["allowed_paths_after_base"]], "gate override"
+    )
+    n_checks = check_smoke_zero_skip(args.smoke_result, "gate override")
+    rep = {
+        "verdict": "OVERRIDE",
+        "sha": sha,
+        "base_sha": base,
+        "files_since_base": files,
+        "smoke_checks": n_checks,
+        "smoke_skips": 0,
+        "evaluated_at": now.isoformat(timespec="seconds"),
+        "override": ov,
+    }
+    write_gate_evidence(f"release_gate_override_{sha[:12]}.json", rep)
+    print(
+        f"release count gate OVERRIDE (operator, one-time, expires {ov['expires_utc']}): smoke {n_checks} checks, 0 SKIP"
+    )
     return rep
+
+
+# ── hotfix lane (operator 10 Dec, "yeah do it") ─────────────────────────────
+HOTFIX_KIND = "greenjobs_hotfix_manifest"
+HOTFIX_MAX_PATHS = 20  # ceiling: a hotfix lists a few files, never a tree
+HOTFIX_MAX_FILES = 40  # ceiling on files changed since the live sha
+HOTFIX_MAX_HOURS = 48  # ceiling on a manifest's life (expires_utc - approved_at_utc)
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+def live_record_problem(rec: Any) -> str | None:
+    """None when `rec` is a production deploy record of what is serving now: executed, deployed, smoke passed,
+    not rolled back or unrouted, full sha. A failed or rolled-back record is never a live base.
+    """
+    if not isinstance(rec, dict):
+        return "live record unreadable"
+    if rec.get("env") != "production" or not rec.get("executed"):
+        return (
+            f"live record is not an executed production record (env {rec.get('env')!r})"
+        )
+    smoke = (rec.get("smoke") or {}).get("status")
+    if rec.get("status") != "deployed" or smoke != "pass":
+        return f"live record status {rec.get('status')!r} smoke {smoke!r}: not a live build"
+    if rec.get("rollback") or rec.get("unroute"):
+        return (
+            "live record was rolled back / unrouted: it is not what production serves"
+        )
+    if not SHA40.match(str(rec.get("sha") or "")):
+        return "live record has no full sha"
+    return None
+
+
+def read_live_sha(live_record: Path | None, ledger_dir: Path | None) -> str:
+    """The sha production serves: --live-record (the production deploy_record.json, e.g. pulled from R2), else the
+    newest good production row of the ledger (last_good). Fails closed."""
+    if live_record:
+        try:
+            rec = json.loads(Path(live_record).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            raise GateError(f"hotfix gate: live record unreadable: {e}") from e
+        src = str(live_record)
+    else:
+        rec = last_good(read_ledger(ledger_dir), "production") if ledger_dir else None
+        src = f"{ledger_dir}/ledger.jsonl"
+        if rec is None:
+            raise GateError(
+                "hotfix gate: no --live-record and no good production row in the ledger: live sha unknown"
+            )
+    why = live_record_problem(rec)
+    if why:
+        raise GateError(f"hotfix gate: {why} ({src})")
+    return str(rec["sha"])
+
+
+def health_releases(
+    ec: dict[str, Any], http_get: HttpGet | None = None
+) -> dict[str, str | None]:
+    """version.release from GET <origin>/api/health per site: the commit the Worker serves now. Read-only."""
+    get = http_get or urllib_get
+    origins = (
+        ((ec.get("smoke_origins") or {}).get("worker_urls") or {})
+        or ec.get("worker_urls")
+        or {}
+    )
+    out: dict[str, str | None] = {}
+    for site, base in sorted(origins.items()):
+        try:
+            _status, body = get(str(base).rstrip("/") + "/api/health")
+            out[site] = (
+                (json.loads(body.decode("utf-8", "replace")) or {}).get("version") or {}
+            ).get("release")
+        except (StepError, ValueError, AttributeError, OSError) as e:
+            print(
+                f"health read {site} failed: {type(e).__name__} (gate fails closed)",
+                file=sys.stderr,
+            )
+            out[site] = None
+    return out
+
+
+def load_hotfix_manifest(path: Path | None, sha: str, now: dt.datetime) -> dict:
+    if not path:
+        raise GateError(
+            "hotfix gate: --hotfix needs a manifest JSON (kind, paths, expires_utc, approved_by, operator_quote)"
+        )
+    try:
+        m = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise GateError(f"hotfix gate: manifest missing or unreadable: {e}") from e
+    need = (
+        "kind",
+        "paths",
+        "expires_utc",
+        "approved_at_utc",
+        "approved_by",
+        "operator_quote",
+    )
+    if (
+        not isinstance(m, dict)
+        or any(not m.get(k) for k in need)
+        or m["kind"] != HOTFIX_KIND
+    ):
+        raise GateError(
+            f"hotfix gate: manifest must carry {need} and kind {HOTFIX_KIND}"
+        )
+    paths = m["paths"]
+    if not isinstance(paths, list) or not 1 <= len(paths) <= HOTFIX_MAX_PATHS:
+        raise GateError(
+            f"hotfix gate: manifest paths must be a list of 1..{HOTFIX_MAX_PATHS}"
+        )
+    for p_ in paths:
+        if (
+            not isinstance(p_, str)
+            or not p_.strip()
+            or p_.startswith(("/", "./"))
+            or (p_.startswith(".") and not p_.startswith(".github/"))
+            or ".." in p_
+            or "*" in p_
+            or "/" not in p_.rstrip("/")
+        ):
+            raise GateError(
+                f"hotfix gate: manifest path {p_!r} must be a repo-relative file or folder/ below the top level, no globs"
+            )
+    try:
+        exp = dt.datetime.fromisoformat(str(m["expires_utc"]).replace("Z", "+00:00"))
+        appr = dt.datetime.fromisoformat(
+            str(m["approved_at_utc"]).replace("Z", "+00:00")
+        )
+    except ValueError as e:
+        raise GateError(f"hotfix gate: manifest times unreadable: {e}") from e
+    if now >= exp:
+        raise GateError(f"hotfix gate: manifest expired at {m['expires_utc']}")
+    if not dt.timedelta(0) < exp - appr <= dt.timedelta(hours=HOTFIX_MAX_HOURS):
+        raise GateError(
+            f"hotfix gate: manifest life (approved_at_utc -> expires_utc) must be 0..{HOTFIX_MAX_HOURS}h"
+        )
+    if m.get("sha") and m["sha"] != sha:
+        raise GateError(f"hotfix gate: manifest is for {m['sha']}, not {sha}")
+    return m
+
+
+def is_ancestor(a: str, b: str, cwd: Path = ROOT) -> bool:
+    """True iff commit a is an ancestor of (or equal to) commit b. A shallow clone (the promote job checks out one
+    commit) or a missing object is fetched from origin once, then asked again. Anything else is False (fails closed)."""
+    for attempt in range(2):
+        r = _git(cwd, "merge-base", "--is-ancestor", a, b)
+        if r.returncode == 0:
+            return True
+        shallow = _git(cwd, "rev-parse", "--is-shallow-repository").stdout.strip() == "true"
+        missing = any(_git(cwd, "cat-file", "-e", f"{x}^{{commit}}").returncode != 0 for x in (a, b))
+        if r.returncode == 1 and not shallow and not missing:
+            return False
+        if attempt == 0:
+            if shallow:
+                _git(cwd, "fetch", "--quiet", "--unshallow", "origin")
+            if missing:
+                _git(cwd, "fetch", "--quiet", "origin", "main", *(x for x in (a, b) if SHA40.match(x)))
+    return False
+
+
+def live_shas_for_promote(args: argparse.Namespace, health: Callable[[], dict[str, str | None]]) -> dict[str, str]:
+    """What production serves, per site: /api/health version.release; a site that does not answer with a full sha
+    falls back to --live-record or the ledger's last good production row. None known -> GateError (fails closed)."""
+    seen = health()
+    out = {site: str(v) for site, v in seen.items() if v and SHA40.match(str(v))}
+    unknown = [site for site in seen if site not in out] or ([] if out else ["production"])
+    if unknown:
+        try:
+            rec_sha = read_live_sha(getattr(args, "live_record", None), getattr(args, "ledger_dir", None))
+        except GateError as e:
+            raise GateError(
+                f"no-revert gate: live sha unknown for {unknown} (health {seen}); pass --live-record "
+                f"(the production deploy_record.json from R2) [{e}]"
+            ) from e
+        for site in unknown:
+            out[site] = rec_sha
+    return out
+
+
+def check_no_revert(sha: str, live: dict[str, str], cwd: Path = ROOT) -> None:
+    """A promote never silently drops a commit production serves now (e.g. a hotfix): every live sha must be an
+    ancestor of (or equal to) --sha."""
+    if not live:
+        raise GateError("no-revert gate: live sha unknown (fails closed)")
+    bad = {site: v for site, v in live.items() if not is_ancestor(v, sha, cwd)}
+    if bad:
+        raise GateError(
+            f"no-revert gate: production serves {', '.join(f'{k}={v[:12]}' for k, v in sorted(bad.items()))}, "
+            f"which is not an ancestor of {sha[:12]}: this release would revert it (merge the live commit/hotfix "
+            "into main and release that)"
+        )
+    print(f"no-revert gate PASS: {sha[:12]} contains the live sha(s) {sorted({v[:12] for v in live.values()})}")
+
+
+def enforce_no_revert(args: argparse.Namespace, health: Callable[[], dict[str, str | None]] | None = None,
+                      cwd: Path = ROOT) -> None:
+    """Normal (non-hotfix) promote --execute: refuse unless the live production sha is an ancestor of --sha."""
+    sha = str(getattr(args, "sha", None) or git_sha())
+    health = health or (lambda: health_releases(env_cfg(load_config(), "production")))
+    check_no_revert(sha, live_shas_for_promote(args, health), cwd)
+
+
+def apply_hotfix_gate(
+    args: argparse.Namespace,
+    now: dt.datetime | None = None,
+    *,
+    main_sha: str | None = None,
+    ci_conclusion: Callable[[str], str | None] | None = None,
+    live_health: Callable[[], dict[str, str | None]] | None = None,
+    need_smoke: bool = True,
+    cwd: Path = ROOT,
+) -> dict:
+    """Hotfix lane: waives ONLY "ship the newest origin/main" and the 97/97 matrix count. Accepts --sha only if:
+    the manifest is valid and unexpired; the live sha is read from the production record/ledger (and, on --execute,
+    equals /api/health version.release on every site); --sha descends from it, differs from it and changes only
+    manifest paths since it (check shared with the override); --sha is not origin/main; greenjobs-ci is green for
+    exactly --sha; and (promote) the staging smoke passed with checks and 0 SKIP. Writes qa/evidence JSON.
+    """
+    now = now or dt.datetime.now(dt.timezone.utc)
+    sha = str(getattr(args, "sha", None) or "")
+    if not SHA40.match(sha):
+        raise GateError("hotfix gate: --sha must be the full 40-char sha")
+    m = load_hotfix_manifest(getattr(args, "hotfix", None), sha, now)
+    live = read_live_sha(
+        getattr(args, "live_record", None), getattr(args, "ledger_dir", None)
+    )
+    if m.get("base_sha") and m["base_sha"] != live:
+        raise GateError(
+            f"hotfix gate: manifest base {str(m['base_sha'])[:12]} is not the live sha {live[:12]}"
+        )
+    if live_health is not None:
+        seen = live_health()
+        bad = {s: v for s, v in seen.items() if not v or not live.startswith(str(v))}
+        if not seen or bad:
+            raise GateError(
+                f"hotfix gate: production /api/health serves {seen}, not the live record's {live[:12]}"
+            )
+    if sha == live:
+        raise GateError("hotfix gate: --sha is the live sha itself; nothing to hotfix")
+    if not main_sha:
+        r = _git(cwd, "ls-remote", "origin", "refs/heads/main")
+        main_sha = (
+            r.stdout.split()[0] if r.returncode == 0 and r.stdout.strip() else None
+        )
+    if not main_sha:
+        raise GateError("hotfix gate: could not read origin/main (fails closed)")
+    if sha == main_sha:
+        raise GateError(
+            "hotfix gate: --sha is origin/main itself; use the normal release, not the hotfix lane"
+        )
+    if not is_ancestor(sha, main_sha, cwd):
+        raise GateError(
+            f"hotfix gate: {sha[:12]} is not merged into origin/main ({main_sha[:12]}); merge the hotfix branch "
+            "into main first so the next normal release cannot drop the fix"
+        )
+    files = check_paths_since_base(
+        live, sha, [str(p_) for p_ in m["paths"]], "hotfix gate", cwd
+    )
+    if not 1 <= len(files) <= HOTFIX_MAX_FILES:
+        raise GateError(
+            f"hotfix gate: {len(files)} files changed since live; a hotfix changes 1..{HOTFIX_MAX_FILES}"
+        )
+    verify_ci_green(sha, ci_conclusion)
+    n_checks = (
+        check_smoke_zero_skip(getattr(args, "smoke_result", None), "hotfix gate")
+        if need_smoke
+        else None
+    )
+    rep = {
+        "verdict": "HOTFIX",
+        "stage": "promote" if need_smoke else "stage",
+        "sha": sha,
+        "live_sha": live,
+        "origin_main": main_sha,
+        "merged_into_main": True,
+        "files_since_live": files,
+        "ci": "success",
+        "smoke_checks": n_checks,
+        "smoke_skips": 0 if need_smoke else None,
+        "health": (
+            "matches live sha" if live_health is not None else "not checked (dry run)"
+        ),
+        "waived": ["newest origin/main", "97/97 matrix count"],
+        "evaluated_at": now.isoformat(timespec="seconds"),
+        "manifest": m,
+    }
+    write_gate_evidence(f"release_hotfix_gate_{sha[:12]}_{rep['stage']}.json", rep)
+    print(
+        f"HOTFIX gate PASS: {sha[:12]} on live {live[:12]}, {len(files)} file(s), CI green"
+        + (f", smoke {n_checks} checks 0 SKIP" if need_smoke else "")
+    )
+    return rep
+
+
+def rollback_needed(record: Any, sha: str) -> bool:
+    """True only when `record` is THIS sha's executed production deploy and a step that changes what production
+    serves actually started (incident 10 Dec: a gate refusal rolled prod back from a stale record).
+    """
+    if not isinstance(record, dict):
+        return False  # no record of this run: nothing to undo (today's behaviour too)
+    if record.get("sha") != sha or not record.get("executed"):
+        return False
+    if record.get("env") != "production" or record.get("rollback"):
+        return False
+    return bool(
+        record.get("deploy_started")
+        or record.get("worker_version_id")
+        or record.get("pages_deployments")
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -2242,7 +2664,12 @@ def main(argv: list[str] | None = None) -> int:
             help="run the commands (needs GREENJOBS_RELEASE_TARGET=<env>)",
         )
 
-    common(sub.add_parser("stage"), "staging")
+    hotfix_help = "hotfix lane: manifest JSON (kind greenjobs_hotfix_manifest); see apply_hotfix_gate"
+    live_help = "production deploy_record.json of the live build (default: last good production row of --ledger-dir)"
+    st = sub.add_parser("stage")
+    common(st, "staging")
+    st.add_argument("--hotfix", type=Path, default=None, help=hotfix_help)
+    st.add_argument("--live-record", type=Path, default=None, help=live_help)
     no_access_help = (
         "accept a staging record whose smoke ran in full_no_access mode (no Cloudflare Access on that account: "
         "admin write flow SKIPPED, admin fail-closed probes passed); the production record notes it"
@@ -2259,6 +2686,8 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP)")
     pp.add_argument("--run-id", default=None, help="this release run id; must equal meta.run_id of the matrix results")
     pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON (waives only the 97/97 count)")
+    pp.add_argument("--hotfix", type=Path, default=None, help=hotfix_help + " (waives only newest-main and 97/97)")
+    pp.add_argument("--live-record", type=Path, default=None, help=live_help)
     pp.add_argument("--max-age-min", type=int, default=120, help="reject matrix results older than this (default 120)")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     pp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")
@@ -2281,6 +2710,9 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="deploy_record.json to annotate (default: <ledger-dir>/deploy_record.json if present)",
     )
+    nr = sub.add_parser("needs-rollback", help="exit 0 if this sha's production record shows a deploy step ran, else 1")
+    nr.add_argument("--record", type=Path, required=True)
+    nr.add_argument("--sha", required=True)
     sp = sub.add_parser("record-smoke")
     sp.add_argument("--ledger-dir", type=Path, required=True)
     sp.add_argument("--smoke", type=Path, required=True)
@@ -2358,6 +2790,22 @@ def main(argv: list[str] | None = None) -> int:
             )
             print(f"promotable: {args.sha}")
             return 0
+        if args.cmd == "needs-rollback":
+            # hotfix lane 10 Dec: a refused gate / preflight / lock never rolls production back
+            if not args.record.is_file():
+                rec, need = None, False  # this run wrote no record: no deploy step ran
+            else:
+                try:
+                    rec = json.loads(args.record.read_text(encoding="utf-8"))
+                    need = rollback_needed(rec, args.sha)
+                except (OSError, ValueError):
+                    need = True  # a record exists but cannot be read: not certain, roll back as before
+                    print(
+                        "needs-rollback: record unreadable; rolling back (uncertain)",
+                        file=sys.stderr,
+                    )
+            print(f"needs-rollback {args.sha[:12]}: {'yes' if need else 'no (no deploy step of this sha ran)'}")
+            return 0 if need else 1
         if args.cmd == "record-smoke":
             rec = json.loads(
                 (args.ledger_dir / "deploy_record.json").read_text(encoding="utf-8")
@@ -2392,7 +2840,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd in ("stage", "promote") and args.execute:
             cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
             main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
-            why = ci_deploy_problem(os.environ, args.sha, main_sha, head_sha, clean)
+            why = ci_deploy_problem(
+                os.environ, args.sha, main_sha, head_sha, clean, hotfix=bool(getattr(args, "hotfix", None))
+            )
             if why:
                 raise GateError(why)
             probs = config_preflight(cfg, args.env, os.environ)
@@ -2401,6 +2851,12 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "promote":
             # add-only: after the origin/CI and config refusals (their order and exit code unchanged), before Release
             enforce_release_gate(args)
+        if args.cmd == "promote" and args.execute and not getattr(args, "hotfix", None):
+            # coordinator 10 Dec: a normal release can never silently revert what production serves (a hotfix)
+            enforce_no_revert(args)
+        if args.cmd == "stage" and getattr(args, "hotfix", None):
+            # staging a hotfix sha: the same proof minus the smoke (the staging run produces it)
+            apply_hotfix_gate(args, live_health=hotfix_live_health(args), need_smoke=False)
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)

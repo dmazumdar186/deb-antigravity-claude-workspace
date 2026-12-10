@@ -5,6 +5,10 @@
 #
 # Usage: cloud_release.sh stage      # staging deploy + full smoke + verify-promotable + R2 ledger
 #        cloud_release.sh promote    # production promote from the staging record (rollback on smoke failure)
+# Hotfix lane (10 Dec): GJ_HOTFIX_MANIFEST=<manifest.json> [GJ_LIVE_SHA=<live sha>] cloud_release.sh stage|promote
+# ships a checked-out hotfix sha that is not origin/main's tip (release.py apply_hotfix_gate; directive "Hotfix lane").
+# Rollback only when this run's production record shows a write started (release.py needs-rollback); a refused
+# gate, preflight or lock exits non-zero and leaves production alone.
 # Inputs (env names only, values never printed): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN
 # (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN; staging-gj smoke pair is rotated per run
 # (or GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ if set).
@@ -33,6 +37,24 @@ restore() { [ "$stashed" = 1 ] || return 0; stashed=0; git stash pop -q || echo 
 trap restore EXIT
 
 ledger() { CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="" python3 "$GJ/release_ledger_r2.py" "$@"; }
+# The production record of the live build (hotfix base; no-revert fallback when /api/health does not answer).
+# GJ_LIVE_SHA pins the per-sha copy; without it, the latest production record. Required for a hotfix.
+LIVE=()
+pull_live() {
+  rm -rf prod_live
+  for w in 30 60 0; do
+    ledger pull --env production ${GJ_LIVE_SHA:+--sha "$GJ_LIVE_SHA"} --local-dir prod_live --names deploy_record.json \
+      --execute && break
+    [ "$w" = 0 ] || sleep "$w"
+  done
+  if [ -f prod_live/deploy_record.json ]; then LIVE=(--live-record prod_live/deploy_record.json)
+  elif [ -n "${GJ_HOTFIX_MANIFEST:-}" ]; then echo "refusing: hotfix needs the live production record"; exit 3
+  else echo "WARNING: production record not pulled; the no-revert gate relies on /api/health"; fi
+}
+HOTFIX=(); [ -n "${GJ_HOTFIX_MANIFEST:-}" ] && HOTFIX=(--hotfix "$GJ_HOTFIX_MANIFEST")
+if [ -n "${GJ_HOTFIX_MANIFEST:-}" ] && [ -n "${GJ_GATE_OVERRIDE:-}" ]; then
+  echo "refusing: GJ_HOTFIX_MANIFEST and GJ_GATE_OVERRIDE are exclusive"; exit 2
+fi
 
 if [ "$MODE" = stage ]; then
   ENV=$STAGE_ENV; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
@@ -74,7 +96,9 @@ if [ "$MODE" = stage ]; then
   ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
   unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
   trap unlock EXIT
-  rc=0; python3 "$GJ/release.py" stage --env $ENV --execute --sha "$SHA" --ledger-dir "$LEDGER" || rc=$?
+  [ -n "${GJ_HOTFIX_MANIFEST:-}" ] && pull_live
+  rc=0; python3 "$GJ/release.py" stage --env $ENV --execute --sha "$SHA" --ledger-dir "$LEDGER" \
+    "${HOTFIX[@]}" "${LIVE[@]}" || rc=$?
   if [ "$rc" = 0 ]; then
     python3 "$GJ/smoke.py" --env $ENV --mode full --sha "$SHA" --out "$LEDGER/smoke.json" || rc=$?
     [ -f "$LEDGER/smoke.json" ] && { python3 "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" \
@@ -102,21 +126,25 @@ elif [ "$MODE" = promote ]; then
     [ "$w" = 0 ] && { echo "refusing: staging record pull failed"; exit 3; }; sleep "$w"
   done
   python3 "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
+  pull_live
   npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
   python3 "$GJ/release.py" preflight --env $ENV
   ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
   unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
   trap unlock EXIT
+  rec="$LEDGER/deploy_record.json"
+  # incident 10 Dec: a record left by an earlier run made a refused gate roll production back. Park it, so the
+  # record present after promote is this run's own.
+  [ -f "$rec" ] && mv "$rec" "$LEDGER/stale_deploy_record.json"
   rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
-    --staging-record staging_ledger/deploy_record.json \
+    --staging-record staging_ledger/deploy_record.json "${HOTFIX[@]}" "${LIVE[@]}" \
+    ${GJ_HOTFIX_MANIFEST:+--smoke-result staging_ledger/smoke.json} \
     ${GJ_GATE_OVERRIDE:+--gate-override "$GJ_GATE_OVERRIDE" --smoke-result staging_ledger/smoke.json} || rc=$?
   if [ "$rc" = 0 ]; then
     python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke.json" || rc=$?
     python3 "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" || rc=${rc/#0/1}
   fi
-  rec="$LEDGER/deploy_record.json"
-  if [ "$rc" != 0 ] && [ -f "$rec" ] && \
-     jq -e '.worker_version_id != null or ((.pages_deployments // {}) | length > 0)' "$rec" >/dev/null; then
+  if [ "$rc" != 0 ] && python3 "$GJ/release.py" needs-rollback --record "$rec" --sha "$SHA"; then
     echo "PRODUCTION PROMOTE/SMOKE FAILED (rc=$rc): rolling back"
     cp "$rec" "$LEDGER/failed_deploy_record.json"
     python3 "$GJ/release.py" rollback --execute --env $ENV --record "$LEDGER/failed_deploy_record.json" \
@@ -124,8 +152,9 @@ elif [ "$MODE" = promote ]; then
     python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" \
       || echo "PRODUCTION STILL FAILING SMOKE AFTER ROLLBACK"
   fi
-  names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
-  ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute || true
+  [ "$rc" = 0 ] || [ -f "$rec" ] || echo "PROMOTE REFUSED BEFORE ANY PRODUCTION WRITE (rc=$rc): no rollback"
+  names=(); for f in deploy_record.json smoke.json; do [ -f "$LEDGER/$f" ] && names+=("$f"); done
+  [ ${#names[@]} = 0 ] || ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute || true
   [ "$rc" = 0 ] || exit "$rc"
   echo "PROMOTE OK $SHA"
 else

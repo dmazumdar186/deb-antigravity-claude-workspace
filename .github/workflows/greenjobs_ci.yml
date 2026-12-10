@@ -7,15 +7,22 @@ name: greenjobs-ci
 on:
   # main only (operator 29 Nov): every change reaches main as the same commit it had on its branch,
   # so a branch run was a duplicate costing Actions minutes. PRs are not run either.
+  # Hotfix lane (operator 10 Dec): a push to hotfix/** touching these paths runs the full CI on that exact commit,
+  # so release.py's CI gate sees a green run for a hotfix sha. greenjobs-cd-staging still fires only for main.
   push:
-    branches: [main]
+    branches: [main, "hotfix/**"]
     paths:
       - "execution/gtm_client_workflows/greenjobs_redesign/**"
       - "deliverables/greenjobs_migration_2026-11-06/**"
       - "deliverables/greenjobs_redesign_2026-09-22/src/**"
       - "tests/greenjobs_redesign/**"
       - ".github/workflows/greenjobs_*.yml"
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "Hotfix: the live production sha. The SAST/secret scan covers only files changed since it (full tests always run)."
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -49,11 +56,24 @@ jobs:
         env:
           BASE_PR: ${{ github.event.pull_request.base.sha }}
           BASE_PUSH: ${{ github.event.before }}
+          BASE_INPUT: ${{ github.event.inputs.base }}
+          REF: ${{ github.ref }}
         run: |
           base="${BASE_PR:-$BASE_PUSH}"
-          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
-            base="$(git rev-list --max-parents=0 HEAD | tail -1)"   # new branch / dispatch: scan everything
+          if [ -n "${BASE_INPUT:-}" ]; then
+            # hotfix dispatch: scan only what changed since the live sha; a bad base fails loudly, never widens
+            [[ "$BASE_INPUT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::base must be a full 40-char sha"; exit 1; }
+            git merge-base --is-ancestor "$BASE_INPUT" HEAD || { echo "::error::base $BASE_INPUT is not an ancestor of HEAD"; exit 1; }
+            base="$BASE_INPUT"
+          elif [ "$REF" != "refs/heads/main" ] && [ -z "${BASE_PR:-}" ]; then
+            # hotfix/** push: scan the branch since it left main (the live base), not the whole history
+            git fetch --quiet origin main
+            base="$(git merge-base HEAD origin/main)"
           fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-list --max-parents=0 HEAD | tail -1)"   # main dispatch / unknown base: scan everything
+          fi
+          echo "scan base: $base"
           git diff --name-only --diff-filter=ACMR "$base" HEAD -- \
             execution/gtm_client_workflows/greenjobs_redesign deliverables/greenjobs_migration_2026-11-06 \
             tests/greenjobs_redesign .github/workflows > "$RUNNER_TEMP/changed.txt" || true
