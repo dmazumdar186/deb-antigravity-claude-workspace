@@ -561,13 +561,16 @@ export async function staffCreateCompany(ctx, mailer) {
   const existing = async () => {
     const byName = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND name_norm = ?2 ORDER BY id LIMIT 1').bind(site, norm).first();
     if (byName) return { match: 'name', employer: employerView(byName) };
-    if (!domain) return null;
-    // narrow with instr, then compare the exact normalised host (no false match on a longer or shorter domain)
-    const { results } = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND website IS NOT NULL AND instr(lower(website), ?2) > 0 ORDER BY id LIMIT 50')
-      .bind(site, domain).all();
-    const hit = results.find((e) => websiteDomain(/^https?:\/\//i.test(e.website) ? e.website : `https://${e.website}`) === domain);
-    if (hit) return { match: 'domain', employer: employerView(hit) };
-    const claim = await db.prepare('SELECT kind, employer_id FROM employer_dedupe_keys WHERE site = ?1 AND ((kind = \'name\' AND key = ?2) OR (kind = \'domain\' AND key = ?3)) LIMIT 1')
+    if (domain) {
+      // narrow with instr, then compare the exact normalised host (no false match on a longer or shorter domain)
+      const { results } = await db.prepare('SELECT id, name, website FROM employers WHERE site = ?1 AND website IS NOT NULL AND instr(lower(website), ?2) > 0 ORDER BY id LIMIT 50')
+        .bind(site, domain).all();
+      const hit = results.find((e) => websiteDomain(/^https?:\/\//i.test(e.website) ? e.website : `https://${e.website}`) === domain);
+      if (hit) return { match: 'domain', employer: employerView(hit) };
+    }
+    // the 0019 claims (backfilled from every employer, plus each console create): checked with or without a website,
+    // so a claim whose employer was renamed answers 409 company_exists, never a 503 from the batch's PRIMARY KEY
+    const claim = await db.prepare('SELECT kind, employer_id FROM employer_dedupe_keys WHERE site = ?1 AND ((kind = \'name\' AND key = ?2) OR (kind = \'domain\' AND key = ?3)) ORDER BY kind DESC LIMIT 1')
       .bind(site, norm, domain).first();
     if (claim) return { match: claim.kind, employer: employerView(await db.prepare('SELECT id, name, website FROM employers WHERE id = ?1').bind(claim.employer_id).first()) || { id: claim.employer_id } };
     return null;

@@ -3,7 +3,8 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { adminRequest, makeWorld } from './helpers.mjs';
+import { adminRequest, FakeD1, makeWorld, MIGRATIONS, MIGRATIONS_DIR } from './helpers.mjs';
+import { readdirSync } from 'node:fs';
 
 const KEY = 'test-account-signing-key-0123456789abcdef';
 const SVC = 'svc-smoke.access';
@@ -169,4 +170,55 @@ test('create company: bad input 400 with fields; staff only; CSRF/JSON/key guard
   assert.match(page, /Add a colleague to a recruiter account/);
   const js = await (await w.fetch(await adminRequest('GET', '/admin/accounts.js'))).text();
   assert.ok(js.includes('/api/admin/accounts/create-company') && !/innerHTML/.test(js));
+});
+
+test('migration 0019 backfill: existing duplicates never fail it; first claim (lowest id) wins; re-run adds nothing; matches websiteDomain', async () => {
+  const names = readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+  const i19 = names.indexOf('0019_employer_dedupe_keys.sql');
+  assert.ok(i19 >= 0);
+  const d = new FakeD1({ migrate: false });
+  for (const m of MIGRATIONS.slice(0, i19)) d.sqlite.exec('BEGIN;\n' + m + '\nCOMMIT;');
+  const ins = d.sqlite.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, website, created_at, updated_at)
+    VALUES (?1, ?2, 'strategies', ?3, ?4, ?5, ?6, ?7, ?7)`);
+  const rows = [
+    ['ie:strat:2', 'ie', '2', 'Dup Co Ltd', 'dup co', 'https://www.dup.example/jobs', T0],
+    ['ie:strat:1', 'ie', '1', 'Dup Co', 'dup co', 'HTTP://Dup.Example:8080/?x=1', T0],
+    ['ie:strat:3', 'ie', '3', 'Other', 'other', 'dup.example.', T0],
+    ['uk:strat:1', 'uk', '1', 'Dup Co', 'dup co', 'https://dup.example', T0],
+    ['ie:strat:4', 'ie', '4', 'Odd Web', 'odd web', 'https://user@bad host.example', T0],
+    ['ie:strat:5', 'ie', '5', 'No Web', 'no web', null, T0],
+  ];
+  for (const r of rows) ins.run(...r);
+  const m19 = MIGRATIONS[i19];
+  d.sqlite.exec('BEGIN;\n' + m19 + '\nCOMMIT;'); // would throw on a PRIMARY KEY clash
+  const keys = () => d.q('SELECT site, kind, key, employer_id FROM employer_dedupe_keys ORDER BY site, kind, key');
+  const first = keys();
+  assert.deepEqual(first, [
+    { site: 'ie', kind: 'domain', key: 'dup.example', employer_id: 'ie:strat:1' },
+    { site: 'ie', kind: 'name', key: 'dup co', employer_id: 'ie:strat:1' },
+    { site: 'ie', kind: 'name', key: 'no web', employer_id: 'ie:strat:5' },
+    { site: 'ie', kind: 'name', key: 'odd web', employer_id: 'ie:strat:4' },
+    { site: 'ie', kind: 'name', key: 'other', employer_id: 'ie:strat:3' },
+    { site: 'uk', kind: 'domain', key: 'dup.example', employer_id: 'uk:strat:1' },
+    { site: 'uk', kind: 'name', key: 'dup co', employer_id: 'uk:strat:1' },
+  ]);
+  assert.equal(d.q('SELECT COUNT(*) AS n FROM employers')[0].n, rows.length); // no employer touched
+  d.sqlite.exec('BEGIN;\n' + m19 + '\nCOMMIT;');
+  assert.deepEqual(keys(), first); // idempotent
+  const { websiteDomain } = await import('../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/accounts/register.js');
+  for (const u of ['https://www.dup.example/jobs', 'https://dup.example:8080/?x=1', 'https://dup.example.']) assert.equal(websiteDomain(u), 'dup.example');
+});
+
+test('create company: a name claim with no employer row (renamed) answers 409 company_exists without a website, nothing written', async () => {
+  const w = await world();
+  w.db.sqlite.prepare("INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at) VALUES ('ie', 'name', 'tidal power', 'ie:gj:gone', ?1)").run(T0);
+  const before = n(w, 'SELECT COUNT(*) AS n FROM employers');
+  const r = await create(w, { website: '', contact_email: '' });
+  assert.equal(r.status, 409, await r.clone().text());
+  const j = await r.json();
+  assert.equal(j.error, 'company_exists');
+  assert.equal(j.match, 'name');
+  assert.equal(j.employer_id, 'ie:gj:gone');
+  assert.equal(n(w, 'SELECT COUNT(*) AS n FROM employers'), before);
+  assert.equal(w.mail.calls.length, 0);
 });
