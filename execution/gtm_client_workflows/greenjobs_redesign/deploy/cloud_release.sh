@@ -108,7 +108,8 @@ elif [ "$MODE" = promote ]; then
   unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
   trap unlock EXIT
   rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
-    --staging-record staging_ledger/deploy_record.json || rc=$?
+    --staging-record staging_ledger/deploy_record.json \
+    ${GJ_GATE_OVERRIDE:+--gate-override "$GJ_GATE_OVERRIDE" --smoke-result staging_ledger/smoke.json} || rc=$?
   if [ "$rc" = 0 ]; then
     python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke.json" || rc=$?
     python3 "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" || rc=${rc/#0/1}
