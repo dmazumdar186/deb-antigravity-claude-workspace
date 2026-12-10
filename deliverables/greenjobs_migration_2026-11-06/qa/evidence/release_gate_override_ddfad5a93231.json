@@ -34,7 +34,7 @@
  ],
  "smoke_checks": 64,
  "smoke_skips": 0,
- "evaluated_at": "2026-12-10T15:35:27+00:00",
+ "evaluated_at": "2026-12-10T15:45:20+00:00",
  "override": {
   "kind": "one_time_release_gate_override",
   "base_sha": "d7cb37d32e7e4fe09e6f2465940510d5f1001c5d",
