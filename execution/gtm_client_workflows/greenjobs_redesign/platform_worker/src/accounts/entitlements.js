@@ -247,7 +247,9 @@ export async function employerEntitlementRoute(ctx, who, path, method, url) {
     if (path === '/employer/tools.js') return toolsJs();
     if (path === '/api/employer/entitlements') return balances(ctx, who);
     if (path === '/api/employer/cvs') return cvSearch(ctx, who, url);
-    const m = CVS_PATH.exec(path);
+    let cvPath = path; // the page builds the link with encodeURIComponent, so the colon arrives as %3A
+    try { cvPath = decodeURIComponent(path); } catch { /* malformed: no match below */ }
+    const m = CVS_PATH.exec(cvPath);
     if (m && ACCT_RE.test(m[1])) return cvView(ctx, who, url, m[1]);
   }
   return null;

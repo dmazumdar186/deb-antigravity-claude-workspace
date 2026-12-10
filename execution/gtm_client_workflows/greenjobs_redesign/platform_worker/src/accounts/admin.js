@@ -361,7 +361,7 @@ const JS = `(() => {
     const r = await fetch('/api/admin/employers/' + encodeURIComponent(employerId) + '/logo', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify({ image_b64: await fileB64(file) }) });
     const j = await r.json().catch(() => ({}));
-    return r.ok ? 'Logo saved (' + j.width + ' x ' + j.height + ').' : 'Logo not saved: ' + (LOGO_ERR[j.error] || j.error || r.status) + '.';
+    return r.ok ? 'The logo has been saved (' + j.width + ' x ' + j.height + ' pixels).' : 'Logo not saved: ' + (LOGO_ERR[j.error] || j.error || r.status) + '.';
   }
   $('#logo-find').addEventListener('submit', async (ev) => {
     ev.preventDefault();
@@ -410,8 +410,9 @@ const JS = `(() => {
       j = await r.json().catch(() => ({}));
     }
     $('#company-result').textContent = r.ok
-      ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Contact email: ' + j.mail + '.')
-        + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
+      ? body.company_name + ' has been created with ' + j.job_credits + (j.job_credits === 1 ? ' job credit.' : ' job credits.') + (j.replayed ? ' This was already done earlier, so no new email was sent.'
+        : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : j.mail === 'dry_run' ? ' This is the test site, so no email was sent to the contact.' : ' The sign-in email to the contact was NOT sent (' + String(j.mail).replace(/_/g, ' ') + '). Please tell the team.')
+        + (j.staff_mail ? (j.staff_mail.failed ? ' ' + j.staff_mail.failed + ' of ' + j.staff_mail.to + ' notification emails to the GreenJobs team were NOT sent.' : j.staff_mail.sent ? ' The GreenJobs team has been notified by email.' : j.staff_mail.dry_run ? ' No notification was sent to the GreenJobs team either.' : '') : ''))
       : 'Not done: ' + (COMPANY_ERR[j.error] || String(j.error || r.status).replace(/_/g, ' ')) + (j.fields ? ' ' + j.fields.map((k) => COMPANY_LABEL[k] || k).join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
     // the logo is separate: the company exists whatever happens to it (add it later under Company logo)
     const logo = $('#create-company input[name=logo]').files[0];

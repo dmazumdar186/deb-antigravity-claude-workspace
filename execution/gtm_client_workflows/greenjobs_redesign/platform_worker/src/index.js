@@ -286,7 +286,10 @@ export function createHandler(deps = {}) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // staff set a company's logo, never a service token
       return uploadLogo(ctx, logo[1]);
     }
-    const co = COMPANY_PATH.exec(path);
+    // the browser sends the id percent-encoded (ie%3Agj%3A...); match the decoded path so Edit / Disable / Enable find it
+    let coPath = path;
+    try { coPath = decodeURIComponent(path); } catch { /* malformed: no match below */ }
+    const co = COMPANY_PATH.exec(coPath);
     if (co && ((method === 'PUT' && !co[2]) || (method === 'POST' && co[2]))) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person edits / disables a company, never a service token
       if (!co[1].startsWith(`${site}:`)) return err('not_found', 404);

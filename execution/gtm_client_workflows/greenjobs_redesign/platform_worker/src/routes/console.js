@@ -262,7 +262,11 @@ ${regionSelect('uk')}
 }
 
 const CONSOLE_CSS = `body{font:15px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:1rem;color:#14301f}
-[hidden]{display:none!important}label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100%;max-width:42rem;padding:.35rem;font:inherit}
+[hidden]{display:none!important}
+dialog{border:1px solid #c9d6cf;border-radius:10px;padding:1.25rem 1.5rem;max-width:30rem;width:calc(100% - 2rem);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(16,40,30,.45)}
+dialog h2{margin-top:0}
+dialog p:last-child{margin-bottom:0;display:flex;gap:.5rem;justify-content:flex-end}label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100%;max-width:42rem;padding:.35rem;font:inherit}
 label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}
 fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}

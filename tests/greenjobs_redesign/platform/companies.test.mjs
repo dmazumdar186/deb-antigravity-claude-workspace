@@ -279,7 +279,9 @@ test('companies page script: Edit and Enable bring the form into view; a failed 
   assert.match(page, /const show = /);
   assert.doesNotThrow(() => new Function(page), 'the page script parses');
   assert.match(page, /The company list did not load/);
-  assert.match(page, /It stays in this list, marked Disabled, with Edit and Enable\./);
+  assert.match(page, / is now disabled/);
+  assert.match(page, /showModal\(\)/);
+  assert.doesNotMatch(page, /\bconfirm\(|\balert\(|encodeURIComponent\(c\.id\)/, 'no browser-native boxes; the id goes in the path as it is');
   assert.match(page, /internal: '[a-z][^'_]{20,}'/, 'a server fault has a plain sentence');
   assert.match(page, /network: '[a-z][^'_]{20,}'/, 'a lost connection has a plain sentence');
 });
@@ -291,4 +293,20 @@ test('posting page styles: anything marked hidden is not displayed (the stored d
   const hid = css.indexOf('[hidden]{display:none!important}');
   assert.ok(hid >= 0, 'the hidden rule is served');
   assert.match(page, /<textarea[^>]*id="desc"[^>]*hidden/, 'the stored description field is marked hidden');
+});
+
+test('company id in the path as a browser sends it (percent-encoded colons): edit, disable and enable all work', async () => {
+  // Operator QA 11 Dec 2026: the page built the path with encodeURIComponent, the router matched literal colons only,
+  // so every Save / Disable / Enable answered 404 "company not found". Both spellings must reach the same company.
+  const w = await world();
+  const { employer_id: id } = await createCompany(w);
+  const enc = encodeURIComponent(id);
+  assert.notEqual(enc, id);
+  assert.equal((await edit(w, enc, { company_name: 'Tidal Power Two Ltd' })).status, 200);
+  assert.equal(n(w, "SELECT COUNT(*) n FROM employers WHERE id = ?1 AND name = 'Tidal Power Two Ltd'", id), 1);
+  assert.equal((await act(w, enc, 'disable')).status, 200);
+  assert.equal(n(w, 'SELECT COUNT(*) n FROM employer_status WHERE employer_id = ?1 AND disabled = 1', id), 1);
+  assert.equal((await act(w, enc, 'enable', { reopen: false })).status, 200);
+  assert.equal(n(w, 'SELECT COUNT(*) n FROM employer_status WHERE employer_id = ?1 AND disabled = 1', id), 0);
+  assert.equal((await edit(w, '%E0%A4%A', {})).status, 404, 'a malformed escape is a plain 404, never a crash');
 });

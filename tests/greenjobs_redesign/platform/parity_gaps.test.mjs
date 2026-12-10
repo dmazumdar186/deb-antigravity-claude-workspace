@@ -256,6 +256,8 @@ test('CV search: CV access on and not expired; anonymous / inactive candidates n
   assert.equal((await w.fetch(xs)).status, 403, 'a cross-site link cannot spend a CV credit');
   assert.equal(ent(w).cv_credits, 2);
   r = await emp(w, s, 'GET', `/api/employer/cvs/${ana.me.account.id}`);
+  const asBrowser = await emp(w, s, 'GET', `/api/employer/cvs/${encodeURIComponent(ana.me.account.id)}`); // the Open CV link is built encoded
+  assert.equal(asBrowser.status, r.status, 'the encoded id (as the page links it) opens the same CV');
   assert.equal(r.status, 200);
   assert.deepEqual(new Uint8Array(await r.arrayBuffer()), PDF_BYTES);
   assert.equal(ent(w).cv_credits, 1);

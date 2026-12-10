@@ -202,7 +202,8 @@ export function companiesConsoleHtml(site, email) {
 <section id="enable-section" hidden><h2>Enable company</h2><p>The company can post jobs again. Jobs that were closed for any other reason (by staff, filled, or past their closing date) stay closed; reopen those one by one if needed.</p>
 <form id="enable"><input type="hidden" name="employer_id"><label><input type="checkbox" name="reopen" checked> <span id="reopen-label"></span></label>
 <p>Only jobs whose closing date has not passed are reopened.</p><button type="submit">Enable</button> <button type="button" id="enable-cancel">Cancel</button></form></section>
-<p id="result" role="status"></p></main>
+<p id="result" role="status"></p>
+<dialog id="ask" aria-labelledby="ask-title"><h2 id="ask-title"></h2><p id="ask-text"></p><p><button type="button" id="ask-ok"></button> <button type="button" id="ask-cancel">Cancel</button></p></dialog></main>
 <script src="/admin/companies.js" defer></script></body></html>`, { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', ...HEADERS } });
 }
 
@@ -224,6 +225,13 @@ const JS = `(() => {
   };
   const show = (sec, form) => { $(sec).hidden = false; $(sec).scrollIntoView({ block: 'start' }); const el = $(form).querySelector('input:not([type=hidden]),button'); if (el) el.focus({ preventScroll: true }); };
   const fail = (r, j) => 'Not done: ' + (ERR[j.error] || String(j.error || r.status).replace(/_/g, ' ')) + (j.fields ? ' ' + j.fields.map((k) => LABEL[k] || k).join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + ')' : '');
+  const ask = (title, text, okLabel) => new Promise((done) => {
+    const d = $('#ask');
+    $('#ask-title').textContent = title; $('#ask-text').textContent = text; $('#ask-ok').textContent = okLabel;
+    const end = (v) => { $('#ask-ok').onclick = null; $('#ask-cancel').onclick = null; d.oncancel = null; d.close(); done(v); };
+    $('#ask-ok').onclick = () => end(true); $('#ask-cancel').onclick = () => end(false); d.oncancel = (ev) => { ev.preventDefault(); end(false); };
+    d.showModal(); $('#ask-cancel').focus();
+  });
   const btn = (label, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', fn); return b; };
   const cell = (tr, text) => { const td = document.createElement('td'); td.textContent = text == null ? '' : String(text); tr.appendChild(td); return td; };
   async function load() {
@@ -259,9 +267,10 @@ const JS = `(() => {
     $('#enable-section').hidden = true; show('#edit-section', '#edit');
   }
   async function disable(c) {
-    if (!confirm('Disable ' + c.name + '? It can no longer post jobs, and its ' + c.live_jobs + ' live job(s) will be closed. You can enable it again later.')) return;
-    const { r, j } = await send('POST', '/api/admin/companies/' + encodeURIComponent(c.id) + '/disable', {});
-    const done = r.ok ? 'Disabled ' + c.name + (j.already_disabled ? ' (it was already disabled).' : '; ' + j.jobs_closed + ' live job(s) closed.') + ' It stays in this list, marked Disabled, with Edit and Enable.' : fail(r, j);
+    const jobs = c.live_jobs === 1 ? 'Its 1 live job will be closed.' : c.live_jobs ? 'Its ' + c.live_jobs + ' live jobs will be closed.' : 'It has no live jobs to close.';
+    if (!(await ask('Disable ' + c.name + '?', 'The company will no longer be able to post jobs. ' + jobs + ' Nothing is deleted, and you can enable it again at any time.', 'Disable company'))) return;
+    const { r, j } = await send('POST', '/api/admin/companies/' + c.id + '/disable', {});
+    const done = r.ok ? c.name + (j.already_disabled ? ' was already disabled.' : ' is now disabled' + (j.jobs_closed ? ' and ' + j.jobs_closed + (j.jobs_closed === 1 ? ' live job was closed.' : ' live jobs were closed.') : '.')) + ' It stays in this list, marked Disabled. Use Enable to let it post again.' : fail(r, j);
     await load();
     say(done);
   }
@@ -280,15 +289,15 @@ const JS = `(() => {
     ev.preventDefault();
     const f = new FormData(ev.target);
     const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'), contact_email: f.get('contact_email'), phone: f.get('phone') };
-    const { r, j } = await send('PUT', '/api/admin/companies/' + encodeURIComponent(f.get("employer_id")), body);
-    say(r.ok ? 'Saved ' + body.company_name + (j.changed && j.changed.length ? ' (changed: ' + j.changed.join(', ') + ').' : ' (nothing changed).') : fail(r, j));
+    const { r, j } = await send('PUT', '/api/admin/companies/' + f.get("employer_id"), body);
+    say(r.ok ? (j.changed && j.changed.length ? 'Saved. Changed for ' + body.company_name + ': ' + j.changed.map((k) => (LABEL[k] || LABEL['company_' + k] || String(k).replace(/_/g, ' ')).toLowerCase()).join(', ') + '.' : 'Nothing was changed for ' + body.company_name + '.') : fail(r, j));
     if (r.ok) { $('#edit-section').hidden = true; load(); }
   });
   $('#enable').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = ev.target;
-    const { r, j } = await send('POST', '/api/admin/companies/' + encodeURIComponent(f.employer_id.value) + '/enable', { reopen: f.reopen.checked });
-    say(r.ok ? (j.already_enabled ? 'It was already enabled; nothing changed.' : 'Enabled: the company can post again. Reopened ' + j.reopened + ' job(s)'
+    const { r, j } = await send('POST', '/api/admin/companies/' + f.employer_id.value + '/enable', { reopen: f.reopen.checked });
+    say(r.ok ? (j.already_enabled ? 'The company was already enabled. Nothing was changed.' : 'The company is enabled and can post jobs again. ' + (j.reopened === 1 ? '1 job was reopened' : j.reopened ? j.reopened + ' jobs were reopened' : 'No jobs were reopened')
       + (j.skipped_expired ? '; ' + j.skipped_expired + ' left closed because their closing date has passed' : '')
       + (j.skipped_changed ? '; ' + j.skipped_changed + ' left closed because they were changed after the disable' : '') + '. Jobs closed for any other reason stay closed.') : fail(r, j));
     $('#enable-section').hidden = true;
