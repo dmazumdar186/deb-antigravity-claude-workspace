@@ -249,6 +249,14 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
 // the last build has a page: P0 9 Dec, uk/chm-recruit was a 404). With no live job: 200 only when it has profile text,
 // else 404 (nothing to show, as on the live board; unchanged).
 export const EMPLOYER_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
+// D1 caps a LIKE pattern at 50 bytes (SQLITE_LIMIT_LIKE_PATTERN_LENGTH): a longer one throws "LIKE or GLOB pattern too
+// complex" and the page fell back to a 522 (A2 staging-gj 10 Dec: the 9-word DHLGH name built a 61-char pattern).
+// Prefilter on the first 3 slug words, capped at 50 chars; the exact employerSlug filter below decides the match.
+export const EMPLOYER_LIKE_MAX = 50;
+export function employerLikePattern(slug) {
+  const core = slug.split('-').filter(Boolean).slice(0, 3).join('%').slice(0, EMPLOYER_LIKE_MAX - 2).replace(/%+$/, '');
+  return `%${core}%`;
+}
 async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost, edOrigins: eo }) {
   const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, edOrigins: eo, jobs }), 404);
   if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
@@ -258,7 +266,7 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   const { results } = await env.DB.prepare(
     `SELECT e.id, e.name, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
      WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
-  ).bind(site, `%${slug.split('-').join('%')}%`).all();
+  ).bind(site, employerLikePattern(slug)).all();
   const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
   const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   if (!own.length && !profile) return notFound();
