@@ -300,6 +300,34 @@
     return out;
   }
 
+  /* ---------------------------------------------------------- smart match (TF-IDF) */
+  function buildIndex(jobs) {
+    var df = {}, docs = jobs.map(function (j) {
+      var tf = {}, n = 0;
+      tokens([j.title, j.title, (j.sectors || []).join(' '), j.summary, j.text].join(' ')).forEach(function (w) { tf[w] = (tf[w] || 0) + 1; n++; });
+      Object.keys(tf).forEach(function (w) { df[w] = (df[w] || 0) + 1; });
+      return { tf: tf, n: n || 1 };
+    });
+    var N = jobs.length, idf = {};
+    Object.keys(df).forEach(function (w) { idf[w] = Math.log(1 + N / df[w]); });
+    return { docs: docs, idf: idf };
+  }
+  function smartMatch(query, jobs, idx, limit) {
+    var qt = {};
+    tokens(query).forEach(function (w) { qt[w] = (qt[w] || 0) + 1; });
+    var words = Object.keys(qt).filter(function (w) { return idx.idf[w]; });
+    var res = jobs.map(function (j, i) {
+      var d = idx.docs[i], score = 0, hits = [];
+      words.forEach(function (w) {
+        if (d.tf[w]) { var s = (d.tf[w] / d.n) * idx.idf[w] * Math.sqrt(qt[w]); score += s; hits.push({ w: w, s: s }); }
+      });
+      hits.sort(function (a, b) { return b.s - a.s; });
+      return { job: j, score: score, terms: hits.slice(0, 5).map(function (h) { return h.w; }) };
+    }).filter(function (r) { return r.score > 0; });
+    res.sort(function (a, b) { return b.score - a.score; });
+    return res.slice(0, limit || 5);
+  }
+
   /* ---------------------------------------------------------- compass scoring */
   function scoreSectors(answers, questions, sectors) {
     var score = {};
@@ -331,8 +359,7 @@
   function dedupeJobs(list) {
     var seen = {}, out = [];
     (list || []).forEach(function (j) {
-      // norm lower-cases; trim so ' Title ' and 'title' are one advert
-      var k = norm(j.title).trim() + '|' + norm(j.employer).trim();
+      var k = norm(j.title).trim() + '|' + norm(j.employer).trim();  // norm lower-cases; trim so ' Title ' and 'title' are one advert
       if (seen[k]) return;
       seen[k] = 1;
       out.push(j);
@@ -493,7 +520,7 @@
     easeOutQuart: easeOutQuart, filmScrub: filmScrub, countAt: countAt,
     norm: norm, tokens: tokens, esc: esc, sepPair: sepPair, money: money, salaryLabel: salaryLabel, currencyNote: currencyNote, fxConvert: fxConvert, FX_GBP_EUR: FX_GBP_EUR, locLabel: locLabel, daysUntil: daysUntil, closingWithin: closingWithin, newThisWeek: newThisWeek, setToday: setToday, today: today, utcToday: utcToday, liveJobs: liveJobs, annual: annual, median: median,
     histogram: histogram, daysAgo: daysAgo, ago: ago, parseState: parseState, toQuery: toQuery, filterJobs: filterJobs,
-    sortJobs: sortJobs, suggest: suggest, scoreSectors: scoreSectors,
+    sortJobs: sortJobs, suggest: suggest, buildIndex: buildIndex, smartMatch: smartMatch, scoreSectors: scoreSectors,
     encodeAnswers: encodeAnswers, decodeAnswers: decodeAnswers, treemap: treemap, haystack: haystack, jobUrl: jobUrl,
     normaliseState: normaliseState, dedupeJobs: dedupeJobs, orderSectors: orderSectors, suggestSectors: suggestSectors
   };

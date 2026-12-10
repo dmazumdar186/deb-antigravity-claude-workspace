@@ -66,6 +66,14 @@ test('median and money', () => {
   assert.equal(GJ.money(62500, 'GBP'), '£62.5k');
 });
 
+test('smart match ranks by term overlap and returns matched terms', () => {
+  const idx = GJ.buildIndex(J);
+  const r = GJ.smartMatch('I have done bird and bat surveys and impact assessments', J, idx, 3);
+  assert.equal(r[0].job.id, '1');
+  assert.ok(r[0].terms.includes('surveys'));
+  assert.deepEqual(GJ.smartMatch('zzzz qqqq', J, idx), []);
+});
+
 test('suggest finds roles, sectors and places', () => {
   const s = GJ.suggest(J, 'sol');
   assert.equal(s[0].kind, 'role');
