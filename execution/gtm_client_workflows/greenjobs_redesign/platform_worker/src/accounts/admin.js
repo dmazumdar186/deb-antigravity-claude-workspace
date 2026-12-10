@@ -276,7 +276,7 @@ export function accountsConsoleHtml(site, email) {
 <label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
 <button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section>
 <section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. Every field is required, and no field may contain &lt; or &gt;, HTML codes or a script link. The company is created approved, with the job credits you enter, and the contact gets a login: they get one email telling them how to sign in (no password to set). Every GreenJobs admin is emailed a copy of the details. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p>
-<p><label>Company logo (optional, not a company field: PNG, JPEG or WebP, up to 1 MB; shown on the company's jobs and page; uploaded after the company is created) <input name="logo" type="file" form="company" accept="image/png,image/jpeg,image/webp"></label></p><form id="company">
+<p><label>Company logo (optional, not a company field: PNG, JPEG or WebP, up to 1 MB; shown on the company's jobs and page; uploaded after the company is created) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label></p><form id="company">
 <label>Company name <input name="company_name" required minlength="2" maxlength="200" pattern="[^<>]*"></label>
 <label>Website <input name="website" required maxlength="200" pattern="[^<>]*" placeholder="https://"></label>
 <label>Contact name <input name="contact_name" required maxlength="120" pattern="[^<>]*"></label>
@@ -408,7 +408,7 @@ const JS = `(() => {
         + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
       : 'Not done: ' + (COMPANY_ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
     // the logo is separate: the company exists whatever happens to it (add it later under Company logo)
-    const logo = f.get('logo');
+    const logo = $('#create-company input[name=logo]').files[0];
     $('#company-logo-result').textContent = r.ok && j.employer_id && logo && logo.size
       ? await sendLogo(j.employer_id, logo).catch(() => 'Logo not saved: the upload failed. Add it under Company logo.') : '';
   });
