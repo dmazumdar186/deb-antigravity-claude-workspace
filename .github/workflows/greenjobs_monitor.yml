@@ -33,7 +33,7 @@ jobs:
     timeout-minutes: 8
     env:
       GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"   # GreenJobs' account (not a secret)
-      GREENJOBS_CF_TOKEN: ${{ secrets.GREENJOBS_PROD_CF_TOKEN }}
+      GREENJOBS_CF_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       STATE: .tmp/greenjobs_guard

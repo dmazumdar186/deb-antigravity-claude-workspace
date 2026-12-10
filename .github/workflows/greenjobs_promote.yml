@@ -72,8 +72,8 @@ jobs:
       HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: production
-      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN }}
-      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID }}
+      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"
     steps:
       - name: Checkout the promoted sha
         uses: actions/checkout@v4
@@ -99,7 +99,7 @@ jobs:
         id: r2
         continue-on-error: true
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" pull --env "$STAGING_ENV" --sha "$SHA" --local-dir staging_ledger --execute
 
       - name: Fallback - the staging ledger artifact for this sha (error-level; neither source = stop)
@@ -132,7 +132,7 @@ jobs:
 
       - name: Deploy lock in R2 (second line after the concurrency group)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" lock --env production --holder "$HOLDER" --sha "$SHA" --execute
 
       - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
@@ -186,7 +186,7 @@ jobs:
       - name: Production record + smoke.json to R2 (durable ledger, 7 Dec failure d)
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
@@ -195,7 +195,7 @@ jobs:
       - name: Release the R2 deploy lock
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" unlock --env production --holder "$HOLDER" --execute
 
       - name: Ledger to job summary

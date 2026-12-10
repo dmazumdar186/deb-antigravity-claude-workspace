@@ -21,7 +21,7 @@ permissions:
 # cancelled; GitHub keeps only ONE pending run per group and a newer push replaces the pending one. Acceptable: each
 # newer main sha contains the older ones, so the skipped sha's changes still ship with the newer one.
 concurrency:
-  group: greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+  group: greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV || 'staging-gj' }}
   cancel-in-progress: false
 
 jobs:
@@ -31,20 +31,20 @@ jobs:
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && vars.GREENJOBS_STAGING_READY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    environment: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+    environment: ${{ vars.GREENJOBS_STAGING_ENV || 'staging-gj' }}
     env:
       SHA: ${{ github.event.workflow_run.head_sha }}
-      STAGE_ENV: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
-      LEDGER: .tmp/greenjobs_release/${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+      STAGE_ENV: ${{ vars.GREENJOBS_STAGING_ENV || 'staging-gj' }}
+      LEDGER: .tmp/greenjobs_release/${{ vars.GREENJOBS_STAGING_ENV || 'staging-gj' }}
       HOLDER: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
       GJ: execution/gtm_client_workflows/greenjobs_redesign/deploy
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-      GREENJOBS_RELEASE_TARGET: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+      GREENJOBS_RELEASE_TARGET: ${{ vars.GREENJOBS_STAGING_ENV || 'staging-gj' }}
       # staging (our account) and staging-gj (GreenJobs' account) read different token names (environments.json)
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN }}
-      GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: "6b0991735e0b119bf486ac8a99291402"
       GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_ID }}
       GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET }}
       GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
@@ -79,7 +79,7 @@ jobs:
 
       - name: Deploy lock in R2 (second line after the concurrency group)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: python "$GJ/release_ledger_r2.py" lock --env "$STAGE_ENV" --holder "$HOLDER" --sha "$SHA" --execute
 
@@ -106,7 +106,7 @@ jobs:
       - name: Deploy record + smoke.json to R2 (durable ledger, 7 Dec failure d)
         if: always() && steps.deploy.outcome != 'skipped'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
@@ -116,7 +116,7 @@ jobs:
       - name: Release the R2 deploy lock
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: python "$GJ/release_ledger_r2.py" unlock --env "$STAGE_ENV" --holder "$HOLDER" --execute
 
