@@ -272,13 +272,14 @@ export function accountsConsoleHtml(site, email) {
 <label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
 <label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
 <button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section>
-<section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. It is created approved, with the job credits you enter. Give a contact email to create their login: they get one email telling them how to sign in (no password to set). Leave it empty to create the company without a login. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p><form id="company">
-<label>Company name <input name="company_name" required maxlength="200"></label>
-<label>Website (optional) <input name="website" maxlength="200" placeholder="https://"></label>
-<label>Contact name (optional) <input name="contact_name" maxlength="120"></label>
-<label>Contact email (optional: creates their login) <input name="contact_email" type="email" maxlength="254"></label>
-<label>Job credits (0 to 1000) <input name="job_credits" type="number" min="0" max="1000" step="1" value="0" required></label>
-<label>Ticket reference (optional) <input name="ticket" maxlength="64" pattern="[A-Za-z0-9._#-]{3,64}"></label>
+<section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. Every field is required, and no field may contain &lt; or &gt;, HTML codes or a script link. The company is created approved, with the job credits you enter, and the contact gets a login: they get one email telling them how to sign in (no password to set). Every GreenJobs admin is emailed a copy of the details. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p><form id="company">
+<label>Company name <input name="company_name" required minlength="2" maxlength="200" pattern="[^<>]*"></label>
+<label>Website <input name="website" required maxlength="200" pattern="[^<>]*" placeholder="https://"></label>
+<label>Contact name <input name="contact_name" required maxlength="120" pattern="[^<>]*"></label>
+<label>Contact email (creates their login) <input name="contact_email" type="email" required maxlength="254"></label>
+<label>Phone (digits, + - ( ) and spaces) <input name="phone" type="tel" required minlength="7" maxlength="20" pattern="[0-9+\\(\\)\\- ]{7,20}" autocomplete="off"></label>
+<label>Job credits (0 to 1000) <input name="job_credits" type="number" min="0" max="1000" step="1" required></label>
+<label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#\\-]{3,64}"></label>
 <button type="submit">Create company</button></form><p id="company-result" role="status"></p></section>
 <section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting.</p>
 <p><button type="button" id="pending-reload">Refresh</button></p><table><thead><tr><th>Registered</th><th>Company</th><th>Contact</th><th>Email</th><th>Phone</th><th>Website</th><th>Boards</th><th>Decision</th></tr></thead><tbody id="pending"></tbody></table>
@@ -339,20 +340,21 @@ const JS = `(() => {
   $('#pending-reload').addEventListener('click', pending);
   pending();
   const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has an account on GreenJobs',
-    login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please check' };
+    login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please fill in every field, without < > or HTML codes:' };
   let companyKey = null; // one key per filled-in form: a double click or a retry never creates a second company
   $('#company').addEventListener('input', () => { companyKey = null; });
   $('#company').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     const f = new FormData(ev.target);
-    const body = { company_name: f.get('company_name'), job_credits: Number(f.get('job_credits') || 0) };
-    for (const k of ['website', 'contact_name', 'contact_email', 'ticket']) if (f.get(k)) body[k] = f.get(k);
+    const body = { company_name: f.get('company_name'), website: f.get('website'), contact_name: f.get('contact_name'),
+      contact_email: f.get('contact_email'), phone: f.get('phone'), job_credits: f.get('job_credits') === '' ? null : Number(f.get('job_credits')), ticket: f.get('ticket') };
     companyKey = companyKey || uuid();
     const r = await fetch('/api/admin/accounts/create-company', { method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'Idempotency-Key': companyKey }, body: JSON.stringify(body) });
     const j = await r.json().catch(() => ({}));
     $('#company-result').textContent = r.ok
-      ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : !j.account_id ? ' No login created.' : j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Email: ' + j.mail + '.')
+      ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Contact email: ' + j.mail + '.')
+        + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
       : 'Not done: ' + (COMPANY_ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
   });
   $('#colleague').addEventListener('submit', async (ev) => {

@@ -510,6 +510,53 @@ export async function staffDecideRegistration(ctx, rawId, action, mailer) {
 export const CREATE_COMPANY_PATH = '/api/admin/accounts/create-company';
 const CREATE_ACTION = 'employer.console_create';
 
+/** The form's fields, all mandatory (operator 10 Dec 2026). job_credits is a JSON integer 0..1000; the rest are strings. */
+export const CREATE_FIELDS = ['company_name', 'website', 'contact_name', 'contact_email', 'phone', 'job_credits', 'ticket'];
+const CREATE_TEXT_FIELDS = CREATE_FIELDS.filter((k) => k !== 'job_credits');
+/** Length caps after trimming (the form's maxlength attributes are the same numbers). */
+export const FIELD_MAX = { company_name: 200, website: 200, contact_name: 120, contact_email: 254, phone: 20, ticket: 64 };
+/** Console phone: digits, + - ( ) and spaces only, 7 to 20 characters after trimming, at least 7 digits. Stored in
+ *  employers.phone, the column self-registration already writes. */
+export const CONSOLE_PHONE_RE = /^[0-9+()\- ]{7,20}$/;
+export const isConsolePhone = (v) => CONSOLE_PHONE_RE.test(v) && (v.match(/[0-9]/g) || []).length >= 7;
+const ENTITY_RE = /&(?:#[0-9]{1,7}|#x[0-9a-f]{1,6}|[a-z][a-z0-9]{1,31});/i;
+const SCRIPT_URL_RE = /(?:java|vb)script\s*:|data\s*:\s*text\/html/i;
+const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
+/** true when a raw value carries markup: < or >, an HTML entity (&amp; &#60; &#x3c;), a script URL, or a control
+ *  / bidi / zero-width character. A plain "&" (Bee & Co) is not markup. */
+export function hasMarkup(v) {
+  const s = String(v);
+  return /[<>]/.test(s) || ENTITY_RE.test(s) || SCRIPT_URL_RE.test(s) || CONTROL_RE.test(s);
+}
+
+/** Every GreenJobs admin who gets the "company created" mail: the staff allow-list STAFF_EMAILS (who can sign in to
+ *  the console) plus the new-company list REGISTRATION_NOTIFY_EMAIL, de-duplicated, each address validated; when both
+ *  are empty, OPS_ALERT_EMAIL. Config only: no address lives in code. */
+export function adminRecipients(env) {
+  const csv = (v) => String(v || '').split(',').map((x) => x.trim().toLowerCase()).filter((x) => x && isValidEmail(x));
+  const all = [...new Set([...csv(env.STAFF_EMAILS), ...csv(env.REGISTRATION_NOTIFY_EMAIL)])];
+  return all.length ? all : csv(env.OPS_ALERT_EMAIL);
+}
+
+/** A value for a text/plain mail line: one line, no angle brackets, capped (input is already markup-free). */
+export const mailText = (v, max = 254) => String(v ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/[<>]/g, '').trim().slice(0, max);
+
+/** The admin mail for one created company (text/plain, every value through mailText). */
+export function companyCreatedStaffEmail(env, { to, site, origin, eid, company, website, contact, email, phone, credits, ticket, actor }) {
+  return {
+    from: headerSafe(mailFromFor(env, site)), to: [headerSafe(to, 254)],
+    subject: headerSafe(`GreenJobs: company created in the console (${mailText(company, 80)})`),
+    text: [
+      `A GreenJobs staff member created a company account on ${site === 'uk' ? 'greenjobs.co.uk' : 'greenjobs.ie'}. It is approved and the contact has been sent the sign-in email.`, '',
+      `Site: ${site === 'uk' ? 'UK (greenjobs.co.uk)' : 'IE (greenjobs.ie)'}`,
+      `Company: ${mailText(company, 200)}`, `Website: ${mailText(website, 200)}`, `Contact: ${mailText(contact, 120)}`, `Contact email: ${mailText(email)}`,
+      `Phone: ${mailText(phone, 20)}`,
+      `Job credits: ${credits}`, `Ticket: ${mailText(ticket, 64)}`, `Created by: ${mailText(actor)}`, `Company id: ${eid}`, '',
+      `Staff console: ${origin}/admin/accounts`,
+    ].join('\n'),
+  };
+}
+
 /** Website host for the duplicate check: lower case, no "www.", no port. null when absent. */
 export function websiteDomain(url) {
   try {
@@ -528,24 +575,30 @@ export async function staffCreateCompany(ctx, mailer) {
   const rb = await readJson(ctx.request);
   if (!rb.ok) return rb.res;
   const b = rb.body;
+  // Operator 10 Dec: EVERY field is mandatory and none may carry markup. Each value must be a string (job_credits an
+  // integer), is checked raw for markup / control characters (hasMarkup), then trimmed and length-capped (FIELD_MAX).
   const bad = [];
-  const blank = (v) => v === undefined || v === null || (typeof v === 'string' && v.trim() === '');
-  const company = cleanText(typeof b.company_name === 'string' ? b.company_name : '', { min: 2, max: 200, header: true });
-  if (!company.ok || NAME_BAD.test(company.value)) bad.push('company_name');
-  const web = blank(b.website) ? { ok: true, value: null } : typeof b.website === 'string' ? websiteOf(b.website.trim().slice(0, 250)) : { ok: false };
-  if (!web.ok) bad.push('website');
-  let contact = null;
-  if (!blank(b.contact_name)) {
-    contact = personName(b.contact_name);
-    if (!contact) bad.push('contact_name');
+  const raw = {};
+  for (const k of CREATE_TEXT_FIELDS) {
+    const v = b[k];
+    if (typeof v !== 'string' || v.trim() === '' || hasMarkup(v) || v.trim().length > FIELD_MAX[k]) bad.push(k);
+    else raw[k] = v.trim();
   }
-  const wantsLogin = !blank(b.contact_email);
-  if (wantsLogin && (typeof b.contact_email !== 'string' || !isValidEmail(b.contact_email))) bad.push('contact_email');
-  const credits = b.job_credits === undefined ? NEW_EMPLOYER_JOB_CREDITS : b.job_credits;
+  const company = raw.company_name !== undefined ? cleanText(raw.company_name, { min: 2, max: FIELD_MAX.company_name, header: true }) : { ok: false };
+  if (raw.company_name !== undefined && (!company.ok || NAME_BAD.test(company.value))) bad.push('company_name');
+  const web = raw.website !== undefined ? websiteOf(raw.website) : { ok: false, value: null };
+  if (raw.website !== undefined && !web.ok) bad.push('website');
+  const contact = raw.contact_name !== undefined ? personName(raw.contact_name) : null;
+  if (raw.contact_name !== undefined && !contact) bad.push('contact_name');
+  if (raw.contact_email !== undefined && !isValidEmail(raw.contact_email)) bad.push('contact_email');
+  if (raw.phone !== undefined && !isConsolePhone(raw.phone)) bad.push('phone');
+  const wantsLogin = true; // contact_email is mandatory: every created company gets its contact's login and one mail
+  const credits = b.job_credits;
   if (!Number.isInteger(credits) || credits < 0 || credits > 1000) bad.push('job_credits');
-  const ticket = blank(b.ticket) ? null : b.ticket;
-  if (ticket !== null && (typeof ticket !== 'string' || !TICKET_RE.test(ticket))) bad.push('ticket');
-  if (bad.length) return json({ error: 'invalid_input', fields: bad }, 400);
+  const ticket = raw.ticket !== undefined ? raw.ticket : null;
+  if (ticket !== null && !TICKET_RE.test(ticket)) bad.push('ticket');
+  bad.sort((x, y) => CREATE_FIELDS.indexOf(x) - CREATE_FIELDS.indexOf(y));
+  if (bad.length) return json({ error: 'invalid_input', fields: [...new Set(bad)] }, 400);
 
   // a replayed Idempotency-Key answers what the first request did (no second write, no second mail)
   const prior = await db.prepare('SELECT entity_id, detail_json FROM audit_log WHERE request_id = ?1 AND action = ?2 AND actor = ?3 ORDER BY id LIMIT 1')
@@ -602,8 +655,8 @@ export async function staffCreateCompany(ctx, mailer) {
   if (domain) stmts.push(db.prepare('INSERT INTO employer_dedupe_keys (site, kind, key, employer_id, created_at) VALUES (?1, \'domain\', ?2, ?3, ?4)').bind(site, domain, eid, t));
   stmts.push(
     db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_name, contact_email, phone, website, created_at, updated_at)
-      VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, NULL, ?8, ?9, ?9)`)
-      .bind(eid, site, sid, company.value, norm, contact ? contact.full : null, email, web.value, t),
+      VALUES (?1, ?2, 'console', ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10)`)
+      .bind(eid, site, sid, company.value, norm, contact ? contact.full : null, email, raw.phone, web.value, t),
     db.prepare(`INSERT INTO employer_entitlements (employer_id, site, job_credits, pending, source, created_at, updated_at)
       VALUES (?1, ?2, ?3, 0, 'console', ?4, ?4)`).bind(eid, site, credits, t),
   );
@@ -631,12 +684,34 @@ export async function staffCreateCompany(ctx, mailer) {
     console.error('accounts: create company failed', String(e && e.message || e).slice(0, 200));
     return err('write_failed', 503);
   }
-  let mail = null;
-  if (wantsLogin) {
-    const origin = accountOrigin(env, site, new URL(ctx.request.url));
-    const r = await mailer.deliver(env, db, companyApprovedEmail(env, { to: email, site, origin, company: company.value, credits }), { idempotencyKey: `emp-created:${eid}`, now });
-    mail = r.status;
-    if (r.status === 'failed') console.error('accounts: company created mail failed', r.reason);
+  // Mail never undoes the company: the batch above is committed. Every outcome other than sent / dry_run is logged loudly
+  // (console.error + an audit_log row with counts only; mailer.deliver adds its delivery.failed row and ops alert).
+  const origin = accountOrigin(env, site, new URL(ctx.request.url));
+  const deliver = async (msg, key) => {
+    try {
+      return await mailer.deliver(env, db, msg, { idempotencyKey: key, now });
+    } catch (e) {
+      return { status: 'failed', reason: 'exception' };
+    }
+  };
+  const r = await deliver(companyApprovedEmail(env, { to: email, site, origin, company: company.value, credits }), `emp-created:${eid}`);
+  const mail = r.status;
+  const admins = adminRecipients(env);
+  const staffMail = { to: admins.length, sent: 0, dry_run: 0, failed: 0 };
+  for (const to of admins) {
+    const sr = await deliver(companyCreatedStaffEmail(env, { to, site, origin, eid, company: company.value, website: web.value, contact: contact.full,
+      email, phone: raw.phone, credits, ticket, actor }), `emp-created-staff:${eid}:${(await sha256Hex(to)).slice(0, 12)}`);
+    staffMail[sr.status === 'sent' || sr.status === 'dry_run' ? sr.status : 'failed'] += 1;
   }
-  return json({ status: 'created', replayed: false, employer_id: eid, account_id: accountId, job_credits: credits, mail }, 201);
+  const mailOk = (mail === 'sent' || mail === 'dry_run') && admins.length > 0 && staffMail.failed === 0;
+  if (!mailOk) {
+    console.error('accounts: COMPANY CREATED BUT MAIL NOT DELIVERED', JSON.stringify({ employer_id: eid, client: mail, client_reason: r.reason || null, staff: staffMail }));
+    try {
+      await db.prepare(SQL_AUDIT).bind(nowIso(now), actor, 'employer.console_create_mail_failed', 'employer', eid, `${idemKey}:mail`,
+        JSON.stringify({ client: mail, staff: staffMail })).run();
+    } catch {
+      console.error('accounts: create company mail-failure audit row failed', eid);
+    }
+  }
+  return json({ status: 'created', replayed: false, employer_id: eid, account_id: accountId, job_credits: credits, mail, staff_mail: staffMail }, 201);
 }
