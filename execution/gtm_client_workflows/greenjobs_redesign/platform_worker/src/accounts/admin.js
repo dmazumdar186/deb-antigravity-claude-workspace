@@ -275,7 +275,8 @@ export function accountsConsoleHtml(site, email) {
 <label><input name="apply" type="checkbox"> Apply (unticked = preview, nothing written)</label>
 <label><input name="send_link" type="checkbox"> Email the colleague the normal sign-in link</label>
 <button type="submit">Add colleague</button></form><p id="colleague-result" role="status"></p></section>
-<section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. Every field is required, and no field may contain &lt; or &gt;, HTML codes or a script link. The company is created approved, with the job credits you enter, and the contact gets a login: they get one email telling them how to sign in (no password to set). Every GreenJobs admin is emailed a copy of the details. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p><form id="company">
+<section id="create-company"><h2>Create a company account</h2><p>For a company that is not on this board yet. Every field is required, and no field may contain &lt; or &gt;, HTML codes or a script link. The company is created approved, with the job credits you enter, and the contact gets a login: they get one email telling them how to sign in (no password to set). Every GreenJobs admin is emailed a copy of the details. If a company with the same name or website is already on this board, nothing is created and you are shown that company; use "Add a colleague" above instead.</p>
+<p><label>Company logo (optional, not a company field: PNG, JPEG or WebP, up to 1 MB; shown on the company's jobs and page; uploaded after the company is created) <input name="logo" type="file" form="company" accept="image/png,image/jpeg,image/webp"></label></p><form id="company">
 <label>Company name <input name="company_name" required minlength="2" maxlength="200" pattern="[^<>]*"></label>
 <label>Website <input name="website" required maxlength="200" pattern="[^<>]*" placeholder="https://"></label>
 <label>Contact name <input name="contact_name" required maxlength="120" pattern="[^<>]*"></label>
@@ -283,7 +284,6 @@ export function accountsConsoleHtml(site, email) {
 <label>Phone (digits, + - ( ) and spaces) <input name="phone" type="tel" required minlength="7" maxlength="20" pattern="[0-9+\\(\\)\\- ]{7,20}" autocomplete="off"></label>
 <label>Job credits (0 to 1000) <input name="job_credits" type="number" min="0" max="1000" step="1" required></label>
 <label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#\\-]{3,64}"></label>
-<label>Company logo (optional: PNG, JPEG or WebP, up to 1 MB; shown on the company's jobs and page) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
 <button type="submit">Create company</button></form><p id="company-result" role="status"></p><p id="company-logo-result" role="status"></p></section>
 <section id="company-logo"><h2>Company logo (add or replace)</h2><p>Find the company on this board, pick it, then choose the logo file: PNG, JPEG or WebP, up to 1 MB, 16 to 4096 pixels a side (no SVG or GIF). The new logo shows on the company's job cards, job pages and company page within a few minutes; it replaces any logo the company had.</p>
 <form id="logo-find"><label>Company name <input name="q" required minlength="2" maxlength="80"></label><button type="submit">Find</button></form>
