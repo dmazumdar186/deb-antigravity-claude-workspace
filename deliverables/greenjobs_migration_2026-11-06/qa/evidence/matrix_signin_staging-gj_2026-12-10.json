@@ -1,13 +1,13 @@
 {
  "env": "staging-gj",
- "run_id": "mxs-c872dc19",
+ "run_id": "mxs-5917d3f3",
  "rows": [
   {
    "case_id": "J1-SIGNIN-007",
    "env": "staging-gj",
    "site": "ie",
-   "status": "BLOCKED",
-   "reason": "the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
    "evidence": {
     "url": "https://greenjobs-gj-stg-ie.pages.dev",
     "assertion": "page text after sign-out; HTTP 302/401",
@@ -23,8 +23,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:21+00:00",
-   "duration_ms": 471,
+   "ran_at": "2026-12-10T08:21:57+00:00",
+   "duration_ms": 339,
    "journey": "J1",
    "priority": "P0",
    "needs": "live_signin",
@@ -37,8 +37,8 @@
    "case_id": "J1-SIGNIN-007",
    "env": "staging-gj",
    "site": "uk",
-   "status": "BLOCKED",
-   "reason": "the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
    "evidence": {
     "url": "https://greenjobs-gj-stg-uk.pages.dev",
     "assertion": "page text after sign-out; HTTP 302/401",
@@ -54,8 +54,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:21+00:00",
-   "duration_ms": 451,
+   "ran_at": "2026-12-10T08:21:58+00:00",
+   "duration_ms": 1267,
    "journey": "J1",
    "priority": "P0",
    "needs": "live_signin",
@@ -79,8 +79,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:22+00:00",
-   "duration_ms": 845,
+   "ran_at": "2026-12-10T08:21:58+00:00",
+   "duration_ms": 602,
    "journey": "J1",
    "priority": "P0",
    "needs": "live_signin",
@@ -104,8 +104,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 487,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 1293,
    "journey": "J1",
    "priority": "P0",
    "needs": "live_signin",
@@ -150,8 +150,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 185,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 261,
    "journey": "J1",
    "priority": "P0",
    "needs": "ci",
@@ -175,7 +175,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -200,7 +200,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -225,7 +225,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -250,7 +250,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -275,7 +275,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P0",
@@ -300,7 +300,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P0",
@@ -325,7 +325,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -350,7 +350,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -375,7 +375,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -400,7 +400,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -425,7 +425,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -450,7 +450,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -475,7 +475,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -500,7 +500,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -525,7 +525,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -550,7 +550,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -575,7 +575,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -600,7 +600,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J1",
    "priority": "P1",
@@ -625,7 +625,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -650,7 +650,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -675,7 +675,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -700,7 +700,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -725,7 +725,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -750,7 +750,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -775,7 +775,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -800,7 +800,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -836,8 +836,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 139,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 96,
    "journey": "J2",
    "priority": "P1",
    "needs": "live_write",
@@ -872,8 +872,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 115,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 88,
    "journey": "J2",
    "priority": "P1",
    "needs": "live_write",
@@ -897,7 +897,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -922,7 +922,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P1",
@@ -947,7 +947,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P0",
@@ -972,7 +972,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J2",
    "priority": "P0",
@@ -1008,8 +1008,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 75,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 103,
    "journey": "J4",
    "priority": "P1",
    "needs": "live_write",
@@ -1044,8 +1044,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 80,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 92,
    "journey": "J4",
    "priority": "P1",
    "needs": "live_write",
@@ -1092,8 +1092,8 @@
      "alert dry-run only: no Telegram message id exists (sending would notify the operator)"
     ]
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
-   "duration_ms": 248,
+   "ran_at": "2026-12-10T08:22:00+00:00",
+   "duration_ms": 154,
    "journey": "J6",
    "priority": "P0",
    "needs": "ci",
@@ -1117,7 +1117,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J6",
    "priority": "P1",
@@ -1142,7 +1142,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:23+00:00",
+   "ran_at": "2026-12-10T08:22:00+00:00",
    "duration_ms": 0,
    "journey": "J6",
    "priority": "P1",
@@ -1210,7 +1210,7 @@
      "version id of the live restore is not observable offline; the planned commands carry the recorded ids"
     ]
    },
-   "ran_at": "2026-12-10T08:09:24+00:00",
+   "ran_at": "2026-12-10T08:22:01+00:00",
    "duration_ms": 272,
    "journey": "J6",
    "priority": "P1",
@@ -1261,7 +1261,7 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:24+00:00",
+   "ran_at": "2026-12-10T08:22:01+00:00",
    "duration_ms": 1,
    "journey": "J6",
    "priority": "P0",
@@ -1317,8 +1317,8 @@
     "errors": [],
     "notes": []
    },
-   "ran_at": "2026-12-10T08:09:24+00:00",
-   "duration_ms": 84,
+   "ran_at": "2026-12-10T08:22:01+00:00",
+   "duration_ms": 70,
    "journey": "J6",
    "priority": "P0",
    "needs": "ci",

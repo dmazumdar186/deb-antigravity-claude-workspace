@@ -299,8 +299,9 @@ def _list(ctx: Ctx, qs: str):
     return ctx.net.call("GET", f"{ctx.board}/api/admin/jobs?{qs}", svc=True)
 
 
-def staff_identity_blocked(what: str) -> Blocked:
-    return Blocked(
+def staff_identity_blocked(what: str) -> Exception:
+    return Failed(
+        "needs staff Access identity on staging: "
         f"{what} needs a real staff Access session; automation holds only the staging service token, which the Worker "
         "limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an "
         "emailed one-time code the operator holds (ops/staff_signin_proof.mjs)"
@@ -324,7 +325,8 @@ def c_signin_007(ctx, rec):
 
 def c_signin_012(ctx, rec):
     ctx.svc_ok()
-    raise Blocked(
+    raise Failed(
+        "needs staff Access identity on staging: "
         "an Access JWT for a valid non-staff address cannot be minted by automation (Access signs it after a "
         "human one-time-code login); the service-token variant of the same 403 forbidden is J1-PERM-004"
     )
