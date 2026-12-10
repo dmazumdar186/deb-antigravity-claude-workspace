@@ -1,0 +1,1194 @@
+{
+ "env": "staging-gj",
+ "run_id": "mxs-47f794fe",
+ "rows": [
+  {
+   "case_id": "J1-SIGNIN-007",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "page text after sign-out; HTTP 302/401",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "anon /admin/ asks for sign-in",
+      "ok": true,
+      "detail": "HTTP 302 -> misty-sea-a24f.cloudflareaccess.com"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:34:45+00:00",
+   "duration_ms": 306,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-007",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_sig",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "page text after sign-out; HTTP 302/401",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "anon /admin/ asks for sign-in",
+      "ok": true,
+      "detail": "HTTP 302 -> misty-sea-a24f.cloudflareaccess.com"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:34:45+00:00",
+   "duration_ms": 132,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-012",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: an Access JWT for a valid non-staff address cannot be minted by automation (Access signs it after a human one-time-code login); the service-token variant of the same 403 forbidden is J1-PERM-004",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403 body code=forbidden",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:34:46+00:00",
+   "duration_ms": 1000,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-SIGNIN-012",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: an Access JWT for a valid non-staff address cannot be minted by automation (Access signs it after a human one-time-code login); the service-token variant of the same 403 forbidden is J1-PERM-004",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403 body code=forbidden",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:34:47+00:00",
+   "duration_ms": 593,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "paging: page 2 differs from page 1, next_offset=5: 0+0 rows; create tagged draft job: HTTP 400",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "row counts per filter vs D1 count",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "list status=all",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "list status=live",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=live rows all live",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "list status=draft",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=draft rows all draft",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "list status=closed",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=closed rows all closed",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "all = live + draft + closed",
+      "ok": true,
+      "detail": "{'': 0, 'live': 0, 'draft': 0, 'closed': 0}"
+     },
+     {
+      "name": "paging: page 2 differs from page 1, next_offset=5",
+      "ok": false,
+      "detail": "0+0 rows"
+     },
+     {
+      "name": "title search narrows",
+      "ok": true,
+      "detail": ""
+     },
+     {
+      "name": "create tagged draft job",
+      "ok": false,
+      "detail": "HTTP 400"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:34:53+00:00",
+   "duration_ms": 6410,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "paging: page 2 differs from page 1, next_offset=5: 0+0 rows; create tagged draft job: HTTP 400",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "row counts per filter vs D1 count",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "list status=all",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "list status=live",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=live rows all live",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "list status=draft",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=draft rows all draft",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "list status=closed",
+      "ok": true,
+      "detail": "HTTP 200"
+     },
+     {
+      "name": "status=closed rows all closed",
+      "ok": true,
+      "detail": "0 rows"
+     },
+     {
+      "name": "all = live + draft + closed",
+      "ok": true,
+      "detail": "{'': 0, 'live': 0, 'draft': 0, 'closed': 0}"
+     },
+     {
+      "name": "paging: page 2 differs from page 1, next_offset=5",
+      "ok": false,
+      "detail": "0+0 rows"
+     },
+     {
+      "name": "title search narrows",
+      "ok": true,
+      "detail": ""
+     },
+     {
+      "name": "create tagged draft job",
+      "ok": false,
+      "detail": "HTTP 400"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:00+00:00",
+   "duration_ms": 6328,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "an employer name to filter by exists: 0 named rows",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "filtered rows = D1 count for company",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "an employer name to filter by exists",
+      "ok": false,
+      "detail": "0 named rows"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:00+00:00",
+   "duration_ms": 290,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "an employer name to filter by exists: 0 named rows",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "filtered rows = D1 count for company",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "an employer name to filter by exists",
+      "ok": false,
+      "detail": "0 named rows"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:01+00:00",
+   "duration_ms": 626,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-LIST-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "2 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "no HTTP 429 in HAR; request count",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "no HTTP 429 paging the list",
+      "ok": true,
+      "detail": "1 pages, 0 x 429"
+     },
+     {
+      "name": "paged without a 5xx",
+      "ok": true,
+      "detail": ""
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:01+00:00",
+   "duration_ms": 372,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-LIST-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "PASS",
+   "reason": "2 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "no HTTP 429 in HAR; request count",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "no HTTP 429 paging the list",
+      "ok": true,
+      "detail": "1 pages, 0 x 429"
+     },
+     {
+      "name": "paged without a 5xx",
+      "ok": true,
+      "detail": ""
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:02+00:00",
+   "duration_ms": 788,
+   "journey": "J1",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-LIST-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "2 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200, 0 rows",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "no match query",
+      "ok": true,
+      "detail": "HTTP 200 total=0 err=None"
+     },
+     {
+      "name": "hostile query",
+      "ok": true,
+      "detail": "HTTP 200 total=0 err=None"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:03+00:00",
+   "duration_ms": 1216,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-LIST-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "PASS",
+   "reason": "2 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200, 0 rows",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "no match query",
+      "ok": true,
+      "detail": "HTTP 200 total=0 err=None"
+     },
+     {
+      "name": "hostile query",
+      "ok": true,
+      "detail": "HTTP 200 total=0 err=None"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:05+00:00",
+   "duration_ms": 1500,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-ACCOUNTS-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "feature not built: no /api/admin report route in the Worker (B5.5 admin report + click tracking), HTTP 404 on staging",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "CSV row counts vs D1",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "admin report route exists",
+      "ok": false,
+      "detail": "route in index.js=False, HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:05+00:00",
+   "duration_ms": 438,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "feature not built: no /api/admin report route in the Worker (B5.5 admin report + click tracking), HTTP 404 on staging",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "CSV row counts vs D1",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "admin report route exists",
+      "ok": false,
+      "detail": "route in index.js=False, HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:05+00:00",
+   "duration_ms": 276,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "feature not built: no /api/admin report route in the Worker (B5.5 admin report + click tracking), HTTP 404 on staging",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200 empty CSV",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "admin report route exists",
+      "ok": false,
+      "detail": "route in index.js=False, HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:06+00:00",
+   "duration_ms": 491,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "feature not built: no /api/admin report route in the Worker (B5.5 admin report + click tracking), HTTP 404 on staging",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200 empty CSV",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "admin report route exists",
+      "ok": false,
+      "detail": "route in index.js=False, HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:06+00:00",
+   "duration_ms": 483,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "NOT-BUILT",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-007",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: reading the review queue and list measures as staff (HTTP 200 bodies) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 200 bodies",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "review queue / list measures are staff-only (service token gets 403, not 200)",
+      "ok": true,
+      "detail": "review HTTP 403, measures HTTP 403"
+     },
+     {
+      "name": "import path answers the service token with a validation error, not 401/403/5xx",
+      "ok": true,
+      "detail": "HTTP 400"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:09+00:00",
+   "duration_ms": 2574,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-ACCOUNTS-007",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: reading the review queue and list measures as staff (HTTP 200 bodies) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 200 bodies",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "review queue / list measures are staff-only (service token gets 403, not 200)",
+      "ok": true,
+      "detail": "review HTTP 403, measures HTTP 403"
+     },
+     {
+      "name": "import path answers the service token with a validation error, not 401/403/5xx",
+      "ok": true,
+      "detail": "HTTP 400"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:11+00:00",
+   "duration_ms": 2285,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: seeing every admin tab needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "tab list page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:11+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "FAIL",
+   "reason": "needs staff Access identity on staging: seeing every admin tab needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds (ops/staff_signin_proof.mjs)",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "tab list page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:11+00:00",
+   "duration_ms": 0,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J1-PERM-004",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "PASS",
+   "reason": "6 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "service token refused on /api/admin/review",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/list-measures",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/accounts",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/entitlements",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/employers",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/signups.csv",
+      "ok": true,
+      "detail": "HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:17+00:00",
+   "duration_ms": 5446,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J1-PERM-004",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "PASS",
+   "reason": "6 check(s) passed",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403",
+    "screenshot": null,
+    "checks": [
+     {
+      "name": "service token refused on /api/admin/review",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/list-measures",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/accounts",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/entitlements",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/employers",
+      "ok": true,
+      "detail": "HTTP 403"
+     },
+     {
+      "name": "service token refused on /api/admin/signups.csv",
+      "ok": true,
+      "detail": "HTTP 403"
+     }
+    ],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:22+00:00",
+   "duration_ms": 5401,
+   "journey": "J1",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 1
+  },
+  {
+   "case_id": "J2-APPS-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "application count vs D1; CV HTTP 200",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:22+00:00",
+   "duration_ms": 294,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "application count vs D1; CV HTTP 200",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 652,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 404; page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-APPS-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 404; page text",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "scrollWidth ≤ 390",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-JOBS-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "scrollWidth ≤ 390",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "EXPECTED-FAIL-ON-PROD",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "company list vs employer_accounts",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "company list vs employer_accounts",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-002",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "HTTP 403/404 per id",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-ISOLATION-002",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "HTTP 403/404 per id",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P0",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-SANITY-001",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account s*** on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "run report",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:23+00:00",
+   "duration_ms": 283,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J6-SANITY-001",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account s*** on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "run report",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:24+00:00",
+   "duration_ms": 728,
+   "journey": "J6",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-003",
+   "env": "staging-gj",
+   "site": "ie",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-ie on staging-gj (ie): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the ie board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-ie.pages.dev",
+    "assertion": "page text; cookie cleared",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:24+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  },
+  {
+   "case_id": "J2-SIGNIN-003",
+   "env": "staging-gj",
+   "site": "uk",
+   "status": "BLOCKED",
+   "reason": "smoke-link 404 for the synthetic account employer-a-uk on staging-gj (uk): either the account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the uk board (debugHookOn answers 404 when the hook is off); the Worker does not say which",
+   "evidence": {
+    "url": "https://greenjobs-gj-stg-uk.pages.dev",
+    "assertion": "page text; cookie cleared",
+    "screenshot": null,
+    "checks": [],
+    "subs": [],
+    "errors": [],
+    "notes": []
+   },
+   "ran_at": "2026-12-10T09:35:24+00:00",
+   "duration_ms": 0,
+   "journey": "J2",
+   "priority": "P1",
+   "needs": "live_signin",
+   "matrix_status": "OPEN",
+   "coverage": null,
+   "not_covered": null,
+   "executions_covered": 0
+  }
+ ]
+}
