@@ -20,7 +20,8 @@ import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
-import { logoFor } from '../render/brand.js';
+import { employerLogo } from '../render/brand.js';
+import { r2Logo } from '../render/logo_key.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
@@ -87,7 +88,7 @@ export function toJob(r, site, origin) {
   const hide = r.hide_contact === 1 || r.hide_contact === true;
   const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
   const sectors = parseList(r.f_sectors);
-  const lg = logoFor(site, slug, r.employer_norm, r.employer);
+  const lg = employerLogo(site, slug, r.employer_norm, r.employer, r.logo_key);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
@@ -139,11 +140,11 @@ export function applyFilters(jobs, f) {
 }
 
 /** Each edition's board origin (CANONICAL_ORIGIN_<SITE>) for the edition switch (UX audit M2); null entries = relative. */
-const edOrigins = (env) => ({ ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') });
+export const edOrigins = (env) => ({ ie: boardOrigin(env, 'ie'), uk: boardOrigin(env, 'uk') });
 
 export const PAGE_REFERRER_POLICY = 'strict-origin-when-cross-origin';
 
-function htmlResponse(body, status, extra = {}) {
+export function htmlResponse(body, status, extra = {}) {
   return new Response(body, {
     status,
     headers: {
@@ -245,23 +246,37 @@ export async function boardRoute(request, env, hostSite, now, ctx = null) {
 
 // E15 / D-15: the public profile page per employer (live: /browse-jobs/<employer>/ = the name and its live jobs; the
 // company profile text from employer_profiles, migration 0011, when Strategies held one). <slug> = employerSlug(name).
-// An employer with no live job and no profile text is a 404 (nothing to show, as on the live board).
+// An employer with >= 1 live job is always a 200 (its jobs come from the live set, so a console employer created after
+// the last build has a page: P0 9 Dec, uk/chm-recruit was a 404). With no live job: 200 only when it has profile text,
+// else 404 (nothing to show, as on the live board; unchanged).
 export const EMPLOYER_SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,118}[a-z0-9])?$/;
+// D1 caps a LIKE pattern at 50 bytes (SQLITE_LIMIT_LIKE_PATTERN_LENGTH): a longer one throws "LIKE or GLOB pattern too
+// complex" and the page fell back to a 522 (A2 staging-gj 10 Dec: the 9-word DHLGH name built a 61-char pattern).
+// Prefilter on the first 3 slug words, capped at 50 chars; the exact employerSlug filter below decides the match.
+export const EMPLOYER_LIKE_MAX = 50;
+export function employerLikePattern(slug) {
+  const core = slug.split('-').filter(Boolean).slice(0, 3).join('%').slice(0, EMPLOYER_LIKE_MAX - 2).replace(/%+$/, '');
+  return `%${core}%`;
+}
 async function employerRoute(env, site, slug, jobs, { today, origin, indexable, reqHost, edOrigins: eo }) {
   const notFound = () => htmlResponse(gonePage({ site, today, status: 404, title: '', nJobs: jobs.length, indexable, reqHost, edOrigins: eo, jobs }), 404);
   if (!EMPLOYER_SLUG_RE.test(slug)) return notFound();
-  const { results } = await env.DB.prepare(
-    `SELECT e.id, e.name, e.website, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
-     WHERE e.site = ?1 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 5000`,
-  ).bind(site).all();
-  const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
-  if (!rows.length) return notFound();
-  const name = rows[0].name;
-  const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   const own = jobs.filter((j) => employerSlug(j.employer) === slug);
+  // Narrowed by the slug's tokens (in order; LIKE is ASCII case-insensitive, tokens are [a-z0-9] so no wildcards),
+  // not a capped full-site scan that could miss an employer created after the first 5,000 rows.
+  const { results } = await env.DB.prepare(
+    `SELECT e.id, e.name, e.name_norm, e.logo_key, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
+     WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
+  ).bind(site, employerLikePattern(slug)).all();
+  const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
+  const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   if (!own.length && !profile) return notFound();
+  const name = rows.length ? rows[0].name : own[0].employer;
+  // the page's logo: a staff upload on any row of this name, else the BRAND capture by name (render/brand.js)
+  const upload = rows.find((r) => r2Logo(site, r.logo_key));
+  const logo = employerLogo(site, '', rows.length ? rows[0].name_norm : '', name, upload ? upload.logo_key : null);
   const canonical = `${origin}/${site}/employers/${slug}/`;
-  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
+  return htmlResponse(employerPage({ site, today, name, logo, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards
@@ -344,6 +359,9 @@ export async function statsRoute(env, hostSite, now, url, cors) {
     // live_jobs: the count the paginated /api/jobs list returns (same live filter); the release smoke compares them
     site, asof: today, taxonomy_version: TAXONOMY.version, live_jobs: jobs.length, salary, sectors, regions: t.regions,
     kpis: dashboardKpis(jobs, t.sectors, t.regions, site, today),
+    // live_ids: every live job's public slug, so the static home "Latest roles" block can drop a row staff closed
+    // after the last build (live.js dropNotLive; P0 9 Dec)
+    live_ids: jobs.map((j) => j.slug),
     measures: { applications_30d: null, alert_signups_30d: null, advertiser_enquiries_30d: null },
   }, 200, { ...cors, 'Cache-Control': `public, max-age=60, s-maxage=${CACHE_SECONDS}` });
 }

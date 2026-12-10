@@ -54,6 +54,29 @@
     });
     return n;
   }
+  /* P0 9 Dec: a home "Latest roles" row whose job staff closed after the build links to a 410. /api/stats lists every
+     live job's slug (live_ids); a row whose link (/jobs/<slug>/, else data-id) is a public job slug not in that list
+     goes. Bounded: no list (old Worker, bad payload) = nothing dropped; a row whose key is not a public job slug is
+     left alone (it cannot be judged). -> rows removed */
+  var SLUG = /^(?:\d{1,20}|(?:gj|gaia|broadbean|idibu|logicmelon)-[A-Za-z0-9-]{1,64})$/;
+  function rowKey(el) {
+    var a = el.querySelector && el.querySelector('a[href]');
+    var m = a && /(?:^|\/)jobs\/([^/?#]+)\//.exec(a.getAttribute('href') || '');
+    return m ? m[1] : el.getAttribute('data-id') || '';
+  }
+  function dropNotLive(doc, ids) {
+    if (!Array.isArray(ids)) return 0;
+    var live = {};
+    ids.forEach(function (x) { live[String(x)] = true; });
+    var n = 0;
+    Array.prototype.forEach.call(doc.querySelectorAll('.list--home [data-id]'), function (el) {
+      var key = rowKey(el);
+      if (!SLUG.test(key) || Object.prototype.hasOwnProperty.call(live, key) || !el.parentNode) return;
+      el.parentNode.removeChild(el);
+      n++;
+    });
+    return n;
+  }
   function init() {
     dropClosed(document, new Date().toISOString().slice(0, 10)); /* rule A (3 Dec): a closed job never shows */
     var ed = document.body && document.body.getAttribute('data-edition');
@@ -65,11 +88,11 @@
     if (!/^https:\/\/[a-z0-9.-]+$/i.test(base)) base = ''; // '' = same origin; staging names the Worker origin
     fetch(base + '/api/stats?site=' + ed, { credentials: 'omit' })
       .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (s) { if (s && s.site === ed) apply(document, s); })
+      .then(function (s) { if (s && s.site === ed) { apply(document, s); dropNotLive(document, s.live_ids); } })
       .catch(function () { /* offline or no Worker on this host (the static demo): keep the build-time figures */ });
   }
   if (typeof document !== 'undefined') {
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   }
-  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed };
+  return { liveValues: liveValues, sectorCaption: sectorCaption, apply: apply, retitle: retitle, dropClosed: dropClosed, dropNotLive: dropNotLive };
 });

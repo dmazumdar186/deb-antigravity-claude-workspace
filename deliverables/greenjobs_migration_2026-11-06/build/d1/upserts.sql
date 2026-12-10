@@ -7,7 +7,7 @@ VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?13)
 ON CONFLICT (id) DO UPDATE SET
   name = excluded.name, name_norm = excluded.name_norm, contact_name = excluded.contact_name,
   contact_email = excluded.contact_email, phone = excluded.phone, website = excluded.website,
-  logo_key = COALESCE(excluded.logo_key, employers.logo_key),
+  logo_key = CASE WHEN employers.logo_key LIKE 'employer-logos/%' THEN employers.logo_key ELSE COALESCE(excluded.logo_key, employers.logo_key) END,
   last_active_at = NULLIF(MAX(COALESCE(employers.last_active_at, ''), COALESCE(excluded.last_active_at, '')), ''),
   updated_at = excluded.updated_at
 WHERE employers.name IS NOT excluded.name OR employers.contact_email IS NOT excluded.contact_email
