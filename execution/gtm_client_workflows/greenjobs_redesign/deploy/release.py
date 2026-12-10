@@ -2337,8 +2337,6 @@ def main(argv: list[str] | None = None) -> int:
             # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
             return 0 if rec["smoke"]["status"] == "pass" else 1
 
-        if args.cmd == "promote":
-            enforce_release_gate(args)
         if args.cmd in ("stage", "promote") and args.execute:
             cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
             main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
@@ -2348,6 +2346,9 @@ def main(argv: list[str] | None = None) -> int:
             probs = config_preflight(cfg, args.env, os.environ)
             if probs:
                 raise GateError("config preflight: " + "; ".join(probs))
+        if args.cmd == "promote":
+            # add-only: after the origin/CI and config refusals (their order and exit code unchanged), before Release
+            enforce_release_gate(args)
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)
