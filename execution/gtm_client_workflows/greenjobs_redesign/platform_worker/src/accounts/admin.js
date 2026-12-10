@@ -16,6 +16,7 @@
 //        account.colleague_add (account id, ticket, never the address). send_link: the normal sign-in link, only
 //        when the login was created now. Procedure: handover/RUNBOOK.md "Add a colleague to a recruiter account".
 //   POST /api/admin/accounts/create-company         staff "Create company" (register.js staffCreateCompany; form below).
+//   POST /api/admin/employers/<id>/logo             staff company logo, at creation or later (routes/logos.js).
 // Writes carry index.js admin()'s CSRF (same-origin Origin), JSON body and Idempotency-Key.
 
 import { readJson, SQL_AUDIT } from '../routes/admin.js';
@@ -280,7 +281,14 @@ export function accountsConsoleHtml(site, email) {
 <label>Phone (digits, + - ( ) and spaces) <input name="phone" type="tel" required minlength="7" maxlength="20" pattern="[0-9+\\(\\)\\- ]{7,20}" autocomplete="off"></label>
 <label>Job credits (0 to 1000) <input name="job_credits" type="number" min="0" max="1000" step="1" required></label>
 <label>Ticket reference <input name="ticket" required maxlength="64" pattern="[A-Za-z0-9._#\\-]{3,64}"></label>
-<button type="submit">Create company</button></form><p id="company-result" role="status"></p></section>
+<label>Company logo (optional: PNG, JPEG or WebP, up to 1 MB; shown on the company's jobs and page) <input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<button type="submit">Create company</button></form><p id="company-result" role="status"></p><p id="company-logo-result" role="status"></p></section>
+<section id="company-logo"><h2>Company logo (add or replace)</h2><p>Find the company on this board, pick it, then choose the logo file: PNG, JPEG or WebP, up to 1 MB, 16 to 4096 pixels a side (no SVG or GIF). The new logo shows on the company's job cards, job pages and company page within a few minutes; it replaces any logo the company had.</p>
+<form id="logo-find"><label>Company name <input name="q" required minlength="2" maxlength="80"></label><button type="submit">Find</button></form>
+<ul id="logo-found"></ul>
+<form id="logo-form"><label>Company ID <input name="employer_id" required maxlength="120" pattern="(ie|uk):[a-z0-9]{1,16}:[A-Za-z0-9_.\-]{1,64}"></label>
+<label>Logo file <input name="logo" type="file" required accept="image/png,image/jpeg,image/webp"></label>
+<button type="submit">Upload logo</button></form><p id="logo-result" role="status"></p></section>
 <section id="pending-companies"><h2>Pending companies</h2><p>Companies that registered themselves on this board and confirmed their email address. They cannot post until approved. Approve gives the job credits you enter (default 0: assign credits here or in <a href="/admin/entitlements">Allowances</a>); the company is emailed. Reject keeps them from posting.</p>
 <p><button type="button" id="pending-reload">Refresh</button></p><table><thead><tr><th>Registered</th><th>Company</th><th>Contact</th><th>Email</th><th>Phone</th><th>Website</th><th>Boards</th><th>Decision</th></tr></thead><tbody id="pending"></tbody></table>
 <p id="pending-result" role="status"></p></section></main>
@@ -341,6 +349,39 @@ const JS = `(() => {
   pending();
   const COMPANY_ERR = { company_exists: 'this company (same name or website) is already on this board, nothing was created. Use Add a colleague', email_in_use: 'that email already has an account on GreenJobs',
     login_disabled: 'that email has a login staff turned off; it is not turned back on from here', invalid_input: 'please fill in every field, without < > or HTML codes:' };
+  const LOGO_ERR = { unsupported_image: 'that file is not a PNG, JPEG or WebP image', logo_too_large: 'the file is over 1 MB', invalid_dimensions: 'the image must be 16 to 4096 pixels a side',
+    logo_store_unavailable: 'logo storage is not available right now; try again later', not_found: 'no such company on this board', forbidden: 'only GreenJobs staff can set a logo' };
+  const fileB64 = (file) => new Promise((ok, fail) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] || ''); fr.onerror = () => fail(fr.error); fr.readAsDataURL(file); });
+  async function sendLogo(employerId, file) {
+    if (!file || !file.size) return 'No logo file chosen.';
+    if (file.size > 1048576) return 'Logo not saved: ' + LOGO_ERR.logo_too_large + '.';
+    const r = await fetch('/api/admin/employers/' + encodeURIComponent(employerId) + '/logo', { method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': uuid() }, body: JSON.stringify({ image_b64: await fileB64(file) }) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? 'Logo saved (' + j.width + ' x ' + j.height + ').' : 'Logo not saved: ' + (LOGO_ERR[j.error] || j.error || r.status) + '.';
+  }
+  $('#logo-find').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const list = $('#logo-found');
+    list.textContent = '';
+    const r = await fetch('/api/admin/employer-logos?q=' + encodeURIComponent(new FormData(ev.target).get('q')), { credentials: 'same-origin' });
+    const j = await r.json().catch(() => ({}));
+    const rows = (j && j.employers) || [];
+    if (!rows.length) { const li = document.createElement('li'); li.textContent = 'No company found.'; list.appendChild(li); return; }
+    for (const e of rows) {
+      const li = document.createElement('li');
+      const pick = document.createElement('button'); pick.type = 'button'; pick.textContent = 'Pick';
+      pick.addEventListener('click', () => { $('#logo-form').elements.employer_id.value = e.id; });
+      li.append(pick, ' ' + e.name + ' (' + e.id + ')' + (e.logo_url ? ' - has a logo' : ' - no logo yet'));
+      list.appendChild(li);
+    }
+  });
+  $('#logo-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const f = new FormData(ev.target);
+    $('#logo-result').textContent = 'Uploading...';
+    $('#logo-result').textContent = await sendLogo(f.get('employer_id'), f.get('logo')).catch(() => 'Logo not saved: the upload failed.');
+  });
   let companyKey = null; // one key per filled-in form: a double click or a retry never creates a second company
   $('#company').addEventListener('input', () => { companyKey = null; });
   $('#company').addEventListener('submit', async (ev) => {
@@ -356,6 +397,10 @@ const JS = `(() => {
       ? 'Created ' + body.company_name + ' (' + j.employer_id + ') with ' + j.job_credits + ' job credits.' + (j.replayed ? ' (Already done earlier; no new email.)' : (j.mail === 'sent' ? ' The contact has been emailed how to sign in.' : ' Contact email: ' + j.mail + '.')
         + (j.staff_mail ? ' Admin copies: ' + j.staff_mail.sent + ' sent' + (j.staff_mail.dry_run ? ', ' + j.staff_mail.dry_run + ' dry run' : '') + (j.staff_mail.failed ? ', ' + j.staff_mail.failed + ' FAILED' : '') + ' of ' + j.staff_mail.to + '.' : ''))
       : 'Not done: ' + (COMPANY_ERR[j.error] || j.error || r.status) + (j.fields ? ' ' + j.fields.join(', ') : '') + (j.employer ? ': ' + (j.employer.name || '') + ' (' + j.employer.id + (j.employer.website ? ', ' + j.employer.website : '') + ')' : j.employer_id ? ' (' + j.employer_id + ')' : '');
+    // the logo is separate: the company exists whatever happens to it (add it later under Company logo)
+    const logo = f.get('logo');
+    $('#company-logo-result').textContent = r.ok && j.employer_id && logo && logo.size
+      ? await sendLogo(j.employer_id, logo).catch(() => 'Logo not saved: the upload failed. Add it under Company logo.') : '';
   });
   $('#colleague').addEventListener('submit', async (ev) => {
     ev.preventDefault();

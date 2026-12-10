@@ -20,7 +20,8 @@ import { boardOrigin } from '../formpage.js';
 import { renderDescription } from '../validate.js';
 import { isLive, liveWhere } from '../live.js';
 import { isOldPlatformUrl } from '../oldplatform.js';
-import { logoFor } from '../render/brand.js';
+import { employerLogo } from '../render/brand.js';
+import { r2Logo } from '../render/logo_key.js';
 
 export const PAGE_SIZE = 25;
 export const CACHE_SECONDS = 300; // edge TTL: a console write is public within 5 minutes
@@ -87,7 +88,7 @@ export function toJob(r, site, origin) {
   const hide = r.hide_contact === 1 || r.hide_contact === true;
   const text = hide ? d.text() : r.f_text != null ? r.f_text : d.text(); // search_text is unredacted: never shown when hidden
   const sectors = parseList(r.f_sectors);
-  const lg = logoFor(site, slug, r.employer_norm, r.employer);
+  const lg = employerLogo(site, slug, r.employer_norm, r.employer, r.logo_key);
   // Render-time guard: a link into the retired Strategies platform is never rendered (email mode instead).
   const link = r.apply_mode === 'link' && typeof r.apply_url === 'string' && r.apply_url.startsWith('https://') && !isOldPlatformUrl(r.apply_url);
   return {
@@ -264,15 +265,18 @@ async function employerRoute(env, site, slug, jobs, { today, origin, indexable, 
   // Narrowed by the slug's tokens (in order; LIKE is ASCII case-insensitive, tokens are [a-z0-9] so no wildcards),
   // not a capped full-site scan that could miss an employer created after the first 5,000 rows.
   const { results } = await env.DB.prepare(
-    `SELECT e.id, e.name, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
+    `SELECT e.id, e.name, e.name_norm, e.logo_key, p.profile_text FROM employers e LEFT JOIN employer_profiles p ON p.employer_id = e.id
      WHERE e.site = ?1 AND e.name LIKE ?2 ORDER BY e.source = 'strategies' DESC, e.id LIMIT 2000`,
   ).bind(site, employerLikePattern(slug)).all();
   const rows = (results || []).filter((r) => employerSlug(r.name) === slug);
   const profile = (rows.find((r) => r.profile_text) || {}).profile_text || '';
   if (!own.length && !profile) return notFound();
   const name = rows.length ? rows[0].name : own[0].employer;
+  // the page's logo: a staff upload on any row of this name, else the BRAND capture by name (render/brand.js)
+  const upload = rows.find((r) => r2Logo(site, r.logo_key));
+  const logo = employerLogo(site, '', rows.length ? rows[0].name_norm : '', name, upload ? upload.logo_key : null);
   const canonical = `${origin}/${site}/employers/${slug}/`;
-  return htmlResponse(employerPage({ site, today, name, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
+  return htmlResponse(employerPage({ site, today, name, logo, profile, jobs: own, all: jobs, canonical, indexable, reqHost, edOrigins: eo }), 200);
 }
 
 // GAP J16: the live boards' footer "RSS Feed" link, /jobboard/xmlfeeds/jobfeed.asp?type=RSS, same path on both boards

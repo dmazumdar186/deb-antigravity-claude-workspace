@@ -18,6 +18,7 @@ import { apply, deliverApplication } from './routes/apply.js';
 import { consoleAsset, consoleHtml } from './routes/console.js';
 import { employerRoute } from './routes/employer.js';
 import { importBatch } from './routes/import.js';
+import { isLogoServePath, listEmployerLogos, LOGO_UPLOAD_PATH, serveLogo, uploadLogo } from './routes/logos.js';
 import { decideReview, listReview, REVIEW_DECIDE_PATH, reviewAsset, reviewHtml } from './routes/review.js';
 import { boardJobsRoute, boardRoute, configRoute, statsRoute } from './routes/board.js';
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
@@ -214,6 +215,7 @@ export function createHandler(deps = {}) {
       if (path.startsWith('/admin/')) return consoleAsset(path.slice(7)) || err('not_found', 404);
       if (path === '/api/admin/jobs') return listAdminJobs(ctx);
       if (path === '/api/admin/employers') return listAdminEmployers(ctx);
+      if (path === '/api/admin/employer-logos') return auth.kind === 'staff' ? listEmployerLogos(ctx) : err('forbidden', 403);
       const m = ADMIN_JOB_PATH.exec(path);
       if (m) return getAdminJob(ctx, m[1]);
       return err('not_found', 404);
@@ -236,6 +238,11 @@ export function createHandler(deps = {}) {
     if (method === 'POST' && path === CREATE_COMPANY_PATH) {
       if (auth.kind !== 'staff') return err('forbidden', 403); // a person creates a company, never a service token
       return staffCreateCompany(ctx, mailer);
+    }
+    const logo = LOGO_UPLOAD_PATH.exec(path);
+    if (method === 'POST' && logo) {
+      if (auth.kind !== 'staff') return err('forbidden', 403); // staff set a company's logo, never a service token
+      return uploadLogo(ctx, logo[1]);
     }
     const decide = REGISTRATION_DECIDE.exec(path);
     if (method === 'POST' && decide) {
@@ -270,6 +277,8 @@ export function createHandler(deps = {}) {
     const method = request.method;
     const twin = twinRedirect(env, site, url, method);
     if (twin) return twin;
+    // Staff-uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
+    if (isLogoServePath(path)) return serveLogo(request, env, site, path);
 
     // Feed import is server to server: an Access JWT (staff or an allow-listed service token) or bearer BUILD_TOKEN.
     if (path === '/api/admin/import') {
