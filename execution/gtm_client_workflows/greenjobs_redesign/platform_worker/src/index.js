@@ -24,6 +24,7 @@ import { boardJobsRoute, boardRoute, configRoute, employersIndexHtml, homeRoute,
 import { isLivePagePath, landingRoute, slashRedirectPath } from './routes/landing.js';
 import { exportJobs, getJob, listJobs } from './routes/public.js';
 import { corsHeaders, preflight, siteForHost } from './site.js';
+import { liveValues, stampLive } from './live_stamp.js';
 import { clientIp, err, intVar, json, nowIso, sha256Hex, todayUtc, UUID_RE } from './util.js';
 import { boardOrigin, formResultResponse, isBoardHost, wantsHtml } from './formpage.js';
 import { alertsRoute, runAlerts } from './listmail/alerts.js';
@@ -84,7 +85,7 @@ export function injectLiveEmployers(html, section) {
   }
   return html;
 }
-async function employersIndex(request, env, site, now, url, originFetch) {
+async function employersIndex(request, env, site, now, url, originFetch, ctx) {
   let section;
   try {
     section = await employersIndexHtml(env, site, now, url);
@@ -104,8 +105,45 @@ async function employersIndex(request, env, site, now, url, originFetch) {
     return liveUnavailable();
   }
   if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
-  const body = injectLiveEmployers(await res.text(), section);
+  const body = stampLive(injectLiveEmployers(await res.text(), section), await stampValues(env, site, now, url, ctx));
   return markWorkerRender(htmlResponse(request.method === 'HEAD' ? null : body, 200));
+}
+/** The live figures for stampLive, from the same count /api/stats answers (edge-cached like it); null = do not stamp. */
+async function stampValues(env, site, now, url, ctx) {
+  try {
+    const res = await cached(new Request(`${url.origin}/api/stats?site=${site}&stamp=1`), ctx, () => statsRoute(env, site, now, new URL(`${url.origin}/api/stats?site=${site}`), {}));
+    return res.status === 200 ? liveValues(await res.clone().json()) : null;
+  } catch (e) {
+    console.error('worker: live figures for the static page failed, page served as built', e && e.name ? e.name : 'Error');
+    return null;
+  }
+}
+/**
+ * A static page (Pages, the origin behind the /{site}/* route) with the live job figures written in as it is served.
+ * Fail open: the origin page goes out untouched when it is not a 200 HTML page or the figures cannot be read; the
+ * origin failing = 503. Origin headers (_headers rules) are kept; only the body and its validators change.
+ */
+export const STAMP_RENDER = 'static-stamped';
+async function stampedStatic(request, env, site, now, url, originFetch, ctx) {
+  const headers = new Headers(request.headers);
+  for (const h of ['If-None-Match', 'If-Modified-Since', 'Range']) headers.delete(h); // the body is rewritten: never a 304 / 206
+  headers.set(FALLBACK_HEADER, '1');
+  let res;
+  try {
+    res = await originFetch(new Request(request.url, { method: 'GET', headers, redirect: 'manual' }));
+  } catch (e) {
+    console.error('worker: static page origin failed', e && e.name ? e.name : 'Error', url.pathname);
+    return liveUnavailable();
+  }
+  if (res.status !== 200 || !/text\/html/i.test(res.headers.get('Content-Type') || '')) return res;
+  const values = await stampValues(env, site, now, url, ctx);
+  if (!values) return res;
+  const body = stampLive(await res.text(), values);
+  const out = new Response(request.method === 'HEAD' ? null : body, res);
+  for (const h of ['ETag', 'Last-Modified', 'Content-Length', 'Content-Encoding']) out.headers.delete(h);
+  out.headers.set('Cache-Control', 'public, max-age=60');
+  out.headers.set('x-gj-render', STAMP_RENDER);
+  return out;
 }
 
 // Paths an Access SERVICE token may reach (release-pipeline smoke: create, read back, close one job). Everything
@@ -394,7 +432,14 @@ export function createHandler(deps = {}) {
       const empIndex = EMPLOYERS_INDEX.exec(path);
       if (empIndex && empIndex[1] === site && (method === 'GET' || method === 'HEAD')) {
         if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable(); // a proxy handed our own subrequest back: no loop
-        return cached(request, ctx, () => employersIndex(request, env, site, now, url, originFetch));
+        return cached(request, ctx, () => employersIndex(request, env, site, now, url, originFetch, ctx));
+      }
+      // Every other page under /{site}/ is a static page (home, insights, guides, sector overview ...): served from
+      // the origin with the live job figures stamped in. A request that already is our own origin subrequest handed
+      // back by a proxy answers 503 instead of looping.
+      if (path.startsWith(`/${site}/`) && (method === 'GET' || method === 'HEAD')) {
+        if (request.headers.get(FALLBACK_HEADER)) return liveUnavailable();
+        return stampedStatic(request, env, site, now, url, originFetch, ctx);
       }
       if (STATIC_UNDER_ROUTE.test(path)) return originFetch(request);
     }

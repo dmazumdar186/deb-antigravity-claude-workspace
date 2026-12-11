@@ -206,3 +206,16 @@ Merge 7 Dec (asks_A-D, 164 raw items from 13 sessions and Gmail 15 Oct-3 Dec): 1
 
 F01-F41 ("41 points") -> G: F01 G36, F02 G37, F03 G38, F04 G39/G33/G44, F05 G45, F06 G40, F07 G41, F08 G42, F09 G43, F10 G46, F11-F12 G47, F13 G32, F14 G34, F15 G35, F16 G21, F17 G22, F18 G23, F19 G20, F20 G31, F21 G13, F22 G30, F23 G28, F24 G15, F25 G12, F26 G9, F27 G17, F28 G10, F29 G27, F30 G24, F31 G6, F32 G5, F33 G7, F34 G11, F35 G19/G26, F36 G13, F37 G1, F38 G18/G49, F39 G53, F40 G54, F41 G55. All 41 mapped.
 Total: 48 asks. "41 points" = ledger 35 (G1-G35) + Rashieda 4 Dec 6 points (G36-G42; her editor point is split into cursor G37 and spacing G38, so 7 rows). G43-G48 are asks outside the 41, found in the ledger addendum and the 7 Dec sweep. Every G row maps to one matrix row.
+
+## H. 10-11 Dec release (combined release 8ed98782) and what is next
+
+| ID | Item | Pri | Status | Done when |
+|---|---|---|---|---|
+| H1 | Job counter: static pages kept the count of their last build in the page source, title and description (138 / 147 while 143 / 152 were live). Fix: the Worker stamps the live count into every static page under /{site}/ as it serves it (live_stamp.js, route /{site}/*) | P0 | CODE (tests pass; not on staging, not live) | staging and live page source, title and description equal /api/stats on both boards; health check stats_parity passes with no rebuild |
+| H2 | Production release of 8ed98782 (Create company + logo, Companies admin, Arbtech and employer pages from live data, ConservationJobs filter, editor fixes, GRE-9, GRE-10, signups CSV, employer link, "Hide closed roles" removed) | P0 | BLOCKED: release gate needs 97/97 journeys or the operator's one-time waiver (asked 11 Dec, no answer) | live build marker = released sha; staff sign-in IE + UK, real apply with CV, mail in inbox |
+| H3 | cloud_release.sh rolls production back to the release before the live one when a promote is refused before it deployed anything (11 Dec, twice) | P0 | OPEN | a refused promote leaves production untouched (test) |
+| H4 | Run all 97 journeys in parallel (operator 11 Dec: "they have to run in parallel tomorrow, we cannot just keep skipping them"); last real run 69 PASS, 33 FAIL, 84 BLOCKED | P0 | OPEN (11 Dec) | every case has a result from a run of that day; failures logged as defects |
+| H5 | Operator QA 11 Dec covered basic cases only: edge, boundary and negative cases of company create / edit / disable / enable, logo upload and job create not yet tested by a person | P1 | OPEN | cases listed, run on staging, results recorded |
+| H6 | Staff sign-in on IE and UK and /api/admin/jobs 200 not re-checked after production was restored by hand on 11 Dec | P0 | OPEN | both checks run on live and recorded |
+| H7 | Release email to Keith, Rashieda and Diana with the list of what went live | P1 | WAITS on H2 | text passed /redteam, handed to the operator |
+| H8 | Raw company id shown in Companies list rows; IE search "a" returns 19 of 444 on staging (unexplained) | P2 | OPEN | id hidden; search result explained or fixed with a test |

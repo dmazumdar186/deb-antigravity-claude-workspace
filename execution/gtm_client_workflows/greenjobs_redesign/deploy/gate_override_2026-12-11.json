@@ -1,0 +1,21 @@
+{
+ "kind": "one_time_release_gate_override",
+ "base_sha": "8ed98782abf575b124d132db993ae6c61719cff5",
+ "allowed_paths_after_base": [
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/live_stamp.js",
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/index.js",
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml",
+  "execution/gtm_client_workflows/greenjobs_redesign/deploy/",
+  "tests/greenjobs_redesign/platform/live_stamp.test.mjs",
+  "deliverables/greenjobs_migration_2026-11-06/qa/",
+  ".claude/brain/",
+  "tests/greenjobs_redesign/platform/routes.test.mjs",
+  "tests/greenjobs_redesign/smoke/test_release_first_deploy.py"
+ ],
+ "expires_utc": "2026-12-11T22:59:00Z",
+ "approved_by": "operator",
+ "approved_at": "2026-12-11",
+ "operator_quote": "Yes fine, one time waive but why wasn't it run again? Why is it skipped every time?",
+ "question_answered": "Do you approve a one-time waiver of the 97-journey rule for this release, with your words recorded in the release log?",
+ "scope": "Waives only the 97/97 matrix count, once, for the release of 8ed98782 plus the live job counter fix. The staging smoke must still be status pass with checks and 0 SKIP; staging record, preflight, lock, production smoke and auto-rollback all still run. The 97 journeys are still owed and run on 11 Dec."
+}

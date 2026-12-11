@@ -145,9 +145,14 @@ test('GAP 1: the staging Pages _routes.json is exactly the production route path
   ].join('\n');
   const got = JSON.parse(execFileSync('python3', ['-c', code], { cwd: REPO, encoding: 'utf8' }));
   for (const [ed, zone] of [['ie', 'greenjobs.ie'], ['uk', 'greenjobs.co.uk']]) {
-    const want = [...new Set(productionRoutes().filter((r) => r.zone === zone && !r.pattern.endsWith(`${zone}/*`)).map((r) => r.pattern.slice(r.pattern.indexOf('/'))))];
+    const all = [...new Set(productionRoutes().filter((r) => r.zone === zone && !r.pattern.endsWith(`${zone}/*`)).map((r) => r.pattern.slice(r.pattern.indexOf('/'))))];
+    // 11 Dec live counter: /{ed}/* is a production route; Pages refuses a rule covered by a broader splat,
+    // so every path under it collapses into that one rule. Every production path must still be covered.
+    assert.ok(all.includes(`/${ed}/*`), `${ed}: the page route is a production route`);
+    const want = all.filter((p) => p === `/${ed}/*` || !p.startsWith(`/${ed}/`));
     assert.deepEqual([...got[ed].include].sort(), want.sort(), ed);
-    assert.deepEqual(got[ed].exclude, [`/${ed}/sectors/`, `/${ed}/sectors/index.html`, `/${ed}/employers/`, `/${ed}/employers/index.html`]);
+    for (const p of all) assert.ok(got[ed].include.some((i) => i === p || (i.endsWith('/*') && p.startsWith(i.slice(0, -1)))), `${ed}: ${p} covered`);
+    assert.deepEqual(got[ed].exclude, []);
     assert.ok(!got[ed].include.includes('/*'), 'never the catch-all: the board home stays on Pages');
   }
 });

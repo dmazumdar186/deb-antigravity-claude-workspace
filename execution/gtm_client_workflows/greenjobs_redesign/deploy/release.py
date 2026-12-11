@@ -529,11 +529,17 @@ def production_route_paths(data: dict[str, Any], site: str) -> list[str]:
 
 
 def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
-    """Pages _routes.json: include = the production-routed paths; exclude the static sectors and employers
-    overviews, which the Worker hands back to the origin in production (index.js STATIC_UNDER_ROUTE) and which would
-    loop here.
+    """Pages _routes.json: include = the production-routed paths. Nothing is excluded: the Worker's own request for a
+    static page (x-gj-fallback) is answered by the proxy from the project's static files (pages_proxy/_worker.js),
+    as the Pages origin answers it in production, so the static overviews no longer loop.
     """
     inc = production_route_paths(data, site)
+    # Pages refuses overlapping rules: a path already covered by a broader splat (/ie/* covers /ie/jobs*) is dropped
+    inc = [
+        p
+        for p in inc
+        if not any(q != p and q.endswith("*") and p.startswith(q[:-1]) for q in inc)
+    ]
     if not inc or len(inc) > 90:  # floor and ceiling (Pages allows 100 rules in all)
         raise GateError(
             f"board proxy {site}: {len(inc)} production route paths (want 1..90)"
@@ -541,12 +547,7 @@ def pages_routes_json(data: dict[str, Any], site: str) -> dict[str, Any]:
     return {
         "version": 1,
         "include": inc,
-        "exclude": [
-            f"/{site}/sectors/",
-            f"/{site}/sectors/index.html",
-            f"/{site}/employers/",
-            f"/{site}/employers/index.html",
-        ],
+        "exclude": [],
     }
 
 
