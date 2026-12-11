@@ -279,9 +279,11 @@ test('CV search: CV access on and not expired; anonymous / inactive candidates n
   assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'cv.view'")[0].n, 1);
 });
 
-test('CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent)', () => {
-  assert.equal(cvVisible({ anon: null, active: null }), true);
+test('CV visibility rule: listed only on an explicit "not anonymous" answer and not marked inactive (no answer = hidden, fail closed)', () => {
+  assert.equal(cvVisible({ anon: null, active: null }), false);
+  assert.equal(cvVisible({ anon: '', active: null }), false);
   assert.equal(cvVisible({ anon: '0', active: '1' }), true);
+  assert.equal(cvVisible({ anon: 'false', active: null }), true);
   assert.equal(cvVisible({ anon: '1', active: '1' }), false);
   assert.equal(cvVisible({ anon: 'True', active: null }), false);
   assert.equal(cvVisible({ anon: '0', active: '0' }), false);
