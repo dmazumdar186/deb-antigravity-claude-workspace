@@ -36,6 +36,8 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 from html.parser import HTMLParser
+
+import defusedxml.ElementTree as DefusedET
 from pathlib import Path
 from typing import Any, Callable
 
@@ -770,7 +772,8 @@ def is_gaia(employer: str | None) -> bool | None:
 def load_board(path: Path, site: str | None = None) -> list[dict]:
     """Board jobs from scrape_greenjobs JSON ({site, jobs}), a plain list, or a GreenJobs RSS file."""
     if path.suffix.lower() == ".xml":
-        root = ET.parse(path).getroot()
+        # defusedxml blocks XXE and entity-expansion ("billion laughs") attacks on the feed file.
+        root = DefusedET.parse(path).getroot()
         out = []
         for it in root.iter("item"):
             link = it.findtext("link") or ""
