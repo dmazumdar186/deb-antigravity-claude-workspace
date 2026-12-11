@@ -107,6 +107,9 @@ elif [ "$MODE" = promote ]; then
   ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
   unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
   trap unlock EXIT
+  # GRE-INT-176: a promote refused before any deploy writes no new record, so a record left by an earlier run would
+  # look like this run's deploy and trigger a rollback to ITS previous release. Only this run's record may be read.
+  rm -f "$LEDGER/deploy_record.json" "$LEDGER/smoke.json"
   rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
     --staging-record staging_ledger/deploy_record.json \
     ${GJ_GATE_OVERRIDE:+--gate-override "$GJ_GATE_OVERRIDE" --smoke-result staging_ledger/smoke.json} || rc=$?
