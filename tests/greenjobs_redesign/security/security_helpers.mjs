@@ -10,10 +10,11 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '../../..');
-export const QA = path.join(REPO, '.tmp', 'security_qa');
+// GJ_QA_DIR and GJ_QA_BASE let a second local worker run on its own persistence and port (defaults unchanged).
+export const QA = process.env.GJ_QA_DIR ? path.resolve(process.env.GJ_QA_DIR) : path.join(REPO, '.tmp', 'security_qa');
 // localhost, not 127.0.0.1: the harness HOST_SITE_MAP matches on hostname without port, and the
 // "localhost" key is the one that resolves the ie site for the local worker.
-export const BASE = 'http://localhost:8787';
+export const BASE = process.env.GJ_QA_BASE || 'http://localhost:8787';
 export const SITE_ORIGIN = BASE;
 const WRANGLER = process.env.WRANGLER_BIN || 'wrangler';
 const CFG = ['--local', '--config', path.join(QA, 'wrangler.toml'), '--persist-to', path.join(QA, 'state')];
