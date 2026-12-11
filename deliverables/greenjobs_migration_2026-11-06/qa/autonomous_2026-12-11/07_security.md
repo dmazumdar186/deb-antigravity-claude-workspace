@@ -79,7 +79,7 @@ Inventory is built from dispatch patterns in `src/index.js`, `src/routes/*.js`, 
 
 Count: 49 route rows. Rows with at least one test: 21 (rows 1, 2, 12-16, 18, 19, 21, 23 partial, 24, 25, 28, 29 partial, 30, 31, 35, 37 to 41 and 45 partial, 48, 49). Rows with no test: 28. Partial rows are counted under "yes" only where the table shows a direct test.
 
-Not tested, and why: most public HTML and static routes, board pages, and alert and newsletter confirmation tokens (rows 3 to 10). Staff-positive paths for every staff route (row 34 to 47), because the JWKS URL is hard-coded and cannot be reached in the local run (F2). Employer folder and credit routes (rows 32 to 33). Promote and manifest (rows 26, 27). Candidate CV upload and profile edit beyond the cases above (row 17).
+Not tested, and why: most public HTML and static routes, board pages, and alert and newsletter confirmation tokens (rows 3 to 10). Staff-positive paths for every staff route (row 34 to 47), because the JWKS origin comes from the `ACCESS_TEAM_DOMAIN` variable (`src/auth.js:18`) and the local run has no JWKS (F2). Staff-positive paths were verified separately in isolation with a stubbed fetch and a synthetic JWKS (`platform_worker/test/staff_positive.test.mjs`, 16/16; see `07c_security_staff_auth_f2.md`). Employer folder and credit routes (rows 32 to 33). Promote and manifest (rows 26, 27). Candidate CV upload and profile edit beyond the cases above (row 17).
 
 ## 3. Test results
 
@@ -126,7 +126,7 @@ Labels: verified (observed in this run or confirmed by reading source), implemen
 | ID | Finding | Severity | File:line | Label |
 |---|---|---|---|---|
 | F1 | Under `wrangler dev --local`, the Worker failed to start with "Incorrect type for map entry 'FALLBACK_HEADER'" and a RateCounter export warning. The module has named constant exports alongside the default handler export. A shim in `.tmp/security_qa/entry.js` re-exports only the default and `RateCounter`, and the suite then ran. Production deploy was not tested. | Low (dev-runtime compatibility, not a product exposure) | `src/index.js:50` (`FALLBACK_HEADER`); `src/index.js` ~565 (`export { RateCounter }`) | verified locally; production not verified |
-| F2 | Staff-positive paths cannot be exercised over HTTP. The JWKS URL is built as `https://${ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs` with no local override, so every valid staff JWT fails with 503. Staff-only routes (rows 34 to 47) are covered only by negative tests (401, 403, 503). | Coverage gap (not a vulnerability) | `src/auth.js` (`verifyAccessJwt` JWKS fetch; exact line not recorded) | blocked (needs an in-process JWKS harness, not approved) |
+| F2 | Staff-positive paths cannot be exercised over HTTP. The JWKS origin is read from the `ACCESS_TEAM_DOMAIN` variable (`https://${ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs`, `src/auth.js:18`). A local run without that JWKS gives 503 for every staff JWT, so HTTP-level staff-positive tests cannot run locally. Staff-only routes (rows 34 to 47) are covered by negative tests over HTTP, and by staff-positive tests in isolation with a stubbed fetch and a synthetic JWKS (16/16, `platform_worker/test/staff_positive.test.mjs`). The staff-positive path is verified in isolation only, not against the live Access JWKS. | Coverage gap (not a vulnerability) | `src/auth.js:18` (`verifyAccessJwt`) | partly closed: isolated staff-positive verified; live Access path not verified |
 | F3 | Rate-limit client key falls back to the literal `'unknown'` when `CF-Connecting-IP` is missing, so all header-less requests share one bucket. Production sits behind Cloudflare, which sets the header. The local run shows this as a harness artifact. | Info | `src/util.js:75-77` (`clientIp`) | verified by source reading; not exercised as a bypass |
 | F4 | `apply.js` checks for the `cv` part (400 `cv_required`) before the `apply-ip` rate gate, so a request with no CV is not counted against the IP limit. The request returns 400 without doing work, so there is no data exposure. This matches the comment at `apply.js:127-129`. Worth recording, since a caller can probe the endpoint without consuming its quota. | Low (design note) | `src/routes/apply.js:129-132` | verified (R-04 needed a `cv` part to reach the limiter; source read) |
 | F5 | Harness-only: HOST_SITE_MAP has a key `127.0.0.1:8787`, but the port is stripped before lookup and there is no `127.0.0.1` key, so that key never matches. The harness uses `localhost`. | Info (harness config) | `.tmp/security_qa/wrangler.toml` | verified |
@@ -145,7 +145,7 @@ Labels: verified (observed in this run or confirmed by reading source), implemen
 
 ## 6. Open items for the operator
 
-1. Whether an in-process JWKS harness (`platform/helpers.mjs`) may be used for staff-positive tests. The brief says HTTP, so I have not used it (F2).
+1. Whether the live Cloudflare Access JWKS path needs a staged verification (F2). The isolated stubbed-fetch staff-positive tests are done (16/16); the live path is not verified.
 2. Whether F1 is filed as a product issue (named constant exports in the Worker entry) or as a dev-tooling issue. Product code was not changed.
 3. Whether the coverage gaps in F8 should be covered in a second pass.
 
