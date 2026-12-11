@@ -4280,8 +4280,18 @@ def run_node_tests(src: Path) -> tuple[int, int] | None:
         # A build started from inside `node --test` (tests/greenjobs_redesign/dashboard_dom.test.mjs) inherits
         # NODE_TEST_CONTEXT, which turns this child runner into a reporter-less subtest and its counts unreadable.
         child_env = {k: v for k, v in os.environ.items() if k != "NODE_TEST_CONTEXT"}
-        proc = subprocess.run(["node", "--test", "lib.test.js"], cwd=str(src / "js"), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180, env=child_env)
+        # Pin the TAP reporter: Node 24's default reporter for piped stdout is "spec" ("ℹ pass N"), which this
+        # parser cannot read, so the build counted 0 passed and failed. CI python-pytest, 11 Dec 2026.
+        proc = subprocess.run(
+            ["node", "--test", "--test-reporter=tap", "lib.test.js"],
+            cwd=str(src / "js"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            env=child_env,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"      node tests not run: {type(exc).__name__}: {exc}")
         return None
