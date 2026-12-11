@@ -77,7 +77,6 @@ class GateError(RuntimeError):
 # ------------------------------------------------------------------ SQL templates
 
 
-
 def load_templates() -> dict[str, str]:
     t = si.load_named(UPSERTS_0003)
     base = si.load_upserts(UPSERTS)
@@ -241,12 +240,15 @@ def build_batches(
                 board_job_id(p["board_site"], p["board_id"])
             )
     want = sites or ["ie", "uk"]
+    # Only a feed the fetch marked complete (feed.json full_feed true, set from a header-verified X-WP-Total walk)
+    # may close jobs. Anything else, including a feed.json with no flag, is partial: it upserts and closes nothing.
+    full = feed.get("full_feed") is True
     out: dict[str, dict] = {
         s: {
             "source": SOURCE,
             "site": s,
-            "full_feed": True,  # Gaia publishes its whole catalogue: the feed is authoritative (see gaia_feed_sync.fetch_paged)
-            "close_missing": True,
+            "full_feed": full,
+            "close_missing": full,
             "taxonomy": {
                 "version": tax.version,
                 "frozen": tax.frozen,
