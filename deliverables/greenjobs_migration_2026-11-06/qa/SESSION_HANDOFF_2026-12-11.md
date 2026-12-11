@@ -13,6 +13,8 @@ Read this file, then `MASTER_OPEN_ITEMS.md` (section H) and `MISTAKES_LEDGER.md`
 7. 08:37 CET: "Yes fine, one time waive but why wasn't it run again? Why is it skipped every time?" (answers: "Do you approve a one-time waiver of the 97-journey rule for this release, with your words recorded in the release log?"). The "why" was answered in chat (section 6).
 8. 08:42 CET: asked for this handoff; "I was led to believe we are opening new context windows every time but we are not, just auto compacting. And thus is killing my tokens".
 
+9. 08:44 CET, verbatim: "Also regarding the inbox add to the context to remove Rashieda and only keep me for the tests". Reading (mine): every test that sends or checks mail (inbox journeys, staging smoke, post-release apply check) uses ONLY the operator's own address as recipient and inbox; Rashieda's addresses are removed from any test recipient list or test config. Before the first inbox test, list where a Rashieda address appears in test/staging config and remove it there. This does NOT touch production staff access or the live staff notice list; if a live list would have to change, ask the operator first.
+
 ## 2. State of the world (checked 11 Dec, where stated)
 1. origin/main = 8ed98782abf575b124d132db993ae6c61719cff5, CI green. Test site staging-gj runs it: full smoke PASS, 0 SKIP; operator basic QA passed (enable/disable, edit, create job, create company with logo). Edge, boundary, negative cases NOT tested.
 2. PRODUCTION DOES NOT HAVE 8ed98782. It serves ddfad5a9 (Worker version c6c86410-877d-4af5-96b8-4954a3c2ff46; Pages ie be67dc0f-ef49-4bf9-af32-3d8f73538d80, uk c24b4454-dda3-4bf9-b2fd-b9a6c987e820). Prod D1 at migration 0019 (0020, 0021 not applied).
