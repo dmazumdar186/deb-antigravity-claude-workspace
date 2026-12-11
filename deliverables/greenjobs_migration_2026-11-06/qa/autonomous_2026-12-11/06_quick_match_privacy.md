@@ -89,3 +89,48 @@ Labels: verified (test run), implemented-unverified (code read only), failed, no
 3. Add `autocomplete="off"` to the textarea.
 4. Exclude the query from the Worker cache key, or never render `?fit=`.
 5. Wire `quick_match_privacy.test.mjs` into `run_all.py` or `COVERAGE.md`.
+
+## Fix applied: quick match keeps CV text on device (round 1)
+
+Branch `worktree-agent-af058b106119265bf`. Scope: D1 (JS-off submit sends CV), D2 (`?q=` from CV terms), D3 (CV in `#fit=` share fragment), B2 (share click writes marker to address bar), D4 (textarea restored by history back). The public promise wording is unchanged.
+
+### What changed
+
+- `src/templates/_fit.html`: form is `hidden` in the HTML and shown only by `fit.js`; `<noscript>` explains that the tool needs JavaScript and that nothing is sent; textarea has no `name` and `autocomplete="off"`; form has `autocomplete="off"`; share button, status span and share note removed.
+- `src/js/fit.js`: no `#fit=` write, no `encodeFit`; "Open the full search" link has no `?q=`; a legacy `#fit=` fragment is cleared with `history.replaceState` and never restored. `lib.js` unchanged.
+- `site/` (three affected files copied from a fresh build: `js/fit.js`, `uk/jobs/index.html`, `ie/jobs/index.html`); `platform_worker/src/site_assets.gen.js` regenerated (`--check` ok).
+- `tests/greenjobs_redesign/quick_match_privacy.test.mjs` rewritten: assertions converted, none loosened.
+- `tests/greenjobs_redesign/test_build.py` (panel B2, visual 21): share-era assertions inverted to require their absence.
+- `tests/greenjobs_redesign/verify_browser.mjs`: asserts no hash and no search is written.
+- `tests/greenjobs_redesign/TEST_CASES.md`: PB-2 rewritten.
+
+### Evidence
+
+| Run | Command | Result | Time |
+|---|---|---|---|
+| RED 1, original test, unchanged code | `node tests/greenjobs_redesign/quick_match_privacy.test.mjs` | exit 1, 15 pass, 2 fail (E1 `?q=`; C1 5 requests carry marker) | 8 s |
+| RED 2, new test, HEAD site (`git archive`) | same, against HEAD `site/` | exit 1, 15 pass, 10 fail (A5, E1, B2, B4, C1, C2, C3, C5, F1, F2) | - |
+| GREEN, fixed site | same, against the rebuilt deliverable site | exit 0, 25 pass, 0 fail | about 6 s |
+| Build | `build_site.py --src deliverables/greenjobs_redesign_2026-09-22/src --out .tmp/site_fix_*` | exit 0; 165 roles, 236 pages, css 84.7 KB (budget 85), js 135.9 KB (budget 139) (was 137.0 KB); node tests 38 pass, 0 fail | 6 s |
+| pytest | `tests/greenjobs_redesign/test_sanitise_xss.py test_pages_files.py smoke` | 305 passed, 3 warnings (Pillow deprecation, pre-existing) | 73 s |
+| dashboard_dom | `node --test tests/greenjobs_redesign/dashboard_dom.test.mjs` | 1 pass, 0 fail | 8 s |
+| test_build.py | `python3 tests/greenjobs_redesign/test_build.py` | NOT RUN: blocked by the redteam PreToolUse gate (see below) | - |
+
+Diff of new vs baseline jobs pages: only the fit panel changed.
+
+### Blocked
+
+- `test_build.py` is blocked by the redteam PreToolUse gate ("deploy call (wrangler deploy)"). It matched the assertion text `pages deploy` at line 1968 of the test file; the file runs no deploy. The gate was not bypassed. Re-run after commit is pending.
+
+### Not verified here
+
+- Production GA4 configuration (analytics markers are 0 in the build; the production code path is not exercised).
+- Cloudflare `_headers` CSP and Referrer-Policy at runtime (the local server sends neither).
+- Live Worker runtime, including the D5 cache-key behaviour (code read only).
+
+### Open items (decisions for the operator)
+
+1. `execution/gtm_client_workflows/greenjobs_redesign/ops/privacy_notice.py` (lines 287-288) still tells visitors that clicking "Copy shareable link" puts their text into the link. That is now false. Changing it is outward text and goes through `/redteam`; not changed here.
+2. `execution/gtm_client_workflows/greenjobs_redesign/capture_states.mjs` (lines 58-61) captures `#fit=` URLs, which no longer restore text. The screenshots are not a valid state capture for the panel with text.
+3. The committed `site/` differs from a fresh build in 262 pre-existing paths (logos, data, header/nav). Only three files were updated; a full regeneration is a separate decision.
+4. Share feature: removed. Replacing it needs a new privacy design.

@@ -1499,14 +1499,27 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
     # 1. cookie copy lists what is stored, never "nothing else"
     check("nothing else" not in home and all(w in home for w in ("theme", "edition", "saved roles", "weekly-email prompt", "dashboard view")),
           "panel B1: cookie dialog lists theme, edition, saved roles, subscribe prompt and dashboard view")
-    # 2. quick job match wording + share is explicit
+    # 2. quick job match wording; no share link, no URL write, form hidden until JS runs (CV stays on device)
     jobs = _read(out / "ie" / "jobs" / "index.html")
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "Keyword matching, not an assessment of your suitability." in jobs
-          and "Copy shareable link" in jobs and "The link contains your search words." in jobs and "Nothing is uploaded" not in jobs,
-          "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; share note says the link carries the search words")
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "Keyword matching, not an assessment of your suitability." in jobs
+        and "Copy shareable link" not in jobs
+        and "The link contains your search words." not in jobs
+        and "Nothing is uploaded" not in jobs
+        and "<noscript>" in jobs
+        and "data-fit-form hidden" in jobs
+        and 'name="fit"' not in jobs,
+        "panel B2 (re-worded round 2 B / R036): fit panel uses the client sentence verbatim; no share control or note; form hidden in HTML with a noscript explanation; textarea unnamed",
+    )
     fit_js = _read(SRC / "js" / "fit.js")
-    check(fit_js.count("'#fit=' + G.encodeFit(") == 1 and "Explicit opt-in" in fit_js.split("'#fit=' + G.encodeFit(")[0][-400:],
-          "panel B2: fit.js writes the hash only inside the share click handler")
+    check(
+        "'#fit=' +" not in fit_js
+        and "G.encodeFit(" not in fit_js
+        and "?q=" not in fit_js,
+        "panel B2: fit.js writes no #fit= fragment and no ?q= search term (CV text never reaches the URL)",
+    )
     # 3. B Corp: generic definition, no text claim beyond the mark's alt on public pages
     public = [p for p in out.rglob("index.html") if "for-keith" not in p.parts]
     bad = []
@@ -1581,7 +1594,10 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
             check(False, f"panel B10: every apply link carries data-ev ({p.relative_to(out)})")
             break
     else:
-        check(True, "panel B10: every apply link carries data-ev with job, employer, sector and region")
+        check(
+            True,
+            "panel B10: every apply link carries data-ev with job, employer, sector and region",
+        )
     check('data-ev="search"' in home and 'data-ev="search"' in jobs and 'data-ev="alert_signup"' in home and 'data-ev="newsletter_signup"' in home
           and 'data-ev="request_rates"' in emp_uk and 'data-ev="post_job_click"' in home, "panel B10: search, alert, newsletter, request-rates and post-job carry data-ev")
     main_js = _read(SRC / "js" / "main.js")
@@ -1814,8 +1830,13 @@ def test_r2b_visitor_voice_and_shell(tmp_root: Path):
         and "M16 2c6 6 12 10" not in home,
         "logo 2026-12-09: header, menu and footer all show the client's logo image; the old leaf mark is gone",
     )
-    # 21: client sentence verbatim beside the input; share note honest about contents
-    check("Your information is processed on your device and is not uploaded or stored." in jobs and "The link contains your search words." in jobs, "r2b R036 / visual 21: fit hint verbatim, share note names the search words")
+    # 21: client sentence verbatim beside the input; no share note (share feature removed: CV text never goes into a link)
+    check(
+        "Your information is processed on your device and is not uploaded or stored."
+        in jobs
+        and "The link contains your search words." not in jobs,
+        "r2b R036 / visual 21: fit hint verbatim, no share note",
+    )
     # 26: guides: empty heading gone, closing line once
     check("Career advice and market reports" not in guides and guides.count("More guides follow as the data grows.") == 1, "r2b visual 26: empty guides heading hidden; one closing line")
     # 28: audience tiles: neutral sentences, not italic placeholders

@@ -4,9 +4,10 @@
 //   request is recorded (cross-origin ones are aborted). Asserts the marker never
 //   appears in any request URL, header or body, in localStorage, sessionStorage,
 //   cookies or Cache Storage, and that the fit.js and lib.js sources contain no
-//   network or storage API. Scenarios: typed input (JS on), share link and reload,
-//   no-JS form submit, and the "Open the full search" link. Assertions that the
-//   product currently fails are kept as FAIL lines, not weakened.
+//   network or storage API. Scenarios: typed input (JS on), no share link and no
+//   fragment written, JS-off (form hidden, noscript present, forced submit sends
+//   nothing), the "Open the full search" link (plain, no query), and history back
+//   (no restored text, autocomplete off).
 // inputs: optional site dir argument or SITE env (default: the served site/ copy in
 //   deliverables/greenjobs_redesign_2026-09-22); PORT env (default 8762).
 // outputs: PASS / FAIL / INFO lines on stdout; exit 1 on any FAIL.
@@ -34,7 +35,7 @@ const CV = [
   'Synthetic test profile, not a real person. Ecologist with five years of Phase 1 habitat surveys and EIA chapters.',
   'GIS mapping and biodiversity net gain, Bristol.',
 ].join('\n');
-// Matched by 7-character prefix so the stemmed term the link really carries (e.g. "biodiversit") counts.
+// Matched by 7-character prefix so the stemmed term a link could carry (e.g. "biodiversit") counts.
 const CV_WORDS = ['ecologist', 'habitat', 'surveys', 'biodiversity', 'bristol', 'mapping', 'chapters', 'synthetic', 'profile']
   .map((w) => w.slice(0, 7));
 const norm = (s) => String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -55,7 +56,7 @@ if (!existsSync(join(SITE, 'uk', 'jobs', 'index.html'))) {
 
 // Record every request; allow only the local origin, abort everything else.
 // stripScripts: emulate JS-off by removing every executable <script> from the HTML document.
-// (Playwright's element actions need page JS, so javaScriptEnabled:false cannot drive the form.)
+// (Playwright's element actions need page JS, so javaScriptEnabled:false cannot drive the page.)
 const SCRIPT_RE = /<script\b(?![^>]*type="application\/json")[^>]*>[\s\S]*?<\/script>/gi;
 function instrument(ctx, stripScripts = false) {
   const log = [];
@@ -124,73 +125,94 @@ async function scenarioTyped(browser) {
   check(sw === 0, `A3 no service worker registered (${sw})`);
   const st = await stored(page, ctx);
   check(storedHits(st).length === 0, `A4 marker absent from localStorage, sessionStorage, cookies, Cache Storage (${st.length} entries inspected)`);
-  const href = await page.getAttribute('[data-fit-out] a[href*="?q="]', 'href');
-  check(!!href && !leaks([{ url: new URL(href, ORIGIN).href, headers: {}, post: '' }], MARKER_N).length, 'A5 "Open the full search" href has no marker');
+  const link = page.locator('[data-fit-out] a', { hasText: 'Open the full search' });
+  const href = await link.getAttribute('href');
+  check(!!href && href.indexOf('?') < 0 && href.indexOf('#') < 0 && leaks([{ url: new URL(href, ORIGIN).href, headers: {}, post: '' }], MARKER_N).length === 0,
+    `A5 "Open the full search" links to the plain jobs page: no query, no fragment, no marker (href ${href})`);
 
-  // E: clicking the link is a navigation to our own server; does a CV word travel with it?
+  // E: clicking the link is a navigation to our own server; does a query or a CV word travel with it?
   const clickFrom = log.length;
-  await Promise.all([page.waitForURL(/[?&]q=/, { timeout: 15000 }), page.click('[data-fit-out] a[href*="?q="]')]);
+  await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), link.click()]);
   const linkReqs = log.slice(clickFrom);
+  const queries = linkReqs.map((e) => new URL(e.url).search).filter((q) => q);
   const cvWords = cvWordLeaks(linkReqs);
-  const leakedQ = linkReqs.map((e) => new URL(e.url).search).filter((q) => q).join(' ') || 'none';
-  check(cvWords.length === 0, `E1 clicking "Open the full search" sends no CV-derived word (${cvWords.length} requests; query sent: ${leakedQ})`);
+  check(queries.length === 0 && cvWords.length === 0,
+    `E1 clicking "Open the full search" sends no query string and no CV-derived word (${linkReqs.length} requests; query strings sent: ${queries.length})`);
   await ctx.close();
 }
 
 async function scenarioShare(browser) {
-  console.log('--- B: share link and reload, JS on');
+  console.log('--- B: no share link; address bar never written; incoming #fit= cleared, not restored');
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const log = instrument(ctx);
   const page = await ctx.newPage();
   await typeCv(page);
-  check(!(await page.evaluate(() => location.hash)), 'B1 no hash in the URL before the share click');
-  const beforeShare = log.length;
-  await page.click('[data-fit-share]');
-  await page.waitForFunction(() => location.hash.indexOf('#fit=') === 0, null, { timeout: 5000 });
   const hash = await page.evaluate(() => location.hash);
-  info(`B2 share click writes ${hash.length} chars to the address bar; it carries the marker tokens: ${norm(hash).includes(MARKER_N) ? 'yes (by design, see _fit.html note)' : 'no'}`);
-  check(leaks(log.slice(beforeShare), MARKER_N).length === 0, 'B3 share click sends no request carrying the marker');
-  const beforeReload = log.length;
-  await page.reload({ waitUntil: 'load' });
-  await page.waitForSelector('[data-fit-out] .hit', { timeout: 15000 });
-  const reloadReqs = log.slice(beforeReload);
-  check(leaks(reloadReqs, MARKER_N).length === 0, `B4 reload from the #fit= hash sends no request carrying the marker (${reloadReqs.length} requests)`);
-  check(storedHits(await stored(page, ctx)).length === 0, 'B5 marker absent from storage after share and reload');
+  const search = await page.evaluate(() => location.search);
+  check(hash === '' && search === '', `B1 typing writes nothing to the address bar (hash "${hash}", query "${search}")`);
+  const shareControls = await page.locator('[data-fit-share], [data-fit-sharenote]').count();
+  const shareText = await page.locator('text=Copy shareable link').count();
+  check(shareControls === 0 && shareText === 0,
+    `B2 no "Copy shareable link" control and no "link contains your search words" note (${shareControls + shareText} found)`);
+  check(storedHits(await stored(page, ctx)).length === 0, 'B3 marker absent from storage after typing');
+  // An old share link (#fit=...) must not restore any text, and its fragment must be cleared.
+  // A fresh page: a goto that differs only by fragment is a same-document navigation and keeps the typed text.
+  const legacy = await ctx.newPage();
+  await legacy.goto(ORIGIN + JOBS + '#fit=ZWNvbG9naXN0', { waitUntil: 'load' });
+  await legacy.waitForFunction(() => !!window.GJFit, null, { timeout: 15000 });
+  await legacy.waitForTimeout(600);
+  const restoredValue = await legacy.evaluate(() => document.getElementById('fit-q').value);
+  const hashAfter = await legacy.evaluate(() => location.hash);
+  check(restoredValue === '' && hashAfter === '',
+    `B4 an incoming #fit= link restores no text and the fragment is cleared (textarea length ${restoredValue.length}, hash "${hashAfter}")`);
+  check(leaks(log, MARKER_N).length === 0, `B5 no request in the share flow carries the marker (${log.length} requests)`);
   await ctx.close();
 }
 
 async function scenarioNoJs(browser) {
-  console.log('--- C: form submit with JavaScript disabled');
+  console.log('--- C: JavaScript off');
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const log = instrument(ctx, true);
   const page = await ctx.newPage();
   await page.goto(ORIGIN + JOBS, { waitUntil: 'load' });
   check(!(await page.evaluate(() => !!window.GJFit)), 'C0 page scripts absent (fit.js never ran)');
-  info(`C0 form action attribute: ${JSON.stringify(await page.getAttribute('[data-fit-form]', 'action'))} (absent means the browser submits to the current URL with GET)`);
-  await page.fill('#fit-q', CV);
-  await Promise.all([page.waitForURL(/[?&]fit=/, { timeout: 15000 }), page.click('[data-fit-form] button[type="submit"]')]);
+  const hidden = await page.getAttribute('[data-fit-form]', 'hidden');
+  check(hidden !== null, 'C1 the form is hidden in the HTML, so a JavaScript-off visitor has nothing to type into or press');
+  const served = readFileSync(join(SITE, 'uk', 'jobs', 'index.html'), 'utf8');
+  check(/<noscript>[\s\S]*?needs JavaScript[\s\S]*?<\/noscript>/.test(served),
+    'C2 a <noscript> says the tool needs JavaScript so the CV stays on the device');
+  check((await page.getAttribute('#fit-q', 'name')) === null, 'C3 the textarea has no name, so even a forced submit sends no CV field');
+  // Force the submit a JS-off visitor cannot reach, with the CV in the box, and see what leaves the device.
+  await page.evaluate((cv) => { document.getElementById('fit-q').value = cv; }, CV);
+  const fixture = await page.evaluate(() => document.getElementById('fit-q').value);
+  check(norm(fixture).includes(MARKER_N), 'C4 fixture: the CV text is in the textarea before the forced submit');
+  await page.evaluate(() => { document.querySelector('[data-fit-form]').requestSubmit(); }).catch(() => { /* navigation may end the context */ });
+  await page.waitForTimeout(1000);
   const leak = leaks(log, MARKER_N);
-  check(leak.length === 0, `C1 marker absent from every request URL, header and body with JS off (${leak.length} requests carry it)`);
+  check(leak.length === 0, `C5 marker absent from every request URL, header and body after a forced JS-off submit (${leak.length} requests carry it)`);
   for (const e of leak) {
     const where = [];
     if (norm(e.url).includes(MARKER_N)) where.push('request URL');
     for (const [k, v] of Object.entries(e.headers)) if (norm(v).includes(MARKER_N)) where.push(`header ${k}`);
     if (norm(e.post).includes(MARKER_N)) where.push('body');
-    info(`C1 leaking request: ${e.method} ${new URL(e.url).pathname} to our origin; marker in ${where.join(', ')}`);
+    info(`C5 leaking request: ${e.method} ${new URL(e.url).pathname} to our origin; marker in ${where.join(', ')}`);
   }
   await ctx.close();
 }
 
 async function scenarioRestore(browser) {
-  console.log('--- F: CV text after navigating away and back (browser-side retention)');
+  console.log('--- F: CV text after navigating away and back');
   const ctx = await browser.newContext({ serviceWorkers: 'block' });
   const page = await ctx.newPage();
   await typeCv(page);
   await page.goto(ORIGIN + '/uk/index.html', { waitUntil: 'load' });
   await page.goBack({ waitUntil: 'load' });
-  await page.waitForFunction(() => !!document.querySelector('#fit-q'), null, { timeout: 15000 });
+  await page.waitForFunction(() => !!window.GJFit, null, { timeout: 15000 });
+  await page.waitForTimeout(600);
   const restored = await page.evaluate(() => document.querySelector('#fit-q').value);
-  info(`F1 textarea value after history back: ${restored.includes('QJM') ? 'CV text restored by the browser' : 'empty'}; textarea has no autocomplete="off"`);
+  check(!norm(restored).includes(MARKER_N), `F1 CV text is not restored by history back (textarea length ${restored.length})`);
+  const ac = [await page.getAttribute('#fit-q', 'autocomplete'), await page.getAttribute('[data-fit-form]', 'autocomplete')];
+  check(ac[0] === 'off' && ac[1] === 'off', `F2 textarea and form carry autocomplete="off" (textarea "${ac[0]}", form "${ac[1]}")`);
   await ctx.close();
 }
 
@@ -206,6 +228,12 @@ function staticChecks() {
     const hits = lines.map((l, i) => [i + 1, l]).filter(([, l]) => pat.test(l));
     check(hits.length === 0, `S ${label}: no network, storage or cookie API (${hits.length} matches${hits.length ? ' at lines ' + hits.map((h) => h[0]).join(',') : ''})`);
   }
+  // fit.js must never put the typed text, or a term from it, into the URL: no "#fit=" + value
+  // (the old share write), no "?q=" + term (the old search link), no encodeFit/decodeFit.
+  // Reading or clearing an old #fit= fragment is allowed.
+  const writes = readFileSync(join(SRC, 'js', 'fit.js'), 'utf8').split('\n').map((l, i) => [i + 1, l])
+    .filter(([, l]) => /'#fit='\s*\+|\?q=|encodeFit|decodeFit/.test(l));
+  check(writes.length === 0, `S src/js/fit.js writes no #fit= fragment and no ?q= term (${writes.length} matches${writes.length ? ' at lines ' + writes.map((h) => h[0]).join(',') : ''})`);
   const html = readFileSync(join(SITE, 'uk', 'jobs', 'index.html'), 'utf8');
   // Only tags that fetch a resource count; canonical and hreflang <link> tags are not loads.
   const loadTags = [...html.matchAll(/<(script|img|iframe|link)\b[^>]*>/gi)].map((m) => m[0])
