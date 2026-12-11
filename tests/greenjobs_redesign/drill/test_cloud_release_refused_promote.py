@@ -55,8 +55,23 @@ if cmd == "promote":
             "rollback": None,
         }
         (ledger / "deploy_record.json").write_text(json.dumps(rec), encoding="utf-8")
+        # DECISION 4: the durable intent is written before the first mutation; it names the exact LKG to restore
+        intent = {
+            "env": "production",
+            "run_id": "stub-run",
+            "target_sha": os.environ["STUB_SHA"],
+            "stage": "worker_promoted",
+            "lkg": {"sha": "0" * 40, "worker_version_id": "V_LIVE", "pages_deployments": {"ie": "D_LIVE"}},
+        }
+        (ledger / "promotion_intent.json").write_text(json.dumps(intent), encoding="utf-8")
         print("deploy failed after the Worker was deployed", file=sys.stderr)
         sys.exit(1)
+if cmd == "recover":
+    if "--execute" in args:
+        ledger = pathlib.Path(args[args.index("--ledger-dir") + 1])
+        stored = json.loads((ledger / "promotion_intent.json").read_text(encoding="utf-8"))
+        (ledger / "recovered.json").write_text(json.dumps(stored["lkg"]), encoding="utf-8")
+    sys.exit(0)
 sys.exit(0)
 """
 
@@ -165,16 +180,39 @@ def test_refused_promote_without_any_record_does_not_roll_back(sandbox):
     assert _rollback_calls(sandbox) == []
 
 
-def test_failed_deploy_rolls_back_to_its_own_recorded_previous(sandbox):
-    """Positive control: a promote that deployed and then failed must still roll back to the release that was live
-    before it. Passes on the original and must keep passing after the fix."""
+def _recover_execute_calls(sb: dict) -> list[list[str]]:
+    if not sb["log"].exists():
+        return []
+    calls = [
+        json.loads(line)
+        for line in sb["log"].read_text(encoding="utf-8").splitlines()
+        if line
+    ]
+    return [c for c in calls if c and c[0] == "recover" and "--execute" in c]
+
+
+def test_failed_deploy_recovers_to_the_stored_lkg_not_a_record(sandbox):
+    """A promote that deployed and then failed is recovered by `release.py recover --execute` to the EXACT LKG stored
+    in the durable promotion intent. The script must not roll back from a deploy record any more (strengthened from
+    the earlier 'rollback --record' positive control, which restored whatever `previous` a record carried).
+    """
     _seed_stale_production_record(sandbox["root"])
     proc = _run_promote(sandbox, "deploy_fail")
     assert proc.returncode == 1, proc.stdout + proc.stderr
-    calls = _rollback_calls(sandbox)
+    assert (
+        _rollback_calls(sandbox) == []
+    ), "the record-driven rollback must be gone; recovery replaces it"
+    calls = _recover_execute_calls(sandbox)
     assert len(calls) == 1, proc.stdout + proc.stderr
-    record_arg = calls[0][calls[0].index("--record") + 1]
-    # the script runs in the sandbox root, so its relative --record path resolves there, not in the pytest cwd
-    restored = json.loads((sandbox["root"] / record_arg).read_text(encoding="utf-8"))
-    assert restored["sha"] == sandbox["sha"]
-    assert restored["previous"]["worker_version_id"] == "V_LIVE"
+    assert (
+        calls[0][calls[0].index("--ledger-dir") + 1]
+        == ".tmp/greenjobs_release/production"
+    )
+    # the stub recover writes what it was asked to restore; it must be the stored LKG (V_LIVE / D_LIVE)
+    restored = json.loads(
+        (
+            sandbox["root"] / ".tmp/greenjobs_release/production/recovered.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert restored["worker_version_id"] == "V_LIVE"
+    assert restored["pages_deployments"] == {"ie": "D_LIVE"}

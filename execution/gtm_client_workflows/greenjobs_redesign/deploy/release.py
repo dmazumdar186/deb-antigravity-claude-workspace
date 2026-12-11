@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -1277,6 +1278,54 @@ def gaia_feed_generated(path: Path) -> str | None:
     return str(feed.get("generated") or "unknown")
 
 
+# DECISION 4 (2026-12-11): files in the ledger dir that make a promotion recoverable.
+INTENT_FILE = "promotion_intent.json"  # written before the first mutation; stage advances after each step
+LKG_FILE = "lkg.json"  # the last-known-good release; written only on a verified commit
+LOCK_FILE = "promote.lock.json"  # owner token + lease; one promote or recover at a time
+LEASE_S = 1800
+DONE_STAGES = ("committed", "recovered")
+
+
+def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def read_json_file(path: Path) -> dict[str, Any] | None:
+    """None when absent. An unreadable file is loud (GateError), never treated as absent."""
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise GateError(
+            f"{path.name} is unreadable ({exc}); inspect it by hand before any promote or recover"
+        ) from exc
+    if not isinstance(data, dict):
+        raise GateError(
+            f"{path.name} is not a JSON object; inspect it by hand before any promote or recover"
+        )
+    return data
+
+
+def restore_bytes(path: Path, before: bytes | None) -> None:
+    if before is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_bytes(before)
+
+
+def lkg_targets(worker: Any, pages: Any, extra: Any) -> dict[str, Any]:
+    """The live state an LKG names: what a rollback must restore."""
+    return {
+        "worker_version_id": worker,
+        "pages_deployments": dict(pages or {}),
+        "extra_worker_versions": dict(extra or {}),
+    }
+
+
 class Release:
     """One release run. dry-run prints every command; --execute runs them in order and stops at the first failure."""
 
@@ -1292,8 +1341,11 @@ class Release:
         workdir: Path | None = None,
         http_get: HttpGet = urllib_get,
         environ: dict[str, str] | None = None,
+        run_id: str = "",
     ) -> None:
         self.cfg, self.env, self.sha, self.execute = cfg, env, sha, execute
+        self.run_id = run_id or uuid.uuid4().hex
+        self.intent: dict[str, Any] | None = None
         self.ec = env_cfg(cfg, env)
         self.kind = env_kind(self.ec, env)
         self.ledger_dir = ledger_dir
@@ -1654,7 +1706,9 @@ class Release:
                     break
                 after = str(batch[-1]["id"])
             else:
-                raise StepError(f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)")
+                raise StepError(
+                    f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)"
+                )
             if not self.execute:
                 continue
             st = json.loads(stats[site].read_text(encoding="utf-8")) if site in stats else None
@@ -1892,6 +1946,242 @@ class Release:
             raise
         return self.finish("deploy", "deployed" if self.execute else "planned")
 
+    # -- DECISION 4: durable intent, stage tracking, LKG commit, lock, recovery
+    def checkpoint(self, stage: str) -> None:
+        """Seam after each durable stage. A no-op in production; fault-injection tests raise here."""
+        return None
+
+    def persist(self, name: str) -> None:
+        """Make ledger file `name` durable off this machine before the next mutation. A no-op here; the CLI
+        pushes the file to R2 for a production --execute, and a failure there raises StepError.
+        """
+        return None
+
+    def acquire_lock(self) -> str:
+        """Owner-token lock with a lease in the ledger dir. Refused while a live lease is held; an expired lease is
+        taken over. A local lock only: the R2 ledger has no compare-and-swap, so it is not a cross-machine mutex.
+        """
+        path = self.ledger_dir / LOCK_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        token = uuid.uuid4().hex
+        now = time.time()
+        body = {
+            "owner": token,
+            "run_id": self.run_id,
+            "acquired_at": now,
+            "lease_until": now + LEASE_S,
+        }
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            held = read_json_file(path)
+            if held is None:
+                raise GateError(
+                    "promote lock is busy (released mid-check); retry"
+                ) from None
+            lease = held.get("lease_until")
+            if not isinstance(lease, (int, float)) or lease > now:
+                raise GateError(
+                    f"promote lock held by run {held.get('run_id') or held.get('owner')} until its lease ends; "
+                    "refusing a concurrent promote or recover (delete promote.lock.json by hand only if that run is dead)"
+                )
+            write_json_atomic(path, body)  # expired lease: take over
+            if (read_json_file(path) or {}).get("owner") != token:
+                raise GateError("promote lock takeover lost a race; refusing")
+            return token
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(body, indent=2, sort_keys=True) + "\n")
+        return token
+
+    def release_lock(self, token: str) -> None:
+        path = self.ledger_dir / LOCK_FILE
+        held = read_json_file(path)
+        if held is not None and held.get("owner") == token:
+            path.unlink(missing_ok=True)
+
+    def _write_intent(self) -> None:
+        path = self.ledger_dir / INTENT_FILE
+        before = path.read_bytes() if path.exists() else None
+        try:
+            write_json_atomic(path, self.intent or {})
+            self.persist(INTENT_FILE)
+        except BaseException:
+            # the previous durable state stays authoritative; nothing new may be acted on
+            restore_bytes(path, before)
+            raise
+
+    def begin_intent(self) -> None:
+        """Durable promotion intent before the first mutation: run id, target sha, the exact LKG to restore."""
+        prev = self.record["previous"]
+        live = lkg_targets(
+            prev.get("worker_version_id"),
+            prev.get("pages_deployments"),
+            prev.get("extra_worker_versions"),
+        )
+        stored = read_json_file(self.ledger_dir / LKG_FILE)
+        if stored is None:
+            lkg = {
+                "sha": None,
+                "run_id": None,
+                **live,
+            }  # bootstrap: no verified commit yet
+        else:
+            stored_t = lkg_targets(
+                stored.get("worker_version_id"),
+                stored.get("pages_deployments"),
+                stored.get("extra_worker_versions"),
+            )
+            if stored_t != live:
+                raise GateError(
+                    f"live production {live} differs from the stored LKG {stored.get('sha')} {stored_t}; "
+                    "reconcile lkg.json by hand before promoting (refusing to guess which one to restore)"
+                )
+            lkg = {"sha": stored.get("sha"), "run_id": stored.get("run_id"), **stored_t}
+        self.intent = {
+            "run_id": self.run_id,
+            "env": self.env,
+            "target_sha": self.sha,
+            "stage": "intent",
+            "lkg": lkg,
+            "d1_bookmark": prev.get("d1_bookmark"),
+            "started_at": utc_now(),
+        }
+        try:
+            self._write_intent()
+        except BaseException:
+            self.intent = None
+            raise
+        self.checkpoint("intent")
+
+    def mark(self, stage: str) -> None:
+        """Advance the durable stage. A dry run has no intent and nothing to advance."""
+        if self.intent is None:
+            return
+        prev = self.intent["stage"]
+        self.intent["stage"] = stage
+        try:
+            self._write_intent()
+        except BaseException:
+            self.intent["stage"] = prev
+            raise
+        self.checkpoint(stage)
+
+    def verify_serving(self) -> None:
+        """Post-deploy check: every recorded target is set, and each Pages domain serves its recorded deployment.
+        UNVERIFIED against real Cloudflare: the Worker version is the id wrangler returned, not a re-read.
+        """
+        if not self.execute:
+            return
+        if (
+            not self.record.get("worker_version_id")
+            or self.record["worker_version_id"] == DRY
+        ):
+            raise StepError(
+                "Worker deploy recorded no version id; cannot verify the release"
+            )
+        for xw in self.ec.get("extra_workers") or []:
+            if not (self.record.get("extra_worker_versions") or {}).get(xw["worker"]):
+                raise StepError(
+                    f"{xw['worker']}: no version recorded; cannot verify the release"
+                )
+        for site, project in sorted(self.ec["pages"].items()):
+            dep = (self.record.get("pages_deployments") or {}).get(site)
+            if not dep or dep == DRY:
+                raise StepError(
+                    f"Pages {site}: no deployment recorded; cannot verify the release"
+                )
+            serving = self.serving_pages_deployment(project)
+            if serving != dep:
+                raise StepError(f"Pages {site}: serving {serving}, expected {dep}")
+
+    def commit_lkg(self) -> None:
+        """The LKG changes only here, after verification. lkg.json is written, then the intent is marked committed."""
+        if not self.execute:
+            return
+        path = self.ledger_dir / LKG_FILE
+        before = path.read_bytes() if path.exists() else None
+        lkg = {
+            "env": self.env,
+            "sha": self.sha,
+            "run_id": self.run_id,
+            "committed_at": utc_now(),
+            **lkg_targets(
+                self.record.get("worker_version_id"),
+                self.record.get("pages_deployments"),
+                self.record.get("extra_worker_versions"),
+            ),
+        }
+        try:
+            write_json_atomic(path, lkg)
+            self.persist(LKG_FILE)
+        except BaseException:
+            restore_bytes(path, before)
+            raise
+        self.checkpoint("lkg_written")
+        self.mark("committed")
+
+    def refuse_if_incomplete(self) -> None:
+        stored = read_json_file(self.ledger_dir / INTENT_FILE)
+        if stored is None or stored.get("stage") in DONE_STAGES:
+            return
+        raise GateError(
+            f"promotion run {stored.get('run_id')} is incomplete at stage {stored.get('stage')!r}; "
+            "run `release.py recover` (dry-run first, then --execute) before any promote"
+        )
+
+    def recover(self, execute: bool) -> dict[str, Any]:
+        """Restore the EXACT stored LKG after an incomplete promote. Dry-run unless execute. Idempotent."""
+        self.execute = execute
+        stored = read_json_file(self.ledger_dir / INTENT_FILE)
+        if stored is None or stored.get("stage") in DONE_STAGES:
+            print(f"[{self.env}] nothing to recover")
+            return {"status": "nothing_to_recover"}
+        if not execute:
+            lkg = stored.get("lkg") or {}
+            print(
+                f"[{self.env}] DRY-RUN: run {stored.get('run_id')} is incomplete at stage {stored.get('stage')!r}. "
+                f"Would restore LKG {lkg.get('sha')} (Worker {lkg.get('worker_version_id')}, "
+                f"Pages {lkg.get('pages_deployments')}). Re-run with --execute."
+            )
+            return {"status": "dry_run", "stage": stored.get("stage"), "lkg": lkg}
+        token = self.acquire_lock()
+        try:
+            stored = read_json_file(
+                self.ledger_dir / INTENT_FILE
+            )  # re-read under the lock
+            if stored is None or stored.get("stage") in DONE_STAGES:
+                return {"status": "nothing_to_recover"}
+            self.intent = stored
+            lkg_file = read_json_file(self.ledger_dir / LKG_FILE)
+            if lkg_file is not None and lkg_file.get("run_id") == stored.get("run_id"):
+                # the new release was verified and written to the LKG; only the stage mark is missing
+                self.mark("committed")
+                return {"status": "finalized", "run_id": stored.get("run_id")}
+            lkg = stored.get("lkg") or {}
+            if not lkg.get("worker_version_id") or not lkg.get("pages_deployments"):
+                raise GateError(
+                    "the intent holds no restorable LKG (first deploy, or no stored LKG); "
+                    "recover by hand: release.py unroute, or restore the Worker and Pages by hand"
+                )
+            rec = new_record(self.env, stored["target_sha"], True)
+            rec["recovery_of"] = stored.get("run_id")
+            rec["previous"] = {
+                "worker_version_id": lkg["worker_version_id"],
+                "first_deploy": False,
+                "pages_deployments": dict(lkg["pages_deployments"]),
+                "extra_worker_versions": dict(lkg.get("extra_worker_versions") or {}),
+                "d1_bookmark": stored.get("d1_bookmark"),
+            }
+            result = self.rollback(rec)
+            self.mark("recovered")
+            return {
+                "status": "recovered",
+                "run_id": stored.get("run_id"),
+                "record": result,
+            }
+        finally:
+            self.release_lock(token)
+
     def promote(
         self,
         staging_record: dict[str, Any] | None,
@@ -1922,18 +2212,38 @@ class Release:
             }
             if sm.get("mode") == NO_ACCESS_MODE:
                 self.record["staging"]["no_access_operator_approval"] = operator_approval.strip()
-        self.preflight()
+        # DECISION 4: one promote or recover at a time (lock), refused while an earlier run is incomplete.
+        token = self.acquire_lock() if self.execute else None
         try:
-            self.record_previous()
-            self.backup_d1()
-            self.gate_migrations(allow_destructive)
-            self.apply_schema_and_migrations()
-            self.deploy_worker()
-            self.deploy_boards()
-        except (StepError, GateError):
-            self.finish("deploy", "failed")
-            raise
-        return self.finish("deploy", "deployed" if self.execute else "planned")
+            if self.execute:
+                self.refuse_if_incomplete()
+            self.preflight()
+            try:
+                self.record_previous()
+                self.backup_d1()
+                self.gate_migrations(allow_destructive)
+                if self.execute:
+                    self.begin_intent()  # durable before the first mutation
+                self.apply_schema_and_migrations()
+                self.mark("migrated")
+                self.deploy_worker()
+                self.mark("worker_promoted")
+                self.deploy_boards()
+                self.mark("pages_deployed")
+                self.verify_serving()
+                self.mark("verified")
+                self.commit_lkg()
+            except (StepError, GateError):
+                self.finish("deploy", "failed")
+                raise
+            except BaseException:
+                # unexpected failure: the intent stays on disk so `release.py recover` can restore the exact LKG
+                self.finish("deploy", "incomplete")
+                raise
+            return self.finish("deploy", "deployed" if self.execute else "planned")
+        finally:
+            if token is not None:
+                self.release_lock(token)
 
     def rollback(self, record: dict[str, Any]) -> dict[str, Any]:
         """Restore the recorded previous Worker version and Pages deployments of `record`."""
@@ -2225,6 +2535,36 @@ def apply_gate_override(args: argparse.Namespace, now: dt.datetime | None = None
     return rep
 
 
+R2_LEDGER_CLI = Path(__file__).resolve().parent / "release_ledger_r2.py"
+
+
+def r2_persist(ledger_dir: Path, env: str) -> Callable[[str], None]:
+    """DECISION 4: a production --execute pushes the intent / LKG file to R2 before the next mutation. A failed push
+    is a StepError, so no production mutation runs while the intent exists only on this machine.
+    """
+
+    def persist(name: str) -> None:
+        cmd = [
+            sys.executable,
+            str(R2_LEDGER_CLI),
+            "push",
+            "--env",
+            env,
+            "--names",
+            name,
+            "--local-dir",
+            str(ledger_dir),
+            "--execute",
+        ]
+        rc = subprocess.run(cmd, cwd=ROOT, env=dict(os.environ), check=False).returncode
+        if rc:
+            raise StepError(
+                f"persisting {name} to R2 failed (rc {rc}); refusing to mutate production without a durable copy"
+            )
+
+    return persist
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="GreenJobs release pipeline (dry-run unless --execute)"
@@ -2277,6 +2617,11 @@ def main(argv: list[str] | None = None) -> int:
         required=True,
         help="deploy_record.json of the deploy to undo",
     )
+    rc_ = sub.add_parser(
+        "recover",
+        help="after an incomplete promote: restore the exact stored LKG (dry-run unless --execute)",
+    )
+    common(rc_, "production")
     up = sub.add_parser(
         "unroute",
         help="bad FIRST deploy: remove the Worker routes on both zones (traffic falls to Pages)",
@@ -2396,10 +2741,15 @@ def main(argv: list[str] | None = None) -> int:
             # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
             return 0 if rec["smoke"]["status"] == "pass" else 1
 
-        if args.cmd in ("stage", "promote") and args.execute:
-            cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
-            why = ci_deploy_problem(os.environ, args.sha, main_sha, head_sha, clean)
+        if args.cmd in ("stage", "promote", "recover") and args.execute:
+            cloud = (
+                os.environ.get("GITHUB_ACTIONS") or ""
+            ) != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+            main_sha, head_sha, clean = (
+                _cloud_origin_facts() if cloud else (None, None, None)
+            )
+            guard_sha = args.sha or (git_sha() if args.cmd == "recover" else None)
+            why = ci_deploy_problem(os.environ, guard_sha, main_sha, head_sha, clean)
             if why:
                 raise GateError(why)
             probs = config_preflight(cfg, args.env, os.environ)
@@ -2411,6 +2761,12 @@ def main(argv: list[str] | None = None) -> int:
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)
+        if (
+            args.execute
+            and args.env == "production"
+            and args.cmd in ("promote", "recover")
+        ):
+            rel.persist = r2_persist(ledger_dir, args.env)
         if not args.execute:
             print(
                 "DRY RUN: nothing is called. Add --execute (and GREENJOBS_RELEASE_TARGET) to run.\n"
@@ -2434,6 +2790,8 @@ def main(argv: list[str] | None = None) -> int:
             rel.promote(srec, args.allow_destructive, args.accept_no_access_staging, args.operator_approval)
         elif args.cmd == "rollback":
             rel.rollback(json.loads(args.record.read_text(encoding="utf-8")))
+        elif args.cmd == "recover":
+            rel.recover(args.execute)
         elif args.cmd == "unroute":
             rp_ = args.record or (ledger_dir / "deploy_record.json")
             rel.unroute(json.loads(rp_.read_text(encoding="utf-8")) if rp_.is_file() else None)
