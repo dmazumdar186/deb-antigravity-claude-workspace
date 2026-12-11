@@ -38,12 +38,13 @@ import { safeParam, validateJob } from '../validate.js';
 import * as Q from '../sql_0003.js';
 import { closeJob, editJob, parseJobId, publicUrl, readJson, SQL_AUDIT, titleQuery, TITLE_MATCH } from './admin.js';
 import { boardOrigin, wantsHtml } from '../formpage.js';
-import { consoleFacets, facetsStmt, validatePicks } from '../facets.js';
+import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, validatePicks } from '../facets.js';
 import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
 import { employerScopeHintHtml } from '../accounts/scope_hints.js';
-import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
+import { employerEntitlementRoute, promoteJob } from '../accounts/entitlements.js';
+import { jobCreditGate, jobCreditSpend } from '../accounts/job_credit.js';
 import { employerApplicationsRoute } from './applications.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
@@ -188,6 +189,28 @@ async function listOwn(ctx, who) {
   });
 }
 
+// Job credits (DECISION 1): the create batch's job, audit and facets writes, as SQL that runs only with the batch's
+// own gate. The shapes are asserted, so a change to the base SQL fails loud instead of silently dropping the gate.
+function guardedJobInsert(gate) {
+  const tail = '?23, ?23)\nON CONFLICT (id) DO NOTHING';
+  const sql = Q.EMPLOYER_JOB_INSERT;
+  if (!sql.includes('\nVALUES (') || !sql.endsWith(tail)) throw new Error('employer: job insert shape changed');
+  return sql.replace('\nVALUES (', '\nSELECT ').replace(tail, `?23, ?23\n  WHERE ${gate}\nON CONFLICT (id) DO NOTHING`);
+}
+
+function auditWithJob() {
+  const from = 'VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)';
+  if (!SQL_AUDIT.endsWith(from)) throw new Error('employer: audit insert shape changed');
+  return SQL_AUDIT.replace(from, 'SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7 WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ?5)');
+}
+
+function facetsWithJob() {
+  const list = Array.from({ length: 18 }, (_, i) => `?${i + 1}`).join(', ');
+  const from = `VALUES (${list})\nON CONFLICT`;
+  if (!SQL_FACETS_UPSERT.includes(from)) throw new Error('employer: facets upsert shape changed');
+  return SQL_FACETS_UPSERT.replace(from, `SELECT ${list} WHERE EXISTS (SELECT 1 FROM jobs WHERE id = ?1)\nON CONFLICT`);
+}
+
 async function createOwn(ctx, who) {
   const { env, site, now, idemKey } = ctx;
   const db = env.DB;
@@ -230,32 +253,27 @@ async function createOwn(ctx, who) {
   const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : v.value;
   const id = `${site}:gj:${await uuidFromSeed(`employer.job.create|${site}|${who.email}|${idemKey}`)}`;
   const ts = nowIso(now);
-  // Job credits (migration 0007, Recruiters JobCredits): an employer-posted job uses one, once per job id (a replay of
-  // the same Idempotency-Key gives the same id: never charged twice). NULL credits = not metered. Staff never pay.
-  let charged = false;
-  if (!who.staff) {
-    const c = await charge(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, actor: who.email, now });
-    if (!c.ok) return json({ error: c.code }, 409);
-    charged = c.charged;
-  }
-  let res;
-  try {
-    res = await db.batch([
-    db.prepare(Q.EMPLOYER_JOB_INSERT).bind(
-      id, site, emp.employer_id, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text,
-      JSON.stringify(j.sectors), j.summary, j.description, j.apply_mode, j.apply_email, j.apply_url, j.status,
-      j.status === 'live' ? ts : null, j.closing ? `${j.closing}T23:59:59Z` : null, who.email, ts,
-    ),
-    db.prepare(SQL_AUDIT).bind(ts, who.email, 'job.create', 'job', id, idemKey,
-      JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags, job_credit: charged })),
-    // workplace + taxonomy picks, stored like the staff console (a replay re-writes the same row)
-    ...(pk ? [facetsStmt(db, id, consoleFacets(site, j, pk.value), 'console', ts)] : []),
-  ]);
-  } catch (e) {
-    if (charged) await refund(db, { employerId: emp.employer_id, kind: 'job_credit', ref: id, now });
-    throw e;
-  }
-  const created = (res[0].meta?.changes ?? 0) > 0;
+  // Job credits (migration 0007, Recruiters JobCredits, DECISION 1 2026-12-11): a job uses one credit only when it goes
+  // live; a draft and a staff post spend nothing. The spend, the job insert, the audit row and the facets rows share one
+  // D1 batch: the spend runs first, the job insert is gated on its ledger row, and the audit and facets rows are written
+  // only alongside the job. So a publish with no credit writes nothing (409), and a replay of the same Idempotency-Key
+  // is never charged twice (the ledger row is UNIQUE per job id).
+  const charges = !who.staff && j.status === 'live';
+  const stmts = charges ? jobCreditSpend(db, { employerId: emp.employer_id, jobId: id, actor: who.email, now, guard: 'NOT EXISTS (SELECT 1 FROM jobs WHERE id = ?3)' }) : [];
+  const jobAt = stmts.length;
+  stmts.push(db.prepare(charges ? guardedJobInsert(jobCreditGate('?3', '?1')) : Q.EMPLOYER_JOB_INSERT).bind(
+    id, site, emp.employer_id, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, j.sal_text,
+    JSON.stringify(j.sectors), j.summary, j.description, j.apply_mode, j.apply_email, j.apply_url, j.status,
+    j.status === 'live' ? ts : null, j.closing ? `${j.closing}T23:59:59Z` : null, who.email, ts,
+  ));
+  stmts.push(db.prepare(auditWithJob()).bind(ts, who.email, 'job.create', 'job', id, idemKey,
+    JSON.stringify({ fields: Object.keys(body).sort(), employer_id: emp.employer_id, via: who.staff ? 'staff' : 'employer', flags: v.flags })));
+  // workplace + taxonomy picks, stored like the staff console (a replay re-writes the same row)
+  if (pk) stmts.push(db.prepare(facetsWithJob()).bind(...facetsParams(id, consoleFacets(site, j, pk.value), 'console', ts)));
+  const res = await db.batch(stmts);
+  const created = (res[jobAt].meta?.changes ?? 0) > 0;
+  // not created and no job row: the credit gate refused the publish (a replay finds its job and is a 200 below)
+  if (!created && !(await db.prepare('SELECT 1 AS x FROM jobs WHERE id = ?1').bind(id).first())) return json({ error: 'no_job_credits' }, 409);
   const url = publicUrl(env, id);
   return json({ id, version: 1, employer_id: emp.employer_id, url, urls: [url], replayed: !created }, created ? 201 : 200);
 }

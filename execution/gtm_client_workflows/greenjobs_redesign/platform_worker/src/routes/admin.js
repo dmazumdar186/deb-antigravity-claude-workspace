@@ -9,6 +9,7 @@ import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
+import { jobCreditGate, jobCreditSpend } from '../accounts/job_credit.js';
 import { boardOrigin } from '../formpage.js';
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -391,8 +392,17 @@ export async function editJob(ctx, rawId, opts = {}) {
   const jobType = picks ? picks.job_type : j.job_type;
   const sectors = picks ? picks.sectors : j.sectors;
   const newVersion = body.version + 1;
+  // DECISION 1 (2026-12-11): an employer's first publish (draft to live, posted_at still empty) uses one credit. A draft,
+  // an edit of a live job, a re-publish after close and a staff edit spend nothing. The spend runs before the job UPDATE
+  // in this batch: it needs the job still at this version and unpublished, and the UPDATE is gated on its ledger row.
+  const needsCredit = Boolean(opts.employer) && j.status === 'live' && current.posted_at == null;
+  if (needsCredit) stmts.push(...jobCreditSpend(db, { employerId: current.employer_id, jobId: p.id, actor, now, guard: 'EXISTS (SELECT 1 FROM jobs WHERE id = ?3 AND version = ?5 AND posted_at IS NULL)', guardBinds: [body.version] }));
   const updAt = stmts.length;
-  stmts.push(db.prepare(SQL_JOB_EDIT).bind(p.id, body.version, j.title, j.location, j.description, closingAt(j.closing), j.apply_mode, j.apply_email, j.apply_url,
+  const jobSql = needsCredit
+    ? SQL_JOB_EDIT.replace('WHERE id = ?1 AND version = ?2', `WHERE id = ?1 AND version = ?2 AND ${jobCreditGate('(SELECT employer_id FROM jobs WHERE id = ?1)', '?1')}`)
+    : SQL_JOB_EDIT;
+  if (needsCredit && jobSql === SQL_JOB_EDIT) throw new Error('job edit shape changed');
+  stmts.push(db.prepare(jobSql).bind(p.id, body.version, j.title, j.location, j.description, closingAt(j.closing), j.apply_mode, j.apply_email, j.apply_url,
     j.sal_min, j.sal_max, j.currency, j.sal_text, j.status, ts, employerId, region, jobType, j.summary, JSON.stringify(sectors), j.period));
   if (picks) {
     // Guarded on the version the UPDATE above produced, so a stale edit (0 rows) writes no facets either.
@@ -437,6 +447,8 @@ export async function editJob(ctx, rawId, opts = {}) {
     const again = await priorAudit(db, idemKey, 'job.update', p.id);
     const now2 = await loadJob(db, site, p.id);
     if (again) return json({ id: p.id, version: now2?.version, replayed: true }, 200);
+    // the version is unchanged, so only the credit gate can have refused this publish (nothing was spent or written)
+    if (needsCredit && now2 && now2.version === body.version) return json({ error: 'no_job_credits' }, 409);
     return json({ error: 'stale_version', version: now2?.version ?? null }, 409);
   }
   const changed = [...provided].filter((k) => k !== 'version').sort();
