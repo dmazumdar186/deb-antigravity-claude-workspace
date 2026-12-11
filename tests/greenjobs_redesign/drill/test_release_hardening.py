@@ -423,14 +423,6 @@ def _run_pull(monkeypatch, tmp_path, rc_for_get, extra):
     environ = {}
     for k in ("CLOUDFLARE_API_TOKEN", "CLOUDFLARE_ACCOUNT_ID"):
         environ[k] = "x"
-    try:
-        token_env = ledger_cli.F.token(
-            {}
-        )  # noqa: F841  (probe only: shows which env var the token needs)
-    except (
-        Exception
-    ):  # noqa: BLE001  # the probe only resolves names; a missing token is handled below
-        pass
     monkeypatch.setattr(ledger_cli.F, "token", lambda env: "tok-test")
     monkeypatch.setattr(ledger_cli.F, "account", lambda env: "acct-test")
     rc = ledger_cli.main(
