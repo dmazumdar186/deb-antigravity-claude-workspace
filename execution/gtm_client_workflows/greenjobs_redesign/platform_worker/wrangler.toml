@@ -145,6 +145,10 @@ new_sqlite_classes = ["RateCounter"]
 [env.staging]
 name = "greenjobs-platform-staging"
 workers_dev = true
+# Test site only (11 Dec): the board host is pages.dev, where the Worker's own request for a static page
+# (x-gj-fallback) has no origin behind it and answers 522. This flag sends it through the front door to the Pages
+# proxy, which answers it from the static files. NEVER on [env.production]: there the request must go to the origin.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [env.staging.vars]
 DRY_RUN = "1"              # pinned: staging never sends mail (check-config enforces)
@@ -250,6 +254,10 @@ new_sqlite_classes = ["RateCounter"]
 [env.staging-uk]
 name = "greenjobs-platform-staging-uk"
 workers_dev = true
+# Test site only (11 Dec): the board host is pages.dev, where the Worker's own request for a static page
+# (x-gj-fallback) has no origin behind it and answers 522. This flag sends it through the front door to the Pages
+# proxy, which answers it from the static files. NEVER on [env.production]: there the request must go to the origin.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [env.staging-uk.triggers]
 crons = []
@@ -354,6 +362,10 @@ new_sqlite_classes = ["RateCounter"]
 [env.staging-gj]
 name = "greenjobs-platform-staging"
 workers_dev = true
+# Test site only (11 Dec): the board host is pages.dev, where the Worker's own request for a static page
+# (x-gj-fallback) has no origin behind it and answers 522. This flag sends it through the front door to the Pages
+# proxy, which answers it from the static files. NEVER on [env.production]: there the request must go to the origin.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [env.staging-gj.triggers]
 crons = ["* * * * *"]   # = production cadence (parity, 6 Dec); DRY_RUN=1 so ticks record dry_run only; staging-gj-uk keeps []
@@ -464,6 +476,10 @@ bucket_name = "greenjobs-cvs-staging"
 [env.staging-gj-uk]
 name = "greenjobs-platform-staging-uk"
 workers_dev = true
+# Test site only (11 Dec): the board host is pages.dev, where the Worker's own request for a static page
+# (x-gj-fallback) has no origin behind it and answers 522. This flag sends it through the front door to the Pages
+# proxy, which answers it from the static files. NEVER on [env.production]: there the request must go to the origin.
+compatibility_flags = ["global_fetch_strictly_public"]
 
 [env.staging-gj-uk.triggers]
 crons = []

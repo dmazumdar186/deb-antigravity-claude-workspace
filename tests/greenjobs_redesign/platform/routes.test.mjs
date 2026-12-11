@@ -167,3 +167,11 @@ test('GAP 1 finding: old /jobs/<n>/<title>.asp URLs (routed to the Worker) 301 l
     assert.equal(r.headers.get('Location'), want, path);
   }
 });
+
+test('test-site Workers reach their static pages through the front door; production never does', () => {
+  const FLAG = /^compatibility_flags\s*=\s*\[\s*"global_fetch_strictly_public"\s*\]\s*$/m;
+  const section = (env) => TOML.split(new RegExp(`^\\[env\\.${env}\\]\\s*$`, 'm'))[1].split(/^\[/m)[0];
+  for (const env of ['staging', 'staging-uk', 'staging-gj', 'staging-gj-uk']) assert.match(section(env), FLAG, `[env.${env}] carries the flag`);
+  assert.doesNotMatch(section('production'), /^compatibility_flags/m, '[env.production] sets no compatibility flags');
+  assert.doesNotMatch(TOML.split(/^\[/m)[0], /^compatibility_flags/m, 'no top-level compatibility flags (production would inherit them)');
+});
