@@ -26,6 +26,8 @@ let seq = 0;
 const acct = (n) => 'acct:' + String(n).padStart(24, '0');
 export const IDS = {
   CA: acct(1), CB: acct(2), RA: acct(3), RB: acct(4), DEL: acct(5),
+  // CH: CV + source link, profile anonymous = '1' (hidden). CN: CV + source link, no anonymous row (not explicit).
+  CH: acct(6), CN: acct(7),
   EMP_A: 'ie:gj:test-org-a', EMP_B: 'ie:gj:test-org-b',
   JOB_A: 'ie:gj:job-a-1', JOB_B: 'ie:gj:job-b-1',
   APP_A: 'ie:app:app-a-1', APP_B: 'ie:app:app-b-1',
@@ -33,6 +35,7 @@ export const IDS = {
 };
 export const EMAILS = {
   CA: 'candidate-a@example.invalid', CB: 'candidate-b@example.invalid',
+  CH: 'candidate-h@example.invalid', CN: 'candidate-n@example.invalid',
   RA: 'recruiter-a@example.invalid', RB: 'recruiter-b@example.invalid',
   DEL: 'deleted-a@example.invalid',
 };
@@ -70,6 +73,8 @@ const sq = (s) => (s === null || s === undefined ? 'NULL' : `'${String(s).replac
 const FIXTURES = {
   'seed/cv-a-1': 'SYNTHETIC CV A - test fixture, not a real document.',
   'seed/cv-b-1': 'SYNTHETIC CV B - test fixture, not a real document.',
+  'seed/cv-h-1': 'SYNTHETIC CV H - test fixture, not a real document.',
+  'seed/cv-n-1': 'SYNTHETIC CV N - test fixture, not a real document.',
   'seed/app-a-cv': 'SYNTHETIC APPLICATION CV A - test fixture.',
   'seed/app-b-cv': 'SYNTHETIC APPLICATION CV B - test fixture.',
 };
@@ -133,7 +138,8 @@ export function seedSql(rows) {
   const emp = [IDS.EMP_A, IDS.EMP_B];
   const jobs = [IDS.JOB_A, IDS.JOB_B];
   const apps = [IDS.APP_A, IDS.APP_B];
-  const accts = [IDS.CA, IDS.CB, IDS.RA, IDS.RB, IDS.DEL];
+  const accts = [IDS.CA, IDS.CB, IDS.CH, IDS.CN, IDS.RA, IDS.RB, IDS.DEL];
+  const cands = [IDS.CA, IDS.CB, IDS.CH, IDS.CN];
   const lines = [
     `DELETE FROM application_files WHERE application_id IN (${ids(apps)});`,
     `DELETE FROM applications WHERE id IN (${ids(apps)});`,
@@ -144,9 +150,10 @@ export function seedSql(rows) {
     `DELETE FROM account_sessions WHERE account_id IN (${ids(accts)});`,
     `DELETE FROM account_login_tokens WHERE account_id IN (${ids(accts)});`,
     `DELETE FROM account_sources WHERE account_id IN (${ids(accts)});`,
-    `DELETE FROM account_cv_sites WHERE account_id IN (${ids([IDS.CA, IDS.CB])});`,
-    `DELETE FROM account_cv_blobs WHERE store_key IN (${ids(['seed/cv-a-1', 'seed/cv-b-1'])});`,
-    `DELETE FROM account_cvs WHERE account_id IN (${ids([IDS.CA, IDS.CB])});`,
+    `DELETE FROM account_profile_fields WHERE account_id IN (${ids(accts)});`,
+    `DELETE FROM account_cv_sites WHERE account_id IN (${ids(cands)});`,
+    `DELETE FROM account_cv_blobs WHERE store_key IN (${ids(['seed/cv-a-1', 'seed/cv-b-1', 'seed/cv-h-1', 'seed/cv-n-1'])});`,
+    `DELETE FROM account_cvs WHERE account_id IN (${ids(cands)});`,
     `DELETE FROM accounts WHERE id IN (${ids(accts)});`,
     // employers
     `INSERT INTO employers (id, site, source, source_id, name, name_norm, contact_name, contact_email, phone, website, logo_key, last_active_at, created_at, updated_at) VALUES
@@ -163,16 +170,23 @@ export function seedSql(rows) {
     `INSERT INTO accounts (id, email_norm, status, first_name, last_name, phone, location, headline, sectors_json, created_at, updated_at) VALUES
       (${sq(IDS.CA)}, ${sq(EMAILS.CA)}, 'active', 'Synthetic', 'CandidateA', NULL, 'Dublin', 'Synthetic headline A', '[]', ${sq(ts)}, ${sq(ts)}),
       (${sq(IDS.CB)}, ${sq(EMAILS.CB)}, 'active', 'Synthetic', 'CandidateB', NULL, 'Cork', 'Synthetic headline B', '[]', ${sq(ts)}, ${sq(ts)}),
+      (${sq(IDS.CH)}, ${sq(EMAILS.CH)}, 'active', 'Synthetic', 'CandidateH', NULL, 'Galway', 'Synthetic headline H', '[]', ${sq(ts)}, ${sq(ts)}),
+      (${sq(IDS.CN)}, ${sq(EMAILS.CN)}, 'active', 'Synthetic', 'CandidateN', NULL, 'Limerick', 'Synthetic headline N', '[]', ${sq(ts)}, ${sq(ts)}),
       (${sq(IDS.RA)}, ${sq(EMAILS.RA)}, 'active', 'Synthetic', 'RecruiterA', NULL, 'Dublin', NULL, '[]', ${sq(ts)}, ${sq(ts)}),
       (${sq(IDS.RB)}, ${sq(EMAILS.RB)}, 'active', 'Synthetic', 'RecruiterB', NULL, 'Cork', NULL, '[]', ${sq(ts)}, ${sq(ts)}),
       (${sq(IDS.DEL)}, ${sq(EMAILS.DEL)}, 'deleted', 'Synthetic', 'Deleted', NULL, NULL, NULL, '[]', ${sq(ts)}, ${sq(ts)});`,
     // candidate CVs (bytes in local R2, see putFixtures)
     `INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at) VALUES
       (${sq(IDS.CA)}, 1, 'seed/cv-a-1', ${sq('a'.repeat(64))}, ${FIXTURES['seed/cv-a-1'].length}, 'pdf', 'application/pdf', 'upload', 'current', ${sq(ts)}, ${sq(ts)}),
-      (${sq(IDS.CB)}, 1, 'seed/cv-b-1', ${sq('b'.repeat(64))}, ${FIXTURES['seed/cv-b-1'].length}, 'pdf', 'application/pdf', 'upload', 'current', ${sq(ts)}, ${sq(ts)});`,
-    `INSERT INTO account_cv_sites (account_id, version, site) VALUES (${sq(IDS.CA)}, 1, 'ie'), (${sq(IDS.CB)}, 1, 'ie');`,
+      (${sq(IDS.CB)}, 1, 'seed/cv-b-1', ${sq('b'.repeat(64))}, ${FIXTURES['seed/cv-b-1'].length}, 'pdf', 'application/pdf', 'upload', 'current', ${sq(ts)}, ${sq(ts)}),
+      (${sq(IDS.CH)}, 1, 'seed/cv-h-1', ${sq('e'.repeat(64))}, ${FIXTURES['seed/cv-h-1'].length}, 'pdf', 'application/pdf', 'upload', 'current', ${sq(ts)}, ${sq(ts)}),
+      (${sq(IDS.CN)}, 1, 'seed/cv-n-1', ${sq('f'.repeat(64))}, ${FIXTURES['seed/cv-n-1'].length}, 'pdf', 'application/pdf', 'upload', 'current', ${sq(ts)}, ${sq(ts)});`,
+    `INSERT INTO account_cv_sites (account_id, version, site) VALUES (${sq(IDS.CA)}, 1, 'ie'), (${sq(IDS.CB)}, 1, 'ie'), (${sq(IDS.CH)}, 1, 'ie'), (${sq(IDS.CN)}, 1, 'ie');`,
     // candidate source links: the employer CV view and CV search only list accounts with a 'candidate' source on this site
-    `INSERT INTO account_sources (site, kind, source_id, account_id, imported_at) VALUES ('ie', 'candidate', 'seed-cand-a', ${sq(IDS.CA)}, ${sq(ts)}), ('ie', 'candidate', 'seed-cand-b', ${sq(IDS.CB)}, ${sq(ts)});`,
+    `INSERT INTO account_sources (site, kind, source_id, account_id, imported_at) VALUES ('ie', 'candidate', 'seed-cand-a', ${sq(IDS.CA)}, ${sq(ts)}), ('ie', 'candidate', 'seed-cand-b', ${sq(IDS.CB)}, ${sq(ts)}), ('ie', 'candidate', 'seed-cand-h', ${sq(IDS.CH)}, ${sq(ts)}), ('ie', 'candidate', 'seed-cand-n', ${sq(IDS.CN)}, ${sq(ts)});`,
+    // profile field 'anonymous' (profile_fields.json: "Hide my profile and CV from employer CV search"; stored '1' yes, '0' no, absent = never answered).
+    // CA and CB explicitly answered 'no' (visible). CH explicitly 'yes' (hidden). CN never answered (no row).
+    `INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at) VALUES (${sq(IDS.CA)}, 'ie', 'anonymous', '0', 'import', ${sq(ts)}), (${sq(IDS.CB)}, 'ie', 'anonymous', '0', 'import', ${sq(ts)}), (${sq(IDS.CH)}, 'ie', 'anonymous', '1', 'import', ${sq(ts)});`,
     // jobs: one live job per org
     `INSERT INTO jobs (id, site, source, source_id, employer_id, title, location, description, apply_mode, apply_email, status, posted_at, created_by, created_at, updated_at) VALUES
       (${sq(IDS.JOB_A)}, 'ie', 'console', 'job-a-1', ${sq(IDS.EMP_A)}, 'Synthetic Job A', 'Dublin', 'Synthetic description A. Not a real vacancy.', 'email', 'apply-a@example.invalid', 'live', ${sq(ts)}, 'test-seed', ${sq(ts)}, ${sq(ts)}),
