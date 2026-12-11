@@ -245,6 +245,7 @@ def build_batches(
         s: {
             "source": SOURCE,
             "site": s,
+            "full_feed": True,  # Gaia publishes its whole catalogue: the feed is authoritative (see gaia_feed_sync.fetch_paged)
             "close_missing": True,
             "taxonomy": {
                 "version": tax.version,
@@ -403,13 +404,23 @@ def batch_sql(b: dict, t: dict[str, str], now: str) -> list[str]:
                 [site, lk["source_id"], lk["board_job_id"], lk["method"], now],
             )
         )
+    if b["full_feed"]:
+        # Mirrors routes/import.js batchStatements: a live job auto-closed by an earlier full feed reopens when this
+        # full feed lists it as live again (a manual close never reopens: job_auto_closures marks only auto-closes).
+        live_ids = sorted(j["source_id"] for j in b["jobs"] if j["status"] == "live")
+        lines.append(r(t["feed_reopen_auto_closed"], [site, now, cjson(live_ids)]))
     if b["close_missing"]:
         keep = sorted(j["source_id"] for j in b["jobs"])
+        lines.append(
+            r(t["feed_mark_auto_close"], [site, SOURCE_PREFIX, now, cjson(keep)])
+        )
         lines.append(
             r(t["feed_close_missing"], [site, SOURCE_PREFIX, now, cjson(keep)])
         )
         pairs = sorted(f"{lk['source_id']}|{lk['board_job_id']}" for lk in b["links"])
         lines.append(r(t["link_prune"], [site, SOURCE_PREFIX, cjson(pairs)]))
+    if b["full_feed"]:
+        lines.append(r(t["feed_unmark_reopened"], [site]))
     digest = hashlib.sha256(
         json.dumps(api_payload(b), sort_keys=True).encode()
     ).hexdigest()

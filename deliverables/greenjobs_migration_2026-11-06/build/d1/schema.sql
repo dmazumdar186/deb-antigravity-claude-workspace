@@ -478,6 +478,14 @@ CREATE TABLE IF NOT EXISTS job_history (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS job_history_job ON job_history (job_id, at);
 
+-- Automatic-closure marker (migration 0022): a feed job closed because a FULL feed no longer listed it. Only these reopen.
+CREATE TABLE IF NOT EXISTS job_auto_closures (
+  job_id     TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+  site       TEXT NOT NULL CHECK (site IN ('ie','uk')),
+  closed_at  TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+
 -- Files of an application (CV, cover letter, other attachments). source_path + sha256 + bytes are the Strategies
 -- manifest line; store_key is the R2 object (CVS binding) once uploaded; NULL store_key = the file did not arrive
 -- (reconcile_jobs: missing). The employer downloads it from /api/employer/applications/:id/files/:n.

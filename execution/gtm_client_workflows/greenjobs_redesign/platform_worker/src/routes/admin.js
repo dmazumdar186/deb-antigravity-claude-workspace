@@ -57,6 +57,9 @@ const SQL_TWIN_EDIT = SQL_JOB_EDIT.replace('WHERE id = ?1 AND version = ?2',
 
 const SQL_JOB_CLOSE = `UPDATE jobs SET status = 'closed', closed_at = ?2, version = version + 1, updated_at = ?2
 WHERE id = ?1 AND status <> 'closed'`;
+// A manual close is final (job lifecycle rule 1): it drops any automatic-closure marker, even when the row was already
+// closed by the feed (SQL_JOB_CLOSE is then a no-op), so no later full feed reopens it.
+const SQL_AUTO_MARK_CLEAR = `DELETE FROM job_auto_closures WHERE job_id = ?1`;
 
 export const SQL_AUDIT = `INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
@@ -473,7 +476,8 @@ export async function closeJob(ctx, rawId, opts = {}) {
   const ts = nowIso(now);
   const tid = opts.employer ? null : twinIdOf(p.id);
   const twin = tid ? await db.prepare('SELECT id FROM jobs WHERE id = ?1').bind(tid).first() : null;
-  const batch = await db.batch([db.prepare(SQL_JOB_CLOSE).bind(p.id, ts), ...(twin ? [db.prepare(SQL_JOB_CLOSE).bind(twin.id, ts)] : [])]);
+  const marks = [p.id, ...(twin ? [twin.id] : [])].map((id) => db.prepare(SQL_AUTO_MARK_CLEAR).bind(id));
+  const batch = await db.batch([db.prepare(SQL_JOB_CLOSE).bind(p.id, ts), ...(twin ? [db.prepare(SQL_JOB_CLOSE).bind(twin.id, ts)] : []), ...marks]);
   const res = batch[0];
   if (twin && (batch[1].meta?.changes ?? 0) > 0) {
     await auditStmt(db, { now, actor, action: 'job.close', entityId: twin.id, requestId: idemKey, detail: { fields: ['status', 'closed_at'], twin_of: p.id } }).run();

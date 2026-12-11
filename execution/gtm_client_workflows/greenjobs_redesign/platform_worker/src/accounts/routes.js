@@ -30,6 +30,7 @@ import { esc } from '../render/lib.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStorage, dedupeKey, deliverApplication, isLinkMode, mailNotReady, mailNotReadyResponse, MAIL_NOT_READY_MESSAGE, routeApplication, SQL_APP_INSERT, SQL_APPLY_JOB } from '../routes/apply.js';
 import { idOfSlug, slugOf } from '../routes/board.js';
+import { isLive } from '../live.js';
 import { describeQuery } from '../listmail/alerts.js';
 import { suppress } from '../listmail/core.js';
 import * as Q from '../sql_0003.js';
@@ -350,7 +351,6 @@ async function summary(env, account, site, now) {
   const db = env.DB;
   const saved = (await db.prepare(`SELECT s.job_id, s.saved_at, j.title, j.site, j.status, j.closing_at FROM account_saved_jobs s LEFT JOIN jobs j ON j.id = s.job_id
     WHERE s.account_id = ?1 ORDER BY s.saved_at DESC LIMIT 200`).bind(account.id).all()).results;
-  const today = todayUtc(now);
   const alerts = (await db.prepare(`SELECT id, site, query_json, frequency, status FROM alert_subscriptions WHERE email_norm = ?1 AND status <> 'unsubscribed'
     ORDER BY site, created_at LIMIT 100`).bind(account.email_norm).all()).results;
   // Every live CV with its source edition (account_cv_sites; no row = unknown). This edition's CVs first, then unknown, then the
@@ -385,7 +385,7 @@ async function summary(env, account, site, now) {
       location: account.location, headline: account.headline },
     profile,
     saved_jobs: saved.map((r) => ({ job_id: r.job_id, title: r.title || null, site: r.site || null,
-      live: r.status === 'live' && (!r.closing_at || r.closing_at.slice(0, 10) >= today), saved_at: r.saved_at })),
+      live: isLive({ status: r.status, closing_at: r.closing_at }, nowIso(now)), saved_at: r.saved_at })),
     alerts: alerts.map((r) => ({ id: r.id, site: r.site, label: describeQuery(parse(r.query_json)), frequency: r.frequency, status: r.status })),
     cv: cv ? { version: cv.version, bytes: cv.bytes, ext: cv.ext, uploaded_at: cv.uploaded_at, origin: cv.origin, site: cv.site } : null,
     cvs,

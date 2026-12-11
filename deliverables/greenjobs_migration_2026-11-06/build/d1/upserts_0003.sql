@@ -31,12 +31,36 @@ WHERE jobs.source = 'feed' AND (
   OR (jobs.sectors_json IS NOT excluded.sectors_json
       AND NOT EXISTS (SELECT 1 FROM job_review r WHERE r.job_id = jobs.id AND r.status <> 'queued')));
 
+-- name: feed_mark_auto_close
+-- Run BEFORE feed_close_missing with the same predicate: records each row the feed is about to close as an
+-- AUTOMATIC closure (job_auto_closures, migration 0022). Only such rows may reopen later; a manual close never has one.
+INSERT INTO job_auto_closures (job_id, site, closed_at, updated_at)
+SELECT id, site, ?3, ?3 FROM jobs
+WHERE site = ?1 AND source = 'feed' AND source_id LIKE ?2 AND status <> 'closed'
+  AND source_id NOT IN (SELECT value FROM json_each(?4))
+ON CONFLICT (job_id) DO UPDATE SET closed_at = excluded.closed_at, updated_at = excluded.updated_at;
+
 -- name: feed_close_missing
 -- A job that left the feed is closed, never deleted. ?2 is the source prefix ('gaia:%'), ?4 a JSON array of
 -- the source_ids this run kept on this site (a job linked to a board duplicate is not kept, so it closes).
 UPDATE jobs SET status = 'closed', closed_at = ?3, version = version + 1, updated_at = ?3
 WHERE site = ?1 AND source = 'feed' AND source_id LIKE ?2 AND status <> 'closed'
   AND source_id NOT IN (SELECT value FROM json_each(?4));
+
+-- name: feed_reopen_auto_closed
+-- FULL feeds only, after the upserts. A job the feed auto-closed (marker present) reopens when a full feed lists it
+-- live (?3, JSON array of source_ids) and its closing date has not passed at the instant ?2 (the one rule, live.js).
+-- A manual closure, an expired job and a job absent from a partial feed never reopen here.
+UPDATE jobs SET status = 'live', closed_at = NULL, version = version + 1, updated_at = ?2
+WHERE site = ?1 AND source = 'feed' AND status = 'closed'
+  AND id IN (SELECT job_id FROM job_auto_closures WHERE site = ?1)
+  AND source_id IN (SELECT value FROM json_each(?3))
+  AND (jobs.closing_at IS NULL OR CASE WHEN length(jobs.closing_at) <= 10 OR length(?2) <= 10 THEN substr(jobs.closing_at, 1, 10) >= substr(?2, 1, 10) ELSE jobs.closing_at > ?2 END);
+
+-- name: feed_unmark_reopened
+-- Drops the automatic-closure marker of every row that is no longer closed (reopened above).
+DELETE FROM job_auto_closures WHERE site = ?1
+  AND job_id IN (SELECT id FROM jobs WHERE site = ?1 AND status <> 'closed');
 
 -- name: job_facets_upsert
 -- THE facet upsert (table: migration 0002). Every writer uses it: console (set_by 'console', classifier columns
