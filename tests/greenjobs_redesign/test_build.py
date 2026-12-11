@@ -2106,7 +2106,17 @@ def test_round4_b_copy_css_js(tmp_root: Path):
     check("facebook\\.com" in main_js and "linkedin\\.com" in main_js and "a.remove()" in main_js, "r4b F: footer social buttons get real marks; unknown hosts are dropped")
     check("window.location.search + window.location.hash" in main_js and "rel === here" in main_js, "r4b F: edition switch carries the query/hash when the other edition has the same page")
     check("data-cookie-open" in popups and "--cookie-h" in popups and "html[data-cookie-open] body{padding-bottom:var(--cookie-h" in css, "r4b F: cookie banner reserves its height below the page")
-    check("data-fit-status" in fit_js and 'data-fit-status role="status"' in jobs and "GJsay('Link copied')" not in fit_js, "r4b F: Quick job match status lives in its toolbar, not the fixed toast")
+    # Rewritten 2026-12-11 (Decision 2, privacy): the Quick job match share control and its status line were removed,
+    # so the old "status lives in its toolbar" expectation no longer applies. The privacy-safe state: the tool never
+    # writes to the fixed toast (window.GJsay), never copies a link to the clipboard, and the built jobs page has no share control.
+    check(
+        "GJsay(" not in fit_js
+        and "clipboard" not in fit_js
+        and "data-fit-status" not in fit_js
+        and "Copy shareable link" not in jobs
+        and 'data-fit-status role="status"' not in jobs,
+        "r4b F: Quick job match writes no share link or toast (Decision 2: CV-derived text never leaves the page)",
+    )
     # G. P3 rows
     check("Skip to results" in jobs and jobs.index("Skip to results") < jobs.index("data-rail-home"), "r4b G: jobs page has a skip-to-results link before the filter rail")
     check("lives in this link" not in compass and "Loosened" not in compass, "r4b G: compass result drops the raw URL and developer phrasing")
