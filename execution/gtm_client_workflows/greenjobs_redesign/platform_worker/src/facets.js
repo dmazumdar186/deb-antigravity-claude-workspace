@@ -65,13 +65,31 @@ export function locClassFor(site, region, workplace) {
   return workplace === 'remote' ? 'remote' : site;
 }
 
+/**
+ * Request 4: the location class of a job posted to several regions, independent of the order they were picked in.
+ * Northern Ireland plus a GB region is UK (as build_site.loc_class); a home region plus the elsewhere bucket is
+ * cross (kept by the "hide abroad-only" toggle, unlike intl); only the elsewhere bucket is intl.
+ */
+export function locClassForRegions(site, regions, workplace) {
+  const list = Array.isArray(regions) ? regions.filter((r) => typeof r === 'string' && r) : [];
+  if (!list.length) return locClassFor(site, '', workplace);
+  const cls = new Set(list.map((r) => locClassFor(site, r, workplace)));
+  const home = cls.has(site) && list.some((r) => edition(site).regions.includes(r) && r !== 'Northern Ireland');
+  const ni = cls.has('ni');
+  if ((home || ni) && cls.has('intl')) return 'cross';
+  if (home) return site;
+  if (ni) return 'ni';
+  if (cls.has('intl')) return 'intl';
+  return locClassFor(site, list[0], workplace);
+}
+
 /** The job_facets row for a console write. job: validated job (title, employer, sal_*, currency, period, sal_text). */
 export function consoleFacets(site, job, picks) {
   const contract = picks.job_type && TYPE_TO_CONTRACT[picks.job_type] ? [TYPE_TO_CONTRACT[picks.job_type]] : [];
   const sal = salaryLabel({ sal_min: job.sal_min, sal_max: job.sal_max, cur: job.currency, period: job.period, sal_text: job.sal_text }, edition(site).currency);
   return {
     sectors: picks.sectors, regions: picks.regions && picks.regions.length ? picks.regions : [picks.region], job_type: picks.job_type, workplace: picks.workplace, contract,
-    loc_class: locClassFor(site, picks.region, picks.workplace), level: levelOf(job.title), is_agency: isAgency(job.employer) ? 1 : 0,
+    loc_class: locClassForRegions(site, picks.regions && picks.regions.length ? picks.regions : [picks.region], picks.workplace), level: levelOf(job.title), is_agency: isAgency(job.employer) ? 1 : 0,
     salary_display: sal || null,
     search_text: stripTags(descriptionHtml(job.description, 'https://greenjobs.invalid/', renderDescription)).slice(0, 1500),
   };

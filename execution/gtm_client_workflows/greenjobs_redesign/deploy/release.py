@@ -1162,7 +1162,7 @@ LIVE_MAX_PAGES = 40
 LIVE_COLUMNS = (
     "j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, "
     "j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary, j.description, j.apply_mode, "
-    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact"
+    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json"
 )
 
 
@@ -1177,7 +1177,7 @@ def live_jobs_sql(site: str, at: str, after: str | None) -> str:
     )
     return (
         f"SELECT {LIVE_COLUMNS} FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id "
-        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
+        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id LEFT JOIN job_facets f ON f.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
         + (f" AND j.id > {_q(after)}" if after else "")
         + f" ORDER BY j.id LIMIT {LIVE_PAGE}"
     )

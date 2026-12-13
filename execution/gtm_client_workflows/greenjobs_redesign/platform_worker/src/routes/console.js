@@ -174,10 +174,10 @@ export function saveErrorText(status, data, staff) {
   const fields = data && Array.isArray(data.fields) ? data.fields : [];
   if (code === 'invalid_input' && fields.length) {
     const FIELD = { title: 'enter a job title of 3 to 160 characters', employer: 'choose a company', location: 'enter a location',
-      region: 'choose a region', region_by_site: 'choose a region for each site', regions: 'choose 1 to 10 regions', regions_by_site: 'choose 1 to 10 regions for each site', job_type: 'choose a job type', description: 'write a description of at least 20 characters',
+      region: 'choose a region', region_by_site: 'choose a region for each site', regions: 'choose 1 to 10 regions (for a job in more regions, choose the nationwide option)', regions_by_site: 'choose 1 to 10 regions for each site (for a job in more regions, choose the nationwide option)', job_type: 'choose a job type', description: 'write a description of at least 20 characters',
       summary: 'keep the summary to 300 characters', sal_text: 'keep the salary text to 120 characters', sal_min: 'enter the minimum salary as a whole number, with no commas or symbols',
       sal_max: 'the maximum salary must be a whole number that is not lower than the minimum salary', currency: 'choose a salary currency', period: 'choose a salary period',
-      sectors: 'choose 1 to 10 sectors', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
+      sectors: 'choose 1 to 3 sectors', apply_mode: 'choose how candidates apply', apply_email: 'enter a valid email address for applications',
       apply_url: 'enter the full web address for applications, starting with https://', closing: 'choose a closing date that is today or later and within the allowed period',
       status: 'choose a status', sites: 'choose at least one site', featured: 'featured can only be set by GreenJobs staff', version: 'reload the page and try again' };
     return 'Not saved. Please check: ' + fields.map((k) => FIELD[k] || FIELD[String(k).replace(/_id$/, '')] || String(k).replace(/_/g, ' ')).join('; ') + '.';

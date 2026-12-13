@@ -39,7 +39,7 @@ test('GET /api/jobs lists only live, unexpired jobs in the data/jobs.json shape'
   const data = await body(await w.fetch(get('greenjobs.ie', '/api/jobs')));
   assert.equal(data.today, '2026-11-07');
   assert.deepEqual(data.jobs.map((j) => j.id).sort(), ['ie:strat:1', 'ie:strat:5', 'ie:strat:6']);
-  assert.deepEqual(Object.keys(data.jobs[0]).sort(), ['closing', 'employer', 'id', 'location', 'posted', 'sal_text', 'sectors', 'summary', 'title', 'type']);
+  assert.deepEqual(Object.keys(data.jobs[0]).sort(), ['closing', 'employer', 'id', 'location', 'posted', 'region', 'regions', 'sal_text', 'sectors', 'summary', 'title', 'type']);
   const j = data.jobs.find((x) => x.id === 'ie:strat:1');
   assert.deepEqual(j.sectors, ['Wind']);
   assert.equal(j.employer, 'Acme Renewables Ltd');
