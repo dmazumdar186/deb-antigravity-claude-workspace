@@ -18,7 +18,10 @@
   body.appendChild(toast);
   var toastT;
   function say(msg) {
+    /* keep the message inside the part of the page that is on screen (a page wider than the phone, or a zoomed page) */
     toast.textContent = msg; toast.classList.add('is-on');
+    var v = window.visualViewport;
+    if (v) toast.style.translate = Math.round(v.offsetLeft + v.width / 2 - toast.offsetLeft - toast.offsetWidth / 2) + 'px ' + Math.round(v.offsetTop + v.height - parseFloat(getComputedStyle(toast).bottom) - toast.offsetTop - toast.offsetHeight) + 'px';
     clearTimeout(toastT); toastT = setTimeout(function () { toast.classList.remove('is-on'); }, 2200);
   }
 
