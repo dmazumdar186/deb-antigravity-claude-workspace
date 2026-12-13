@@ -271,7 +271,7 @@ dialog{border:1px solid #c9d6cf;border-radius:10px;padding:1.25rem 1.5rem;max-wi
 dialog::backdrop{background:rgba(16,40,30,.45)}
 dialog h2{margin-top:0}
 dialog p:last-child{margin-bottom:0;display:flex;gap:.5rem;justify-content:flex-end}label{display:block;margin:.4rem 0}input,select,textarea{display:block;width:100%;max-width:42rem;padding:.35rem;font:inherit}
-label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}
+label.inline{display:inline-block;margin-right:1.2rem}label.inline input{display:inline;width:auto}.more-regions label.inline{padding:.3rem 0;min-height:24px}
 fieldset{border:1px solid #d5e3d9;max-width:42rem}
 table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d5e3d9;padding:.35rem;text-align:left}
 button{padding:.4rem .9rem;font:inherit;cursor:pointer}#msg{min-height:1.5em}
