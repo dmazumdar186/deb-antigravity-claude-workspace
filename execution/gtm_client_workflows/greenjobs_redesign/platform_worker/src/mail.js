@@ -17,7 +17,7 @@
 // sign-in mail. Provider and plan are config (Resend by default for both); the choice is the client's.
 
 import { intVar, nowIso, todayUtc } from './util.js';
-import { isValidEmail } from './validate.js';
+import { escapeHtml, isValidEmail } from './validate.js';
 import { blockedFor } from './listmail/suppression.js';
 
 export const SEND_TIMEOUT_MS = 10000;
@@ -125,32 +125,67 @@ export function longDate(iso) {
   return `${day} ${n}${suffix} ${month} ${d.getUTCFullYear()}`;
 }
 
+const SITE_HOME = { ie: 'https://www.greenjobs.ie', uk: 'https://www.greenjobs.co.uk' };
+// No recipient contact name is stored for the routed inbox, so the greeting is a neutral team salutation.
+export const APPLICATION_GREETING = 'Dear Recruitment Team,';
+
 export function buildApplicationEmail(env, { app, job, cv }) {
-  // Wording and fields follow the previous platform's employer notification (client ticket 176, "Old" screenshot).
+  // Wording, fields and layout follow the previous platform's employer notification (client ticket 176, "Old"
+  // screenshot): heading, greeting, two intro sentences, a bold-label table, then the covering note.
   const sent = longDate(app.submitted_at);
+  const intro2 = cv ? "Please find the member's CV attached and details of their application below." : 'Please find details of their application below.';
+  const rows = [
+    ['Job', job.title],
+    ...(app.job_ref ? [['Job Reference', app.job_ref]] : []),
+    ...(sent ? [['Date Sent', sent]] : []),
+    ["Member's Name", app.applicant_name],
+    ['Email', app.applicant_email],
+    ['Tel', app.phone || 'NA'],
+  ];
   const lines = [
     'Job Application',
     '',
-    'You have received an application for a job posted on GreenJobs.',
-    cv ? "Please find the member's CV attached and details of their application below." : 'Please find details of their application below.',
+    APPLICATION_GREETING,
     '',
-    `Job: ${job.title}`,
-    ...(app.job_ref ? [`Job Reference: ${app.job_ref}`] : []),
-    ...(sent ? [`Date Sent: ${sent}`] : []),
-    `Member's Name: ${app.applicant_name}`,
-    `Email: ${app.applicant_email}`,
-    `Tel: ${app.phone || 'NA'}`,
+    'You have received an application for a job posted on GreenJobs.',
+    intro2,
+    '',
+    ...rows.map(([k, v]) => `${k}: ${v}`),
     '',
     ...(app.cover_note ? ['The member left the following covering note:', app.cover_note, ''] : []),
     cv ? 'CV attached.' : 'No CV uploaded.',
     `Application id: ${app.id}`,
   ];
+  const site = job.site || String(app.id || '').split(':')[0];
+  const home = SITE_HOME[site] || SITE_HOME.ie;
+  const e = escapeHtml;
+  const cell = 'padding:4px 16px 4px 0;vertical-align:top;';
+  const tr = ([k, v]) => {
+    const val = k === 'Email' && isValidEmail(String(v)) ? `<a href="mailto:${e(v)}">${e(v)}</a>` : e(v);
+    return `<tr><td style="${cell}font-weight:bold;white-space:nowrap;">${e(k)}:</td><td style="${cell}">${val}</td></tr>`;
+  };
+  const html = [
+    '<!doctype html><html><body style="margin:0;padding:16px;font-family:Arial,Helvetica,sans-serif;font-size:14px;line-height:1.5;color:#222;">',
+    '<h1 style="font-size:22px;margin:0 0 16px;">Job Application</h1>',
+    `<p style="margin:0 0 12px;">${e(APPLICATION_GREETING)}</p>`,
+    `<p style="margin:0 0 4px;">You have received an application for a job posted on <a href="${home}">GreenJobs</a>.</p>`,
+    `<p style="margin:0 0 16px;">${e(intro2)}</p>`,
+    `<table role="presentation" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 16px;">${rows.map(tr).join('')}</table>`,
+    ...(app.cover_note
+      ? ['<p style="margin:0 0 4px;font-weight:bold;">The member left the following covering note:</p>',
+        `<p style="margin:0 0 16px;white-space:pre-wrap;">${e(app.cover_note)}</p>`]
+      : []),
+    `<p style="margin:0 0 4px;">${cv ? 'CV attached.' : 'No CV uploaded.'}</p>`,
+    `<p style="margin:0;color:#666;font-size:12px;">Application id: ${e(app.id)}</p>`,
+    '</body></html>',
+  ].join('');
   const payload = {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(app.routed_to, 254)],
     reply_to: headerSafe(app.applicant_email, 254),
     subject: headerSafe(`Application: ${job.title} - ${app.applicant_name}`),
     text: lines.join('\n'),
+    html,
   };
   if (cv) payload.attachments = [{ filename: `cv.${cv.ext}`, content: bytesToB64(cv.bytes) }];
   return payload;
