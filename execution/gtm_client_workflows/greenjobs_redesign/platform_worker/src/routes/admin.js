@@ -60,10 +60,10 @@ WHERE id = ?1 AND status <> 'closed'`;
 export const SQL_AUDIT = `INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
 
-const PICKS = ['sectors', 'region', 'job_type', 'workplace'];
-const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const PICKS = ['sectors', 'region', 'regions', 'job_type', 'workplace'];
+const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version']);
-const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function nameNorm(name) {
@@ -126,10 +126,13 @@ export function twinIdOf(id) {
 }
 
 function jobView(r, env) {
-  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', job_type: r.f_type, workplace: r.f_workplace } : null;
+  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', regions: parseArr(r.f_regions), job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
-    region: facets ? facets.region : r.region, job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
+    region: facets ? facets.region : r.region,
+    // every region of the job (H21); `region` stays the first one for older clients
+    regions: facets ? facets.regions : (r.region ? [r.region] : []),
+    job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
     sectors: facets ? facets.sectors : parseArr(r.sectors_json),
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
@@ -273,17 +276,22 @@ export async function createJob(ctx) {
   if (rbs !== undefined && (rbs === null || typeof rbs !== 'object' || Array.isArray(rbs) || Object.keys(rbs).some((k) => k !== 'ie' && k !== 'uk'))) {
     return json({ error: 'invalid_input', fields: ['region_by_site'] }, 400);
   }
+  const rgs = body.regions_by_site;
+  if (rgs !== undefined && (rgs === null || typeof rgs !== 'object' || Array.isArray(rgs) || Object.keys(rgs).some((k) => !sites.includes(k)))) {
+    return json({ error: 'invalid_input', fields: ['regions_by_site'] }, 400);
+  }
   const today = todayUtc(now);
   const plans = [];
   const errors = new Set();
   for (const s of sites) {
-    const input = { ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region };
+    const input = { ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region, regions: rgs && rgs[s] !== undefined ? rgs[s] : body.regions };
     delete input.sites;
     delete input.region_by_site;
+    delete input.regions_by_site;
     const v = validateJob(input, { site: s, today });
     const pk = validatePicks(input, s);
     for (const e of v.ok ? [] : v.errors) errors.add(e);
-    for (const e of pk.errors) errors.add(e === 'region' && rbs ? 'region_by_site' : e);
+    for (const e of pk.errors) errors.add(e === 'region' && rbs ? 'region_by_site' : e === 'regions' && rgs && rgs[s] !== undefined ? 'regions_by_site' : e);
     if (v.ok && pk.ok) plans.push({ s, job: { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors }, picks: pk.value, flags: v.flags });
   }
   if (body.featured !== undefined && typeof body.featured !== 'boolean') errors.add('featured');
@@ -346,6 +354,9 @@ export async function editJob(ctx, rawId, opts = {}) {
   const merged = { ...base, ...body };
   delete merged.version;
   const provided = new Set(Object.keys(body));
+  // H21: `regions` sent -> it is the list. An older client that sends only `region`: unchanged first region keeps
+  // the stored list, a changed one replaces the list with that single region. No facets yet -> the raw label path.
+  if (!provided.has('regions') && (!base.facets_set || !base.regions.length || (provided.has('region') && body.region !== base.region))) delete merged.regions;
   const allowStatus = current.status === 'closed' && !provided.has('status') ? ['closed'] : ['draft', 'live'];
   const today = todayUtc(now);
   const v = validateJob(merged, { site, today, provided, allowStatus });
@@ -371,6 +382,7 @@ export async function editJob(ctx, rawId, opts = {}) {
     const tMerged = { ...tBase };
     for (const k of tProvided) tMerged[k] = body[k];
     delete tMerged.version;
+    if (!tBase.facets_set || !tBase.regions.length) delete tMerged.regions;
     const tAllow = twinRow.status === 'closed' && !tProvided.has('status') ? ['closed'] : ['draft', 'live'];
     const tv = validateJob(tMerged, { site: tSite, today, provided: tProvided, allowStatus: tAllow });
     const tpk = touchPicks || tBase.facets_set ? validatePicks(tMerged, tSite) : { ok: true, errors: [], value: null };

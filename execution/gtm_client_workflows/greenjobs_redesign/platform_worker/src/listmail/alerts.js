@@ -55,6 +55,13 @@ export function canonicalJson(q) {
   return JSON.stringify(sorted);
 }
 
+/** Every region of a job: the job_facets list (H21) when it has one, else the single raw region. */
+function regionsOf(job) {
+  let list = [];
+  try { const v = JSON.parse(job.f_regions || '[]'); if (Array.isArray(v)) list = v.filter((x) => typeof x === 'string'); } catch { list = []; } // malformed list: fall back to the raw region
+  return list.length ? list : (job.region ? [job.region] : []);
+}
+
 function sectorsOf(job) {
   try {
     const v = JSON.parse(job.sectors_json || '[]');
@@ -86,7 +93,8 @@ export function jobMatches(job, q) {
   }
   if (q.region) {
     const r = lc(q.region);
-    if (lc(job.region) !== r && !lc(job.location).includes(r)) return false;
+    // H21: any region of the job matches (job_facets list when present, else the single region)
+    if (!regionsOf(job).some((x) => lc(x) === r) && !lc(job.location).includes(r)) return false;
   }
   if (q.job_type && !lc(job.job_type).includes(lc(q.job_type))) return false;
   const boardCur = job.site === 'uk' ? 'GBP' : job.site === 'ie' ? 'EUR' : null;
@@ -379,8 +387,8 @@ async function reconfirmImports(ctx, secret, stats) {
 
 async function liveJobs(db, site, since, now) {
   const { results } = await db.prepare(`SELECT j.id, j.site, j.currency, j.title, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.sectors_json, j.summary,
-      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer
-    FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id
+      j.description, COALESCE(j.posted_at, j.created_at) AS posted, e.name AS employer, f.regions_json AS f_regions
+    FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_facets f ON f.job_id = j.id
     WHERE j.site = ?1 AND ${liveWhere('j', '?4')}
       AND COALESCE(j.posted_at, j.created_at) > ?2 AND COALESCE(j.posted_at, j.created_at) <= ?3
     ORDER BY posted DESC, j.id LIMIT 2000`).bind(site, since, nowIso(now), nowIso(now)).all();
