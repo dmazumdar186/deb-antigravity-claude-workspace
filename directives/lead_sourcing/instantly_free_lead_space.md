@@ -18,6 +18,13 @@ active campaign (B), only in Debanjan's campaigns, after a full backup. Operator
    5 leads/s (each lead = 1 GET re-check + 1 DELETE, so <= 10 requests/s), retries 429/5xx with backoff.
 3. `readback --plan <file>`: before / deleted / after.
 
+## Campaign rules (operator 2026-12-13, second message)
+- Non-active campaigns (completed, paused): delete their A leads ("clear").
+- Active campaigns: prune only if almost over (<= 25% of leads still status 1, `--almost-over`) or reply rate
+  (replied leads / contacted leads) < 0.1% (`--min-reply-rate`). Every other active campaign is untouched.
+- Campaigns whose name matches `jacob|tyler|taylor` (`--exclude-name`, the JT client) are never pruned. A name only
+  narrows the scope, never widens it.
+
 ## Classes
 - A: status 3 with `timestamp_last_contact` set and not `domain_complete`; status -1 bounced, -2 unsubscribed, -3 skipped.
 - B: status 1, campaign status 1, no `status_summary.lastStep`, no `timestamp_last_contact`.
