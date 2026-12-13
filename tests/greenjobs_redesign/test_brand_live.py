@@ -356,7 +356,14 @@ def test_employer_mailto_links_show_the_address_with_a_copy_button(site):
             to = re.search(r'href="mailto:([^"?]+)\?subject=', g).group(1)
             assert "@" in to, g
             assert f'<span class="mailcopy__to">{to}</span>' in g, g
-            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}"' in g and ">Copy</button>" in g, g
+            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}">Copy email address</button>' in g, g
+            # Rashieda 11 Dec 2026: a webmail route for Gmail / Google Workspace users, same address and subject.
+            subj = re.search(r'href="mailto:[^"?]+\?subject=([^"]+)"', g).group(1)
+            gm = f'href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={to}&amp;su={subj}" target="_blank" rel="noopener"'
+            assert g.count(gm) == 1 and "Open in Gmail" in g, g
         assert "onclick" not in html and html.count("<script>") <= 1, ed  # CSP: the one hashed inline script only
     js = (site / "js" / "main.js").read_text(encoding="utf-8")
     assert "[data-copy]" in js and "clipboard" in js
+    assert "Email address copied: " in js and "Could not copy. The address is " in js  # both outcomes are announced
+    handler = js.split("[data-copy]")[1].split("else no();")[0]
+    assert "blur" not in handler and "visibilitychange" not in handler and "setTimeout" not in handler  # no guessing whether a mail app opened
