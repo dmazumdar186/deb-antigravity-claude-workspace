@@ -31,7 +31,7 @@ Feature: Boards on Keith's domains show current jobs
 
   Scenario: Listed jobs have the static site's jobs.json shape
     When a visitor requests "/api/jobs" on host "greenjobs.ie"
-    Then every listed job has exactly the fields "id, title, employer, location, type, sal_text, sectors, posted, closing, summary"
+    Then every listed job has exactly the fields "id, title, employer, location, region, regions, type, sal_text, sectors, posted, closing, summary"
 
   Scenario: A job closing today is still listed
     Given a live job "ie:strat:1006" titled "Last Day Role" on site "ie" closing "2026-11-07"
