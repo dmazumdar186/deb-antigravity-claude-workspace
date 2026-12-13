@@ -182,7 +182,7 @@ p{text-wrap:pretty}
 [data-theme="dark"] .hdr__post{border-color:var(--honey-2)}
 /* Under 480px the theme button moves into the menu bar so the mark fits beside the 44px menu button at 320px
    (measured 13 Dec 2026: the header was 20px too wide at 320 before this). */
-.hdr__bcorp{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:6px;min-width:24px;min-height:44px}
+.hdr__bcorp{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:6px;min-width:44px;min-height:44px}
 .hdr__bcorp img{height:40px;width:auto}
 .menu__top .theme{display:none;margin:0 6px 0 auto}
 @media (max-width:479px){.hdr .theme{display:none}.menu__top .theme{display:inline-flex}}
