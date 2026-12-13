@@ -51,7 +51,7 @@ const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
 const CLOSE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/close$/;
 const PROMOTE_PATH = /^\/api\/employer\/jobs\/([^/]+)\/promote$/;
 // B3 D1: the posting page reuses the staff console, which always sends workplace, featured, sites and region_by_site.
-const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
+const CREATABLE = new Set(['title', 'employer', 'employer_id', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'featured', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors', 'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function employerPostingEnabled(env) {
   return env.EMPLOYER_POSTING_ENABLED === '1';
@@ -182,6 +182,7 @@ async function listOwn(ctx, who) {
       // B3 D1: every field the posting form fills on Edit, so a Save never blanks the apply email, salary or region
       apply_email: r.apply_email, sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period,
       region: (() => { try { return JSON.parse(r.f_regions || '[]')[0] || r.region; } catch { return r.region; } })(),
+      regions: (() => { try { const a = JSON.parse(r.f_regions || '[]'); return Array.isArray(a) && a.length ? a : (r.region ? [r.region] : []); } catch { return r.region ? [r.region] : []; } })(),
       workplace: r.f_workplace || 'unspecified', url: publicUrl(env, r.id),
       sectors: (() => { try { return JSON.parse(r.sectors_json || '[]'); } catch { return []; } })(),
     })),
@@ -244,10 +245,14 @@ async function createOwn(ctx, who) {
   if (rbs !== undefined && (rbs === null || typeof rbs !== 'object' || Array.isArray(rbs) || Object.keys(rbs).some((k) => k !== site))) {
     return json({ error: 'invalid_input', fields: ['region_by_site'] }, 400);
   }
-  const input = { ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}) };
-  for (const k of ['employer_id', 'sites', 'region_by_site', 'featured', 'workplace']) delete input[k];
+  const rgs = body.regions_by_site;
+  if (rgs !== undefined && (rgs === null || typeof rgs !== 'object' || Array.isArray(rgs) || Object.keys(rgs).some((k) => k !== site))) {
+    return json({ error: 'invalid_input', fields: ['regions_by_site'] }, 400);
+  }
+  const input = { ...body, employer: emp.name, ...(rbs && rbs[site] !== undefined ? { region: rbs[site] } : {}), ...(rgs && rgs[site] !== undefined ? { regions: rgs[site] } : {}) };
+  for (const k of ['employer_id', 'sites', 'region_by_site', 'regions_by_site', 'featured', 'workplace']) delete input[k];
   const v = validateJob(input, { site, today: todayUtc(now) });
-  const consoleShaped = body.workplace !== undefined || rbs !== undefined;
+  const consoleShaped = body.workplace !== undefined || rbs !== undefined || input.regions !== undefined;
   const pk = consoleShaped ? validatePicks({ ...input, workplace: body.workplace }, site) : null;
   if (!v.ok || (pk && !pk.ok)) return json({ error: 'invalid_input', fields: [...new Set([...(v.ok ? [] : v.errors), ...(pk ? pk.errors : [])])] }, 400);
   const j = pk ? { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors } : v.value;
