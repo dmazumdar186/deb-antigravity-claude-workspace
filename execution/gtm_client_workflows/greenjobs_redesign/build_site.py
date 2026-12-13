@@ -3928,7 +3928,8 @@ def build_edition(
         else (
             '<section class="wrap band--tight" aria-labelledby="h-trust"><div class="sec-head"><div><h2 id="h-trust">Trusted across the UK</h2></div>'
             f'<span class="mailcopy"><a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a>'
-            f'<span class="mailcopy__to">{_emp_email}</span><button type="button" class="mailcopy__btn" data-copy="{_emp_email}" aria-label="Copy the email address {_emp_email}">Copy</button></span></div>'
+            f'<span class="mailcopy__to">{_emp_email}</span><a class="mailcopy__gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={_emp_email}&amp;su=Advertising%20rates%20request" target="_blank" rel="noopener" data-ev="open_gmail">Open in Gmail<span class="vh"> (opens in a new tab)</span></a>'
+            f'<button type="button" class="mailcopy__btn" data-copy="{_emp_email}">Copy email address</button></span></div>'
             f"{testimonials_html(data)}"
             f'<p class="netline" style="margin-top:24px"><b>Network coverage:</b> {network_inline(data)}</p></section>'
         )

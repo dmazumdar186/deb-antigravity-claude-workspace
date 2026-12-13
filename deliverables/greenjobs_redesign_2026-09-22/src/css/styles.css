@@ -757,6 +757,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .ratecta .note{flex:0 0 100%;max-width:none}.ratecta .arw{color:inherit}
 .mailcopy{display:inline-flex;flex-wrap:wrap;gap:8px;align-items:center}.mailcopy__to{font-weight:600;overflow-wrap:anywhere}
 .mailcopy__btn{min-height:44px;padding:0 14px;border:1px solid currentColor;border-radius:999px;background:none;color:inherit;font:inherit;cursor:pointer}
+.mailcopy__gmail{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:3px}
 @media (max-width:599px){.ratecta .btn{width:100%;min-height:52px}.ratecta .mailcopy{width:100%}}
 .tbc{font-size:var(--small);color:var(--fg-2);margin-top:10px}
 
