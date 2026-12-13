@@ -1,0 +1,1 @@
+- [instantly] free lead space 2026-12-13: deleted 1695 of 9940 deb-tagged leads (0 failures); readback before 9940 / after 8245, diff 0. Rules: clear non-active campaigns, prune active only if reply<0.1% or <=25% in sequence.
