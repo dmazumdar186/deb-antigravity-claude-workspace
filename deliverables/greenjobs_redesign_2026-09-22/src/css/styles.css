@@ -180,11 +180,12 @@ p{text-wrap:pretty}
 .hdr__post{min-height:46px;padding:8px 20px;font-size:.9rem;font-weight:700;border:1.5px solid var(--dark-2)}
 .hdr__post:hover{border-color:var(--dark-1)}
 [data-theme="dark"] .hdr__post{border-color:var(--honey-2)}
-/* Under 480px the header has no room for the mark without shrinking the 44px theme and menu buttons (measured
-   13 Dec 2026), so it shows from 480px up; the home hero carries the mark on narrower phones. */
-.hdr__bcorp{display:none;align-items:center;justify-content:center;flex:none;border-radius:6px;min-width:24px;min-height:44px}
+/* Under 480px the theme button moves into the menu bar so the mark fits beside the 44px menu button at 320px
+   (measured 13 Dec 2026: the header was 20px too wide at 320 before this). */
+.hdr__bcorp{display:inline-flex;align-items:center;justify-content:center;flex:none;border-radius:6px;min-width:24px;min-height:44px}
 .hdr__bcorp img{height:40px;width:auto}
-@media (min-width:480px){.hdr__bcorp{display:inline-flex}}
+.menu__top .theme{display:none;margin:0 6px 0 auto}
+@media (max-width:479px){.hdr .theme{display:none}.menu__top .theme{display:inline-flex}}
 .hdr__bcorp:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 @media (min-width:720px){.hdr__bcorp img{height:44px}}
 @media (min-width:1240px){.hdr__bcorp img{height:48px}}
@@ -670,10 +671,6 @@ h2[tabindex="-1"]:focus{outline:none}
 @keyframes fadein{from{opacity:0;transform:translateY(10px)}}
 
 /* 14. EMPLOYERS, EVIDENCE, CHOOSER, MISC */
-.feat{display:grid;gap:clamp(18px,3vw,40px);grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}
-.feat div{padding:22px 0;border-top:1px solid var(--line-2)}
-.feat h3{margin-bottom:8px;font-size:1.2rem}
-.feat p{color:var(--fg-2)}
 .preview{padding:clamp(20px,3vw,36px);border-radius:var(--r-lg);background:var(--card);border:1px solid var(--line);display:grid;gap:14px}
 .preview .row2{display:grid;gap:14px}
 @media (min-width:640px){.preview .row2{grid-template-columns:1fr 1fr}}
@@ -814,7 +811,7 @@ h2[tabindex="-1"]:focus{outline:none}
 .fit__try{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:var(--small);color:var(--fg-2)}
 .fit__try button{border:1px solid var(--line-2);border-radius:999px;padding:6px 12px;min-height:36px;font-size:.85rem;color:var(--fg);transition:background .2s,border-color .2s}
 .fit__try button:hover{background:var(--bg-2);border-color:var(--fg)}
-.fit__actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.fit__status{font-size:var(--small);color:var(--fg-2);font-weight:600}.fit__status:empty{display:none}
+.fit__actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .fit__out{display:grid;gap:18px;outline:none}
 .fit__empty p,.fit__none p{color:var(--fg-2);max-width:52ch}
 .fit__empty,.fit__none{padding:clamp(20px,3vw,32px);border-radius:var(--r-lg);border:1px dashed var(--line-2);display:grid;gap:12px}
@@ -1055,6 +1052,7 @@ details.tbl summary,.sits__table summary{min-height:44px;min-width:44px}
 }
 /* Eye review r4 R4-4: the IE/UK switch stays in the header down to 360 px (logo tagline drops, tighter gaps). */
 @media (max-width:380px){.logo small{display:none}.logo{font-size:1.2rem;gap:8px}.hdr .logo img{height:26px}.hdr__in{gap:6px}.hdr__tools{gap:4px}}
+@media (max-width:340px){.hdr__in{padding-inline:14px}.hdr .logo img{height:22px}}
 /* GAP 4/5/7 (operator ruling 2026-11-21: the job posters' logos and banners stay on, as on the live boards).
    Paid banner slots: the 468x60 leaderboard under the header, the 120x60 Featured Employers tiles above the footer;
    featured adverts carry a "Featured" tag and an accent border, as live's featuredJob card. */
