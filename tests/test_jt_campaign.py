@@ -125,6 +125,13 @@ class FakeInstantly:
             for i, a in enumerate(sent_to or [])
         ]
         self.blocked = blocked or []
+        self.drop: set[str] = set()  # addresses whose POST /leads is silently skipped
+        self.drop_drafts = False  # also skip any address sitting in a draft (status 0) campaign
+
+    def dropped(self) -> set[str]:
+        drafts = {c["id"] for c in self.campaigns if c.get("status") == 0}
+        in_draft = {x["email"] for cid in drafts for x in self.leads.get(cid, [])}
+        return self.drop | (in_draft if self.drop_drafts else set())
 
     def request(self, method: str, url: str, **kw):
         path = url.replace(m.API, "")
@@ -153,7 +160,25 @@ class FakeInstantly:
             c.update(body)
             return Resp(c)
         if method == "POST" and path == "/leads/list":
+            if "search" in body:  # workspace-wide search, each lead carries its campaign id
+                return Resp(
+                    {
+                        "items": [
+                            {**x, "campaign": cid}
+                            for cid, ls in self.leads.items()
+                            for x in ls
+                            if body["search"] in (x.get("email") or "")
+                        ]
+                    }
+                )
             return Resp({"items": self.leads.get(body["campaign"], [])})
+        if method == "DELETE" and path.startswith("/leads/"):
+            lid = path.split("/")[2]
+            for ls in self.leads.values():
+                ls[:] = [x for x in ls if x.get("id") != lid]
+            return Resp({})
+        if method == "POST" and path == "/leads" and body["email"] in self.dropped():
+            return Resp({"id": "x"})  # Instantly's silent skip: 200, nothing added
         if method == "POST" and path == "/leads":
             self.leads.setdefault(body["campaign"], []).append(
                 {
@@ -228,6 +253,7 @@ def _tmp_out(tmp_path, monkeypatch):
     monkeypatch.setattr(m, "LEDGER", tmp_path / "out" / "ledger.jsonl")
     monkeypatch.setattr(m, "GO_LOG", tmp_path / "out" / "go_log.jsonl")
     monkeypatch.setattr(m, "SEED_PASS", tmp_path / "out" / "seed_pass.json")
+    monkeypatch.setattr(m, "READBACK_WAITS", (0, 0))
 
 
 def run_plan(tmp_path, fake, lo, rv, n=3, extra=(), out=None):
@@ -730,7 +756,7 @@ class FakeV2(FakeInstantly):
                     lead[k] = v
                     lead["payload"][k] = v
             return Resp(lead)
-        if method == "POST" and path == "/leads":
+        if method == "POST" and path == "/leads" and body["email"] not in self.dropped():
             self.calls.append((method, path))
             self.leads.setdefault(body["campaign"], []).append(
                 {
@@ -1010,3 +1036,114 @@ def test_activate_accepts_v2_sequence():
     camp.update(m.campaign_payload(["in2@send.test"], 12, sequence="v2"), status=2)
     a = m.build_parser().parse_args(["activate", "--live", "--confirm-go", "go"])
     assert m.cmd_activate(a, api=live(fake))["status"] == 1
+
+
+# ----------------------------------------------------------------------------- read-back + draft pre-check
+# Incident 2026-12-13: apply --live reported "added": 7 but 4 addresses sat in never-sent draft campaigns
+# ("JT - Medtech - 131126" etc.); Instantly kept them there and its POST /leads silently added nothing.
+DRAFT_NAME = "JT - Construction - 131126"
+
+
+def park(fake, cid, name, status, email, **lead):
+    """Put `email` as a lead in another campaign (`status` 0 draft, 2 paused)."""
+    fake.campaigns.append({"id": cid, "name": name, "status": status})
+    fake.leads.setdefault(cid, []).append({"id": f"L-{cid}", "email": email, **lead})
+
+
+def drop_if_in_draft(fake):
+    """Instantly's observed behaviour: an address that sits in a draft campaign is silently not added."""
+    fake.drop_drafts = True
+
+
+def apply_args(tmp_path, *extra):
+    return m.build_parser().parse_args(
+        ["apply", "--plan", str(tmp_path / "plan.json"), "--live", *extra]
+    )
+
+
+def test_readback_silent_drop_fails_loud_and_never_activates(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    plan, sha = v2_plan(tmp_path, fake)
+    park(fake, "C-old", "JT - Medtech - 131126", 2, "bob@betabuild.com")
+    fake.drop = {"bob@betabuild.com"}  # 200 OK, nothing added
+    with pytest.raises(SystemExit) as e:
+        m.apply_plan(live(fake), plan, None, 12, "html", sha, confirm_go="go")
+    msg = str(e.value)
+    assert "read-back" in msg and "1 of 3 added lead(s) missing (2 landed)" in msg
+    assert "@betabuild.com sits in 'JT - Medtech - 131126'" in msg
+    assert "NOT activated" in msg
+    assert ("POST", "/campaigns/C-live/activate") not in fake.writes()
+    assert next(c for c in fake.campaigns if c["id"] == "C-live")["status"] == 2
+
+
+def test_readback_v1_counts_added_only_from_listed_leads(tmp_path):
+    fake = FakeInstantly()
+    plan = run_plan(tmp_path, fake, FakeLO(), make_rv({"alice@acme-widgets.com": SAFE}))
+    pass_seed(tmp_path)
+    sha = m.plan_sha(tmp_path / "plan.json")
+    fake.drop = {"alice@acme-widgets.com"}
+    with pytest.raises(SystemExit, match=r"0 landed\): @acme-widgets.com sits in 'JT - Old batch'"):
+        m.apply_plan(live(fake), plan, None, 12, "html", sha)
+    assert not any(c[1].endswith("/activate") for c in fake.writes())
+
+
+def test_readback_draft_precheck_flags_in_draft(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    v2_plan(tmp_path, fake)
+    park(fake, "C-d1", DRAFT_NAME, 0, "bob@betabuild.com")
+    # a draft lead that WAS emailed is not stale: reported, never takeable
+    park(fake, "C-d2", "JT - Medtech - 131126", 0, "zed@acme-med.com",
+         timestamp_last_contact="2026-11-14T15:00:00Z")
+    a = m.build_parser().parse_args(["apply", "--plan", str(tmp_path / "plan.json")])
+    p = m.cmd_apply(a, api=m.Instantly("k", live=False, session=fake, email_gap=0))["v2"]
+    assert p["elsewhere"]["betabuild.com"] == [f"in_draft:{DRAFT_NAME}"]
+    assert p["elsewhere"]["acme-med.com"] == [
+        "in_campaign:JT - Medtech - 131126 (status 0, emailed)"
+    ]
+    assert "gammaroof.com" not in p["elsewhere"] and fake.writes() == []
+    with pytest.raises(SystemExit, match=r"REFUSED before any write: 1 READY lead.*in_draft:JT - Construction"):
+        m.cmd_apply(apply_args(tmp_path, "--confirm-go", "go"), api=live(fake))
+    assert fake.writes() == []
+
+
+def test_readback_take_from_drafts_deletes_only_never_emailed_draft_leads(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    v2_plan(tmp_path, fake)
+    park(fake, "C-d1", DRAFT_NAME, 0, "bob@betabuild.com")  # stale draft: takeable
+    park(fake, "C-p", "JT - Paused", 2, "zed@acme-med.com")  # non-draft: never deleted
+    drop_if_in_draft(fake)
+    out = m.cmd_apply(
+        apply_args(tmp_path, "--confirm-go", "go", "--take-from-drafts"), api=live(fake)
+    )
+    assert out["leads"]["added"] == 3 and out["leads"]["taken_from_drafts"] == 1
+    assert fake.leads["C-d1"] == [] and len(fake.leads["C-p"]) == 1
+    assert [c for c in fake.writes() if c[0] == "DELETE"] == [("DELETE", "/leads/L-C-d1")]
+    assert fake.writes()[-1] == ("POST", "/campaigns/C-live/activate")
+
+
+def test_readback_take_from_drafts_never_deletes_emailed_draft_lead(tmp_path):
+    fake = FakeV2()
+    jt_live_campaign(fake)
+    v2_plan(tmp_path, fake)
+    park(fake, "C-d1", DRAFT_NAME, 0, "bob@betabuild.com")
+    park(fake, "C-d2", "JT - Medtech - 131126", 0, "gail@gammaroof.com",
+         status_summary={"lastStep": {"stepID": "0_0_0"}})  # emailed draft lead
+    drop_if_in_draft(fake)
+    with pytest.raises(SystemExit, match=r"@gammaroof.com sits in 'JT - Medtech - 131126'"):
+        m.cmd_apply(
+            apply_args(tmp_path, "--confirm-go", "go", "--take-from-drafts"), api=live(fake)
+        )
+    assert fake.leads["C-d1"] == [] and len(fake.leads["C-d2"]) == 1
+    assert [c for c in fake.writes() if c[0] == "DELETE"] == [("DELETE", "/leads/L-C-d1")]
+    assert ("POST", "/campaigns/C-live/activate") not in fake.writes()
+
+
+def test_readback_take_from_drafts_needs_live():
+    a = m.build_parser().parse_args(["apply", "--plan", "p.json", "--take-from-drafts"])
+    assert a.take_from_drafts and not a.live
+    api = m.Instantly("k", live=False, session=FakeInstantly())
+    with pytest.raises(m.WriteBlocked):
+        api.req("DELETE", "/leads/L0")

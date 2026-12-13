@@ -31,7 +31,7 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
 | `plan [--verify] [--leadocean] [--emails] [--release]` | `.tmp/jt_campaign/plan_<date>.json` (or `--out`). Free without flags (LeadOcean count only). |
 | `seed --plan P --live [--activate]` | The separate campaign `DM_Jacob Tyler - seed`: same settings, steps and variables, schedule 24/7 (Chicago 00:00-23:59, every day), holding ONLY the `GMAIL_SMTP_USER` lead with section #1's variables. |
 | `seed-pass --plan P --received F` | `.tmp/jt_campaign/seed_pass.json`: PASS or FAIL plus a diff of the received plain text against `body_1`. Only line endings and trailing spaces are normalised. |
-| `apply --plan P --live` | Refused unless `seed_pass.json` says PASS for this plan file's sha256. Then it creates or updates the PAUSED campaign, tags the inboxes `Deb_JT_live` and upserts the READY leads. |
+| `apply --plan P --live` | Refused unless `seed_pass.json` says PASS for this plan file's sha256. Then it creates or updates the PAUSED campaign, tags the inboxes `Deb_JT_live` and upserts the READY leads. Every add is read back; `--take-from-drafts` (see Edge Cases) deletes a READY lead's never-emailed draft copy first. |
 | `activate --live --confirm-go "<partner's go>"` | Appends to `.tmp/jt_campaign/go_log.jsonl`, then activates. |
 | `holiday [--live]` | Pauses the campaign 24 Dec-1 Jan (Chicago) and resumes only a pause it made itself. |
 
@@ -77,6 +77,19 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
   - tags are applied only where missing;
   - apply re-runs the send-log and blocklist gates per new lead and HOLDs the lead if state changed since the plan.
 - The seed campaign refuses to run if it holds any non-seed lead.
+- Leads parked in other campaigns (incident 2026-12-13: `apply --live` reported `"added": 7`, only 3 landed in
+  `DM_Jacob Tyler`; the other 4 sat in never-sent drafts `JT - Medtech - 131126` / `JT - Construction - 131126`,
+  and Instantly's POST /leads returned OK and added nothing):
+  1. Read-back: after the adds, every path (v1, v2, seed) lists the campaign's leads (paged) and compares them with
+     the addresses it posted. `added` counts only addresses actually listed. Any missing address fails loud with its
+     domain and the campaign it really sits in (read-only `/leads/list` search), and the campaign is NOT activated.
+  2. Pre-check (read-only): before any write, apply searches the workspace for each READY address. A lead in a
+     DRAFT campaign (status 0) that was never emailed (no `/emails` row, no last contact, no sent step) is
+     `in_draft:<campaign>`; others are `in_campaign:<name> (status N[, emailed])`. The v2 dry run lists them under
+     `elsewhere`. Any `in_draft` lead makes `--live` refuse before any write.
+  3. `--take-from-drafts` (with `--live`, opt-in): re-checks each such lead right before acting and DELETEs only the
+     never-emailed draft copy, then adds it. A lead in a non-draft campaign, or one ever emailed, is never deleted;
+     if Instantly then drops it, the read-back fails loud.
 - An active campaign whose sequence differs is refused; pause it first.
 - Several campaigns with the exact same name are refused.
 - Variables are stored as `<div>` lines (`--var-format html`) so plain-text sending keeps the line breaks. `seed-pass` proves it; switch to `--var-format text` if Instantly renders tags.
@@ -118,12 +131,13 @@ a seed copy has been received and byte-checked. First sends: Tuesday 2026-12-01 
 - `apply --plan P` without `--live` is a read-only preview. It shows whether it would pause, each in-flight lead's
   position and next step, the leads it would add and the held rows.
 - `apply --plan P --live` runs in this order:
-  1. Refuse before any write on any in-flight problem.
+  1. Refuse before any write on any in-flight problem, or any READY lead `in_draft` without `--take-from-drafts`.
   2. Pause, if the sequence differs or an in-flight lead needs variables.
   3. PATCH the in-flight leads' `jt_second_proof`.
   4. Replace the sequence and read it back.
   5. Add or update the READY leads, re-checking the send log and blocklist for each new lead.
-  6. Verify that every active lead has its variables.
+  6. Read the leads back (every added address listed, else FAILED, not activated); verify that every active lead
+     has its variables.
   7. Re-activate.
 - New leads in a campaign that will send need `--confirm-go "<Les's go on the list>"`, which is logged to `go_log.jsonl`
   before any lead is added. `--skip-new` replaces the sequence and updates in-flight leads only. `--no-reactivate`

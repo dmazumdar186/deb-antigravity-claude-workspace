@@ -8,12 +8,13 @@ inputs: subcommand count-check (--email F --expect N [--waiver "<operator's word
         or --input-text (plain-text batch), --email-id, --sequence v1|v2, --sectors JSON, --domains JSON,
         --emails JSON, --release N,N, --accounts, --verify, --max-reoon, --leadocean, --max-leadocean-rows;
         seed: --plan --live [--activate]; seed-pass: --plan --received FILE;
-        apply: --plan FILE --live (refused until seed-pass PASS for that plan) [v2: --confirm-go, --skip-new,
-        --no-reactivate]; activate: --live --confirm-go "<partner's go>"; status (read-only); env INSTANTLY_API_KEY,
+        apply: --plan FILE --live (refused until seed-pass PASS for that plan) [--take-from-drafts] [v2: --confirm-go,
+        --skip-new, --no-reactivate]; activate: --live --confirm-go "<partner's go>"; status (read-only); env INSTANTLY_API_KEY,
         LEADOCEAN_API_KEY (optional), REOON_API_KEY/REOON_TOKEN (--verify), GMAIL_SMTP_USER (seed lead).
 outputs: stdout report; .tmp/jt_campaign/plan_<date>.json; .tmp/jt_campaign/ledger.jsonl (spend rows) and
          .tmp/reoon_ledger.jsonl; .tmp/jt_campaign/go_log.jsonl (activate, v2 apply). --live: POST/PATCH
-         /api/v2/campaigns, /custom-tags, /custom-tags/toggle-resource, /leads, PATCH /leads/{id};
+         /api/v2/campaigns, /custom-tags, /custom-tags/toggle-resource, /leads, PATCH /leads/{id}, DELETE /leads/{id}
+         (--take-from-drafts, never-emailed draft leads only);
          /campaigns/{id}/activate|pause.
 
 Usage:
@@ -106,7 +107,9 @@ WARMUP_MIN = 90
 SENIORITY = ["owner", "founder", "c_suite", "partner", "vp"]
 MAX_PAGES = 50
 # Instantly campaign status: 0 draft, 1 active, 2 paused, 3 completed
-ACTIVE = 1
+DRAFT, ACTIVE = 0, 1
+# Seconds between read-back retries when an added lead is not yet listed (Instantly can lag a write briefly).
+READBACK_WAITS = (2.0, 5.0)
 
 
 # ----------------------------------------------------------------------------- parsing
@@ -425,10 +428,10 @@ class Instantly:
             f"FAIL CLOSED: GET {path} still paging after {MAX_PAGES} pages"
         )
 
-    def leads(self, campaign_id: str) -> list[dict]:
+    def _lead_list(self, base: dict[str, Any], what: str) -> list[dict]:
         items, after = [], None
         for _ in range(MAX_PAGES):
-            body: dict[str, Any] = {"campaign": campaign_id, "limit": 100}
+            body: dict[str, Any] = {**base, "limit": 100}
             if after:
                 body["starting_after"] = after
             d = self.req("POST", "/leads/list", json=body)
@@ -436,9 +439,19 @@ class Instantly:
             after = d.get("next_starting_after")
             if not after or not d.get("items"):
                 return items
-        raise SystemExit(
-            f"FAIL CLOSED: leads of {campaign_id} still paging after {MAX_PAGES} pages"
-        )
+        raise SystemExit(f"FAIL CLOSED: {what} still paging after {MAX_PAGES} pages")
+
+    def leads(self, campaign_id: str) -> list[dict]:
+        return self._lead_list({"campaign": campaign_id}, f"leads of {campaign_id}")
+
+    def search_leads(self, email: str) -> list[dict]:
+        """Every workspace lead whose address is exactly `email` (read-only POST /leads/list search, paged)."""
+        em = email.lower()
+        return [
+            x
+            for x in self._lead_list({"search": em}, f"lead search for @{em.split('@')[-1]}")
+            if (x.get("email") or "").lower() == em
+        ]
 
     def campaigns(self, search: str) -> list[dict]:
         return self.paged("/campaigns", {"search": search})
@@ -497,6 +510,146 @@ def blocklist_hits(api: Instantly, domain: str, email: str = "") -> list[str]:
         for b in items
         if (b.get("bl_value") or "").lower() in keys
     ]
+
+
+# ----------------------------------------------------------------------------- lead placement
+def lead_emailed(api: Instantly, lead: dict) -> list[str]:
+    """Evidence that Instantly ever emailed this lead: its own contact fields or any /emails row to the address."""
+    em = (lead.get("email") or "").lower()
+    ev = []
+    if lead.get("timestamp_last_contact"):
+        ev.append(f"last contact {lead['timestamp_last_contact']}")
+    if (lead.get("status_summary") or {}).get("lastStep"):
+        ev.append("has a sent step")
+    for e in api.paged("/emails", {"search": em}, gap=api.email_gap):
+        if em in _addresses(e):
+            ev.append(f"email {e.get('id')}")
+    return ev
+
+
+def lead_elsewhere(
+    api: Instantly, email: str, target_id: str | None, names: dict | None = None
+) -> list[dict]:
+    """Where `email` already sits in the workspace outside campaign `target_id` (read-only). A lead in a DRAFT
+    campaign that was never emailed is `stale_draft`: Instantly keeps it there and silently skips our add
+    (2026-12-13, 4 of 7 dropped). Only a stale draft may be taken (deleted) with --take-from-drafts."""
+    names = {} if names is None else names
+    out = []
+    for x in api.search_leads(email):
+        cid = x.get("campaign") or x.get("campaign_id")
+        if cid and cid == target_id:
+            continue
+        if not cid:
+            out.append(
+                {
+                    "lead_id": x.get("id"),
+                    "campaign_id": None,
+                    "campaign": "(no campaign)",
+                    "status": None,
+                    "emailed": [],
+                    "stale_draft": False,
+                    "label": "in_workspace:(no campaign)",
+                }
+            )
+            continue
+        if cid not in names:
+            names[cid] = api.req("GET", f"/campaigns/{cid}") or {}
+        c = names[cid]
+        name, st = c.get("name") or cid, c.get("status")
+        ev = lead_emailed(api, x) if st == DRAFT else []
+        stale = st == DRAFT and not ev
+        out.append(
+            {
+                "lead_id": x.get("id"),
+                "campaign_id": cid,
+                "campaign": name,
+                "status": st,
+                "emailed": ev,
+                "stale_draft": stale,
+                "label": f"in_draft:{name}"
+                if stale
+                else f"in_campaign:{name} (status {st}{', emailed' if ev else ''})",
+            }
+        )
+    return out
+
+
+def draft_precheck(
+    api: Instantly, rows: list[dict], target_id: str | None
+) -> dict[str, list[dict]]:
+    """Read-only: for each READY row, every other campaign its address already sits in."""
+    names: dict = {}
+    out = {}
+    for r in rows:
+        hits = lead_elsewhere(api, r["email"], target_id, names)
+        if hits:
+            out[r["email"].lower()] = hits
+    return out
+
+
+def precheck_labels(found: dict[str, list[dict]]) -> dict[str, list[str]]:
+    return {e.split("@")[-1]: [h["label"] for h in hs] for e, hs in found.items()}
+
+
+def refuse_stale_drafts(found: dict[str, list[dict]], take: bool) -> None:
+    stale = {
+        e.split("@")[-1]: [h["label"] for h in hs if h["stale_draft"]]
+        for e, hs in found.items()
+        if any(h["stale_draft"] for h in hs)
+    }
+    if stale and not take:
+        raise SystemExit(
+            f"REFUSED before any write: {len(stale)} READY lead(s) sit in never-emailed draft campaigns, where "
+            f"Instantly keeps them and silently skips the add: {stale}. Pass --take-from-drafts to delete only "
+            "those draft leads first, or drop them from the plan"
+        )
+
+
+def take_from_drafts(api: Instantly, email: str, target_id: str, log: list[str]) -> int:
+    """Delete `email` from never-emailed DRAFT campaigns only, re-checked right before each delete. A lead in a
+    non-draft campaign, or one that was ever emailed, is never deleted."""
+    n = 0
+    for h in lead_elsewhere(api, email, target_id):
+        if not (h["stale_draft"] and h["status"] == DRAFT and not h["emailed"]):
+            continue
+        api.req("DELETE", f"/leads/{h['lead_id']}")
+        log.append(f"took @{email.split('@')[-1]} from draft {h['campaign']!r}")
+        n += 1
+    return n
+
+
+def readback(
+    api: Instantly, camp_id: str, posted: list[str], name: str, res: Counter
+) -> list[dict]:
+    """Read the campaign's leads back (paged) after the adds. `added` counts only addresses actually listed. Any
+    posted address missing is a loud failure naming its domain and the campaign it really sits in; the caller
+    has not activated yet, so the campaign is never activated with missing leads."""
+    want = [e.lower() for e in posted]
+    leads: list[dict] = []
+    for wait in (*READBACK_WAITS, None):
+        leads = api.leads(camp_id)
+        have = {(x.get("email") or "").lower() for x in leads}
+        missing = [e for e in want if e not in have]
+        if not missing or wait is None:
+            break
+        time.sleep(wait)
+    res["added"] = len(want) - len(missing)
+    if not res["added"]:
+        del res["added"]
+    if missing:
+        where = []
+        for e in missing:
+            hs = lead_elsewhere(api, e, camp_id)
+            loc = (
+                ", ".join(f"{h['campaign']!r} ({h['label']})" for h in hs)
+                or "no campaign in the workspace"
+            )
+            where.append(f"@{e.split('@')[-1]} sits in {loc}")
+        raise SystemExit(
+            f"FAILED: read-back of {name!r}: {len(missing)} of {len(want)} added lead(s) missing "
+            f"({len(want) - len(missing)} landed): {'; '.join(where)}. Campaign NOT activated"
+        )
+    return leads
 
 
 # ----------------------------------------------------------------------------- inboxes
@@ -1145,6 +1298,7 @@ def run_seed(
     if others:
         raise SystemExit(f"REFUSED: {name!r} holds {len(others)} non-seed lead(s)")
     src = seed_row(plan)
+    res: Counter = Counter()
     if leads:
         log.append("seed lead already in seed campaign")
     else:
@@ -1163,7 +1317,8 @@ def run_seed(
                 "skip_if_in_workspace": False,
             },
         )
-        log.append("seed lead added")
+        readback(api, camp["id"], [seed], name, res)
+        log.append("seed lead added (read back)")
     if activate and camp.get("status") != ACTIVE:
         api.req("POST", f"/campaigns/{camp['id']}/activate")
         log.append("seed campaign activated")
@@ -1219,6 +1374,7 @@ def apply_plan(
     daily_limit: int,
     fmt: str,
     sha: str,
+    take_drafts: bool = False,
     **v2_opts: Any,
 ) -> dict[str, Any]:
     why = seed_gate(sha)
@@ -1228,14 +1384,21 @@ def apply_plan(
     if len(accounts) < 1:
         raise SystemExit("no sending accounts in plan or --accounts")
     if plan.get("sequence") == "v2":
-        return apply_v2(api, plan, accounts, daily_limit, fmt, **v2_opts)
+        return apply_v2(
+            api, plan, accounts, daily_limit, fmt, take_drafts=take_drafts, **v2_opts
+        )
     log: list[str] = []
+    prior = api.campaign_by_name(CAMPAIGN)
+    ready = [r for r in plan["leads"] if r["status"] == "ready"]
+    found = draft_precheck(api, ready, prior["id"] if prior else None)
+    refuse_stale_drafts(found, take_drafts)
     camp = upsert_campaign(api, campaign_payload(accounts, daily_limit), log)
     tag_accounts(api, accounts, log)
     existing = {
         (lead.get("email") or "").lower(): lead for lead in api.leads(camp["id"])
     }
     res = Counter()
+    posted: list[str] = []
     for row in plan["leads"]:
         if row["status"] != "ready":
             res["held_in_plan"] += 1
@@ -1263,6 +1426,8 @@ def apply_plan(
             log.append(f"HOLD {row['company']}: {hits[0]}")
             res["held_at_apply"] += 1
             continue
+        if take_drafts and email in found:
+            res["taken_from_drafts"] += take_from_drafts(api, email, camp["id"], log)
         api.req(
             "POST",
             "/leads",
@@ -1278,7 +1443,9 @@ def apply_plan(
             },
         )
         existing[email] = {"email": email}
-        res["added"] += 1
+        posted.append(email)
+    if posted:
+        readback(api, camp["id"], posted, CAMPAIGN, res)
     return {"campaign_id": camp.get("id"), "log": log, "leads": dict(res)}
 
 
@@ -1377,10 +1544,11 @@ def apply_v2(
     confirm_go: str = "",
     skip_new: bool = False,
     reactivate: bool = True,
+    take_drafts: bool = False,
 ) -> dict[str, Any]:
     """Live v2 update: pause if active -> PATCH in-flight leads' jt_second_proof -> replace the sequence -> read it back
-    -> add/update the plan's READY leads (send-log + blocklist re-checked per new lead) -> verify every lead has its
-    variables -> re-activate only if it was active (or it is new and --confirm-go is given). Any failure leaves the
+    -> add/update the plan's READY leads (send-log + blocklist re-checked per new lead) -> read the leads back (every
+    added address must be listed) -> verify every lead has its variables -> re-activate only if it was active (or it is new and --confirm-go is given). Any failure leaves the
     campaign PAUSED. New leads in a campaign that will send need --confirm-go (Les's go on the company list).
     """
     log: list[str] = []
@@ -1392,6 +1560,10 @@ def apply_v2(
     a = analyse_v2(plan, leads, fmt)
     if a["problems"]:
         raise SystemExit("REFUSED before any write: " + " | ".join(a["problems"]))
+    found = (
+        {} if skip_new else draft_precheck(api, a["adds"], camp["id"] if camp else None)
+    )
+    refuse_stale_drafts(found, take_drafts)
     was_active = bool(camp and camp.get("status") == ACTIVE)
     go = confirm_go.strip()
     must_pause = was_active and (
@@ -1442,6 +1614,7 @@ def apply_v2(
                 + "\n"
             )
     existing = {(x.get("email") or "").lower(): x for x in api.leads(camp["id"])}
+    posted: list[str] = []
     for row in plan["leads"]:
         if row["status"] != "ready":
             res["held_in_plan"] += 1
@@ -1473,6 +1646,8 @@ def apply_v2(
             log.append(f"HOLD {row['company']}: {hits[0]}")
             res["held_at_apply"] += 1
             continue
+        if take_drafts and email in found:
+            res["taken_from_drafts"] += take_from_drafts(api, email, camp["id"], log)
         api.req(
             "POST",
             "/leads",
@@ -1488,9 +1663,14 @@ def apply_v2(
                 "skip_if_in_workspace": False,
             },
         )
-        res["added"] += 1
+        posted.append(email)
+    after = (
+        readback(api, camp["id"], posted, CAMPAIGN, res)
+        if posted
+        else api.leads(camp["id"])
+    )
     missing = []
-    for x in api.leads(camp["id"]):
+    for x in after:
         p = x.get("payload") or {}
         need = (
             ["jt_second_proof"]
@@ -1521,6 +1701,7 @@ def preview_v2(api: Instantly, plan: dict, fmt: str) -> dict[str, Any]:
     leads = api.leads(camp["id"]) if camp else []
     a = analyse_v2(plan, leads, fmt)
     want = campaign_payload([], 0, sequence="v2")
+    found = draft_precheck(api, a["adds"], camp["id"] if camp else None)
     out = {
         "campaign": CAMPAIGN,
         "exists": bool(camp),
@@ -1543,6 +1724,7 @@ def preview_v2(api: Instantly, plan: dict, fmt: str) -> dict[str, Any]:
         "problems": a["problems"],
         "would_add": [r["company"] for r in a["adds"]],
         "would_update": [r["company"] for r in a["updates"]],
+        "elsewhere": precheck_labels(found),
         "held_in_plan": [
             f"{r['company']}: {r['reason']}"
             for r in plan["leads"]
@@ -1677,6 +1859,7 @@ def cmd_apply(a: argparse.Namespace, api: Instantly | None = None) -> dict:
         a.daily_limit,
         a.var_format,
         sha,
+        take_drafts=getattr(a, "take_from_drafts", False),
         **(
             {
                 "confirm_go": getattr(a, "confirm_go", ""),
@@ -1946,6 +2129,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--skip-new",
         action="store_true",
         help="v2: replace the sequence and update in-flight leads only; add no new leads",
+    )
+    ap.add_argument(
+        "--take-from-drafts",
+        action="store_true",
+        help="with --live: delete a READY lead's copy in a never-emailed DRAFT campaign before adding it "
+        "(Instantly silently skips the add otherwise); never touches non-draft or emailed leads",
     )
     ap.add_argument(
         "--no-reactivate",
