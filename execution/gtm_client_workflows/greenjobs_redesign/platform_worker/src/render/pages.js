@@ -14,7 +14,8 @@ import {
 export const NAV = [['jobs/index.html', 'Jobs'], ['sectors/index.html', 'Sectors'], ['insights/index.html', 'Salary explorer'],
   ['compass/index.html', 'Career compass'], ['employers/index.html', 'Employers']];
 const BCORP_ALT = 'Certified B Corporation';
-const BCORP_NOTE = 'B Corps are businesses independently certified for social and environmental performance, accountability and transparency.';
+const BCORP_URL = 'https://www.bcorporation.net/en-us/'; // the address Rashieda gave, 11 Dec 2026 (same as build_site.BCORP_URL)
+const BCORP_NOTE = 'B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.';
 const MULTI_COUNT_NOTE = 'A role advertised in several {units} or sectors is counted in each, so totals can exceed the number of live roles.';
 export const ROOT = '/';
 // D-49 / E49: the footer's About / Testimonials / Privacy / Terms / Cookies links (ops/cms_pages.py PAGES, same order;
@@ -83,7 +84,7 @@ export function shellCtx(site, { page, title, desc, samePath = '', switchPath = 
   if (BRIEF.b_corp && BRIEF.bcorp_size) {
     const [w, h] = BRIEF.bcorp_size;
     bcorp = `<img class="bcorp" src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" title="${BCORP_NOTE}" width="${w}" height="${h}" loading="lazy">`;
-    hdrBcorp = `<span class="hdr__bcorp" title="${BCORP_NOTE}"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></span>`;
+    hdrBcorp = `<a class="hdr__bcorp" href="${BCORP_URL}" target="_blank" rel="noopener" title="${BCORP_NOTE}" aria-label="${BCORP_ALT} (opens bcorporation.net in a new tab)"><img src="${root}assets/logos/b-corp-logo.svg" alt="${BCORP_ALT}" width="${w}" height="${h}"></a>`;
     bcorpFooter = `<p class="bcorp-line bcorp-line--footer">${bcorp}<span>${BCORP_NOTE}</span></p>`;
   }
   const social = (data.social || []).slice(0, 4).map((u) => `<a href="${esc(u)}" rel="noopener" aria-label="${esc(host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>`).join('');
