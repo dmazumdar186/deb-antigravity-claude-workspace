@@ -120,8 +120,17 @@ def sector_forward_path(domain: str) -> str:
     """Edition-prefixed path (+ query) a sector domain forwards to on CANONICAL["uk"]: the LIVE board filtered by
     the domain's sector. 3 Dec switch: the landing pages (SECTOR_LANDING) are a build-time snapshot, so a job
     posted in the console never appeared on them; the board's single-sector filter is live (verified in a browser:
-    ecology 16 roles, renewable energy & storage 7)."""
-    return "/uk/jobs/?" + urllib.parse.urlencode({"sector": SECTOR_DOMAINS[domain]}, quote_via=urllib.parse.quote)
+    ecology 16 roles, renewable energy & storage 7).
+    13 Dec (request 9): the target also names the domain's board (?board=conservationjobs), so the site shows that
+    board's own logo; two domains share one sector, so the sector alone cannot tell them apart."""
+    return "/uk/jobs/?" + urllib.parse.urlencode(
+        {"board": board_key(domain), "sector": SECTOR_DOMAINS[domain]}, quote_via=urllib.parse.quote
+    )
+
+
+def board_key(domain: str) -> str:
+    """conservationjobsuk.com -> conservationjobs: the key of the board's logo on the site (main.js BOARDS)."""
+    return domain.removesuffix("uk.com")
 
 
 # ---------------------------------------------------------------- files
