@@ -242,19 +242,34 @@ function ledgerRow(db, now, entity, key, requestId) {
   return db.prepare(SQL_AUDIT_ROW).bind(nowIso(now), 'system', 'mail.send', entity, key, requestId, JSON.stringify({ provider: 'resend', units: 1 })).run();
 }
 
-export function buildAlertEmail(env, appId, reason) {
+/** Only job applications ('ie:apply:'/'uk:apply:' keys) sit in the applications table that the cron retries;
+ *  account and other mails are sent once, so their alert must not promise a retry (H20, 12 Dec 2026). */
+export function isApplicationKey(key) {
+  return /^(ie|uk):apply:/.test(String(key || ''));
+}
+
+export function buildAlertEmail(env, appId, reason, status) {
+  const app = isApplicationKey(appId);
+  const what = app ? 'application' : String(appId || '').startsWith('acct-') ? 'account email' : 'email';
   return {
     from: headerSafe(env.MAIL_FROM),
     to: [headerSafe(env.OPS_ALERT_EMAIL, 254)],
-    subject: headerSafe(`GreenJobs: application delivery failed (${reason})`),
-    text: [`Application id: ${appId}`, `Reason: ${reason}`, 'The cron retries every 10 minutes for 48 h. Check the inbox and Resend status.'].join('\n'),
+    subject: headerSafe(`GreenJobs: ${what} delivery failed (${reason})`),
+    text: [
+      `${app ? 'Application id' : 'Mail key'}: ${appId}`,
+      `Reason: ${reason}${status ? ` (provider HTTP ${status})` : ''}`,
+      app
+        ? 'The cron retries every 10 minutes for 48 h. Check the inbox and Resend status.'
+        : 'This email is not retried automatically. Check Resend status.',
+    ].join('\n'),
   };
 }
 
 export function createMailer({ transport } = {}) {
   /** One 'delivery.failed' row per application (stable request_id); the alert goes only on the first. Never throws. */
-  async function onFailure(env, db, send, key, reason, now) {
+  async function onFailure(env, db, send, key, reason, now, status) {
     try {
+      // The row shape {reason} is a pinned contract (audit_fixes #21, go_live_monitor); the HTTP status goes in the alert only.
       const res = await db.prepare(SQL_AUDIT_ROW)
         .bind(nowIso(now), 'system', 'delivery.failed', 'application', key, `delivery.failed:${key}`, JSON.stringify({ reason }))
         .run();
@@ -262,7 +277,7 @@ export function createMailer({ transport } = {}) {
       const to = env.OPS_ALERT_EMAIL || '';
       if (!first || !to || !isValidEmail(to) || !isLive(env)) return;
       if (!(await underCap(env, db, now, 'alert'))) return;
-      const r = await send(buildAlertEmail(env, key, reason), env, `alert:${key}`);
+      const r = await send(buildAlertEmail(env, key, reason, status), env, `alert:${key}`);
       if (r && r.ok) await ledgerRow(db, now, 'alert', key, `mail:alert:${key}`);
     } catch {
       console.error('mail: alert_failed', key);
@@ -287,8 +302,8 @@ export function createMailer({ transport } = {}) {
         return { status: 'refused', reason: 'recipient_not_allowlisted' };
       }
       const send = transport || resendTransport();
-      const fail = async (reason) => {
-        await onFailure(env, db, send, idempotencyKey, reason, now);
+      const fail = async (reason, status) => {
+        await onFailure(env, db, send, idempotencyKey, reason, now, status);
         return { status: 'failed', reason };
       };
       if (db && (await blockedFor(db, null, payload && payload.to, 'transactional'))) return fail('suppressed');
@@ -312,7 +327,7 @@ export function createMailer({ transport } = {}) {
         const name = e && e.name;
         return fail(name === 'TimeoutError' || name === 'AbortError' ? 'timeout' : 'transport');
       }
-      if (!r || !r.ok) return fail('provider');
+      if (!r || !r.ok) return fail('provider', r && Number.isInteger(r.status) && r.status > 0 ? r.status : undefined);
       await ledgerRow(db, now, 'application', idempotencyKey, `mail:${idempotencyKey}`);
       return { status: 'sent' };
     },
