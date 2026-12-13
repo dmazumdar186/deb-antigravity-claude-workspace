@@ -106,7 +106,8 @@ export function validateImportJob(j, src, sectorsAllowed) {
   const f = j.facets;
   if (!f || typeof f !== 'object') return { ok: false, field: 'facets' };
   const fs = strList(f.sectors ?? [], { max: 3, itemMax: 80 });
-  const regions = strList(f.regions ?? [], { max: 10, itemMax: 80 });
+  const regionsRaw = strList(f.regions ?? [], { max: 10, itemMax: 80 });
+  const regions = regionsRaw && [...new Set(regionsRaw)]; // request 4: a region listed twice is stored once
   const contract = strList(f.contract ?? [], { max: 6, itemMax: 20 });
   const srcSectors = strList(f.source_sectors ?? [], { max: 20, itemMax: 120 });
   if (!fs || fs.some((s) => !sectorsAllowed.has(s))) return { ok: false, field: 'facets.sectors' };

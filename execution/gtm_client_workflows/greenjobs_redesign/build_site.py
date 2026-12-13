@@ -909,7 +909,27 @@ HOME_WORDS = {"ie": ["ireland", "republic of ireland", "nationwide", "all irelan
               "uk": ["united kingdom", "uk", "uk-wide", "uk wide", "great britain", "nationwide", "countrywide"]}
 
 
+def staff_regions(raw: Any) -> list[str]:
+    """Request 4: the regions staff or the employer chose (job_facets.regions_json), distinct, order kept; [] when
+    absent or unreadable (the text fallback then applies)."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    if not isinstance(v, list):
+        return []
+    return list(dict.fromkeys(x.strip() for x in v if isinstance(x, str) and x.strip()))
+
+
 def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, Any]) -> list[str]:
+    # Request 4: a live job carries every region it was posted to; use those that name this edition's regions or its
+    # none / elsewhere bucket, so a Dublin + Cork job is listed under both. Unknown names fall back to the text match.
+    chosen = job.get("staff_regions") or []
+    if chosen:
+        valid = set(table["regions"]) | {ed["none"], ed["elsewhere"]}
+        picked = [x for x in chosen if x in valid]
+        if picked:
+            return picked
     text = " , ".join(str(job.get(k) or "") for k in ("region", "location")).lower()
     found: list[str] = []
     for name, aliases in table["regions"].items():
@@ -2320,7 +2340,7 @@ def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
              apply_mode is always email|link in D1)
       description_html <- description (escaped, paragraphs); salary_min/max <- sal_min/max; currency, period;
       salary_text <- sal_text; type <- job_type; posted <- posted_at (else created_at); closing <- closing_at;
-      region, location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
+      region (all of regions_json when present), location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
       featured <- the live brand capture (normalise: brand_featured); regions / loc_class / level / contract <- derived
       by normalise from region + location + title, exactly as for every other dataset row."""
     slug = slug_of(str(r.get("id") or ""))
@@ -2329,10 +2349,14 @@ def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
     except ValueError:
         sectors = []
     loc = " ".join(str(r.get("location") or "").split())
+    chosen = staff_regions(r.get("regions_json"))
     return {
         "id": slug, "slug": slug, "title": str(r.get("title") or ""), "employer": str(r.get("employer") or ""),
         "location": ", ".join(x.strip() for x in loc.split("||") if x.strip()) if "||" in loc else loc,
-        "region": str(r.get("region") or ""), "type": str(r.get("job_type") or ""),
+        # request 4: every chosen region feeds the region text (loc_class sees a London + abroad job as cross, not
+        # as abroad-only) and resolve_regions lists the job under each one; no facets row -> the legacy region
+        "region": ", ".join(chosen) if chosen else str(r.get("region") or ""), "staff_regions": chosen,
+        "type": str(r.get("job_type") or ""),
         "salary_min": r.get("sal_min"), "salary_max": r.get("sal_max"), "currency": r.get("currency") or None,
         "period": r.get("period") or None, "salary_text": str(r.get("sal_text") or ""),
         "sectors": [x for x in sectors if isinstance(x, str)], "live_sectors": True,

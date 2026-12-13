@@ -10,8 +10,9 @@ import { boardOrigin } from '../formpage.js';
 
 const LIVE_SQL = `SELECT j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max,
   j.currency, j.period, j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary,
-  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact
+  j.description, j.apply_mode, j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json
   FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id LEFT JOIN job_promotions pr ON pr.job_id = j.id
+  LEFT JOIN job_facets f ON f.job_id = j.id
   WHERE j.site = ?1 AND ${liveWhere('j', '?2')}`;
 // Keyset pagination (#22): ?limit= (default 500, floor 1, ceiling 1000) and ?after=<job id> cursor.
 // Every page returns `next` (the last id on the page) or null at the end; callers follow it until null.
@@ -27,6 +28,22 @@ export function parsePage(q, cors) {
   const a = safeParam(raw);
   if (!a.ok) return { ok: false, res: err('invalid_cursor', 400, cors) };
   return { ok: true, limit, after: a.value };
+}
+
+/**
+ * Request 4 (multi-region): every region the job was posted to, in the order chosen. Legacy `region` stays the
+ * first one; a job without a facets row (or an empty list) falls back to its single legacy region.
+ */
+export function jobRegions(r) {
+  let v = [];
+  try {
+    v = JSON.parse(r.regions_json || '[]');
+  } catch {
+    v = [];
+  }
+  const out = [...new Set((Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' && x.trim()))];
+  if (out.length) return out;
+  return r.region ? [r.region] : [];
 }
 
 function parseSectors(s) {
@@ -59,6 +76,8 @@ export function toJobsJson(r) {
     title: r.title,
     employer: r.employer || '',
     location: displayLocations(r.location), // B5.1: old-platform "||" lists read "A, B"; D1 keeps the raw value
+    region: r.region || '', // legacy single region (the first one chosen)
+    regions: jobRegions(r), // request 4: all regions; additive, readers of `region` are unchanged
     type: r.job_type || '',
     sal_text: r.sal_text || '',
     sectors: parseSectors(r.sectors_json),
@@ -136,7 +155,6 @@ export async function exportJobs(request, env, now) {
     next,
     jobs: page.map((r) => ({
       ...toJobsJson(r),
-      region: r.region || '',
       sal_min: r.sal_min,
       sal_max: r.sal_max,
       cur: r.currency || '',
