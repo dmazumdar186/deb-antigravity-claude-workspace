@@ -114,17 +114,34 @@ function bytesToB64(bytes) {
   return btoa(bin);
 }
 
+/** "Monday 30th November 2026" (UTC) from an ISO timestamp; '' when absent or unparseable. */
+export function longDate(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const n = d.getUTCDate();
+  const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th';
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][d.getUTCDay()];
+  const month = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][d.getUTCMonth()];
+  return `${day} ${n}${suffix} ${month} ${d.getUTCFullYear()}`;
+}
+
 export function buildApplicationEmail(env, { app, job, cv }) {
+  // Wording and fields follow the previous platform's employer notification (client ticket 176, "Old" screenshot).
+  const sent = longDate(app.submitted_at);
   const lines = [
-    `New application for: ${job.title} (${job.id})`,
+    'Job Application',
     '',
-    `Name: ${app.applicant_name}`,
+    'You have received an application for a job posted on GreenJobs.',
+    cv ? "Please find the member's CV attached and details of their application below." : 'Please find details of their application below.',
+    '',
+    `Job: ${job.title}`,
+    ...(app.job_ref ? [`Job Reference: ${app.job_ref}`] : []),
+    ...(sent ? [`Date Sent: ${sent}`] : []),
+    `Member's Name: ${app.applicant_name}`,
     `Email: ${app.applicant_email}`,
-    `Phone: ${app.phone || '-'}`,
+    `Tel: ${app.phone || 'NA'}`,
     '',
-    'Cover note:',
-    app.cover_note || '-',
-    '',
+    ...(app.cover_note ? ['The member left the following covering note:', app.cover_note, ''] : []),
     cv ? 'CV attached.' : 'No CV uploaded.',
     `Application id: ${app.id}`,
   ];
