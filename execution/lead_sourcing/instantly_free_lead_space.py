@@ -28,6 +28,7 @@ import csv
 import datetime as dt
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -292,6 +293,37 @@ def fetch_my_leads(camps: dict[str, dict]) -> list[dict]:
     return leads
 
 
+def campaign_eligibility(leads, camps, min_reply_rate: float, almost_over: float, exclude_name: str) -> dict:
+    """Operator 2026-12-13: clear non-active campaigns; prune an ACTIVE campaign only if it is almost over
+    (share of leads still in sequence <= almost_over) or its reply rate (replied / contacted leads) < min_reply_rate.
+    Campaigns whose name matches exclude_name (Jacob Tyler / JT) are never pruned (name used only to narrow)."""
+    agg: dict[str, Counter] = defaultdict(Counter)
+    for l in leads:
+        c = agg[l["campaign"]]
+        c["n"] += 1
+        c["contacted"] += bool(l.get("timestamp_last_contact"))
+        c["replied"] += bool(l.get("email_reply_count"))
+        c["in_seq"] += l.get("status") == STATUS_ACTIVE
+    out = {}
+    for cid, camp in camps.items():
+        c = agg[cid]
+        rate = c["replied"] / c["contacted"] if c["contacted"] else 0.0
+        in_seq = c["in_seq"] / c["n"] if c["n"] else 0.0
+        if exclude_name and re.search(exclude_name, camp.get("name", ""), re.I):
+            prune, why = False, "excluded_by_name"
+        elif camp.get("status") != 1:
+            prune, why = True, "not_active"
+        elif c["contacted"] and rate < min_reply_rate:
+            prune, why = True, "active_low_reply"
+        elif in_seq <= almost_over:
+            prune, why = True, "active_almost_over"
+        else:
+            prune, why = False, "active_keep"
+        out[cid] = {"prune": prune, "why": why, "reply_rate": round(rate, 5), "in_seq": round(in_seq, 4),
+                    "contacted": c["contacted"], "replied": c["replied"], "n": c["n"]}
+    return out
+
+
 def cmd_plan(a) -> int:
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -304,11 +336,14 @@ def cmd_plan(a) -> int:
     jpath, cpath = write_backup(leads, camps, out, today)
     verify_backup(jpath, cpath, {l["id"] for l in leads})
 
+    elig = campaign_eligibility(leads, camps, a.min_reply_rate, a.almost_over, a.exclude_name)
     rows: dict[str, Counter] = defaultdict(Counter)
     reasons: Counter = Counter()
     plan_ids: list[dict] = []
     for l in leads:
         cls, why = classify(l, camps)
+        if cls in ("A", "B") and not elig[l["campaign"]]["prune"]:
+            cls, why = "KEEP", "campaign_not_pruned"
         rows[l["campaign"]][cls] += 1
         reasons[f"{cls}:{why}"] += 1
         if cls in ("A", "B"):
@@ -317,18 +352,19 @@ def cmd_plan(a) -> int:
             )
 
     print(
-        f"\n{'campaign':60s} {'st':>3s} {'A':>6s} {'B':>6s} {'keep':>6s} {'total':>6s}"
+        f"\n{'campaign':60s} {'st':>3s} {'reply%':>6s} {'inseq%':>6s} {'prune':16s} {'A':>6s} {'B':>6s} {'keep':>6s} {'total':>6s}"
     )
     tot = Counter()
     for cid in sorted(camps, key=lambda c: camps[c].get("name", "")):
         r = rows[cid]
         tot.update(r)
         print(
-            f"{camps[cid].get('name', '?')[:60]:60s} {camps[cid].get('status', ''):>3} {r['A']:6d} {r['B']:6d} "
+            f"{camps[cid].get('name', '?')[:60]:60s} {camps[cid].get('status', ''):>3} "
+            f"{elig[cid]['reply_rate'] * 100:6.2f} {elig[cid]['in_seq'] * 100:6.1f} {elig[cid]['why']:16s} {r['A']:6d} {r['B']:6d} "
             f"{r['KEEP']:6d} {sum(r.values()):6d}"
         )
     print(
-        f"{'TOTAL':60s} {'':3s} {tot['A']:6d} {tot['B']:6d} {tot['KEEP']:6d} {sum(tot.values()):6d}"
+        f"{'TOTAL':60s} {'':3s} {'':6s} {'':6s} {'':16s} {tot['A']:6d} {tot['B']:6d} {tot['KEEP']:6d} {sum(tot.values()):6d}"
     )
     print("\nby reason: " + ", ".join(f"{k} {v}" for k, v in sorted(reasons.items())))
     ab = tot["A"] + tot["B"]
@@ -343,6 +379,8 @@ def cmd_plan(a) -> int:
         "deb_tags": deb,
         "campaigns": {c: camps[c].get("name", "") for c in camps},
         "campaign_status": {c: camps[c].get("status") for c in camps},
+        "eligibility": elig,
+        "rules": {"min_reply_rate": a.min_reply_rate, "almost_over": a.almost_over, "exclude_name": a.exclude_name},
         "before": len(leads),
         "counts": dict(tot),
         "reasons": dict(reasons),
@@ -542,7 +580,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--out", default=str(DEFAULT_OUT))
     sub = ap.add_subparsers(dest="cmd")
-    sub.add_parser("plan")
+    pp = sub.add_parser("plan")
+    pp.add_argument("--min-reply-rate", type=float, default=0.001, help="active campaigns below this are pruned")
+    pp.add_argument("--almost-over", type=float, default=0.25,
+                    help="active campaigns with <= this share of leads still in sequence are pruned")
+    pp.add_argument("--exclude-name", default=r"jacob|tyler|taylor", help="regex; matching campaigns never pruned")
     pa = sub.add_parser("apply")
     pa.add_argument("--plan", required=True)
     pa.add_argument("--confirm", default="")
@@ -558,6 +600,8 @@ def main(argv: list[str] | None = None) -> int:
     pr = sub.add_parser("readback")
     pr.add_argument("--plan", required=True)
     a = ap.parse_args(argv)
+    if a.cmd is None:  # bare call = plan with its defaults
+        a = ap.parse_args([*(argv or sys.argv[1:]), "plan"])
     if a.cmd == "apply":
         return cmd_apply(a)
     if a.cmd == "readback":

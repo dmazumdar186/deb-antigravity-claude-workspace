@@ -22,5 +22,19 @@ def test_cases():
     assert k(status=2) == "KEEP"
 def test_csv_injection():
     assert m.csv_cell("=HYPERLINK()") == "'=HYPERLINK()" and m.csv_cell("-5") == "-5"
+
+def test_eligibility():
+    camps = {"done": {"status": 3, "name": "x"}, "dead": {"status": 1, "name": "y"}, "live": {"status": 1, "name": "z"},
+             "over": {"status": 1, "name": "w"}, "jt": {"status": 3, "name": "DM_Jacob Tyler"}}
+    TS = "t"
+    L = ([{"campaign": "done", "status": 3}] +
+         [{"campaign": "dead", "status": 1, "timestamp_last_contact": TS}] * 50 +
+         [{"campaign": "live", "status": 1, "timestamp_last_contact": TS, "email_reply_count": 1}] * 5 + [{"campaign": "live", "status": 1}] * 95 +
+         [{"campaign": "over", "status": 3, "timestamp_last_contact": TS, "email_reply_count": 1}] * 9 + [{"campaign": "over", "status": 1, "timestamp_last_contact": TS}] +
+         [{"campaign": "jt", "status": 3}])
+    e = m.campaign_eligibility(L, camps, 0.001, 0.25, r"jacob|tyler|taylor")
+    assert e["done"]["prune"] and e["dead"]["why"] == "active_low_reply" and not e["live"]["prune"]
+    assert e["over"]["why"] == "active_almost_over" and e["jt"]["why"] == "excluded_by_name"
+
 if __name__ == "__main__":
-    test_cases(); test_csv_injection(); print("PASS")
+    test_cases(); test_csv_injection(); test_eligibility(); print("PASS")
