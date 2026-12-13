@@ -931,6 +931,9 @@ def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, An
     return [ed["none"]]
 
 
+LINKEDIN_COMPANY = "https://www.linkedin.com/company/365837"
+
+
 def social_links(src: Path, ed_key: str) -> list[str]:
     """This edition's own social profiles, read from the scraped social page."""
     path = src / "data" / f"pages_{ed_key}.json"
@@ -948,18 +951,9 @@ def social_links(src: Path, ed_key: str) -> list[str]:
                 clean = url.split("?")[0]
                 if clean not in out:
                     out.append(clean)
-    # GRE-10 (ticket 179): the boards' LinkedIn group has no edition handle in its URL, so it comes from the live
-    # boards' own social tiles (brand_live.json banners, href_rule social_profile), never a typed-in URL.
-    sites = (load_brand(src).get("sites") or {}).get(ed_key) or {}
-    for slot in BANNER_SLOTS:
-        for b in (sites.get("banners") or {}).get(slot) or []:
-            url = str(b.get("href") or "").split("?")[0]
-            if (
-                b.get("href_rule") == "social_profile"
-                and re.match(r"https://(www\.)?linkedin\.com/", url)
-                and url not in out
-            ):
-                out.append(url)
+    # Rashieda, 11 Dec 2026: the footer LinkedIn link is the GreenJobs company page on both editions (it replaces
+    # the LinkedIn group of GRE-10). It goes first so the four-link cap can never drop it.
+    out = [LINKEDIN_COMPANY] + [u for u in out if "linkedin.com" not in u.lower()]
     return out[:4]
 
 
@@ -2591,8 +2585,8 @@ BRIEF_FACTS = [
 # B Corp: brief.md section 3 supports only the mark with its alt text. The
 # explainer (Keith A3) describes what certification means; no date or score.
 BCORP_ALT = "Certified B Corporation"
-BCORP_URL = "https://www.bcorporation.net/"
-BCORP_NOTE = "B Corps are businesses independently certified for social and environmental performance, accountability and transparency."
+BCORP_URL = "https://www.bcorporation.net/en-us/"  # the address Rashieda gave, 11 Dec 2026
+BCORP_NOTE = "B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency."
 
 
 def bcorp_line(brief: dict[str, Any] | None, root: str, where: str = "footer") -> str:
@@ -3480,7 +3474,8 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
     if brief and brief.get("b_corp") and brief.get("bcorp_size"):
         w, h = brief["bcorp_size"]
         bcorp = f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}" loading="lazy">'
-        hdr_bcorp = f'<span class="hdr__bcorp" title="{BCORP_NOTE}"><img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></span>'
+        hdr_bcorp = (f'<a class="hdr__bcorp" href="{BCORP_URL}" target="_blank" rel="noopener" title="{BCORP_NOTE}" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
+                     f'<img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></a>')
     social = "".join(
         f'<a href="{esc(u)}" rel="noopener" aria-label="{esc(_host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>'
         for u in (data.get("social") or [])[:4])

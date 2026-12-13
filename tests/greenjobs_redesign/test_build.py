@@ -608,7 +608,11 @@ def test_keith_pages_and_copy(tmp_root: Path):
           "keith A2: IE hero has no employer count and carries the credibility markers")
     check("employers hiring now" in uk_hero and "live roles" in uk_hero, "keith A2: UK hero keeps the employer count")
     check("Work that works <em>for the planet.</em>" in ie and "across Ireland." in ie and "across the UK." in uk, "keith A1: new h1 and edition sub-line")
-    check(ie.count("bcorp-line--footer") == 1 and ie.count("independently certified") >= 3, "keith A3: B Corp explainer in hero trust, header and footer")
+    check(ie.count("bcorp-line--footer") == 1 and ie.count("B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.") >= 3 and "B Corps are businesses independently certified" not in ie, "keith A3 / Rashieda 11 Dec: B Corp explainer (her exact wording) in hero trust, header and footer")
+    check(ie.count("The specialist recruitment network dedicated to the environmental, sustainability and renewable energy sectors since 2008.") == 1 and "wholly dedicated to the green industry sector" not in ie, "Rashieda 11 Dec: GreenJobs Network description, her exact wording, in the footer")
+    _hdr = ie[ie.index("<header"):ie.index("</header>")]
+    check('<a class="hdr__bcorp" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in _hdr and _hdr.index("hdr__bcorp") > _hdr.index("hdr__post"),
+          "Rashieda 11 Dec: header B Corp mark links bcorporation.net/en-us/ and sits at the right end of the header")
     check(ie.count('class="sectors stagger"') == 1 and "data-fit" not in ie and "fit-q" not in ie, "keith C2: home has exactly one sector block and no fit panel")
     check('id="h-map"' not in ie and 'id="h-map"' in uk and "See where green employers are hiring" in uk, "keith C1/C4: region band on UK home only, with the new heading")
     check("data-film" not in ie and "film.js" not in ie and not (out / "js" / "film.js").exists() and "data-landscape" in ie, "keith C3: film replaced; film.js not shipped; landscape hero kept")
@@ -622,7 +626,7 @@ def test_keith_pages_and_copy(tmp_root: Path):
         why = page.split('id="h-why"')[1].split("</section>")[0]
         check(why_text in why and 'class="facts' not in why, f"B5.3 C: {ed_key} Why GreenJobs carries the client's wording verbatim")
         hero_mark = page.split('class="hero__trust"')[1].split("</div>")[0]
-        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
+        check('<a class="hero__bcorp-link" href="https://www.bcorporation.net/en-us/" target="_blank" rel="noopener"' in hero_mark and 'class="hero__bcorp"' in hero_mark,
               f"B5.3 B: {ed_key} hero B Corp mark links bcorporation.net in a new tab")
         if 'data-strip="clients"' in page:
             check(page.index('data-strip="clients"') < page.index('id="h-latest"'), f"B5.3 Keith 16:57: {ed_key} client logo ticker sits above Latest roles")
@@ -1521,7 +1525,7 @@ def test_panel_b_copy_and_consent(tmp_root: Path):
         if "Certified B Corporation" in stripped:
             bad.append(str(p.relative_to(out)))
     check(not bad, f"panel B3: 'Certified B Corporation' appears only as the mark's alt ({bad[:3]})")
-    check("B Corps are businesses independently certified" in home, "panel B3: generic B Corp definition on the home page")
+    check("<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in home, "panel B3: generic B Corp definition on the home page")
     keith = _read(out / "ie" / "for-keith" / "index.html")
     check("B Corp status" in keith and "logo" in keith.rsplit("Launch checklist", 1)[1][:1500], "panel B3/11: launch checklist asks for B Corp confirmation and logo permission")
     # 4. UK employers: no placeholder testimonial slots on the public page
@@ -2057,7 +2061,7 @@ def test_round4_b_copy_css_js(tmp_root: Path):
         stripped = re.sub(r'alt="Certified B Corporation"|proud to be a <b>Certified B Corporation\.</b>|aria-label="Certified B Corporation \(opens', "", page)  # B5.3: client wording
         check("Certified B Corporation" not in stripped and "Certified B Corp" not in stripped, f"r4b A: {label} makes no 'Certified B Corp' text claim outside the alt")
         hero = page.split('class="hero__trust"')[1].split("</div>")[0]
-        check('class="hero__bcorp"' in hero and "B Corps are businesses independently certified" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
+        check('class="hero__bcorp"' in hero and "<p>B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency.</p>" in hero, f"r4b A: {label} hero keeps the mark plus the generic B Corp line")
     check('content:"Certified B Corp"' not in css and ".hdr__bcorp::after" not in css, "r4b A: header shows the B Corp mark only (no CSS text label)")
     # B. visitor voice
     check("when the new site launches" not in home and "when the new site launches" not in uk_home, "r4b B: no 'when the new site launches' build note anywhere on home")
