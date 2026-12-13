@@ -70,6 +70,9 @@ assert all(
 # Query keys the new board understands (js/lib.js KEYS, platform_worker board.js filters). Values: sector NAME,
 # region NAME (loc), contract key (type), free text (q: the employer name; q searches the employer field).
 FILTER_KEYS = ("sector", "loc", "type", "q")
+# 13 Dec (request 9): ?board=<key> is not a filter (lib.js KEYS ignores it); main.js reads it to show that
+# specialist board's logo. UK only; its values are the board keys of the 8 sector domains (main.js BOARDS).
+QUERY_KEYS = FILTER_KEYS + ("board",)
 # New static pages (GAP J12/J17): board-relative path -> template under SITE_SRC/templates. Redirects target them
 # only once build_site.py renders them (see redirects.new_page_ready); until then those old URLs go home.
 NEW_PAGES = {"account/": "account.html", "account/register/": "register.html", "account/register-company/": "register_company.html", "contact/": "contact.html", "report-a-concern/": "report_concern.html"}
@@ -318,6 +321,7 @@ def vocab(ed: str, employers: list[str] | None = None) -> dict[str, set[str]]:
         "loc": set(region_table(ed)["regions"]),
         "type": set(build_site.CONTRACT_LABEL),
         "q": set(employer_names(ed, employers).values()),
+        "board": {board_key(d) for d in SECTOR_DOMAINS} if ed == "uk" else set(),
     }
 
 
@@ -337,7 +341,7 @@ def prefixed(ed: str, path: str) -> str:
 class Routes:
     """Paths the new site serves on one board, edition prefix included (/uk/jobs/; GAP X3). Static set from
     build_site (override with a published route list; board-relative), plus ready NEW_PAGES, /{ed}/jobs/<id>/
-    only for live ids, /{ed}/jobs/?k=v only for keys in FILTER_KEYS and values in vocab.
+    only for live ids, /{ed}/jobs/?k=v only for keys in QUERY_KEYS and values in vocab.
     """
 
     def __init__(
@@ -370,7 +374,7 @@ class Routes:
         if path != "/jobs/":
             return False
         q = urllib.parse.parse_qs(query, keep_blank_values=True)
-        if not q or any(k not in FILTER_KEYS or len(v) != 1 for k, v in q.items()):
+        if not q or any(k not in QUERY_KEYS or len(v) != 1 for k, v in q.items()):
             return False
         return all(v[0] in self.vocab[k] for k, v in q.items())
 
