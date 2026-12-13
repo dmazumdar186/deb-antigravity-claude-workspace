@@ -212,6 +212,13 @@ test('Q-HDR: a header a route already set is kept (console CSP, no-referrer)', a
   const redirect = await withSecurityHeaders(new Response(null, { status: 301, headers: { Location: '/x' } }));
   assert.equal(redirect.status, 301);
   assert.match(redirect.headers.get('Content-Security-Policy'), /default-src 'none'/);
+  // 13 Dec 2026: a 304 to a refresh carries no stamped header: the browser merges its headers into the cached page
+  // (a CSP of default-src 'none' blanked every refreshed Worker page; a Referrer-Policy would loosen no-referrer)
+  const notModified = await withSecurityHeaders(new Response(null, { status: 304, headers: { 'Last-Modified': 'Sun, 13 Dec 2026 13:51:41 GMT' } }));
+  assert.equal(notModified.status, 304);
+  assert.equal(notModified.headers.get('Content-Security-Policy'), null);
+  assert.equal(notModified.headers.get('Referrer-Policy'), null);
+  assert.equal(notModified.headers.get('Last-Modified'), 'Sun, 13 Dec 2026 13:51:41 GMT');
   // B3 R2-01: only a template's own inline script is hashed (the _shell theme bootstrap); any other inline script is not
   const boot = /<script>([\s\S]*?)<\/script>/.exec((await workerModule('site_assets.gen.js')).TEMPLATES._shell)[1];
   assert.match(await htmlCsp(`<script>${boot}</script><script type="application/ld+json">{}</script><script src="/x.js"></script>`), /script-src 'self' https:\/\/www\.googletagmanager\.com 'sha256-[^']+'; /);

@@ -89,6 +89,11 @@ export async function withSecurityHeaders(res) {
   if (!res || res.status === 101 || res.webSocket) return res;
   const out = new Response(res.body, res);
   const h = out.headers;
+  // 13 Dec 2026: a 304 (the edge cache answering a browser refresh's If-Modified-Since) has no body and no
+  // Content-Type. The browser merges a 304's headers into the stored page, so stamping NON_HTML_CSP on it put
+  // default-src 'none' on the cached page and every refresh of a Worker page loaded with no CSS, JS or images (a
+  // stamped Referrer-Policy would likewise overwrite a route's no-referrer). A 304 passes through untouched.
+  if (res.status === 304) return res;
   for (const [k, v] of Object.entries(BASE_HEADERS)) if (!h.has(k)) h.set(k, v);
   if (!h.has('Content-Security-Policy')) {
     const isHtml = (h.get('Content-Type') || '').toLowerCase().startsWith('text/html');
