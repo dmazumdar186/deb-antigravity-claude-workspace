@@ -11,7 +11,14 @@
  * A date-only bind (YYYY-MM-DD, legacy callers) compares calendar days as before. */
 export function liveWhere(a, p) {
   const c = a ? `${a}.` : '';
-  return `${c}status = 'live' AND (${c}closing_at IS NULL OR CASE WHEN length(${c}closing_at) <= 10 OR length(${p}) <= 10 THEN substr(${c}closing_at, 1, 10) >= substr(${p}, 1, 10) ELSE ${c}closing_at > ${p} END)`;
+  return `${c}status = 'live' AND ${closingOpenWhere(a, p)}`;
+}
+
+/** The closing-date half of liveWhere: NULL, or not yet passed at instant `p`. Also used by the feed reopen rule
+ * (sql_0003.js FEED_REOPEN_AUTO_CLOSED), so a reopened job is live by exactly the same test as a listed one. */
+export function closingOpenWhere(a, p) {
+  const c = a ? `${a}.` : '';
+  return `(${c}closing_at IS NULL OR CASE WHEN length(${c}closing_at) <= 10 OR length(${p}) <= 10 THEN substr(${c}closing_at, 1, 10) >= substr(${p}, 1, 10) ELSE ${c}closing_at > ${p} END)`;
 }
 
 /** The same rule in JS, for a D1 row ({status, closing_at}) or a board job ({status, closing}); `at` is the

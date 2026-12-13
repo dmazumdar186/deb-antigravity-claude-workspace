@@ -909,7 +909,27 @@ HOME_WORDS = {"ie": ["ireland", "republic of ireland", "nationwide", "all irelan
               "uk": ["united kingdom", "uk", "uk-wide", "uk wide", "great britain", "nationwide", "countrywide"]}
 
 
+def staff_regions(raw: Any) -> list[str]:
+    """Request 4: the regions staff or the employer chose (job_facets.regions_json), distinct, order kept; [] when
+    absent or unreadable (the text fallback then applies)."""
+    try:
+        v = json.loads(raw) if isinstance(raw, str) else raw
+    except ValueError:
+        return []
+    if not isinstance(v, list):
+        return []
+    return list(dict.fromkeys(x.strip() for x in v if isinstance(x, str) and x.strip()))
+
+
 def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, Any]) -> list[str]:
+    # Request 4: a live job carries every region it was posted to; use those that name this edition's regions or its
+    # none / elsewhere bucket, so a Dublin + Cork job is listed under both. Unknown names fall back to the text match.
+    chosen = job.get("staff_regions") or []
+    if chosen:
+        valid = set(table["regions"]) | {ed["none"], ed["elsewhere"]}
+        picked = [x for x in chosen if x in valid]
+        if picked:
+            return picked
     text = " , ".join(str(job.get(k) or "") for k in ("region", "location")).lower()
     found: list[str] = []
     for name, aliases in table["regions"].items():
@@ -931,6 +951,9 @@ def resolve_regions(job: dict[str, Any], table: dict[str, Any], ed: dict[str, An
     return [ed["none"]]
 
 
+LINKEDIN_COMPANY = "https://www.linkedin.com/company/365837"
+
+
 def social_links(src: Path, ed_key: str) -> list[str]:
     """This edition's own social profiles, read from the scraped social page."""
     path = src / "data" / f"pages_{ed_key}.json"
@@ -948,18 +971,9 @@ def social_links(src: Path, ed_key: str) -> list[str]:
                 clean = url.split("?")[0]
                 if clean not in out:
                     out.append(clean)
-    # GRE-10 (ticket 179): the boards' LinkedIn group has no edition handle in its URL, so it comes from the live
-    # boards' own social tiles (brand_live.json banners, href_rule social_profile), never a typed-in URL.
-    sites = (load_brand(src).get("sites") or {}).get(ed_key) or {}
-    for slot in BANNER_SLOTS:
-        for b in (sites.get("banners") or {}).get(slot) or []:
-            url = str(b.get("href") or "").split("?")[0]
-            if (
-                b.get("href_rule") == "social_profile"
-                and re.match(r"https://(www\.)?linkedin\.com/", url)
-                and url not in out
-            ):
-                out.append(url)
+    # Rashieda, 11 Dec 2026: the footer LinkedIn link is the GreenJobs company page on both editions (it replaces
+    # the LinkedIn group of GRE-10). It goes first so the four-link cap can never drop it.
+    out = [LINKEDIN_COMPANY] + [u for u in out if "linkedin.com" not in u.lower()]
     return out[:4]
 
 
@@ -2326,7 +2340,7 @@ def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
              apply_mode is always email|link in D1)
       description_html <- description (escaped, paragraphs); salary_min/max <- sal_min/max; currency, period;
       salary_text <- sal_text; type <- job_type; posted <- posted_at (else created_at); closing <- closing_at;
-      region, location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
+      region (all of regions_json when present), location (old-platform "||" lists -> ", "); sectors <- sectors_json; hide_contact <- job_promotions;
       featured <- the live brand capture (normalise: brand_featured); regions / loc_class / level / contract <- derived
       by normalise from region + location + title, exactly as for every other dataset row."""
     slug = slug_of(str(r.get("id") or ""))
@@ -2335,10 +2349,14 @@ def d1_row_to_raw(r: dict[str, Any], ed_key: str) -> dict[str, Any]:
     except ValueError:
         sectors = []
     loc = " ".join(str(r.get("location") or "").split())
+    chosen = staff_regions(r.get("regions_json"))
     return {
         "id": slug, "slug": slug, "title": str(r.get("title") or ""), "employer": str(r.get("employer") or ""),
         "location": ", ".join(x.strip() for x in loc.split("||") if x.strip()) if "||" in loc else loc,
-        "region": str(r.get("region") or ""), "type": str(r.get("job_type") or ""),
+        # request 4: every chosen region feeds the region text (loc_class sees a London + abroad job as cross, not
+        # as abroad-only) and resolve_regions lists the job under each one; no facets row -> the legacy region
+        "region": ", ".join(chosen) if chosen else str(r.get("region") or ""), "staff_regions": chosen,
+        "type": str(r.get("job_type") or ""),
         "salary_min": r.get("sal_min"), "salary_max": r.get("sal_max"), "currency": r.get("currency") or None,
         "period": r.get("period") or None, "salary_text": str(r.get("sal_text") or ""),
         "sectors": [x for x in sectors if isinstance(x, str)], "live_sectors": True,
@@ -2591,8 +2609,8 @@ BRIEF_FACTS = [
 # B Corp: brief.md section 3 supports only the mark with its alt text. The
 # explainer (Keith A3) describes what certification means; no date or score.
 BCORP_ALT = "Certified B Corporation"
-BCORP_URL = "https://www.bcorporation.net/"
-BCORP_NOTE = "B Corps are businesses independently certified for social and environmental performance, accountability and transparency."
+BCORP_URL = "https://www.bcorporation.net/en-us/"  # the address Rashieda gave, 11 Dec 2026
+BCORP_NOTE = "B Corp Certification is a globally recognised benchmark for businesses that meet independently verified standards of social and environmental performance, accountability and transparency."
 
 
 def bcorp_line(brief: dict[str, Any] | None, root: str, where: str = "footer") -> str:
@@ -3480,7 +3498,8 @@ def shell_ctx(data: dict[str, Any], depth: int, page: str, title: str, desc: str
     if brief and brief.get("b_corp") and brief.get("bcorp_size"):
         w, h = brief["bcorp_size"]
         bcorp = f'<img class="bcorp" src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" title="{BCORP_NOTE}" width="{w}" height="{h}" loading="lazy">'
-        hdr_bcorp = f'<span class="hdr__bcorp" title="{BCORP_NOTE}"><img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></span>'
+        hdr_bcorp = (f'<a class="hdr__bcorp" href="{BCORP_URL}" target="_blank" rel="noopener" title="{BCORP_NOTE}" aria-label="{BCORP_ALT} (opens bcorporation.net in a new tab)">'
+                     f'<img src="{root}assets/logos/b-corp-logo.svg" alt="{BCORP_ALT}" width="{w}" height="{h}"></a>')
     social = "".join(
         f'<a href="{esc(u)}" rel="noopener" aria-label="{esc(_host(u))}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></a>'
         for u in (data.get("social") or [])[:4])
@@ -3933,7 +3952,8 @@ def build_edition(
         else (
             '<section class="wrap band--tight" aria-labelledby="h-trust"><div class="sec-head"><div><h2 id="h-trust">Trusted across the UK</h2></div>'
             f'<span class="mailcopy"><a class="btn btn--lime" href="mailto:{_emp_email}?subject=Advertising%20rates%20request" data-ev="request_rates">Request advertising rates<span class="arw" aria-hidden="true">→</span></a>'
-            f'<span class="mailcopy__to">{_emp_email}</span><button type="button" class="mailcopy__btn" data-copy="{_emp_email}" aria-label="Copy the email address {_emp_email}">Copy</button></span></div>'
+            f'<span class="mailcopy__to">{_emp_email}</span><a class="mailcopy__gmail" href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={_emp_email}&amp;su=Advertising%20rates%20request" target="_blank" rel="noopener" data-ev="open_gmail">Open in Gmail<span class="vh"> (opens in a new tab)</span></a>'
+            f'<button type="button" class="mailcopy__btn" data-copy="{_emp_email}">Copy email address</button></span></div>'
             f"{testimonials_html(data)}"
             f'<p class="netline" style="margin-top:24px"><b>Network coverage:</b> {network_inline(data)}</p></section>'
         )
@@ -4280,8 +4300,18 @@ def run_node_tests(src: Path) -> tuple[int, int] | None:
         # A build started from inside `node --test` (tests/greenjobs_redesign/dashboard_dom.test.mjs) inherits
         # NODE_TEST_CONTEXT, which turns this child runner into a reporter-less subtest and its counts unreadable.
         child_env = {k: v for k, v in os.environ.items() if k != "NODE_TEST_CONTEXT"}
-        proc = subprocess.run(["node", "--test", "lib.test.js"], cwd=str(src / "js"), capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=180, env=child_env)
+        # Pin the TAP reporter: Node 24's default reporter for piped stdout is "spec" ("ℹ pass N"), which this
+        # parser cannot read, so the build counted 0 passed and failed. CI python-pytest, 11 Dec 2026.
+        proc = subprocess.run(
+            ["node", "--test", "--test-reporter=tap", "lib.test.js"],
+            cwd=str(src / "js"),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+            env=child_env,
+        )
     except (OSError, subprocess.SubprocessError) as exc:
         print(f"      node tests not run: {type(exc).__name__}: {exc}")
         return None
@@ -4489,6 +4519,9 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     (out / "assets" / "logos").mkdir()
     for name in sorted(used_logos):
         shutil.copy2(logos_dir / name, out / "assets" / "logos" / name)
+    # request 9: the eight specialist board logos the client supplied (content hash in each file name; main.js names them)
+    if (src / "assets" / "boards").is_dir():
+        shutil.copytree(src / "assets" / "boards", out / "assets" / "boards")
     banners = sorted(rel for rel in brand_files if rel.startswith("assets/banners/"))
     if banners:
         (out / "assets" / "banners").mkdir()

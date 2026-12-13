@@ -26,6 +26,7 @@ import { safeParam } from '../validate.js';
 import { SQL_AUDIT } from '../routes/admin.js';
 import { cvStore } from './core.js';
 import { truthy } from './profile.js';
+import { liveWhere } from '../live.js';
 
 const HEADERS = { ...SECURITY_HEADERS, 'Content-Security-Policy': CONSOLE_CSP, 'Cache-Control': 'no-store' };
 const POOL = { featured: 'featured_allowance', premium: 'premium_allowance', job_credit: 'job_credits', cv_view: 'cv_credits' };
@@ -98,10 +99,12 @@ async function balances(ctx, who) {
   const out = [];
   for (const e of emps) {
     const ent = await entitlementRow(env.DB, e.employer_id);
+    // Live means the same thing as on every public reader (live.js liveWhere): status live AND the closing date has not
+    // passed at `now`. A status-only count would show an expired featured or premium advert as live.
     const used = await env.DB.prepare(`SELECT
-        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND f.featured = 1) AS featured_live,
-        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND j.status = 'live' AND p.premium = 1) AS premium_live`)
-      .bind(e.employer_id, site).first();
+        (SELECT COUNT(*) FROM jobs j JOIN job_flags f ON f.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND f.featured = 1) AS featured_live,
+        (SELECT COUNT(*) FROM jobs j JOIN job_promotions p ON p.job_id = j.id WHERE j.employer_id = ?1 AND j.site = ?2 AND ${liveWhere('j', '?3')} AND p.premium = 1) AS premium_live`)
+      .bind(e.employer_id, site, nowIso(now)).first();
     out.push({ employer_id: e.employer_id, name: e.name, entitlements: view(ent, now), featured_live: used?.featured_live || 0, premium_live: used?.premium_live || 0 });
   }
   return json({ site, employers: out, staff: who.staff });
@@ -176,13 +179,26 @@ const VISIBLE_SQL = `SELECT a.id, a.first_name, a.last_name, a.headline, a.locat
   WHERE a.status = 'active' AND a.email_norm IS NOT NULL
     AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'candidate')`;
 
-/** Visible to employer CV search: listed only on an explicit "not anonymous" reading and not marked inactive. */
+// Stored answers that mean "not anonymous" (profile bool field 'anonymous' = '0'). An absent row, '' (Not set) or any
+// other value is NOT an explicit yes to visibility, so the candidate stays hidden (fail closed).
+const ANON_NO = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
+
+/** Visible to employer CV search: listed only on an explicit "not anonymous" answer and not marked inactive. */
 export function cvVisible(r) {
-  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim();
+  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim().toLowerCase();
   const active = r.active === null || r.active === undefined ? '' : String(r.active).trim();
-  if (anon !== '' && truthy(anon)) return false;
+  if (!ANON_NO.has(anon)) return false;
   if (active !== '' && !truthy(active)) return false;
   return true;
+}
+
+/**
+ * Shared visibility check for one candidate on this site (same rule as CV search and CV view). Used by the folder
+ * add route so a folder cannot hold a candidate the employer could not see in CV search.
+ */
+export async function candidateCvVisible(db, site, accountId) {
+  const r = await db.prepare(`${VISIBLE_SQL} AND a.id = ?2`).bind(site, accountId).first();
+  return Boolean(r && cvVisible(r));
 }
 
 async function cvAccessFor(ctx, who, url) {

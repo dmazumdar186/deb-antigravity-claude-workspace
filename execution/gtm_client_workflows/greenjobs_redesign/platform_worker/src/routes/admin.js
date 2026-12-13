@@ -9,6 +9,7 @@ import { safeParam, validateJob } from '../validate.js';
 import { SQL_FACETS_UPSERT, consoleFacets, facetsParams, facetsStmt, validatePicks } from '../facets.js';
 import { slugOf } from './board.js';
 import { JOB_FLAGS_UPSERT } from '../sql_0003.js';
+import { jobCreditGate, jobCreditSpend } from '../accounts/job_credit.js';
 import { boardOrigin } from '../formpage.js';
 
 const MAX_JSON_BYTES = 64 * 1024;
@@ -56,14 +57,17 @@ const SQL_TWIN_EDIT = SQL_JOB_EDIT.replace('WHERE id = ?1 AND version = ?2',
 
 const SQL_JOB_CLOSE = `UPDATE jobs SET status = 'closed', closed_at = ?2, version = version + 1, updated_at = ?2
 WHERE id = ?1 AND status <> 'closed'`;
+// A manual close is final (job lifecycle rule 1): it drops any automatic-closure marker, even when the row was already
+// closed by the feed (SQL_JOB_CLOSE is then a no-op), so no later full feed reopens it.
+const SQL_AUTO_MARK_CLEAR = `DELETE FROM job_auto_closures WHERE job_id = ?1`;
 
 export const SQL_AUDIT = `INSERT OR IGNORE INTO audit_log (at, actor, action, entity, entity_id, request_id, detail_json)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)`;
 
-const PICKS = ['sectors', 'region', 'job_type', 'workplace'];
-const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const PICKS = ['sectors', 'region', 'regions', 'job_type', 'workplace'];
+const EDITABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'job_type', 'workplace', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'closing', 'apply_mode', 'apply_email', 'apply_url', 'status', 'version']);
-const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'region_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
+const CREATABLE = new Set(['featured', 'title', 'employer', 'location', 'region', 'regions', 'region_by_site', 'regions_by_site', 'sites', 'workplace', 'job_type', 'description', 'summary', 'sal_min', 'sal_max', 'currency', 'period', 'sal_text', 'sectors',
   'apply_mode', 'apply_email', 'apply_url', 'closing', 'status']);
 
 export function nameNorm(name) {
@@ -126,10 +130,13 @@ export function twinIdOf(id) {
 }
 
 function jobView(r, env) {
-  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', job_type: r.f_type, workplace: r.f_workplace } : null;
+  const facets = r.f_job_id ? { sectors: parseArr(r.f_sectors), region: parseArr(r.f_regions)[0] || '', regions: parseArr(r.f_regions), job_type: r.f_type, workplace: r.f_workplace } : null;
   return {
     id: r.id, title: r.title, employer: r.employer || '', location: r.location, // raw on purpose (B5.1): it prefills the Edit form, and a Save must not rewrite a stored "||" list the user never touched
-    region: facets ? facets.region : r.region, job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
+    region: facets ? facets.region : r.region,
+    // every region of the job (H21); `region` stays the first one for older clients
+    regions: facets ? facets.regions : (r.region ? [r.region] : []),
+    job_type: facets ? facets.job_type : r.job_type, workplace: facets ? facets.workplace : 'unspecified',
     sal_min: r.sal_min, sal_max: r.sal_max, currency: r.currency, period: r.period, sal_text: r.sal_text,
     sectors: facets ? facets.sectors : parseArr(r.sectors_json),
     summary: r.summary, description: r.description, apply_mode: r.apply_mode, apply_email: r.apply_email,
@@ -273,17 +280,22 @@ export async function createJob(ctx) {
   if (rbs !== undefined && (rbs === null || typeof rbs !== 'object' || Array.isArray(rbs) || Object.keys(rbs).some((k) => k !== 'ie' && k !== 'uk'))) {
     return json({ error: 'invalid_input', fields: ['region_by_site'] }, 400);
   }
+  const rgs = body.regions_by_site;
+  if (rgs !== undefined && (rgs === null || typeof rgs !== 'object' || Array.isArray(rgs) || Object.keys(rgs).some((k) => !sites.includes(k)))) {
+    return json({ error: 'invalid_input', fields: ['regions_by_site'] }, 400);
+  }
   const today = todayUtc(now);
   const plans = [];
   const errors = new Set();
   for (const s of sites) {
-    const input = { ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region };
+    const input = { ...body, region: rbs && rbs[s] !== undefined ? rbs[s] : body.region, regions: rgs && rgs[s] !== undefined ? rgs[s] : body.regions };
     delete input.sites;
     delete input.region_by_site;
+    delete input.regions_by_site;
     const v = validateJob(input, { site: s, today });
     const pk = validatePicks(input, s);
     for (const e of v.ok ? [] : v.errors) errors.add(e);
-    for (const e of pk.errors) errors.add(e === 'region' && rbs ? 'region_by_site' : e);
+    for (const e of pk.errors) errors.add(e === 'region' && rbs ? 'region_by_site' : e === 'regions' && rgs && rgs[s] !== undefined ? 'regions_by_site' : e);
     if (v.ok && pk.ok) plans.push({ s, job: { ...v.value, region: pk.value.region, job_type: pk.value.job_type, sectors: pk.value.sectors }, picks: pk.value, flags: v.flags });
   }
   if (body.featured !== undefined && typeof body.featured !== 'boolean') errors.add('featured');
@@ -346,6 +358,9 @@ export async function editJob(ctx, rawId, opts = {}) {
   const merged = { ...base, ...body };
   delete merged.version;
   const provided = new Set(Object.keys(body));
+  // H21: `regions` sent -> it is the list. An older client that sends only `region`: unchanged first region keeps
+  // the stored list, a changed one replaces the list with that single region. No facets yet -> the raw label path.
+  if (!provided.has('regions') && (!base.facets_set || !base.regions.length || (provided.has('region') && body.region !== base.region))) delete merged.regions;
   const allowStatus = current.status === 'closed' && !provided.has('status') ? ['closed'] : ['draft', 'live'];
   const today = todayUtc(now);
   const v = validateJob(merged, { site, today, provided, allowStatus });
@@ -371,6 +386,7 @@ export async function editJob(ctx, rawId, opts = {}) {
     const tMerged = { ...tBase };
     for (const k of tProvided) tMerged[k] = body[k];
     delete tMerged.version;
+    if (!tBase.facets_set || !tBase.regions.length) delete tMerged.regions;
     const tAllow = twinRow.status === 'closed' && !tProvided.has('status') ? ['closed'] : ['draft', 'live'];
     const tv = validateJob(tMerged, { site: tSite, today, provided: tProvided, allowStatus: tAllow });
     const tpk = touchPicks || tBase.facets_set ? validatePicks(tMerged, tSite) : { ok: true, errors: [], value: null };
@@ -391,8 +407,17 @@ export async function editJob(ctx, rawId, opts = {}) {
   const jobType = picks ? picks.job_type : j.job_type;
   const sectors = picks ? picks.sectors : j.sectors;
   const newVersion = body.version + 1;
+  // DECISION 1 (2026-12-11): an employer's first publish (draft to live, posted_at still empty) uses one credit. A draft,
+  // an edit of a live job, a re-publish after close and a staff edit spend nothing. The spend runs before the job UPDATE
+  // in this batch: it needs the job still at this version and unpublished, and the UPDATE is gated on its ledger row.
+  const needsCredit = Boolean(opts.employer) && j.status === 'live' && current.posted_at == null;
+  if (needsCredit) stmts.push(...jobCreditSpend(db, { employerId: current.employer_id, jobId: p.id, actor, now, guard: 'EXISTS (SELECT 1 FROM jobs WHERE id = ?3 AND version = ?5 AND posted_at IS NULL)', guardBinds: [body.version] }));
   const updAt = stmts.length;
-  stmts.push(db.prepare(SQL_JOB_EDIT).bind(p.id, body.version, j.title, j.location, j.description, closingAt(j.closing), j.apply_mode, j.apply_email, j.apply_url,
+  const jobSql = needsCredit
+    ? SQL_JOB_EDIT.replace('WHERE id = ?1 AND version = ?2', `WHERE id = ?1 AND version = ?2 AND ${jobCreditGate('(SELECT employer_id FROM jobs WHERE id = ?1)', '?1')}`)
+    : SQL_JOB_EDIT;
+  if (needsCredit && jobSql === SQL_JOB_EDIT) throw new Error('job edit shape changed');
+  stmts.push(db.prepare(jobSql).bind(p.id, body.version, j.title, j.location, j.description, closingAt(j.closing), j.apply_mode, j.apply_email, j.apply_url,
     j.sal_min, j.sal_max, j.currency, j.sal_text, j.status, ts, employerId, region, jobType, j.summary, JSON.stringify(sectors), j.period));
   if (picks) {
     // Guarded on the version the UPDATE above produced, so a stale edit (0 rows) writes no facets either.
@@ -437,6 +462,8 @@ export async function editJob(ctx, rawId, opts = {}) {
     const again = await priorAudit(db, idemKey, 'job.update', p.id);
     const now2 = await loadJob(db, site, p.id);
     if (again) return json({ id: p.id, version: now2?.version, replayed: true }, 200);
+    // the version is unchanged, so only the credit gate can have refused this publish (nothing was spent or written)
+    if (needsCredit && now2 && now2.version === body.version) return json({ error: 'no_job_credits' }, 409);
     return json({ error: 'stale_version', version: now2?.version ?? null }, 409);
   }
   const changed = [...provided].filter((k) => k !== 'version').sort();
@@ -461,7 +488,8 @@ export async function closeJob(ctx, rawId, opts = {}) {
   const ts = nowIso(now);
   const tid = opts.employer ? null : twinIdOf(p.id);
   const twin = tid ? await db.prepare('SELECT id FROM jobs WHERE id = ?1').bind(tid).first() : null;
-  const batch = await db.batch([db.prepare(SQL_JOB_CLOSE).bind(p.id, ts), ...(twin ? [db.prepare(SQL_JOB_CLOSE).bind(twin.id, ts)] : [])]);
+  const marks = [p.id, ...(twin ? [twin.id] : [])].map((id) => db.prepare(SQL_AUTO_MARK_CLEAR).bind(id));
+  const batch = await db.batch([db.prepare(SQL_JOB_CLOSE).bind(p.id, ts), ...(twin ? [db.prepare(SQL_JOB_CLOSE).bind(twin.id, ts)] : []), ...marks]);
   const res = batch[0];
   if (twin && (batch[1].meta?.changes ?? 0) > 0) {
     await auditStmt(db, { now, actor, action: 'job.close', entityId: twin.id, requestId: idemKey, detail: { fields: ['status', 'closed_at'], twin_of: p.id } }).run();

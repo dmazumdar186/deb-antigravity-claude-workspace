@@ -106,6 +106,17 @@ test('E21: Manage Folders: imported folders listed; create, rename, add, remove,
   const w = await world();
   w.db.sqlite.exec(`INSERT INTO accounts (id, email_norm, status, first_name, last_name, headline, origin, created_at, updated_at)
     VALUES ('acct:aaaaaaaaaaaaaaaaaaaaaaaa', 'cand@example.com', 'active', 'Ana', 'Test', 'Ecologist', 'import', '${TS}', '${TS}')`);
+  // CV visibility is explicit: the candidate has answered 'no' to "Hide my profile and CV" (value '0').
+  w.db.sqlite.exec(`INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at)
+    VALUES ('acct:aaaaaaaaaaaaaaaaaaaaaaaa', 'ie', 'anonymous', '0', 'import', '${TS}')`);
+  // The candidate is a real, listable CV holder: a current CV and a candidate source row for site 'ie'.
+  w.db.sqlite.exec(`INSERT INTO account_cvs (account_id, version, store_key, sha256, bytes, ext, content_type, origin, status, uploaded_at, updated_at)
+    VALUES ('acct:aaaaaaaaaaaaaaaaaaaaaaaa', 1, 'seed/cv-e21-1', '${'c'.repeat(64)}', 1024, 'pdf', 'application/pdf', 'import', 'current', '${TS}', '${TS}')`);
+  w.db.sqlite.exec(`INSERT INTO account_sources (site, kind, source_id, account_id, imported_at)
+    VALUES ('ie', 'candidate', '5001', 'acct:aaaaaaaaaaaaaaaaaaaaaaaa', '${TS}')`);
+  // The recruiter's employer has an active CV-access entitlement (cv_access = 1, not expired).
+  w.db.sqlite.exec(`INSERT INTO employer_entitlements (employer_id, site, featured_allowance, premium_allowance, job_credits, cv_access, cv_expiry, cv_credits, ad_access, ad_expiry, feature_score, pending, source, version, created_at, updated_at)
+    VALUES ('${CHM}', 'ie', 0, 0, 5, 1, '2099-12-31', 10, 0, NULL, 0, 0, 'import', 1, '${TS}', '${TS}')`);
   const fid = 'ie:fld:0123456789abcdef01234567';
   w.db.sqlite.exec(`INSERT INTO employer_cv_folders (id, employer_id, site, name, origin, source_id, created_at, updated_at) VALUES ('${fid}', '${CHM}', 'ie', 'Ecologists', 'import', '1', '${TS}', '${TS}')`);
   w.db.sqlite.exec(`INSERT INTO employer_cv_folder_items (folder_id, item_key, account_id, candidate_source_id, note, origin, added_at)

@@ -1,6 +1,7 @@
 # Exact pins for every third-party Python package the GreenJobs scripts and tests import
 # (execution/gtm_client_workflows/greenjobs_redesign/**, tests/greenjobs_redesign/**). Everything else is stdlib.
 # Dependabot (pip, weekly, grouped) updates this file; see deploy/DEPENDENCIES.md.
+defusedxml==0.7.1
 python-dotenv==1.2.3
 requests==2.34.2
 jsonschema==4.26.0

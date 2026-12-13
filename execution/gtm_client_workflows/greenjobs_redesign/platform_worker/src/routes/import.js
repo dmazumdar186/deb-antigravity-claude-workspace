@@ -106,7 +106,8 @@ export function validateImportJob(j, src, sectorsAllowed) {
   const f = j.facets;
   if (!f || typeof f !== 'object') return { ok: false, field: 'facets' };
   const fs = strList(f.sectors ?? [], { max: 3, itemMax: 80 });
-  const regions = strList(f.regions ?? [], { max: 10, itemMax: 80 });
+  const regionsRaw = strList(f.regions ?? [], { max: 10, itemMax: 80 });
+  const regions = regionsRaw && [...new Set(regionsRaw)]; // request 4: a region listed twice is stored once
   const contract = strList(f.contract ?? [], { max: 6, itemMax: 20 });
   const srcSectors = strList(f.source_sectors ?? [], { max: 20, itemMax: 120 });
   if (!fs || fs.some((s) => !sectorsAllowed.has(s))) return { ok: false, field: 'facets.sectors' };
@@ -144,6 +145,12 @@ export function validateBatch(body) {
   if (!['ie', 'uk'].includes(body.site)) return bad('site');
   if (body.dry_run !== undefined && typeof body.dry_run !== 'boolean') return bad('dry_run');
   if (body.close_missing !== undefined && typeof body.close_missing !== 'boolean') return bad('close_missing');
+  if (body.full_feed !== undefined && typeof body.full_feed !== 'boolean') return bad('full_feed');
+  // Only an authoritative FULL snapshot may close what it does not list (rule 3). A partial or incremental feed
+  // must say so (no full_feed), and then it never closes; asking to close without full_feed is refused, not ignored.
+  if (body.close_missing === true && body.full_feed !== true) {
+    return { ok: false, res: json({ error: 'close_missing_requires_full_feed' }, 400) };
+  }
   const t = body.taxonomy;
   const tv = cleanText(t?.version, { min: 1, max: 64 });
   const sectors = strList(t?.sectors, { min: 1, max: 100, itemMax: 80 });
@@ -174,7 +181,8 @@ export function validateBatch(body) {
   }
   return {
     ok: true,
-    batch: { source: body.source, src, site: body.site, dry_run: body.dry_run !== false, close_missing: body.close_missing !== false,
+    batch: { source: body.source, src, site: body.site, dry_run: body.dry_run !== false,
+      full_feed: body.full_feed === true, close_missing: body.full_feed === true && body.close_missing !== false,
       allow_mass_close: body.allow_mass_close === true, taxonomy: { version: tv.value, sectors }, jobs, links },
   };
 }
@@ -210,10 +218,19 @@ export function batchStatements(db, b, ts) {
     } else s.push(db.prepare(Q.REVIEW_CLEAR).bind(id));
   }
   for (const l of b.links) s.push(db.prepare(Q.LINK_UPSERT).bind(site, l.source_id, l.board_job_id, l.method, ts));
+  // Full feeds only: reopen what the feed auto-closed and a full feed lists live again (after the upserts, so the new
+  // closing_at is in place). Partial feeds never reach this (rule 3); manual closures have no marker (rule 1).
+  if (b.full_feed) {
+    const liveIds = b.jobs.filter((j) => j.status === 'live').map((j) => j.source_id).sort();
+    s.push(db.prepare(Q.FEED_REOPEN_AUTO_CLOSED).bind(site, ts, JSON.stringify(liveIds)));
+  }
   if (b.close_missing) {
-    s.push(db.prepare(Q.FEED_CLOSE_MISSING).bind(site, b.src.prefix, ts, JSON.stringify(b.jobs.map((j) => j.source_id).sort())));
+    const keep = JSON.stringify(b.jobs.map((j) => j.source_id).sort());
+    s.push(db.prepare(Q.FEED_MARK_AUTO_CLOSE).bind(site, b.src.prefix, ts, keep));
+    s.push(db.prepare(Q.FEED_CLOSE_MISSING).bind(site, b.src.prefix, ts, keep));
     s.push(db.prepare(Q.LINK_PRUNE).bind(site, b.src.prefix, JSON.stringify(b.links.map((l) => `${l.source_id}|${l.board_job_id}`).sort())));
   }
+  if (b.full_feed) s.push(db.prepare(Q.FEED_UNMARK_REOPENED).bind(site));
   return s;
 }
 

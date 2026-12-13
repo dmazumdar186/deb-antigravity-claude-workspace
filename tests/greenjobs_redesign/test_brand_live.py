@@ -323,17 +323,18 @@ def test_featured_tile_never_off_site():
     assert 'href="https://acme.example/"' in out["banner_top"]
 
 
-LINKEDIN = "https://www.linkedin.com/groups/2052280/"  # the live boards' own LinkedIn tile (brand_live.json)
+LINKEDIN_GROUP = "https://www.linkedin.com/groups/2052280/"  # the live boards' own LinkedIn tile (brand_live.json)
+LINKEDIN = "https://www.linkedin.com/company/365837"  # Rashieda, 11 Dec 2026: the footer links the company page
 
 
 def test_footer_links_linkedin_on_both_editions(site):
-    """GRE-10 (ticket 179): the static footer links the LinkedIn group on IE and UK; the URL is the live boards' own
-    social tile, never a typed-in one. The Worker side: tests/greenjobs_redesign/platform/footer_linkedin.test.mjs."""
+    """GRE-10 (ticket 179), changed by Rashieda on 11 Dec 2026: the static footer links the GreenJobs LinkedIn company
+    page on IE and UK, and no other LinkedIn URL (the group stays only as the boards' own tile). The Worker side: tests/greenjobs_redesign/platform/footer_linkedin.test.mjs."""
     for ed in ("ie", "uk"):
         tiles = [b["href"] for slot in BRAND["sites"][ed]["banners"].values() for b in slot
                  if b.get("href_rule") == "social_profile" and "linkedin.com" in b.get("href", "")]
-        assert tiles == [LINKEDIN], ed
-        assert LINKEDIN in bs.social_links(SRC, ed), ed
+        assert tiles == [LINKEDIN_GROUP], ed
+        assert [u for u in bs.social_links(SRC, ed) if "linkedin" in u] == [LINKEDIN], ed
         for page in ("index.html", "employers/index.html", "jobs/index.html"):
             html = (site / ed / page).read_text(encoding="utf-8")
             social = re.search(r'<div class="ftr__social">(.*?)</div>', html, re.S)
@@ -355,7 +356,14 @@ def test_employer_mailto_links_show_the_address_with_a_copy_button(site):
             to = re.search(r'href="mailto:([^"?]+)\?subject=', g).group(1)
             assert "@" in to, g
             assert f'<span class="mailcopy__to">{to}</span>' in g, g
-            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}"' in g and ">Copy</button>" in g, g
+            assert f'<button type="button" class="mailcopy__btn" data-copy="{to}">Copy email address</button>' in g, g
+            # Rashieda 11 Dec 2026: a webmail route for Gmail / Google Workspace users, same address and subject.
+            subj = re.search(r'href="mailto:[^"?]+\?subject=([^"]+)"', g).group(1)
+            gm = f'href="https://mail.google.com/mail/?view=cm&amp;fs=1&amp;to={to}&amp;su={subj}" target="_blank" rel="noopener"'
+            assert g.count(gm) == 1 and "Open in Gmail" in g, g
         assert "onclick" not in html and html.count("<script>") <= 1, ed  # CSP: the one hashed inline script only
     js = (site / "js" / "main.js").read_text(encoding="utf-8")
     assert "[data-copy]" in js and "clipboard" in js
+    assert "Email address copied: " in js and "Could not copy. The address is " in js  # both outcomes are announced
+    handler = js.split("[data-copy]")[1].split("else no();")[0]
+    assert "blur" not in handler and "visibilitychange" not in handler and "setTimeout" not in handler  # no guessing whether a mail app opened

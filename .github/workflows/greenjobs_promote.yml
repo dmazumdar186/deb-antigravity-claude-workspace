@@ -72,6 +72,9 @@ jobs:
       HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: production
+      # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
+      # 'production' environment's required reviewers.
+      GITHUB_ENVIRONMENT: production
       GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN }}
       GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID }}
     steps:
@@ -144,7 +147,8 @@ jobs:
           extra=()
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
           python "$GJ/release.py" promote --execute --sha "$SHA" \
-            --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json "${extra[@]}"
+            --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
         id: smoke
@@ -178,7 +182,8 @@ jobs:
           fi
           cp "$rec" "$LEDGER/failed_deploy_record.json"
           python "$GJ/release.py" rollback --execute --env production \
-            --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER"
+            --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER" \
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID"
           python "$GJ/smoke.py" --env production --mode read_only \
             --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" || echo "::error::production still failing smoke after rollback"
           echo "::error::production promote of $SHA failed and was rolled back; see the ledger artifact"

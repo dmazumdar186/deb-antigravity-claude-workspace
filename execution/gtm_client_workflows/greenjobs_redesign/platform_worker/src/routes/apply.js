@@ -237,7 +237,7 @@ export async function apply(ctx) {
 
 /** Send one stored application and record its delivery_status. Used by POST /api/apply and the cron retry. */
 export async function deliverApplication(env, mailer, appId, job, cv, now) {
-  const app = await env.DB.prepare('SELECT id, applicant_name, applicant_email, phone, cover_note, routed_to FROM applications WHERE id = ?1').bind(appId).first();
+  const app = await env.DB.prepare('SELECT a.id, a.applicant_name, a.applicant_email, a.phone, a.cover_note, a.routed_to, a.submitted_at, (SELECT m.job_ref FROM job_strategies_meta m WHERE m.job_id = a.job_id) AS job_ref FROM applications a WHERE a.id = ?1').bind(appId).first();
   if (!app) return 'failed';
   const payload = buildApplicationEmail(env, { app, job, cv });
   const r = await mailer.deliver(env, env.DB, payload, { idempotencyKey: appId, now, kind: 'application' });
