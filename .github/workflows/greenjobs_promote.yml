@@ -9,13 +9,27 @@ name: greenjobs-promote
 # read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure -> production record +
 # smoke.json to R2 -> unlock. The R2 pull runs in the `production` job because GREENJOBS_LEDGER_R2_API_TOKEN lives only
 # in the staging*/production environments (an env-less job sees it empty); one job = one approval.
+#
+# operation=save-rollback-point (operator 13 Dec): saves and verifies the production rollback point (lkg.json) from
+# the LIVE versions, in the same protected `production` environment, without deploying, promoting, migrating or
+# restarting anything. Live must equal the operator's expected identifiers or nothing is written; a retry that finds
+# the same rollback point already stored writes nothing; a different stored one is refused, never overwritten.
 
 on:
   workflow_dispatch:
     inputs:
+      operation:
+        description: "promote = release a sha; save-rollback-point = save and verify the live versions as the rollback point (no deploy)"
+        required: false
+        default: promote
+        type: choice
+        options:
+          - promote
+          - save-rollback-point
       sha:
-        description: "Full 40-char git sha that passed greenjobs-cd-staging"
-        required: true
+        description: "promote: full 40-char git sha that passed greenjobs-cd-staging (required for promote)"
+        required: false
+        default: ""
         type: string
       allow_destructive:
         description: "Allow a pending destructive D1 migration (a D1 Time Travel bookmark is still required first)"
@@ -27,6 +41,31 @@ on:
         required: false
         default: false
         type: boolean
+      authorised_by:
+        description: "save-rollback-point: the person authorising the rollback point (recorded apart from the GitHub actor)"
+        required: false
+        default: ""
+        type: string
+      expected_ie_deployment:
+        description: "save-rollback-point: expected live GreenJobs IE Pages deployment id"
+        required: false
+        default: ""
+        type: string
+      expected_uk_deployment:
+        description: "save-rollback-point: expected live GreenJobs UK Pages deployment id"
+        required: false
+        default: ""
+        type: string
+      expected_worker_version:
+        description: "save-rollback-point: expected live shared backend (Worker) version id"
+        required: false
+        default: ""
+        type: string
+      expected_code_version:
+        description: "save-rollback-point: expected live code version (git sha or 7+ char prefix)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -44,7 +83,7 @@ env:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
+    if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')) && inputs.operation != 'save-rollback-point'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -63,6 +102,7 @@ jobs:
 
   promote:
     needs: verify
+    if: inputs.operation != 'save-rollback-point'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
@@ -219,5 +259,117 @@ jobs:
             ${{ env.LEDGER }}/ledger.jsonl
             ${{ env.LEDGER }}/smoke*.json
             ${{ env.LEDGER }}/summary.md
+          if-no-files-found: warn
+          retention-days: 400
+
+  save-rollback-point:
+    # rollback point only: reads live, writes lkg.json to the R2 ledger, verifies it. No deploy, migrate, promote,
+    # rollback or restart step exists in this job. Same protected environment (required reviewers) as promote.
+    if: github.ref == 'refs/heads/main' && inputs.operation == 'save-rollback-point'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production
+    env:
+      LEDGER: .tmp/greenjobs_release/production
+      VERIFY_DIR: .tmp/greenjobs_release/verify
+      HOLDER: rollbackpoint-${{ github.run_id }}-${{ github.run_attempt }}
+      GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      GREENJOBS_RELEASE_TARGET: production
+      # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
+      # 'production' environment's required reviewers.
+      GITHUB_ENVIRONMENT: production
+      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN }}
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID }}
+      AUTHORISED_BY: ${{ inputs.authorised_by }}
+      EXPECT_IE: ${{ inputs.expected_ie_deployment }}
+      EXPECT_UK: ${{ inputs.expected_uk_deployment }}
+      EXPECT_WORKER: ${{ inputs.expected_worker_version }}
+      EXPECT_CODE: ${{ inputs.expected_code_version }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install wrangler (read-only calls only in this job)
+        run: npm ci --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
+
+      - name: Inputs are complete and well formed
+        run: |
+          uuid='^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          [[ -n "${AUTHORISED_BY// /}" ]] || { echo "::error::authorised_by is required"; exit 1; }
+          for v in "$EXPECT_IE" "$EXPECT_UK" "$EXPECT_WORKER"; do
+            [[ "$v" =~ $uuid ]] || { echo "::error::expected ids must be lowercase UUIDs, got '$v'"; exit 1; }
+          done
+          [[ "$EXPECT_CODE" =~ ^[0-9a-f]{7,40}$ ]] || { echo "::error::expected_code_version must be 7-40 lowercase hex"; exit 1; }
+          mkdir -p "$LEDGER" "$VERIFY_DIR"
+
+      - name: Take the R2 deploy lock
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" lock --env production --holder "$HOLDER" --sha "$GITHUB_SHA" --execute
+
+      - name: Pull any stored rollback point (absent is fine; a failed read stops the job)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" pull --env production --names lkg.json --local-dir "$LEDGER" --allow-absent --execute
+
+      - name: Save the rollback point from live (refused unless live equals the expected ids; never overwrites)
+        env:
+          # release.py's durable R2 write of lkg.json uses the ledger token; Cloudflare reads use the prod token
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+        run: |
+          set -o pipefail  # default run shell is bash -e without pipefail: a refusal must fail the step through tee
+          python "$GJ/release.py" bootstrap --execute --env production --ledger-dir "$LEDGER" \
+            --authorised-by "$AUTHORISED_BY" \
+            --expect-worker-version "$EXPECT_WORKER" \
+            --expect-pages "ie=$EXPECT_IE" --expect-pages "uk=$EXPECT_UK" \
+            --expect-code-version "$EXPECT_CODE" | tee "$LEDGER/rollback_point.json.log"
+
+      - name: Verify the stored rollback point from a fresh R2 read (read-only)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+        run: |
+          set -o pipefail
+          python "$GJ/release_ledger_r2.py" pull --env production --names lkg.json --local-dir "$VERIFY_DIR" --execute
+          python "$GJ/release.py" verify-lkg --env production --ledger-dir "$VERIFY_DIR" \
+            --expect-worker-version "$EXPECT_WORKER" \
+            --expect-pages "ie=$EXPECT_IE" --expect-pages "uk=$EXPECT_UK" \
+            --expect-code-version "$EXPECT_CODE" | tee "$VERIFY_DIR/verify.json.log"
+
+      - name: Release the R2 deploy lock
+        if: always()
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+        run: python "$GJ/release_ledger_r2.py" unlock --env production --holder "$HOLDER" --execute
+
+      - name: Rollback point to job summary
+        if: always()
+        run: |
+          {
+            echo "## Production rollback point"
+            echo "authorised by: $AUTHORISED_BY; executed by: $GITHUB_ACTOR; run: $GITHUB_RUN_URL"
+            [ -f "$VERIFY_DIR/lkg.json" ] && { echo '```json'; cat "$VERIFY_DIR/lkg.json"; echo '```'; } || echo "no rollback point verified"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload rollback point artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-production-rollback-point-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.LEDGER }}/lkg.json
+            ${{ env.LEDGER }}/ledger.jsonl
+            ${{ env.LEDGER }}/*.log
+            ${{ env.VERIFY_DIR }}/lkg.json
+            ${{ env.VERIFY_DIR }}/*.log
           if-no-files-found: warn
           retention-days: 400
