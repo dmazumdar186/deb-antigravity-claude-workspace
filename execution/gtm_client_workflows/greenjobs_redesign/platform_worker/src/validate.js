@@ -4,6 +4,7 @@
 // C0 controls except TAB/LF/CR, plus DEL and C1 controls. NUL is always removed.
 const CONTROL_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F]/g;
 const LINE_BREAK_RE = /[\r\n\u2028\u2029]/;
+export const DESC_EDITOR_MARK = '<!--gje-->'; // = render/sanitise.js EDITOR_MARK (kept import-free; tested equal)
 
 export function stripControl(s) {
   return String(s).replace(CONTROL_RE, '');
@@ -203,6 +204,10 @@ export function validateJob(input, opts) {
   text('region', { max: 80, required: false });
   text('job_type', { max: 40, required: false });
   text('description', { min: 20, max: 20000, multiline: true });
+  // GRE-5: the editor mark an edited console Save adds (render/sanitise.js EDITOR_MARK) is bookkeeping, not text,
+  // so it never counts towards the 20 minimum
+  if (typeof out.description === 'string' && out.description.startsWith(DESC_EDITOR_MARK)
+    && out.description.length - DESC_EDITOR_MARK.length < 20) errors.push('description');
   text('summary', { max: 300, required: false });
   text('sal_text', { max: 120, required: false });
 

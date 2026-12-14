@@ -10,6 +10,7 @@ outputs: pytest result
 
 from __future__ import annotations
 
+import gzip
 import json
 import re
 import shutil
@@ -77,8 +78,9 @@ def test_csp_hashes_only_template_scripts(tmp_path: Path) -> None:
     assert "'sha256-" in b.pages_headers(tmp_path, False, None, allowed)
 
 
-# GRE-5 defect B (14 Dec 2026): editor-authored descriptions keep bold lines and headings; imported HTML keeps the
-# old clean-up (unwrap_bold_lines + plain_headings). Mirror of render/sanitise.js isEditorHtml, checked for parity.
+# GRE-5 defect B (14 Dec 2026): an edited console Save prefixes the description with EDITOR_MARK, so provenance (not
+# markup shape) keeps its bold lines and headings; every unmarked description, imported HTML included, keeps the old
+# clean-up (unwrap_bold_lines + plain_headings). Mirror of render/sanitise.js hasEditorMark, checked for parity.
 LONG = "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor."
 EDITOR = [
     f"<p><b>Senior Tree Surgeon Wanted</b></p>\n<p>{LONG}</p>",
@@ -92,24 +94,44 @@ LEGACY = {
     f'<p class="x"><b>Permanent</b></p><p>{LONG}</p>': f"<h3>Permanent</h3><p>{LONG}</p>",
     f"<div><p><b>About Us</b></p><p>{LONG}</p></div>": f"<h3>About Us</h3><p>{LONG}</p>",
     f"<P><B>About Us</B></P><P>{LONG}</P>": f"<h3>About Us</h3><p>{LONG}</p>",
+    # the audit case: plain imported <p> markup looks like editor output, but carries no mark
+    f"<p>Energy Consultant</p><p>{LONG}</p>": f"<h3>Energy Consultant</h3><p>{LONG}</p>",
+    f"<p><b>Senior Tree Surgeon Wanted</b></p>\n<p>{LONG}</p>": f"<h3>Senior Tree Surgeon Wanted</h3>\n<p>{LONG}</p>",
 }
+GOLDEN = REPO / "tests/greenjobs_redesign/fixtures/sanitise_golden_seed.json.gz"
 
 
 def test_editor_html_keeps_bold_lines_and_headings() -> None:
     for x in EDITOR:
-        assert b.is_editor_html(x), x
-        once = b.sanitise_html(x, BASE)
-        assert once == x
-        assert b.sanitise_html(once, BASE) == once  # idempotent
-    assert "<h3>About Us</h3>" not in b.sanitise_html(EDITOR[3], BASE)
+        for saved in (b.EDITOR_MARK + x, "\n  " + b.EDITOR_MARK + x):
+            assert b.has_editor_mark(saved), saved
+            once = b.sanitise_html(saved, BASE)
+            assert once == x  # mark dropped, markup kept
+            assert b.sanitise_html(b.EDITOR_MARK + once, BASE) == once  # idempotent on re-save
+    assert "<h3>About Us</h3>" not in b.sanitise_html(b.EDITOR_MARK + EDITOR[3], BASE)
 
 
 def test_imported_html_keeps_the_old_cleanup() -> None:
     for x, want in LEGACY.items():
-        assert not b.is_editor_html(x), x
+        assert not b.has_editor_mark(x), x
         assert b.sanitise_html(x, BASE) == want
-    for x in ["", None, "a <b>b</b>", "<p>a</p> tail", "<p>a<br/>b</p>", '<p><a href="x" target="_blank">a</a></p>']:
-        assert not b.is_editor_html(x), x
+    for x in ["", None, "a <b>b</b>", f"<p>x</p>{b.EDITOR_MARK}", "<!--gj-->", "<!-- gje -->"]:
+        assert not b.has_editor_mark(x), x
+    assert "<!--" not in b.sanitise_html(f"<p>About Us</p>{b.EDITOR_MARK}<p>{LONG}</p>", BASE)
+
+
+def test_golden_seed_descriptions_render_as_base() -> None:
+    # Frozen outputs of base c3b3ca84 sanitise.js over the 170 seed D1 descriptions and 192 feed imports.
+    data = json.loads(gzip.decompress(GOLDEN.read_bytes()).decode("utf-8"))
+    assert data["base"] == "c3b3ca84"
+    sets: dict[str, int] = {}
+    bad = []
+    for r in data["rows"]:
+        sets[r["set"]] = sets.get(r["set"], 0) + 1
+        if b.sanitise_html(r["in"], r["base_url"]) != r["out"]:
+            bad.append((r["set"], r["id"]))
+    assert bad == []
+    assert sets == {"d1": 170, "feed": 192}
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not on PATH")
@@ -118,11 +140,16 @@ def test_editor_rule_matches_the_worker() -> None:
         REPO
         / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js"
     ).as_uri()
-    xs = EDITOR + list(LEGACY) + ["  <p><b>x</b></p>\r\n", "<p><b>Apply</b></p>\n<p>See <a href=\"https://a.ie/\">here</a></p>"]
+    xs = (
+        EDITOR
+        + [b.EDITOR_MARK + x for x in EDITOR]
+        + list(LEGACY)
+        + ["  <p><b>x</b></p>\r\n", "\r\n" + b.EDITOR_MARK + "<p><b>x</b></p>", f"<p>a</p>{b.EDITOR_MARK}<p>b</p>"]
+    )
     script = (
-        f"import {{ sanitiseHtml, isEditorHtml }} from {json.dumps(mod)};"
+        f"import {{ sanitiseHtml, hasEditorMark, EDITOR_MARK }} from {json.dumps(mod)};"
         "const xs = JSON.parse(process.argv[1]);"
-        f"process.stdout.write(JSON.stringify(xs.map((x) => [isEditorHtml(x), sanitiseHtml(x, {json.dumps(BASE)})])));"
+        f"process.stdout.write(JSON.stringify([EDITOR_MARK, xs.map((x) => [hasEditorMark(x), sanitiseHtml(x, {json.dumps(BASE)})])]));"
     )
     r = subprocess.run(
         ["node", "--input-type=module", "-e", script, json.dumps(xs)],
@@ -133,4 +160,4 @@ def test_editor_rule_matches_the_worker() -> None:
         timeout=60,
         check=True,
     )
-    assert [[b.is_editor_html(x), b.sanitise_html(x, BASE)] for x in xs] == json.loads(r.stdout)
+    assert [b.EDITOR_MARK, [[b.has_editor_mark(x), b.sanitise_html(x, BASE)] for x in xs]] == json.loads(r.stdout)
