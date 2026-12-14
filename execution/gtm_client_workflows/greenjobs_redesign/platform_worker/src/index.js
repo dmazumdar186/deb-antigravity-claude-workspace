@@ -244,11 +244,15 @@ export function twinRedirect(env, site, url, method) {
  * Pages served a stale static copy whose sign-in form POST answered an empty 405. GET/HEAD: 301 to the same path
  * there. Any other method: 303 to that edition's account page (account forms) or home, as a GET, so a stale form
  * never re-posts cross-origin (the CSRF check would refuse it) and nothing is sent. Null when the edition has no
- * board origin or that origin is this host (no loop on staging hosts that serve both paths).
+ * board origin, that origin is this host (no loop on staging hosts that serve both paths), or this host is not a
+ * board host (staging workers.dev keeps its R3-2 301).
  */
 export function wrongEditionRedirect(env, site, url, method) {
   const seg = String(url.pathname || '').split('/')[1] || '';
   if ((seg !== 'ie' && seg !== 'uk') || seg === site) return null;
+  // Only on a board host (www.greenjobs.ie / .co.uk, the staging Pages hosts): a non-board host such as staging
+  // workers.dev keeps its own 301 to this edition's board (eye r3 R3-2), unchanged.
+  if (!isBoardHost(env, url.hostname)) return null;
   const target = boardOrigin(env, seg);
   if (!target) return null;
   if (new URL(target).hostname.toLowerCase() === String(url.hostname || '').toLowerCase()) return null;
