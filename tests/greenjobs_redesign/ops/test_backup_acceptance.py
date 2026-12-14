@@ -575,3 +575,69 @@ def test_count_sql_stays_under_the_d1_compound_limit_and_counts_every_table():
     assert set(got) == set(names) and all(v == 0 for v in got.values())
     blocks = json.dumps([{"results": [{"t": t, "n": n} for t, n in con.execute(s)]} for s in stmts])
     assert BK.parse_counts(blocks) == got
+
+
+def _fake_d1(dump_gz: bytes, tamper: bool = False):
+    """A runner whose 'remote D1' is a real SQLite database; d1_dump_order and gzip really run."""
+    remote = sqlite3.connect(":memory:")
+    seen: list[list[str]] = []
+
+    def run(cmd):
+        seen.append(cmd)
+        if cmd[4:7] == ["r2", "object", "get"]:
+            Path(cmd[cmd.index("--file") + 1]).write_bytes(dump_gz)
+            return 0, ""
+        if cmd[:3] == [sys.executable, "-m", "gzip"] or (cmd[1:2] and str(cmd[1]).endswith("d1_dump_order.py")):
+            p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+            return p.returncode, p.stdout + p.stderr
+        if cmd[4:6] == ["d1", "execute"] and "--file" in cmd:
+            remote.executescript(Path(cmd[cmd.index("--file") + 1]).read_text(encoding="utf-8"))
+            if tamper:
+                remote.execute("UPDATE jobs SET title = 'Changed' WHERE rowid = (SELECT max(rowid) FROM jobs)")
+            return 0, ""
+        if "--command" in cmd:
+            blocks = []
+            for stmt in (s for s in cmd[cmd.index("--command") + 1].split(";") if s.strip()):
+                cur = remote.execute(stmt)
+                cols = [d[0] for d in cur.description or []]
+                rows = [{c: (list(v) if isinstance(v, bytes) else v) for c, v in zip(cols, r)} for r in cur]
+                blocks.append({"results": rows, "success": True})
+            return 0, "☕ wrangler banner\n" + json.dumps(blocks)
+        return 0, ""
+
+    return run, seen
+
+
+def test_restore_drill_key_verify_matches_schema_integrity_counts_and_rows(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    make_dump(dump)
+    run, seen = _fake_d1(gzip.compress(dump.read_bytes()))
+    row = RD.drill(tmp_path, "b", True, runner=run, key="d1/2026-12-14.sql.gz")
+    assert row["ok"] is True, row["detail"]
+    v = row["verify"]
+    assert v["quick_check"] == ["ok"] and v["fk_violations"] == 0 and v["rows"] == v["dump_rows"] == 3
+    assert v["tables"] >= 41 and v["samples_matched"].split("/")[0] == v["samples_matched"].split("/")[1]
+    assert "Ecologist" not in json.dumps(row) and "Acme" not in json.dumps(row)  # hashes and counts only
+    create = next(c for c in seen if c[4:6] == ["d1", "create"])
+    assert create[6].startswith("greenjobs-drill-") and create[7:] == ["--jurisdiction", "eu"]
+    deletes = [c for c in seen if c[4:6] == ["d1", "delete"]]
+    assert len(deletes) == 1 and deletes[0][6].startswith("greenjobs-drill-")
+    assert not any(c[4:6] == ["d1", "execute"] and c[6] == "greenjobs" for c in seen)
+
+
+def test_restore_drill_verify_fails_on_a_changed_row_and_still_deletes_scratch(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    make_dump(dump)
+    run, seen = _fake_d1(gzip.compress(dump.read_bytes()), tamper=True)
+    row = RD.drill(tmp_path, "b", True, runner=run, key="d1/2026-12-14.sql.gz")
+    assert row["ok"] is False and "jobs: first/last row differs from the dump" in row["detail"]
+    assert sum(c[4:6] == ["d1", "delete"] for c in seen) == 1
+
+
+def test_restore_drill_rejects_a_key_outside_the_backup_layout(tmp_path):
+    with pytest.raises(ValueError):
+        RD.drill(tmp_path, "b", False, key="../greenjobs.sql")
