@@ -3,7 +3,7 @@ name: greenjobs-ci
 # GreenJobs (client) gate 1 of 3: on every pull request and every push to main touching GreenJobs paths,
 # and on manual dispatch. Fail fast: SAST + secret scan + config check on the changed files first, then
 # every offline and local-worker gate in parallel. Required status checks are the job names below.
-# A green push to main triggers greenjobs-cd-staging (workflow_run, branches: [main]). Nothing here
+# A green push to main triggers greenjobs-cd-staging (workflow_run, branches: [main, release/**]). Nothing here
 # deploys, promotes or releases, and nothing here calls Cloudflare.
 #
 # PR runs were excluded by the operator decision of 29 Nov (Actions minutes). The 11 Dec operator brief
@@ -18,7 +18,7 @@ on:
       - "tests/greenjobs_redesign/**"
       - ".github/workflows/greenjobs_*.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "execution/gtm_client_workflows/greenjobs_redesign/**"
       - "deliverables/greenjobs_migration_2026-11-06/**"

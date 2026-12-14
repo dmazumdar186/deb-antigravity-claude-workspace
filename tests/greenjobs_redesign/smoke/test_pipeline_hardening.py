@@ -346,9 +346,11 @@ def test_workflows_parse(name):
 def test_deploy_workflows_lock_per_env_and_never_cancel_a_running_deploy():
     cd = yaml.safe_load((WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8"))
     pr = yaml.safe_load((WF / "greenjobs_promote.yml").read_text(encoding="utf-8"))
-    assert cd["concurrency"]["group"].startswith("greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV")
+    # cd-staging holds the group on the deploy job, after the secret-less authorize job (release/* audit 14 Dec)
+    cdc = cd["jobs"]["deploy-staging"]["concurrency"]
+    assert cdc["group"].startswith("greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV")
     assert pr["concurrency"]["group"] == "greenjobs-deploy-production"
-    assert cd["concurrency"]["cancel-in-progress"] is False and pr["concurrency"]["cancel-in-progress"] is False
+    assert cdc["cancel-in-progress"] is False and pr["concurrency"]["cancel-in-progress"] is False
     assert pr["jobs"]["promote"]["environment"] == "production"
     assert "refs/heads/main" in pr["jobs"]["verify"]["if"]
     # the R2 ledger token lives only in the staging*/production environments: never use it in the env-less verify job

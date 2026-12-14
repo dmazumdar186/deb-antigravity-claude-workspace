@@ -1,7 +1,7 @@
 name: greenjobs-promote
 
 # GreenJobs (client) gate 3 of 3: promote ONE sha that passed staging smoke to PRODUCTION (GreenJobs' own
-# Cloudflare account). Manual only (workflow_dispatch from main or release/*), behind the GitHub environment
+# Cloudflare account). Manual only (workflow_dispatch from main; a release/* sha is named by the release_branch input), behind the GitHub environment
 # `production` (required reviewers). CI-only (operator 7 Dec): release.py refuses --execute anywhere else.
 # Order: sha on main -> [approval] -> staging record for this sha pulled from R2 (fallback, as an ::error::: the
 # cd-staging artifact; neither = stop) -> 0 FAIL / 0 SKIP full smoke for exactly this sha -> config preflight -> R2
@@ -27,6 +27,11 @@ on:
         required: false
         default: false
         type: boolean
+      release_branch:
+        description: "Empty = the sha must be on main. Else an allowlisted release/<name> branch holding the sha (deploy/release_branches.json on main)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -44,11 +49,13 @@ env:
 
 jobs:
   verify:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/')
+    # Dispatch from main only: the gate below and its allowlist always come from main, never from the branch promoted.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
       SHA: ${{ inputs.sha }}
+      RELEASE_BRANCH: ${{ inputs.release_branch }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
@@ -56,10 +63,17 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: The sha is a full sha on main
+      - name: The sha is a full sha on main, or on an allowlisted release branch with main's release tooling
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
-          git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          if [ -z "$RELEASE_BRANCH" ]; then
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            [[ "$RELEASE_BRANCH" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release_branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$RELEASE_BRANCH:refs/remotes/origin/$RELEASE_BRANCH"
+          fi
+          python3 execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$RELEASE_BRANCH" --repo .
 
   promote:
     needs: verify

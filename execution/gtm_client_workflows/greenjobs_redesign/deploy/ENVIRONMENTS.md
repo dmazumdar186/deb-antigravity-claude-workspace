@@ -433,3 +433,18 @@ deployed.
   `mail.greenjobs.co.uk` are the existing mail-server hosts (A 185.43.232.13; `mail.greenjobs.co.uk` is the .co.uk
   MX). `MAIL_FROM`, `LIST_FROM_IE`, `LIST_FROM_UK` (e.g. `GreenJobs.ie <alerts@send.greenjobs.ie>`) are checked by
   `release.py check-config`: any other sender domain fails the release. CUTOVER_RUNBOOK T-2 carries the DNS step.
+
+## Release branches (release/*, operator approval 14 Dec 2026)
+
+Completed fixes can ship from a `release/<name>` branch without shipping unrelated work on main.
+
+1. Authorize on main first. `deploy/release_branches.json` on main lists the branch and the EXACT 40-hex shas allowed to
+   deploy (`{"releases": {"release/<name>": ["<sha>"]}}`). Pinning the sha is the review of everything the branch
+   controls: its own `greenjobs_ci.yml`, tests and `platform_worker/package-lock.json`.
+2. Push the branch. greenjobs-ci runs from the branch; greenjobs-cd-staging (always main's YAML) runs the `authorize`
+   job (no secrets, no deploy queue), then the staging deploy and full smoke for that sha.
+3. Promote from main with `release_branch=release/<name>` and `sha=<sha>`. The verify step runs
+   `release_branch_gate.py` from main: branch allowlisted, sha authorized and on the branch, and the 11 release-tooling
+   files identical to main. Production environment approval, the R2 deploy lock and automatic rollback are unchanged.
+4. Staging is shared: main and release/* use one concurrency group and one staging database; evidence is keyed by sha.
+5. After the production release, reconcile the fixes forward into main by a normal PR.

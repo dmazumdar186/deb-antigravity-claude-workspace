@@ -11,29 +11,68 @@ on:
   workflow_run:
     workflows: ["greenjobs-ci"]
     types: [completed]
-    branches: [main]
+    branches: [main, "release/**"]
 
 permissions:
   contents: read
   actions: read
 
-# one deploy per environment at a time (7 Dec failure b: two sessions deployed one staging). A running deploy is never
-# cancelled; GitHub keeps only ONE pending run per group and a newer push replaces the pending one. Acceptable: each
-# newer main sha contains the older ones, so the skipped sha's changes still ship with the newer one.
-concurrency:
-  group: greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
-  cancel-in-progress: false
-
 jobs:
-  deploy-staging:
+  # Authorize BEFORE the deploy queue (audit 14 Dec, finding 3): no environment, no secrets, no concurrency group, so an
+  # unlisted or unauthorized release/* push fails here and can never enter or replace a pending staging deploy.
+  authorize:
     # GREENJOBS_STAGING_READY (repo variable) = 'true' once the staging account, secrets and placeholders exist
     # (deploy/ENVIRONMENTS.md); until then CD is skipped, never half-run.
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main' && vars.GREENJOBS_STAGING_READY == 'true'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && (github.event.workflow_run.head_branch == 'main' || startsWith(github.event.workflow_run.head_branch, 'release/')) && vars.GREENJOBS_STAGING_READY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+    steps:
+      - name: Checkout the sha CI passed
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 0
+
+      - name: Checkout main for the release gate (the branch under test never supplies its own gate)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _gate
+
+      - name: The sha is on main, or is an authorized sha of an allowlisted release branch with main's release tooling (7 Dec failure a)
+        run: |
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
+          git fetch --quiet origin main
+          if [ "$HEAD_BRANCH" = "main" ]; then
+            BR=""
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            BR="$HEAD_BRANCH"
+            [[ "$BR" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+          fi
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$BR" --repo .
+
+  deploy-staging:
+    needs: authorize
     runs-on: ubuntu-latest
     timeout-minutes: 45
     environment: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+    # one deploy per environment at a time (7 Dec failure b: two sessions deployed one staging). A running deploy is
+    # never cancelled; GitHub keeps only ONE pending run per group and a newer authorized push replaces the pending one.
+    # main and release/* share the group (one staging DB, one deploy at a time). Evidence is keyed by sha (ledger dir
+    # and R2 per-sha keys, pulled with --sha), so runs from different branches never read each other's records; the
+    # R2 "latest" key is informational only. A replaced pending run is re-run by re-running its CI.
+    concurrency:
+      group: greenjobs-deploy-${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
+      cancel-in-progress: false
     env:
       SHA: ${{ github.event.workflow_run.head_sha }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
       STAGE_ENV: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
       LEDGER: .tmp/greenjobs_release/${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
       HOLDER: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
@@ -55,11 +94,26 @@ jobs:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
 
-      - name: The sha is on main (never a stale branch, 7 Dec failure a)
+      - name: Checkout main for the release gate (the branch under test never supplies its own gate)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _gate
+
+      - name: The sha is on main, or is an authorized sha of an allowlisted release branch with main's release tooling (7 Dec failure a)
         run: |
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be 40 lowercase hex chars"; exit 1; }
           git fetch --quiet origin main
-          git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          if [ "$HEAD_BRANCH" = "main" ]; then
+            BR=""
+            git merge-base --is-ancestor "$SHA" origin/main || { echo "$SHA is not on main"; exit 1; }
+          else
+            BR="$HEAD_BRANCH"
+            [[ "$BR" =~ ^release/[a-z0-9][a-z0-9._-]*$ ]] || { echo "invalid release branch"; exit 1; }
+            git fetch --quiet origin "+refs/heads/$BR:refs/remotes/origin/$BR"
+          fi
+          python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
+            --sha "$SHA" --branch "$BR" --repo .
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5

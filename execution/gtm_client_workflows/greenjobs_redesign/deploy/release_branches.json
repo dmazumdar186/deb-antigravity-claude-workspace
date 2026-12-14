@@ -1,0 +1,6 @@
+{
+  "_comment": "Release branches allowed through greenjobs-cd-staging and greenjobs-promote (operator approval 2026-12-14), each with the EXACT authorized shas. Read from main only: authorizing a sha needs a reviewed commit on main, and that pin covers the branch's own ci.yml, tests and package-lock. An empty list reserves the branch. Gate: release_branch_gate.py.",
+  "releases": {
+    "release/2026-12-15-small-fixes": []
+  }
+}
