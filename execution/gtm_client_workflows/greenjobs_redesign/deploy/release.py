@@ -1371,6 +1371,7 @@ class Release:
             None  # set while this run holds the promote lock (R2 fencing)
         )
         self.lock_generation = 0
+        self.pages_commits: dict[str, str | None] = {}
 
     # -- plumbing
     def _child_env(self) -> dict[str, str]:
@@ -1493,7 +1494,13 @@ class Release:
         if not self.execute:
             return DRY
         dep = (res.get("result") or {}).get("canonical_deployment") or {}
-        return dep.get("id") if isinstance(dep, dict) else None
+        if not isinstance(dep, dict):
+            return None
+        # the code version the serving deployment was built from (Pages records it at upload); a rollback point names it
+        meta = (dep.get("deployment_trigger") or {}).get("metadata") or {}
+        commit = meta.get("commit_hash") if isinstance(meta, dict) else None
+        self.pages_commits[project] = commit if isinstance(commit, str) and commit else None
+        return dep.get("id")
 
     # -- steps
     def apply_schema_and_migrations(self) -> None:
@@ -2168,9 +2175,50 @@ class Release:
         )
         return len(read_ledger(self.ledger_dir))
 
-    def bootstrap(self, authorised_by: str = "") -> dict[str, Any]:
+    def _live_or_refuse(self, expect: dict[str, Any] | None) -> tuple[dict[str, Any], dict[str, str | None]]:
+        """The live targets and per-site code version, refused when any part is missing or differs from `expect`.
+        `expect` (rollback point, operator 13 Dec): {"worker": id, "pages": {site: id}, "code": hex prefix or None}.
+        """
+        live = self._live_targets(self.record["previous"])
+        worker = live["worker_version_id"]
+        if not worker or worker == DRY:
+            raise GateError("live production has no Worker version to record as the rollback point")
+        sites = sorted(self.ec["pages"])
+        pages = live["pages_deployments"]
+        missing = [s for s in sites if not pages.get(s) or pages.get(s) == DRY]
+        if not pages or missing:
+            raise GateError(f"live production has no serving Pages deployment for {missing or sites}")
+        commits = {s: self.pages_commits.get(self.ec["pages"][s]) for s in sites}
+        if expect is None:
+            return live, commits
+        bad: list[str] = []
+        if set(expect.get("pages") or {}) != set(sites):
+            raise GateError(f"expected Pages deployments must name every site {sites}, got {sorted(expect.get('pages') or {})}")
+        if worker != expect.get("worker"):
+            bad.append(f"Worker version live {worker} != expected {expect.get('worker')}")
+        for s in sites:
+            if pages[s] != expect["pages"][s]:
+                bad.append(f"{s} Pages deployment live {pages[s]} != expected {expect['pages'][s]}")
+        code = (expect.get("code") or "").lower()
+        if code:
+            nocommit = [s for s in sites if not commits[s]]
+            if nocommit:
+                raise GateError(f"live Pages deployment records no code version (commit hash) for {nocommit}")
+            for s in sites:
+                if not str(commits[s]).lower().startswith(code):
+                    bad.append(f"{s} code version live {commits[s]} != expected {code}")
+        if bad:
+            raise GateError("live production is not the expected release: " + "; ".join(bad))
+        return live, commits
+
+    def bootstrap(
+        self, authorised_by: str = "", expect: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """R6: the explicit first LKG. Writes lkg.json from LIVE production, once. Refused when lkg.json exists.
         Production only; dry run by default; --execute needs --authorised-by (the operator who accepted live as LKG).
+        Rollback point (operator 13 Dec): with `expect`, live must equal the expected identifiers before anything is
+        written, and a retry that finds the same rollback point already stored returns "already_saved" without
+        writing; a different stored one is refused, never overwritten. A failed R2 write leaves no local lkg.json.
         """
         if self.env != "production":
             raise GateError("bootstrap targets production only")
@@ -2179,14 +2227,15 @@ class Release:
                 "bootstrap --execute needs --authorised-by <who accepted the live release as the LKG>"
             )
         path = self.ledger_dir / LKG_FILE
-        if read_json_file(path) is not None:
+        if expect is None and read_json_file(path) is not None:
             raise GateError(
                 "lkg.json already exists; bootstrap is for the first LKG only and will not overwrite it "
                 "(to change the LKG, reconcile lkg.json by hand)"
             )
         token = self.acquire_lock() if self.execute else None
         try:
-            if read_json_file(path) is not None:  # re-check under the lock
+            stored = read_json_file(path)
+            if stored is not None and expect is None:  # re-check under the lock
                 raise GateError(
                     "lkg.json was written by another run during bootstrap; refusing to overwrite it"
                 )
@@ -2199,32 +2248,82 @@ class Release:
                     "deployments (read on --execute). Re-run with --execute --authorised-by <who>."
                 )
                 return {"status": "dry_run"}
-            live = self._live_targets(self.record["previous"])
-            if (
-                not live["worker_version_id"]
-                or live["worker_version_id"] == DRY
-                or not live["pages_deployments"]
-            ):
+            live, commits = self._live_or_refuse(expect)
+            code = sorted({c for c in commits.values() if c})
+            full_sha = code[0] if len(code) == 1 and all(commits.values()) else None
+            if stored is not None:
+                stored_t = lkg_targets(
+                    stored.get("worker_version_id"),
+                    stored.get("pages_deployments"),
+                    stored.get("extra_worker_versions"),
+                )
+                want = ((expect or {}).get("code") or "").lower()
+                same_code = not want or str(stored.get("sha") or "").lower().startswith(want)
+                if stored_t == live and same_code and str(stored.get("authorised_by") or "").strip():
+                    print(f"[{self.env}] rollback point already saved for the live release; nothing written")
+                    return {"status": "already_saved", "lkg": stored}
                 raise GateError(
-                    "live production has no Worker version or Pages deployments to record as the LKG"
+                    f"a different rollback point is already stored ({stored.get('release_id')} {stored_t}, sha "
+                    f"{stored.get('sha')}); refusing to overwrite it (reconcile lkg.json by hand)"
                 )
             self._guard()
+            now = utc_now()
+            env_ = self.environ
             lkg = {
                 "env": self.env,
-                "sha": None,
+                "sha": full_sha,
+                "pages_commits": commits,
                 "run_id": self.run_id,
                 "release_id": "bootstrap",
                 "authorised_by": authorised_by.strip(),
+                # audit trail kept apart from the authoriser: who executed it, where and when
+                "executed_by": env_.get("GITHUB_ACTOR") or None,
+                "github_run_id": env_.get("GITHUB_RUN_ID") or None,
+                "github_run_attempt": env_.get("GITHUB_RUN_ATTEMPT") or None,
+                "github_run_url": env_.get("GITHUB_RUN_URL") or None,
+                "executed_at": now,
                 "ledger_position": self._append_lkg_row("bootstrap_lkg"),
-                "committed_at": utc_now(),
+                "committed_at": now,
                 **live,
             }
-            write_json_atomic(path, lkg)
-            self.persist(LKG_FILE)
+            try:
+                write_json_atomic(path, lkg)
+                self.persist(LKG_FILE)
+            except BaseException:
+                restore_bytes(path, None)  # no durable copy -> no local rollback point and no success
+                raise
             return {"status": "bootstrapped", "lkg": lkg}
         finally:
             if token is not None:
                 self.release_lock(token)
+
+    def verify_lkg(self, expect: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Read-only: the stored rollback point equals live production (and `expect`), names who authorised it, and
+        passes the same check (stored_lkg_or_refuse) that promote and its automatic rollback rely on. No mutation.
+        """
+        if self.env != "production":
+            raise GateError("verify-lkg targets production only")
+        if not self.execute:
+            raise GateError("verify-lkg needs live reads (Release built with live reads)")
+        self.preflight()
+        self.record_previous()
+        live, commits = self._live_or_refuse(expect)
+        restore = self.stored_lkg_or_refuse(self.record["previous"])
+        stored = read_json_file(self.ledger_dir / LKG_FILE) or {}
+        if not str(stored.get("authorised_by") or "").strip():
+            raise GateError("stored rollback point names no authoriser (authorised_by)")
+        want = ((expect or {}).get("code") or "").lower()
+        if want and not str(stored.get("sha") or "").lower().startswith(want):
+            raise GateError(f"stored rollback point code version {stored.get('sha')} != expected {want}")
+        return {
+            "status": "verified",
+            "restore_target": restore,
+            "live": live,
+            "live_pages_commits": commits,
+            "authorised_by": stored.get("authorised_by"),
+            "executed_by": stored.get("executed_by"),
+            "executed_at": stored.get("executed_at"),
+        }
 
     def begin_intent(self) -> None:
         """Durable promotion intent before the first mutation: run id, target sha, the exact LKG to restore."""
@@ -2791,6 +2890,32 @@ def main(argv: list[str] | None = None) -> int:
     def authorised(p: argparse.ArgumentParser) -> None:
         p.add_argument("--authorised-by", default="", help=authorised_help)
 
+    def expect_args(p: argparse.ArgumentParser) -> None:
+        # rollback point (operator 13 Dec): the live identifiers the operator verified; live must equal them
+        p.add_argument("--expect-worker-version", default="", help="expected live Worker version id")
+        p.add_argument(
+            "--expect-pages", action="append", default=[], metavar="SITE=DEPLOYMENT_ID",
+            help="expected serving Pages deployment per site (repeat for every site)",
+        )
+        p.add_argument("--expect-code-version", default="", help="expected code version (git sha or prefix, 7-40 hex)")
+
+    def expectations(a: argparse.Namespace) -> dict[str, Any] | None:
+        worker = (a.expect_worker_version or "").strip()
+        code = (a.expect_code_version or "").strip().lower()
+        pages: dict[str, str] = {}
+        for item in a.expect_pages or []:
+            site, sep, dep = item.partition("=")
+            if not sep or not site.strip() or not dep.strip() or site.strip() in pages:
+                raise GateError(f"--expect-pages wants SITE=DEPLOYMENT_ID once per site, got {item!r}")
+            pages[site.strip()] = dep.strip()
+        if not (worker or pages or code):
+            return None
+        if not worker or not pages:
+            raise GateError("expectations need --expect-worker-version and --expect-pages for every site")
+        if code and not re.fullmatch(r"[0-9a-fA-F]{7,40}", code):
+            raise GateError(f"--expect-code-version must be 7-40 hex characters, got {code!r}")
+        return {"worker": worker, "pages": pages, "code": code or None}
+
     no_access_help = (
         "accept a staging record whose smoke ran in full_no_access mode (no Cloudflare Access on that account: "
         "admin write flow SKIPPED, admin fail-closed probes passed); the production record notes it"
@@ -2836,6 +2961,13 @@ def main(argv: list[str] | None = None) -> int:
     )
     common(bp, "production")
     authorised(bp)
+    expect_args(bp)
+    vp = sub.add_parser(
+        "verify-lkg",
+        help="read-only: the stored rollback point (lkg.json) equals live production and is usable by promote/rollback",
+    )
+    common(vp, "production")
+    expect_args(vp)
     up = sub.add_parser(
         "unroute",
         help="bad FIRST deploy: remove the Worker routes on both zones (traffic falls to Pages)",
@@ -2986,6 +3118,11 @@ def main(argv: list[str] | None = None) -> int:
             enforce_release_gate(args)
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
+        if args.cmd == "verify-lkg":
+            # read-only: live reads need a Release built with execute=True; nothing here mutates or persists
+            out = Release(cfg, args.env, sha, ledger_dir, True).verify_lkg(expectations(args))
+            print(json.dumps(out, indent=2, sort_keys=True, default=str))
+            return 0
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)
         if (
             args.execute
@@ -3021,7 +3158,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.cmd == "bootstrap":
             print(
                 json.dumps(
-                    rel.bootstrap(args.authorised_by),
+                    rel.bootstrap(args.authorised_by, expectations(args)),
                     indent=2,
                     sort_keys=True,
                     default=str,
