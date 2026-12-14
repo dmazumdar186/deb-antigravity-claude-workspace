@@ -1,0 +1,26 @@
+{
+ "drill": "D1 restore of a named R2 backup into an EU scratch D1 (ops/d1_restore_drill.py)",
+ "operator_acceptance": "2026-12-14: restoration accepted as evidence of recoverability for the 14 December backup",
+ "backup": {
+  "bucket": "greenjobs-backups",
+  "key": "d1/2026-12-14.sql.gz",
+  "size_bytes": 288266373,
+  "last_modified": "2026-12-14T10:45:15.358Z",
+  "still_present_checked": "2026-12-14"
+ },
+ "result": {
+  "at": "2026-12-14T14:21:07Z",
+  "mode": "live",
+  "ok": true,
+  "tables": 60,
+  "indexes": 33,
+  "rows": 5095755,
+  "dump_rows": 5095755,
+  "quick_check": [
+   "ok"
+  ],
+  "fk_violations": 0,
+  "samples_matched": "60/60"
+ },
+ "content": "counts and checks only; no row data, names or emails"
+}
