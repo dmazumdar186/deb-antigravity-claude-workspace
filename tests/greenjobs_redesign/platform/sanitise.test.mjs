@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { workerModule } from './helpers.mjs';
 
-const { sanitiseHtml, stripTags, descriptionHtml } = await workerModule('render/sanitise.js');
+const { sanitiseHtml, stripTags, descriptionHtml, isEditorHtml } = await workerModule('render/sanitise.js');
 const { renderDescription } = await workerModule('validate.js');
 const BASE = 'https://greenjobs.ie/';
 const UNSAFE = /<script|<iframe|<img|<svg|<object|<embed|<form|<input|<style|\son[a-z]+\s*=|javascript:|vbscript:|data:text|style=/i;
@@ -108,4 +108,74 @@ test('inline <font> runs split mid-word stay one word (uk:strat:1793926)', () =>
   assert.match(out, /Welcome to the team/);
   // block-ish unknown tags still separate words
   assert.ok(!/ab/.test(sanitiseHtml('<p>a<marquee>b</marquee></p>', BASE).replace(/<[^>]+>/g, '')));
+});
+
+// GRE-5 defect B (14 Dec 2026): a description written in the console editor lost its bold lines (unwrapBoldLines)
+// and short paragraphs turned into headings (plainHeadings) at render. Editor-authored markup (isEditorHtml) now
+// skips both import clean-ups; imported HTML (strong, div, span, attributes) keeps them byte-for-byte.
+const LONG = 'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor.';
+const EDITOR_SAMPLES = [
+  `<p><b>Senior Tree Surgeon Wanted</b></p>\n<p>${LONG}</p>`,
+  '<p><b>Key Duties:</b></p>\n<ul><li>alpha task</li><li>beta task</li></ul>',
+  `<h3>Key Duties</h3>\n<p>${LONG}</p>`,
+  `<p>About Us</p>\n<p>${LONG}</p>`,
+  '<p>Must hold a <b>full licence</b> and PPE.</p>',
+  `<p><b><i>Salary</i></b></p>\n<ol><li>Pension &amp; <u>health</u></li></ol>\n<p>Apply <a href="https://acme.ie/jobs?a=1&amp;b=2">here</a><br>today</p>`,
+];
+const { serialiseEditor } = await workerModule('routes/console.js');
+
+test('GRE-5 B: a bold line written in the editor stays bold', () => {
+  const x = EDITOR_SAMPLES[0];
+  assert.equal(sanitiseHtml(x, BASE), x);
+  assert.equal(descriptionHtml(x, BASE, () => 'plain'), x);
+  assert.equal(sanitiseHtml(EDITOR_SAMPLES[1], BASE), EDITOR_SAMPLES[1]);
+  assert.match(sanitiseHtml(EDITOR_SAMPLES[5], BASE), /<p><b><i>Salary<\/i><\/b><\/p>/);
+});
+
+test('GRE-5 B: an editor heading keeps its h3 and a short editor paragraph is not promoted to one', () => {
+  assert.equal(sanitiseHtml(EDITOR_SAMPLES[2], BASE), EDITOR_SAMPLES[2]);
+  assert.equal(sanitiseHtml(EDITOR_SAMPLES[3], BASE), EDITOR_SAMPLES[3]);
+  assert.ok(!/<h3>About Us<\/h3>/.test(sanitiseHtml(EDITOR_SAMPLES[3], BASE)));
+});
+
+test('GRE-5 B: bold inside a paragraph is untouched, editor or imported', () => {
+  assert.equal(sanitiseHtml(EDITOR_SAMPLES[4], BASE), EDITOR_SAMPLES[4]);
+  assert.equal(sanitiseHtml('<div><p>Must hold a <strong>full licence</strong> and PPE.</p></div>', BASE),
+    '<p>Must hold a <strong>full licence</strong> and PPE.</p>');
+});
+
+test('GRE-5 B: imported (legacy) HTML still gets the old clean-up exactly', () => {
+  // strong line: unwrapped, then promoted to a heading (as before the fix)
+  assert.equal(sanitiseHtml(`<p><strong>Senior Tree Surgeon Wanted</strong></p><p>${LONG}</p>`, BASE),
+    `<h3>Senior Tree Surgeon Wanted</h3><p>${LONG}</p>`);
+  // an attribute or a div is enough to mark it imported, even with only <b>
+  assert.equal(sanitiseHtml(`<p class="x"><b>Permanent</b></p><p>${LONG}</p>`, BASE), `<h3>Permanent</h3><p>${LONG}</p>`);
+  assert.equal(sanitiseHtml(`<div><p><b>About Us</b></p><p>${LONG}</p></div>`, BASE), `<h3>About Us</h3><p>${LONG}</p>`);
+  assert.equal(sanitiseHtml(`<P><B>About Us</B></P><P>${LONG}</P>`, BASE), `<h3>About Us</h3><p>${LONG}</p>`);
+  assert.equal(sanitiseHtml(`<p><b>About Us</b><br /></p><p>${LONG}</p>`, BASE), `<h3>About Us</h3><p>${LONG}</p>`);
+  // the fingerprint: editor grammar only, block-wrapped, no stray tag
+  for (const x of EDITOR_SAMPLES) assert.equal(isEditorHtml(x), true, x);
+  for (const x of ['<p><strong>a</strong></p>', '<div>a</div>', '<p style="x">a</p>', 'a <b>b</b>', '<p>a</p> tail',
+    '<p>a<br/>b</p>', '<p><a href="x" target="_blank">a</a></p>', '<p>a <script>x</script></p>', '<h2>a</h2>', '', null])
+    assert.equal(isEditorHtml(x), false, String(x));
+});
+
+test('GRE-5 B: rendering is idempotent (twice gives identical HTML)', () => {
+  for (const x of EDITOR_SAMPLES) {
+    const once = sanitiseHtml(x, BASE);
+    assert.equal(sanitiseHtml(x, BASE), once);
+    assert.equal(descriptionHtml(x, BASE, () => ''), once);
+    // re-rendering the output is stable too (a kept link gains rel="...", which marks the output imported, so skip those)
+    if (!/<a /.test(once)) assert.equal(sanitiseHtml(once, BASE), once, x);
+  }
+});
+
+test('GRE-5 B: editor box -> serialiseEditor -> render keeps bold lines and headings', () => {
+  const el = (nodeName, ...childNodes) => ({ nodeType: 1, nodeName, childNodes, style: {}, getAttribute: () => null });
+  const tx = (nodeValue) => ({ nodeType: 3, nodeName: '#text', nodeValue, childNodes: [] });
+  const box = el('DIV', el('P', el('STRONG', tx('Senior Tree Surgeon Wanted'))), el('H2', tx('Key Duties')),
+    el('UL', el('LI', tx('alpha task'))), el('P', tx('About Us')), el('P', tx(LONG)));
+  const stored = serialiseEditor(box);
+  assert.equal(stored, `<p><b>Senior Tree Surgeon Wanted</b></p>\n<h3>Key Duties</h3>\n<ul><li>alpha task</li></ul>\n<p>About Us</p>\n<p>${LONG}</p>`);
+  assert.equal(sanitiseHtml(stored, BASE), stored);
 });

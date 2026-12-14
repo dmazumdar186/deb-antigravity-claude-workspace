@@ -12,8 +12,12 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(
@@ -71,3 +75,62 @@ def test_csp_hashes_only_template_scripts(tmp_path: Path) -> None:
         len(b.inline_script_hashes(tmp_path)) == 2
     )  # None = every script (header-shape unit tests only)
     assert "'sha256-" in b.pages_headers(tmp_path, False, None, allowed)
+
+
+# GRE-5 defect B (14 Dec 2026): editor-authored descriptions keep bold lines and headings; imported HTML keeps the
+# old clean-up (unwrap_bold_lines + plain_headings). Mirror of render/sanitise.js isEditorHtml, checked for parity.
+LONG = "Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod tempor."
+EDITOR = [
+    f"<p><b>Senior Tree Surgeon Wanted</b></p>\n<p>{LONG}</p>",
+    "<p><b>Key Duties:</b></p>\n<ul><li>alpha task</li><li>beta task</li></ul>",
+    f"<h3>Key Duties</h3>\n<p>{LONG}</p>",
+    f"<p>About Us</p>\n<p>{LONG}</p>",
+    "<p>Must hold a <b>full licence</b> and PPE.</p>",
+]
+LEGACY = {
+    f"<p><strong>Senior Tree Surgeon Wanted</strong></p><p>{LONG}</p>": f"<h3>Senior Tree Surgeon Wanted</h3><p>{LONG}</p>",
+    f'<p class="x"><b>Permanent</b></p><p>{LONG}</p>': f"<h3>Permanent</h3><p>{LONG}</p>",
+    f"<div><p><b>About Us</b></p><p>{LONG}</p></div>": f"<h3>About Us</h3><p>{LONG}</p>",
+    f"<P><B>About Us</B></P><P>{LONG}</P>": f"<h3>About Us</h3><p>{LONG}</p>",
+}
+
+
+def test_editor_html_keeps_bold_lines_and_headings() -> None:
+    for x in EDITOR:
+        assert b.is_editor_html(x), x
+        once = b.sanitise_html(x, BASE)
+        assert once == x
+        assert b.sanitise_html(once, BASE) == once  # idempotent
+    assert "<h3>About Us</h3>" not in b.sanitise_html(EDITOR[3], BASE)
+
+
+def test_imported_html_keeps_the_old_cleanup() -> None:
+    for x, want in LEGACY.items():
+        assert not b.is_editor_html(x), x
+        assert b.sanitise_html(x, BASE) == want
+    for x in ["", None, "a <b>b</b>", "<p>a</p> tail", "<p>a<br/>b</p>", '<p><a href="x" target="_blank">a</a></p>']:
+        assert not b.is_editor_html(x), x
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not on PATH")
+def test_editor_rule_matches_the_worker() -> None:
+    mod = (
+        REPO
+        / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js"
+    ).as_uri()
+    xs = EDITOR + list(LEGACY) + ["  <p><b>x</b></p>\r\n", "<p><b>Apply</b></p>\n<p>See <a href=\"https://a.ie/\">here</a></p>"]
+    script = (
+        f"import {{ sanitiseHtml, isEditorHtml }} from {json.dumps(mod)};"
+        "const xs = JSON.parse(process.argv[1]);"
+        f"process.stdout.write(JSON.stringify(xs.map((x) => [isEditorHtml(x), sanitiseHtml(x, {json.dumps(BASE)})])));"
+    )
+    r = subprocess.run(
+        ["node", "--input-type=module", "-e", script, json.dumps(xs)],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+        check=True,
+    )
+    assert [[b.is_editor_html(x), b.sanitise_html(x, BASE)] for x in xs] == json.loads(r.stdout)

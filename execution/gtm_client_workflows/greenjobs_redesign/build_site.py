@@ -475,13 +475,29 @@ def rebuild_allowed(markup: str, base_url: str) -> str:
 def sanitise_html(markup: str, base_url: str) -> str:
     """Employer-authored HTML: keep structure, drop scripts, media, event
     handlers, styles and every attribute except a safe absolute href."""
+    editor = is_editor_html(markup)
     out = rebuild_allowed(markup, base_url)
     out = re.sub(r"[ \t]+", " ", out)
     out = divs_to_paragraphs(out)
-    out = unwrap_bold_lines(out)
+    if not editor:
+        out = unwrap_bold_lines(out)
     out = bullets_to_lists(out)
     out = collapse_blank_lines(out).strip()
-    return plain_headings(facts_list(out))
+    out = facts_list(out)
+    return out if editor else plain_headings(out)
+
+
+# Mirror of render/sanitise.js isEditorHtml: the console editor writes only p, h3, ul, ol, li, b, i, u, br and
+# <a href="...">, no other attribute, text < > escaped. Its bold lines and headings are deliberate, so the import
+# clean-ups (unwrap_bold_lines, plain_headings) skip it; imported HTML (strong, div, span, attributes) keeps them.
+_EDITOR_TAG = re.compile(r'<(?:/?(?:p|h3|ul|ol|li|b|i|u)|br|/a|a href="[^"<>]*")>')
+
+
+def is_editor_html(markup: str) -> bool:
+    s = str(markup or "").strip(" \t\r\n")
+    if not re.match(r"<(?:p|h3|ul|ol)>", s) or not re.search(r"</(?:p|h3|ul|ol)>\Z", s):
+        return False
+    return not re.search(r"[<>]", _EDITOR_TAG.sub("", s))
 
 
 def divs_to_paragraphs(markup: str) -> str:
