@@ -975,3 +975,49 @@ the schema and the counts by journey, status and needs.
      link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
      id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
      out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
+
+## Routing matrix (2026-12-14)
+
+Born from the 14 Dec sign-in 405: the UK sign-in page on www.greenjobs.ie posted to a Pages path that answered 405.
+`routing_matrix.py` probes routing only, without a browser, and is separate from `matrix_run.py`. That runner pins its
+97 cases in `cases.json` and its HTTP client refuses POST; this one needs an empty POST to prove where a form lands.
+- Cases: `tests/greenjobs_matrix/routing_cases.json`, RT-01 to RT-19. They cover both hosts x own/other edition x
+  account/, account/register, account (no slash), a deep link and the edition root, each with GET/HEAD/POST/OPTIONS.
+  They also cover trailing-slash variants, the country-switch links on the sign-in page, every form action/method, and
+  apex to www. That is 98 probes on live; staging-gj skips the 6 apex probes because it has no apex host.
+- Assertions:
+  1. Expected-good paths are never 404, 405 or 5xx.
+  2. Cross-edition requests get 301 (GET/HEAD) or 303 (other methods) with the exact Location.
+  3. Own-edition pages end on 200 with `<html lang="en-IE|en-GB">` and `<body data-edition="ie|uk">`.
+  4. A 405 must be the Worker's JSON `method_not_allowed`, never the Pages one.
+  5. Form actions must reach the Worker.
+  6. Apex hosts get 301 (GET/HEAD) or 308 (other methods) to www.
+  POST/OPTIONS on GET-only pages (RT-04/05) may answer 404 or 405, never 5xx.
+- Safety:
+  1. POST bodies are always empty, so no email, credentials or account data are sent and no sign-in mail can be
+     triggered.
+  2. Without Origin/Referer, the Worker refuses POST with 403 csrf before it reads the body or spends a rate-limit slot.
+  3. PUT, PATCH and DELETE raise an error.
+  4. Cookies are cleared around each request and redirects are not followed.
+  5. Budget: at least 1 s between requests (`--gap`, same Pacer as matrix_run), a hard cap of 149 requests, a 20 s
+     timeout and one retry on an error or 5xx.
+  6. Stored bodies are reduced to the asserted tags.
+- Calls:
+  1. Offline plan (the default): `python3 execution/gtm_client_workflows/greenjobs_redesign/routing_matrix.py --env live`.
+  2. Monitor: add `--live --env live` to the hourly ops runner. Exit 1 means alert through `ops/telegram_alert.py`
+     with the one-line summary, after one immediate recheck, as with the other monitor checks. Exit 2 means the runner
+     broke, and is also an alert.
+  3. Post-deploy: run `--live --env staging-gj` before a promote; exit 1 blocks the promote. Run `--live --env live`
+     right after the production deploy; exit 1 means roll back or fix at once.
+  4. Output: JSON (`--out`, default `.tmp/greenjobs_routing/`) plus a one-line summary on stdout. Exit codes: 0 all
+     pass; 1 any FAIL or ERROR; 2 usage or runner error.
+  5. Replay: `--fixtures <file>` replays a recording made with `--live --record` with no network. Unit tests in
+     `tests/greenjobs_matrix/test_routing_matrix.py` replay the 14 Dec recordings from `tests/greenjobs_matrix/fixtures/`.
+- Results, 14 Dec 2026:
+  1. Live: 52 PASS, 46 FAIL. The board-host wrongEditionRedirect is not deployed. RT-06 to RT-10 get 200 from Pages
+     instead of 301 for GET/HEAD, and a Pages 405 instead of 303 for POST/OPTIONS. RT-13 stays on the same host. RT-14
+     switch links point to `/uk/index.html` on the IE host, and the mirror on the UK host. RT-16's stale form
+     `action="sign-in"` POSTs to a Pages 405.
+  2. staging-gj (runs the fix): 88 PASS, 4 FAIL, 6 SKIP. Bare `/ie` and `/uk` with no slash answer the Worker JSON 404
+     (RT-12 and RT-13 on both sites). On live, Pages 308s them to the slashed path.
+- Expectations encode the intended routing. Never edit a case to match production; a failing case is the report.

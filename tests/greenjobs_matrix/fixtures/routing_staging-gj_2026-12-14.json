@@ -1,0 +1,740 @@
+{
+ "env": "staging-gj",
+ "recorded_at": "2026-12-14T10:45:28+00:00",
+ "responses": {
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/account/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"post\" action=\"/ie/account/sign-in\"></form>\n<form method=\"post\" action=\"/ie/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/ie/account/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/account/": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/ie/account/": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/account/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"post\" action=\"/uk/account/sign-in\"></form>\n<form method=\"post\" action=\"/uk/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/uk/account/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/account/": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/uk/account/": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/account/register": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"post\" action=\"/ie/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/ie/account/register": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/account/register": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/ie/account/register": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/account/register": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"post\" action=\"/uk/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/uk/account/register": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/account/register": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/uk/account/register": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/account": {
+   "status": 301,
+   "headers": {
+    "location": "/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/ie/account": {
+   "status": 301,
+   "headers": {
+    "location": "/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/account": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/ie/account": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/account": {
+   "status": 301,
+   "headers": {
+    "location": "/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/uk/account": {
+   "status": 301,
+   "headers": {
+    "location": "/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/account": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/uk/account": {
+   "status": 405,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"method_not_allowed\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "worker"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"jobs\">\n<form></form>\n<form></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "worker"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "worker"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"jobs\">\n<form></form>\n<form></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"/uk/jobs/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"/uk/jobs/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"/uk/jobs/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "worker"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "static-stamped",
+    "access-control-allow-origin": "*"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"index\">\n<form method=\"get\" action=\"jobs/\"></form>\n<form></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"../ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"../ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"../ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/ie/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "static-stamped",
+    "access-control-allow-origin": "*"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/ie/": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "static-stamped",
+    "access-control-allow-origin": "*"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"index\">\n<form method=\"get\" action=\"jobs/\"></form>\n<form></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"../uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"../uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"../uk/index.html\"></a>",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/uk/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8",
+    "x-gj-render": "static-stamped",
+    "access-control-allow-origin": "*"
+   },
+   "body": "<html>\n<body>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/uk/": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk/account/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/uk/account/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/uk/account/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/uk/account/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie/account/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/ie/account/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/ie/account/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/ie/account/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk/account/register": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/register"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/uk/account/register": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/register"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/uk/account/register": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/uk/account/register": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie/account/register": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/register"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/ie/account/register": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/register"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/ie/account/register": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/ie/account/register": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk/account": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/uk/account": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/uk/account": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/uk/account": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie/account": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/ie/account": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/ie/account": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/ie/account": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/account/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/jobs/?utm_source=routing-matrix"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/uk/jobs/?utm_source=routing-matrix": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/jobs/?utm_source=routing-matrix"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/ie/jobs/?utm_source=routing-matrix": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-ie.pages.dev/uk/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/uk/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-ie.pages.dev/uk/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "HEAD https://greenjobs-gj-stg-uk.pages.dev/ie/": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/ie/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "OPTIONS https://greenjobs-gj-stg-uk.pages.dev/ie/": {
+   "status": 303,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie/"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/account/register/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"post\" action=\"/ie/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/account/register/": {
+   "status": 200,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"post\" action=\"/uk/account/register\"></form>\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk": {
+   "status": 404,
+   "headers": {
+    "content-type": "application/json; charset=utf-8"
+   },
+   "body": "{\"error\":\"not_found\"}",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/uk": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-uk.pages.dev/uk"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/ie": {
+   "status": 301,
+   "headers": {
+    "location": "https://greenjobs-gj-stg-ie.pages.dev/ie"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-uk.pages.dev/uk/index.html": {
+   "status": 308,
+   "headers": {
+    "location": "/uk/",
+    "access-control-allow-origin": "*"
+   },
+   "body": "",
+   "error": null
+  },
+  "GET https://greenjobs-gj-stg-ie.pages.dev/ie/index.html": {
+   "status": 308,
+   "headers": {
+    "location": "/ie/",
+    "access-control-allow-origin": "*"
+   },
+   "body": "",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-ie.pages.dev/ie/account/sign-in": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-IE\">\n<body data-edition=\"ie\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  },
+  "POST https://greenjobs-gj-stg-uk.pages.dev/uk/account/sign-in": {
+   "status": 403,
+   "headers": {
+    "content-type": "text/html; charset=utf-8"
+   },
+   "body": "<html lang=\"en-GB\">\n<body data-edition=\"uk\" data-page=\"account\">\n<form method=\"dialog\"></form>\n<form></form>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>\n<a data-edswitch=\"ie\" hreflang=\"en-IE\" href=\"https://greenjobs-gj-stg-ie.pages.dev/ie/index.html\"></a>\n<a data-edswitch=\"uk\" hreflang=\"en-GB\" href=\"https://greenjobs-gj-stg-uk.pages.dev/uk/index.html\"></a>",
+   "error": null
+  }
+ }
+}
