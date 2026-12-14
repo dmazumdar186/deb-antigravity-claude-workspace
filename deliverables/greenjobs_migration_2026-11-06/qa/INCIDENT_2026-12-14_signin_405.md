@@ -52,6 +52,10 @@ Both domains were checked independently.
    1. Before the fix: 2 pass, 4 fail.
    2. After the fix: 6 pass, 0 fail.
 4. Combined targeted run (this test, signin_405_switch, routes, live_stamp, worker): 50 pass, 0 fail.
+5. Full pack on commit d822f51: node 801 pass, 1 fail. The failure was `eye_review_r3.test.mjs` R3-2: the redirect also fired on the staging workers.dev host, which must keep its own 301 to its edition's board. The targeted run in item 4 did not include that test.
+6. Narrowing (follow-up commit): `wrongEditionRedirect` now acts only on a board host (`isBoardHost`: www.greenjobs.ie, www.greenjobs.co.uk and the staging Pages hosts). Re-run: node 802 pass, 0 fail; pytest 306 pass, 1 fail (`test_release_first_deploy.py`, unroute count 68 vs 66, which is the 2 new production routes).
+7. Route count updated to 68 = 66 + 2 in that test; every other assertion is unchanged.
+8. Final run on the follow-up commit (14 Dec, session worktree): `run_tests.sh` ALL GREEN, exit 0; vitest 255 of 255, exit 0.
 
 ### Cases covered by the tests (Worker harness, offline)
 | Requirement | Test |
