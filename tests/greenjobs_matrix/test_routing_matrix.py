@@ -166,7 +166,7 @@ def test_cases_file_shape_and_matrix_coverage():
             "/{seg}/account/",
             "/{seg}/account/register",
             "/{seg}/account",
-            "/{seg}/jobs/?utm_source=routing-matrix",
+            "/{seg}/jobs/?rm=1",
             "/{seg}/",
         ):
             assert core[(ed, path)] == set(rm.METHODS), (ed, path)
@@ -384,3 +384,52 @@ def test_recorded_staging_14_dec_runs_the_fix():
         "RT-13/ie/GET",
         "RT-13/uk/GET",
     ]
+
+
+def test_empty_selection_is_error_not_green():
+    res = rm.execute("live", rm.FixtureTransport({"responses": {}}), cases=[])
+    assert res["counts"]["PASS"] == 0 and not res["failing"]
+    assert res["verdict"] == "ERROR"
+    assert res["verdict_reason"] == "0 probes passed: 0 skipped"
+    assert "routing_matrix ERROR" in rm.summary_line(res)
+
+
+def test_all_skip_selection_exits_1(tmp_path, capsys):
+    """Staging has no apex host: RT-17..19 are all SKIP, which must not exit 0."""
+    rc = rm.main(
+        [
+            "--env",
+            "staging-gj",
+            "--fixtures",
+            str(FIX / "routing_staging-gj_2026-12-14.json"),
+            "--cases",
+            "RT-17,RT-18,RT-19",
+            "--out",
+            str(tmp_path / "out.json"),
+        ]
+    )
+    out = capsys.readouterr().out
+    assert rc == 1
+    assert "routing_matrix ERROR" in out and "pass=0" in out and "skip=6" in out
+    assert "0 probes passed: 6 skipped" in out
+    assert json.loads((tmp_path / "out.json").read_text())["verdict"] == "ERROR"
+
+
+def test_off_board_form_action_fails_without_sending():
+    w = World("live", fixed=True)
+    orig = w.page
+
+    def off_board(seg, switch, forms, data_page="account"):
+        if forms:
+            forms = ["https://evil.example.net/collect"] + list(forms)
+        return orig(seg, switch, forms, data_page)
+
+    w.page = off_board
+    only = [c for c in rm.load_cases() if c["id"] == "RT-15"]
+    res = run(w, cases=only)
+    assert not any("evil.example.net" in u for _, u in w.sent)
+    fails = [r for r in res["probes"] if r["status"] == "FAIL"]
+    assert fails and all(
+        "form action points off-board: evil.example.net" in r["reason"] for r in fails
+    )
+    assert res["verdict"] == "FAIL"

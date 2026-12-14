@@ -990,9 +990,12 @@ Born from the 14 Dec sign-in 405: the UK sign-in page on www.greenjobs.ie posted
   2. Cross-edition requests get 301 (GET/HEAD) or 303 (other methods) with the exact Location.
   3. Own-edition pages end on 200 with `<html lang="en-IE|en-GB">` and `<body data-edition="ie|uk">`.
   4. A 405 must be the Worker's JSON `method_not_allowed`, never the Pages one.
-  5. Form actions must reach the Worker.
+  5. Form actions must reach the Worker. An action whose host is not one of the env's board hosts (www or apex, both
+     sites) is never POSTed: the probe FAILs with `form action points off-board: <host>`.
   6. Apex hosts get 301 (GET/HEAD) or 308 (other methods) to www.
-  POST/OPTIONS on GET-only pages (RT-04/05) may answer 404 or 405, never 5xx.
+  POST/OPTIONS on GET-only pages (RT-04/05) may answer 404 or 405, never 5xx. The RT-04/RT-09 deep link carries
+  `?rm=1`, a neutral query param with no analytics meaning (it only proves the query survives the redirect); the 14 Dec
+  fixture keys were rewritten from `?utm_source=routing-matrix` to match, responses unchanged.
 - Safety:
   1. POST bodies are always empty, so no email, credentials or account data are sent and no sign-in mail can be
      triggered.
@@ -1010,7 +1013,8 @@ Born from the 14 Dec sign-in 405: the UK sign-in page on www.greenjobs.ie posted
   3. Post-deploy: run `--live --env staging-gj` before a promote; exit 1 blocks the promote. Run `--live --env live`
      right after the production deploy; exit 1 means roll back or fix at once.
   4. Output: JSON (`--out`, default `.tmp/greenjobs_routing/`) plus a one-line summary on stdout. Exit codes: 0 all
-     pass; 1 any FAIL or ERROR; 2 usage or runner error.
+     pass (at least one PASS); 1 any FAIL or ERROR, or 0 probes passed (empty selection or every probe SKIP: verdict
+     ERROR, reason `0 probes passed: N skipped`, never a false green); 2 usage or runner error.
   5. Replay: `--fixtures <file>` replays a recording made with `--live --record` with no network. Unit tests in
      `tests/greenjobs_matrix/test_routing_matrix.py` replay the 14 Dec recordings from `tests/greenjobs_matrix/fixtures/`.
 - Results, 14 Dec 2026:

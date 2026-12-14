@@ -4,7 +4,7 @@ description: Read-only routing matrix (own/other edition x method, switch links,
 inputs: --env live|staging-gj, --live | --fixtures PATH, --record PATH, --out PATH, --cases IDS, --gap SECONDS;
         deploy/environments.json (hosts); tests/greenjobs_matrix/routing_cases.json (cases). No secrets used.
 outputs: result JSON (default .tmp/greenjobs_routing/), optional fixture recording, one summary line on stdout;
-         exit 0 pass / 1 any FAIL or ERROR. Plan mode sends nothing.
+         exit 0 pass / 1 any FAIL or ERROR, or 0 probes passed (empty selection, all SKIP). Plan mode sends nothing.
 
 What it proves, per site (ie, uk) and method (GET, HEAD, POST, OPTIONS):
   1. Own-edition pages (/{seg}/account/, register, no-slash, a deep link, the root) answer 200 with this
@@ -20,14 +20,15 @@ Cases: tests/greenjobs_matrix/routing_cases.json (sibling of the 97-case cases.j
 Safety: POST probes send an EMPTY body, no Origin, no Referer, no cookies and no credentials, so the account
 Worker refuses them at its same-origin check (403) before reading anything: no sign-in mail, no account. Budget:
 >= 1 s between requests (matrix_run.Pacer), hard cap 149 requests per run, 20 s timeout, one retry on a network
-error or 5xx. Default is a dry plan (no network); --live sends requests; --fixtures replays a recording offline.
+error or 5xx. A form action whose host is not one of this env's board hosts is never sent (FAIL "form action
+points off-board"). Default is a dry plan (no network); --live sends requests; --fixtures replays a recording offline.
 
 Usage:
   python3 routing_matrix.py                         # plan only, no network
   python3 routing_matrix.py --live --env live       # production
   python3 routing_matrix.py --live --env staging-gj # staging (release target)
   python3 routing_matrix.py --fixtures rec.json     # offline replay of a --record file
-Exit: 0 all pass, 1 any FAIL/ERROR, 2 bad usage.
+Exit: 0 all pass (>= 1 PASS), 1 any FAIL/ERROR or 0 probes passed, 2 bad usage.
 """
 
 from __future__ import annotations
@@ -505,6 +506,10 @@ class Run:
         bad = []
         for f in forms:
             act = urljoin(p.url, f.get("action", ""))
+            if host(act) not in self.all_hosts:
+                # never POST to a host the parsed page names unless it is one of this env's board hosts
+                bad.append(f"form action points off-board: {host(act) or '(no host)'}")
+                continue
             if host(act) != want_host or not urlsplit(act).path.startswith(
                 f"/{p.seg}/account/"
             ):
@@ -593,28 +598,44 @@ def execute(
         s: sum(r["status"] == s for r in rows)
         for s in ("PASS", "FAIL", "ERROR", "SKIP")
     }
+    failing = [r["id"] for r in rows if r["status"] in ("FAIL", "ERROR")]
+    verdict, reason = run_verdict(counts, failing)
     return {
         "env": env,
+        "verdict": verdict,
+        "verdict_reason": reason,
         "started_at": started,
         "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "hosts": {s: {"www": c.www, "apex": c.apex} for s, c in cfgs.items()},
         "requests": client.count,
         "cap": cap,
         "counts": counts,
-        "failing": [r["id"] for r in rows if r["status"] in ("FAIL", "ERROR")],
+        "failing": failing,
         "probes": rows,
     }
 
 
+def run_verdict(counts: dict, failing: list) -> tuple[str, str | None]:
+    """FAIL if any probe failed or errored; ERROR if nothing passed (empty selection or all SKIP: no false
+    green); PASS otherwise."""
+    if failing:
+        return "FAIL", None
+    if counts["PASS"] == 0:
+        return "ERROR", f"0 probes passed: {counts['SKIP']} skipped"
+    return "PASS", None
+
+
 def summary_line(res: dict, out: str | None = None) -> str:
     c = res["counts"]
-    verdict = "PASS" if not res["failing"] else "FAIL"
+    verdict, reason = run_verdict(c, res["failing"])
     s = (
         f"routing_matrix {verdict} env={res['env']} probes={len(res['probes'])} pass={c['PASS']} "
         f"fail={c['FAIL']} error={c['ERROR']} skip={c['SKIP']} requests={res['requests']}/{res['cap']}"
     )
     if res["failing"]:
         s += " failing=" + ",".join(res["failing"])
+    if reason:
+        s += f" reason={reason!r}"
     return s + (f" -> {out}" if out else "")
 
 
@@ -690,7 +711,7 @@ def main(argv: list[str] | None = None) -> int:
             "utf-8",
         )
     print(summary_line(res, str(out)))
-    return 0 if not res["failing"] else 1
+    return 0 if res["verdict"] == "PASS" else 1
 
 
 if __name__ == "__main__":
