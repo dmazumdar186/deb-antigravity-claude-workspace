@@ -18,7 +18,8 @@ description: GitHub Actions refuses every job on this repo (account payments /
   (journeys) and security_tenant_isolation (security-tenant-isolation, against a
   local `wrangler dev` on port 8787 in its own process group). Each command runs
   as `bash -e -c` (GitHub's default shell) in the worktree with a `python` shim
-  pointing at --python, RUNNER_TEMP set to a per-run folder and a private TMPDIR.
+  pointing at --python, RUNNER_TEMP set to a per-run folder and a private TMPDIR
+  (every path handed to jobs is absolute: --state-dir is resolved at parse time).
   secret_scan, sast and js_syntax see only the changed GreenJobs files: the
   workflow's path list + filter applied to `git diff <base> <sha>`, where base is
   --base, else `git merge-base <sha> <remote>/main`, else (the sha is already on
@@ -26,7 +27,11 @@ description: GitHub Actions refuses every job on this repo (account payments /
   The run passes only if every job exits 0, run_tests prints ALL GREEN, no
   journey or security test is skipped/todo in its TAP, each TAP counts at least
   one test, and no test job's log shows zero tests (`1..0`, `# tests 0`,
-  "collected 0 items", "no tests ran", "No test files found"). It always removes the
+  "collected 0 items", "no tests ran", "No test files found"). A job that reads
+  $RUNNER_TEMP/gj.txt fails without running if that list is missing (or empty while
+  files changed), and any job whose log says "No such file or directory" for a
+  RUNNER_TEMP path fails even at rc 0 (sast's "no changed Python" exit 0 on a missing
+  list was a false green). It always removes the
   worktree (`git worktree remove --force`, never rm -rf), appends a ledger row,
   optionally posts a GitHub commit status (context greenjobs-ci/cloud) and, with
   --alert, sends the first failing job to the operator's Telegram through
@@ -107,6 +112,11 @@ ZERO_RE = re.compile(
 )
 TAP_COUNT_RE = re.compile(r"^# tests (\d+)\s*$", re.MULTILINE)
 TAP_PLAN_RE = re.compile(r"^1\.\.(\d+)\b", re.MULTILINE)
+# The changed-file list every changed-scope job reads. A job that cannot read it can still exit 0
+# (sast: `[ ! -s py.txt ] && exit 0`), a false green with zero files scanned (seen 14 Dec, relative
+# RUNNER_TEMP), so the runner checks it before the job and scans the log for a missing RUNNER_TEMP file.
+CHANGED_LIST = "gj.txt"
+MISSING_RE = re.compile(r"No such file or directory")
 
 # security-tenant-isolation: the workflow's "Start wrangler dev" step (lines 257-265), done natively so the
 # server runs in its own process group and only that group is killed (the workflow's `pkill -f` is too broad).
@@ -616,6 +626,37 @@ def zero_tests(log: Path) -> str | None:
     return f"zero tests ran ({m.group(0).strip()})" if m else None
 
 
+def write_changed_list(rt: Path, files: list[str]) -> None:
+    """$RUNNER_TEMP/gj.txt: one changed GreenJobs file per line (the workflow's `changed` step output)."""
+    (rt / CHANGED_LIST).write_text("".join(f + "\n" for f in files), encoding="utf-8")
+
+
+def changed_list_problem(job: Job, rt: Path, files: list[str]) -> str | None:
+    """None unless the job reads $RUNNER_TEMP/gj.txt and that list is absent, or empty while files changed."""
+    if not any(f"$RUNNER_TEMP/{CHANGED_LIST}" in c for c in (*job.pre, job.run)):
+        return None
+    p = rt / CHANGED_LIST
+    if not p.is_file():
+        return f"changed-file list missing ({p})"
+    if files and not p.read_text(encoding="utf-8", errors="replace").strip():
+        return f"changed-file list empty but {len(files)} files changed ({p})"
+    return None
+
+
+def missing_runner_temp_file(log: Path, rt: Path) -> str | None:
+    """The first log line saying a RUNNER_TEMP file was not found (a false green even at rc 0), else None."""
+    try:
+        lines = log.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return None
+    for ln in lines:
+        if MISSING_RE.search(ln) and (
+            str(rt) in ln or "runner_temp" in ln or "RUNNER_TEMP" in ln
+        ):
+            return f"RUNNER_TEMP file missing ({ln.strip()[:200]})"
+    return None
+
+
 def workflow_at(deps: Deps, sha: str) -> tuple[str, str]:
     """The target sha's own greenjobs_ci.yml (text, blob sha): the job list comes from it, never from main."""
     try:
@@ -695,7 +736,7 @@ def make_env(python: str, runner_temp: Path, shim: Path, wt: Path) -> dict[str, 
     # the repo: the import's PII guard refuses exports under a git checkout (8 tests failed with a
     # TMPDIR inside the worktree), and short: Chromium in dashboard_dom.test.mjs aborts on a long
     # TMPDIR (socket path limit). One stable dir, reused per run; pytest rotates its own folders.
-    tmp = Path(tempfile.gettempdir()) / "greenjobs_ci_tmp"
+    tmp = (Path(tempfile.gettempdir()) / "greenjobs_ci_tmp").resolve()
     tmp.mkdir(parents=True, exist_ok=True)
     shim.mkdir(parents=True, exist_ok=True)
     target = shutil.which(python) or python
@@ -707,7 +748,7 @@ def make_env(python: str, runner_temp: Path, shim: Path, wt: Path) -> dict[str, 
         os.environ,
         PATH=f"{shim}{os.pathsep}{os.environ.get('PATH', '')}",
         PYTHON=python,
-        RUNNER_TEMP=str(runner_temp),
+        RUNNER_TEMP=str(runner_temp.resolve()),
         TMPDIR=str(tmp),
         TEMP=str(tmp),
         TMP=str(tmp),
@@ -797,10 +838,10 @@ def run_jobs(
     started: float,
     plan: list[Job],
 ) -> tuple[dict[str, dict[str, Any]], dict[str, str | None]]:
-    rt = run_dir / "runner_temp"
+    rt = (run_dir / "runner_temp").resolve()
     rt.mkdir(parents=True, exist_ok=True)
-    (rt / "gj.txt").write_text("".join(f + "\n" for f in files), encoding="utf-8")
-    env = make_env(a.python, rt, run_dir / "bin", wt)
+    write_changed_list(rt, files)
+    env = make_env(a.python, rt, (run_dir / "bin").resolve(), wt.resolve())
     deadline = started + a.timeout_min * 60
     results: dict[str, dict[str, Any]] = {}
     for job in plan:
@@ -813,7 +854,13 @@ def run_jobs(
         t0 = deps.now()
         res: dict[str, Any] = {}
         budget = min(job.timeout_min * 60, deadline - t0)
-        if budget <= 0:
+        missing = changed_list_problem(job, rt, files)
+        if missing:
+            # never run a changed-scope job blind: it would scan nothing and exit 0
+            rc, why = 1, missing
+            with log.open("a", encoding="utf-8") as f:
+                f.write(f"runner: {missing}\n")
+        elif budget <= 0:
             rc, why = None, "not run: overall timeout"
         elif job.changed_only and not files:
             rc, why = 0, ""
@@ -825,6 +872,10 @@ def run_jobs(
             rc = deps.shell(job.run, wt / job.cwd if job.cwd else wt, jenv, budget, log)
             why = "timeout" if rc is None else ""
         ok = rc == 0
+        if ok:
+            gone = missing_runner_temp_file(log, rt)
+            if gone:
+                ok, why = False, gone
         if ok and job.tap:
             skip = tap_problem(rt / job.tap)
             if skip:
@@ -1064,6 +1115,13 @@ def main(argv: list[str] | None = None, deps: Deps | None = None) -> int:
     ap.add_argument("--state-dir", default=str(ROOT / ".tmp" / "greenjobs_ci"))
     ap.add_argument("--python", default=os.environ.get("PYTHON", "python3"))
     a = ap.parse_args(argv)
+    # Every path handed to jobs must be absolute: jobs run with cwd = the worktree, so a relative
+    # --state-dir made RUNNER_TEMP (and the log dir, shim dir, TMPDIR parents) point nowhere (14 Dec:
+    # secret_scan rc 1, sast a false green on a missing py.txt). A path-like --python is made absolute
+    # with abspath, not resolve(): resolving a venv's python symlink would drop the venv.
+    a.state_dir = str(Path(a.state_dir).resolve())
+    if os.sep in a.python or "/" in a.python:
+        a.python = os.path.abspath(a.python)
     if (
         deps is None
     ):  # real run: a scheduler's SIGTERM still runs every finally (worktree, wrangler group)

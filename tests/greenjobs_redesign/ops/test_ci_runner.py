@@ -1045,3 +1045,84 @@ def test_nonzero_counts_do_not_trip_the_zero_check(tmp_path):
     }
     deps, _, _ = make(tmp_path, logs=logs)
     assert CI.main(argv(tmp_path), deps) == 0
+
+
+# ---------------------------------------------------------------- absolute paths, changed-file list (14 Dec false green)
+
+
+def test_relative_state_dir_hands_jobs_absolute_paths(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    deps, _, rec = make(tmp_path)
+    assert CI.main(["--state-dir", "ci", "--python", "./venv/bin/python"], deps) == 0
+    env = rec["shell"][0]["env"]
+    rt = Path(env["RUNNER_TEMP"])
+    assert rt.is_absolute() and (tmp_path / "ci").resolve() in rt.parents
+    assert (rt / "gj.txt").read_text().splitlines() == FILES
+    assert Path(env["TMPDIR"]).is_absolute()
+    assert Path(env["PATH"].split(":")[0]).is_absolute()  # python shim dir
+    assert env["PYTHON"] == str(tmp_path / "venv" / "bin" / "python")
+    assert Path(env["WRANGLER_BIN"]).is_absolute()
+    assert all(Path(s["cwd"]).is_absolute() for s in rec["shell"])
+    assert Path(ledger(tmp_path)[0]["log"]).is_absolute()
+
+
+@pytest.mark.parametrize("content", [None, ""])
+def test_missing_or_empty_changed_list_fails_changed_scope_jobs(
+    tmp_path, monkeypatch, content
+):
+    def write(rt, files):
+        if content is not None:
+            (rt / "gj.txt").write_text(content)
+
+    monkeypatch.setattr(CI, "write_changed_list", write)
+    deps, _, rec = make(tmp_path)
+    assert CI.main(argv(tmp_path), deps) == 1
+    jobs = ledger(tmp_path)[0]["jobs"]
+    for name in ("secret_scan", "sast", "js_syntax"):
+        assert jobs[name]["ok"] is False and jobs[name]["rc"] == 1, name
+        assert "changed-file list" in jobs[name]["note"], name
+        assert name not in ran(rec), name  # never run blind
+    # jobs that never read gj.txt are unaffected
+    assert jobs["check_config"]["ok"] is True
+
+
+def test_empty_changed_list_is_fine_when_nothing_changed(tmp_path):
+    deps, _, rec = make(tmp_path, git=FakeGit(diff=["deliverables/other/z.py"]))
+    assert CI.main(argv(tmp_path), deps) == 0
+    assert ledger(tmp_path)[0]["jobs"]["sast"]["ok"] is True
+    assert "sast" not in ran(rec)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "bash: line 1: ../ci/logs/x/runner_temp/gj.txt: No such file or directory\n",
+        "grep: {rt}/py.txt: No such file or directory\nno changed Python\n",
+    ],
+)
+def test_rc0_with_missing_runner_temp_file_in_log_fails(tmp_path, line):
+    deps, _, rec = make(tmp_path, logs={"sast": "PLACEHOLDER"})
+    orig = deps.shell
+
+    def shell(cmd, cwd, env, timeout_s, log):
+        rc = orig(cmd, cwd, env, timeout_s, log)
+        if rec["shell"][-1]["job"] == "sast":
+            log.write_text(
+                log.read_text().replace(
+                    "PLACEHOLDER", line.format(rt=env["RUNNER_TEMP"])
+                )
+            )
+        return rc
+
+    deps.shell = shell
+    assert CI.main(argv(tmp_path), deps) == 1
+    j = ledger(tmp_path)[0]["jobs"]["sast"]
+    assert j["rc"] == 0 and j["ok"] is False
+    assert j["note"].startswith("RUNNER_TEMP file missing")
+
+
+def test_unrelated_no_such_file_line_does_not_fail(tmp_path):
+    deps, _, _ = make(
+        tmp_path, logs={"check_config": "ls: /etc/foo: No such file or directory\n"}
+    )
+    assert CI.main(argv(tmp_path), deps) == 0
