@@ -1,16 +1,19 @@
 """GreenJobs daily D1 backup to GreenJobs' own R2 bucket (dry-run by default).
 
 description: Exports the live D1 database (`wrangler d1 export --remote`),
-  records the row count of every table the schema defines, uploads the dump
-  to R2 as d1/<YYYY-MM-DD>.sql and appends a backup_log row (key, bytes,
-  sha256, counts). Idempotent: a day that already has a good live backup is
-  skipped. Dry-run prints the commands and writes nothing remote. Backup age
+  records the row count of every user table that exists in the LIVE database
+  (listed from sqlite_master at run time; the schema list only sets a floor),
+  gzips the dump, uploads it to R2 as d1/<YYYY-MM-DD>.sql.gz (fails loud above
+  wrangler's 300 MiB `r2 object put` limit, never truncates) and appends a
+  backup_log row (key, bytes + sha256 of the uploaded .gz, raw_bytes, counts).
+  Idempotent: a day that already has a good live backup (.sql.gz or a legacy
+  .sql) is skipped. Dry-run prints the commands and writes nothing remote. Backup age
   is graded by metrics.py (B1); the quarterly restore drill is
   d1_restore_drill.py (B2). Sold as part of the maintenance service (P8).
 inputs: [--live] [--db greenjobs] [--bucket env GJ_BACKUP_BUCKET|greenjobs-backups] [--state-dir DIR] [--date YYYY-MM-DD]
   env (live): CLOUDFLARE_ACCOUNT_ID and a Cloudflare token: the first usable of CLOUDFLARE_API_TOKEN,
     GREENJOBS_CF_TOKEN, GREENJOBS_CF_TOKEN_B (placeholders skipped; common.cf_token), pinned into wrangler's env
-outputs: <state>/backup_log.jsonl, <state>/cost_ledger.jsonl (live), R2 object <bucket>/d1/<date>.sql (live);
+outputs: <state>/backup_log.jsonl, <state>/cost_ledger.jsonl (live), R2 object <bucket>/d1/<date>.sql.gz (live);
   exit 0 ok/skipped, 1 failed (fail loud: a missed backup is a missed deliverable)
 Schedule: daily, outside 09:00-17:00 UTC.
 """
@@ -18,10 +21,12 @@ Schedule: daily, outside 09:00-17:00 UTC.
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -50,6 +55,46 @@ def tables(schema: Path = SCHEMA) -> list[str]:
     return re.findall(
         r"CREATE TABLE IF NOT EXISTS (\w+)", schema.read_text(encoding="utf-8")
     )
+
+
+LIST_TABLES_SQL = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name"
+# Internal tables: D1's own (_cf_*, unreadable), SQLite's (sqlite_*), wrangler's migration ledger.
+INTERNAL_TABLE = re.compile(r"^(_cf_|sqlite_)|^d1_migrations$")
+SCHEMA_FLOOR = 0.5  # at least this share of the schema's tables must exist live, or the target database is wrong
+# wrangler 4 `r2 object put` refuses bodies over 300 MiB ("Wrangler only supports uploading files up to 300 MiB").
+R2_PUT_MAX_BYTES = 300 * 1024 * 1024
+
+
+def parse_live_tables(stdout: str, schema_names: list[str]) -> tuple[list[str], list[str]]:
+    """wrangler d1 execute --json of LIST_TABLES_SQL -> (user tables that exist live, schema tables absent live).
+    13 Dec: schema.sql gained job_auto_closures before prod had it; counting from the schema list made every
+    nightly backup fail ("no such table") from 2 Dec. Raises CountsError on empty/unparseable output or when
+    fewer than SCHEMA_FLOOR of the schema's tables exist (wrong database)."""
+    i = (stdout or "").find("[")
+    if i < 0:
+        raise CountsError("table list: wrangler exited 0 but printed no JSON (empty or unexpected output)")
+    try:
+        js = json.loads(stdout[i:])
+        names = sorted({str(r["name"]) for block in js for r in block.get("results", [])})
+    except (ValueError, TypeError, KeyError, AttributeError) as e:
+        raise CountsError(f"table list: output does not parse ({type(e).__name__})") from None
+    live = [n for n in names if not INTERNAL_TABLE.search(n)]
+    bad = [n for n in live if not re.fullmatch(r"\w+", n)]
+    if bad:
+        raise CountsError(f"table list: unexpected table name(s) {bad[:3]}")
+    absent = sorted(set(schema_names) - set(live))
+    present = len(schema_names) - len(absent)
+    if not live or present < SCHEMA_FLOOR * len(schema_names):
+        raise CountsError(f"table list: only {present} of {len(schema_names)} schema tables exist live (floor "
+                          f"{SCHEMA_FLOOR:.0%}); wrong database?")
+    return live, absent
+
+
+def gzip_file(src: Path, dst: Path) -> None:
+    """Deterministic gzip (mtime 0, no file name in the header): the same dump gives the same sha256."""
+    with src.open("rb") as fi, dst.open("wb") as raw, gzip.GzipFile(filename="", mode="wb", fileobj=raw,
+                                                                    compresslevel=6, mtime=0) as fo:
+        shutil.copyfileobj(fi, fo, 1 << 20)
 
 
 COUNT_TERMS_PER_SELECT = 4  # D1 refuses a long compound SELECT ("too many terms", SQLITE_ERROR 7500; first live run 28 Nov)
@@ -173,8 +218,10 @@ def offsite_copy(dump: Path, key: str, digest: str, size: int, client: Any = Non
 
 
 def already_done(log: Path, key: str) -> bool:
+    """A good live row for this key, or for the same day's legacy uncompressed key (d1/<date>.sql)."""
+    keys = {key, key.removesuffix(".gz")}
     return any(
-        r.get("key") == key and r.get("ok") is True and r.get("mode") == "live"
+        r.get("key") in keys and r.get("ok") is True and r.get("mode") == "live"
         for r in C.read_jsonl(log)
     )
 
@@ -183,23 +230,18 @@ def backup(
     state: Path, date: str, db: str, bucket: str, live: bool, runner: Runner = run_cmd
 ) -> dict[str, Any]:
     log = Path(state) / "backup_log.jsonl"
-    key = f"d1/{date}.sql"
-    names = tables()
+    key = f"d1/{date}.sql.gz"
+    schema_names = tables()
     with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / f"{date}.sql"
+        gz = Path(td) / f"{date}.sql.gz"
+        execute = WRANGLER + ["d1", "execute", db, "--remote", "--json", "--command"]
         cmds = {
+            "tables": execute + [LIST_TABLES_SQL],
+            # dry-run shows the schema tables; live counts the tables the "tables" step finds
+            "counts": execute + [count_sql(schema_names)],
             "export": WRANGLER
             + ["d1", "export", db, "--remote", "--output", str(dump)],
-            "counts": WRANGLER
-            + [
-                "d1",
-                "execute",
-                db,
-                "--remote",
-                "--json",
-                "--command",
-                count_sql(names),
-            ],
             "upload": WRANGLER
             + [
                 "r2",
@@ -207,7 +249,7 @@ def backup(
                 "put",
                 f"{bucket}/{key}",
                 "--file",
-                str(dump),
+                str(gz),
                 "--remote",
             ],
         }
@@ -242,11 +284,17 @@ def backup(
             C.append_jsonl(log, row)
             return {"status": "failed", **row}
         # Counts first, export second: rows written between the two make the dump >= counts, which the drill accepts.
-        code, out = runner(cmds["counts"])
+        code, out = runner(cmds["tables"])
         counts: dict[str, int] = {}
+        absent: list[str] = []
         if code == 0:
             try:
-                counts = parse_counts(out)
+                live_names, absent = parse_live_tables(out, schema_names)
+                code, out = runner(execute + [count_sql(live_names)])
+                if code == 0:
+                    counts = parse_counts(out)
+                    if set(counts) != set(live_names):
+                        raise CountsError(f"row counts: {len(set(live_names) - set(counts))} live table(s) missing")
             except CountsError as e:
                 code, out = 1, str(e)  # fail loud: recorded as a failed backup, no export, no upload
         if code == 0:
@@ -254,10 +302,17 @@ def backup(
         if code == 0 and (not dump.exists() or dump.stat().st_size == 0):
             code, out = 1, "export produced no file"
         if code == 0:
-            size, digest = dump.stat().st_size, sha256_file(dump)
-            code, out = runner(cmds["upload"])
+            raw_size = dump.stat().st_size
+            gzip_file(dump, gz)
+            dump.unlink()  # the raw dump is the largest file on disk; only the .gz is uploaded
+            size, digest = gz.stat().st_size, sha256_file(gz)
+            if size > R2_PUT_MAX_BYTES:
+                code, out = 1, (f"compressed dump is {size} bytes (raw {raw_size}), over the wrangler r2 object put "
+                                f"limit of {R2_PUT_MAX_BYTES} bytes (300 MiB); not uploaded")
+            else:
+                code, out = runner(cmds["upload"])
         ok = code == 0
-        off = offsite_copy(dump, key, digest, size, runner=runner, db=db) if ok else {}
+        off = offsite_copy(gz, key, digest, size, runner=runner, db=db) if ok else {}
         row = {
             "at": C.now_iso(),
             "mode": "live",
@@ -267,7 +322,8 @@ def backup(
             "db": db,
         }
         if ok:
-            row.update({"bytes": size, "sha256": digest, "counts": counts, **off})
+            row.update({"bytes": size, "sha256": digest, "raw_bytes": raw_size, "compression": "gzip",
+                        "counts": counts, "schema_tables_absent": absent, **off})
             C.append_jsonl(
                 Path(state) / "cost_ledger.jsonl",
                 {
