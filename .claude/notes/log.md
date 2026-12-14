@@ -199,3 +199,11 @@ Source: execution/gtm_client_workflows/gaia_sourcing/tests
 - [drh] david@drhsearch.com: 2026-12-01 operator sent the Founding AE shortlist reply (5 candidates, page prodcraft-shortlist-k7q2.pages.dev, redteam sha bd4a54844d5b). Promised on "yes": 5 verified emails + 8 more candidates (11 remaining filter-passers in scratch drh/ae; re-verify before sending). No reply = stop; no further follow-ups.
 - [greenjobs] reconcile memory 2026-12-02: --d1-dump of the full production D1 (~180k holders, 278k applications) is OOM-killed (137) on the 15 GB cloud container even serially; use ops/d1_dump_to_sqlite.py + --d1-sqlite and run reconciles serially.
 - [greenjobs] 27 Nov: Keith test-site link answered by the operator himself (sent from his own mailbox); EMAIL_KEITH_TEST_LINK.txt not used.
+## [2026-12-14 12:00] learned redteam sources: .tmp/redteam and *.diff skipped as sources; use .tmp/greenjobs/pr_sources/
+## [2026-12-14 12:00] learned greenjobs CSP: 304s got NON_HTML_CSP default-src 'none' and broke the page after F5; pass 304 through untouched (claude/gj-refresh-csp-hotfix)
+## [2026-12-14 12:00] learned greenjobs sanitiser: unwrapBoldLines strips whole-line bold, plainHeadings promotes Title-Case lines to h3; build_site.py mirrors both
+## [2026-12-14 12:00] learned ci_runner: --branch not --ref, runs only run_tests.sh; off-GitHub green does not satisfy release.py verify_ci_green
+## [2026-12-14 12:00] learned release.py: at deliverables/.../deploy/release.py; cloud route ships only the exact tip of origin/main
+## [2026-12-14 12:00] learned greenjobs CI: workflow_dispatch has no base so sast scans the whole repo; pre-existing highs fail it (run 49271117607)
+## [2026-12-14 12:00] learned test gates: 0 passed is a false green; assert passed > 0; absolute RUNNER_TEMP
+## [2026-12-14 12:00] learned usage limits: 16 parallel lens agents hit the 5-hour limit; batch lenses per draft (4)
