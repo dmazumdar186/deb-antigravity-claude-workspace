@@ -472,6 +472,12 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   `stage.sh` from a dirty tree in a Claude session: test through `pytest tests/greenjobs_redesign/smoke`.
 - Exit criteria: CI green; staging record shows smoke `pass` (mode full) for the sha; production record shows
   smoke `pass` or `rolled_back` with the after-rollback smoke attached.
+- Credential inventory (14 Dec 2026): `deploy/credential_check.py [--scope LABEL] [--require ROLE...] [--json PATH]`
+  maps each release role to existing secret NAMES in `deploy/credential_map.json` and probes each read-only:
+  OK / WRONG_NAME (usable only under a name the workflow does not read) / WRONG_TOKEN (Access client id is not the
+  token the staging-gj policy admits, `expect_id_tail` c88cef8; 14 Dec the session held a stale ...cef5702) /
+  NO_PERMISSION / MISSING. Prints names, status codes and id tails only, never a value. Exit 1 when a `--require`
+  role is not OK. Tests: `tests/greenjobs_redesign/test_credential_check.py`.
 
 ## Changelog
 
