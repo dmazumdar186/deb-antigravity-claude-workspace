@@ -1,14 +1,24 @@
 name: greenjobs-ci
 
-# GreenJobs (client) gate 1 of 3: on every push to main touching GreenJobs paths. Fail fast:
-# SAST + secret scan + config check on the changed files first, then every offline test tier.
-# A green run on main triggers greenjobs-cd-staging (workflow_run). Nothing here calls Cloudflare.
+# GreenJobs (client) gate 1 of 3: on every pull request and every push to main touching GreenJobs paths,
+# and on manual dispatch. Fail fast: SAST + secret scan + config check on the changed files first, then
+# every offline and local-worker gate in parallel. Required status checks are the job names below.
+# A green push to main triggers greenjobs-cd-staging (workflow_run, branches: [main]). Nothing here
+# deploys, promotes or releases, and nothing here calls Cloudflare.
+#
+# PR runs were excluded by the operator decision of 29 Nov (Actions minutes). The 11 Dec operator brief
+# requests PR gating; see deliverables/greenjobs_migration_2026-11-06/qa/autonomous_2026-12-11/13_ci_integration.md.
 
 on:
-  # main only (operator 29 Nov): every change reaches main as the same commit it had on its branch,
-  # so a branch run was a duplicate costing Actions minutes. PRs are not run either.
+  pull_request:
+    paths:
+      - "execution/gtm_client_workflows/greenjobs_redesign/**"
+      - "deliverables/greenjobs_migration_2026-11-06/**"
+      - "deliverables/greenjobs_redesign_2026-09-22/src/**"
+      - "tests/greenjobs_redesign/**"
+      - ".github/workflows/greenjobs_*.yml"
   push:
-    branches: [main]
+    branches: [main, "release/**"]
     paths:
       - "execution/gtm_client_workflows/greenjobs_redesign/**"
       - "deliverables/greenjobs_migration_2026-11-06/**"
@@ -25,6 +35,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # release/2026-12-15-small-fixes (live 78e6043 + small fixes): main's worker-vitest, journeys and
+  # security-tenant-isolation jobs are not here because their targets do not exist at this sha (no vitest script or
+  # devDependencies in platform_worker/package.json, no tests/greenjobs_redesign/journeys/, no security_routes tests);
+  # they test main-only code. This file is authorized only by its exact sha pin in release_branches.json on main.
   sast:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -84,6 +98,44 @@ jobs:
       - name: Release config matches wrangler.toml (both environments)
         run: python execution/gtm_client_workflows/greenjobs_redesign/deploy/release.py check-config
 
+  # Required check: python-pytest
+  python-pytest:
+    needs: sast
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      # browser_smoke.mjs (deploy/) resolves playwright from the repo root or /opt/node22; without this step
+      # the two browser smoke tests got {"error": "playwright not installed"} and KeyError 'checks' (CI run 48777679970).
+      - name: Set up Node 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install pinned Python packages
+        run: python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+
+      - name: Playwright + Chromium for the browser smoke tests (repo-root node_modules)
+        run: |
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      - name: Release pipeline + smoke client tests (mock, no network)
+        run: python -m pytest tests/greenjobs_redesign/smoke -q
+
+      - name: DPA guards (run folder, member-data paths, masking, signed marker, CV link, no member data in the repo)
+        run: python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py
+
+  # Required check: tests
+  # Offline pack (run_tests.sh tiers, which include the Node platform glob and the browser smoke tests),
+  # plus the Worker uptime cron. The run_tests.sh Node platform glob is the platform gate for PRs.
   tests:
     needs: sast
     runs-on: ubuntu-latest
@@ -92,10 +144,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.13
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.13"
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -112,16 +164,12 @@ jobs:
           npm install --no-save --no-package-lock --prefix . playwright@1.63.0
           npx --prefix . playwright install --with-deps chromium
 
-      - name: Offline test pack (schema, import, apply mode, Gaia, Worker, BDD, no-CSV)
+      - name: Offline test pack (schema, import, apply mode, Gaia, Worker, BDD, no-CSV, Node platform glob)
         env:
           PYTHON: python
         run: bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh
 
-      - name: Release pipeline + smoke client tests (mock, no network)
-        run: python -m pytest tests/greenjobs_redesign/smoke -q
-
-      - name: DPA guards (run folder, member-data paths, masking, signed marker, CV link, no member data in the repo)
-        run: python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py
-
       - name: Worker uptime cron (off until the Controller's account is configured)
         run: node --no-warnings --test tests/greenjobs_redesign/platform/uptime_cron.test.mjs
+
+  # Required check: worker-vitest

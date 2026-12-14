@@ -209,6 +209,12 @@ def main(
         action="store_true",
         help="pull: overwrite a local file whose bytes differ",
     )
+    ap.add_argument(
+        "--allow-absent",
+        action="store_true",
+        help="pull: an object that R2 reports as NOT FOUND is reported as absent (exit 0) instead of failing; "
+        "any other read error still fails",
+    )
     a = ap.parse_args(argv)
     if a.env is not None and not ENV_RE.match(a.env):
         print("GATE: --env is a bare environment name", file=sys.stderr)
@@ -276,7 +282,13 @@ def main(
                 if not a.execute:
                     print("  " + " ".join(obj("get", key, back)) + f"\n  then -> {path}")
                     continue
-                ok = runner(obj("get", key, back), env) == 0 and back.is_file() and valid(back)
+                got = runner(obj("get", key, back), env)
+                if got == NOT_FOUND and a.allow_absent:
+                    # R5: only a typed NotFound is "absent"; a transient read error is never reported as absent
+                    back.unlink(missing_ok=True)
+                    print(f"  absent: r2://{key} (allow-absent; no local file written)")
+                    continue
+                ok = got == 0 and back.is_file() and valid(back)
                 if ok and path.is_file() and sha(path) != sha(back) and not a.force:
                     print(
                         f"  FAIL: {path} exists with different bytes (re-run with --force to take R2's copy)"

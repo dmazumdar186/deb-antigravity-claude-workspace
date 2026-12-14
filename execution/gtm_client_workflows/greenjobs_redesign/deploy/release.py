@@ -37,6 +37,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -867,6 +868,14 @@ def append_ledger(ledger_dir: Path, event: str, record: dict[str, Any]) -> None:
     (ledger_dir / "summary.md").write_text(summary_md(record), encoding="utf-8")
 
 
+def append_ledger_row(ledger_dir: Path, event: str, fields: dict[str, Any]) -> None:
+    """Append one row to ledger.jsonl only (no deploy_record rewrite). Used for the LKG ledger position (R3)."""
+    ledger_dir.mkdir(parents=True, exist_ok=True)
+    row = {"event": event, "at": utc_now(), **fields}
+    with (ledger_dir / "ledger.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(row, sort_keys=True) + "\n")
+
+
 def read_ledger(ledger_dir: Path) -> list[dict[str, Any]]:
     p = ledger_dir / "ledger.jsonl"
     if not p.exists():
@@ -1153,7 +1162,7 @@ LIVE_MAX_PAGES = 40
 LIVE_COLUMNS = (
     "j.id, j.title, e.name AS employer, j.location, j.region, j.job_type, j.sal_min, j.sal_max, j.currency, j.period, "
     "j.sal_text, j.sectors_json, j.posted_at, j.closing_at, j.created_at, j.summary, j.description, j.apply_mode, "
-    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact"
+    "j.apply_url, COALESCE(pr.hide_contact, 0) AS hide_contact, f.regions_json AS regions_json"
 )
 
 
@@ -1168,7 +1177,7 @@ def live_jobs_sql(site: str, at: str, after: str | None) -> str:
     )
     return (
         f"SELECT {LIVE_COLUMNS} FROM jobs j LEFT JOIN employers e ON e.id = j.employer_id "
-        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
+        f"LEFT JOIN job_promotions pr ON pr.job_id = j.id LEFT JOIN job_facets f ON f.job_id = j.id WHERE j.site = {_q(site)} AND {live}"
         + (f" AND j.id > {_q(after)}" if after else "")
         + f" ORDER BY j.id LIMIT {LIVE_PAGE}"
     )
@@ -1277,6 +1286,56 @@ def gaia_feed_generated(path: Path) -> str | None:
     return str(feed.get("generated") or "unknown")
 
 
+# DECISION 4 (2026-12-11): files in the ledger dir that make a promotion recoverable.
+INTENT_FILE = "promotion_intent.json"  # written before the first mutation; stage advances after each step
+LKG_FILE = "lkg.json"  # the last-known-good release; written only on a verified commit
+LOCK_FILE = "promote.lock.json"  # owner token + lease; one promote or recover at a time
+LEASE_S = 1800
+DONE_STAGES = ("committed", "recovered")
+# R7: commands that change production when run with --execute
+PROD_MUTATING_CMDS = ("promote", "recover", "rollback", "bootstrap")
+
+
+def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def read_json_file(path: Path) -> dict[str, Any] | None:
+    """None when absent. An unreadable file is loud (GateError), never treated as absent."""
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        raise GateError(
+            f"{path.name} is unreadable ({exc}); inspect it by hand before any promote or recover"
+        ) from exc
+    if not isinstance(data, dict):
+        raise GateError(
+            f"{path.name} is not a JSON object; inspect it by hand before any promote or recover"
+        )
+    return data
+
+
+def restore_bytes(path: Path, before: bytes | None) -> None:
+    if before is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_bytes(before)
+
+
+def lkg_targets(worker: Any, pages: Any, extra: Any) -> dict[str, Any]:
+    """The live state an LKG names: what a rollback must restore."""
+    return {
+        "worker_version_id": worker,
+        "pages_deployments": dict(pages or {}),
+        "extra_worker_versions": dict(extra or {}),
+    }
+
+
 class Release:
     """One release run. dry-run prints every command; --execute runs them in order and stops at the first failure."""
 
@@ -1292,8 +1351,11 @@ class Release:
         workdir: Path | None = None,
         http_get: HttpGet = urllib_get,
         environ: dict[str, str] | None = None,
+        run_id: str = "",
     ) -> None:
         self.cfg, self.env, self.sha, self.execute = cfg, env, sha, execute
+        self.run_id = run_id or uuid.uuid4().hex
+        self.intent: dict[str, Any] | None = None
         self.ec = env_cfg(cfg, env)
         self.kind = env_kind(self.ec, env)
         self.ledger_dir = ledger_dir
@@ -1302,7 +1364,13 @@ class Release:
         self.environ = dict(os.environ) if environ is None else dict(environ)
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []
-        self.sleep: Callable[[float], None] = time.sleep  # tests inject a fake clock (wait_served)
+        self.sleep: Callable[[float], None] = (
+            time.sleep
+        )  # tests inject a fake clock (wait_served)
+        self.lock_token: str | None = (
+            None  # set while this run holds the promote lock (R2 fencing)
+        )
+        self.lock_generation = 0
 
     # -- plumbing
     def _child_env(self) -> dict[str, str]:
@@ -1654,7 +1722,9 @@ class Release:
                     break
                 after = str(batch[-1]["id"])
             else:
-                raise StepError(f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)")
+                raise StepError(
+                    f"live D1 read for {site}: more than {LIVE_MAX_PAGES * LIVE_PAGE} rows (ceiling)"
+                )
             if not self.execute:
                 continue
             st = json.loads(stats[site].read_text(encoding="utf-8")) if site in stats else None
@@ -1892,6 +1962,422 @@ class Release:
             raise
         return self.finish("deploy", "deployed" if self.execute else "planned")
 
+    # -- DECISION 4: durable intent, stage tracking, LKG commit, lock, recovery
+    def checkpoint(self, stage: str) -> None:
+        """Seam after each durable stage. A no-op in production; fault-injection tests raise here."""
+        return None
+
+    def persist(self, name: str) -> None:
+        """Make ledger file `name` durable off this machine before the next mutation. A no-op here; the CLI
+        pushes the file to R2 for a production --execute, and a failure there raises StepError.
+        """
+        return None
+
+    # -- R1/R2: owner-token lock with a lease and a generation. Mutations are fenced on the lock they hold.
+    def _lock_body(self, token: str, generation: int, now: float) -> dict[str, Any]:
+        return {
+            "owner": token,
+            "run_id": self.run_id,
+            "generation": generation,
+            "acquired_at": now,
+            "lease_until": now + LEASE_S,
+        }
+
+    @staticmethod
+    def _publish_lock(path: Path, body: dict[str, Any]) -> None:
+        """Create the lock with its full body in one step: os.link fails if the lock already exists, so no
+        reader ever sees an empty or half-written lock file. The temp name is removed on every path.
+        """
+        tmp = path.with_name(f"{path.name}.{body['owner']}.new")
+        tmp.write_text(
+            json.dumps(body, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+        try:
+            os.link(tmp, path)
+        finally:
+            tmp.unlink(missing_ok=True)
+
+    def acquire_lock(self) -> str:
+        """Take the promote lock. A live lease refuses; an expired lease is taken over atomically (see _take_over).
+        A local lock only: the R2 ledger has no compare-and-swap, so it is not a cross-machine mutex. The GitHub
+        `concurrency` group is the cross-run serialiser.
+        """
+        path = self.ledger_dir / LOCK_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        token = uuid.uuid4().hex
+        now = time.time()
+        try:
+            self._publish_lock(path, self._lock_body(token, 1, now))
+        except FileExistsError:
+            return self._take_over(path, token, now)
+        self.lock_token, self.lock_generation = token, 1
+        return token
+
+    def _take_over(self, path: Path, token: str, now: float) -> str:
+        """Replace an EXPIRED lock. The expired lock is first moved aside with one rename; only if the moved file is
+        byte-for-byte the lock that was judged expired is it discarded. Anything else (a renewal, another taker)
+        is put back, and the taker is refused."""
+        snapshot = read_json_file(path)
+        if snapshot is None:
+            raise GateError("promote lock is busy (released mid-check); retry")
+        lease = snapshot.get("lease_until")
+        if not isinstance(lease, (int, float)) or lease > now:
+            raise GateError(
+                f"promote lock held by run {snapshot.get('run_id') or snapshot.get('owner')} until its lease ends; "
+                "refusing a concurrent promote or recover (delete promote.lock.json by hand only if that run is dead)"
+            )
+        tomb = path.with_name(f"{path.name}.takeover-{token}")
+        try:
+            os.rename(path, tomb)
+        except FileNotFoundError:
+            raise GateError(
+                "promote lock was released during takeover; retry"
+            ) from None
+        if read_json_file(tomb) != snapshot:
+            try:
+                os.link(
+                    tomb, path
+                )  # put the moved lock back, unless a new one has appeared meanwhile
+            except FileExistsError:
+                raise GateError(
+                    f"promote lock changed during takeover and a new lock exists; the moved lock is kept at {tomb.name} "
+                    "for inspection"
+                ) from None
+            tomb.unlink(missing_ok=True)
+            raise GateError(
+                "promote lock changed between the check and the takeover (lost a race); refusing"
+            )
+        tomb.unlink(missing_ok=True)
+        prev_gen = snapshot.get("generation")
+        generation = (prev_gen if isinstance(prev_gen, int) else 0) + 1
+        try:
+            self._publish_lock(path, self._lock_body(token, generation, now))
+        except FileExistsError:
+            raise GateError(
+                "promote lock takeover lost a race to a new lock; refusing"
+            ) from None
+        self.lock_token, self.lock_generation = token, generation
+        return token
+
+    def renew_lock(self, token: str | None = None) -> None:
+        """R2: extend the lease of the lock this run owns. Refused once another run owns the lock."""
+        tok = token or self.lock_token
+        path = self.ledger_dir / LOCK_FILE
+        held = read_json_file(path)
+        if not tok or held is None or held.get("owner") != tok:
+            raise GateError(
+                "this run no longer holds the promote lock (superseded or released); refusing to renew"
+            )
+        held["lease_until"] = time.time() + LEASE_S
+        write_json_atomic(path, held)
+
+    def fence(self, token: str | None = None) -> None:
+        """R2: a production mutation proceeds only while this run owns the lock and its lease has not expired."""
+        tok = token or self.lock_token
+        held = read_json_file(self.ledger_dir / LOCK_FILE)
+        if not tok or held is None or held.get("owner") != tok:
+            raise GateError(
+                "this run no longer holds the promote lock (another run took over); refusing to mutate production"
+            )
+        lease = held.get("lease_until")
+        if not isinstance(lease, (int, float)) or lease <= time.time():
+            raise GateError(
+                "the promote lock lease expired before this step; refusing to mutate production (run `release.py recover`)"
+            )
+
+    def _guard(self) -> None:
+        """Before each durable write: fence, then renew. A run that holds no lock (a dry run, or a unit test
+        driving one stage directly) has nothing to fence."""
+        if self.lock_token is None:
+            return
+        self.fence()
+        self.renew_lock()
+
+    def release_lock(self, token: str) -> None:
+        path = self.ledger_dir / LOCK_FILE
+        held = read_json_file(path)
+        if held is not None and held.get("owner") == token:
+            path.unlink(missing_ok=True)
+        if self.lock_token == token:
+            self.lock_token = None
+
+    def _write_intent(self) -> None:
+        self._guard()
+        path = self.ledger_dir / INTENT_FILE
+        before = path.read_bytes() if path.exists() else None
+        try:
+            write_json_atomic(path, self.intent or {})
+            self.persist(INTENT_FILE)
+        except BaseException:
+            # the previous durable state stays authoritative; nothing new may be acted on
+            restore_bytes(path, before)
+            raise
+
+    @staticmethod
+    def _live_targets(prev: dict[str, Any]) -> dict[str, Any]:
+        return lkg_targets(
+            prev.get("worker_version_id"),
+            prev.get("pages_deployments"),
+            prev.get("extra_worker_versions"),
+        )
+
+    def stored_lkg_or_refuse(self, prev: dict[str, Any]) -> dict[str, Any]:
+        """R4: the LKG that a promote would restore. Refuses (before any mutation) when lkg.json is missing or when
+        live production differs from it. Returns the exact identity (release id, Worker version, Pages deployments).
+        """
+        live = self._live_targets(prev)
+        stored = read_json_file(self.ledger_dir / LKG_FILE)
+        if stored is None:
+            raise GateError(
+                "no stored LKG (lkg.json) for production: refusing to promote without a known rollback target. "
+                "For the first deploy run `release.py bootstrap --execute --authorised-by <who>` (R6)"
+            )
+        stored_t = lkg_targets(
+            stored.get("worker_version_id"),
+            stored.get("pages_deployments"),
+            stored.get("extra_worker_versions"),
+        )
+        if stored_t != live:
+            raise GateError(
+                f"live production {live} differs from the stored LKG {stored.get('sha')} {stored_t}; "
+                "reconcile lkg.json by hand before promoting (refusing to guess which one to restore)"
+            )
+        return {
+            "sha": stored.get("sha"),
+            "run_id": stored.get("run_id"),
+            "release_id": stored.get("release_id"),
+            **stored_t,
+        }
+
+    def check_stored_lkg(self) -> None:
+        """R4 gate in promote, before D1 backup and any mutation. Dry run reports what --execute would refuse."""
+        try:
+            self.stored_lkg_or_refuse(self.record["previous"])
+        except GateError as e:
+            if self.execute:
+                raise
+            print(f"[{self.env}] GATE (would refuse on --execute): {e}")
+
+    def _append_lkg_row(self, event: str) -> int:
+        """R3: append a ledger row and return its 1-based position, so the LKG can name the exact ledger entry."""
+        self._guard()
+        append_ledger_row(
+            self.ledger_dir,
+            event,
+            {"run_id": self.run_id, "sha": self.sha, "env": self.env},
+        )
+        return len(read_ledger(self.ledger_dir))
+
+    def bootstrap(self, authorised_by: str = "") -> dict[str, Any]:
+        """R6: the explicit first LKG. Writes lkg.json from LIVE production, once. Refused when lkg.json exists.
+        Production only; dry run by default; --execute needs --authorised-by (the operator who accepted live as LKG).
+        """
+        if self.env != "production":
+            raise GateError("bootstrap targets production only")
+        if self.execute and not authorised_by.strip():
+            raise GateError(
+                "bootstrap --execute needs --authorised-by <who accepted the live release as the LKG>"
+            )
+        path = self.ledger_dir / LKG_FILE
+        if read_json_file(path) is not None:
+            raise GateError(
+                "lkg.json already exists; bootstrap is for the first LKG only and will not overwrite it "
+                "(to change the LKG, reconcile lkg.json by hand)"
+            )
+        token = self.acquire_lock() if self.execute else None
+        try:
+            if read_json_file(path) is not None:  # re-check under the lock
+                raise GateError(
+                    "lkg.json was written by another run during bootstrap; refusing to overwrite it"
+                )
+            self.preflight()
+            self.record_previous()
+            if not self.execute:
+                # a dry run reads nothing live (the reads return placeholders), so it only states what --execute does
+                print(
+                    f"[{self.env}] DRY-RUN: would write lkg.json from the live production Worker version and Pages "
+                    "deployments (read on --execute). Re-run with --execute --authorised-by <who>."
+                )
+                return {"status": "dry_run"}
+            live = self._live_targets(self.record["previous"])
+            if (
+                not live["worker_version_id"]
+                or live["worker_version_id"] == DRY
+                or not live["pages_deployments"]
+            ):
+                raise GateError(
+                    "live production has no Worker version or Pages deployments to record as the LKG"
+                )
+            self._guard()
+            lkg = {
+                "env": self.env,
+                "sha": None,
+                "run_id": self.run_id,
+                "release_id": "bootstrap",
+                "authorised_by": authorised_by.strip(),
+                "ledger_position": self._append_lkg_row("bootstrap_lkg"),
+                "committed_at": utc_now(),
+                **live,
+            }
+            write_json_atomic(path, lkg)
+            self.persist(LKG_FILE)
+            return {"status": "bootstrapped", "lkg": lkg}
+        finally:
+            if token is not None:
+                self.release_lock(token)
+
+    def begin_intent(self) -> None:
+        """Durable promotion intent before the first mutation: run id, target sha, the exact LKG to restore."""
+        lkg = self.stored_lkg_or_refuse(self.record["previous"])
+        prev = self.record["previous"]
+        self.intent = {
+            "run_id": self.run_id,
+            "env": self.env,
+            "target_sha": self.sha,
+            "stage": "intent",
+            "lkg": lkg,
+            "d1_bookmark": prev.get("d1_bookmark"),
+            "started_at": utc_now(),
+        }
+        try:
+            self._write_intent()
+        except BaseException:
+            self.intent = None
+            raise
+        self.checkpoint("intent")
+
+    def mark(self, stage: str) -> None:
+        """Advance the durable stage. A dry run has no intent and nothing to advance."""
+        if self.intent is None:
+            return
+        prev = self.intent["stage"]
+        self.intent["stage"] = stage
+        try:
+            self._write_intent()
+        except BaseException:
+            self.intent["stage"] = prev
+            raise
+        self.checkpoint(stage)
+
+    def verify_serving(self) -> None:
+        """Post-deploy check: every recorded target is set, and each Pages domain serves its recorded deployment.
+        UNVERIFIED against real Cloudflare: the Worker version is the id wrangler returned, not a re-read.
+        """
+        if not self.execute:
+            return
+        if (
+            not self.record.get("worker_version_id")
+            or self.record["worker_version_id"] == DRY
+        ):
+            raise StepError(
+                "Worker deploy recorded no version id; cannot verify the release"
+            )
+        for xw in self.ec.get("extra_workers") or []:
+            if not (self.record.get("extra_worker_versions") or {}).get(xw["worker"]):
+                raise StepError(
+                    f"{xw['worker']}: no version recorded; cannot verify the release"
+                )
+        for site, project in sorted(self.ec["pages"].items()):
+            dep = (self.record.get("pages_deployments") or {}).get(site)
+            if not dep or dep == DRY:
+                raise StepError(
+                    f"Pages {site}: no deployment recorded; cannot verify the release"
+                )
+            serving = self.serving_pages_deployment(project)
+            if serving != dep:
+                raise StepError(f"Pages {site}: serving {serving}, expected {dep}")
+
+    def commit_lkg(self) -> None:
+        """The LKG changes only here, after verification. lkg.json is written, then the intent is marked committed."""
+        if not self.execute:
+            return
+        path = self.ledger_dir / LKG_FILE
+        before = path.read_bytes() if path.exists() else None
+        lkg = {
+            "env": self.env,
+            "sha": self.sha,
+            "run_id": self.run_id,
+            "release_id": self.run_id,  # R3: the release that became the LKG
+            "ledger_position": self._append_lkg_row("lkg_committed"),
+            "committed_at": utc_now(),
+            **lkg_targets(
+                self.record.get("worker_version_id"),
+                self.record.get("pages_deployments"),
+                self.record.get("extra_worker_versions"),
+            ),
+        }
+        self._guard()
+        try:
+            write_json_atomic(path, lkg)
+            self.persist(LKG_FILE)
+        except BaseException:
+            restore_bytes(path, before)
+            raise
+        self.checkpoint("lkg_written")
+        self.mark("committed")
+
+    def refuse_if_incomplete(self) -> None:
+        stored = read_json_file(self.ledger_dir / INTENT_FILE)
+        if stored is None or stored.get("stage") in DONE_STAGES:
+            return
+        raise GateError(
+            f"promotion run {stored.get('run_id')} is incomplete at stage {stored.get('stage')!r}; "
+            "run `release.py recover` (dry-run first, then --execute) before any promote"
+        )
+
+    def recover(self, execute: bool) -> dict[str, Any]:
+        """Restore the EXACT stored LKG after an incomplete promote. Dry-run unless execute. Idempotent."""
+        self.execute = execute
+        stored = read_json_file(self.ledger_dir / INTENT_FILE)
+        if stored is None or stored.get("stage") in DONE_STAGES:
+            print(f"[{self.env}] nothing to recover")
+            return {"status": "nothing_to_recover"}
+        if not execute:
+            lkg = stored.get("lkg") or {}
+            print(
+                f"[{self.env}] DRY-RUN: run {stored.get('run_id')} is incomplete at stage {stored.get('stage')!r}. "
+                f"Would restore LKG {lkg.get('sha')} (Worker {lkg.get('worker_version_id')}, "
+                f"Pages {lkg.get('pages_deployments')}). Re-run with --execute."
+            )
+            return {"status": "dry_run", "stage": stored.get("stage"), "lkg": lkg}
+        token = self.acquire_lock()
+        try:
+            stored = read_json_file(
+                self.ledger_dir / INTENT_FILE
+            )  # re-read under the lock
+            if stored is None or stored.get("stage") in DONE_STAGES:
+                return {"status": "nothing_to_recover"}
+            self.intent = stored
+            lkg_file = read_json_file(self.ledger_dir / LKG_FILE)
+            if lkg_file is not None and lkg_file.get("run_id") == stored.get("run_id"):
+                # the new release was verified and written to the LKG; only the stage mark is missing
+                self.mark("committed")
+                return {"status": "finalized", "run_id": stored.get("run_id")}
+            lkg = stored.get("lkg") or {}
+            if not lkg.get("worker_version_id") or not lkg.get("pages_deployments"):
+                raise GateError(
+                    "the intent holds no restorable LKG (first deploy, or no stored LKG); "
+                    "recover by hand: release.py unroute, or restore the Worker and Pages by hand"
+                )
+            rec = new_record(self.env, stored["target_sha"], True)
+            rec["recovery_of"] = stored.get("run_id")
+            rec["previous"] = {
+                "worker_version_id": lkg["worker_version_id"],
+                "first_deploy": False,
+                "pages_deployments": dict(lkg["pages_deployments"]),
+                "extra_worker_versions": dict(lkg.get("extra_worker_versions") or {}),
+                "d1_bookmark": stored.get("d1_bookmark"),
+            }
+            result = self.rollback(rec)
+            self.mark("recovered")
+            return {
+                "status": "recovered",
+                "run_id": stored.get("run_id"),
+                "record": result,
+            }
+        finally:
+            self.release_lock(token)
+
     def promote(
         self,
         staging_record: dict[str, Any] | None,
@@ -1922,18 +2408,38 @@ class Release:
             }
             if sm.get("mode") == NO_ACCESS_MODE:
                 self.record["staging"]["no_access_operator_approval"] = operator_approval.strip()
-        self.preflight()
+        # DECISION 4: one promote or recover at a time (lock), refused while an earlier run is incomplete.
+        token = self.acquire_lock() if self.execute else None
         try:
-            self.record_previous()
-            self.backup_d1()
-            self.gate_migrations(allow_destructive)
-            self.apply_schema_and_migrations()
-            self.deploy_worker()
-            self.deploy_boards()
-        except (StepError, GateError):
-            self.finish("deploy", "failed")
-            raise
-        return self.finish("deploy", "deployed" if self.execute else "planned")
+            self.refuse_if_incomplete()  # R10: dry run refuses too
+            self.preflight()
+            try:
+                self.record_previous()
+                self.check_stored_lkg()  # R4: refuse before any mutation (D1 backup included)
+                self.backup_d1()
+                self.gate_migrations(allow_destructive)
+                if self.execute:
+                    self.begin_intent()  # durable before the first mutation
+                self.apply_schema_and_migrations()
+                self.mark("migrated")
+                self.deploy_worker()
+                self.mark("worker_promoted")
+                self.deploy_boards()
+                self.mark("pages_deployed")
+                self.verify_serving()
+                self.mark("verified")
+                self.commit_lkg()
+            except (StepError, GateError):
+                self.finish("deploy", "failed")
+                raise
+            except BaseException:
+                # unexpected failure: the intent stays on disk so `release.py recover` can restore the exact LKG
+                self.finish("deploy", "incomplete")
+                raise
+            return self.finish("deploy", "deployed" if self.execute else "planned")
+        finally:
+            if token is not None:
+                self.release_lock(token)
 
     def rollback(self, record: dict[str, Any]) -> dict[str, Any]:
         """Restore the recorded previous Worker version and Pages deployments of `record`."""
@@ -2225,6 +2731,36 @@ def apply_gate_override(args: argparse.Namespace, now: dt.datetime | None = None
     return rep
 
 
+R2_LEDGER_CLI = Path(__file__).resolve().parent / "release_ledger_r2.py"
+
+
+def r2_persist(ledger_dir: Path, env: str) -> Callable[[str], None]:
+    """DECISION 4: a production --execute pushes the intent / LKG file to R2 before the next mutation. A failed push
+    is a StepError, so no production mutation runs while the intent exists only on this machine.
+    """
+
+    def persist(name: str) -> None:
+        cmd = [
+            sys.executable,
+            str(R2_LEDGER_CLI),
+            "push",
+            "--env",
+            env,
+            "--names",
+            name,
+            "--local-dir",
+            str(ledger_dir),
+            "--execute",
+        ]
+        rc = subprocess.run(cmd, cwd=ROOT, env=dict(os.environ), check=False).returncode
+        if rc:
+            raise StepError(
+                f"persisting {name} to R2 failed (rc {rc}); refusing to mutate production without a durable copy"
+            )
+
+    return persist
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description="GreenJobs release pipeline (dry-run unless --execute)"
@@ -2250,6 +2786,11 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     common(sub.add_parser("stage"), "staging")
+    authorised_help = "R7: the operator who authorised this production --execute (recorded in the run); required with --execute"
+
+    def authorised(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--authorised-by", default="", help=authorised_help)
+
     no_access_help = (
         "accept a staging record whose smoke ran in full_no_access mode (no Cloudflare Access on that account: "
         "admin write flow SKIPPED, admin fail-closed probes passed); the production record notes it"
@@ -2268,15 +2809,33 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON (waives only the 97/97 count)")
     pp.add_argument("--max-age-min", type=int, default=120, help="reject matrix results older than this (default 120)")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
-    pp.add_argument("--operator-approval", default="", help="who approved a no-Access promote, and why")
+    pp.add_argument(
+        "--operator-approval",
+        default="",
+        help="who approved a no-Access promote, and why",
+    )
+    authorised(pp)
     rp = sub.add_parser("rollback")
     common(rp, "production")
+    authorised(rp)
     rp.add_argument(
         "--record",
         type=Path,
         required=True,
         help="deploy_record.json of the deploy to undo",
     )
+    rc_ = sub.add_parser(
+        "recover",
+        help="after an incomplete promote: restore the exact stored LKG (dry-run unless --execute)",
+    )
+    common(rc_, "production")
+    authorised(rc_)
+    bp = sub.add_parser(
+        "bootstrap",
+        help="R6: write the first LKG from live production (once; refused when lkg.json exists; dry-run unless --execute)",
+    )
+    common(bp, "production")
+    authorised(bp)
     up = sub.add_parser(
         "unroute",
         help="bad FIRST deploy: remove the Worker routes on both zones (traffic falls to Pages)",
@@ -2396,10 +2955,27 @@ def main(argv: list[str] | None = None) -> int:
             # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
             return 0 if rec["smoke"]["status"] == "pass" else 1
 
-        if args.cmd in ("stage", "promote") and args.execute:
-            cloud = (os.environ.get("GITHUB_ACTIONS") or "") != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
-            main_sha, head_sha, clean = _cloud_origin_facts() if cloud else (None, None, None)
-            why = ci_deploy_problem(os.environ, args.sha, main_sha, head_sha, clean)
+        if args.execute and args.env == "production" and args.cmd in PROD_MUTATING_CMDS:
+            # R7: production mutations only from the GitHub 'production' environment and with a named operator.
+            # GITHUB_ENVIRONMENT is self-asserted by the workflow; the real gate is the environment's protection rules.
+            if os.environ.get("GITHUB_ENVIRONMENT") != "production":
+                raise GateError(
+                    f"{args.cmd} --execute on production runs only in GitHub Actions, in the 'production' "
+                    "environment (GITHUB_ENVIRONMENT=production); dry run is allowed anywhere"
+                )
+            if not (getattr(args, "authorised_by", "") or "").strip():
+                raise GateError(
+                    f"{args.cmd} --execute on production needs --authorised-by <operator who authorised it>"
+                )
+        if args.cmd in ("stage", "promote", "recover") and args.execute:
+            cloud = (
+                os.environ.get("GITHUB_ACTIONS") or ""
+            ) != "true" and os.environ.get("CLAUDE_CODE_REMOTE") == "true"
+            main_sha, head_sha, clean = (
+                _cloud_origin_facts() if cloud else (None, None, None)
+            )
+            guard_sha = args.sha or (git_sha() if args.cmd == "recover" else None)
+            why = ci_deploy_problem(os.environ, guard_sha, main_sha, head_sha, clean)
             if why:
                 raise GateError(why)
             probs = config_preflight(cfg, args.env, os.environ)
@@ -2411,6 +2987,12 @@ def main(argv: list[str] | None = None) -> int:
         sha = args.sha or git_sha()
         ledger_dir = args.ledger_dir or (ROOT / ".tmp" / "greenjobs_release" / args.env)
         rel = Release(cfg, args.env, sha, ledger_dir, args.execute)
+        if (
+            args.execute
+            and args.env == "production"
+            and args.cmd in ("promote", "recover", "bootstrap")
+        ):
+            rel.persist = r2_persist(ledger_dir, args.env)
         if not args.execute:
             print(
                 "DRY RUN: nothing is called. Add --execute (and GREENJOBS_RELEASE_TARGET) to run.\n"
@@ -2434,6 +3016,17 @@ def main(argv: list[str] | None = None) -> int:
             rel.promote(srec, args.allow_destructive, args.accept_no_access_staging, args.operator_approval)
         elif args.cmd == "rollback":
             rel.rollback(json.loads(args.record.read_text(encoding="utf-8")))
+        elif args.cmd == "recover":
+            rel.recover(args.execute)
+        elif args.cmd == "bootstrap":
+            print(
+                json.dumps(
+                    rel.bootstrap(args.authorised_by),
+                    indent=2,
+                    sort_keys=True,
+                    default=str,
+                )
+            )
         elif args.cmd == "unroute":
             rp_ = args.record or (ledger_dir / "deploy_record.json")
             rel.unroute(json.loads(rp_.read_text(encoding="utf-8")) if rp_.is_file() else None)
