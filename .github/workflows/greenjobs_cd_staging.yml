@@ -82,10 +82,10 @@ jobs:
       # staging (our account) and staging-gj (GreenJobs' account) read different token names (environments.json)
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN }}
-      GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID }}
-      GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_ID }}
-      GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET }}
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
+      GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
+      GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET && secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID || secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_ID }}
+      GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET || secrets.GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET }}
       GREENJOBS_SMOKE_BUILD_TOKEN: ${{ secrets.GREENJOBS_STAGING_BUILD_TOKEN }}
     steps:
       - name: Checkout the sha CI passed
@@ -133,7 +133,7 @@ jobs:
 
       - name: Deploy lock in R2 (second line after the concurrency group)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: python "$GJ/release_ledger_r2.py" lock --env "$STAGE_ENV" --holder "$HOLDER" --sha "$SHA" --execute
 
@@ -160,7 +160,7 @@ jobs:
       - name: Deploy record + smoke.json to R2 (durable ledger, 7 Dec failure d)
         if: always() && steps.deploy.outcome != 'skipped'
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
@@ -170,7 +170,7 @@ jobs:
       - name: Release the R2 deploy lock
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ""
         run: python "$GJ/release_ledger_r2.py" unlock --env "$STAGE_ENV" --holder "$HOLDER" --execute
 
