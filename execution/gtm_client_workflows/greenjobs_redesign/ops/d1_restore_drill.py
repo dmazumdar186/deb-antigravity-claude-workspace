@@ -1,14 +1,15 @@
 """GreenJobs quarterly restore drill: restore the latest D1 backup into a scratch database and check row counts.
 
 description: Takes the newest good backup in backup_log.jsonl, downloads it
-  from R2, creates a scratch D1 database named greenjobs-drill-<date>,
-  reorders the dump (d1_dump_order: parents before children) and executes it, counts every schema table and compares with the
+  from R2 (d1/<date>.sql.gz, gunzipped locally; legacy d1/<date>.sql as is), creates a scratch D1 database named
+  greenjobs-drill-<date>, reorders the dump (d1_dump_order: parents before children) and executes it, counts every
+  table the backup recorded counts for (the schema's tables when it recorded none) and compares with the
   counts recorded at backup time (restored >= recorded, because the export
   runs just after the counts), then deletes the scratch database. Only a
   database whose name starts with greenjobs-drill- is ever deleted.
   `--sqlite FILE` restores a local dump into an in-memory SQLite instead (an
   offline check of the same dump; used by the tests). Dry-run by default.
-inputs: [--live] [--sqlite DUMP.sql] [--bucket ...] [--state-dir DIR]
+inputs: [--live] [--sqlite DUMP.sql|DUMP.sql.gz] [--bucket ...] [--state-dir DIR]
   env (live): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 outputs: <state>/restore_drill_log.jsonl {at, mode, key, ok, detail}; exit 0 pass, 1 fail
 Schedule: quarterly (first Monday of Jan/Apr/Jul/Oct), graded by metrics.py B2.
@@ -17,8 +18,10 @@ Schedule: quarterly (first Monday of Jan/Apr/Jul/Oct), graded by metrics.py B2.
 from __future__ import annotations
 
 import argparse
-import re
+import gzip
 import os
+import re
+import shutil
 import sqlite3
 import sys
 from pathlib import Path
@@ -48,11 +51,31 @@ def compare(recorded: dict[str, int], restored: dict[str, int]) -> list[str]:
     return problems
 
 
+def count_names(recorded: dict[str, int] | None) -> list[str]:
+    """Tables to count after a restore: the ones the backup recorded (the live tables that night), else the schema's."""
+    return sorted(recorded) if recorded else BK.tables()
+
+
+def gunzip_file(src: Path, dst: Path) -> None:
+    with gzip.open(src, "rb") as fi, dst.open("wb") as fo:
+        shutil.copyfileobj(fi, fo, 1 << 20)
+
+
 def restore_sqlite(dump: Path, names: list[str]) -> dict[str, int]:
     """Replay the dump the way the live drill does: dependency-ordered (d1_dump_order) with foreign keys ON, as D1
-    enforces them. Without both, a D1 export (jobs after its child tables) passed offline and failed on D1 (28 Nov)."""
+    enforces them. Without both, a D1 export (jobs after its child tables) passed offline and failed on D1 (28 Nov).
+    A .gz dump (d1_backup since 14 Dec) is decompressed next to itself first and removed after."""
+    plain = None
+    if dump.suffix == ".gz":
+        plain = dump.with_name(dump.name.removesuffix(".gz") + ".restore.sql")
+        gunzip_file(dump, plain)
+        dump = plain
     ordered = dump.with_name(dump.name + ".ordered.sql")
-    DO.reorder(dump, ordered)
+    try:
+        DO.reorder(dump, ordered)
+    finally:
+        if plain:
+            plain.unlink(missing_ok=True)
     con = sqlite3.connect(":memory:")
     con.execute("PRAGMA foreign_keys=ON")
     try:
@@ -87,9 +110,8 @@ def drill(
     runner: BK.Runner = BK.run_cmd,
 ) -> dict[str, Any]:
     log = Path(state) / "restore_drill_log.jsonl"
-    names = BK.tables()
     if sqlite_dump:
-        restored = restore_sqlite(sqlite_dump, names)
+        restored = restore_sqlite(sqlite_dump, count_names(recorded))
         problems = compare(recorded or {}, restored)
         row = {
             "at": C.now_iso(),
@@ -111,11 +133,17 @@ def drill(
         }
         C.append_jsonl(log, row)
         return row
+    names = count_names(b.get("counts"))
+    bad = [t for t in names if not IDENT.fullmatch(t)]
+    if bad:
+        raise ValueError(f"unexpected table name(s) {bad[:3]}")
     scratch = SCRATCH_PREFIX + C.now_iso()[:10].replace("-", "")
     assert scratch.startswith(SCRATCH_PREFIX)
     with dpa_guard.RunDir() as td:  # DPA 8.2: gj_run_ folder, deleted on every exit, logged
         dump = Path(td) / "restore.sql"
         ordered = Path(td) / "restore.ordered.sql"
+        gz = str(b["key"]).endswith(".gz")
+        fetched = Path(td) / ("restore.sql.gz" if gz else "restore.sql")
         steps = [
             BK.WRANGLER
             + [
@@ -124,9 +152,11 @@ def drill(
                 "get",
                 f"{bucket}/{b['key']}",
                 "--file",
-                str(dump),
+                str(fetched),
                 "--remote",
             ],
+            # python -m gzip -d restore.sql.gz writes restore.sql
+            *([[sys.executable, "-m", "gzip", "-d", str(fetched)]] if gz else []),
             BK.WRANGLER + ["d1", "create", scratch],
             # a raw export replays jobs after its child tables ("no such table: main.jobs"): reorder first
             [sys.executable, str(Path(__file__).resolve().parent / "d1_dump_order.py"), "--in", str(dump),
@@ -164,11 +194,12 @@ def drill(
         if missing:
             code, out = 1, f"missing env {', '.join(missing)}"
         created = False
+        create_step = 2 if gz else 1
         for n, cmd in enumerate(steps if not missing else []):
             code, out = runner(cmd)
             if code != 0:
                 break
-            created = created or n == 1
+            created = created or n == create_step
             if n == len(steps) - 1:  # the count query is the last step
                 restored = BK.parse_counts(out)
         if created:

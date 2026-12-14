@@ -309,11 +309,19 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   live_duplicates, expired_still_showing, staff_minutes_month}}`. `GET /api/stats?site=ie|uk` serves the object
   unchanged (another engineer adds the endpoint); the board dashboard's "Measures to come" tiles read it and render
   null as "coming". Adding a key bumps schema_version and the schema file in the same commit.
-- **Backups (P8)** `d1_backup.py --live`, daily outside 09:00-17:00 UTC: counts every schema table, `wrangler d1
-  export --remote`, uploads `d1/<date>.sql` to GreenJobs' R2 bucket (`GJ_BACKUP_BUCKET`, default
-  `greenjobs-backups`); once per day (skip if done). `d1_restore_drill.py --live`, quarterly: restores the newest
-  backup into a fresh `greenjobs-drill-<date>` database, checks restored counts ≥ recorded, deletes only that
-  scratch database. `--sqlite DUMP` runs the same check offline (replays with `PRAGMA foreign_keys=ON`, as D1 does).
+- **Backups (P8)** `d1_backup.py --live`, daily outside 09:00-17:00 UTC (the export blocks D1 queries while it runs,
+  about 1-2 min at 2 GB): lists the LIVE tables (`sqlite_master`, minus `_cf_*`, `sqlite_*`, `d1_migrations`) and
+  counts each, `wrangler d1 export --remote`, gzips the dump and uploads `d1/<date>.sql.gz` to GreenJobs' R2 bucket
+  (`GJ_BACKUP_BUCKET`, default `greenjobs-backups`); the row records `bytes` + `sha256` of the uploaded .gz,
+  `raw_bytes`, `counts` and `schema_tables_absent`; once per day (skip if done, a legacy `d1/<date>.sql` counts).
+  Fail loud: table list empty/unparseable or under 50% of schema.sql's tables (wrong database), or the .gz over
+  wrangler's 300 MiB `r2 object put` limit (never truncated). `d1_restore_drill.py --live`, quarterly: restores the
+  newest backup (gunzips a .gz) into a fresh `greenjobs-drill-<date>` database, counts the tables the backup recorded,
+  checks restored ≥ recorded, deletes only that scratch database. `--sqlite DUMP[.gz]` runs the same check offline
+  (replays with `PRAGMA foreign_keys=ON`, as D1 does). Edge case (2-13 Dec, no good backup for 12 days): counts came
+  from schema.sql, which gained `job_auto_closures` before prod had it ("no such table" every night), and the raw
+  export (2.03 GB) is over the 300 MiB put limit; gzip gives 288 MB (about 8% headroom: past 300 MiB the next step is
+  a multipart upload over R2's S3 API).
   Needs `CLOUDFLARE_API_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`. Edge case (28 Nov): `wrangler d1 export` writes tables in
   sqlite_master order, so `jobs` (rebuilt by a migration) comes after its child tables and a raw dump fails in an empty
   D1 with `no such table: main.jobs` (even under `defer_foreign_keys`). `ops/d1_dump_order.py --in DUMP --out OUT
@@ -339,6 +347,7 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 
 - 2026-11-20 (ops): redirects (bulk list + Worker table + M2 coverage), DNS watcher, uptime/posting probe with incidents and service levels, metrics runner + status page + client measures object, daily D1 backup + restore drill, 10-day acceptance checks, weekly and monthly report renderers; network domains marked optional.
 - 2026-12-09 (monitor): `ops/go_live_monitor.py` gains the `employer_scope_gap` check (cross-site employer login with no scope on the sign-in site; state key `employer_scope_to`); a dead clause removed.
+- 2026-12-14 (backup): `d1_backup.py` counts the live tables (not schema.sql's list) and uploads a gzipped dump `d1/<date>.sql.gz` with a 300 MiB guard; `d1_restore_drill.py` reads .gz and counts the recorded tables. First good backup since 1 Dec: `d1/2026-12-14.sql.gz`, 288,266,373 bytes, sha256 re-checked from R2.
 - 2026-11-28 (backup/restore, f4a5c32): new `ops/d1_dump_order.py` (parents-first reorder of a D1 export); `d1_restore_drill.py` reorders before replay and its `--sqlite` check runs with foreign keys ON; `import_rehearsal.py --remote-d1` reorders before its restore and records `load_error_shape`.
 ## Classifier, D1 import, review queue, employer posting (migration, 2026-11-20)
 
