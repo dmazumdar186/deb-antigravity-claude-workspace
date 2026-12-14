@@ -133,14 +133,27 @@ export function rebuildAllowed(markup, baseUrl) {
   return out;
 }
 
+// The console editor (routes/console.js serialiseEditor) writes only p, h3, ul, ol, li, b, i, u, br and
+// <a href="...">, with no other attribute and every text < > escaped. Its bold lines and headings are deliberate,
+// so the import clean-ups (unwrapBoldLines, plainHeadings) skip it; imported HTML (strong, div, span, attributes)
+// never matches and keeps them. Mirrored in build_site.py is_editor_html.
+const EDITOR_TAG = /<(?:\/?(?:p|h3|ul|ol|li|b|i|u)|br|\/a|a href="[^"<>]*")>/g;
+export function isEditorHtml(markup) {
+  const s = String(markup || '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (!/^<(?:p|h3|ul|ol)>/.test(s) || !/<\/(?:p|h3|ul|ol)>$/.test(s)) return false;
+  return !/[<>]/.test(s.replace(EDITOR_TAG, ''));
+}
+
 export function sanitiseHtml(markup, baseUrl) {
+  const editor = isEditorHtml(markup);
   let out = rebuildAllowed(markup, baseUrl);
   out = out.replace(/[ \t]+/g, ' ');
   out = divsToParagraphs(out);
-  out = unwrapBoldLines(out);
+  if (!editor) out = unwrapBoldLines(out);
   out = bulletsToLists(out);
   out = collapseBlankLines(out).trim();
-  return plainHeadings(factsList(out));
+  out = factsList(out);
+  return editor ? out : plainHeadings(out);
 }
 
 // build_site.MID_SENTENCE_BREAK (eye review r2 m4): a sentence wrapped across two <div>s is one paragraph.
