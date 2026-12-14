@@ -314,8 +314,12 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   counts each, `wrangler d1 export --remote`, gzips the dump and uploads `d1/<date>.sql.gz` to GreenJobs' R2 bucket
   (`GJ_BACKUP_BUCKET`, default `greenjobs-backups`); the row records `bytes` + `sha256` of the uploaded .gz,
   `raw_bytes`, `counts` and `schema_tables_absent`; once per day (skip if done, a legacy `d1/<date>.sql` counts).
-  Fail loud: table list empty/unparseable or under 50% of schema.sql's tables (wrong database), or the .gz over
-  wrangler's 300 MiB `r2 object put` limit (never truncated). `d1_restore_drill.py --live`, quarterly: restores the
+  Fail loud: table list empty/unparseable, under 50% of schema.sql's tables or over 3x their count (wrong
+  database; the error quotes the counts and up to 5 non-schema names), an OSError while gzipping or deleting the raw
+  dump (failure row, email-scrubbed via `dpa_guard.scrub`, exit 1), or the .gz over wrangler's 300 MiB
+  `r2 object put` limit (never truncated). Early warning: a .gz at >= 85% of that limit still uploads and exits 0, but
+  the row gets `size_warning` {bytes, percent, limit_bytes} and one `WARNING:` line prints (a `::warning::`
+  annotation under GitHub Actions); it pages no one, because `greenjobs_backup.yml` alerts Telegram only on failure. `d1_restore_drill.py --live`, quarterly: restores the
   newest backup (gunzips a .gz) into a fresh `greenjobs-drill-<date>` database, counts the tables the backup recorded,
   checks restored ≥ recorded, deletes only that scratch database. `--sqlite DUMP[.gz]` runs the same check offline
   (replays with `PRAGMA foreign_keys=ON`, as D1 does). Edge case (2-13 Dec, no good backup for 12 days): counts came

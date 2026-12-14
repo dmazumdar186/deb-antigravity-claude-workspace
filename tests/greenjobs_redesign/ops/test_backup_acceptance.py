@@ -12,12 +12,11 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
-
 import acceptance_check as A
 import common as C
 import d1_backup as BK
 import d1_restore_drill as RD
+import pytest
 
 
 def make_dump(path: Path, extra_job: bool = False) -> dict[str, int]:
@@ -224,6 +223,105 @@ def test_backup_over_the_r2_put_limit_fails_loud_without_uploading(tmp_path, mon
     r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, uploads))
     assert r["status"] == "failed" and "300 MiB" in r["error"] and uploads == []
     assert BK.main(["--state-dir", str(tmp_path), "--date", "2026-12-15"]) == 0  # dry-run unaffected
+
+
+def _gz_size(dump: Path, tmp_path: Path) -> int:
+    out = tmp_path / "probe.sql.gz"
+    BK.gzip_file(dump, out)  # deterministic: the same bytes the backup will upload
+    return out.stat().st_size
+
+
+@pytest.mark.parametrize("share, warned", [(0.84, False), (0.85, True), (0.916, True), (1.0, True)])
+def test_backup_near_the_r2_put_limit_uploads_and_records_a_size_warning(tmp_path, monkeypatch, capsys, share, warned):
+    """14 Dec: the first .gz was 91.6% of the 300 MiB put limit; from 85% the run still succeeds but warns once."""
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    size = _gz_size(dump, tmp_path)
+    limit = int(size / share) if share < 1 else size
+    if share >= BK.SIZE_WARN_SHARE:
+        assert size >= BK.SIZE_WARN_SHARE * limit, "precondition: rounding keeps the share at or above the threshold"
+    monkeypatch.setattr(BK, "R2_PUT_MAX_BYTES", limit)
+    uploads = []
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, uploads))
+    assert r["status"] == "ok" and r["ok"] is True and uploads == ["b/d1/2026-12-14.sql.gz"]
+    row = C.read_jsonl(tmp_path / "backup_log.jsonl")[-1]
+    warning_lines = [x for x in capsys.readouterr().out.splitlines() if "WARNING" in x]
+    if warned:
+        assert r["size_warning"] == row["size_warning"]
+        assert row["size_warning"]["bytes"] == size and row["size_warning"]["limit_bytes"] == limit
+        assert row["size_warning"]["percent"] == round(100 * size / limit, 1)
+        assert len(warning_lines) == 1 and f"{size} bytes" in warning_lines[0]
+    else:
+        assert "size_warning" not in r and "size_warning" not in row and warning_lines == []
+
+
+def test_size_warning_line_is_a_github_annotation_in_actions(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    monkeypatch.setattr(BK, "R2_PUT_MAX_BYTES", int(_gz_size(dump, tmp_path) / 0.9))
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, []))
+    assert r["status"] == "ok" and "size_warning" in r
+    line = next(x for x in capsys.readouterr().out.splitlines() if "WARNING" in x)
+    assert line.startswith("::warning::WARNING:")
+
+
+def test_size_warning_bounds():
+    lim = BK.R2_PUT_MAX_BYTES
+    assert BK.size_warning(int(lim * 0.84)) is None and BK.size_warning(lim + 1) is None
+    assert BK.size_warning(288_266_373)["percent"] == 91.6  # the 14 Dec live .gz
+    assert BK.size_warning(lim)["percent"] == 100.0
+
+
+def test_live_table_count_ceiling_fails_loud_with_evidence(tmp_path, monkeypatch):
+    schema = BK.tables()
+    at_ceiling = schema + [f"extra_{i:03d}" for i in range((BK.SCHEMA_CEILING - 1) * len(schema))]
+    live, absent = BK.parse_live_tables(tables_json(at_ceiling), schema)
+    assert len(live) == BK.SCHEMA_CEILING * len(schema) and absent == []
+    with pytest.raises(BK.CountsError, match=r"over 3x .*ceiling .*extra_000"):
+        BK.parse_live_tables(tables_json(at_ceiling + ["extra_zzz"]), schema)
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    calls = []
+    out = tables_json(at_ceiling + ["extra_zzz"])
+    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, lambda c: calls.append(c) or (0, out))
+    assert r["status"] == "failed" and "table list" in r["error"] and str(len(at_ceiling) + 1) in r["error"]
+    assert len(calls) == 1, "no counts, no export, no upload above the ceiling"
+
+
+@pytest.mark.parametrize("stage", ["gzip", "unlink"])
+def test_backup_gzip_or_cleanup_oserror_logs_a_scrubbed_failure_row_and_exits_1(tmp_path, monkeypatch, stage):
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
+    dump = tmp_path / "src.sql"
+    counts = make_dump(dump)
+    uploads = []
+    msg = "No space left on device: '/tmp/gj_run_x/jane.doe@example.com.sql'"
+    if stage == "gzip":
+        def boom(src, dst):
+            raise OSError(28, msg)
+        monkeypatch.setattr(BK, "gzip_file", boom)
+    else:
+        real_unlink = Path.unlink
+
+        def boom(self, *a, **k):
+            if self.suffix == ".sql" and self.parent.name.startswith("gj_run_"):
+                raise PermissionError(13, msg)
+            return real_unlink(self, *a, **k)
+        monkeypatch.setattr(Path, "unlink", boom)
+    real_backup = BK.backup
+    monkeypatch.setattr(BK, "backup", lambda *a, **k: real_backup(*a, runner=fake_wrangler(dump, counts, uploads), **k))
+    assert BK.main(["--live", "--state-dir", str(tmp_path), "--date", "2026-12-14"]) == 1
+    row = C.read_jsonl(tmp_path / "backup_log.jsonl")[-1]
+    assert row["ok"] is False and row["mode"] == "live" and "gzip/cleanup" in row["error"]
+    assert ("OSError" if stage == "gzip" else "PermissionError") in row["error"]
+    assert "jane.doe@example.com" not in row["error"] and uploads == []
+    assert not (tmp_path / "cost_ledger.jsonl").exists()
 
 
 def test_backup_skips_a_day_with_a_good_legacy_uncompressed_backup(tmp_path, monkeypatch):

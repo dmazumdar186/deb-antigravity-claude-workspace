@@ -4,8 +4,9 @@ description: Exports the live D1 database (`wrangler d1 export --remote`),
   records the row count of every user table that exists in the LIVE database
   (listed from sqlite_master at run time; the schema list only sets a floor),
   gzips the dump, uploads it to R2 as d1/<YYYY-MM-DD>.sql.gz (fails loud above
-  wrangler's 300 MiB `r2 object put` limit, never truncates) and appends a
-  backup_log row (key, bytes + sha256 of the uploaded .gz, raw_bytes, counts).
+  wrangler's 300 MiB `r2 object put` limit, never truncates; at >= 85% of it the
+  backup still uploads but records `size_warning` and prints one WARNING line) and
+  appends a backup_log row (key, bytes + sha256 of the uploaded .gz, raw_bytes, counts).
   Idempotent: a day that already has a good live backup (.sql.gz or a legacy
   .sql) is skipped. Dry-run prints the commands and writes nothing remote. Backup age
   is graded by metrics.py (B1); the quarterly restore drill is
@@ -29,14 +30,15 @@ import re
 import shutil
 import subprocess
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(1, str(Path(__file__).resolve().parent.parent))  # dpa_guard
 
-import common as C  # noqa: E402
-import dpa_guard  # noqa: E402
+import common as C
+import dpa_guard
 
 try:
     from dotenv import load_dotenv
@@ -61,8 +63,12 @@ LIST_TABLES_SQL = "SELECT name FROM sqlite_master WHERE type='table' ORDER BY na
 # Internal tables: D1's own (_cf_*, unreadable), SQLite's (sqlite_*), wrangler's migration ledger.
 INTERNAL_TABLE = re.compile(r"^(_cf_|sqlite_)|^d1_migrations$")
 SCHEMA_FLOOR = 0.5  # at least this share of the schema's tables must exist live, or the target database is wrong
+SCHEMA_CEILING = 3  # at most this multiple of the schema's table count may exist live, or the target database is wrong
 # wrangler 4 `r2 object put` refuses bodies over 300 MiB ("Wrangler only supports uploading files up to 300 MiB").
 R2_PUT_MAX_BYTES = 300 * 1024 * 1024
+# 14 Dec: the first .gz was 288,266,373 bytes = 91.6% of the limit. From this share up the backup still uploads but
+# records `size_warning` and prints a WARNING line, so the multipart-upload switch lands before the hard fail.
+SIZE_WARN_SHARE = 0.85
 
 
 def parse_live_tables(stdout: str, schema_names: list[str]) -> tuple[list[str], list[str]]:
@@ -87,7 +93,20 @@ def parse_live_tables(stdout: str, schema_names: list[str]) -> tuple[list[str], 
     if not live or present < SCHEMA_FLOOR * len(schema_names):
         raise CountsError(f"table list: only {present} of {len(schema_names)} schema tables exist live (floor "
                           f"{SCHEMA_FLOOR:.0%}); wrong database?")
+    if len(live) > SCHEMA_CEILING * len(schema_names):
+        extra = sorted(set(live) - set(schema_names))
+        raise CountsError(f"table list: {len(live)} user tables exist live, over {SCHEMA_CEILING}x the "
+                          f"{len(schema_names)} schema tables (ceiling {SCHEMA_CEILING * len(schema_names)}); "
+                          f"wrong database? not in schema: {extra[:5]}")
     return live, absent
+
+
+def size_warning(size: int, limit: int | None = None) -> dict[str, Any] | None:
+    """{bytes, percent, limit_bytes} when an uploadable .gz is at or above SIZE_WARN_SHARE of the put limit, else None."""
+    limit = R2_PUT_MAX_BYTES if limit is None else limit
+    if not SIZE_WARN_SHARE * limit <= size <= limit:
+        return None
+    return {"bytes": size, "percent": round(100 * size / limit, 1), "limit_bytes": limit}
 
 
 def gzip_file(src: Path, dst: Path) -> None:
@@ -133,6 +152,7 @@ def parse_counts(stdout: str) -> dict[str, int]:
 def run_cmd(cmd: list[str]) -> tuple[int, str]:
     p = subprocess.run(
         cmd,
+        check=False,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -171,7 +191,7 @@ def offsite_approved(db: str, approval: Path = OFFSITE_APPROVAL) -> tuple[bool, 
 
 def _s3_client():  # boto3 if present, else None (caller falls back to the aws CLI)
     try:
-        import boto3  # noqa: PLC0415
+        import boto3
 
         return boto3.client("s3", region_name=OFFSITE_REGION)
     except ImportError:
@@ -301,15 +321,26 @@ def backup(
             code, out = runner(cmds["export"])
         if code == 0 and (not dump.exists() or dump.stat().st_size == 0):
             code, out = 1, "export produced no file"
+        warn = None
         if code == 0:
-            raw_size = dump.stat().st_size
-            gzip_file(dump, gz)
-            dump.unlink()  # the raw dump is the largest file on disk; only the .gz is uploaded
-            size, digest = gz.stat().st_size, sha256_file(gz)
+            try:
+                raw_size = dump.stat().st_size
+                gzip_file(dump, gz)
+                dump.unlink()  # the raw dump is the largest file on disk; only the .gz is uploaded
+                size, digest = gz.stat().st_size, sha256_file(gz)
+            except OSError as e:  # disk full, permissions: a failed backup with a log row, never a bare traceback
+                code, out = 1, f"gzip/cleanup of the export failed: {type(e).__name__}: {e}"
+        if code == 0:
             if size > R2_PUT_MAX_BYTES:
                 code, out = 1, (f"compressed dump is {size} bytes (raw {raw_size}), over the wrangler r2 object put "
                                 f"limit of {R2_PUT_MAX_BYTES} bytes (300 MiB); not uploaded")
             else:
+                warn = size_warning(size)
+                if warn:  # the run still succeeds; the workflow alerts only on failure, so this is log + annotation
+                    prefix = "::warning::" if os.environ.get("GITHUB_ACTIONS") == "true" else ""
+                    print(f"{prefix}WARNING: backup .gz is {size} bytes = {warn['percent']}% of the {R2_PUT_MAX_BYTES}"
+                          f"-byte (300 MiB) r2 object put limit (warn at {SIZE_WARN_SHARE:.0%}); plan a multipart "
+                          f"upload before it fails")
                 code, out = runner(cmds["upload"])
         ok = code == 0
         off = offsite_copy(gz, key, digest, size, runner=runner, db=db) if ok else {}
@@ -321,6 +352,8 @@ def backup(
             "bucket": bucket,
             "db": db,
         }
+        if warn:
+            row["size_warning"] = warn
         if ok:
             row.update({"bytes": size, "sha256": digest, "raw_bytes": raw_size, "compression": "gzip",
                         "counts": counts, "schema_tables_absent": absent, **off})
