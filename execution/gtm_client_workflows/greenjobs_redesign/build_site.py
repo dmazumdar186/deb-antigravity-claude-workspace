@@ -475,7 +475,7 @@ def rebuild_allowed(markup: str, base_url: str) -> str:
 def sanitise_html(markup: str, base_url: str) -> str:
     """Employer-authored HTML: keep structure, drop scripts, media, event
     handlers, styles and every attribute except a safe absolute href."""
-    editor = is_editor_html(markup)
+    editor = has_editor_mark(markup)
     out = rebuild_allowed(markup, base_url)
     out = re.sub(r"[ \t]+", " ", out)
     out = divs_to_paragraphs(out)
@@ -487,17 +487,14 @@ def sanitise_html(markup: str, base_url: str) -> str:
     return out if editor else plain_headings(out)
 
 
-# Mirror of render/sanitise.js isEditorHtml: the console editor writes only p, h3, ul, ol, li, b, i, u, br and
-# <a href="...">, no other attribute, text < > escaped. Its bold lines and headings are deliberate, so the import
-# clean-ups (unwrap_bold_lines, plain_headings) skip it; imported HTML (strong, div, span, attributes) keeps them.
-_EDITOR_TAG = re.compile(r'<(?:/?(?:p|h3|ul|ol|li|b|i|u)|br|/a|a href="[^"<>]*")>')
+# Mirror of render/sanitise.js EDITOR_MARK / hasEditorMark: an edited console Save prefixes the description with this
+# comment (provenance, not markup shape). Its bold lines and headings are deliberate, so the import clean-ups
+# (unwrap_bold_lines, plain_headings) skip it; rebuild_allowed drops the comment, so it never reaches a page.
+EDITOR_MARK = "<!--gje-->"
 
 
-def is_editor_html(markup: str) -> bool:
-    s = str(markup or "").strip(" \t\r\n")
-    if not re.match(r"<(?:p|h3|ul|ol)>", s) or not re.search(r"</(?:p|h3|ul|ol)>\Z", s):
-        return False
-    return not re.search(r"[<>]", _EDITOR_TAG.sub("", s))
+def has_editor_mark(markup: str) -> bool:
+    return str(markup or "").lstrip(" \t\r\n").startswith(EDITOR_MARK)
 
 
 def divs_to_paragraphs(markup: str) -> str:

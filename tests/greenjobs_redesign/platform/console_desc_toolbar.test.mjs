@@ -70,7 +70,7 @@ test('console page: 10 native toolbar buttons, a contenteditable box and the hid
   const js = await consoleAsset('console.js').text();
   assert.match(js, /const serialiseEditor = function serialiseEditor\(/);
   assert.match(js, /const storedToEditor = function storedToEditor\(/);
-  assert.match(js, /if \(editor && dirty\) f\.description\.value = serialiseEditor\(editor\);/, 'serialised on Save only, only when edited');
+  assert.match(js, /if \(editor && dirty\) \{ const html = serialiseEditor\(editor\); f\.description\.value = html \? EDITOR_MARK \+ html : .{2}; \}/, 'serialised on Save only, only when edited, with the editor mark');
   assert.doesNotMatch(js, /innerHTML|desc\.value = /, 'the script never rewrites the box or the field while typing');
   assert.match(js, /editor\.addEventListener\('input', \(\) => \{ dirty = true; \}\);/, 'typing only marks the box edited');
   assert.equal((js.match(/editor\.addEventListener\('(input|keyup|keydown|beforeinput)'/g) || []).length, 1, 'no other key/input handler on the box');

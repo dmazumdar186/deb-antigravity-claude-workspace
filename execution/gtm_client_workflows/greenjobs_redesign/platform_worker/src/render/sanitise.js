@@ -133,19 +133,18 @@ export function rebuildAllowed(markup, baseUrl) {
   return out;
 }
 
-// The console editor (routes/console.js serialiseEditor) writes only p, h3, ul, ol, li, b, i, u, br and
-// <a href="...">, with no other attribute and every text < > escaped. Its bold lines and headings are deliberate,
-// so the import clean-ups (unwrapBoldLines, plainHeadings) skip it; imported HTML (strong, div, span, attributes)
-// never matches and keeps them. Mirrored in build_site.py is_editor_html.
-const EDITOR_TAG = /<(?:\/?(?:p|h3|ul|ol|li|b|i|u)|br|\/a|a href="[^"<>]*")>/g;
-export function isEditorHtml(markup) {
-  const s = String(markup || '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
-  if (!/^<(?:p|h3|ul|ol)>/.test(s) || !/<\/(?:p|h3|ul|ol)>$/.test(s)) return false;
-  return !/[<>]/.test(s.replace(EDITOR_TAG, ''));
+// GRE-5 B: an edited console Save (routes/console.js) prefixes the description with EDITOR_MARK, so provenance, not
+// markup shape, says the editor wrote it (plain imported <p>/<b> markup looks the same). Its bold lines and headings
+// are deliberate, so the import clean-ups (unwrapBoldLines, plainHeadings) skip it; everything else keeps them.
+// rebuildAllowed drops the comment, so it never reaches a page; 'gje' is no word a job alert keyword would match.
+// Mirrored in build_site.py EDITOR_MARK / has_editor_mark.
+export const EDITOR_MARK = '<!--gje-->';
+export function hasEditorMark(markup) {
+  return String(markup || '').replace(/^[ \t\r\n]+/, '').startsWith(EDITOR_MARK);
 }
 
 export function sanitiseHtml(markup, baseUrl) {
-  const editor = isEditorHtml(markup);
+  const editor = hasEditorMark(markup);
   let out = rebuildAllowed(markup, baseUrl);
   out = out.replace(/[ \t]+/g, ' ');
   out = divsToParagraphs(out);
