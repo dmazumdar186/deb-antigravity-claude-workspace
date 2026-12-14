@@ -7,6 +7,7 @@
 
 import { CONSOLE_TYPES, WORKPLACES, regionChoices } from '../facets.js';
 import { TAXONOMY } from '../render/lib.js';
+import { EDITOR_MARK } from '../render/sanitise.js';
 import { CONSOLE_CSP, SECURITY_HEADERS } from '../util.js';
 import { escapeHtml } from '../validate.js';
 import { staffAddress } from '../accounts/core.js';
@@ -546,8 +547,9 @@ const CONSOLE_JS = `'use strict';
     ev.preventDefault();
     const f = form.elements;
     if (copying && !f.job_id.value && !f.closing.value) { say('Not saved: a copied job needs a new closing date.'); return; }
-    // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text)
-    if (editor && dirty) f.description.value = serialiseEditor(editor);
+    // GRE-5: the box is turned into markup only now, and only if it was edited (an unedited job keeps its stored text).
+    // EDITOR_MARK records that the editor wrote it, so the board keeps its bold lines and headings (render/sanitise.js).
+    if (editor && dirty) { const html = serialiseEditor(editor); f.description.value = html ? EDITOR_MARK + html : ''; }
     if (editor && dirty) storedDesc = null;
     const descOut = storedDesc != null ? storedDesc : f.description.value; // unedited: byte-identical, CR included
     if (editor && !descOut.trim()) { say('Not saved: write a description.'); editor.focus(); return; }
@@ -598,6 +600,7 @@ const CONSOLE_JS = `'use strict';
   const serialiseEditor = ${serialiseEditor.toString()};
   const storedToEditor = ${storedToEditor.toString()};
   const saveErrorText = ${saveErrorText.toString()};
+  const EDITOR_MARK = ${JSON.stringify(EDITOR_MARK)};
   const desc = document.getElementById('desc');
   const editor = document.getElementById('desc-editor');
   const tools = document.getElementById('desc-tools');

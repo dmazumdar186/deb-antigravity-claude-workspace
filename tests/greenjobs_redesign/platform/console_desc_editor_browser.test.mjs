@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { consoleHtml, consoleAsset } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js';
+import { EDITOR_MARK } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js';
 import { adminRequest, makeWorld, validJobBody, workerModule } from './helpers.mjs';
 
 const { regionChoices } = await workerModule('facets.js');
@@ -76,14 +77,14 @@ const caret = (page) => page.evaluate(() => {
 });
 
 // Editor v2: what the editor saved, posted through the real Worker and read back from the public job page; returns the
-// page HTML and the JobPosting JSON-LD description (the third-party copy).
+// page HTML and the JobPosting JSON-LD description (the third-party copy). An edited Save stores EDITOR_MARK + markup.
 let world = null;
 let posted = 0;
 async function publicView(description) {
   world = world || await makeWorld();
   posted += 1;
   const r = await world.fetch(await adminRequest('POST', '/api/admin/jobs', {
-    body: validJobBody({ title: 'Editor v2 case ' + posted, description, region: regionChoices('ie')[0], workplace: 'office' }),
+    body: validJobBody({ title: 'Editor v2 case ' + posted, description: EDITOR_MARK + description, region: regionChoices('ie')[0], workplace: 'office' }),
   }));
   assert.equal(r.status, 201, 'the board accepts the saved description (status ' + r.status + ')');
   const body = await r.json();
@@ -176,7 +177,8 @@ test('GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes,
     await page.waitForFunction((k) => document.getElementById('msg').textContent.length > 0 && k >= 0, n);
     await page.waitForTimeout(100);
     assert.equal(posts.length, n + 1, 'saved: ' + await page.textContent('#msg'));
-    const d = posts[n].description;
+    assert.ok(posts[n].description.startsWith(EDITOR_MARK), 'an edited Save carries the editor mark');
+    const d = posts[n].description.slice(EDITOR_MARK.length);
     // Chrome keeps typed runs of spaces as alternating &nbsp; / space, so they survive on the board too
     assert.match(d, /^<p>We need <b>solar<\/b> engineers<\/p>\n<p>Second&nbsp; &nbsp;para<br>same para<\/p>\n<ul><li>Item one<\/li><li>Item two<\/li><\/ul>$/, d);
   });
@@ -207,6 +209,7 @@ test('GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes,
     await page.click('#job-form button[type="submit"]');
     await page.waitForFunction(() => /Saved|Not saved/.test(document.getElementById('msg').textContent));
     assert.equal(puts.length, n + 1, 'saved: ' + await page.textContent('#msg'));
+    assert.ok(puts[n].description.startsWith(EDITOR_MARK), 'an edited Save carries the editor mark');
     assert.match(puts[n].description, /&lt;ul style="color:red; tail text &amp; more Zq<\/p>$/, puts[n].description);
   });
 
@@ -252,7 +255,9 @@ test('GRE-5 description editor in real Chromium: caret, undo/redo, no raw codes,
     await page.click('#job-form button[type="submit"]');
     await page.waitForFunction(() => document.getElementById('msg').textContent.length > 0);
     assert.equal(posts.length, n + 1, 'saved: ' + await page.textContent('#msg'));
-    return posts[n].description;
+    const saved = posts[n].description;
+    assert.ok(saved.startsWith(EDITOR_MARK), 'an edited Save carries the editor mark');
+    return saved.slice(EDITOR_MARK.length);
   }
   const selectText = (from, to) => page.evaluate(([a, b]) => { // select characters a..b of the box's visible text
     const ed = document.getElementById('desc-editor');
