@@ -24,11 +24,13 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import io
 import json
 import re
 import shutil
 import subprocess
 import sys
+import zipfile
 import xml.etree.ElementTree as ET  # nosec B405: parses only junit reports this job just wrote
 from pathlib import Path
 
@@ -100,18 +102,60 @@ def overlay(tooling: Path, payload: Path, tooling_sha: str, policy: dict) -> dic
     return {"tooling_sha": tooling_sha, "overlay": out, "pruned": pruned}
 
 
-_TAP = re.compile(r"^# (tests|pass|fail|cancelled|skipped|todo) (\d+)\s*$", re.M)
+_NODE_HEAD = re.compile(r"^(#|\u2139) tests (\d+)\s*$")
+_NODE_KEY = re.compile(r"^(#|\u2139) (suites|pass|fail|cancelled|skipped|todo|duration_ms) ([\d.]+)\s*$")
+
+
+def _node_blocks(lines: list[str]) -> list[dict]:
+    """Every node --test summary block (TAP '# tests N' or spec 'i tests N' followed by its suites / pass / fail /
+    cancelled / skipped / todo / duration_ms lines). A lone '# pass N' line is NOT a summary: node prints a test's
+    stdout as '# <line>' comments, so a test printing 'pass 999' would otherwise be counted. Raises when a block's
+    tests != pass + fail + cancelled + skipped + todo (a truncated or edited summary)."""
+    out = []
+    i = 0
+    while i < len(lines):
+        m = _NODE_HEAD.match(lines[i])
+        if not m:
+            i += 1
+            continue
+        blk = {"tests": int(m.group(2))}
+        j = i + 1
+        while j < len(lines):
+            k = _NODE_KEY.match(lines[j])
+            if not k or k.group(1) != m.group(1) or k.group(2) in blk:
+                break
+            if k.group(2) != "duration_ms":
+                blk[k.group(2)] = int(k.group(3))
+            j += 1
+        if "pass" not in blk or "fail" not in blk:
+            raise ValueError(f"node summary block at line {i + 1} has no pass / fail line")
+        total = sum(blk.get(x, 0) for x in ("pass", "fail", "cancelled", "skipped", "todo"))
+        if total != blk["tests"]:
+            raise ValueError(f"node summary block at line {i + 1}: tests {blk['tests']} != outcome sum {total}")
+        out.append(blk)
+        i = j
+    return out
+
+
+def _node_counts(blocks: list[dict]) -> dict:
+    return {
+        "pass": sum(b["pass"] for b in blocks),
+        "fail": sum(b["fail"] + b.get("cancelled", 0) for b in blocks),
+        "skip": sum(b.get("skipped", 0) + b.get("todo", 0) for b in blocks),
+    }
 
 
 def parse_tap(text: str) -> dict:
-    n = {k: int(v) for k, v in _TAP.findall(text)}
-    if "pass" not in n or "fail" not in n:
-        raise ValueError("TAP summary (# pass / # fail) not found")
-    return {
-        "pass": n["pass"],
-        "fail": n["fail"] + n.get("cancelled", 0),
-        "skip": n.get("skipped", 0) + n.get("todo", 0),
-    }
+    """node --test TAP. Every summary block counts (concatenated streams sum); top-level 'not ok' points and
+    'Bail out!' are a floor on fail, so a summary that under-reports cannot hide a failed file."""
+    lines = text.splitlines()
+    blocks = _node_blocks(lines)
+    if not blocks:
+        raise ValueError("TAP summary (# tests / # pass / # fail) not found")
+    n = _node_counts(blocks)
+    floor = sum(1 for ln in lines if ln.startswith(("not ok ", "Bail out!")))
+    n["fail"] = max(n["fail"], floor)
+    return n
 
 
 def parse_vitest(doc: dict, root: Path) -> tuple[dict, list[str]]:
@@ -129,6 +173,12 @@ def parse_vitest(doc: dict, root: Path) -> tuple[dict, list[str]]:
         + int(doc.get("numRuntimeErrorTestSuites", 0)),
         "skip": int(doc.get("numPendingTests", 0)) + int(doc.get("numTodoTests", 0)),
     }
+    total = int(doc.get("numTotalTests", -1))
+    counted = sum(int(doc.get(k, 0)) for k in ("numPassedTests", "numFailedTests", "numPendingTests", "numTodoTests"))
+    if total != counted:
+        raise ValueError(f"vitest numTotalTests {total} != passed + failed + pending + todo {counted}")
+    if doc.get("success") is not True and n["fail"] == 0:
+        n["fail"] = 1  # unhandled error / failed run with no failed test counted
     return n, sorted(set(files))
 
 
@@ -142,6 +192,8 @@ def parse_junit(paths: list[Path]) -> dict:
             raise ValueError(f"{p}: no testsuite")
         for su in suites:
             t, f, e, s = (int(su.get(k, 0)) for k in ("tests", "failures", "errors", "skipped"))
+            if min(t, f, e, s) < 0 or t - f - e - s < 0:
+                raise ValueError(f"{p}: inconsistent testsuite counts tests {t} failures {f} errors {e} skipped {s}")
             n["pass"] += t - f - e - s
             n["fail"] += f + e
             n["skip"] += s
@@ -151,26 +203,27 @@ def parse_junit(paths: list[Path]) -> dict:
 # run_tests.sh mixes pytest summaries, node --test TAP/spec summaries and "N passed, M failed" lines
 _PYTEST_SUMMARY = re.compile(r"^=*\s*(\d+ (?:passed|failed|skipped|error|errors|xfailed|xpassed)\b.*) in [\d.]+s")
 _PYTEST_PART = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed)\b")
-_NODE = re.compile(r"^(?:#|\u2139) (pass|fail|cancelled|skipped|todo) (\d+)\s*$")
 _PLAIN = re.compile(r"^(\d+) passed, (\d+) failed\s*$")
+# xfailed = an expected failure hidden behind a marker -> skip (the gate rejects skips); xpassed -> fail (a stale
+# marker over a test whose expectation is unknown); errors (fixture / collection) -> fail
+_PYTEST_KEY = {"passed": "pass", "skipped": "skip", "xfailed": "skip"}
 
 
 def parse_log(text: str) -> dict:
     n = {"pass": 0, "fail": 0, "skip": 0}
     seen = False
-    for line in text.splitlines():
-        line = line.strip()
+    lines = [ln.strip() for ln in text.splitlines()]
+    blocks = _node_blocks(lines)
+    if blocks:
+        seen = True
+        for k, v in _node_counts(blocks).items():
+            n[k] += v
+    for line in lines:
         m = _PYTEST_SUMMARY.match(line)
         if m:
             seen = True
             for c, k in _PYTEST_PART.findall(m.group(1)):
-                key = {"passed": "pass", "xfailed": "pass", "skipped": "skip"}.get(k, "fail")
-                n[key] += int(c)
-            continue
-        m = _NODE.match(line)
-        if m:
-            seen = True
-            n[{"pass": "pass", "skipped": "skip", "todo": "skip"}.get(m.group(1), "fail")] += int(m.group(2))
+                n[_PYTEST_KEY.get(k, "fail")] += int(c)
             continue
         m = _PLAIN.match(line)
         if m:
@@ -239,6 +292,10 @@ def record(
     ) as e:  # no report = no pass: recorded as a failure, never a skip-over
         n, tf = {"pass": 0, "fail": 1, "skip": 0}, sorted(set(files or []))
         rec["error"] = str(e)
+    if exit_code != 0 and n["fail"] == 0:
+        # a crash, a tier with no summary line, or a runner that died after an earlier summary: never a clean count
+        n["fail"] = 1
+        rec.setdefault("error", f"exit {exit_code} with no counted failure")
     return {**rec, **n, "test_files": tf}
 
 
@@ -341,6 +398,173 @@ def merge(
     }
 
 
+# ── verify: bind self-reported evidence to raw reports and to the GitHub run that produced it ─────────────────────
+# The evidence JSON is written by the job itself, so on its own it proves nothing. verify() anchors it three ways:
+#   1. GitHub: the run exists, its head_sha is the tooling sha, it ran an allowed workflow; the trusted-ci job of that
+#      run attempt completed and its GitHub-hosted log prints, per suite, the same pass / fail / skip / exit counts.
+#   2. Artifact: the run's greenjobs-trusted-ci-<app_sha> artifact zip hashes to the digest GitHub reports, and its
+#      trusted_ci.json is byte-identical to the evidence under review.
+#   3. Raw reports: every digest in evidence.reports matches the file, and every suite's counts re-derive from its raw
+#      TAP / Vitest JSON / junit / log; jobs/<job>.json equals the merged record.
+TRUSTED_WORKFLOWS = (".github/workflows/greenjobs_cd_staging.yml", ".github/workflows/greenjobs_trusted_ci_run.yml")
+_RUN_ID = re.compile(r"^[a-z-]+-(\d+)-(\d+)$")
+_REC_LINE = re.compile(r"\b([a-z-]+): pass (\d+) fail (\d+) skip (\d+) exit (-?\d+)\s*$")
+_RAW = {"journeys": "journeys.tap", "security-tenant-isolation": "security.tap", "worker-vitest": "vitest.json",
+        "tests": "tests.log"}
+
+
+def _gh_api(path: str) -> bytes:
+    p = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False)
+    if p.returncode:
+        raise ValueError(f"gh api {path.split('?')[0]} failed: {p.stderr.decode('utf-8', 'replace').strip()[:200]}")
+    return p.stdout
+
+
+def _recount(job: str, d: Path) -> dict | None:
+    if job == "python-pytest":
+        xs = sorted(d.glob("pytest_*.xml"))
+        return parse_junit(xs) if xs else None
+    f = d / _RAW.get(job, "")
+    if job not in _RAW or not f.is_file():
+        return None
+    if job == "worker-vitest":
+        return parse_vitest(json.loads(f.read_text(encoding="utf-8")), d)[0]
+    if job == "tests":
+        return parse_log(f.read_text(encoding="utf-8", errors="replace"))
+    return parse_tap(f.read_text(encoding="utf-8", errors="replace"))
+
+
+def verify_raw(doc: dict, d: Path, policy: dict) -> list[str]:
+    probs: list[str] = []
+    reps = doc.get("reports")
+    if not isinstance(reps, dict) or not reps:
+        return ["evidence has no report digests: counts are not bound to raw reports"]
+    for rel, h in reps.items():
+        f = d / rel
+        if not f.is_file():
+            probs.append(f"report {rel} missing")
+        elif hashlib.sha256(f.read_bytes()).hexdigest() != h:
+            probs.append(f"report {rel} sha256 differs from the evidence digest")
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    for j in (policy.get("trusted_ci") or {}).get("jobs") or []:
+        r = jobs.get(j)
+        if not isinstance(r, dict):
+            probs.append(f"job {j} missing from the evidence")
+            continue
+        jf = d / "jobs" / f"{j}.json"
+        if f"jobs/{j}.json" not in reps or not jf.is_file():
+            probs.append(f"job {j}: jobs/{j}.json not digested")
+        elif json.loads(jf.read_text(encoding="utf-8")) != r:
+            probs.append(f"job {j}: merged record differs from jobs/{j}.json")
+        if j == "sast" or r.get("error"):
+            continue  # sast counts are scanner step exit codes (bound by the GitHub job log below)
+        try:
+            n = _recount(j, d)
+        except (OSError, ValueError, TypeError, ET.ParseError) as e:
+            probs.append(f"job {j}: raw report unparseable: {e}")
+            continue
+        if n is None:
+            probs.append(f"job {j}: raw report missing")
+            continue
+        got = {k: r.get(k) for k in ("pass", "fail", "skip")}
+        if r.get("exit_code") != 0 and n["fail"] == 0:
+            n["fail"] = 1
+        if got != n:
+            probs.append(f"job {j}: counts {got} != raw report {n}")
+    return probs
+
+
+def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sha: str, api=_gh_api) -> tuple[dict, list[str]]:
+    """GitHub-side binding; returns (facts, problems). api(path) -> bytes is injectable for tests."""
+    facts: dict = {}
+    m = _RUN_ID.match(str(doc.get("run_id") or ""))
+    if not m:
+        return facts, [f"run_id {doc.get('run_id')!r} does not name a GitHub run (<prefix>-<run id>-<attempt>)"]
+    run_id, attempt = m.group(1), m.group(2)
+    try:
+        run = json.loads(api(f"repos/{repo}/actions/runs/{run_id}"))
+    except (ValueError, OSError) as e:
+        return facts, [f"run {run_id} not found on {repo}: {e}"]
+    facts.update(run_id=run.get("id"), head_sha=run.get("head_sha"), path=run.get("path"))
+    probs = []
+    if str(run.get("id")) != run_id:
+        probs.append(f"run {run_id}: API returned run {run.get('id')}")
+    if run.get("head_sha") != tooling_sha:
+        probs.append(f"run {run_id} head_sha {str(run.get('head_sha'))[:12]} != tooling sha {tooling_sha[:12]}")
+    if run.get("path") not in TRUSTED_WORKFLOWS:
+        probs.append(f"run {run_id} ran {run.get('path')!r}, not a trusted-CI workflow")
+    if int(run.get("run_attempt") or 0) < int(attempt):
+        probs.append(f"run {run_id} has no attempt {attempt}")
+    try:
+        jobs = json.loads(api(f"repos/{repo}/actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100")).get("jobs") or []
+    except (ValueError, OSError) as e:
+        return facts, probs + [f"run {run_id} jobs unreadable: {e}"]
+    tj = [j for j in jobs if j.get("name") in ("trusted-ci", f"trusted-ci ({app_sha})")]
+    if len(tj) != 1:
+        return facts, probs + [f"run {run_id} attempt {attempt}: {len(tj)} trusted-ci job(s) for {app_sha[:12]}"]
+    job = tj[0]
+    facts.update(job_id=job.get("id"), job_conclusion=job.get("conclusion"))
+    if job.get("status") != "completed" or job.get("head_sha") not in (None, tooling_sha):
+        probs.append(f"job {job.get('id')} status {job.get('status')} head_sha {str(job.get('head_sha'))[:12]}")
+    try:
+        log = api(f"repos/{repo}/actions/jobs/{job.get('id')}/logs").decode("utf-8", "replace")
+    except (ValueError, OSError) as e:
+        probs.append(f"job {job.get('id')} log unreadable: {e}")
+        log = ""
+    seen: dict[str, tuple] = {}
+    for ln in log.splitlines():
+        lm = _REC_LINE.search(ln)
+        if lm:
+            seen[lm.group(1)] = tuple(int(x) for x in lm.groups()[1:])
+    for j, r in (doc.get("jobs") or {}).items():
+        want = tuple(r.get(k) for k in ("pass", "fail", "skip", "exit_code"))
+        if seen.get(j) != want:
+            probs.append(f"job {j}: evidence counts {want} != GitHub job log {seen.get(j)}")
+    try:
+        arts = json.loads(api(f"repos/{repo}/actions/runs/{run_id}/artifacts?per_page=100")).get("artifacts") or []
+    except (ValueError, OSError) as e:
+        return facts, probs + [f"run {run_id} artifacts unreadable: {e}"]
+    named = [a for a in arts if a.get("name") == f"greenjobs-trusted-ci-{app_sha}" and not a.get("expired")]
+    if len(named) != 1:
+        return facts, probs + [f"run {run_id}: {len(named)} live artifact(s) greenjobs-trusted-ci-{app_sha[:12]}"]
+    art = named[0]
+    facts.update(artifact_id=art.get("id"), artifact_digest=art.get("digest"))
+    try:
+        z = api(f"repos/{repo}/actions/artifacts/{art.get('id')}/zip")
+    except (ValueError, OSError) as e:
+        return facts, probs + [f"artifact {art.get('id')} download failed: {e}"]
+    if str(art.get("digest") or "") != "sha256:" + hashlib.sha256(z).hexdigest():
+        probs.append(f"artifact {art.get('id')} zip sha256 != GitHub digest {art.get('digest')}")
+    try:
+        inner = zipfile.ZipFile(io.BytesIO(z)).read("trusted_ci.json")
+    except (KeyError, zipfile.BadZipFile) as e:
+        return facts, probs + [f"artifact {art.get('id')} has no trusted_ci.json: {e}"]
+    if inner != raw_doc:
+        probs.append(f"evidence is not byte-identical to trusted_ci.json in artifact {art.get('id')}")
+    return facts, probs
+
+
+def verify(d: Path, repo: str | None, app_sha: str, tooling_sha: str, tooling_repo: Path, max_age_h: float = 24.0,
+           now: dt.datetime | None = None, api=_gh_api, offline: bool = False) -> dict:
+    """Full verdict for one downloaded trusted-CI artifact dir: gate semantics + raw-report binding + GitHub binding."""
+    policy = gate.load_policy()
+    raw = (d / "trusted_ci.json").read_bytes()
+    doc = json.loads(raw)
+    now = now or dt.datetime.now(dt.timezone.utc)
+    ok, probs = gate.verify_trusted_ci(doc, app_sha, tooling_sha, gate._cases()[1], policy, max_age_h, now,
+                                       tooling_repo)
+    probs = [f"gate: {x}" for x in probs] + [f"raw: {x}" for x in verify_raw(doc, d, policy)]
+    facts: dict = {}
+    if offline:
+        probs.append("github: not checked (offline)")
+    else:
+        facts, gp = verify_github(doc, raw, repo or "", app_sha, tooling_sha, api)
+        probs += [f"github: {x}" for x in gp]
+    counts = {j: {k: r.get(k) for k in ("pass", "fail", "skip", "exit_code")} for j, r in (doc.get("jobs") or {}).items()}
+    return {"pass": not probs and set(ok) == set((policy.get("trusted_ci") or {}).get("jobs") or []),
+            "clean_jobs": sorted(ok), "counts": counts, "github": facts, "problems": probs}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="GreenJobs trusted CI helper (offline)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -382,6 +606,15 @@ def main(argv: list[str] | None = None) -> int:
     au.add_argument("--post", type=Path, required=True)
     au.add_argument("--allow-generated", action="store_true", help="report application-path changes, exit 0")
     au.add_argument("--out", type=Path, required=True)
+    v = sub.add_parser("verify")
+    v.add_argument("--dir", type=Path, required=True, help="downloaded trusted-CI artifact dir")
+    v.add_argument("--repo", default=None)
+    v.add_argument("--app-sha", required=True)
+    v.add_argument("--tooling-sha", required=True)
+    v.add_argument("--tooling-repo", type=Path, default=Path("."))
+    v.add_argument("--max-age-h", type=float, default=24.0)
+    v.add_argument("--offline", action="store_true")
+    v.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "overlay":
@@ -397,6 +630,14 @@ def main(argv: list[str] | None = None) -> int:
                 a.junit, a.log, a.steps,
             )
             msg = f"{a.job}: pass {doc['pass']} fail {doc['fail']} skip {doc['skip']} exit {doc['exit_code']}"
+        elif a.cmd == "verify":
+            doc = verify(a.dir, a.repo, a.app_sha, a.tooling_sha, a.tooling_repo, a.max_age_h, offline=a.offline)
+            a.out.parent.mkdir(parents=True, exist_ok=True)
+            a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+            print(f"trusted-ci verify: {'PASS' if doc['pass'] else 'FAIL'} ({len(doc['problems'])} problem(s))")
+            for x in doc["problems"]:
+                print(f"  - {x}")
+            return 0 if doc["pass"] else 1
         elif a.cmd == "hash-tree":
             doc = hash_tree(a.root)
             msg = f"hashed {len(doc)} file(s) under {a.root}"

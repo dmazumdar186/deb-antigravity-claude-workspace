@@ -501,8 +501,8 @@ def test_record_parsers_junit_log_steps(tmp_path):
     x = tmp_path / "r.xml"
     x.write_text('<testsuites><testsuite tests="5" failures="1" errors="1" skipped="1"/></testsuites>')
     assert trusted_ci.parse_junit([x]) == {"pass": 2, "fail": 2, "skip": 1}
-    log = ("== 2/6\n====== 12 passed, 1 skipped in 3.2s ======\n# pass 4\n# fail 0\n# skipped 0\n"
-           "25 passed, 0 failed\n\u2139 pass 3\n\u2139 todo 1\n")
+    log = ("== 2/6\n====== 12 passed, 1 skipped in 3.2s ======\n# tests 4\n# pass 4\n# fail 0\n# skipped 0\n"
+           "25 passed, 0 failed\n\u2139 tests 4\n\u2139 pass 3\n\u2139 fail 0\n\u2139 todo 1\n")
     assert trusted_ci.parse_log(log) == {"pass": 44, "fail": 0, "skip": 2}
     with pytest.raises(ValueError):
         trusted_ci.parse_log("nothing here\n")
@@ -581,7 +581,7 @@ def test_overlay_refuses_wrong_tooling_head(world):
 def test_record_and_merge(world, tmp_path):
     tap = tmp_path / "s.tap"
     tap.write_text(
-        "TAP version 13\nok 1 - a\n# tests 3\n# pass 2\n# fail 0\n# cancelled 1\n# skipped 1\n# todo 0\n"
+        "TAP version 13\nok 1 - a\n# tests 4\n# pass 2\n# fail 0\n# cancelled 1\n# skipped 1\n# todo 0\n"
     )
     rec = trusted_ci.record(
         "security-tenant-isolation", "cmd", 0, world["r"], tap=tap, files=[SEC]
@@ -596,6 +596,8 @@ def test_record_and_merge(world, tmp_path):
     vj.write_text(
         json.dumps(
             {
+                "numTotalTests": 5,
+                "success": True,
                 "numPassedTests": 5,
                 "numFailedTests": 0,
                 "numPendingTests": 0,
