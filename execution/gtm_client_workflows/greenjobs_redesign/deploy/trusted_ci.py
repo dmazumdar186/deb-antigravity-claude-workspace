@@ -242,6 +242,78 @@ def record(
     return {**rec, **n, "test_files": tf}
 
 
+_SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache"}
+# app-path classes the overlay must never change (hash of each class is reported pre and post)
+_APP_CLASSES = {
+    "worker_src": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/**",
+    "migrations_sql": "**/*.sql",
+    "wrangler_config": "**/wrangler*.toml",
+    "site": "deliverables/greenjobs_redesign_2026-09-22/site/**",
+    "deliverables": "deliverables/**",
+    "release_tooling": "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
+}
+
+
+def hash_tree(root: Path) -> dict:
+    """{repo-relative path: sha256} of every regular file under root (tracked or not), minus VCS/dependency dirs."""
+    out: dict[str, str] = {}
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root)
+        if any(part in _SKIP_DIRS for part in rel.parts) or p.is_symlink() or not p.is_file():
+            continue
+        out[rel.as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return out
+
+
+def audit_overlay(pre: dict, post: dict, policy: dict) -> dict:
+    """Every path whose bytes differ between two hash manifests, split into harness (allowlisted / pruned) and
+    application paths. ok is True only when no application path was added, removed or changed."""
+    tpol = policy.get("trusted_ci") or {}
+    harness = (tpol.get("overlay_allowlist") or []) + (tpol.get("overlay_prune") or [])
+    diff = sorted(p for p in set(pre) | set(post) if pre.get(p) != post.get(p))
+    app = [
+        {"path": p, "pre": pre.get(p), "post": post.get(p)}
+        for p in diff
+        if not gate.path_matches(p, harness)
+    ]
+
+    def cls(m: dict) -> dict:
+        res = {}
+        for name, g in _APP_CLASSES.items():
+            items = sorted((p, h) for p, h in m.items() if gate.path_matches(p, [g]))
+            res[name] = {"files": len(items), "sha256": hashlib.sha256(json.dumps(items).encode()).hexdigest()}
+        return res
+
+    app_pre = {p: h for p, h in pre.items() if not gate.path_matches(p, harness)}
+    app_post = {p: h for p, h in post.items() if not gate.path_matches(p, harness)}
+    return {
+        "ok": not app,
+        "files_pre": len(pre),
+        "files_post": len(post),
+        "harness_changed": [p for p in diff if gate.path_matches(p, harness)],
+        "app_changed": app,
+        "app_files": len(app_pre),
+        "app_tree_sha256_pre": hashlib.sha256(json.dumps(sorted(app_pre.items())).encode()).hexdigest(),
+        "app_tree_sha256_post": hashlib.sha256(json.dumps(sorted(app_post.items())).encode()).hexdigest(),
+        "classes_pre": cls(pre),
+        "classes_post": cls(post),
+    }
+
+
+_REPORT_GLOBS = ("*.tap", "*.xml", "*.log", "vitest.json", "raw/*.log", "jobs/*.json", "manifest/*.json",
+                 "overlay.json")
+
+
+def report_digests(d: Path) -> dict[str, str]:
+    """{path relative to the reports dir: sha256} of the raw reports and logs the job records were parsed from."""
+    out: dict[str, str] = {}
+    for g in _REPORT_GLOBS:
+        for p in d.glob(g):
+            if p.is_file():
+                out[p.relative_to(d).as_posix()] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return dict(sorted(out.items()))
+
+
 def merge(
     app_sha: str,
     tooling_sha: str,
@@ -249,6 +321,7 @@ def merge(
     manifest: dict,
     jobs: dict,
     now: dt.datetime | None = None,
+    reports: dict[str, str] | None = None,
 ) -> dict:
     if manifest.get("tooling_sha") != tooling_sha:
         raise ValueError("manifest tooling_sha differs from --tooling-sha")
@@ -264,6 +337,7 @@ def merge(
         "overlay": manifest.get("overlay") or [],
         "pruned": manifest.get("pruned") or [],
         "jobs": jobs,
+        **({"reports": reports} if reports is not None else {}),
     }
 
 
@@ -298,7 +372,16 @@ def main(argv: list[str] | None = None) -> int:
     m.add_argument("--run-id", required=True)
     m.add_argument("--manifest", type=Path, required=True)
     m.add_argument("--jobs-dir", type=Path, required=True)
+    m.add_argument("--reports-dir", type=Path, default=None, help="dir of raw reports/logs to digest into the evidence")
     m.add_argument("--out", type=Path, required=True)
+    h = sub.add_parser("hash-tree")
+    h.add_argument("--root", type=Path, required=True)
+    h.add_argument("--out", type=Path, required=True)
+    au = sub.add_parser("audit-overlay")
+    au.add_argument("--pre", type=Path, required=True)
+    au.add_argument("--post", type=Path, required=True)
+    au.add_argument("--allow-generated", action="store_true", help="report application-path changes, exit 0")
+    au.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "overlay":
@@ -314,13 +397,30 @@ def main(argv: list[str] | None = None) -> int:
                 a.junit, a.log, a.steps,
             )
             msg = f"{a.job}: pass {doc['pass']} fail {doc['fail']} skip {doc['skip']} exit {doc['exit_code']}"
+        elif a.cmd == "hash-tree":
+            doc = hash_tree(a.root)
+            msg = f"hashed {len(doc)} file(s) under {a.root}"
+        elif a.cmd == "audit-overlay":
+            doc = audit_overlay(
+                json.loads(a.pre.read_text(encoding="utf-8")),
+                json.loads(a.post.read_text(encoding="utf-8")),
+                gate.load_policy(),
+            )
+            msg = (f"overlay audit: ok={doc['ok']} harness changed {len(doc['harness_changed'])} "
+                   f"application changed {len(doc['app_changed'])} {[c['path'] for c in doc['app_changed']][:20]}")
+            if not doc["ok"] and not a.allow_generated:
+                a.out.parent.mkdir(parents=True, exist_ok=True)
+                a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+                print(msg, file=sys.stderr)
+                return 3
         else:
             man = json.loads(a.manifest.read_text(encoding="utf-8"))
             jobs = {
                 p.stem: json.loads(p.read_text(encoding="utf-8"))
                 for p in sorted(a.jobs_dir.glob("*.json"))
             }
-            doc = merge(a.app_sha, a.tooling_sha, a.run_id, man, jobs)
+            doc = merge(a.app_sha, a.tooling_sha, a.run_id, man, jobs,
+                        reports=report_digests(a.reports_dir) if a.reports_dir else None)
             msg = f"trusted-ci evidence: jobs {sorted(jobs)}"
     except (OSError, ValueError) as e:
         print(f"trusted_ci {a.cmd}: {e}", file=sys.stderr)
