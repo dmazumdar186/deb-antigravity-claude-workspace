@@ -86,6 +86,13 @@ echo "== 5/6 static boards + release pipeline: build + validator, sanitiser XSS 
 "$PY" tests/greenjobs_redesign/test_build.py > .tmp/greenjobs_test_build.log 2>&1 && grep "Unit+Integration" .tmp/greenjobs_test_build.log || { tail -20 .tmp/greenjobs_test_build.log; fail=1; }
 "$PY" -m pytest -q tests/greenjobs_redesign/test_sanitise_xss.py tests/greenjobs_redesign/test_pages_files.py tests/greenjobs_redesign/smoke || fail=1
 node --no-warnings --test tests/greenjobs_redesign/dashboard_dom.test.mjs || fail=1
+# Quick match privacy (mandatory): a fresh build from src/ in headless Chromium; the CV text never leaves the device,
+# never reaches the URL, and the removed share link stays removed. Missing playwright fails in CI.
+"$PY" execution/gtm_client_workflows/greenjobs_redesign/build_site.py --src deliverables/greenjobs_redesign_2026-09-22/src \
+  --out .tmp/qjm_privacy_site --edition both \
+  --data-fixture deliverables/greenjobs_redesign_2026-09-22/src/data/_fixture.json > .tmp/qjm_privacy_build.log 2>&1 \
+  && GREENJOBS_REQUIRE_BROWSER=1 node --no-warnings tests/greenjobs_redesign/quick_match_privacy.test.mjs .tmp/qjm_privacy_site \
+  || { tail -20 .tmp/qjm_privacy_build.log; fail=1; }
 
 echo "== 6/6 no candidate data staged"
 if git ls-files --cached --others --exclude-standard | grep -E '^deliverables/greenjobs_migration_2026-11-06/.*\.csv$'; then

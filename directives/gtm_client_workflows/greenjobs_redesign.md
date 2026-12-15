@@ -454,11 +454,12 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      `GREENJOBS_CF_TOKEN`, account 6b0991735e0b119bf486ac8a99291402. greenjobs-ci must be green on that sha first.
      Stage pushes whatever record exists to R2 even on failure (workflow `if: always()` parity). In a cloud
      session a spoofed `GITHUB_ACTIONS=true` is ignored: the origin/main checks always apply.
-     Smoke credential (8 Dec, MISTAKES_LEDGER 14): the staging-gj Access secret is stored nowhere, so `stage`
-     rotates the staging-only service token 89e14512-... before the lock, keeps the pair in process memory
-     and probes both staging admin hosts until they return 200 (else exit 5). Setting
-     `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ` skips the rotation. Cloudflare error 971 (account
-     throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
+     Smoke credential (15 Dec, MISTAKES_LEDGER 22): `stage` needs `GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ`
+     and refuses (exit 2) without them. It never rotates by default: the 8 Dec per-run rotate of token
+     89e14512-... (MISTAKES_LEDGER 14) invalidated the GitHub staging-gj pair, about 50 times in 7 days. A
+     deliberate rotate needs `GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=89e14512-6005-4bfa-8f6e-3b243db08595` (exact
+     id; the same opt-in guards editor_journey_staging.mjs); test drill/test_staging_token_no_rotate.py. Cloudflare
+     error 971 (account throttle) is transient: rotate, R2 push and R2 pull retry at 60/120/240/480 s, never wait for a human
      (MISTAKES_LEDGER 15). Run from a detached `origin/main` checkout and commit nothing during the run.
   3c. Staging posting journey (9 Dec, P0, J1-POST-001 class; run after `stage`, before `promote`):
      `node tests/greenjobs_redesign/staging/editor_journey_staging.mjs` (cloud session, `CLOUDFLARE_API_TOKEN` +
