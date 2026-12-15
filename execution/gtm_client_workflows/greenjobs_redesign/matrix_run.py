@@ -95,7 +95,8 @@ UA = (
     "HeadlessChrome/131.0 Safari/537.36 GreenJobsMatrixBot/1.0"
 )
 MIN_GAP = 1.0
-MAX_CONTEXTS = 2
+MAX_CONTEXTS = 3  # laptop, phone, and one anonymous (no Access headers) context
+ANON_SUFFIX = "-anon"
 STATUSES = ("PASS", "FAIL", "BLOCKED", "NOT_AUTOMATED")
 NEEDS = ("live_ro", "live_signin", "live_write", "staging_write", "inbox", "ci")
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -242,16 +243,23 @@ def haystack(j: dict) -> str:
         " ".join(j.get("sectors") or []),
         j.get("type"),
         j.get("summary"),
+        j.get("text"),
     ]
-    return norm(" ".join("" if p is None else str(p) for p in parts))
+    return snorm(" ".join("" if p is None else str(p) for p in parts))
+
+
+def snorm(s) -> str:
+    """board.js / lib.js norm: lower-case, whitespace collapsed and trimmed; no accent folding, no stopwords."""
+    return re.sub(r"\s+", " ", "" if s is None else str(s)).lower().strip()
 
 
 def matches_q(j: dict, q: str | None) -> bool:
-    if not q:
-        return True
-    h, words = haystack(j), tokens(q)
+    """board.js applyFilters / lib.js matchesQ: every whitespace word of q is a substring of the haystack,
+    which includes the description (`text`, F24/GRE-6). Needs /api/jobs fetched WITHOUT text=0."""
+    words = [w for w in snorm(q).split(" ") if w]
     if not words:
-        return norm(q) in h
+        return True
+    h = haystack(j)
     return all(w in h for w in words)
 
 
@@ -431,13 +439,13 @@ class CaseRun:
         if failed:
             status = "FAIL"
             f0 = failed[0]
-            reason = f"{len(failed)} of {na} assertions failed; first: [{f0['sub']}] {f0['name']}: {f0['detail']}{xf}"
+            reason = f"{len(failed)} of {na} assertions failed; first: [{f0.get('sub')}] {f0['name']}: {f0['detail']}{xf}"
         elif self.errors or not na:
             status = "BLOCKED"
             if self.errors:
                 e0 = self.errors[0]
                 reason = (
-                    f"{len(self.errors)} sub-run(s) could not complete; first: [{e0['sub']}] {e0['error']}"
+                    f"{len(self.errors)} sub-run(s) could not complete; first: [{e0.get('sub')}] {e0.get('error')}"
                     f" ({na} assertions passed before that)"
                 )
             else:
@@ -449,8 +457,8 @@ class CaseRun:
             reason = f"{na} assertions passed across {sum(1 for s in self.subs if s['asserts'])} sub-runs{partial}"
         first = failed[0] if failed else (self.asserts[0] if self.asserts else None)
         shot = None
-        if first and first["sub"] in self.shots:
-            shot = self.shots[first["sub"]]
+        if first and first.get("sub") in self.shots:
+            shot = self.shots[first.get("sub")]
         elif self.shots:
             shot = next(iter(self.shots.values()))
         return {
@@ -462,7 +470,7 @@ class CaseRun:
             "evidence": {
                 "url": first["url"] if first else None,
                 "assertion": (
-                    f"[{first['sub']}] {first['name']}: {first['detail']}"
+                    f"[{first.get('sub')}] {first['name']}: {first['detail']}"
                     if first
                     else None
                 ),
@@ -486,6 +494,55 @@ class CaseRun:
 
 class SkipSub(Exception):
     """A sub-run that does not apply here (e.g. no apex host on staging); not an error."""
+
+
+def normalize_row(row, case: dict, site: str, env: str) -> dict:
+    """Make one row safe for the summary/HTML writers; a malformed row becomes a BLOCKED row with evidence.
+
+    Run 49539347471 crashed three times (KeyError: 'sub') in build_html because matrix_signin's checks carry
+    {name, ok, detail} with no 'sub'. One bad row must cost one row, never the whole run's report."""
+    try:
+        if not isinstance(row, dict):
+            raise TypeError(f"row is {type(row).__name__}, not a dict")
+        if row.get("status") not in STATUSES:
+            raise ValueError(f"status {row.get('status')!r} not in {STATUSES}")
+        for k in ("case_id", "site", "reason"):
+            if k not in row:
+                raise KeyError(k)
+        ev = row.get("evidence")
+        if not isinstance(ev, dict):
+            raise TypeError("evidence is not a dict")
+        checks = []
+        for a in ev.get("checks") or []:
+            if not isinstance(a, dict):
+                raise TypeError(f"check is {type(a).__name__}, not a dict")
+            a = dict(a)
+            a.setdefault("sub", None)
+            a.setdefault("name", "?")
+            a.setdefault("detail", "")
+            a["ok"] = bool(a.get("ok"))
+            checks.append(a)
+        errors = []
+        for x in ev.get("errors") or []:
+            x = dict(x) if isinstance(x, dict) else {"error": str(x)}
+            x.setdefault("sub", None)
+            x.setdefault("error", "")
+            errors.append(x)
+        ev.update({"checks": checks, "errors": errors})
+        ev.setdefault("notes", [])
+        ev.setdefault("screenshot", None)
+        return row
+    except Exception as e:  # recorded on the row, not raised
+        bad = static_row(
+            case,
+            site,
+            env,
+            "BLOCKED",
+            f"runner returned a malformed row ({type(e).__name__}: {short(e, 160)}); the case did not produce a "
+            "trustworthy verdict",
+        )
+        bad["evidence"]["notes"] = [f"raw row: {short(repr(row), 400)}"]
+        return bad
 
 
 def static_row(case: dict, site: str, env: str, status: str, reason: str) -> dict:
@@ -560,25 +617,45 @@ class Http:
         timeout: float = 25,
         follow: bool = False,
         method: str = "GET",
+        anon: bool = False,
     ):
+        """GET via the shared session. anon=True: a clean, stateless request with no Access service-token
+        headers and no session cookies (only the cookies passed here), i.e. exactly what a stranger's curl sends.
+        Run 49539347471: the anonymous admin probes went out with the service token and got 200/403/405 from
+        behind Access, where a stranger gets 302 to <team>.cloudflareaccess.com."""
         if is_write_request(method, url):
             raise RuntimeError(
                 f"refused: {method} is a write method (read-only runner)"
             )
         h = dict(headers or {})
-        if self.access_headers and (urlsplit(url).hostname or "") in self.access_hosts:
+        if (
+            not anon
+            and self.access_headers
+            and (urlsplit(url).hostname or "") in self.access_hosts
+        ):
             h.update(self.access_headers)
         self.pacer.wait()
         self.s.cookies.clear()
         t0 = time.monotonic()
-        r = self.s.request(
-            method,
-            url,
-            headers=h,
-            cookies=cookies,
-            allow_redirects=follow,
-            timeout=timeout,
-        )
+        if anon:
+            h = {"User-Agent": UA, "Accept": "*/*", **h}
+            r = self.requests.request(
+                method,
+                url,
+                headers=h,
+                cookies=cookies,
+                allow_redirects=follow,
+                timeout=timeout,
+            )
+        else:
+            r = self.s.request(
+                method,
+                url,
+                headers=h,
+                cookies=cookies,
+                allow_redirects=follow,
+                timeout=timeout,
+            )
         _ = r.content
         r.ms = round((time.monotonic() - t0) * 1000)
         self.count += 1
@@ -586,6 +663,11 @@ class Http:
 
     def trace(self, url: str, allowed: set, max_hops: int = 8, **kw) -> dict:
         """Follow redirects only inside `allowed` hosts; stop at the first foreign host."""
+        t = self._trace(url, allowed, max_hops, **kw)
+        t["anon"] = bool(kw.get("anon"))
+        return t
+
+    def _trace(self, url: str, allowed: set, max_hops: int = 8, **kw) -> dict:
         hops, cur = [], url
         for _ in range(max_hops):
             try:
@@ -646,6 +728,19 @@ class Http:
             "resp": None,
             "error": f"more than {max_hops} redirects",
         }
+
+
+def refusal_ok(t: dict, allow_access: bool = True) -> bool:
+    """The exact correct refusal for an anonymous admin probe: the chain ends in a redirect to the Access login
+    host (Pages behind Access: 302 to <team>.cloudflareaccess.com) or in 401/403 (Worker / Access edge), and no
+    hop answered 200. A 200 (data served to a stranger), a 405 (the Worker was reached), a 5xx or a redirect to
+    any other host all FAIL."""
+    if any(h.get("status") == 200 for h in t.get("hops") or []):
+        return False
+    s = t.get("status") or 0
+    if allow_access and is_access_host(t.get("foreign")) and s in (301, 302, 303, 307, 308):
+        return True
+    return not t.get("foreign") and s in (401, 403)
 
 
 def chain(t: dict) -> str:
@@ -747,7 +842,7 @@ class Browser:
         self.pages: dict[str, tuple] = {}
         self.meta["browser"] = f"chromium {self.b.version}"
 
-    def _route(self, route, request):
+    def _route(self, route, request, anon: bool = False):
         if is_analytics(request.url):
             self.meta["blocked_analytics"] += 1
             route.abort()
@@ -757,7 +852,8 @@ class Browser:
             route.abort()
             return
         if (
-            self.access_headers
+            not anon
+            and self.access_headers
             and (urlsplit(request.url).hostname or "") in self.access_hosts
         ):
             route.continue_(headers={**request.headers, **self.access_headers})
@@ -769,8 +865,15 @@ class Browser:
             return self.pages[device][1]
         if len(self.pages) >= MAX_CONTEXTS:
             raise RuntimeError("context cap reached")
-        ctx = self.b.new_context(user_agent=UA, **DEVICES[device])
-        ctx.route("**/*", self._route)
+        # "<device>-anon": a separate, cookie-less context whose requests never get the Access service-token
+        # headers (a stranger's browser), for the "/admin/ lands on the Access login page" checks.
+        anon = device.endswith(ANON_SUFFIX)
+        ctx = self.b.new_context(
+            user_agent=UA, **DEVICES[device[: -len(ANON_SUFFIX)] if anon else device]
+        )
+        ctx.route(
+            "**/*", lambda route, req, anon=anon: self._route(route, req, anon=anon)
+        )
         pg = ctx.new_page()
         pg.set_default_timeout(20000)
         log: list = []
@@ -904,7 +1007,8 @@ class SiteData:
         jobs: dict[str, dict] = {}
         after, total, today, pages = None, None, None, 0
         while pages < 40:
-            q = {"view": "board", "site": self.cfg.site, "limit": "50", "text": "0"}
+            # text kept: the app's keyword search matches the description (F24)
+            q = {"view": "board", "site": self.cfg.site, "limit": "50"}
             if after:
                 q["after"] = after
             r = self.http.get(f"{self.cfg.api}/api/jobs?{urlencode(q)}")
@@ -1071,19 +1175,19 @@ class Runner:
             pg.wait_for_timeout(600)
 
     def refused(self, run: CaseRun, t: dict, label: str, allow_access: bool = True):
+        """An anonymous probe passes only on a real refusal: a redirect to the Access login host, or 401/403,
+        with no 200 anywhere in the chain. A probe that carried credentials proves nothing: BLOCKED, not PASS."""
+        if not t.get("anon"):
+            run.error(
+                f"{label}: probe was not sent anonymously (runner defect: trace without anon=True)"
+            )
+            return
         if t["error"] and not t["hops"]:
             run.error(f"{label}: {t['error']}")
             return
-        g200 = any(h["status"] == 200 for h in t["hops"])
-        s = t["status"] or 0
-        ok = (
-            ((allow_access and is_access_host(t["foreign"])) or s in (401, 403))
-            and not g200
-            and s < 500
-        )
         run.check(
             f"{label} refused anonymously",
-            ok,
+            refusal_ok(t, allow_access),
             f"chain {chain(t)}",
             t["hops"][0]["url"] if t["hops"] else None,
         )
@@ -1111,6 +1215,7 @@ class Runner:
                     cfg.hosts,
                     headers={"Cf-Access-Jwt-Assertion": jwt},
                     cookies={"CF_Authorization": jwt},
+                    anon=True,
                 )
                 self.refused(run, t, f"{path} with an expired token")
 
@@ -1120,7 +1225,7 @@ class Runner:
                 base = cfg.base(host)
                 for path in ("/admin", "/admin/", "/admin/accounts/"):
                     self.refused(
-                        run, self.http.trace(base + path, cfg.hosts), f"{host} {path}"
+                        run, self.http.trace(base + path, cfg.hosts, anon=True), f"{host} {path}"
                     )
 
     def c_J1_PERM_003(self, run: CaseRun, cfg: SiteCfg):
@@ -1130,7 +1235,7 @@ class Runner:
                 for path in ADMIN_GET_ROUTES:
                     self.refused(
                         run,
-                        self.http.trace(base + path, cfg.hosts),
+                        self.http.trace(base + path, cfg.hosts, anon=True),
                         f"{host} GET {path}",
                     )
 
@@ -1940,7 +2045,7 @@ class Runner:
                     )
                 for p in CV_ROUTES:
                     self.refused(
-                        run, self.http.trace(base + p, cfg.hosts), f"{host} GET {p}"
+                        run, self.http.trace(base + p, cfg.hosts, anon=True), f"{host} GET {p}"
                     )
 
     def c_J6_UX_001(self, run: CaseRun, cfg: SiteCfg):
@@ -1976,7 +2081,7 @@ class Runner:
                             )
                     if host == "www" and device == "laptop":
                         pg, _ = self.nav(
-                            run, "laptop", f"{cfg.www}/admin/", expect=None
+                            run, "laptop-anon", f"{cfg.www}/admin/", expect=None
                         )
                         run.check(
                             "/admin/ lands on the Access login page",
@@ -2082,15 +2187,15 @@ class Runner:
                 f"{len(d.jobs)} unique over {d.pages} pages vs total {d.total}",
                 f"{cfg.api}/api/jobs?view=board&site={cfg.site}",
             )
-            t = self.http.trace(cfg.www + "/admin/", {cfg.www_host})
+            t = self.http.trace(cfg.www + "/admin/", {cfg.www_host}, anon=True)
             run.check(
                 "/admin/ hands over to the Access gate",
-                is_access_host(t["foreign"]),
+                is_access_host(t["foreign"]) and refusal_ok(t),
                 f"chain {chain(t)}",
                 cfg.www + "/admin/",
             )
             if is_access_host(t["foreign"]):
-                r = self.http.get(t["final"], follow=True)
+                r = self.http.get(t["final"], follow=True, anon=True)
                 run.check(
                     "Access login page answers 200",
                     r.status_code == 200,
@@ -2321,15 +2426,15 @@ def build_html(doc: dict, cases: list[dict]) -> str:
             if not r:
                 continue
             ev = r["evidence"]
-            fails = [a for a in ev["checks"] if not a["ok"]]
+            fails = [a for a in ev.get("checks") or [] if not a.get("ok")]
             lines = "".join(
-                f"<li>[{e(str(a['sub']))}] {e(a['name'])}: {e(a['detail'])}"
+                f"<li>[{e(str(a.get('sub')))}] {e(str(a.get('name')))}: {e(str(a.get('detail')))}"
                 + (f" <code>{e(a['url'])}</code>" if a.get("url") else "")
                 + "</li>"
                 for a in fails[:25]
             )
             errs = "".join(
-                f"<li>[{e(str(x['sub']))}] {e(x['error'])}</li>"
+                f"<li>[{e(str(x.get('sub')))}] {e(str(x.get('error')))}</li>"
                 for x in ev.get("errors", [])[:10]
             )
             extra = ""
@@ -2524,9 +2629,11 @@ def main(argv=None) -> int:
     rows = []
     for c in sel:
         for s in case_sites(c, sites):
+            got = results.get((c["id"], s))
             rows.append(
-                results.get((c["id"], s))
-                or static_row(
+                normalize_row(got, c, s, args.env)
+                if got is not None
+                else static_row(
                     c, s, args.env, "NOT_AUTOMATED", not_automated_reason(c, args.needs)
                 )
             )
@@ -2536,7 +2643,15 @@ def main(argv=None) -> int:
     out.with_suffix(".json").write_text(
         json.dumps(doc, indent=1, ensure_ascii=False), encoding="utf-8"
     )
-    out.with_suffix(".html").write_text(build_html(doc, sel), encoding="utf-8")
+    try:
+        html_doc = build_html(doc, sel)
+    except Exception as exc:  # the JSON (the evidence the gate reads) is already written; the HTML is a view
+        print(f"warning: HTML report failed: {short(exc, 300)}", file=sys.stderr)
+        html_doc = (
+            "<!doctype html><meta charset='utf-8'><title>matrix report failed</title>"
+            f"<p>HTML report failed: {html.escape(short(exc, 300))}; see the JSON next to this file.</p>"
+        )
+    out.with_suffix(".html").write_text(html_doc, encoding="utf-8")
     t = doc["summary"]["total"]
     print(
         f"rows {t['enumerated']} executed {t['executed']} PASS {t['PASS']} FAIL {t['FAIL']} BLOCKED {t['BLOCKED']} "
