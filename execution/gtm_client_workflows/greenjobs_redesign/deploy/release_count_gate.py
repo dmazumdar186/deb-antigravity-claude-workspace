@@ -12,6 +12,17 @@ description: Operator-approved split (2026-12-15, a principle, not a waiver): ev
                       missing, failed, incomplete, stale, sha, env, artifact, unverifiable (a production_only case
                       the post-deploy step cannot run, so a deploy would be rolled back by construction).
       post-deploy     production_only cases from a matrix_run on live: exit 1 unless every one is PASS.
+      impact          (git, offline) maintenance change impact of --base..--sha under deploy/release_impact.json:
+                      changed paths (both sides of renames) -> capabilities, plus reverse static importers of changed
+                      Worker src; unmapped files, migrations, capabilities deployed outside promote and missing or
+                      skip-marked capability tests block. Sorted JSON on stdout.
+      check-evidence --mode maintenance  the maintenance promote gate: strict provenance, then baseline_sha == LKG,
+                      the full staging smoke, the recomputed impact, the required CI jobs on the exact sha, the
+                      baseline safety cases + impacted cases (PASS, or COVERED_BY_TEST for a non-baseline
+                      BLOCKED/NOT_AUTOMATED/NOT_RUN case whose capability tests and CI passed), the production_only
+                      protections; every other case is reported as trend with its real status. All 97 reported.
+      post-deploy --mode maintenance --smoke  J6-SMOKE-001 must PASS; protected production_only cases need every
+                      named production smoke check pass (reported PROTECTED_NOT_VERIFIED, never PASS).
       phase-ids       comma list of case ids of one phase (for matrix_run --ids).
       find-staging-run  (network: GitHub API through `gh api`) the run id of the trusted cd-staging run that uploaded
                       artifact <name>-<sha>. Discovery is BY ARTIFACT NAME, never `gh run list --commit`: a manual
@@ -288,6 +299,23 @@ def _row_status(statuses: list[str]) -> str:
     return next(s for s in statuses if s != "PASS")
 
 
+def judge_case(case: dict, row: object) -> tuple[str, list[str] | None]:
+    """(status, site gap) of one pre_deploy case from its evidence row. A gap (not None) means a PASS on only some of
+    the case's listed sites: incomplete, never a PASS. A NOT-BUILT / EXPECTED-FAIL registry hold always wins."""
+    r = row if isinstance(row, dict) else {}
+    sites = r.get("sites") if isinstance(r.get("sites"), dict) else {}
+    st = held_status(case) or str(r.get("status"))
+    if st == "INCOMPLETE":  # build-evidence's mark for a partial-site PASS: judged from the site rows below
+        st = "PASS"
+    if st == "PASS" and (not sites or any(v != "PASS" for v in sites.values())):
+        st = _row_status([str(v) for v in sites.values()]) if sites else "NOT_RUN"
+    gap = missing_sites(case, sites)
+    if st == "PASS" and (gap or not required_sites(case)):
+        # every site the case lists needs its own PASS row; a partial PASS is incomplete, never a PASS
+        return "INCOMPLETE", gap or ["<registry lists no sites>"]
+    return st, None
+
+
 def build_evidence(
     matrices: list[dict],
     sha: str,
@@ -297,6 +325,9 @@ def build_evidence(
     cases_sha: str,
     artifact: dict,
     now: dt.datetime | None = None,
+    baseline_sha: str | None = None,
+    staging_smoke: dict | None = None,
+    impact: dict | None = None,
 ) -> dict:
     """Merge this run's matrix_run results (one per --needs) into one evidence doc. For each (case, site) the row of
     the run whose meta.needs equals the case's needs wins; a case no run enumerated is left out (the gate then
@@ -338,7 +369,7 @@ def build_evidence(
         out_cases[c["id"]] = {"phase": c.get("phase"), "status": st, "sites": sites, "matrix_status": c.get("matrix_status")}
         if gap:
             out_cases[c["id"]]["missing_sites"] = gap
-    return {
+    doc = {
         "kind": EVIDENCE_KIND,
         "schema": 1,
         "run_id": run_id,
@@ -350,6 +381,15 @@ def build_evidence(
         "matrix_runs": runs,
         "cases": out_cases,
     }
+    # maintenance-mode fields (release_impact.json): the baseline the change set is measured from, this run's staging
+    # smoke summary and the impact computed from the payload; absent unless given (strict evidence is unchanged)
+    if baseline_sha is not None:
+        doc["baseline_sha"] = baseline_sha
+    if staging_smoke is not None:
+        doc["staging_smoke"] = staging_smoke
+    if impact is not None:
+        doc["impact"] = impact
+    return doc
 
 
 def check_evidence(
@@ -423,17 +463,9 @@ def check_evidence(
         for cid in pre:
             if cid not in ev["cases"]:
                 continue
-            r = ev["cases"][cid] if isinstance(ev["cases"][cid], dict) else {}
-            sites = r.get("sites") if isinstance(r.get("sites"), dict) else {}
-            st = held_status(reg[cid]) or str(r.get("status"))
-            if st == "INCOMPLETE":  # build-evidence's mark for a partial-site PASS: judged from the site rows below
-                st = "PASS"
-            if st == "PASS" and (not sites or any(v != "PASS" for v in sites.values())):
-                st = _row_status([str(v) for v in sites.values()]) if sites else "NOT_RUN"
-            gap = missing_sites(reg[cid], sites)
-            if st == "PASS" and (gap or not required_sites(reg[cid])):
-                # every site the case lists needs its own PASS row; a partial PASS is incomplete, never a PASS
-                site_gaps[cid] = gap or ["<registry lists no sites>"]
+            st, gap = judge_case(reg[cid], ev["cases"][cid])
+            if gap is not None:
+                site_gaps[cid] = gap
                 continue
             by_status.setdefault(st, []).append(cid)
         if site_gaps:
@@ -608,6 +640,583 @@ def post_deploy_check(matrix: object, cases: list[dict], cases_sha: str, sha: st
             "results": res, "problems": probs}
 
 
+# ── maintenance release gate (release_impact.json; strict mode above stays available) ──────────────────────────
+# A maintenance release changes a known set of files on top of the live last-known-good (LKG) release. The required
+# cases are the baseline safety cases plus the cases of every capability the change set touches; every one must PASS on
+# staging on each listed site, except that a BLOCKED / NOT_AUTOMATED / not-run non-baseline case counts as
+# COVERED_BY_TEST when every touched capability that lists it has its tests at the payload sha (no skip marker) and
+# its CI jobs succeeded on that exact sha. Every other case is reported as `trend` with its real status. The policy
+# file is the only source of non-blocking rules; nothing is waived because it fails or lacks automation.
+
+POLICY = Path(__file__).resolve().parent / "release_impact.json"
+STAGING_RUN_ID = re.compile(r"^cd-staging-\d+-\d+$")
+WORKER_SRC = _G + "platform_worker/src/"
+COVERABLE = ("BLOCKED", "NOT_AUTOMATED", "NOT_RUN")
+MAINT_CLASSES = REJECTION_CLASSES + ("provenance", "baseline", "smoke", "impact", "ci", "protection")
+# Static import rule (documented in the directive): `import ... from '<rel>'`, `export ... from '<rel>'`,
+# side-effect `import '<rel>'` and literal `import('<rel>')`, relative specifiers only ('./', '../'). A specifier
+# resolves to the exact path, then '<path>.js', then '<path>/index.js'. Comments are not stripped: a commented-out
+# import over-counts (safe direction), it never hides an edge.
+_IMPORT_RE = re.compile(
+    r"""\b(?:import|export)\s[^;'"`]*?\bfrom\s*(['"])(\.{1,2}/[^'"]+)\1"""
+    r"""|\bimport\s*(['"])(\.{1,2}/[^'"]+)\3"""
+    r"""|\bimport\s*\(\s*(['"])(\.{1,2}/[^'"]+)\5\s*\)"""
+)
+
+
+def load_policy(path: Path = POLICY) -> dict:
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(doc, dict) or not isinstance(doc.get("capabilities"), dict):
+        raise ValueError(f"{path} has no capabilities object")
+    return doc
+
+
+def glob_re(pattern: str) -> re.Pattern:
+    """'**' matches anything including '/', '*' anything but '/', '?' one non-'/' character; the rest is literal."""
+    out, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith("**", i):
+            out.append(".*")
+            i += 2
+        elif pattern[i] == "*":
+            out.append("[^/]*")
+            i += 1
+        elif pattern[i] == "?":
+            out.append("[^/]")
+            i += 1
+        else:
+            out.append(re.escape(pattern[i]))
+            i += 1
+    return re.compile("^" + "".join(out) + "$")
+
+
+def path_matches(path: str, globs: list[str]) -> bool:
+    return any(glob_re(g).match(path) for g in globs)
+
+
+def _git(repo: Path, *args: str) -> tuple[int, bytes]:
+    import subprocess  # noqa: PLC0415
+
+    try:
+        p = subprocess.run(["git", *args], cwd=repo, capture_output=True, timeout=120, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 1, str(e).encode()
+    return p.returncode, p.stdout
+
+
+def _resolve_commit(repo: Path, ref: str) -> str | None:
+    if not re.fullmatch(r"[0-9a-f]{7,40}", ref or ""):
+        return None
+    rc, out = _git(repo, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    full = out.decode().strip()
+    return full if rc == 0 and SHA40.match(full) else None
+
+
+def changed_paths(repo: Path, base: str, sha: str) -> list[dict]:
+    """git diff --name-status -M base..sha, both sides of a rename or copy kept. Raises ValueError if git fails."""
+    rc, out = _git(repo, "diff", "--name-status", "-z", "-M", f"{base}..{sha}")
+    if rc:
+        raise ValueError(f"git diff {base[:12]}..{sha[:12]} failed")
+    parts = out.decode("utf-8", "replace").split("\0")
+    res, i = [], 0
+    while i < len(parts) and parts[i]:
+        st = parts[i]
+        n = 2 if st[:1] in ("R", "C") else 1
+        res.append({"status": st[:1], "paths": parts[i + 1:i + 1 + n]})
+        i += 1 + n
+    return res
+
+
+def _tree_files(repo: Path, sha: str, prefix: str) -> list[str]:
+    rc, out = _git(repo, "ls-tree", "-r", "-z", "--name-only", sha, "--", prefix)
+    if rc:
+        raise ValueError(f"git ls-tree {sha[:12]} {prefix} failed")
+    return sorted(f for f in out.decode("utf-8", "replace").split("\0") if f)
+
+
+def _show(repo: Path, sha: str, path: str) -> str | None:
+    rc, out = _git(repo, "show", f"{sha}:{path}")
+    return out.decode("utf-8", "replace") if rc == 0 else None
+
+
+def worker_importers(repo: Path, sha: str) -> dict[str, set[str]]:
+    """Reverse static import graph of platform_worker/src at <sha>: target file -> files that import it."""
+    import posixpath  # noqa: PLC0415
+
+    files = _tree_files(repo, sha, WORKER_SRC)
+    have = set(files)
+    rev: dict[str, set[str]] = {}
+    for f in files:
+        if not f.endswith((".js", ".mjs")):
+            continue
+        src = _show(repo, sha, f) or ""
+        for m in _IMPORT_RE.finditer(src):
+            spec = m.group(2) or m.group(4) or m.group(6)
+            tgt = posixpath.normpath(posixpath.join(posixpath.dirname(f), spec))
+            for cand in (tgt, tgt + ".js", tgt + "/index.js"):
+                if cand in have:
+                    rev.setdefault(cand, set()).add(f)
+                    break
+    return rev
+
+
+def _closure(seeds: set[str], rev: dict[str, set[str]]) -> dict[str, str]:
+    """importer -> the changed file it (transitively) depends on; seeds themselves excluded."""
+    via: dict[str, str] = {}
+    todo = sorted(seeds)
+    origin = {s: s for s in seeds}
+    while todo:
+        cur = todo.pop(0)
+        for imp in sorted(rev.get(cur, ())):
+            if imp in origin:
+                continue
+            origin[imp] = origin[cur]
+            via[imp] = origin[cur]
+            todo.append(imp)
+    return via
+
+
+def skip_markers(policy: dict) -> list[re.Pattern]:
+    return [re.compile(x) for x in policy.get("skip_markers_regex") or []]
+
+
+def test_problems(repo: Path, sha: str, tests: list[str], markers: list[re.Pattern]) -> list[str]:
+    """Why the listed tests cannot vouch at <sha>: absent, or carrying a skip marker (the matching text quoted)."""
+    out = []
+    if not tests:
+        return ["capability lists no tests"]
+    for t in tests:
+        body = _show(repo, sha, t)
+        if body is None:
+            out.append(f"{t} absent at {sha[:12]}")
+            continue
+        for mk in markers:
+            m = mk.search(body)
+            if m:
+                line = body[: m.start()].count("\n") + 1
+                out.append(f"{t}:{line} skip marker {m.group(0)!r}")
+                break
+    return out
+
+
+def capabilities_for(path: str, policy: dict) -> list[str]:
+    return sorted(n for n, c in policy["capabilities"].items() if path_matches(path, c.get("paths") or []))
+
+
+def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, cases: list[dict] | None = None) -> dict:
+    """Deterministic change impact of base..sha under the policy. verdict PASS only with no blocking reason."""
+    policy = policy or load_policy()
+    if cases is None:
+        cases = _cases()[0]
+    phase = {c["id"]: c.get("phase") for c in cases}
+    blocking: list[str] = []
+    b, s = _resolve_commit(repo, base), _resolve_commit(repo, sha)
+    rep: dict = {"base": b or base, "sha": s or sha, "policy_sha256": hashlib.sha256(
+        json.dumps(policy, sort_keys=True).encode()).hexdigest()}
+    if not b or not s:
+        blocking.append(f"[impact] base {base!r} or sha {sha!r} is not a commit in {repo}")
+        return {**rep, "verdict": "FAIL", "blocking": blocking}
+    rc, _ = _git(repo, "merge-base", "--is-ancestor", b, s)
+    if rc != 0:
+        blocking.append(f"[baseline] baseline {b[:12]} is not an ancestor of {s[:12]}")
+        return {**rep, "verdict": "FAIL", "blocking": blocking}
+    entries = changed_paths(repo, b, s)
+    paths = sorted({p for e in entries for p in e["paths"]})
+    files: dict[str, list[str]] = {}
+    non_runtime, unmapped, migrations = [], [], []
+    for p in paths:
+        caps = capabilities_for(p, policy)
+        if path_matches(p, policy.get("migrations_paths") or []):
+            migrations.append(p)
+        if caps:
+            files[p] = caps
+        elif path_matches(p, policy.get("non_runtime") or []):
+            non_runtime.append(p)
+        else:
+            unmapped.append(p)
+    seeds = {p for p in paths if p.startswith(WORKER_SRC)}
+    propagated: dict[str, str] = {}
+    for commit in (b, s):  # importers at both ends: a deleted module's former importers changed behaviour too
+        if seeds:
+            for imp, origin in _closure(seeds, worker_importers(repo, commit)).items():
+                if imp not in seeds:
+                    propagated.setdefault(imp, origin)
+    prop_caps: dict[str, list[str]] = {}
+    for imp in sorted(propagated):
+        caps = capabilities_for(imp, policy)
+        if caps:
+            prop_caps[imp] = caps
+        else:
+            unmapped.append(imp)
+    if unmapped:
+        blocking.append(f"[impact] {len(unmapped)} unmapped file(s) (no capability, not non_runtime): {sorted(set(unmapped))}")
+    if migrations:
+        blocking.append(f"[impact] migration change(s) are never a maintenance release: {migrations}")
+    touched = sorted({c for v in list(files.values()) + list(prop_caps.values()) for c in v})
+    markers = skip_markers(policy)
+    caps_rep: dict[str, dict] = {}
+    for name in touched:
+        c = policy["capabilities"][name]
+        tp = test_problems(repo, s, list(c.get("tests") or []), markers)
+        caps_rep[name] = {
+            "tests_ok": not tp,
+            "test_problems": tp,
+            "ci_jobs": sorted(c.get("ci_jobs") or []),
+            "cases": sorted(x for x in c.get("cases") or [] if phase.get(x) == "pre_deploy"),
+            "deployed_by_promote": bool(c.get("deployed_by_promote")),
+            "tooling": bool(c.get("tooling")),
+        }
+        if tp:
+            blocking.append(f"[impact] capability {name}: tests cannot vouch: {tp}")
+        if c.get("blocks_in_maintenance"):
+            blocking.append(f"[impact] capability {name} changed: {c.get('rationale')}")
+        if not c.get("deployed_by_promote") and not c.get("tooling"):
+            why = c.get("block_reason") or "is deployed outside release.py promote"
+            blocking.append(f"[impact] capability {name} changed: {why}")
+    baseline = sorted((policy.get("baseline_safety_cases") or {}).keys())
+    required = sorted(set(baseline) | {x for v in caps_rep.values() for x in v["cases"]})
+    return {
+        **rep,
+        "verdict": "FAIL" if blocking else "PASS",
+        "blocking": blocking,
+        "changed": entries,
+        "files": files,
+        "propagated": {k: {"via": propagated[k], "capabilities": v} for k, v in sorted(prop_caps.items())},
+        "non_runtime": non_runtime,
+        "unmapped": sorted(set(unmapped)),
+        "migrations": migrations,
+        "capabilities": caps_rep,
+        "baseline_cases": baseline,
+        "required_cases": required,
+    }
+
+
+def fetch_check_runs(sha: str, repo: str, fetch=_gh_api, max_pages: int = 20) -> dict[str, str]:
+    """name -> conclusion of the newest check run of each name on <sha>, paginated per_page=100 until a short page.
+    Raises RuntimeError on any API failure (the caller fails closed)."""
+    if not SHA40.match(sha or "") or not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
+        raise RuntimeError(f"check-runs need a 40-hex sha and owner/name repo, got {sha!r} {repo!r}")
+    newest: dict[str, tuple[str, int, str]] = {}
+    for page in range(1, max_pages + 1):
+        doc = fetch(f"repos/{repo}/commits/{sha}/check-runs?per_page=100&page={page}")
+        batch = doc.get("check_runs") if isinstance(doc, dict) else None
+        if not isinstance(batch, list):
+            raise RuntimeError("check-runs listing has no 'check_runs' array")
+        for r in batch:
+            if not isinstance(r, dict) or r.get("head_sha", sha) != sha:
+                continue
+            key = (str(r.get("started_at") or ""), int(r.get("id") or 0))
+            name = str(r.get("name"))
+            concl = str(r.get("conclusion") or r.get("status") or "none")
+            if name not in newest or key > newest[name][:2]:
+                newest[name] = (key[0], key[1], concl)
+        if len(batch) < 100:
+            break
+    else:
+        raise RuntimeError(f"check-runs listing exceeded {max_pages} pages")
+    return {k: v[2] for k, v in sorted(newest.items())}
+
+
+def smoke_summary(smoke: object) -> dict | None:
+    if not isinstance(smoke, dict):
+        return None
+    return {
+        "env": smoke.get("env"), "mode": smoke.get("mode"), "sha": smoke.get("sha"), "status": smoke.get("status"),
+        "skipped": list(smoke.get("skipped") or []),
+        "checks": [{"name": c.get("name"), "status": c.get("status")} for c in smoke.get("checks") or [] if isinstance(c, dict)],
+    }
+
+
+def _smoke_status(smoke: object, name: str) -> str:
+    for c in (smoke or {}).get("checks") or [] if isinstance(smoke, dict) else []:
+        if isinstance(c, dict) and c.get("name") == name:
+            return str(c.get("status"))
+    return "absent"
+
+
+def staging_smoke_problems(sm: object, sha: str, env: str) -> list[str]:
+    if not isinstance(sm, dict):
+        return ["no staging smoke in the evidence"]
+    out = []
+    if sm.get("env") != env:
+        out.append(f"staging smoke env {sm.get('env')!r} != {env!r}")
+    if sm.get("sha") != sha:
+        out.append(f"staging smoke sha {str(sm.get('sha'))[:12]!r} != {sha[:12]!r}")
+    if sm.get("mode") != "full":
+        out.append(f"staging smoke mode {sm.get('mode')!r} is not full")
+    if sm.get("status") != "pass":
+        out.append(f"staging smoke status {sm.get('status')!r} is not pass")
+    checks = sm.get("checks") if isinstance(sm.get("checks"), list) else []
+    if not checks:
+        out.append("staging smoke has no checks")
+    bad = [f"{c.get('name')}={c.get('status')}" for c in checks if not isinstance(c, dict) or c.get("status") != "pass"]
+    if bad or sm.get("skipped"):
+        out.append(f"staging smoke not all pass / skips: {bad[:10]} skipped {list(sm.get('skipped') or [])[:10]}")
+    return out
+
+
+def check_maintenance(
+    ev: object,
+    sha: str,
+    env: str,
+    cases: list[dict],
+    cases_sha: str,
+    artifact: dict | None,
+    impact: dict | None,
+    ci: dict | None,
+    policy: dict,
+    max_age_h: float = MAX_AGE_H_DEFAULT,
+    now: dt.datetime | None = None,
+    baseline: str | None = None,
+    run_prefix: str | None = None,
+) -> dict:
+    """The maintenance promote gate. Provenance as strict mode, then baseline, staging smoke, impact, CI, the required
+    cases and the production_only protections. Reports every one of the registry's cases."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    strict = check_evidence(ev, sha, env, cases, cases_sha, artifact, max_age_h, now)
+    # provenance problems of strict mode stay fail-closed; its all-pre_deploy-PASS and unverifiable judgements are
+    # replaced below by the required set and the named protections
+    probs: list[tuple[str, str]] = []
+    for p in strict["problems"]:
+        cls = p[1:p.index("]")]
+        if cls in ("missing", "stale", "sha", "env", "artifact") or (
+            cls == "incomplete" and ("registry" in p.split("]", 1)[1][:40])):
+            probs.append((cls, p.split("] ", 1)[1]))
+    ev_ok = isinstance(ev, dict) and isinstance(ev.get("cases"), dict)
+    e = ev if ev_ok else {}
+    rid = str(e.get("run_id") or "")
+    if ev_ok and not STAGING_RUN_ID.match(rid):
+        probs.append(("provenance", f"evidence run_id {rid!r} is not cd-staging-<run id>-<attempt>"))
+    if ev_ok and run_prefix and not rid.startswith(run_prefix):
+        probs.append(("provenance", f"evidence run_id {rid!r} is not from staging run {run_prefix!r}"))
+    bsha = e.get("baseline_sha")
+    if ev_ok and not SHA40.match(str(bsha or "")):
+        probs.append(("baseline", f"evidence baseline_sha {bsha!r} is not a 40-hex commit"))
+    if ev_ok and baseline is not None and bsha != baseline:
+        probs.append(("baseline", f"evidence baseline_sha {str(bsha)[:12]!r} != last-known-good {str(baseline)[:12]!r}"))
+    if ev_ok:
+        for x in staging_smoke_problems(e.get("staging_smoke"), sha, env):
+            probs.append(("smoke", x))
+    if not isinstance(impact, dict):
+        probs.append(("impact", "impact could not be computed from the payload"))
+        impact = {}
+    else:
+        for x in impact.get("blocking") or []:
+            cls = x[1:x.index("]")] if x.startswith("[") else "impact"
+            probs.append((cls if cls in MAINT_CLASSES else "impact", x.split("] ", 1)[-1]))
+        if impact.get("base") != bsha and ev_ok:
+            probs.append(("baseline", f"impact computed from {str(impact.get('base'))[:12]!r}, evidence baseline {str(bsha)[:12]!r}"))
+        evi = e.get("impact") if isinstance(e.get("impact"), dict) else None
+        if ev_ok and (evi is None or evi.get("required_cases") != impact.get("required_cases")
+                      or evi.get("base") != impact.get("base")):
+            probs.append(("impact", "evidence impact absent or differs from the impact recomputed from the payload"))
+    req_ci = list(policy.get("required_ci_jobs") or [])
+    if ci is None:
+        probs.append(("ci", "check runs of this sha unavailable (GitHub API)"))
+        ci = {}
+    else:
+        bad = {j: ci.get(j, "absent") for j in req_ci if ci.get(j) != "success"}
+        if bad:
+            probs.append(("ci", f"required CI job(s) not success on {sha[:12]}: {bad}"))
+    baseline_cases = set((policy.get("baseline_safety_cases") or {}).keys())
+    required = set(impact.get("required_cases") or baseline_cases)
+    caps = impact.get("capabilities") or {}
+
+    def cap_vouches(name: str) -> str | None:
+        c = caps.get(name) or {}
+        if not c.get("tests_ok"):
+            return f"{name} tests: {c.get('test_problems')}"
+        miss = {j: ci.get(j, "absent") for j in c.get("ci_jobs") or [] if ci.get(j) != "success"}
+        return f"{name} CI not success: {miss}" if miss else None
+
+    reg = {c["id"]: c for c in cases}
+    ev_cases = e.get("cases") if ev_ok else {}
+    smoke = e.get("staging_smoke")
+    prot = policy.get("production_only_protections") or {}
+    res: dict[str, dict] = {}
+    for c in cases:
+        cid = c["id"]
+        if c.get("phase") == "production_only":
+            if cid in prot:
+                plist, fails = [], []
+                for pr in prot[cid].get("pre") or []:
+                    if "staging_case" in pr:
+                        st = judge_case(reg[pr["staging_case"]], ev_cases.get(pr["staging_case"]))[0] if pr["staging_case"] in reg else "UNKNOWN"
+                        plist.append(f"staging case {pr['staging_case']}={st}")
+                        ok = st == "PASS"
+                    elif "staging_smoke" in pr:
+                        st = _smoke_status(smoke, pr["staging_smoke"])
+                        plist.append(f"staging smoke {pr['staging_smoke']}={st}")
+                        ok = st == "pass" and not staging_smoke_problems(smoke, sha, env)
+                    else:
+                        plist.append(f"unknown protection {pr}")
+                        ok = False
+                    if not ok:
+                        fails.append(plist[-1])
+                if not prot[cid].get("pre") or not prot[cid].get("post"):
+                    fails.append("protections incomplete (needs pre and post)")
+                if fails:
+                    probs.append(("protection", f"{cid} protection missing or not PASS: {fails}"))
+                res[cid] = {"phase": "production_only", "status": "FAIL" if fails else "PROTECTED_NOT_VERIFIED",
+                            "required": True, "protections": plist,
+                            "post_deploy_protections": [p.get("production_smoke") for p in prot[cid].get("post") or []]}
+            elif c.get("needs") in POST_DEPLOY_RUNNER_NEEDS and not held_status(c):
+                res[cid] = {"phase": "production_only", "status": "SCHEDULED_POST_DEPLOY", "required": True}
+            else:
+                probs.append(("unverifiable", f"{cid}: production_only, no post-deploy runner and no named protection"))
+                res[cid] = {"phase": "production_only", "status": "FAIL", "required": True}
+            continue
+        row_present = cid in (ev_cases or {})
+        st, gap = judge_case(c, ev_cases.get(cid)) if row_present else (held_status(c) or "NOT_RUN", None)
+        if cid not in required:
+            res[cid] = {"phase": "pre_deploy", "status": "trend", "evidence_status": st, "required": False}
+            continue
+        entry = {"phase": "pre_deploy", "evidence_status": st, "required": True, "baseline": cid in baseline_cases}
+        if st == "PASS":
+            entry["status"] = "PASS"
+        elif st in COVERABLE and cid not in baseline_cases:
+            listing = sorted(n for n, v in caps.items() if cid in (v.get("cases") or []))
+            why = [w for w in (cap_vouches(n) for n in listing) if w] if listing else ["no touched capability lists it"]
+            if why:
+                entry["status"] = "FAIL"
+                entry["reason"] = f"{st}, not covered: {why}"
+                probs.append(("failed", f"{cid} {st} and not COVERED_BY_TEST: {why}"))
+            else:
+                entry["status"] = "COVERED_BY_TEST"
+                entry["covered_by"] = listing
+        else:
+            entry["status"] = "FAIL"
+            entry["reason"] = f"{st}" + (f" missing sites {gap}" if gap else "") + (" (baseline safety case)" if cid in baseline_cases else "")
+            cls = "incomplete" if gap else "failed"
+            probs.append((cls, f"{cid} required: {entry['reason']}"))
+        res[cid] = entry
+    counts: dict[str, int] = {}
+    trend: dict[str, int] = {}
+    for v in res.values():
+        counts[v["status"]] = counts.get(v["status"], 0) + 1
+        if v["status"] == "trend":
+            trend[v["evidence_status"]] = trend.get(v["evidence_status"], 0) + 1
+    classes = sorted({c for c, _ in probs}, key=MAINT_CLASSES.index)
+    return {
+        "gate": "staging_evidence_maintenance",
+        "verdict": "FAIL" if probs else "PASS",
+        "classes": classes,
+        "problems": [f"[{c}] {m}" for c, m in probs],
+        "sha": sha,
+        "env": env,
+        "run_id": e.get("run_id"),
+        "baseline_sha": bsha,
+        "evaluated_at": now.isoformat(timespec="seconds"),
+        "max_age_h": strict["max_age_h"],
+        "cases_json_sha256": cases_sha,
+        "cases_total": len(res),
+        "counts": dict(sorted(counts.items())),
+        "trend_by_status": dict(sorted(trend.items())),
+        "required_cases": sorted(required),
+        "impact": {k: impact.get(k) for k in ("base", "sha", "verdict", "blocking", "unmapped", "files", "propagated")}
+                  | {"capabilities": sorted(caps)},
+        "ci": ci,
+        "cases": res,
+    }
+
+
+def run_check_maintenance(
+    evidence_path: Path | None,
+    sha: str,
+    env: str,
+    max_age_h: float = MAX_AGE_H_DEFAULT,
+    cases_path: Path = CASES,
+    evidence_dir: Path = EVIDENCE,
+    repo: Path = ROOT,
+    gh_repo: str | None = None,
+    baseline: str | None = None,
+    run_prefix: str | None = None,
+    fetch=_gh_api,
+    policy_path: Path = POLICY,
+    now: dt.datetime | None = None,
+) -> dict:
+    """Read, recompute impact from the payload checkout, fetch CI, evaluate, write the report, return it."""
+    cases, cases_sha = _cases(cases_path)
+    policy = load_policy(policy_path)
+    ev = None
+    if evidence_path is not None:
+        try:
+            ev = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            ev = None
+    try:
+        art = artifact_identity(repo)
+    except ValueError:
+        art = None
+    impact = None
+    base = (ev or {}).get("baseline_sha") if isinstance(ev, dict) else None
+    if base:
+        try:
+            impact = compute_impact(Path(repo), str(base), sha, policy, cases)
+        except (ValueError, OSError) as e:
+            print(f"impact: {e}", file=sys.stderr)
+    ci = None
+    try:
+        ci = fetch_check_runs(sha, gh_repo or "", fetch)
+    except RuntimeError as e:
+        print(f"check-runs: {e}", file=sys.stderr)
+    rep = check_maintenance(ev, sha, env, cases, cases_sha, art, impact, ci, policy, max_age_h, now, baseline, run_prefix)
+    d = Path(evidence_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    tag = sha[:12] if SHA40.match(sha or "") else "nosha"
+    (d / f"staging_evidence_maintenance_gate_{tag}.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    return rep
+
+
+def post_deploy_maintenance(matrix: object, smoke: object, cases: list[dict], cases_sha: str, sha: str | None,
+                            policy: dict) -> dict:
+    """Maintenance post-deploy: production_only cases with a post-deploy runner (J6-SMOKE-001) must PASS on live; a
+    protected case is PROTECTED_NOT_VERIFIED when every named production smoke check is present and pass, else FAIL.
+    A protected case is never PASS. Any FAIL -> the workflow rolls back."""
+    prot = policy.get("production_only_protections") or {}
+    probs: list[str] = []
+    m = matrix if isinstance(matrix, dict) else {}
+    meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
+    scheduled = [c for c in cases if c.get("phase") == "production_only" and c["id"] not in prot]
+    if scheduled and not m:
+        probs.append("[missing] no post-deploy matrix results")
+    if m and meta.get("env") != "live":
+        probs.append(f"[env] post-deploy matrix env {meta.get('env')!r} != 'live'")
+    if m and meta.get("cases_sha256") != cases_sha:
+        probs.append("[incomplete] post-deploy matrix ran a different registry")
+    sm = smoke if isinstance(smoke, dict) else None
+    if sm is None:
+        probs.append("[missing] no production smoke.json")
+    else:
+        if sm.get("env") != "production":
+            probs.append(f"[env] smoke env {sm.get('env')!r} != 'production'")
+        if sha and sm.get("sha") != sha:
+            probs.append(f"[sha] smoke sha {str(sm.get('sha'))[:12]!r} != {sha[:12]!r}")
+    rows: dict[str, list[str]] = {}
+    for r in m.get("rows") or []:
+        rows.setdefault(str(r.get("case_id")), []).append(str(r.get("status")))
+    res = {}
+    for c in cases:
+        if c.get("phase") != "production_only":
+            continue
+        cid = c["id"]
+        if cid in prot:
+            names = [p.get("production_smoke") for p in prot[cid].get("post") or []]
+            got = {n: (_smoke_status(sm, n) if sm else "absent") for n in names}
+            bad = {n: s for n, s in got.items() if s != "pass"}
+            ok = bool(names) and not bad and sm is not None and not any(p.startswith(("[env] smoke", "[sha] smoke")) for p in probs)
+            res[cid] = "PROTECTED_NOT_VERIFIED" if ok else "FAIL"
+            if not ok:
+                probs.append(f"[protection] {cid}: post-deploy protection missing or not pass: {bad or 'smoke invalid'}")
+            continue
+        st = held_status(c) or _row_status(rows.get(cid, []))
+        res[cid] = st
+        if st != "PASS":
+            probs.append(f"[failed] {cid}: {st}")
+    return {"gate": "post_deploy_production_only", "mode": "maintenance", "verdict": "FAIL" if probs else "PASS",
+            "sha": sha, "results": res, "problems": probs}
+
+
 def _cli(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description="GreenJobs staging-evidence / post-deploy gates (offline)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -618,6 +1227,8 @@ def _cli(argv: list[str]) -> int:
     b.add_argument("--matrix", type=Path, action="append", default=[], help="matrix_run JSON (repeat per --needs)")
     b.add_argument("--out", type=Path, required=True)
     b.add_argument("--payload-dir", type=Path, default=ROOT, help="checkout of the release sha (artifact identity source)")
+    b.add_argument("--baseline", default=None, help="maintenance: last-known-good sha the change set is measured from")
+    b.add_argument("--smoke", type=Path, default=None, help="maintenance: this run's staging smoke.json")
     c = sub.add_parser("check-evidence")
     c.add_argument("--evidence", type=Path, default=None)
     c.add_argument("--sha", required=True)
@@ -625,6 +1236,14 @@ def _cli(argv: list[str]) -> int:
     c.add_argument("--max-age-h", type=float, default=MAX_AGE_H_DEFAULT)
     c.add_argument("--evidence-dir", type=Path, default=EVIDENCE)
     c.add_argument("--payload-dir", type=Path, default=ROOT, help="checkout of the release sha (artifact identity source)")
+    c.add_argument("--mode", choices=("strict", "maintenance"), default="strict")
+    c.add_argument("--baseline", default=None, help="maintenance: last-known-good sha the evidence must be measured from")
+    c.add_argument("--repo", default=None, help="maintenance: owner/name for the CI check-runs of --sha")
+    c.add_argument("--run-prefix", default=None, help="maintenance: evidence run_id must start with this")
+    g = sub.add_parser("impact")
+    g.add_argument("--base", required=True)
+    g.add_argument("--sha", required=True)
+    g.add_argument("--payload-dir", type=Path, default=ROOT, help="git checkout holding both commits")
     f = sub.add_parser("find-staging-run")
     f.add_argument("--sha", required=True)
     f.add_argument("--artifact", choices=STAGING_ARTIFACTS, required=True)
@@ -633,6 +1252,8 @@ def _cli(argv: list[str]) -> int:
     p.add_argument("--matrix", type=Path, required=True)
     p.add_argument("--sha", default=None)
     p.add_argument("--out", type=Path, default=None)
+    p.add_argument("--mode", choices=("strict", "maintenance"), default="strict")
+    p.add_argument("--smoke", type=Path, default=None, help="maintenance: production smoke.json of this deploy")
     i = sub.add_parser("phase-ids")
     i.add_argument("--phase", choices=PHASES, required=True)
     a = ap.parse_args(argv)
@@ -656,10 +1277,30 @@ def _cli(argv: list[str]) -> int:
     if a.cmd == "phase-ids":
         print(",".join(phase_ids(cases, a.phase)))
         return 0
+    if a.cmd == "impact":
+        try:
+            imp = compute_impact(a.payload_dir, a.base, a.sha, None, cases)
+        except (OSError, ValueError) as e:
+            print(f"impact: {e}", file=sys.stderr)
+            return 2
+        print(json.dumps(imp, indent=1, sort_keys=True))
+        return 0 if imp["verdict"] == "PASS" else 1
     if a.cmd == "build-evidence":
         try:
             ms = [json.loads(Path(x).read_text(encoding="utf-8")) for x in a.matrix]
-            doc = build_evidence(ms, a.sha, a.env, a.run_id, cases, cases_sha, artifact_identity(a.payload_dir))
+            extra: dict = {}
+            if a.baseline is not None:
+                extra["baseline_sha"] = _resolve_commit(a.payload_dir, a.baseline) or a.baseline
+                try:
+                    extra["impact"] = compute_impact(a.payload_dir, a.baseline, a.sha, None, cases)
+                except (OSError, ValueError) as e:
+                    extra["impact"] = {"verdict": "FAIL", "error": str(e)}
+            if a.smoke is not None:
+                try:
+                    extra["staging_smoke"] = smoke_summary(json.loads(a.smoke.read_text(encoding="utf-8"))) or {}
+                except (OSError, ValueError):
+                    extra["staging_smoke"] = {}  # unreadable smoke: recorded empty, the maintenance gate rejects it
+            doc = build_evidence(ms, a.sha, a.env, a.run_id, cases, cases_sha, artifact_identity(a.payload_dir), **extra)
         except (OSError, ValueError) as e:
             print(f"build-evidence: {e}", file=sys.stderr)
             return 2
@@ -670,6 +1311,14 @@ def _cli(argv: list[str]) -> int:
             st[v["status"]] = st.get(v["status"], 0) + 1
         print(f"staging evidence {a.out}: {len(doc['cases'])} cases {dict(sorted(st.items()))}")
         return 0
+    if a.cmd == "check-evidence" and a.mode == "maintenance":
+        rep = run_check_maintenance(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir,
+                                    repo=a.payload_dir, gh_repo=a.repo, baseline=a.baseline, run_prefix=a.run_prefix)
+        print(f"staging evidence maintenance gate {rep['verdict']} {rep['classes']}: {rep['cases_total']} cases "
+              f"{rep['counts']} trend {rep['trend_by_status']}")
+        for x in rep["problems"]:
+            print(f"  - {x}", file=sys.stderr)
+        return 0 if rep["verdict"] == "PASS" else 1
     if a.cmd == "check-evidence":
         rep = run_check_evidence(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir, repo=a.payload_dir)
         print(f"staging evidence gate {rep['verdict']} {rep['classes']}: {rep['pre_deploy_pass']}/"
@@ -681,7 +1330,19 @@ def _cli(argv: list[str]) -> int:
         m = json.loads(Path(a.matrix).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         m = None
-    rep = post_deploy_check(m, cases, cases_sha, a.sha)
+    if a.mode == "maintenance":
+        try:
+            sm = json.loads(a.smoke.read_text(encoding="utf-8")) if a.smoke else None
+        except (OSError, ValueError):
+            sm = None
+        try:
+            pol = load_policy()
+        except (OSError, ValueError) as e:
+            print(f"release_impact.json unreadable: {e}", file=sys.stderr)
+            return 2
+        rep = post_deploy_maintenance(m, sm, cases, cases_sha, a.sha, pol)
+    else:
+        rep = post_deploy_check(m, cases, cases_sha, a.sha)
     if a.out:
         a.out.parent.mkdir(parents=True, exist_ok=True)
         a.out.write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
@@ -693,7 +1354,7 @@ def _cli(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids", "find-staging-run"):
+    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids", "find-staging-run", "impact"):
         return _cli(argv)
     ap = argparse.ArgumentParser(
         description="GreenJobs 97/97 release count gate (offline)"

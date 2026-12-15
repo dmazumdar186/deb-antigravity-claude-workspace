@@ -2702,6 +2702,32 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
             raise GateError(msg)
         print(f"[production] GATE (would refuse on --execute): {msg}")
         return
+    if getattr(args, "gate_mode", "strict") == "maintenance":
+        # Maintenance gate (release_impact.json): the evidence must be measured from the stored last-known-good
+        # release, so lkg.json must exist and name a sha; bootstrap writes sha None, which fails closed here.
+        ledger_dir = getattr(args, "ledger_dir", None) or (ROOT / ".tmp" / "greenjobs_release" / args.env)
+        lkg = read_json_file(Path(ledger_dir) / LKG_FILE)
+        lkg_sha = (lkg or {}).get("sha")
+        if not lkg_sha or not re.fullmatch(r"[0-9a-f]{40}", str(lkg_sha)):
+            raise GateError(f"staging evidence maintenance gate FAIL [baseline]: {ledger_dir}/{LKG_FILE} has no 40-hex sha "
+                            f"({lkg_sha!r}); a maintenance release needs a known last-known-good baseline")
+        try:
+            ev_base = json.loads(Path(args.staging_evidence).read_text(encoding="utf-8")).get("baseline_sha")
+        except (OSError, ValueError, AttributeError) as e:
+            raise GateError(f"staging evidence maintenance gate FAIL [missing]: evidence unreadable ({e})") from e
+        if ev_base != lkg_sha:
+            raise GateError(f"staging evidence maintenance gate FAIL [baseline]: evidence baseline_sha "
+                            f"{str(ev_base)[:12]!r} != last-known-good {str(lkg_sha)[:12]!r}")
+        rep = gate.run_check_maintenance(
+            args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
+            **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}), repo=payload_root(),
+            gh_repo=os.environ.get("GITHUB_REPOSITORY"), baseline=lkg_sha,
+        )
+        if rep["verdict"] != "PASS":
+            raise GateError(f"staging evidence maintenance gate FAIL {rep['classes']}: " + "; ".join(rep["problems"]))
+        print(f"staging evidence maintenance gate PASS: {rep['counts']} of {rep['cases_total']} cases, "
+              f"run {rep['run_id']}, env {env}, baseline {lkg_sha[:12]}")
+        return
     rep = gate.run_check_evidence(
         args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
         **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}), repo=payload_root(),
@@ -2838,6 +2864,7 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--allow-destructive", action="store_true")
     pp.add_argument("--staging-evidence", type=Path, default=None, help="release_count_gate.py build-evidence JSON from cd-staging of this sha (every pre_deploy case PASS)")
     pp.add_argument("--staging-env", default=None, help="staging env the evidence must come from (default $GREENJOBS_STAGING_ENV or staging)")
+    pp.add_argument("--gate-mode", choices=("strict", "maintenance"), default="strict", help="strict: every pre_deploy case PASS; maintenance: baseline safety + change-impacted cases under deploy/release_impact.json, baseline = lkg.json sha")
     pp.add_argument("--evidence-max-age-h", type=float, default=24, help="reject evidence older than this many hours (default 24, bounded 1..168)")
     pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP); used by --gate-override")
     pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON: validated and recorded for audit only; never skips the staging-evidence check")
