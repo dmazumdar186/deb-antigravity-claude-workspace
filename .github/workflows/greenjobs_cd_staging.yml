@@ -25,10 +25,15 @@ on:
         required: false
         default: ""
         type: string
+      baseline_sha:
+        description: "Full 40-char sha of production's last-known-good release (lkg.json sha); the maintenance gate measures the change set from it"
+        required: true
+        type: string
 
 permissions:
   contents: read
   actions: read
+  checks: read
 
 jobs:
   # Authorize BEFORE the deploy queue (audit 14 Dec, finding 3): no environment, no secrets, no concurrency group, so an
@@ -259,6 +264,9 @@ jobs:
         if: steps.deploy.outcome == 'success'
         env:
           RUN_ID: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
+          # maintenance gate (deploy/release_impact.json): a workflow_run has no baseline input, so it fails closed
+          BASELINE: ${{ inputs.baseline_sha }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
           files=()
@@ -267,11 +275,13 @@ jobs:
               || echo "::warning::matrix $needs had failures (judged by the promote gate)"
             [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
           done
+          [[ "$BASELINE" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::baseline_sha (40-hex lkg sha) is required for the maintenance gate"; BASELINE=missing; }
           python "$GJ/release_count_gate.py" build-evidence --sha "$SHA" --env "$STAGE_ENV" --run-id "$RUN_ID" \
-            "${files[@]}" --out "$LEDGER/staging_evidence.json" --payload-dir .
-          python "$GJ/release_count_gate.py" check-evidence --evidence "$LEDGER/staging_evidence.json" \
+            "${files[@]}" --out "$LEDGER/staging_evidence.json" --payload-dir . \
+            --baseline "$BASELINE" --smoke "$LEDGER/smoke.json"
+          python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence "$LEDGER/staging_evidence.json" \
             --sha "$SHA" --env "$STAGE_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
-            || echo "::warning::staging evidence would not pass the promote gate yet (see the classes above)"
+            --repo "$GITHUB_REPOSITORY" --run-prefix "$RUN_ID"
 
       - name: Upload staging evidence artifact (read by greenjobs-promote for exactly this sha)
         if: always() && steps.evidence.outcome != 'skipped'

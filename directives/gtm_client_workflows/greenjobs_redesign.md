@@ -1006,3 +1006,17 @@ the schema and the counts by journey, status and needs.
      link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
      id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
      out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
+
+## Maintenance release gate (2026-12-15)
+
+`release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
+
+1. **Policy file.** It holds capabilities (paths, cases, tests, ci_jobs, deployed_by_promote, tooling), 15 baseline safety cases, non_runtime globs, migrations paths, production_only protections and the required CI jobs. In globs, `**` matches anything; `*` and `?` stay inside one path segment. A capability match wins over non_runtime.
+2. **Impact rule (`impact BASE SHA`).** `git diff -z -M` from the last-known-good sha to the payload; both sides of a rename count. These block: an unmapped file (there is no "harmless" path); any migration; a capability whose tests are absent, unlisted or carry a skip marker; `blocks_in_maintenance`; and a capability that is neither deployed by promote nor tooling (for example `legacy_domain_redirects`, which promote does not deploy). Required cases = the baseline set plus the pre_deploy cases of every touched capability.
+3. **Import rule.** A change to a worker source file also touches every module that imports it, through static, side-effect and dynamic relative imports, at both the base and the payload sha.
+4. **Skip markers.** `.skip`, `xit` and `xdescribe` count as skip markers; `skipif` does not (it is an environment guard).
+5. **COVERED_BY_TEST.** A required BLOCKED, NOT_AUTOMATED or NOT_RUN case passes only if every touched capability that lists it has OK tests and its CI jobs succeeded on the sha. Baseline cases can never be covered this way. Cases outside the required set are reported as `trend` and never counted as PASS.
+6. **Protections.** J1-SIGNIN-006, J2-SIGNIN-001 and J3-PROFILE-001 are always PROTECTED_NOT_VERIFIED. A missing or failed staging protection blocks before deploy; a failed production post check fails `post-deploy`, which rolls the release back. J6-SMOKE-001 must PASS after deploy.
+7. **Fail closed.** These all fail the gate: missing, stale, partial or failed evidence; a wrong sha, environment or artifact; a staging smoke run that is not `full`, not passing or has skips; an evidence impact that differs from the recomputed one; and a required CI check that is absent or not `success` (fetched per page, newest run per name).
+8. **Dispatch input.** `greenjobs_cd_staging.yml` needs `baseline_sha` (the live LKG sha). `release.py promote --gate-mode maintenance` checks it against `lkg.json`.
+9. **Known gap (not fixed).** Promote CI never pulls `lkg.json` into `$LEDGER` before `enforce_release_gate`, so promote refuses without it (release.py ~2144); `r2_persist` runs later. Pull it from R2 first.
