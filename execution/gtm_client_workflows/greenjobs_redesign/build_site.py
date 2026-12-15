@@ -4498,9 +4498,6 @@ def build(src: Path, out: Path, *, editions: list[str], fixture: Path | None = N
     (out / "assets" / "logos").mkdir()
     for name in sorted(used_logos):
         shutil.copy2(logos_dir / name, out / "assets" / "logos" / name)
-    # request 9: the eight specialist board logos the client supplied (content hash in each file name; main.js names them)
-    if (src / "assets" / "boards").is_dir():
-        shutil.copytree(src / "assets" / "boards", out / "assets" / "boards")
     banners = sorted(rel for rel in brand_files if rel.startswith("assets/banners/"))
     if banners:
         (out / "assets" / "banners").mkdir()

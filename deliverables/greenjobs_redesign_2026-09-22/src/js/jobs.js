@@ -15,7 +15,6 @@
      list with ?sector=, which the server renders the same way on a reload. */
   var BASE_SECTOR = data.sector || '', BASE_PATH = window.location.pathname;
   if (BASE_SECTOR) st.sector = BASE_SECTOR;
-  if (G.boardFromSector) G.boardFromSector(st.sector);
   var list = $('[data-list]'), count = $('[data-count]'), chips = $('[data-chips]'), rail = $('[data-rail]'), railHome = rail.parentNode;
   /* UX audit 1 Dec M1: the Worker renders a page of rows plus a ?page=N pager for no-JS readers and crawlers; once this
      script runs it lists EVERY matching role, so the server pager would only change its label. Hide it. */
@@ -111,7 +110,6 @@
       else path = String(data.jobsHref || path).replace(/index\.html$/, '');
     }
     history.replaceState(null, '', path + G.toQuery(q) + window.location.hash);
-    if (G.boardFromSector) G.boardFromSector(st.sector);
   }
   function paintChips() {
     chips.innerHTML = CHIP_KEYS.filter(function (k) { return st[k]; }).map(function (k) {

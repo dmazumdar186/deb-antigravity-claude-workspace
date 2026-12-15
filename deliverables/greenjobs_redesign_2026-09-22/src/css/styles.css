@@ -150,7 +150,6 @@ p{text-wrap:pretty}
    paper plate drawn with background + box-shadow spread, which adds no layout width. */
 .logo img{display:block;height:36px;width:auto;max-width:none;flex:none}
 [data-theme="dark"] .logo img,.hdr--dark .logo img,.logo--ftr img{background:#f6f0e6;border-radius:6px;box-shadow:0 0 0 4px #f6f0e6}
-.hdr .logo__board{aspect-ratio:169/36;object-fit:contain}
 .logo small{font-family:"Nunito",sans-serif;font-weight:500;font-size:.85rem;color:var(--fg-3);letter-spacing:.02em;margin-left:2px;align-self:end;padding-bottom:1px}
 .hdr--dark .logo small{color:var(--dark-fg-2)}
 .nav{display:none;gap:4px;margin-left:8px}
