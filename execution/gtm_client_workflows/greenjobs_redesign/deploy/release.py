@@ -63,6 +63,21 @@ CF_API = "https://api.cloudflare.com/client/v4"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 DRY = "<dry-run>"
 GATE_EVIDENCE_DIR: Path | None = None  # tests redirect the gate report; default is qa/evidence/
+PAYLOAD_ENV = "GREENJOBS_PAYLOAD_DIR"
+
+
+def payload_root() -> Path:
+    """Where the APPLICATION PAYLOAD is read from: the Worker (platform_worker + its lockfile), the D1 schema and
+    migrations, the Pages build inputs (build_site.py + modules, page sources, pages_proxy) and the seed sources.
+    Tooling/payload separation (15 Dec): the workflows run THIS file (and release_count_gate.py, cases.json,
+    environments.json, smoke + matrix runners) from main's checkout and pass --payload-dir <checkout of the release
+    sha>. Unset = this file's own repository (local runs, tests, the cloud runner on origin/main's tip)."""
+    v = os.environ.get(PAYLOAD_ENV)
+    return Path(v).resolve() if v else ROOT
+
+
+def _app_pkg() -> str:
+    return str(payload_root() / "execution" / "gtm_client_workflows" / "greenjobs_redesign")
 
 
 # Pages builds abort when an edition's live /api/stats count is below this (prod 3 Dec: ie 106, uk 84).
@@ -307,7 +322,7 @@ GOLIVE_EXACT_VARS = {"DRY_RUN": "0", "LIVE_CONFIRM": "send-applications"}
 def golive_problems(cfg: dict[str, Any], toml_path: Path | None = None) -> list[str]:
     """Problems that block the production go-live (empty = ready): check_wrangler_toml's plus empty live values."""
     ec = env_cfg(cfg, "production")
-    p = toml_path or (ROOT / cfg["worker_dir"] / "wrangler.toml")
+    p = toml_path or (payload_root() / cfg["worker_dir"] / "wrangler.toml")
     sec = tomllib.loads(p.read_text(encoding="utf-8")).get("env", {}).get(ec["wrangler_env"])
     if sec is None:
         return [f"wrangler.toml has no [env.{ec['wrangler_env']}] section"]
@@ -390,7 +405,7 @@ def check_wrangler_toml(
 ) -> list[str]:
     """Problems with the [env.<env>] section of wrangler.toml against environments.json (empty = ok)."""
     ec = env_cfg(cfg, env)
-    p = toml_path or (ROOT / cfg["worker_dir"] / "wrangler.toml")
+    p = toml_path or (payload_root() / cfg["worker_dir"] / "wrangler.toml")
     data = tomllib.loads(p.read_text(encoding="utf-8"))
     sec = data.get("env", {}).get(ec["wrangler_env"])
     if sec is None:
@@ -511,7 +526,7 @@ def _check_extra_worker(data: dict[str, Any], primary: dict[str, Any], ec: dict[
 
 # ── Staging board proxy (GAP 1): Pages sends exactly the production-routed paths to the staging Worker ──────
 
-PAGES_PROXY_WORKER = HERE / "pages_proxy" / "_worker.js"
+PAGES_PROXY_REL = "execution/gtm_client_workflows/greenjobs_redesign/deploy/pages_proxy/_worker.js"  # payload (artifact input)
 PAGES_PROXY_BINDING = "GJ_WORKER"
 
 
@@ -675,7 +690,7 @@ def build_seed_sql(env: str, sources: dict[str, Path], as_of: str) -> tuple[str,
     lines = [
         "-- GreenJobs staging seed: public job data only (no candidates, applications or contacts)."
     ]
-    pkg = str(Path(__file__).resolve().parents[1])
+    pkg = _app_pkg()
     if pkg not in sys.path:
         sys.path.insert(0, pkg)
     import job_classifier as jc  # noqa: PLC0415  (build_site + taxonomy.json; staging seed only)
@@ -761,7 +776,7 @@ def build_seed_sql(env: str, sources: dict[str, Path], as_of: str) -> tuple[str,
 
 
 def _staging_seed_module() -> Any:
-    pkg = str(Path(__file__).resolve().parents[1])
+    pkg = _app_pkg()
     if pkg not in sys.path:
         sys.path.insert(0, pkg)
     import staging_seed  # noqa: PLC0415  (staging only: the seed file's own gate)
@@ -1128,7 +1143,7 @@ def config_preflight(
     missing = [n for n in required_secret_names(ec, env, canary) if not str(environ.get(n) or "").strip()]
     if missing:
         probs.append("required secrets not set (names): " + ", ".join(missing))
-    p = toml_path or (ROOT / cfg["worker_dir"] / "wrangler.toml")
+    p = toml_path or (payload_root() / cfg["worker_dir"] / "wrangler.toml")
     data = tomllib.loads(p.read_text(encoding="utf-8"))
     uses_token = (env_kind(ec, env) == "staging" and ec.get("smoke_mode") == "full") or canary
     cid = str(environ.get("GREENJOBS_SMOKE_ACCESS_CLIENT_ID") or "").strip()
@@ -1198,7 +1213,7 @@ def parse_d1_rows(output: str) -> list[dict[str, Any]] | None:
 
 
 def _build_site_module() -> Any:
-    pkg = str(Path(__file__).resolve().parents[1])
+    pkg = _app_pkg()
     if pkg not in sys.path:
         sys.path.insert(0, pkg)
     import build_site  # noqa: PLC0415  (rule A dataset conversion, one code path with the build)
@@ -1209,7 +1224,7 @@ def _build_site_module() -> Any:
 def subprocess_runner(argv: list[str], env: dict[str, str]) -> tuple[int, str]:
     p = subprocess.run(
         argv,
-        cwd=ROOT,
+        cwd=payload_root(),
         env=env,
         capture_output=True,
         text=True,
@@ -1270,7 +1285,8 @@ def urllib_api(
 
 
 def _rel(p: Path) -> str:
-    return str(p.relative_to(ROOT) if p.is_relative_to(ROOT) else p)
+    root = payload_root()
+    return str(p.relative_to(root) if p.is_relative_to(root) else p)
 
 
 GAIA_LAST_GOOD = "gaia_feed_last_good.json"
@@ -1396,7 +1412,7 @@ class Release:
             )
         ph = placeholders(self.ec)
         toml = tomllib.loads(
-            (ROOT / self.cfg["worker_dir"] / "wrangler.toml").read_text(
+            (payload_root() / self.cfg["worker_dir"] / "wrangler.toml").read_text(
                 encoding="utf-8"
             )
         )
@@ -1498,7 +1514,7 @@ class Release:
 
     # -- steps
     def apply_schema_and_migrations(self) -> None:
-        mdir = ROOT / self.cfg["migrations_dir"]
+        mdir = payload_root() / self.cfg["migrations_dir"]
         self.run(
             "D1 schema (idempotent CREATE IF NOT EXISTS)",
             self.wr(
@@ -1560,12 +1576,12 @@ class Release:
             return
         if self.kind != "staging":
             raise GateError("the account smoke fixture is staging-only")
-        sys.path.insert(0, str(ROOT / "execution/gtm_client_workflows/greenjobs_redesign"))
+        sys.path.insert(0, str(payload_root() / "execution/gtm_client_workflows/greenjobs_redesign"))
         import accounts_import  # noqa: PLC0415
 
         self.workdir.mkdir(parents=True, exist_ok=True)
         out = self.workdir / "accounts_smoke.sql"
-        code, summary = accounts_import.run(["--site", "ie", "--registration-csv", str(ROOT / self.ACCOUNT_SMOKE_FIXTURE), "--emit-sql", str(out)])
+        code, summary = accounts_import.run(["--site", "ie", "--registration-csv", str(payload_root() / self.ACCOUNT_SMOKE_FIXTURE), "--emit-sql", str(out)])
         if code != 0 or not out.is_file():
             raise StepError(f"accounts smoke fixture import failed (exit {code})")
         emails = set(re.findall(r"'([^'\s]+@[^'\s]+)'", out.read_text(encoding="utf-8")))
@@ -1732,7 +1748,7 @@ class Release:
             problem = bs.live_floor_problem(site, len(rows), st)
             if problem:
                 raise StepError(problem)
-            meta = json.loads((ROOT / "deliverables" / bs.PROJECT / "src" / "data" / f"{site}.json").read_text(encoding="utf-8"))
+            meta = json.loads((payload_root() / "deliverables" / bs.PROJECT / "src" / "data" / f"{site}.json").read_text(encoding="utf-8"))
             out_dir.mkdir(parents=True, exist_ok=True)
             (out_dir / f"{site}.json").write_text(
                 json.dumps(bs.d1_dataset(rows, site, meta, self.live_today), ensure_ascii=False), encoding="utf-8"
@@ -1784,7 +1800,7 @@ class Release:
                 "board_proxy is staging-only: production routes the board paths on the zone"
             )
         data = tomllib.loads(
-            (ROOT / self.cfg["worker_dir"] / "wrangler.toml").read_text(
+            (payload_root() / self.cfg["worker_dir"] / "wrangler.toml").read_text(
                 encoding="utf-8"
             )
         )
@@ -1792,7 +1808,7 @@ class Release:
         out = self.workdir / f"pages-proxy-{site}"
         out.mkdir(parents=True, exist_ok=True)
         (out / "_worker.js").write_text(
-            PAGES_PROXY_WORKER.read_text(encoding="utf-8"), encoding="utf-8"
+            (payload_root() / PAGES_PROXY_REL).read_text(encoding="utf-8"), encoding="utf-8"
         )
         (out / "_routes.json").write_text(
             json.dumps(routes, indent=2) + "\n", encoding="utf-8"
@@ -1827,17 +1843,13 @@ class Release:
         # rule A (operator 4 Dec): jobs come only from the live D1 set; the seed / snapshot is never a board job source
         data_dir = self.fetch_live_dataset(stats)
         seed_args = ["--data-dir", _rel(data_dir), "--today", self.live_today]
-        stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
-        stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={f.relative_to(ROOT) if f.is_relative_to(ROOT) else f}")]
+        stat_args = [a for ed, f in sorted(stats.items()) for a in ("--stats-json", f"{ed}={_rel(f)}")]
+        stat_args += [a for ed, f in sorted(latest.items()) for a in ("--latest-json", f"{ed}={_rel(f)}")]
         build_tag = f"{self.sha[:12]}-{utc_now().replace(':', '').replace('-', '')}"
         for site, project in sorted(self.ec["pages"].items()):
             out_dir = self.workdir / f"site-{site}"
             build_id = f"{build_tag}-{site}"
-            rel = (
-                str(out_dir.relative_to(ROOT))
-                if out_dir.is_relative_to(ROOT)
-                else str(out_dir)
-            )
+            rel = _rel(out_dir)
             self.run(
                 f"build board {site} (both editions, canonical {self.ec['board_urls'][site]})",
                 [
@@ -1911,7 +1923,7 @@ class Release:
         self.record["backup"] = {"kind": "d1_time_travel_bookmark", "bookmark": bm, "verified": self.execute}
 
     def gate_migrations(self, allow_destructive: bool) -> None:
-        mdir = ROOT / self.cfg["migrations_dir"]
+        mdir = payload_root() / self.cfg["migrations_dir"]
         files = migration_files(mdir)
         out = self.run(
             "list pending D1 migrations",
@@ -2454,6 +2466,7 @@ class Release:
                 "status": "impossible",
                 "reason": "first_deploy: no previous Worker version exists; use release.py unroute",
             }
+            record["rolled_back"] = False
             self.finish("rollback", "rollback_impossible")
             raise GateError(
                 "first deploy: no previous Worker version to roll back to. Take the routes off instead: "
@@ -2471,6 +2484,7 @@ class Release:
                 "status": "impossible",
                 "reason": "no recorded previous Worker version / Pages deployment / extra Worker version",
             }
+            record["rolled_back"] = False
             self.finish("rollback", "rollback_impossible")
             raise GateError(
                 "rollback target missing from the record (first deploy?); restore by hand"
@@ -2516,6 +2530,7 @@ class Release:
                     raise StepError(f"Pages {site}: serving {serving} after rollback, recorded target {dep}")
         except (StepError, GateError):
             record["rollback"] = {"status": "partial", "done": done}
+            record["rolled_back"] = False
             self.finish("rollback", "rollback_failed")
             raise
         bm = prev.get("d1_bookmark")
@@ -2532,6 +2547,8 @@ class Release:
             "done": done,
             "d1_manual_restore": manual,
         }
+        if self.execute:
+            record["rolled_back"] = True
         return self.finish(
             "rollback", "rolled_back" if self.execute else "rollback_planned"
         )
@@ -2548,7 +2565,7 @@ class Release:
         if record is not None:
             self.record = record
         self.preflight()
-        toml = tomllib.loads((ROOT / self.cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8"))
+        toml = tomllib.loads((payload_root() / self.cfg["worker_dir"] / "wrangler.toml").read_text(encoding="utf-8"))
         routes = (toml.get("env", {}).get(self.ec["wrangler_env"]) or {}).get("routes") or []
         zones = sorted({r["zone_name"] for r in routes if r.get("zone_name")})
         if not zones:
@@ -2648,7 +2665,7 @@ def scan_secrets(paths: list[Path]) -> list[str]:
 def git_sha() -> str:
     p = subprocess.run(
         ["git", "rev-parse", "HEAD"],
-        cwd=ROOT,
+        cwd=payload_root(),
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -2685,7 +2702,7 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
         return
     rep = gate.run_check_evidence(
         args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
-        **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}),
+        **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}), repo=payload_root(),
     )
     if rep["verdict"] != "PASS":
         raise GateError(f"staging evidence gate FAIL {rep['classes']}: " + "; ".join(rep["problems"]))
@@ -2790,6 +2807,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         p.add_argument("--ledger-dir", type=Path, default=None)
         p.add_argument(
+            "--payload-dir", type=Path, default=None,
+            help="checkout of the release sha to build/deploy (tooling stays this file's tree; default: this tree)",
+        )
+        p.add_argument(
             "--execute",
             action="store_true",
             help="run the commands (needs GREENJOBS_RELEASE_TARGET=<env>)",
@@ -2866,6 +2887,15 @@ def main(argv: list[str] | None = None) -> int:
         default=None,
         help="release_count_gate.py post-deploy JSON; anything but verdict PASS for this sha records fail + rolled_back",
     )
+    sp.add_argument(
+        "--promote-outcome",
+        choices=("success", "failure", "cancelled"),
+        default="success",
+        help="outcome of the promote step (15 Dec): anything but success records smoke fail + promote_failed, and "
+        "partial = something reached production before the failure",
+    )
+    sp.add_argument("--sha", default=None, help="with no deploy_record.json (promote refused before it wrote one): the sha")
+    sp.add_argument("--env", default=None, choices=env_names, help="with no deploy_record.json: the env")
     vp = sub.add_parser("verify-promotable")
     vp.add_argument("--record", type=Path, required=True)
     vp.add_argument("--sha", required=True)
@@ -2890,6 +2920,12 @@ def main(argv: list[str] | None = None) -> int:
     ss = sub.add_parser("scan-secrets")
     ss.add_argument("files", nargs="*", type=Path)
     args = ap.parse_args(argv)
+    if getattr(args, "payload_dir", None):
+        pd = Path(args.payload_dir).resolve()
+        if not (pd / "execution" / "gtm_client_workflows" / "greenjobs_redesign").is_dir():
+            print(f"--payload-dir {pd} is not a checkout of this repository", file=sys.stderr)
+            return 2
+        os.environ[PAYLOAD_ENV] = str(pd)
     cfg = load_config()
 
     try:
@@ -2924,7 +2960,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "seed-sql":
             sql, n = build_seed_sql(
                 "staging",
-                {k: ROOT / v for k, v in cfg["seed_sources"].items()},
+                {k: payload_root() / v for k, v in cfg["seed_sources"].items()},
                 args.as_of,
             )
             args.out.write_text(sql, encoding="utf-8")
@@ -2941,9 +2977,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"promotable: {args.sha}")
             return 0
         if args.cmd == "record-smoke":
-            rec = json.loads(
-                (args.ledger_dir / "deploy_record.json").read_text(encoding="utf-8")
-            )
+            rec_path = args.ledger_dir / "deploy_record.json"
+            if rec_path.exists():
+                rec = json.loads(rec_path.read_text(encoding="utf-8"))
+            elif args.promote_outcome != "success" and args.sha and args.env:
+                # 15 Dec: a promote refused before it wrote a record (staging-evidence gate, verify_promotable, lock)
+                # is still recorded, so every attempt past preflight leaves a durable fail row.
+                rec = {"env": args.env, "sha": args.sha, "executed": False, "status": "refused", "at": utc_now()}
+            else:
+                print(f"no {rec_path}: nothing to record (pass --promote-outcome failure --sha --env for a refused promote)",
+                      file=sys.stderr)
+                return 2
             sm = json.loads(args.smoke.read_text(encoding="utf-8"))
             failed = [c["name"] for c in sm.get("checks", []) if c.get("status") == "fail"]
             skipped = [c["name"] for c in sm.get("checks", []) if c.get("status") == "skip"]
@@ -2970,6 +3014,16 @@ def main(argv: list[str] | None = None) -> int:
                 if post_problem:
                     status = "fail"
                     print(post_problem, file=sys.stderr)
+            if args.promote_outcome != "success":
+                status = "fail"
+                failed = ["promote_failed", *failed]
+                rec["promote_outcome"] = args.promote_outcome
+                pd = rec.get("pages_deployments") or {}
+                rec["partial"] = bool(
+                    (rec.get("worker_version_id") and rec.get("worker_version_id") != DRY)
+                    or any(v and v != DRY for v in pd.values())
+                )
+                rec.setdefault("rolled_back", False)  # rollback() sets the truth once it has run
             rec["smoke"] = {
                 "status": status,
                 "mode": sm.get("mode"),
@@ -2988,7 +3042,8 @@ def main(argv: list[str] | None = None) -> int:
                     "pass" if probes and all(c.get("status") == "pass" for c in probes) else "fail"
                 )
             append_ledger(args.ledger_dir, "smoke", rec)
-            print(f"smoke {rec['smoke']['status']} recorded for {rec['sha']}")
+            print(f"smoke {rec['smoke']['status']} recorded for {rec['sha']} (deploy status {rec.get('status')}, "
+                  f"partial {rec.get('partial', False)}, rolled_back {rec.get('rolled_back', False)})")
             # non-zero unless the smoke passed, so no chain that ends here can report success over a failed smoke
             return 0 if rec["smoke"]["status"] == "pass" else 1
 

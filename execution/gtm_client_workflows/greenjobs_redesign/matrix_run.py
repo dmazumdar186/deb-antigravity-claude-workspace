@@ -86,7 +86,9 @@ FORWARD_MAP = (
     / "dns"
     / "network_forward_map.json"
 )
-SEED_DIR = ROOT / "deliverables" / "greenjobs_redesign_2026-09-22" / "src" / "data"
+# the deployed seed is payload: read it from the release sha's checkout when the workflow names one (15 Dec)
+_PAYLOAD = Path(os.environ["GREENJOBS_PAYLOAD_DIR"]).resolve() if os.environ.get("GREENJOBS_PAYLOAD_DIR") else ROOT
+SEED_DIR = _PAYLOAD / "deliverables" / "greenjobs_redesign_2026-09-22" / "src" / "data"
 OUT_DIR = ROOT / "deliverables" / "greenjobs_migration_2026-11-06" / "qa" / "evidence"
 SHOT_ROOT = ROOT / ".tmp" / "matrix"
 
@@ -154,7 +156,34 @@ EXTERNAL_OK = frozenset(
 )  # a bot wall still proves the target answers
 
 STOP = frozenset(
-    "a an and are as at be by for from in is it of on or the to with we you your our will this that".split()
+    {
+        "a",
+        "an",
+        "and",
+        "are",
+        "as",
+        "at",
+        "be",
+        "by",
+        "for",
+        "from",
+        "in",
+        "is",
+        "it",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "with",
+        "we",
+        "you",
+        "your",
+        "our",
+        "will",
+        "this",
+        "that",
+    }
 )
 
 

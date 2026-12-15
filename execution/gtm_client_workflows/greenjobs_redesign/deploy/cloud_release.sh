@@ -4,12 +4,23 @@
 # release.py refuses --execute unless HEAD == origin/main (live) and the tracked tree is clean.
 #
 # Usage: cloud_release.sh stage      # staging deploy + full smoke + verify-promotable + R2 ledger
-#        cloud_release.sh promote    # production promote from the staging record (rollback on smoke failure)
+#        cloud_release.sh recover    # recover an incomplete production promotion to the stored last-known-good
+#        cloud_release.sh promote    # UNSUPPORTED (15 Dec): refuses, exit 3. The one production path is
+#                                    # .github/workflows/greenjobs_promote.yml (staging evidence gate, approval,
+#                                    # durable fail record, rollback); this runner never had the staging evidence.
 # Inputs (env names only, values never printed): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN
 # (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN; staging-gj smoke pair is rotated per run
 # (or GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ if set).
 set -euo pipefail
-MODE="${1:?stage|promote}"
+MODE="${1:?stage|recover}"
+if [ "$MODE" = promote ]; then
+  # 15 Dec: production promote from a cloud session is unsupported. It never passed --staging-evidence, so
+  # release.py refused it, and production --execute runs only in the GitHub 'production' environment (R7).
+  echo "refusing: cloud_release.sh promote is unsupported. Promote with the greenjobs-promote workflow" >&2
+  echo "  (gh workflow run greenjobs_promote.yml --ref main -f sha=<sha> [-f release_branch=release/<name>])." >&2
+  echo "  See CUTOVER_RUNBOOK.md section 7. Recovery of an incomplete promotion: cloud_release.sh recover" >&2
+  exit 3
+fi
 ROOT="$(git rev-parse --show-toplevel)"; cd "$ROOT"
 GJ=execution/gtm_client_workflows/greenjobs_redesign/deploy
 PROD_ACCOUNT=6b0991735e0b119bf486ac8a99291402
@@ -93,62 +104,29 @@ if [ "$MODE" = stage ]; then
   fi
   [ "$rc" = 0 ] || { echo "STAGING FAILED (rc=$rc)"; exit "$rc"; }
   echo "STAGE OK $SHA"
-elif [ "$MODE" = promote ]; then
-  ENV=production; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"; rm -rf staging_ledger
+elif [ "$MODE" = recover ]; then
+  # DECISION 4: an incomplete production promotion (durable intent left by a failed greenjobs_promote.yml run) is
+  # recovered to the EXACT stored last-known-good, never to an older ledger record. Dry-run first (logs the plan),
+  # then the explicit --execute. release.py R7 still refuses production --execute outside the GitHub 'production'
+  # environment, so from a cloud session this logs the plan and the refusal; nothing to do if no intent exists.
+  ENV=production; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_PROD_CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" \
          GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID=$PROD_ACCOUNT GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_PROD_BUILD_TOKEN:-}"
-  for w in 60 120 240 480 0; do  # transient R2/Cloudflare throttle (8 Dec): retry, never wait for a human
-    ledger pull --env "$STAGE_ENV" --sha "$SHA" --local-dir staging_ledger --execute && break
-    [ "$w" = 0 ] && { echo "refusing: staging record pull failed"; exit 3; }; sleep "$w"
-  done
-  # DECISION 4: the durable promotion intent and last-known-good are read from R2 before any promote judges them.
-  # Fail closed: an unreadable intent could hide an incomplete run. (First-ever promote: see DECISION NEEDED.)
-  for w in 60 120 240 480 0; do
+  for w in 60 120 240 480 0; do  # fail closed: an unreadable intent could hide an incomplete run
     ledger pull --env $ENV --local-dir "$LEDGER" --names promotion_intent.json lkg.json --execute && break
     [ "$w" = 0 ] && { echo "refusing: promotion intent / LKG pull failed"; exit 3; }; sleep "$w"
   done
-  python3 "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
-  npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
-  python3 "$GJ/release.py" preflight --env $ENV
-  ledger lock --env $ENV --holder "$HOLDER" --sha "$SHA" --execute
-  unlock() { ledger unlock --env $ENV --holder "$HOLDER" --execute || true; restore; }
-  trap unlock EXIT
-  # GRE-INT-176: a promote refused before any deploy writes no new record, so a record left by an earlier run would
-  # look like this run's deploy and trigger a rollback to ITS previous release. Only this run's record may be read.
-  rm -f "$LEDGER/deploy_record.json" "$LEDGER/smoke.json"
-  rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
-    --staging-record staging_ledger/deploy_record.json || rc=$?
-  if [ "$rc" != 0 ]; then
-    # DECISION 4: a failed promote is recovered to the EXACT stored last-known-good, never to an older ledger record.
-    # Dry-run first (logs the plan, no network), then the explicit --execute. Nothing to do if no intent exists.
-    if [ -f "$LEDGER/promotion_intent.json" ]; then
-      echo "PRODUCTION PROMOTE FAILED (rc=$rc): recovering to the stored last-known-good"
-      python3 "$GJ/release.py" recover --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || true
-      python3 "$GJ/release.py" recover --execute --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || echo "RECOVERY FAILED"
-      python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_recovery.json" \
-        || echo "PRODUCTION STILL FAILING SMOKE AFTER RECOVERY"
-    fi
-  else
-    python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke.json" || rc=$?
-    python3 "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" || rc=${rc/#0/1}
-    rec="$LEDGER/deploy_record.json"
-    # DOCUMENTED EXCEPTION (DECISION NEEDED): the promote committed, then smoke failed. This rolls back from THIS run's
-    # record, but lkg.json already names the new release, so it is out of step with live until the operator decides.
-    if [ "$rc" != 0 ] && [ -f "$rec" ] && \
-       jq -e '.worker_version_id != null or ((.pages_deployments // {}) | length > 0)' "$rec" >/dev/null; then
-      echo "PRODUCTION POST-COMMIT SMOKE FAILED (rc=$rc): rolling back this run's record"
-      cp "$rec" "$LEDGER/failed_deploy_record.json"
-      python3 "$GJ/release.py" rollback --execute --env $ENV --record "$LEDGER/failed_deploy_record.json" \
-        --ledger-dir "$LEDGER" || echo "ROLLBACK FAILED"
-      python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" \
-        || echo "PRODUCTION STILL FAILING SMOKE AFTER ROLLBACK"
-    fi
-  fi
-  # the intent and LKG are pushed with the record so the next run (any host) reads the same durable state
-  names=(); for f in deploy_record.json smoke.json promotion_intent.json lkg.json; do [ -f "$LEDGER/$f" ] && names+=("$f"); done
-  [ "${#names[@]}" -gt 0 ] && { ledger push --env $ENV --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute || true; }
+  [ -f "$LEDGER/promotion_intent.json" ] || { echo "no promotion intent: nothing to recover"; exit 0; }
+  rc=0
+  echo "RECOVERING production to the stored last-known-good"
+  python3 "$GJ/release.py" recover --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || true
+  python3 "$GJ/release.py" recover --execute --env $ENV --sha "$SHA" --ledger-dir "$LEDGER" || { rc=1; echo "RECOVERY FAILED"; }
+  python3 "$GJ/smoke.py" --env $ENV --mode read_only --sha "$SHA" --out "$LEDGER/smoke_after_recovery.json" \
+    || { rc=1; echo "PRODUCTION STILL FAILING SMOKE AFTER RECOVERY"; }
+  names=(); for f in promotion_intent.json lkg.json; do [ -f "$LEDGER/$f" ] && names+=("$f"); done
+  [ "${#names[@]}" -gt 0 ] && { ledger push --env $ENV --local-dir "$LEDGER" --names "${names[@]}" --execute || rc=1; }
   [ "$rc" = 0 ] || exit "$rc"
-  echo "PROMOTE OK $SHA"
+  echo "RECOVER OK"
 else
-  echo "usage: $0 stage|promote"; exit 2
+  echo "usage: $0 stage|recover"; exit 2
 fi

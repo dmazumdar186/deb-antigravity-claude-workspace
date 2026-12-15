@@ -128,7 +128,7 @@ def _seed_stale_production_record(root: Path) -> None:
     (ledger / "deploy_record.json").write_text(json.dumps(stale), encoding="utf-8")
 
 
-def _run_promote(sb: dict, mode: str) -> subprocess.CompletedProcess:
+def _run_promote(sb: dict, mode: str, script_mode: str = "promote") -> subprocess.CompletedProcess:
     env = {
         "PATH": f"{sb['bindir']}{os.pathsep}{os.environ['PATH']}",
         "HOME": str(sb["root"].parent),
@@ -142,7 +142,7 @@ def _run_promote(sb: dict, mode: str) -> subprocess.CompletedProcess:
         "STUB_PROMOTE": mode,
     }
     return subprocess.run(
-        ["bash", str(sb["root"] / GJ_REL / "cloud_release.sh"), "promote"],
+        ["bash", str(sb["root"] / GJ_REL / "cloud_release.sh"), script_mode],
         cwd=sb["root"],
         env=env,
         capture_output=True,
@@ -191,14 +191,37 @@ def _recover_execute_calls(sb: dict) -> list[list[str]]:
     return [c for c in calls if c and c[0] == "recover" and "--execute" in c]
 
 
+def _seed_failed_promotion(sb: dict) -> None:
+    """What a promote that deployed and then failed leaves behind (greenjobs_promote.yml since 15 Dec): its record
+    and the durable promotion intent naming the exact LKG. The R2 pull in `recover` is stubbed, so seed it locally."""
+    ledger = sb["root"] / ".tmp" / "greenjobs_release" / "production"
+    ledger.mkdir(parents=True, exist_ok=True)
+    env = {**dict(os.environ), "STUB_LOG": str(sb["log"]) + ".seed", "STUB_SHA": sb["sha"], "STUB_PROMOTE": "deploy_fail"}
+    subprocess.run(["python3", str(sb["root"] / GJ_REL / "release.py"), "promote", "--ledger-dir", str(ledger)],
+                   env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+    assert (ledger / "promotion_intent.json").exists()
+
+
+def test_cloud_promote_is_unsupported_and_touches_nothing(sandbox):
+    """15 Dec: the one production path is greenjobs_promote.yml. `cloud_release.sh promote` refuses (exit 3) before
+    any R2 pull, lock, release.py, smoke or rollback call, and says where to promote instead."""
+    _seed_stale_production_record(sandbox["root"])
+    proc = _run_promote(sandbox, "deploy_fail")
+    assert proc.returncode == 3, proc.stdout + proc.stderr
+    assert "unsupported" in proc.stderr and "greenjobs_promote.yml" in proc.stderr
+    assert not sandbox["log"].exists(), "no release.py call may run on a refused cloud promote"
+
+
 def test_failed_deploy_recovers_to_the_stored_lkg_not_a_record(sandbox):
     """A promote that deployed and then failed is recovered by `release.py recover --execute` to the EXACT LKG stored
     in the durable promotion intent. The script must not roll back from a deploy record any more (strengthened from
     the earlier 'rollback --record' positive control, which restored whatever `previous` a record carried).
+    15 Dec: the cloud runner no longer promotes; its `recover` mode carries this path.
     """
     _seed_stale_production_record(sandbox["root"])
-    proc = _run_promote(sandbox, "deploy_fail")
-    assert proc.returncode == 1, proc.stdout + proc.stderr
+    _seed_failed_promotion(sandbox)
+    proc = _run_promote(sandbox, "deploy_fail", script_mode="recover")
+    assert proc.returncode == 0, proc.stdout + proc.stderr
     assert (
         _rollback_calls(sandbox) == []
     ), "the record-driven rollback must be gone; recovery replaces it"

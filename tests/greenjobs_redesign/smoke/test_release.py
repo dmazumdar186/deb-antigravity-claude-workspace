@@ -649,6 +649,7 @@ def test_rollback_restores_previous_worker_and_pages(
         "/pages/projects/greenjobs-uk/deployments/dep-uk-old/rollback",
     ) in fake.api_calls
     assert rec["rollback"]["status"] == "done" and rec["status"] == "rolled_back"
+    assert rec["rolled_back"] is True  # 15 Dec: the durable record says whether production was restored
     assert (
         "time-travel restore greenjobs --bookmark bm-1"
         in rec["rollback"]["d1_manual_restore"]
@@ -666,6 +667,7 @@ def test_rollback_without_previous_is_loud(cfg, tmp_path, no_toml_placeholders):
     with pytest.raises(release.GateError, match="rollback target missing"):
         rel.rollback(rec)
     assert fake.calls == []
+    assert rec["rolled_back"] is False
     assert (
         release.read_ledger(tmp_path / "ledger")[-1]["status"] == "rollback_impossible"
     )

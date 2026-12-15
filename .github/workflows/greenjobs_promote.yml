@@ -80,7 +80,11 @@ jobs:
     # production. KNOWN LIMITATION: staging-gj and production share Cloudflare account 6b0991735e0b119bf486ac8a99291402
     # and GREENJOBS_CF_TOKEN can write both; a production-only scoped token is an operator follow-up (no rotation here).
     env:
-      GJ: execution/gtm_client_workflows/greenjobs_redesign/deploy
+      # Tooling/payload separation (15 Dec): trusted tooling (release.py, release_count_gate.py, smoke.py, matrix_run.py,
+      # cases.json, environments.json) runs from the main checkout in _gate/; the promoted sha at the workspace root is
+      # only the application payload (--payload-dir / GREENJOBS_PAYLOAD_DIR).
+      GJ: _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy
+      GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
       STAGING_ENV: staging-gj
       SHA: ${{ inputs.sha }}
       LEDGER: .tmp/greenjobs_release/production
@@ -93,10 +97,16 @@ jobs:
       GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
       GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
     steps:
-      - name: Checkout the promoted sha
+      - name: Checkout the promoted sha (application payload only)
         uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha }}
+
+      - name: Checkout main for the release tooling (the promoted sha never supplies its own tooling)
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: _gate
 
       - name: Set up Python 3.11
         uses: actions/setup-python@v5
@@ -127,8 +137,9 @@ jobs:
         run: |
           echo "::error title=R2 ledger pull failed::staging record for $SHA not pulled from R2 (token, network or missing object); falling back to the greenjobs-cd-staging artifact (90-day retention). Fix the R2 ledger."
           rm -rf staging_ledger
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow greenjobs_cd_staging.yml --commit "$SHA" \
-                     --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || run_id=""
+          # by artifact name + run provenance, never `gh run list --commit` (a dispatched cd-staging run has main's head_sha)
+          run_id="$(python "$GJ/release_count_gate.py" find-staging-run --sha "$SHA" \
+                     --artifact greenjobs-staging-ledger --repo "$GITHUB_REPOSITORY")" || run_id=""
           [ -n "$run_id" ] || { echo "::error::no staging record for $SHA in R2 nor in a greenjobs-cd-staging artifact: promote stopped"; exit 1; }
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-ledger-$SHA" -D staging_ledger \
             || { echo "::error::no staging record for $SHA in R2 nor in the cd-staging artifact: promote stopped"; exit 1; }
@@ -143,13 +154,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           rm -rf staging_evidence
-          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow greenjobs_cd_staging.yml --commit "$SHA" \
-                     --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || run_id=""
-          [ -n "$run_id" ] || { echo "::error::[missing] no successful greenjobs-cd-staging run for $SHA: promote stopped"; exit 1; }
+          # by artifact name greenjobs-staging-evidence-<sha> (paginated), then provenance: cd-staging workflow path,
+          # success, this repo, workflow_run on release/** at this sha or workflow_dispatch from main
+          run_id="$(python "$GJ/release_count_gate.py" find-staging-run --sha "$SHA" \
+                     --artifact greenjobs-staging-evidence --repo "$GITHUB_REPOSITORY")" || run_id=""
+          [ -n "$run_id" ] || { echo "::error::[missing] no trusted greenjobs-cd-staging run uploaded greenjobs-staging-evidence-$SHA: promote stopped"; exit 1; }
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-evidence-$SHA" -D staging_evidence \
             || { echo "::error::[missing] no greenjobs-staging-evidence-$SHA artifact in run $run_id: promote stopped"; exit 1; }
           python "$GJ/release_count_gate.py" check-evidence --evidence staging_evidence/staging_evidence.json \
-            --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate"
+            --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir .
+          # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
+          jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
+            || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }
 
       - name: Install Playwright for the post-deploy matrix (pinned, as the other workflows)
         run: |
@@ -229,7 +245,7 @@ jobs:
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
             --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" \
-            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" "${extra[@]}"
+            --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" --payload-dir . "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
         id: smoke
@@ -246,20 +262,29 @@ jobs:
             --sha "$SHA" --out "$LEDGER/smoke.json" "${extra[@]}"
           # production_only matrix cases, right after deploy (operator 15 Dec); any FAIL fails this step -> rollback
           ids="$(python "$GJ/release_count_gate.py" phase-ids --phase production_only)"
-          python execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
+          python _gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
             --ids "$ids" --run-id "promote-$GITHUB_RUN_ID" --out "$LEDGER/matrix_production_only" \
             || echo "::warning::production_only matrix had failures (judged next)"
           python "$GJ/release_count_gate.py" post-deploy --matrix "$LEDGER/matrix_production_only.json" \
             --sha "$SHA" --out "$LEDGER/post_deploy_gate.json"
 
-      - name: Record smoke result in the ledger (exits non-zero unless the smoke passed)
+      - name: Record the promote + smoke result in the ledger (every promote attempt; non-zero unless all passed)
         id: record
-        if: always() && steps.promote.outcome == 'success'
+        # 15 Dec: every attempt that reached the promote step is recorded, not only a successful one. A failed, refused
+        # or cancelled promote is recorded status fail + promote_failed, partial = something reached production.
+        if: always() && steps.promote.outcome != 'skipped'
+        env:
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
         run: |
           [ -f "$LEDGER/smoke.json" ] || echo '{"env":"production","sha":"'"$SHA"'","status":"fail","mode":"read_only","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
-          # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rolled_back
-          python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
-            --post-deploy-gate "$LEDGER/post_deploy_gate.json"
+          if [ "$PROMOTE_OUTCOME" = success ]; then
+            # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rolled_back
+            python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
+              --post-deploy-gate "$LEDGER/post_deploy_gate.json"
+          else
+            python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
+              --promote-outcome "$PROMOTE_OUTCOME" --sha "$SHA" --env production
+          fi
 
       - name: Automatic rollback (Worker + Pages to the recorded previous versions)
         id: rollback
@@ -314,3 +339,14 @@ jobs:
             ${{ env.LEDGER }}/summary.md
           if-no-files-found: warn
           retention-days: 400
+
+      - name: Alert - the production promote attempt failed (fails loud; the record above says what happened)
+        if: always() && steps.promote.outcome != 'skipped' && (steps.promote.outcome != 'success' || steps.smoke.outcome != 'success' || steps.record.outcome != 'success')
+        env:
+          PROMOTE_OUTCOME: ${{ steps.promote.outcome }}
+          SMOKE_OUTCOME: ${{ steps.smoke.outcome }}
+          ROLLBACK_OUTCOME: ${{ steps.rollback.outcome }}
+        run: |
+          st="$(jq -r '"status=\(.status // "none") partial=\(.partial // false) rolled_back=\(.rolled_back // false) rollback=\(.rollback.status // "none")"' "$LEDGER/deploy_record.json" 2>/dev/null)" || st="no deploy record"
+          echo "::error title=GreenJobs production promote FAILED::$SHA promote=$PROMOTE_OUTCOME smoke=$SMOKE_OUTCOME rollback_step=$ROLLBACK_OUTCOME; $st. See the ledger artifact and R2 release/production/$SHA/."
+          exit 1

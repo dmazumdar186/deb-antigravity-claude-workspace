@@ -93,7 +93,10 @@ jobs:
       STAGE_ENV: staging-gj
       LEDGER: .tmp/greenjobs_release/staging-gj
       HOLDER: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
-      GJ: execution/gtm_client_workflows/greenjobs_redesign/deploy
+      # Tooling/payload separation (15 Dec): trusted tooling runs from the main checkout in _gate/ (a workflow_run
+      # workflow executes the default branch's file); the release sha at the workspace root is only the app payload.
+      GJ: _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy
+      GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: staging-gj
       # KNOWN LIMITATION (PR 62 review): staging-gj and production share Cloudflare account 6b0991735e0b119bf486ac8a99291402
@@ -213,7 +216,7 @@ jobs:
 
       - name: Deploy to staging (D1 schema + migrations + public seed, Worker, both boards)
         id: deploy
-        run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER"
+        run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
 
       - name: Smoke tests against staging (full mode, read + write flow, DRY_RUN; any FAIL or SKIP fails)
         id: smoke
@@ -245,7 +248,7 @@ jobs:
         env:
           RUN_ID: cd-staging-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          M=execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
+          M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
           files=()
           for needs in live_ro live_signin ci live_write; do
             python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" \
@@ -253,9 +256,9 @@ jobs:
             [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
           done
           python "$GJ/release_count_gate.py" build-evidence --sha "$SHA" --env "$STAGE_ENV" --run-id "$RUN_ID" \
-            "${files[@]}" --out "$LEDGER/staging_evidence.json"
+            "${files[@]}" --out "$LEDGER/staging_evidence.json" --payload-dir .
           python "$GJ/release_count_gate.py" check-evidence --evidence "$LEDGER/staging_evidence.json" \
-            --sha "$SHA" --env "$STAGE_ENV" --evidence-dir "$LEDGER/gate" \
+            --sha "$SHA" --env "$STAGE_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
             || echo "::warning::staging evidence would not pass the promote gate yet (see the classes above)"
 
       - name: Upload staging evidence artifact (read by greenjobs-promote for exactly this sha)
@@ -263,6 +266,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
           path: |
             ${{ env.LEDGER }}/staging_evidence.json
             ${{ env.LEDGER }}/matrix_*.json
@@ -297,6 +301,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: greenjobs-staging-ledger-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
           path: |
             ${{ env.LEDGER }}/deploy_record.json
             ${{ env.LEDGER }}/ledger.jsonl
