@@ -2543,7 +2543,7 @@ def main(argv=None) -> int:
             finally:
                 runner.br.close()
         meta["http_requests"] = runner.http.count
-    if args.needs in ("live_signin", "ci", "live_write"):
+    if args.needs in ("live_signin", "ci", "live_write", "staging_write"):
         import matrix_signin  # sign-in / ci / live_write checks live in their own module
 
         for row in matrix_signin.run_cases(
