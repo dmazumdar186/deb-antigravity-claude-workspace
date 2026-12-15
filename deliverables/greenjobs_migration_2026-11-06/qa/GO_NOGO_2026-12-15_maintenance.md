@@ -16,7 +16,7 @@ Evidence levels: E1 source-inspected, E2 test-executed, E3 staging-observed, E4 
 | 6 | Tooling sha (main) | 770e6d00c04fd3850851057f1941f8bf136d46f4 (moving ref today; pinned in the correction) | E1 |
 | 7 | Generated assets | export run twice: zero diff, site_assets.gen.js sha256 c88a223f (stable) | E2 |
 | 8 | Committed site/ snapshot | not reproducible locally (248 mod / 22 new); release rebuilds Pages from live data, so the snapshot does not ship | E1, non-blocking |
-| 9 | Branch CI (candidate's own jobs) | eea8efd: run 49600307014 success. 3f5e336: run 49613305733 (sast, python-pytest success; tests in progress at 19:45 CET) | E3 (Actions) |
+| 9 | Branch CI (candidate's own jobs) | eea8efd: run 49600307014 success. 3f5e336: run 49613305733 (sast, python-pytest success; tests success (jobs 152788266430, 152788578260, 152788578364)) | E3 (Actions) |
 | 10 | Full local suite | run_tests.sh EXIT 0, ALL GREEN: pytest 335+38, node 728 pass/0 fail/2 skip, 31/0, ops 389, unit+integration 1373/0/0, release 305, dashboard 15, Quick Match 25/0 | E2 |
 | 11 | Trusted main CI vs candidate (Option A) | sast 4/4, worker-vitest 255/0, python-pytest 308/0, journeys 12/0, security 110 pass / 2 fail (P2-17, P2-18), tests 1865/0/2 skip | E2 |
 | 12 | Quick Match privacy | IE + UK, JS on and off: marker never in URL, fragment, navigations, ~105 requests, storage, cookies, IndexedDB, cache, history; no share control | E2 (static pages); Worker-rendered list pages not yet browser-checked |
