@@ -10,8 +10,13 @@ Rules (fail closed, exit 1 with the reason on any doubt):
   2. branch "" or "main": sha must be an ancestor of origin/main (the pre-existing main rule, unchanged).
   3. branch release/<name>: name matches ^release/[a-z0-9][a-z0-9._-]*$; release_branches.json ON MAIN lists the
      branch AND this exact sha (each authorized sha needs a reviewed commit on main); sha is an ancestor of
-     origin/<branch>; every file in PROTECTED_PATHS is byte-identical at <sha> and origin/main, so the release runs
-     exactly main's release tooling, smoke suite and 97-case list.
+     origin/<branch>; every file in PROTECTED_PATHS at <sha> is byte-identical to a version committed on main (the
+     current one or an earlier one), so a release branch never authors its own release tooling.
+  Tooling/payload separation (15 Dec): greenjobs-cd-staging and greenjobs-promote run the TRUSTED tooling
+     (release.py, release_count_gate.py, cases.json, smoke + matrix runners, environments.json) from the main
+     checkout (_gate/) and read only the application payload (Worker + Pages build inputs) from <sha>
+     (release.py --payload-dir). A release branch cut before a tooling change on main therefore still releases with
+     main's current tooling; the branch's own (older, main-authored) copies are never executed.
      The exact-sha pin covers what the branch itself controls: its greenjobs_ci.yml, its tests and its
      package-lock.json are part of the sha that a main commit authorized (audit 2026-12-14, findings 1 and 2).
 Read-only: git rev-parse / merge-base / cat-file only. No network beyond what the caller fetched.
@@ -51,7 +56,7 @@ class GateError(Exception):
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True)
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
 
 def _blob(repo: Path, rev: str, path: str) -> str | None:
@@ -113,17 +118,31 @@ def check(
         raise GateError(f"{ref} not found (fetch it first)")
     if _git(repo, "merge-base", "--is-ancestor", sha, ref).returncode != 0:
         raise GateError(f"{sha} is not on {branch}")
-    drift = [
-        p
-        for p in PROTECTED_PATHS
-        if _blob(repo, sha, p) is None
-        or _blob(repo, sha, p) != _blob(repo, main_ref, p)
-    ]
+    drift = [p for p in PROTECTED_PATHS if not _blob_was_on_main(repo, sha, p, main_ref)]
     if drift:
         raise GateError(
-            f"release tooling at {sha[:12]} differs from main (sync it from main first): {drift}"
+            f"release tooling at {sha[:12]} differs from main (every protected file must be a copy committed on "
+            f"main; the release branch never authors tooling): {drift}"
         )
-    return f"PASS {branch}: {sha[:12]} is authorized and on {branch}; {len(PROTECTED_PATHS)} release tooling files equal main"
+    return (
+        f"PASS {branch}: {sha[:12]} is authorized and on {branch}; {len(PROTECTED_PATHS)} release tooling files are "
+        "main-authored copies (the workflows run main's current tooling, payload only from the sha)"
+    )
+
+
+def _main_blobs(repo: Path, path: str, main_ref: str) -> set[str]:
+    """Every blob `path` has had on main's history (current tip included, merges included)."""
+    r = _git(repo, "log", main_ref, "-m", "--format=", "--raw", "--no-abbrev", "--", path)
+    blobs = {ln.split()[3] for ln in r.stdout.splitlines() if ln.startswith(":") and len(ln.split()) > 4}
+    tip = _blob(repo, main_ref, path)
+    if tip:
+        blobs.add(tip)
+    return blobs
+
+
+def _blob_was_on_main(repo: Path, sha: str, path: str, main_ref: str) -> bool:
+    b = _blob(repo, sha, path)
+    return b is not None and b in _main_blobs(repo, path, main_ref)
 
 
 def main(argv: list[str] | None = None) -> int:

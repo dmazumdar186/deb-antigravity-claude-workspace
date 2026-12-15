@@ -13,14 +13,23 @@ description: Operator-approved split (2026-12-15, a principle, not a waiver): ev
                       the post-deploy step cannot run, so a deploy would be rolled back by construction).
       post-deploy     production_only cases from a matrix_run on live: exit 1 unless every one is PASS.
       phase-ids       comma list of case ids of one phase (for matrix_run --ids).
+      find-staging-run  (network: GitHub API through `gh api`) the run id of the trusted cd-staging run that uploaded
+                      artifact <name>-<sha>. Discovery is BY ARTIFACT NAME, never `gh run list --commit`: a manual
+                      dispatch of cd-staging runs main's workflow, so its run head_sha is a main commit, not the
+                      release sha (15 Dec). Provenance: run path .github/workflows/greenjobs_cd_staging.yml,
+                      conclusion success, same repository, and either event workflow_run on a release/** head with
+                      head_sha == sha, or event workflow_dispatch from main. None trusted -> [missing], exit 1.
+    Tooling/payload separation (15 Dec): build-evidence / check-evidence take --payload-dir, the checkout of the
+    release sha; the artifact identity hashes only the payload (ARTIFACT_INPUTS) read from there, while this file and
+    cases.json are main's trusted copies.
     Legacy (no subcommand): the 10 Dec single-run 97/97 report below, kept for its evidence files; it is no longer
     the promote gate.
 
     Legacy 97/97 report (operator order 2026-12-10): a matrix_run results JSON + smoke JSON pass only if all 97 ids
     appear, every row is PASS, no duplicate (case, site), meta.run_id == --run-id, finished within --max-age-min,
     and the smoke passed with 0 SKIP; writes qa/evidence/release_gate_<run_id>.json.
-inputs: build-evidence --sha --env --run-id --matrix PATH... --out PATH | check-evidence --evidence PATH --sha --env
-    [--max-age-h N] | post-deploy --matrix PATH [--sha] | phase-ids --phase P | legacy: --matrix --smoke --run-id
+inputs: build-evidence --sha --env --run-id --matrix PATH... --out PATH [--payload-dir DIR] | check-evidence
+    --evidence PATH --sha --env [--max-age-h N] [--payload-dir DIR] | find-staging-run --sha --artifact NAME --repo O/R | post-deploy --matrix PATH [--sha] | phase-ids --phase P | legacy: --matrix --smoke --run-id
     [--max-age-min N] [--cases PATH] [--evidence-dir DIR]
 outputs: evidence JSON (build-evidence); gate report JSON under qa/evidence/ (check-evidence, post-deploy, legacy);
     stdout verdict, problems on stderr. Exit 0 pass, 1 fail, 2 unreadable input / usage.
@@ -483,6 +492,95 @@ def run_check_evidence(
     return rep
 
 
+STAGING_WORKFLOW_PATH = ".github/workflows/greenjobs_cd_staging.yml"
+STAGING_ARTIFACTS = ("greenjobs-staging-evidence", "greenjobs-staging-ledger")
+
+
+def _gh_api(path: str) -> object:
+    """GET one GitHub REST path through the gh CLI (its token; never printed). Raises RuntimeError on any failure."""
+    import subprocess  # noqa: PLC0415
+
+    try:
+        p = subprocess.run(["gh", "api", path], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        raise RuntimeError(f"gh api {path.split('?')[0]} failed: {e}") from e
+    if p.returncode:
+        raise RuntimeError(f"gh api {path.split('?')[0]} rc {p.returncode}: {p.stderr.strip()[:200]}")
+    try:
+        return json.loads(p.stdout)
+    except ValueError as e:
+        raise RuntimeError(f"gh api {path.split('?')[0]} returned non-JSON") from e
+
+
+def run_trust_problem(run: object, sha: str, repo: str) -> str | None:
+    """None if this workflow run may vouch for a staging artifact of <sha>; else the reason (evidence quote)."""
+    if not isinstance(run, dict):
+        return "run unreadable"
+    if run.get("path") != STAGING_WORKFLOW_PATH:
+        return f"path {run.get('path')!r} is not {STAGING_WORKFLOW_PATH}"
+    if run.get("status") != "completed" or run.get("conclusion") != "success":
+        return f"status {run.get('status')!r} conclusion {run.get('conclusion')!r}"
+    head_repo = (run.get("head_repository") or {}).get("full_name") if isinstance(run.get("head_repository"), dict) else None
+    if head_repo != repo:
+        return f"head repository {head_repo!r} != {repo!r}"
+    ev, br = run.get("event"), str(run.get("head_branch") or "")
+    if ev == "workflow_run":
+        if not br.startswith("release/"):
+            return f"workflow_run head_branch {br!r} is not release/**"
+        if run.get("head_sha") != sha:
+            return f"workflow_run head_sha {str(run.get('head_sha'))[:12]} != {sha[:12]}"
+        return None
+    if ev == "workflow_dispatch":
+        return None if br == "main" else f"workflow_dispatch from {br!r}, not main"
+    return f"event {ev!r} is neither workflow_run nor workflow_dispatch"
+
+
+def find_staging_run(sha: str, artifact: str, repo: str, fetch=_gh_api, max_pages: int = 50) -> tuple[int | None, list[str]]:
+    """(newest trusted run id, rejection notes). Lists artifacts by exact name <artifact>-<sha>, paginated
+    (per_page=100&page=N until a short page), skips expired ones, then checks each run's provenance."""
+    if not SHA40.match(sha or ""):
+        return None, [f"[missing] sha {sha!r} is not a 40-hex commit"]
+    if artifact not in STAGING_ARTIFACTS:
+        return None, [f"[missing] artifact {artifact!r} not one of {STAGING_ARTIFACTS}"]
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repo or ""):
+        return None, [f"[missing] repo {repo!r} is not owner/name"]
+    name = f"{artifact}-{sha}"
+    arts: list[dict] = []
+    for page in range(1, max_pages + 1):
+        doc = fetch(f"repos/{repo}/actions/artifacts?name={name}&per_page=100&page={page}")
+        batch = doc.get("artifacts") if isinstance(doc, dict) else None
+        if not isinstance(batch, list):
+            raise RuntimeError("artifacts listing has no 'artifacts' array")
+        arts.extend(a for a in batch if isinstance(a, dict))
+        if len(batch) < 100:
+            break
+    else:
+        raise RuntimeError(f"artifacts listing exceeded {max_pages} pages")
+    notes: list[str] = []
+    trusted: list[tuple[str, int]] = []
+    seen: set[int] = set()
+    for a in arts:
+        if a.get("name") != name:  # the API filter is exact today; re-check so a looser filter never widens trust
+            continue
+        if a.get("expired"):
+            notes.append(f"artifact {a.get('id')} expired")
+            continue
+        run_id = (a.get("workflow_run") or {}).get("id") if isinstance(a.get("workflow_run"), dict) else None
+        if not isinstance(run_id, int) or run_id in seen:
+            continue
+        seen.add(run_id)
+        run = fetch(f"repos/{repo}/actions/runs/{run_id}")
+        why = run_trust_problem(run, sha, repo)
+        if why:
+            notes.append(f"run {run_id} rejected: {why}")
+            continue
+        trusted.append((str(run.get("created_at") or ""), run_id))
+    if not trusted:
+        return None, [f"[missing] no trusted {STAGING_WORKFLOW_PATH} run uploaded {name}"] + notes
+    return max(trusted)[1], notes
+
+
 def post_deploy_check(matrix: object, cases: list[dict], cases_sha: str, sha: str | None = None) -> dict:
     """production_only cases from a matrix_run on live, right after deploy: every one must be PASS on every site
     (NOT_AUTOMATED, BLOCKED, FAIL, a missing case, NOT-BUILT / EXPECTED-FAIL all fail). FAIL -> the workflow rolls back."""
@@ -519,12 +617,18 @@ def _cli(argv: list[str]) -> int:
     b.add_argument("--run-id", required=True)
     b.add_argument("--matrix", type=Path, action="append", default=[], help="matrix_run JSON (repeat per --needs)")
     b.add_argument("--out", type=Path, required=True)
+    b.add_argument("--payload-dir", type=Path, default=ROOT, help="checkout of the release sha (artifact identity source)")
     c = sub.add_parser("check-evidence")
     c.add_argument("--evidence", type=Path, default=None)
     c.add_argument("--sha", required=True)
     c.add_argument("--env", required=True)
     c.add_argument("--max-age-h", type=float, default=MAX_AGE_H_DEFAULT)
     c.add_argument("--evidence-dir", type=Path, default=EVIDENCE)
+    c.add_argument("--payload-dir", type=Path, default=ROOT, help="checkout of the release sha (artifact identity source)")
+    f = sub.add_parser("find-staging-run")
+    f.add_argument("--sha", required=True)
+    f.add_argument("--artifact", choices=STAGING_ARTIFACTS, required=True)
+    f.add_argument("--repo", required=True)
     p = sub.add_parser("post-deploy")
     p.add_argument("--matrix", type=Path, required=True)
     p.add_argument("--sha", default=None)
@@ -532,6 +636,18 @@ def _cli(argv: list[str]) -> int:
     i = sub.add_parser("phase-ids")
     i.add_argument("--phase", choices=PHASES, required=True)
     a = ap.parse_args(argv)
+    if a.cmd == "find-staging-run":
+        try:
+            run_id, notes = find_staging_run(a.sha, a.artifact, a.repo)
+        except RuntimeError as e:
+            print(f"find-staging-run [missing]: {e}", file=sys.stderr)
+            return 1
+        for x in notes:
+            print(f"  - {x}", file=sys.stderr)
+        if run_id is None:
+            return 1
+        print(run_id)
+        return 0
     try:
         cases, cases_sha = _cases()
     except (OSError, ValueError, KeyError) as e:
@@ -543,7 +659,7 @@ def _cli(argv: list[str]) -> int:
     if a.cmd == "build-evidence":
         try:
             ms = [json.loads(Path(x).read_text(encoding="utf-8")) for x in a.matrix]
-            doc = build_evidence(ms, a.sha, a.env, a.run_id, cases, cases_sha, artifact_identity())
+            doc = build_evidence(ms, a.sha, a.env, a.run_id, cases, cases_sha, artifact_identity(a.payload_dir))
         except (OSError, ValueError) as e:
             print(f"build-evidence: {e}", file=sys.stderr)
             return 2
@@ -555,7 +671,7 @@ def _cli(argv: list[str]) -> int:
         print(f"staging evidence {a.out}: {len(doc['cases'])} cases {dict(sorted(st.items()))}")
         return 0
     if a.cmd == "check-evidence":
-        rep = run_check_evidence(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir)
+        rep = run_check_evidence(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir, repo=a.payload_dir)
         print(f"staging evidence gate {rep['verdict']} {rep['classes']}: {rep['pre_deploy_pass']}/"
               f"{rep['phase_counts']['pre_deploy']} pre_deploy PASS")
         for x in rep["problems"]:
@@ -577,7 +693,7 @@ def _cli(argv: list[str]) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids"):
+    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids", "find-staging-run"):
         return _cli(argv)
     ap = argparse.ArgumentParser(
         description="GreenJobs 97/97 release count gate (offline)"

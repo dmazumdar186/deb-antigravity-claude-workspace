@@ -428,11 +428,26 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      with a named class: missing / failed / incomplete / stale / sha / env / artifact / unverifiable. A pre_deploy case
      without a runner is FAIL; NOT-BUILT and EXPECTED-FAIL never count as PASS. After deploy the smoke step runs
      `matrix_run.py --env live` on the production_only ids and `release_count_gate.py post-deploy`; FAIL -> rollback.
+     Release integration (15 Dec): (i) tooling/payload separation: both workflows run trusted tooling from a main
+     checkout in `_gate/` and pass the release sha's checkout as `--payload-dir .` (`GREENJOBS_PAYLOAD_DIR`);
+     artifact identity, git_sha, builds, migrations and seed read the payload; protected tooling on a release branch
+     must be byte-identical to a main-committed version (`release_branch_gate.py` rule 3). (ii) Evidence discovery:
+     `release_count_gate.py find-staging-run --sha --artifact --repo` lists artifacts by exact name (paginated
+     per_page=100), then trusts only a successful `greenjobs_cd_staging.yml` run in this repo that is a
+     workflow_run on `release/**` at the sha or a workflow_dispatch from main (never `gh run list --commit`: a
+     dispatched run has main's head_sha); promote also checks the evidence run_id matches. (iii) `cloud_release.sh
+     promote` is unsupported (exit 3); `greenjobs_promote.yml` is the only production path; `cloud_release.sh
+     recover` replaces the old intent-recovery branch. (iv) Every promote attempt is recorded: `release.py
+     record-smoke --promote-outcome failure|cancelled --sha --env` (status fail, `promote_failed`, `partial`,
+     `rolled_back`; a refused promote gets a `status: refused` record), then rollback if anything deployed, R2 push,
+     and a final alert step that fails loud.
      Contract and recoveries: CUTOVER_RUNBOOK.md section 7. Tests:
-     `tests/greenjobs_redesign/test_staging_evidence_gate.py` (+ legacy `test_release_count_gate.py`).
+     `tests/greenjobs_redesign/test_staging_evidence_gate.py` (+ legacy `test_release_count_gate.py`),
+     `tests/greenjobs_redesign/test_release_integration.py`.
   3b. Cloud route (operator 8 Dec, option 2; GitHub Actions has no Cloudflare secrets and the proxy blocks
-     writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
-     session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
+     writing them): `deploy/cloud_release.sh stage` from a Claude cloud session (15 Dec: `cloud_release.sh promote` is
+     refused, exit 3; promote only through `greenjobs-promote`; `cloud_release.sh recover` finishes an interrupted
+     promotion's R2 intent). Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
      origin/main = local HEAD and the tracked tree is clean (hook-written brain observations are stashed for the
      run). Stage targets `staging-gj` (standing order); promote pulls that env's R2 record. Token map:
      staging-gj `CLOUDFLARE_*` (mapped to `GREENJOBS_STAGING_GJ_CLOUDFLARE_*`); production and the R2 ledger
