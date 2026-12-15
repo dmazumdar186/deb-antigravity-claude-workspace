@@ -27,7 +27,7 @@ jobs:
       fail-fast: false
       matrix:
         sha:
-          - eea8efdd6d577c025545c0d51214a879446ba50d
+          - 3f5e336aab393c80440b4bb0aca5036bc4f5a394
     env:
       SHA: ${{ matrix.sha }}
       TOOLING_SHA: ${{ github.sha }}
