@@ -137,6 +137,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
 
+      - name: The staging evidence of exactly this sha (greenjobs-cd-staging artifact; none = stop)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf staging_evidence
+          run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow greenjobs_cd_staging.yml --commit "$SHA" \
+                     --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')" || run_id=""
+          [ -n "$run_id" ] || { echo "::error::[missing] no successful greenjobs-cd-staging run for $SHA: promote stopped"; exit 1; }
+          gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-evidence-$SHA" -D staging_evidence \
+            || { echo "::error::[missing] no greenjobs-staging-evidence-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+          python "$GJ/release_count_gate.py" check-evidence --evidence staging_evidence/staging_evidence.json \
+            --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate"
+
+      - name: Install Playwright for the post-deploy matrix (pinned, as the other workflows)
+        run: |
+          python -m pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
       - name: Config preflight (toml pins, required secret names; offline, no values printed)
         env:
           GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ inputs.canary && secrets.GREENJOBS_PROD_ACCESS_CLIENT_ID || '' }}
@@ -162,6 +180,7 @@ jobs:
           [ "$ALLOW_DESTRUCTIVE" = "true" ] && extra+=(--allow-destructive)
           python "$GJ/release.py" promote --execute --sha "$SHA" \
             --ledger-dir "$LEDGER" --staging-record staging_ledger/deploy_record.json \
+            --staging-evidence staging_evidence/staging_evidence.json --staging-env "$STAGING_ENV" \
             --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID" "${extra[@]}"
 
       - name: Smoke tests against production (read-only; hidden canary only if asked)
@@ -177,6 +196,13 @@ jobs:
           [ "$CANARY" = "true" ] && extra+=(--canary)
           python "$GJ/smoke.py" --env production --mode read_only \
             --sha "$SHA" --out "$LEDGER/smoke.json" "${extra[@]}"
+          # production_only matrix cases, right after deploy (operator 15 Dec); any FAIL fails this step -> rollback
+          ids="$(python "$GJ/release_count_gate.py" phase-ids --phase production_only)"
+          python execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
+            --ids "$ids" --run-id "promote-$GITHUB_RUN_ID" --out "$LEDGER/matrix_production_only" \
+            || echo "::warning::production_only matrix had failures (judged next)"
+          python "$GJ/release_count_gate.py" post-deploy --matrix "$LEDGER/matrix_production_only.json" \
+            --sha "$SHA" --out "$LEDGER/post_deploy_gate.json"
 
       - name: Record smoke result in the ledger (exits non-zero unless the smoke passed)
         id: record
@@ -232,6 +258,9 @@ jobs:
             ${{ env.LEDGER }}/failed_deploy_record.json
             ${{ env.LEDGER }}/ledger.jsonl
             ${{ env.LEDGER }}/smoke*.json
+            ${{ env.LEDGER }}/matrix_production_only.json
+            ${{ env.LEDGER }}/post_deploy_gate.json
+            ${{ env.LEDGER }}/gate/*.json
             ${{ env.LEDGER }}/summary.md
           if-no-files-found: warn
           retention-days: 400

@@ -593,6 +593,40 @@ because the export carries balances but not how Strategies spends them (each is 
 | E6 | AdAccess / AdExpiry (banner advertising) and Pending: what do they gate? | Stored and editable by staff; nothing is blocked on them. An imported recruiter flagged Pending keeps posting rights (pending imported 0, counted in reconcile_accounts; panel 24 Nov). |
 | N1 | Is a weekly newsletter sent today (the live home page offers "Sign Up For Our Weekly Newsletters"; the UK site sells newsletter sponsorship), from which tool and to which list? Should members with Marketing = 1 get it without a fresh opt-in? | `NEWSLETTER_ENABLED="1"`: staff compose and queue it weekly in `/admin/newsletter`; recipients are people who opt in on the new site (double opt-in). No member is subscribed from the import. The live sign-up page itself leads to job alerts, which are on and now daily. |
 
+## 7. Release contract (operator 15 Dec: pre_deploy / production_only split; no gate override)
+
+**Entry point (one path, in this order).**
+1. Authorize the sha: a reviewed commit on main adds it to `deploy/release_branches.json` (release branches only; a sha on main needs no entry).
+2. Push. `greenjobs-ci` passes for the sha, then `greenjobs-cd-staging` deploys it to staging, runs the full smoke, runs every matrix runner (`matrix_run.py`, `--needs` live_ro, live_signin, ci, live_write) and uploads `greenjobs-staging-evidence-<sha>`.
+3. Run `greenjobs-promote` with `sha` (and `release_branch` for a release branch). It downloads the evidence of the successful cd-staging run of exactly that sha, and `release.py promote --staging-evidence` refuses unless every pre_deploy case is PASS.
+4. Live verify, in the smoke step after deploy: read-only production smoke, then `matrix_run.py --env live` on the production_only ids, then `release_count_gate.py post-deploy`. Any FAIL fails the step, and the existing rollback (`release.py rollback --execute`) runs.
+
+**Credential contract (job-scoped GitHub environment secrets; never in code, logs or tickets).**
+1. `GREENJOBS_CF_TOKEN`: the Cloudflare token in cloud sessions. Workflows read it under the per-env names in `environments.json` (`GREENJOBS_PROD_CLOUDFLARE_API_TOKEN`, `GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN`).
+2. `GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` + `_SECRET`: one service-token pair, rotated together, never mixed with another pair. Today cd-staging maps them in as `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `_SECRET` from the staging environment's secrets of those names, so the pair must live in the `staging-gj` environment.
+3. `GREENJOBS_PROD_BUILD_TOKEN`: on the production Worker; the production smoke reads it as `GREENJOBS_SMOKE_BUILD_TOKEN`.
+4. `GREENJOBS_LEDGER_R2_API_TOKEN`: R2 ledger and deploy lock.
+
+**Evidence rules.** The evidence (`release_count_gate.py build-evidence`) carries run_id, app_sha, environment, artifact identity (sha256 of the tracked Worker-bundle and Pages-build input files), generated_at, the registry hash and a result per case. Every case in `tests/greenjobs_matrix/cases.json` has a `phase` and a `phase_reason`. A pre_deploy case passes only if it has rows and every row is PASS. NOT-BUILT and EXPECTED-FAIL keep their own status and never count as PASS. A pre_deploy case with no runner is a FAIL, not a skip. Max age is 24 h (bounded 1 to 168 h).
+
+**Failure classes and recovery** (each refusal names its class; `release.py` exits 3):
+
+| Class | Meaning | Recovery |
+|---|---|---|
+| missing | no evidence artifact or file, or a malformed one | re-run cd-staging for the sha (re-run its CI); check the upload step |
+| failed | a pre_deploy case is FAIL, BLOCKED, NOT_AUTOMATED, NOT-BUILT or EXPECTED-FAIL | fix the code or build the runner, push, let cd-staging produce new evidence |
+| incomplete | a pre_deploy case is absent, or the evidence ran another registry | re-run cd-staging at this sha; never hand-edit the evidence |
+| stale | older than the max age, or dated in the future | re-run cd-staging for the sha |
+| sha | evidence is for another sha | promote the sha the evidence is for, or stage this one |
+| env | evidence is not from `$GREENJOBS_STAGING_ENV`, or that env is not kind staging | stage on the configured staging env |
+| artifact | Worker/Pages inputs at this checkout differ from what staging ran | stage the exact sha again; check for a dirty or rewritten checkout |
+| unverifiable | a production_only case has no production runner, or is NOT-BUILT / EXPECTED-FAIL | build its post-deploy runner (promote would otherwise roll back by construction) |
+| post-deploy FAIL | a production_only case failed on live | rollback runs automatically; fix forward through the same path |
+
+**Ticket closure.** A ticket closes only after the live verify step passed for the sha that carries its fix: the promote run is green and `post_deploy_gate.json` in the production ledger artifact is PASS. A green staging run or a merged commit does not close a ticket.
+
+**Operator-only duties.** Approve each run in the `production` GitHub environment (required reviewers). Create, rotate and revoke the secrets above. Approve any change to this contract. Agents never set secrets and never bypass the environment approval.
+
 ## Appendix A. Scheduled cloud sessions after the 14:00 hard stop (panel round 2 R05)
 
 Owner of rows 15 and 9c: Us, via two scheduled cloud sessions in this repo (fresh session per firing, Thu 3 Dec 16:00
