@@ -62,9 +62,12 @@ def test_all_97_cases_have_a_phase_and_reason():
     assert len(gate.phase_ids(cases, "pre_deploy")) == 93 and len(gate.phase_ids(cases, "production_only")) == 4
     by_id = {c["id"]: c for c in cases}
     assert by_id["J2-SIGNIN-002"]["phase"] == "pre_deploy"
-    # J1-SIGNIN-006 keeps its EXPECTED-FAIL status, which never counts as a PASS
-    assert by_id["J1-SIGNIN-006"]["matrix_status"].startswith("EXPECTED-FAIL")
-    assert gate.held_status(by_id["J1-SIGNIN-006"]) == "EXPECTED-FAIL"
+    # J1-SIGNIN-006: the 4 Dec expected-fail (Access OTP mail intermittent) was re-checked on 15 Dec and is obsolete
+    # (OTP sign-in passed live 4, 9 and 11 Dec; apex hosts gated by the same Access app). It is OPEN, not held, and
+    # stays production_only: it still needs its post-deploy run, so it is still never a free PASS.
+    assert by_id["J1-SIGNIN-006"]["matrix_status"] == "OPEN"
+    assert gate.held_status(by_id["J1-SIGNIN-006"]) is None
+    assert by_id["J1-SIGNIN-006"]["phase"] == "production_only"
 
 
 def test_valid_evidence_passes():

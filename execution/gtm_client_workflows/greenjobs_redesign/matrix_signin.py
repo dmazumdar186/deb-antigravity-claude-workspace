@@ -1,4 +1,4 @@
-"""GreenJobs test matrix: the live_signin, ci and live_write cases, run against staging-gj / the release tooling.
+"""GreenJobs test matrix: the live_signin, ci, live_write and staging_write cases, against staging-gj / the release tooling.
 
 description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 `ci` and 2 `live_write` cases of
   tests/greenjobs_matrix/cases.json and returns rows in matrix_run's row shape; every row is PASS, FAIL (with the
@@ -13,6 +13,8 @@ description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 
   dry-run, smoke.Smoke with a broken transport, access_setup, telegram_alert dry-run, ci_runner).
   live_write: never charges or writes; the site's payment surface is read from the Worker source and a staging read.
   A feature that is not built is FAIL "feature not built", never a pass.
+  staging_write (WRITE): staff job posting with the staging service token (J1-POST-001/002/004/005): synthetic,
+  run-tagged jobs, closed again by the same row; a staging_write case without an implementation is BLOCKED.
 inputs: run_cases(cases, env, gap, out_dir); CLI: --env staging-gj (default; any other env is refused for
   live_signin / live_write), --ids, --out DIR, --gap S, --emit-seed-sql DIR; env GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID,
   GREENJOBS_SMOKE_ACCESS_CLIENT_ID / _SECRET (never printed, logged or written).
@@ -1354,6 +1356,201 @@ CI = {
 }
 
 
+# --------------------------------------------------------------------------- staging_write: staff job writes (service token)
+# The Access service token reaches POST /api/admin/jobs, GET /api/admin/jobs/<id> and POST .../close (index.js
+# SERVICE_SCOPES), so the job-posting cases run against staging-gj with synthetic, run-tagged jobs that the same row
+# closes again (finally). Parts a service token cannot reach (edit / reopen / copy: PUT /api/admin/jobs/<id> is staff
+# only) end the row BLOCKED with that reason after every reachable check ran: never a PASS on a partial case.
+# Refused for any env but staging-gj (run_one). Idempotency keys are uuid5 of (run id, case, site): a re-run of the same
+# run id replays the same create (admin.js createJob audit_log replay) instead of posting twice.
+
+FORMATTED_DESC = (
+    "<p>Synthetic matrix job with <strong>bold</strong> and <em>italic</em> text.</p>"
+    "<ul><li>first point</li><li>second point</li></ul>"
+    '<p>More at <a href="https://example.com/matrix">the example page</a>.</p>'
+)
+HOSTILE_DESC = (
+    "<p>Hostile input probe for the GreenJobs matrix run.</p>"
+    "<script>window.__gjx=1</script><img src=x onerror=\"window.__gjx=2\">"
+    '<a href="javascript:alert(1)">js link</a><p style="color:red" onclick="x()">styled</p>'
+)
+VISIBLE_WAIT_S, VISIBLE_POLL_S = 30, 3
+
+
+def _boards(ctx) -> dict:
+    """Both staging board origins of ctx.env; the other edition's host is added to the token's allowed hosts (same
+    staging Access app), so a two-board post can be read back and closed on both."""
+    envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
+    b = {s: u.rstrip("/") for s, u in envs["envs"][ctx.env]["board_urls"].items()}
+    for u in b.values():
+        ctx.net.hosts.add(urlsplit(u).hostname)
+    return b
+
+
+def _job_body(ctx, cid: str, **kw) -> dict:
+    body = {
+        "title": f"[{ctx.run_id}] matrix {cid}",
+        "employer": f"Matrix {ctx.run_id}",
+        "location": "Dublin" if ctx.site == "ie" else "London",
+        "sites": [ctx.site],
+        # Taxonomy values (platform_worker/src/taxonomy.json): validatePicks needs 1-3 known sectors and a known
+        # workplace key; "onsite" is not one ("site" is).
+        "sectors": ["Solar energy"],
+        "workplace": "office",
+        "job_type": "Permanent",
+        "apply_mode": "email",
+        "apply_email": f"{ctx.run_id}@example.com",
+        "description": "Synthetic job created by the GreenJobs matrix run; closed by the same run.",
+        "summary": "matrix",
+        "status": "live",
+        "featured": False,
+    }
+    body.update(kw)
+    return body
+
+
+def _admin_write(ctx, board: str, path: str, body, seed: str) -> Resp:
+    h = {
+        "Content-Type": "application/json",
+        "Origin": board,
+        "Idempotency-Key": idem(f"{ctx.run_id}-{seed}-{ctx.site}"),
+    }
+    return ctx.net.call("POST", f"{board}{path}", h, json.dumps(body).encode(), svc=True)
+
+
+def _create(ctx, rec, cid: str, seed: str, **kw) -> list[str]:
+    r = _admin_write(ctx, ctx.board, "/api/admin/jobs", _job_body(ctx, cid, **kw), seed)
+    j = r.json() or {}
+    ids = j.get("ids") or ([j["id"]] if j.get("id") else []) if r.status in (200, 201) else []
+    rec.check(f"create job ({seed})", bool(ids), f"HTTP {r.status} {mr.short(r.text, 80) if not ids else ''}")
+    return [str(i) for i in ids]
+
+
+def _site_of(jid: str) -> str:
+    return jid.split(":", 1)[0]
+
+
+def _public(ctx, boards: dict, jid: str, want: int | None = None) -> Resp:
+    """GET /api/jobs/<id> on the job's own board; with `want`, poll until that status or VISIBLE_WAIT_S."""
+    board = boards[_site_of(jid)]
+    t0 = time.monotonic()
+    while True:
+        r = ctx.net.call("GET", f"{board}/api/jobs/{quote(jid, safe='')}", {"Accept": "application/json", "Origin": board})
+        if want is None or r.status == want or time.monotonic() - t0 >= VISIBLE_WAIT_S:
+            return r
+        time.sleep(VISIBLE_POLL_S)
+
+
+def _close_all(ctx, rec, boards: dict, ids: list[str], seed: str) -> None:
+    for jid in ids:
+        board = boards[_site_of(jid)]
+        c = _admin_write(ctx, board, f"/api/admin/jobs/{quote(jid, safe='')}/close", {}, f"{seed}-close-{jid}")
+        rec.check(f"close {_site_of(jid)} job", c.status in (200, 201), f"HTTP {c.status}")
+
+
+def w_post_001(ctx, rec):
+    """Post with formatting to both boards at once: one create, a job per board, formatting kept on both."""
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    ids = _create(ctx, rec, "J1-POST-001", "post001", sites=["ie", "uk"], description=FORMATTED_DESC)
+    try:
+        rec.check("one create made a job on each board", sorted(_site_of(i) for i in ids) == ["ie", "uk"], str(len(ids)))
+        for jid in ids:
+            r = _public(ctx, boards, jid, 200)
+            d = str((r.json() or {}).get("description_html") or "")
+            s = _site_of(jid)
+            rec.check(f"{s}: public job 200", r.status == 200, f"HTTP {r.status}")
+            if r.status == 200:
+                for tag in ("<strong>", "<em>", "<li>", '<a href="https://example.com/matrix"'):
+                    rec.check(f"{s}: description keeps {tag}", tag in d, mr.short(d, 120))
+    finally:
+        _close_all(ctx, rec, boards, ids, "post001")
+
+
+def w_post_002(ctx, rec):
+    """Post to this board only: live here, absent on the other board."""
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    other = "uk" if ctx.site == "ie" else "ie"
+    ids = _create(ctx, rec, "J1-POST-002", "post002", sites=[ctx.site])
+    try:
+        rec.check("exactly one job, on this board", [_site_of(i) for i in ids] == [ctx.site], str(ids and len(ids)))
+        for jid in ids:
+            r = _public(ctx, boards, jid, 200)
+            rec.check(f"{ctx.site}: public job 200", r.status == 200, f"HTTP {r.status}")
+            twin = f"{other}:{jid.split(':', 1)[1]}"
+            o = _public(ctx, boards, twin)
+            rec.check(f"{other}: no twin job (404)", o.status == 404, f"HTTP {o.status}")
+    finally:
+        _close_all(ctx, rec, boards, ids, "post002")
+
+
+def w_post_004(ctx, rec):
+    """Close: the closed job is gone publicly (410) and reads back closed. Reopen needs staff (BLOCKED after)."""
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    ids = _create(ctx, rec, "J1-POST-004", "post004")
+    closed = False
+    try:
+        for jid in ids:
+            r = _public(ctx, boards, jid, 200)
+            rec.check("public job 200 while live", r.status == 200, f"HTTP {r.status}")
+        _close_all(ctx, rec, boards, ids, "post004")
+        closed = True
+        for jid in ids:
+            g = _public(ctx, boards, jid, 410)
+            rec.check("closed job not shown publicly (410)", g.status == 410, f"HTTP {g.status}")
+            a = ctx.net.call("GET", f"{ctx.board}/api/admin/jobs/{quote(jid, safe='')}", svc=True)
+            st = ((a.json() or {}).get("job") or a.json() or {}).get("status") if a.status == 200 else None
+            rec.check("job reads back closed", st == "closed", f"HTTP {a.status} status={st!r}")
+    finally:
+        if not closed:
+            _close_all(ctx, rec, boards, ids, "post004")
+    if not rec.failed:
+        raise Blocked(
+            "close checks passed; reopen (and delete, if offered) is PUT /api/admin/jobs/<id>, staff only: the "
+            "staging service token is limited to SERVICE_SCOPES (index.js), so reopen needs a real staff Access session"
+        )
+
+
+def w_post_005(ctx, rec):
+    """Refusals: missing required fields, over-long input -> 400 naming the field; hostile HTML stripped."""
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    for seed, kw, field_ in (
+        ("post005-missing", {"title": ""}, "title"),
+        ("post005-nodesc", {"description": ""}, "description"),
+        ("post005-longtitle", {"title": "T" * 161}, "title"),
+        ("post005-longdesc", {"description": "d" * 20001}, "description"),
+    ):
+        r = _admin_write(ctx, ctx.board, "/api/admin/jobs", _job_body(ctx, "J1-POST-005", **kw), seed)
+        j = r.json() or {}
+        rec.check(
+            f"{seed}: refused 400 naming {field_}",
+            r.status == 400 and j.get("error") == "invalid_input" and field_ in (j.get("fields") or []),
+            f"HTTP {r.status} {mr.short(r.text, 80)}",
+        )
+    ids = _create(ctx, rec, "J1-POST-005", "post005-hostile", description=HOSTILE_DESC)
+    try:
+        for jid in ids:
+            r = _public(ctx, boards, jid, 200)
+            d = str((r.json() or {}).get("description_html") or "").lower()
+            rec.check("hostile job readable", r.status == 200, f"HTTP {r.status}")
+            for bad in ("<script", "onerror", "javascript:", "onclick", "style="):
+                rec.check(f"hostile {bad!r} stripped", r.status == 200 and bad not in d, mr.short(d, 120))
+    finally:
+        _close_all(ctx, rec, boards, ids, "post005")
+
+
+WRITE_NEEDS = ("staging_write",)
+WRITE = {
+    "J1-POST-001": w_post_001,
+    "J1-POST-002": w_post_002,
+    "J1-POST-004": w_post_004,
+    "J1-POST-005": w_post_005,
+}
+
+
 # --------------------------------------------------------------------------- live_write (payments): read-only, never charge
 
 
@@ -1438,6 +1635,19 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
             CI[case["id"]](rec)
         elif case["needs"] == "live_write":
             write_payments(ctx, case, rec)
+        elif case["needs"] in WRITE_NEEDS:
+            if env != RELEASE_TARGET:
+                raise Blocked(
+                    f"staging_write runs against {RELEASE_TARGET} only (never a real site); got --env {env}"
+                )
+            if case.get("matrix_status") == "NOT-BUILT":
+                raise Failed(f"feature not built ({case.get('matrix_status_note') or 'NOT-BUILT'})")
+            if case["id"] not in WRITE:
+                raise Blocked(
+                    "no staging_write runner yet for this case (see qa/acceptance_coverage_map_2026-12-15.md); "
+                    "needs a staff Access identity or a synthetic employer/candidate flow not built in matrix_signin"
+                )
+            WRITE[case["id"]](ctx, rec)
         else:
             if env != RELEASE_TARGET:
                 raise Blocked(
@@ -1478,7 +1688,7 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
     ctxs: dict[str, Ctx] = {}
     # Stable sort: the sign-out case runs after every case that reuses the shared session.
     for c in sorted(cases, key=lambda c: c["id"] in SESSION_ENDERS):
-        if c["needs"] not in SIGNIN_NEEDS:
+        if c["needs"] not in SIGNIN_NEEDS + WRITE_NEEDS:
             continue
         for site in mr.case_sites(c, ["ie", "uk"]):
             ctx = None
@@ -1545,7 +1755,7 @@ def main(argv=None) -> int:
     cases = [
         c
         for c in mr.load_cases()
-        if c["needs"] in SIGNIN_NEEDS and (not ids or c["id"] in ids)
+        if c["needs"] in SIGNIN_NEEDS + WRITE_NEEDS and (not ids or c["id"] in ids)
     ]
     rows = run_cases(cases, a.env, a.gap, a.out)
     a.out.mkdir(parents=True, exist_ok=True)

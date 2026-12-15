@@ -155,8 +155,8 @@ def test_journey_and_status_counts(cases):
         "J6": 14,
     }
     assert collections.Counter(c["matrix_status"] for c in cases) == {
-        "OPEN": 72,
-        "EXPECTED-FAIL-ON-PROD": 13,
+        "OPEN": 73,  # 15 Dec: J1-SIGNIN-006 expected-fail obsolete (OTP sign-in passed live 4/9/11 Dec) -> OPEN
+        "EXPECTED-FAIL-ON-PROD": 12,
         "NOT-BUILT": 12,
     }
     assert sum(c["executions"] for c in cases) == 270

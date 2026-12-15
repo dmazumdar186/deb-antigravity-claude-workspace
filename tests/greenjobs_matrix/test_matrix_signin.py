@@ -192,3 +192,124 @@ def test_signed_out_session_is_not_reissued():
     except ms.Blocked:
         pass
     assert fb.links == {em: 1}
+
+
+# --------------------------------------------------------------------------- staging_write (J1-POST-*), offline
+class FakeWorker:
+    """In-memory stand-in for the staging Worker's job routes (createJob / close / admin GET / public GET), with
+    knobs to break one behaviour so each check is proven to fire."""
+
+    BOARDS = {"ie": "https://b.example", "uk": "https://u.example"}
+
+    def __init__(self, strip=True, close_410=True, keep_format=True):
+        self.jobs, self.calls = {}, []
+        self.strip, self.close_410, self.keep_format = strip, close_410, keep_format
+
+    def __call__(self, m, u, h, b):
+        from urllib.parse import unquote, urlsplit
+
+        self.calls.append((m, u))
+        path = urlsplit(u).path
+        if m == "GET" and path == "/api/admin/jobs":
+            return ms.Resp(200, {}, json.dumps({"jobs": []}))
+        if m == "POST" and path == "/api/admin/jobs":
+            body = json.loads(b)
+            bad = [k for k, lo, hi in (("title", 3, 160), ("description", 20, 20000)) if not lo <= len(body.get(k) or "") <= hi]
+            if bad:
+                return ms.Resp(400, {}, json.dumps({"error": "invalid_input", "fields": bad}))
+            ids = [f"{s}:gj:{h['Idempotency-Key']}" for s in body["sites"]]
+            d = body["description"]
+            if self.strip:
+                import re
+
+                d = re.sub(r"<script.*?</script>|<img[^>]*>| on\w+=\"[^\"]*\"| style=\"[^\"]*\"|javascript:[^\"]*", "", d)
+            if not self.keep_format:
+                d = d.replace("<strong>", "").replace("</strong>", "")
+            for i in ids:
+                self.jobs[i] = {"id": i, "status": body["status"], "description_html": d}
+            return ms.Resp(201, {}, json.dumps({"id": ids[0], "ids": ids}))
+        if m == "POST" and path.endswith("/close"):
+            jid = unquote(path.split("/")[-2])
+            self.jobs[jid]["status"] = "closed"
+            return ms.Resp(200, {}, "{}")
+        if m == "GET" and path.startswith("/api/admin/jobs/"):
+            j = self.jobs.get(unquote(path.rsplit("/", 1)[1]))
+            return ms.Resp(200, {}, json.dumps({"job": j})) if j else ms.Resp(404, {}, "{}")
+        if m == "GET" and path.startswith("/api/jobs/"):
+            jid = unquote(path.rsplit("/", 1)[1])
+            j = self.jobs.get(jid)
+            on_board = self.BOARDS[jid.split(":")[0]] == f"{urlsplit(u).scheme}://{urlsplit(u).hostname}"
+            if not j or not on_board:
+                return ms.Resp(404, {}, "{}")
+            if j["status"] == "closed":
+                return ms.Resp(410 if self.close_410 else 200, {}, json.dumps(j))
+            return ms.Resp(200, {}, json.dumps(j))
+        return ms.Resp(500, {}, "unexpected route")
+
+
+def wctx(monkeypatch, fake):
+    monkeypatch.setattr(ms, "VISIBLE_WAIT_S", 0)
+    c = ctx(fake)
+    c.net.hosts.add("u.example")
+    monkeypatch.setattr(ms, "_boards", lambda _ctx: dict(FakeWorker.BOARDS))
+    return c
+
+
+def open_jobs(fake):
+    return [i for i, j in fake.jobs.items() if j["status"] != "closed"]
+
+
+def test_staging_write_cases_pass_on_a_correct_worker_and_close_every_job(monkeypatch):
+    for cid in ("J1-POST-001", "J1-POST-002", "J1-POST-005"):
+        fake = FakeWorker()
+        row = ms.run_one(case(cid), "ie", "staging-gj", wctx(monkeypatch, fake))
+        assert row["status"] == "PASS", (cid, row["reason"])
+        assert fake.jobs and not open_jobs(fake), cid  # every synthetic job closed again
+
+
+def test_post_001_fails_when_formatting_is_lost(monkeypatch):
+    fake = FakeWorker(keep_format=False)
+    row = ms.run_one(case("J1-POST-001"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "<strong>" in row["reason"]
+    assert not open_jobs(fake)
+
+
+def test_post_005_fails_when_hostile_html_survives(monkeypatch):
+    fake = FakeWorker(strip=False)
+    row = ms.run_one(case("J1-POST-005"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "stripped" in row["reason"]
+    assert not open_jobs(fake)
+
+
+def test_post_004_close_checks_then_blocked_on_staff_only_reopen(monkeypatch):
+    fake = FakeWorker()
+    row = ms.run_one(case("J1-POST-004"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "BLOCKED" and "staff only" in row["reason"]
+    assert not open_jobs(fake)
+    bad = FakeWorker(close_410=False)
+    row = ms.run_one(case("J1-POST-004"), "ie", "staging-gj", wctx(monkeypatch, bad))
+    assert row["status"] == "FAIL" and "410" in row["reason"]
+
+
+def test_staging_write_refuses_a_real_site_and_blocks_unimplemented_cases(monkeypatch):
+    fake = FakeWorker()
+    row = ms.run_one(case("J1-POST-001"), "ie", "prod", wctx(monkeypatch, fake))
+    assert row["status"] == "BLOCKED" and "staging-gj only" in row["reason"] and not fake.calls
+    other = next(
+        c for c in mr.load_cases()
+        if c["needs"] == "staging_write" and c["id"] not in ms.WRITE and c["matrix_status"] != "NOT-BUILT"
+    )
+    row = ms.run_one(other, "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "BLOCKED" and "no staging_write runner" in row["reason"]
+    nb = next((c for c in mr.load_cases() if c["needs"] == "staging_write" and c["matrix_status"] == "NOT-BUILT"), None)
+    if nb:
+        row = ms.run_one(nb, "ie", "staging-gj", wctx(monkeypatch, fake))
+        assert row["status"] == "FAIL" and "not built" in row["reason"]
+
+
+def test_staging_write_without_service_token_is_blocked(monkeypatch):
+    fake = FakeWorker()
+    c = wctx(monkeypatch, fake)
+    c.net.access = {}
+    row = ms.run_one(case("J1-POST-001"), "ie", "staging-gj", c)
+    assert row["status"] == "BLOCKED" and not fake.jobs
