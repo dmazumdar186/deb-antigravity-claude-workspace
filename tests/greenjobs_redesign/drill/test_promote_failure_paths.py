@@ -10,8 +10,8 @@ Scope split (do not blur):
   * DATABASE recovery = D1 Time Travel bookmark recorded before migrations. Rollback NEVER restores D1; it prints a
     manual `wrangler d1 time-travel restore` line. Restoring D1 is a manual step and is not drilled here.
 
-Tests whose name contains `CURRENT_BEHAVIOUR_DEFECT` pin today's behaviour where it is not the safe one; each is
-listed as a defect in PROMOTE_FAILURE_PATHS.md. If release.py / the workflow is fixed, flip the assertion.
+Defects D1-D5 (PROMOTE_FAILURE_PATHS.md) were pinned by `CURRENT_BEHAVIOUR_DEFECT` tests; all five are fixed (15 Dec)
+and those tests now assert the safe behaviour (`test_*_fixed_*`).
 """
 
 from __future__ import annotations
@@ -246,23 +246,43 @@ def test_b_worker_deployed_pages_failed_is_partial_and_rollback_restores_worker_
     assert record_on_disk(ledger)["rolled_back"] is True
 
 
-def test_b_CURRENT_BEHAVIOUR_DEFECT_rollback_leaves_the_intent_incomplete_and_blocks_the_next_promote(
+def test_b_fixed_D2_rollback_marks_the_intent_rolled_back_and_the_next_promote_is_not_refused(
     cfg, tmp_path, no_toml_placeholders
 ):
-    """After a successful automatic rollback the promotion intent is still at stage worker_promoted, so the next
-    promote is refused until `release.py recover` runs (which rolls back a second time). Safe, but a manual step.
-    """
+    """D2 fixed: after a successful automatic rollback the intent of the rolled-back run is marked `rolled_back` (a
+    done stage) and lkg.json (never committed by this run) is untouched, so the next promote runs without recover."""
     rel, fake = mk(resolved(cfg), "production", tmp_path)
     seed_stored_lkg(rel, fake)
     failing_pages_deploy(rel, fake)
     with pytest.raises(release.StepError):
         rel.promote(staging_pass(), allow_destructive=True)
+    ledger = tmp_path / "ledger"
+    lkg_before = (ledger / "lkg.json").read_bytes()
     rb_rel, _ = mk(resolved(cfg), "production", tmp_path)
-    rb_rel.rollback(record_on_disk(tmp_path / "ledger"))
-    intent = json.loads(
-        (tmp_path / "ledger" / "promotion_intent.json").read_text(encoding="utf-8")
-    )
-    assert intent["stage"] == "worker_promoted"
+    out = rb_rel.rollback(record_on_disk(ledger))
+    assert out["rolled_back"] is True
+    intent = json.loads((ledger / "promotion_intent.json").read_text(encoding="utf-8"))
+    assert intent["stage"] == "rolled_back" and "rolled_back" in release.DONE_STAGES
+    assert (ledger / "lkg.json").read_bytes() == lkg_before, "lkg.json was never this run's: unchanged"
+    nxt, nfake = mk(resolved(cfg), "production", tmp_path)
+    rec = nxt.promote(staging_pass(), allow_destructive=True)
+    assert rec["status"] == "deployed"
+
+
+def test_b_fixed_D2_failed_rollback_leaves_intent_and_lkg_untouched_so_recover_is_the_path(
+    cfg, tmp_path, no_toml_placeholders
+):
+    rel, fake = mk(resolved(cfg), "production", tmp_path)
+    seed_stored_lkg(rel, fake)
+    failing_pages_deploy(rel, fake)
+    with pytest.raises(release.StepError):
+        rel.promote(staging_pass(), allow_destructive=True)
+    ledger = tmp_path / "ledger"
+    before = {n: (ledger / n).read_bytes() for n in ("lkg.json", "promotion_intent.json")}
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(fail_on=" rollback "))
+    with pytest.raises(release.StepError):
+        rb_rel.rollback(record_on_disk(ledger))
+    assert {n: (ledger / n).read_bytes() for n in before} == before
     nxt, nfake = mk(resolved(cfg), "production", tmp_path)
     with pytest.raises(release.GateError, match="incomplete"):
         nxt.promote(staging_pass(), allow_destructive=True)
@@ -310,35 +330,76 @@ def test_c_smoke_pass_with_no_checks_or_foreign_sha_is_never_a_pass(tmp_path):
     )
 
 
-def test_c_CURRENT_BEHAVIOUR_DEFECT_lkg_is_committed_before_the_smoke_so_a_rolled_back_release_stays_the_lkg(
+def test_c_fixed_D1_rollback_reverts_lkg_to_the_exact_previous_lkg_and_the_next_promote_matches_live(
     cfg, tmp_path, no_toml_placeholders
 ):
-    """promote() commits lkg.json (and pushes it to R2) at the end of promote, BEFORE the workflow's smoke and
-    post-deploy gate. rollback() does not revert lkg.json. After a smoke-fail rollback the stored LKG names the bad
-    release while production serves the old one, so the next promote is refused until lkg.json is fixed by hand.
-    """
-    _, _, _ = deployed_then_failed(cfg, tmp_path)
+    """D1 fixed: promote() still commits lkg.json before the workflow's smoke, but a successful rollback of that run
+    rewrites lkg.json from intent["lkg"] (the exact previous LKG identity), persists it, and marks the intent
+    rolled_back; the next promote's R4 gate then matches live (= previous)."""
+    rel, _, rec = deployed_then_failed(cfg, tmp_path)
     ledger = tmp_path / "ledger"
-    assert (
-        json.loads((ledger / "lkg.json").read_text(encoding="utf-8"))[
-            "worker_version_id"
-        ]
-        == V_NEW
-    )
+    lkg_new = json.loads((ledger / "lkg.json").read_text(encoding="utf-8"))
+    assert lkg_new["worker_version_id"] == V_NEW and lkg_new["run_id"] == rec["run_id"] == rel.run_id
+    prev_lkg = json.loads((ledger / "promotion_intent.json").read_text(encoding="utf-8"))["lkg"]
     rb_rel, rb_fake = mk(resolved(cfg), "production", tmp_path)
-    rb_rel.rollback(record_on_disk(ledger))
-    assert (
-        json.loads((ledger / "lkg.json").read_text(encoding="utf-8"))[
-            "worker_version_id"
-        ]
-        == V_NEW
-    ), "rollback leaves the LKG pointing at the rolled-back release"
-    nxt, nfake = mk(
-        resolved(cfg), "production", tmp_path
-    )  # FakeCF reports V_OLD serving (post-rollback reality)
-    with pytest.raises(release.GateError, match="differs from the stored LKG"):
-        nxt.promote(staging_pass(), allow_destructive=True)
-    assert mutations(nfake) == []
+    persisted: list[str] = []
+    rb_rel.persist = persisted.append
+    out = rb_rel.rollback(record_on_disk(ledger))
+    assert out["rolled_back"] is True and out["ledger_reconcile"] == "lkg reverted, intent rolled_back"
+    lkg = json.loads((ledger / "lkg.json").read_text(encoding="utf-8"))
+    assert lkg["worker_version_id"] == V_OLD and lkg["pages_deployments"] == LIVE_PAGES
+    for k in ("sha", "run_id", "release_id", "worker_version_id", "pages_deployments", "extra_worker_versions"):
+        assert lkg[k] == prev_lkg[k], k
+    assert lkg["reverted_from_run_id"] == rec["run_id"]
+    assert persisted == ["lkg.json", "promotion_intent.json"], "lkg first, then the intent, both to R2"
+    intent = json.loads((ledger / "promotion_intent.json").read_text(encoding="utf-8"))
+    assert intent["stage"] == "rolled_back"
+    # a re-run of the same rollback converges: no second rewrite
+    again, _ = mk(resolved(cfg), "production", tmp_path)
+    assert again.rollback(record_on_disk(ledger))["ledger_reconcile"] == "already reconciled"
+    nxt, nfake = mk(resolved(cfg), "production", tmp_path)  # FakeCF reports V_OLD serving (post-rollback reality)
+    assert nxt.promote(staging_pass(), allow_destructive=True)["status"] == "deployed"
+
+
+def test_c_fixed_D1_failed_rollback_leaves_lkg_and_intent_untouched(cfg, tmp_path, no_toml_placeholders):
+    _, _, rec = deployed_then_failed(cfg, tmp_path)
+    ledger = tmp_path / "ledger"
+    before = {n: (ledger / n).read_bytes() for n in ("lkg.json", "promotion_intent.json")}
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(fail_on=" rollback "))
+    with pytest.raises(release.StepError):
+        rb_rel.rollback(rec)
+    assert {n: (ledger / n).read_bytes() for n in before} == before
+
+
+def test_c_fixed_D1_rollback_of_a_record_from_another_run_never_touches_the_ledger(
+    cfg, tmp_path, no_toml_placeholders
+):
+    _, _, rec = deployed_then_failed(cfg, tmp_path)
+    ledger = tmp_path / "ledger"
+    before = {n: (ledger / n).read_bytes() for n in ("lkg.json", "promotion_intent.json")}
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path)
+    out = rb_rel.rollback({**rec, "run_id": "some-other-run"})
+    assert out["rolled_back"] is True and out["ledger_reconcile"].startswith("skipped")
+    assert {n: (ledger / n).read_bytes() for n in before} == before
+
+
+def test_c_fixed_D1_rollback_with_a_failing_r2_persist_fails_loud_and_restores_local_lkg(
+    cfg, tmp_path, no_toml_placeholders
+):
+    _, _, rec = deployed_then_failed(cfg, tmp_path)
+    ledger = tmp_path / "ledger"
+    before = {n: (ledger / n).read_bytes() for n in ("lkg.json", "promotion_intent.json")}
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path)
+
+    def broken(name: str) -> None:
+        raise release.StepError(f"persisting {name} to R2 failed")
+
+    rb_rel.persist = broken
+    with pytest.raises(release.StepError, match="not reconciled"):
+        rb_rel.rollback(rec)
+    assert {n: (ledger / n).read_bytes() for n in before} == before
+    disk = record_on_disk(ledger)
+    assert disk["rolled_back"] is True and disk["ledger_reconcile"].startswith("failed")
 
 
 # ── (d) post-deploy gate FAIL or missing ───────────────────────────────────────────────────────────────
@@ -367,14 +428,19 @@ def test_d_post_deploy_gate_fail_or_missing_records_fail(
     assert (
         rec["smoke"]["status"] == "fail" and rec["smoke"]["post_deploy_gate"] == "fail"
     )
-    assert rec["rolled_back"] is True
+    assert rec["rolled_back"] is None and rec["rollback_pending"] is True
+    # only rollback() records the truth
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path)
+    rb_rel.rollback(rec)
+    disk = record_on_disk(ledger)
+    assert disk["rolled_back"] is True and "rollback_pending" not in disk
 
 
-def test_d_CURRENT_BEHAVIOUR_DEFECT_record_smoke_claims_rolled_back_before_any_rollback_ran(
+def test_d_fixed_D3_record_smoke_never_claims_rolled_back_before_any_rollback_ran(
     cfg, tmp_path, no_toml_placeholders
 ):
-    """record-smoke sets rolled_back=true on a post-deploy-gate failure although no rollback has run yet. If the
-    rollback step then dies outside StepError/GateError (or is cancelled), the durable record says restored.
+    """D3 fixed: record-smoke records rolled_back null + rollback_pending on a failed smoke / post-deploy gate; if the
+    rollback step then dies or is cancelled, the durable record does not claim a restore. A failed rollback -> false.
     """
     _, fake, _ = deployed_then_failed(cfg, tmp_path)
     ledger = tmp_path / "ledger"
@@ -385,11 +451,16 @@ def test_d_CURRENT_BEHAVIOUR_DEFECT_record_smoke_claims_rolled_back_before_any_r
         str(tmp_path / "absent.json"),
     )
     rec = record_on_disk(ledger)
-    assert rec["rolled_back"] is True
+    assert rec["rolled_back"] is None and rec["rollback_pending"] is True
     assert not any(
         " rollback " in f" {ln} " for ln in lines(fake)
     ), "no rollback has been issued"
     assert rec["rollback"] is None
+    rb_rel, _ = mk(resolved(cfg), "production", tmp_path, FakeCF(fail_on=" rollback "))
+    with pytest.raises(release.StepError):
+        rb_rel.rollback(rec)
+    disk = record_on_disk(ledger)
+    assert disk["rolled_back"] is False and "rollback_pending" not in disk
 
 
 # ── (e) rollback fails: loud, never success ────────────────────────────────────────────────────────────
@@ -518,19 +589,95 @@ def test_f_missing_lkg_refuses_promote_before_any_mutation(
     assert not (tmp_path / "ledger" / "promotion_intent.json").exists()
 
 
-def test_f_CURRENT_BEHAVIOUR_DEFECT_workflow_never_pulls_lkg_or_intent_into_the_fresh_runner_ledger():
-    """release.py persists lkg.json / promotion_intent.json to R2, but no workflow step pulls them back into $LEDGER
-    on the fresh runner, so in CI the R4 LKG gate sees no lkg.json (promote refuses before mutation) and the
-    incomplete-intent refusal never sees a previous run's intent."""
-    steps = promote_steps()
-    pulls = [
-        s
-        for s in steps
-        if 'release_ledger_r2.py" pull' in (s.get("run") or "")
-        or " pull " in (s.get("run") or "")
+def ledger_pull_step(steps: list[dict]) -> tuple[int, dict]:
+    hits = [
+        (i, s)
+        for i, s in enumerate(steps)
+        if 'release_ledger_r2.py" pull --env production --local-dir "$LEDGER"' in (s.get("run") or "")
     ]
-    assert all("$LEDGER" not in s["run"] and "lkg.json" not in s["run"] for s in pulls)
-    assert not any("lkg.json" in (s.get("run") or "") for s in steps)
+    assert len(hits) == 1, "exactly one step pulls the production ledger into $LEDGER"
+    return hits[0]
+
+
+def test_f_fixed_D4_workflow_pulls_lkg_and_intent_into_the_fresh_runner_ledger_before_gates_lock_and_deploy():
+    """D4 fixed: lkg.json + promotion_intent.json (latest keys, no --sha) are pulled from R2 into $LEDGER before the
+    evidence / release gates, the lock and any deploy; a missing lkg.json fails the step and names the bootstrap;
+    only a typed NotFound counts as absent (--allow-absent), so a missing intent is allowed."""
+    steps = promote_steps()
+    i_pull, pull = ledger_pull_step(steps)
+    run = pull["run"]
+    assert "--names lkg.json promotion_intent.json" in run and "--allow-absent" in run and "--execute" in run
+    assert "--sha" not in run, "the latest keys release/production/<name>"
+    assert "if" not in pull and "continue-on-error" not in pull, "never skipped, never soft"
+    assert pull["env"]["CLOUDFLARE_API_TOKEN"] == step(steps, name_has="Deploy lock")[1]["env"]["CLOUDFLARE_API_TOKEN"]
+    assert '[ ! -f "$LEDGER/lkg.json" ]' in run and "::error" in run and "bootstrap_lkg: true" in run
+    for name in ("Staging smoke passed", "staging evidence of exactly this sha", "Config preflight", "Deploy lock"):
+        assert i_pull < step(steps, name_has=name)[0], name
+    assert i_pull < step(steps, sid="promote")[0] and i_pull < step(steps, sid="bootstrap")[0]
+
+
+@pytest.mark.skipif(not shutil.which("bash"), reason="bash needed")
+@pytest.mark.parametrize(
+    "bootstrap,lkg_in_r2,want_rc,want",
+    [
+        ("false", True, 0, None),
+        ("false", False, 1, "No stored LKG"),
+        ("true", False, 0, "bootstrap mode"),
+        ("true", True, 1, "Bootstrap refused"),
+    ],
+)
+def test_f_fixed_D4_ledger_pull_step_bash(bootstrap, lkg_in_r2, want_rc, want, tmp_path):
+    """The pull step's own bash against a stub release_ledger_r2.py: missing lkg.json stops a promote with an ::error::
+    naming the bootstrap; an existing lkg.json stops a bootstrap (never overwritten)."""
+    _, pull = ledger_pull_step(promote_steps())
+    gj, ledger, shim = tmp_path / "gj", tmp_path / "ledger", tmp_path / "bin"
+    for d in (gj, ledger, shim):
+        d.mkdir()
+    (shim / "python").symlink_to(sys.executable)
+    body = "import sys, pathlib\n"
+    if lkg_in_r2:
+        body += f"pathlib.Path({str(ledger)!r}, 'lkg.json').write_text('{{}}')\n"
+    (gj / "release_ledger_r2.py").write_text(body, encoding="utf-8")
+    env = {"PATH": f"{shim}{os.pathsep}{os.environ.get('PATH', '')}", "LEDGER": str(ledger), "GJ": str(gj),
+           "BOOTSTRAP_LKG": bootstrap}
+    p = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", pull["run"]], env=env,
+                       capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    assert p.returncode == want_rc, p.stdout + p.stderr
+    if want:
+        assert want in p.stdout + p.stderr
+
+
+def test_yaml_protected_bootstrap_runs_after_preflight_and_lock_and_never_deploys():
+    wf = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
+    on = wf.get("on", wf.get(True))  # yaml 1.1 reads the bare key `on` as True
+    inp = on["workflow_dispatch"]["inputs"]["bootstrap_lkg"]
+    assert inp["type"] == "boolean" and inp["default"] is False
+    assert wf["jobs"]["promote"]["environment"] == "production", "same job, same approvals"
+    steps = promote_steps()
+    i_b, b = step(steps, sid="bootstrap")
+    assert b["if"] == "${{ inputs.bootstrap_lkg }}"
+    assert 'release.py" bootstrap --execute --env production --authorised-by "$GITHUB_ACTOR" --ledger-dir "$LEDGER"' in b["run"]
+    assert b["env"]["CLOUDFLARE_API_TOKEN"], "bootstrap's r2_persist pushes lkg.json to R2"
+    assert "release_ledger_r2.py" not in b["run"], "no second push: release.py bootstrap persists lkg.json itself"
+    for name in ("Config preflight", "Fail closed", "Deploy lock"):
+        assert step(steps, name_has=name)[0] < i_b, name
+    i_unlock, unlock = step(steps, name_has="Release the R2 deploy lock")
+    assert i_b < i_unlock and unlock["if"] == "always()"
+    # every deploy / smoke / rollback step is skipped in bootstrap mode
+    _, promote = step(steps, sid="promote")
+    assert promote["if"] == "${{ !inputs.bootstrap_lkg }}"
+    _, smoke = step(steps, sid="smoke")
+    assert smoke["if"] == "steps.promote.outcome == 'success'"
+    _, rec = step(steps, sid="record")
+    assert "steps.promote.outcome != 'skipped'" in rec["if"]
+    _, rb = step(steps, sid="rollback")
+    assert "cancelled() && steps.promote.outcome != 'skipped'" in rb["if"]
+    for name in ("Staging smoke passed", "staging evidence of exactly this sha", "Install Playwright"):
+        assert "!inputs.bootstrap_lkg" in step(steps, name_has=name)[1]["if"], name
+    _, r2 = step(steps, sid="r2")
+    assert "!inputs.bootstrap_lkg" in r2["if"]
+    _, fb = step(steps, name_has="Fallback - the staging ledger artifact")
+    assert "!inputs.bootstrap_lkg" in fb["if"]
 
 
 # ── (g) database: rollback never restores D1; the bookmark is kept for a manual restore ────────────────
@@ -682,32 +829,33 @@ def test_yaml_lock_release_and_ledger_steps_always_run_and_the_alert_is_present(
     assert i_rb < i_unlock, "the lock is held until after the rollback"
 
 
-def test_yaml_CURRENT_BEHAVIOUR_DEFECT_rollback_does_not_run_on_cancel_or_job_timeout():
-    """failure() is false on cancellation (incl. the 60-min job timeout); the record/alert steps run (always()), the
-    rollback does not, so a deploy cancelled mid-way is recorded and alerted but left in place.
-    """
-    _, rb = step(promote_steps(), sid="rollback")
-    assert "always()" not in rb["if"] and "cancelled()" not in rb["if"]
+def test_yaml_fixed_D5_rollback_runs_on_cancel_or_job_timeout_once_promote_started():
+    """D5 fixed: failure() is false on cancellation (incl. the 60-min job timeout), so the rollback step also runs on
+    cancelled() once the promote step started; its bash still rolls back only when the record shows a deploy."""
+    steps = promote_steps()
+    _, rb = step(steps, sid="rollback")
+    assert "cancelled() && steps.promote.outcome != 'skipped'" in rb["if"]
+    assert "always()" not in rb["if"]
+    assert rb["env"]["CLOUDFLARE_API_TOKEN"] == step(steps, name_has="Deploy lock")[1]["env"]["CLOUDFLARE_API_TOKEN"]
 
 
-def test_yaml_CURRENT_BEHAVIOUR_DEFECT_post_rollback_smoke_failure_does_not_fail_the_step():
+def test_yaml_fixed_D5_post_rollback_smoke_failure_fails_the_step():
     _, rb = step(promote_steps(), sid="rollback")
-    assert (
-        '|| echo "::error::production still failing smoke after rollback"' in rb["run"]
-    )
+    assert '|| echo "::error::production still failing smoke after rollback"' not in rb["run"]
+    assert "production still failing smoke after rollback" in rb["run"] and "exit 1; }" in rb["run"]
 
 
 # ── workflow: the rollback step's bash, executed against stubs ─────────────────────────────────────────
 
 
 def run_rollback_step(
-    tmp_path: Path, record: dict | None, release_rc: int = 0
+    tmp_path: Path, record: dict | None, release_rc: int = 0, smoke_rc: int = 0
 ) -> tuple[int, str, list[str]]:
     _, rb = step(promote_steps(), sid="rollback")
     gj = tmp_path / "gj"
     gj.mkdir()
     log = tmp_path / "calls.log"
-    for name, rc in (("release.py", release_rc), ("smoke.py", 0)):
+    for name, rc in (("release.py", release_rc), ("smoke.py", smoke_rc)):
         (gj / name).write_text(
             "import sys\n"
             f"open({str(log)!r}, 'a').write({name!r} + ' ' + ' '.join(sys.argv[1:]) + '\\n')\n"
@@ -784,4 +932,14 @@ def test_step_rollback_failure_fails_the_step_loud(tmp_path):
     rc, out, calls = run_rollback_step(tmp_path, rec, release_rc=1)
     assert rc != 0, "a failed rollback must fail the step (and so the job)"
     assert not any(c.startswith("smoke.py") for c in calls)
+    assert "was rolled back" not in out
+
+
+@needs_bash_jq
+def test_step_fixed_D5_post_rollback_smoke_failure_fails_the_step_loud(tmp_path):
+    rec = {**release.new_record("production", SHA, True), "worker_version_id": V_NEW}
+    rc, out, calls = run_rollback_step(tmp_path, rec, smoke_rc=1)
+    assert rc != 0, "production still failing after the rollback must fail the step"
+    assert any(c.startswith("release.py rollback --execute") for c in calls)
+    assert "::error::production still failing smoke after rollback" in out
     assert "was rolled back" not in out

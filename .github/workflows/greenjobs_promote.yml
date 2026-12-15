@@ -9,6 +9,10 @@ name: greenjobs-promote
 # read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure -> production record +
 # smoke.json to R2 -> unlock. Staging source: staging-gj (the only target greenjobs-cd-staging deploys). The R2 pull runs in the `production` job because GREENJOBS_LEDGER_R2_API_TOKEN lives only
 # in the staging*/production environments (an env-less job sees it empty); one job = one approval.
+# The production ledger (lkg.json + promotion_intent.json) is pulled from R2 into $LEDGER before any gate, lock or
+# deploy (15 Dec, D4): no lkg.json in R2 = stop, run the protected bootstrap (bootstrap_lkg: true) once. Bootstrap mode
+# runs the same preflight + fail-closed checks + R2 lock in the same `production` job (same approvals), writes the
+# first lkg.json from LIVE production (refused if one exists), and never deploys.
 
 on:
   workflow_dispatch:
@@ -32,6 +36,11 @@ on:
         required: false
         default: ""
         type: string
+      bootstrap_lkg:
+        description: "Protected bootstrap: write the FIRST lkg.json from live production (refused when lkg.json exists in R2) and exit without deploying"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -90,6 +99,7 @@ jobs:
       SHA: ${{ inputs.sha }}
       LEDGER: .tmp/greenjobs_release/production
       HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
       GITHUB_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GREENJOBS_RELEASE_TARGET: production
       # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
@@ -132,13 +142,14 @@ jobs:
       # GREENJOBS_LEDGER_R2_API_TOKEN. Everything below runs before any lock or deploy step.
       - name: Pull the staging record + smoke for this sha from R2 (durable ledger)
         id: r2
+        if: ${{ !inputs.bootstrap_lkg }}
         continue-on-error: true
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" pull --env "$STAGING_ENV" --sha "$SHA" --local-dir staging_ledger --execute
 
       - name: Fallback - the staging ledger artifact for this sha (error-level; neither source = stop)
-        if: steps.r2.outcome != 'success'
+        if: ${{ !inputs.bootstrap_lkg && steps.r2.outcome != 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -151,12 +162,35 @@ jobs:
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-ledger-$SHA" -D staging_ledger \
             || { echo "::error::no staging record for $SHA in R2 nor in the cd-staging artifact: promote stopped"; exit 1; }
 
+      # D4 (15 Dec): the runner is fresh, so the durable production ledger is pulled from R2 (latest keys
+      # release/production/lkg.json and promotion_intent.json) into $LEDGER after the staging record and before the evidence / release gates (the
+      # maintenance gate reads $LEDGER/lkg.json) and before any lock or deploy. Only a typed NotFound is "absent"
+      # (--allow-absent); any other read error fails here. A missing intent is allowed (no earlier promote).
+      - name: Pull the production ledger (lkg.json, promotion_intent.json) from R2 into the fresh runner
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python "$GJ/release_ledger_r2.py" pull --env production --local-dir "$LEDGER" \
+            --names lkg.json promotion_intent.json --allow-absent --execute
+          if [ "$BOOTSTRAP_LKG" = "true" ]; then
+            if [ -f "$LEDGER/lkg.json" ]; then
+              echo "::error title=Bootstrap refused::lkg.json already exists in R2 (release/production/lkg.json); bootstrap writes the FIRST LKG only and never overwrites it. Re-run without bootstrap_lkg, or reconcile lkg.json by hand."
+              exit 1
+            fi
+            echo "no lkg.json in R2: bootstrap mode will write the first LKG from live production"
+          elif [ ! -f "$LEDGER/lkg.json" ]; then
+            echo "::error title=No stored LKG::release/production/lkg.json is not in R2, so promote has no known rollback target and refuses. Run this workflow once with bootstrap_lkg: true (protected bootstrap, same production approval) and then promote."
+            exit 1
+          fi
+
       - name: Staging smoke passed (full mode, 0 FAIL / 0 SKIP) for exactly this sha
+        if: ${{ !inputs.bootstrap_lkg }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: python "$GJ/release.py" verify-promotable --record staging_ledger/deploy_record.json --sha "$SHA"
 
       - name: The staging evidence of exactly this sha (greenjobs-cd-staging artifact; none = stop)
+        if: ${{ !inputs.bootstrap_lkg }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -178,6 +212,7 @@ jobs:
       # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
       # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
       - name: Install Playwright for the post-deploy matrix and the browser smoke (pinned, as the other workflows)
+        if: ${{ !inputs.bootstrap_lkg }}
         run: |
           python -m pip install --quiet playwright==1.63.0
           python -m playwright install --with-deps chromium
@@ -246,9 +281,27 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" lock --env production --holder "$HOLDER" --sha "$SHA" --execute
 
+      # Protected bootstrap (R6): after the same preflight, fail-closed checks and R2 lock, in the same `production`
+      # job. release.py bootstrap refuses when lkg.json exists (the pull above put R2's copy in $LEDGER) and itself
+      # pushes the new lkg.json to R2 (r2_persist, latest key) before it returns: no second push here. No deploy,
+      # smoke or rollback step runs in this mode; the lock is released by the always() step below.
+      - name: Bootstrap the first LKG from live production (bootstrap_lkg only; never deploys)
+        id: bootstrap
+        if: ${{ inputs.bootstrap_lkg }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
+        run: |
+          python "$GJ/release.py" bootstrap --execute --env production --authorised-by "$GITHUB_ACTOR" --ledger-dir "$LEDGER"
+          [ -f "$LEDGER/lkg.json" ] || { echo "::error::bootstrap returned without writing lkg.json"; exit 1; }
+          echo "lkg.json bootstrapped from live production and pushed to R2; nothing was deployed"
+
       - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
         id: promote
+        if: ${{ !inputs.bootstrap_lkg }}
         env:
+          # release.py pushes promotion_intent.json / lkg.json to R2 (r2_persist) before each mutation; release.py
+          # hands wrangler the production token itself (GREENJOBS_PROD_CLOUDFLARE_API_TOKEN overrides this for it)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
           ALLOW_DESTRUCTIVE: ${{ inputs.allow_destructive }}
           GH_TOKEN: ${{ github.token }}   # release.py verify_promotable re-checks greenjobs-ci for this sha (C4)
         run: |
@@ -290,7 +343,8 @@ jobs:
         run: |
           [ -f "$LEDGER/smoke.json" ] || echo '{"env":"production","sha":"'"$SHA"'","status":"fail","mode":"read_only","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
           if [ "$PROMOTE_OUTCOME" = success ]; then
-            # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rolled_back
+            # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rollback_pending
+            # (rolled_back stays null until the rollback step records true / false)
             python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
               --post-deploy-gate "$LEDGER/post_deploy_gate.json"
           else
@@ -300,7 +354,12 @@ jobs:
 
       - name: Automatic rollback (Worker + Pages to the recorded previous versions)
         id: rollback
-        if: failure() && (steps.smoke.outcome == 'failure' || steps.record.outcome == 'failure' || steps.promote.outcome == 'failure')
+        # D5 (15 Dec): also on cancellation / the 60-min job timeout (failure() is false then) once promote started;
+        # the bash below still rolls back only when the deploy record shows something reached production.
+        if: failure() && (steps.smoke.outcome == 'failure' || steps.record.outcome == 'failure' || steps.promote.outcome == 'failure') || cancelled() && steps.promote.outcome != 'skipped'
+        env:
+          # rollback reconciles lkg.json / promotion_intent.json and pushes them to R2 (r2_persist)
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: |
           rec="$LEDGER/deploy_record.json"
           [ -f "$rec" ] || { echo "::error::no deploy record: nothing was deployed, nothing to roll back"; exit 0; }
@@ -312,7 +371,8 @@ jobs:
             --record "$LEDGER/failed_deploy_record.json" --ledger-dir "$LEDGER" \
             --authorised-by "$GITHUB_ACTOR run $GITHUB_RUN_ID"
           python "$GJ/smoke.py" --env production --mode read_only \
-            --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" || echo "::error::production still failing smoke after rollback"
+            --sha "$SHA" --out "$LEDGER/smoke_after_rollback.json" \
+            || { echo "::error::production still failing smoke after rollback: production is NOT healthy; act now"; exit 1; }
           echo "::error::production promote of $SHA failed and was rolled back; see the ledger artifact"
 
       - name: Production record + smoke.json to R2 (durable ledger, 7 Dec failure d)
@@ -322,6 +382,7 @@ jobs:
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
+          # lkg.json / promotion_intent.json are pushed by release.py itself (r2_persist), never from here
           python "$GJ/release_ledger_r2.py" push --env production --sha "$SHA" --local-dir "$LEDGER" --names "${names[@]}" --execute
 
       - name: Release the R2 deploy lock

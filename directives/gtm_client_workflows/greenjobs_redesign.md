@@ -448,7 +448,15 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      recover` replaces the old intent-recovery branch. (iv) Every promote attempt is recorded: `release.py
      record-smoke --promote-outcome failure|cancelled --sha --env` (status fail, `promote_failed`, `partial`,
      `rolled_back`; a refused promote gets a `status: refused` record), then rollback if anything deployed, R2 push,
-     and a final alert step that fails loud.
+     and a final alert step that fails loud. (v) Promote failure paths (15 Dec, D1-D5 fixed;
+     `tests/greenjobs_redesign/drill/PROMOTE_FAILURE_PATHS.md`): the job first pulls `lkg.json` and
+     `promotion_intent.json` from R2 into `$LEDGER` (no lkg.json = stop, run once with `bootstrap_lkg: true`: a
+     protected bootstrap that writes the first LKG from live production, refuses if one exists, never deploys);
+     record-smoke never claims a rollback before one ran (smoke/post-deploy-gate fail after a deploy = `rolled_back:
+     null`, `rollback_pending: true`); a successful `rollback` reverts lkg.json to the intent's previous LKG (only if
+     lkg.json names this run) and marks the intent `rolled_back`, persisted to R2 (a failed persist fails loud), so the
+     next promote is not refused; a failed rollback leaves both untouched (`recover` is the path); the rollback step
+     also runs on cancel / job timeout once promote started, and a failing post-rollback smoke fails the step.
      Contract and recoveries: CUTOVER_RUNBOOK.md section 7. Tests:
      `tests/greenjobs_redesign/test_staging_evidence_gate.py` (+ legacy `test_release_count_gate.py`),
      `tests/greenjobs_redesign/test_release_integration.py`.
@@ -497,7 +505,8 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   always close the jobs they opened. The workspace redteam-gate hook blocks running `release.py` /
   `stage.sh` from a dirty tree in a Claude session: test through `pytest tests/greenjobs_redesign/smoke`.
 - Exit criteria: CI green; staging record shows smoke `pass` (mode full) for the sha; production record shows
-  smoke `pass` or `rolled_back` with the after-rollback smoke attached.
+  smoke `pass` or `rolled_back: true` with the after-rollback smoke attached (`rollback_pending: true` with
+  `rolled_back: null` means no rollback finished: act on it).
 
 ## Changelog
 
@@ -1027,4 +1036,4 @@ the schema and the counts by journey, status and needs.
 6. **Protections.** J1-SIGNIN-006, J2-SIGNIN-001 and J3-PROFILE-001 are always PROTECTED_NOT_VERIFIED. A missing or failed staging protection blocks before deploy; a failed production post check fails `post-deploy`, which rolls the release back. J6-SMOKE-001 must PASS after deploy.
 7. **Fail closed.** These all fail the gate: missing, stale, partial or failed evidence; a wrong sha, environment or artifact; a staging smoke run that is not `full`, not passing or has skips; an evidence impact that differs from the recomputed one; and a required CI check that is absent or not `success` (fetched per page, newest run per name).
 8. **Dispatch input.** `greenjobs_cd_staging.yml` needs `baseline_sha` (the live LKG sha). `release.py promote --gate-mode maintenance` checks it against `lkg.json`.
-9. **Known gap (not fixed).** Promote CI never pulls `lkg.json` into `$LEDGER` before `enforce_release_gate`, so promote refuses without it (release.py ~2144); `r2_persist` runs later. Pull it from R2 first.
+9. **Ledger pull (fixed 15 Dec, D4).** Promote CI pulls `lkg.json` and `promotion_intent.json` from R2 into `$LEDGER` before `enforce_release_gate`; with no stored LKG it stops and names the `bootstrap_lkg: true` dispatch.
