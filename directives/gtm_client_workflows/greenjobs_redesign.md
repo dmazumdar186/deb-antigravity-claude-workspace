@@ -419,6 +419,14 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      staging artifact; `release.py promote --execute` (previous versions, D1 export to the client's R2,
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
+  3b. Erase-route negative probes (`smoke.py check_erase_route_guarded`, release 4b26384; body names nobody,
+     preview only, never a confirm_token, so it can never reach apply):
+     - `erase_refused_unauthenticated[<site>]` (every mode, prod read_only included): anonymous POST
+       `/api/admin/candidates/erase` on the Worker host (and the admin host where different) must get 401/403 or a
+       302/303 to the Cloudflare Access login; 404 = route absent, PASS "absent"; 2xx, other 3xx, 5xx, network = FAIL.
+     - `erase_refused_service_token[<site>]` (mode `full` only): smoke service token on the admin host, with
+       same-origin Origin + fresh uuid4 Idempotency-Key, must get 403 `{"error":"forbidden"}` (staff gate) or 404
+       absent; 403 with another code = "staff check not reached" FAIL; anything else, or a missing token, FAILs.
   3a. Staging-evidence gate (operator 15 Dec, replacing the 10 Dec 97/97 count gate; nothing skipped, no override
      added): every case in `tests/greenjobs_matrix/cases.json` carries `phase` + `phase_reason`: `pre_deploy` (92;
      must PASS on staging before promote) or `production_only` (5; verified right after deploy). cd-staging runs
@@ -440,7 +448,15 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      recover` replaces the old intent-recovery branch. (iv) Every promote attempt is recorded: `release.py
      record-smoke --promote-outcome failure|cancelled --sha --env` (status fail, `promote_failed`, `partial`,
      `rolled_back`; a refused promote gets a `status: refused` record), then rollback if anything deployed, R2 push,
-     and a final alert step that fails loud.
+     and a final alert step that fails loud. (v) Promote failure paths (15 Dec, D1-D5 fixed;
+     `tests/greenjobs_redesign/drill/PROMOTE_FAILURE_PATHS.md`): the job first pulls `lkg.json` and
+     `promotion_intent.json` from R2 into `$LEDGER` (no lkg.json = stop, run once with `bootstrap_lkg: true`: a
+     protected bootstrap that writes the first LKG from live production, refuses if one exists, never deploys);
+     record-smoke never claims a rollback before one ran (smoke/post-deploy-gate fail after a deploy = `rolled_back:
+     null`, `rollback_pending: true`); a successful `rollback` reverts lkg.json to the intent's previous LKG (only if
+     lkg.json names this run) and marks the intent `rolled_back`, persisted to R2 (a failed persist fails loud), so the
+     next promote is not refused; a failed rollback leaves both untouched (`recover` is the path); the rollback step
+     also runs on cancel / job timeout once promote started, and a failing post-rollback smoke fails the step.
      Contract and recoveries: CUTOVER_RUNBOOK.md section 7. Tests:
      `tests/greenjobs_redesign/test_staging_evidence_gate.py` (+ legacy `test_release_count_gate.py`),
      `tests/greenjobs_redesign/test_release_integration.py`.
@@ -489,7 +505,8 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
   always close the jobs they opened. The workspace redteam-gate hook blocks running `release.py` /
   `stage.sh` from a dirty tree in a Claude session: test through `pytest tests/greenjobs_redesign/smoke`.
 - Exit criteria: CI green; staging record shows smoke `pass` (mode full) for the sha; production record shows
-  smoke `pass` or `rolled_back` with the after-rollback smoke attached.
+  smoke `pass` or `rolled_back: true` with the after-rollback smoke attached (`rollback_pending: true` with
+  `rolled_back: null` means no rollback finished: act on it).
 
 ## Changelog
 
@@ -1006,3 +1023,19 @@ the schema and the counts by journey, status and needs.
      link, the company route for that job's employer is opened directly. The role links on the page are diffed as an
      id set against that employer's live roles. Live 9 Dec: job pages have no employer link, and company pages leave
      out roles posted that day. The page is not edge-cached (`cf-cache-status: DYNAMIC`).
+
+## Maintenance release gate (2026-12-15)
+
+`release_count_gate.py` has two gate modes. `strict` (default) needs all 97 cases PASS. `maintenance` (staging CD, promote, post-deploy) still reports all 97 cases and makes them non-blocking only through the reviewable policy `deploy/release_impact.json`.
+
+1. **Policy file.** It holds capabilities (paths, cases, tests, ci_jobs, deployed_by_promote, tooling), 15 baseline safety cases, non_runtime globs, migrations paths, production_only protections and the required CI jobs. In globs, `**` matches anything; `*` and `?` stay inside one path segment. A capability match wins over non_runtime.
+2. **Impact rule (`impact BASE SHA`).** `git diff -z -M` from the last-known-good sha to the payload; both sides of a rename count. These block: an unmapped file (there is no "harmless" path); any migration; a capability whose tests are absent, unlisted or carry a skip marker; `blocks_in_maintenance`; and a capability that is neither deployed by promote nor tooling (for example `legacy_domain_redirects`, which promote does not deploy). Required cases = the baseline set plus the pre_deploy cases of every touched capability.
+3. **Test harness.** Capability `ci_config` is `blocks_in_maintenance`. `greenjobs_ci.yml` runs from the payload checkout, so a payload that edits any file defining how the mandatory tests run could turn its own checks green. Those files are the greenjobs workflows, run_tests.sh, the worker package.json, package-lock.json and vitest.config.mjs, test/setup.mjs, requirements-greenjobs.txt, the security worker setup, conftest.py files and the pytest config files. Worker `platform_worker/test/**` files are test files (non_runtime).
+3a. **Unowned cases.** A pre_deploy case that is in no capability must have its reason in `unmapped_pre_deploy_cases` (today: 4 cases for features that are not built yet).
+3b. **Import rule.** A change to a worker source file also touches every module that imports it, through static, side-effect and dynamic relative imports, at both the base and the payload sha.
+4. **Skip markers and assertions.** A listed test cannot vouch if it has any skip, conditional skip or todo marker: `.skip`, `.skipIf`, `.todo(`, `xdescribe`/`xit`/`xtest`, `pytest.skip(`, `pytest.mark.skip`, `skipif`, `@unittest.skip`, `pytest.importorskip`, or a node:test options object such as `{ skip: X }` or `{ todo: true }`. It also cannot vouch if it is empty or has no assertion (no `expect(` and no `assert`). That is why `test_sanitise_xss.py` is not listed for rendering_sanitisation: its node guard is a `skipif`.
+5. **COVERED_BY_TEST.** A required BLOCKED, NOT_AUTOMATED or NOT_RUN case passes only if three things hold for every touched capability that lists it: its tests are OK; none of those tests, and no helper they import, changed between baseline and sha (the payload wrote them); and its CI jobs succeeded on the sha. Baseline cases can never be covered this way. Cases outside the required set are reported as `trend` and never counted as PASS.
+6. **Protections.** J1-SIGNIN-006, J2-SIGNIN-001 and J3-PROFILE-001 are always PROTECTED_NOT_VERIFIED. A missing or failed staging protection blocks before deploy; a failed production post check fails `post-deploy`, which rolls the release back. J6-SMOKE-001 must PASS after deploy.
+7. **Fail closed.** The whole evidence impact must equal the recomputed one. These all fail the gate: missing, stale, partial or failed evidence; a wrong sha, environment or artifact; a staging smoke run that is not `full`, not passing or has skips; an evidence impact that differs from the recomputed one; and a required CI check that is absent or not `success` (fetched per page, newest run per name).
+8. **Dispatch input.** `greenjobs_cd_staging.yml` needs `baseline_sha` (the live LKG sha). `release.py promote --gate-mode maintenance` checks it against `lkg.json`.
+9. **Ledger pull (fixed 15 Dec, D4).** Promote CI pulls `lkg.json` and `promotion_intent.json` from R2 into `$LEDGER` before `enforce_release_gate`; with no stored LKG it stops and names the `bootstrap_lkg: true` dispatch.

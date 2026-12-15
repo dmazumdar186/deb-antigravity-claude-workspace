@@ -225,7 +225,7 @@ def _record(tmp_path, gate=None, write=True):
 
 def test_record_smoke_reads_post_deploy_gate(tmp_path):
     """PR 63 review: a passing smoke.json is never recorded as pass when the production_only post-deploy check failed
-    (that failure rolls the release back): fail + rolled_back for that sha. Missing / unreadable / other-sha fail closed."""
+    (that failure rolls the release back): fail + rollback_pending for that sha. Missing / unreadable / other-sha fail closed."""
     rc, rec = _record(tmp_path, {"gate": "post_deploy_production_only", "verdict": "PASS", "sha": SHA})
     assert rc == 0 and rec["smoke"]["status"] == "pass" and rec["smoke"]["post_deploy_gate"] == "pass"
     assert "rolled_back" not in rec
@@ -237,7 +237,9 @@ def test_record_smoke_reads_post_deploy_gate(tmp_path):
         rc, rec = _record(tmp_path, bad, write)
         assert rc == 1, bad
         assert rec["smoke"]["status"] == "fail" and rec["smoke"]["post_deploy_gate"] == "fail", bad
-        assert rec["rolled_back"] is True and rec["sha"] == SHA and rec["smoke"]["post_deploy_problem"], bad
+        # D3 (15 Dec): the rollback step has not run yet, so the record never claims a restore; rollback() sets it
+        assert rec["rolled_back"] is None and rec["rollback_pending"] is True, bad
+        assert rec["sha"] == SHA and rec["smoke"]["post_deploy_problem"], bad
     rows = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
     assert [r["smoke"]["status"] for r in rows if r["event"] == "smoke"] == ["pass"] + ["fail"] * 5
 

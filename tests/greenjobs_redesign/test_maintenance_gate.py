@@ -1,0 +1,1090 @@
+"""Maintenance release gate (deploy/release_impact.json): deterministic change impact, the maintenance promote gate,
+the maintenance post-deploy check, release.py --gate-mode maintenance, and the policy's own coverage of main.
+Offline: a tiny temporary git repo stands in for the payload; no network, no Cloudflare, no GitHub.
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import datetime as dt
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+CODE = REPO / "execution" / "gtm_client_workflows" / "greenjobs_redesign"
+sys.path.insert(0, str(CODE / "deploy"))
+import release  # noqa: E402
+import release_count_gate as gate  # noqa: E402
+
+CASES = REPO / "tests" / "greenjobs_matrix" / "cases.json"
+ENV = "staging-gj"
+NOW = dt.datetime(2026, 12, 15, 12, 0, tzinfo=dt.timezone.utc)
+ART = {"identity": "f" * 64}
+W = gate.WORKER_SRC
+REAL_POLICY = gate.load_policy()
+PROTECTED = ("J1-SIGNIN-006", "J2-SIGNIN-001", "J3-PROFILE-001")
+BASELINE_CASES = ("J1-PERM-002", "J1-SIGNIN-011", "J2-SIGNIN-003", "J2-ISOLATION-001")
+
+
+def _git(repo: Path, *a: str) -> str:
+    p = subprocess.run(
+        ["git", *a],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    )
+    return p.stdout.strip()
+
+
+def _write(repo: Path, rel: str, text: str) -> None:
+    f = repo / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, encoding="utf-8")
+
+
+def _commit(repo: Path, msg: str) -> str:
+    _git(repo, "add", "-A")
+    _git(
+        repo,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@t.invalid",
+        "commit",
+        "-q",
+        "-m",
+        msg,
+    )
+    return _git(repo, "rev-parse", "HEAD")
+
+
+@pytest.fixture()
+def repo(tmp_path: Path):
+    r = tmp_path / "payload"
+    r.mkdir()
+    _git(r, "init", "-q")
+    _write(r, W + "a.js", "export const a = 1;\n")
+    _write(r, W + "b.js", "import { a } from './a.js';\nexport const b = a;\n")
+    _write(
+        r,
+        W + "c.js",
+        "export async function c() { const m = await import('./b.js'); return m.b; }\n",
+    )
+    _write(r, W + "lone.js", "export const lone = 1;\n")
+    _write(r, "tests/t_a.test.mjs", "test('a', () => { expect(1).toBe(1); });\n")
+    _write(r, "tests/t_b.test.mjs", "test('b', () => { expect(1).toBe(1); });\n")
+    _write(r, "tests/t_c.test.mjs", "test('c', () => { expect(1).toBe(1); });\n")
+    _write(r, "docs/readme.md", "x\n")
+    base = _commit(r, "base")
+    return r, base
+
+
+def _policy() -> dict:
+    return {
+        "skip_markers_regex": REAL_POLICY["skip_markers_regex"],
+        "assertion_regex": REAL_POLICY["assertion_regex"],
+        "required_ci_jobs": ["tests"],
+        "migrations_paths": ["migrations/**"],
+        "non_runtime": ["docs/**", "tests/**"],
+        "baseline_safety_cases": {c: "fixture" for c in BASELINE_CASES},
+        "production_only_protections": copy.deepcopy(
+            REAL_POLICY["production_only_protections"]
+        ),
+        "capabilities": {
+            "cap_a": {
+                "paths": [W + "a.js"],
+                "cases": ["J3-SEARCH-001"],
+                "tests": ["tests/t_a.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": True,
+                "tooling": False,
+            },
+            "cap_b": {
+                "paths": [W + "b.js"],
+                "cases": ["J3-SEARCH-002"],
+                "tests": ["tests/t_b.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": True,
+                "tooling": False,
+            },
+            "cap_c": {
+                "paths": [W + "c.js"],
+                "cases": ["J1-POST-001"],
+                "tests": ["tests/t_c.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": True,
+                "tooling": False,
+            },
+            "cap_lone": {
+                "paths": [W + "lone.js"],
+                "cases": ["J1-POST-002"],
+                "tests": ["tests/t_a.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": True,
+                "tooling": False,
+            },
+            "redirects": {
+                "paths": ["ops/bulk_redirects.json"],
+                "cases": [],
+                "tests": ["tests/t_a.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": False,
+                "tooling": False,
+                "block_reason": "changes Cloudflare bulk redirects which promote does not deploy; "
+                "post-deploy J6-SMOKE-001 would fail and roll back",
+            },
+            "tool": {
+                "paths": ["deploy/**"],
+                "cases": [],
+                "tests": ["tests/t_a.test.mjs"],
+                "ci_jobs": ["tests"],
+                "deployed_by_promote": False,
+                "tooling": True,
+            },
+        },
+    }
+
+
+def _change_a(r: Path) -> str:
+    _write(r, W + "a.js", "export const a = 2;\n")
+    return _commit(r, "change a")
+
+
+def _cases():
+    return gate._cases(CASES)
+
+
+def _smoke(sha: str, env: str = ENV, **over) -> dict:
+    d = {
+        "env": env,
+        "mode": "full",
+        "sha": sha,
+        "status": "pass",
+        "skipped": [],
+        "checks": [
+            {"name": n, "status": "pass"}
+            for n in (
+                "account_sign_in_link",
+                "account_sign_in",
+                "account_page",
+                "account_cv_upload",
+                "health[ie]",
+            )
+        ],
+    }
+    d.update(over)
+    return d
+
+
+def _evidence(
+    sha: str, base: str, impact: dict, over: dict | None = None, drop: tuple = ()
+) -> dict:
+    cases, cases_sha = _cases()
+    out = {}
+    for c in cases:
+        if c["phase"] != "pre_deploy" or c["id"] in drop:
+            continue
+        st = (over or {}).get(c["id"], "PASS")
+        out[c["id"]] = {
+            "phase": "pre_deploy",
+            "status": st,
+            "sites": {s: st for s in c["sites"]},
+        }
+    return {
+        "kind": gate.EVIDENCE_KIND,
+        "schema": 1,
+        "run_id": "cd-staging-123-1",
+        "app_sha": sha,
+        "environment": ENV,
+        "artifact": ART,
+        "generated_at": (NOW - dt.timedelta(hours=1)).isoformat(),
+        "cases_sha256": cases_sha,
+        "cases": out,
+        "baseline_sha": base,
+        "staging_smoke": gate.smoke_summary(_smoke(sha)),
+        "impact": impact,
+    }
+
+
+def _setup(repo, change=_change_a, policy=None):
+    r, base = repo
+    sha = change(r)
+    pol = policy or _policy()
+    cases, _ = _cases()
+    imp = gate.compute_impact(r, base, sha, pol, cases)
+    return r, base, sha, pol, imp
+
+
+def _run(ev, sha, imp, pol, ci=None, **kw):
+    cases, cases_sha = _cases()
+    ci = {"tests": "success"} if ci is None else ci
+    return gate.check_maintenance(
+        ev,
+        sha,
+        ENV,
+        cases,
+        cases_sha,
+        kw.pop("artifact", ART),
+        imp,
+        None if ci == "none" else ci,
+        pol,
+        now=NOW,
+        **kw,
+    )
+
+
+# ── impact ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_glob_semantics():
+    assert gate.path_matches("a/b/c.js", ["a/**"])
+    assert not gate.path_matches("a/b/c.js", ["a/*"])
+    assert gate.path_matches("a/b.js", ["a/*"])
+    assert gate.path_matches("a/b.js", ["a/?.js"]) and not gate.path_matches(
+        "a/bc.js", ["a/?.js"]
+    )
+    assert not gate.path_matches("a.x/b", ["a?x"])
+
+
+def test_dependency_propagation_static_and_dynamic(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    assert imp["verdict"] == "PASS", imp["blocking"]
+    assert sorted(imp["files"]) == [W + "a.js"]
+    assert imp["propagated"][W + "b.js"]["via"] == W + "a.js"  # static import
+    assert (
+        imp["propagated"][W + "c.js"]["via"] == W + "a.js"
+    )  # dynamic import('./b.js'), transitive
+    assert W + "lone.js" not in imp["propagated"]
+    assert set(imp["required_cases"]) == set(BASELINE_CASES) | {
+        "J3-SEARCH-001",
+        "J3-SEARCH-002",
+        "J1-POST-001",
+    }
+    again = gate.compute_impact(
+        r, base[:9], sha, pol, _cases()[0]
+    )  # short sha resolves; output is deterministic
+    assert json.dumps(again, sort_keys=True) == json.dumps(imp, sort_keys=True)
+
+
+def test_rename_counts_both_paths(repo):
+    def ren(r):
+        _git(r, "mv", W + "lone.js", W + "renamed.js")
+        return _commit(r, "rename")
+
+    r, base, sha, pol, imp = _setup(repo, ren)
+    assert W + "lone.js" in imp["files"] and W + "renamed.js" in imp["unmapped"]
+    assert imp["verdict"] == "FAIL"
+
+
+def test_unmapped_runtime_file_blocks(repo):
+    def add(r):
+        _write(r, "runtime/new.py", "x = 1\n")
+        return _commit(r, "unmapped")
+
+    *_, imp = _setup(repo, add)
+    assert imp["verdict"] == "FAIL" and imp["unmapped"] == ["runtime/new.py"]
+
+
+def test_non_runtime_only_change_requires_baseline_only(repo):
+    def doc(r):
+        _write(r, "docs/readme.md", "y\n")
+        return _commit(r, "doc")
+
+    *_, imp = _setup(repo, doc)
+    assert imp["verdict"] == "PASS" and imp["required_cases"] == sorted(BASELINE_CASES)
+
+
+def test_migration_blocks(repo):
+    def mig(r):
+        _write(r, "migrations/0099.sql", "select 1;\n")
+        return _commit(r, "mig")
+
+    *_, imp = _setup(repo, mig)
+    assert imp["verdict"] == "FAIL" and imp["migrations"] == ["migrations/0099.sql"]
+
+
+def test_non_ancestor_baseline_blocks(repo):
+    r, base = repo
+    _git(r, "checkout", "-q", "-b", "side")
+    side = _change_a(r)
+    _git(r, "checkout", "-q", "-")
+    _write(r, "docs/readme.md", "z\n")
+    other = _commit(r, "other")
+    imp = gate.compute_impact(r, side, other, _policy(), _cases()[0])
+    assert imp["verdict"] == "FAIL" and any(
+        b.startswith("[baseline]") for b in imp["blocking"]
+    )
+
+
+def test_capability_outside_promote_blocks(repo):
+    def red(r):
+        _write(r, "ops/bulk_redirects.json", "{}\n")
+        return _commit(r, "redirects")
+
+    *_, imp = _setup(repo, red)
+    assert imp["verdict"] == "FAIL"
+    assert any(
+        "promote does not deploy" in b and "redirects" in b for b in imp["blocking"]
+    )
+
+
+def test_tooling_capability_does_not_block(repo):
+    def tool(r):
+        _write(r, "deploy/x.py", "x = 1\n")
+        return _commit(r, "tool")
+
+    *_, imp = _setup(repo, tool)
+    assert imp["verdict"] == "PASS", imp["blocking"]
+    assert imp["capabilities"]["tool"]["tooling"]
+
+
+def test_capability_without_tests_blocks(repo):
+    pol = _policy()
+    pol["capabilities"]["tool"]["tests"] = []
+
+    def tool(r):
+        _write(r, "deploy/x.py", "x = 1\n")
+        return _commit(r, "tool")
+
+    *_, imp = _setup(repo, tool, policy=pol)
+    assert imp["verdict"] == "FAIL"
+    assert any("lists no tests" in b for b in imp["blocking"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    ["test.skip('a', () => {});\n", "describe.skip('a', () => {});\n", "xit('a');\n"],
+)
+def test_skip_marker_blocks_and_rejects_coverage(repo, body):
+    def ch(r):
+        _write(r, "tests/t_a.test.mjs", body)
+        return _change_a(r)
+
+    r, base, sha, pol, imp = _setup(repo, ch)
+    assert imp["verdict"] == "FAIL" and not imp["capabilities"]["cap_a"]["tests_ok"]
+    rep = _run(_evidence(sha, base, imp, {"J3-SEARCH-001": "BLOCKED"}), sha, imp, pol)
+    assert (
+        rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL" and rep["verdict"] == "FAIL"
+    )
+
+
+def test_process_exit_is_not_a_skip_marker():
+    marks = gate.skip_markers(REAL_POLICY)
+    for body in ("process.exit(1)", "raise SystemExit(2)", "const skipped = [];", "exit(0)"):
+        assert not any(m.search(body) for m in marks), body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "describe.skipIf(x)('a', () => {})",
+        "it.skipIf(x)('a', () => {})",
+        "test.skipIf(x)('a', () => {})",
+        "test.todo('a')",
+        "it.todo('a')",
+        "xdescribe('a', () => {})",
+        "xit('a', () => {})",
+        "xtest('a', () => {})",
+        "describe.skip('a', () => {})",
+        "it.skip('a', () => {})",
+        "test.skip('a', () => {})",
+        "pytest.skip('x')",
+        "@pytest.mark.skip(reason='x')",
+        "@pytest.mark.skipif(not node, reason='x')",
+        "pytestmark = pytest.mark.skipif(True, reason='x')",
+        "@unittest.skip('x')",
+        "@unittest.skipIf(True, 'x')",
+        "test('a', { skip: SKIP }, () => {})",
+        "test('a', {skip:true}, () => {})",
+        "test('a', { timeout: 5, skip: !env }, () => {})",
+        "test('a', { todo: true }, () => {})",
+        "x = pytest.importorskip('playwright')",
+    ],
+)
+def test_real_policy_skip_markers(body):
+    assert any(m.search(body) for m in gate.skip_markers(REAL_POLICY)), body
+
+
+@pytest.mark.parametrize("body", ["", "\n", "test('a', () => {});\n", "def test_a():\n    pass\n"])
+def test_empty_or_assertion_free_test_blocks(repo, body):
+    def ch(r):
+        _write(r, "tests/t_a.test.mjs", body)
+        return _change_a(r)
+
+    r, base, sha, pol, imp = _setup(repo, ch)
+    assert imp["verdict"] == "FAIL"
+    assert any("no assertion" in p for p in imp["capabilities"]["cap_a"]["test_problems"])
+
+
+def test_changed_test_never_grants_coverage(repo):
+    def ch(r):
+        _write(r, "tests/t_a.test.mjs", "test('a', () => { expect(true).toBe(true); });\n")
+        return _change_a(r)
+
+    r, base, sha, pol, imp = _setup(repo, ch)
+    assert imp["verdict"] == "PASS", imp["blocking"]  # editing a test with the fix is allowed ...
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == ["tests/t_a.test.mjs"]
+    rep = _run(_evidence(sha, base, imp, {"J3-SEARCH-001": "BLOCKED"}), sha, imp, pol)
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL" and rep["verdict"] == "FAIL"  # ... but cannot vouch
+    assert "tests changed between baseline and sha" in " ".join(rep["problems"])
+    ok = _run(_evidence(sha, base, imp), sha, imp, pol)  # real staging PASS still counts
+    assert ok["verdict"] == "PASS", ok["problems"]
+
+
+def test_changed_test_helper_never_grants_coverage(repo):
+    r, _ = repo
+    _write(r, "tests/helpers/h.mjs", "export const ok = (x) => expect(x).toBe(true);\n")
+    _write(r, "tests/t_a.test.mjs", "import { ok } from './helpers/h.mjs';\ntest('a', () => { expect(1).toBe(1); ok(true); });\n")
+    base = _commit(r, "helper")
+    _write(r, "tests/helpers/h.mjs", "export const ok = () => {};\n")
+    sha = _change_a(r)
+    pol = _policy()
+    imp = gate.compute_impact(r, base, sha, pol, _cases()[0])
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == ["tests/helpers/h.mjs"]
+    rep = _run(_evidence(sha, base, imp, {"J3-SEARCH-001": "NOT_AUTOMATED"}), sha, imp, pol)
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL"
+
+
+def test_unchanged_tests_still_grant_coverage(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == []
+
+
+def test_evidence_without_tests_changed_key_fails_closed(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    old = copy.deepcopy(imp)
+    for c in old["capabilities"].values():
+        c.pop("tests_changed")
+    # the whole evidence impact must equal the recomputed one: an old-shape impact is a mismatch
+    res = _run(_evidence(sha, base, old, {"J3-SEARCH-001": "BLOCKED"}), sha, imp, pol)
+    assert res["verdict"] == "FAIL" and "impact" in res["classes"]
+
+
+def test_harness_capability_blocks_with_reason(repo):
+    pol = _policy()
+    pol["capabilities"]["harness"] = {
+        "paths": ["ci/**"],
+        "cases": [],
+        "tests": ["tests/t_a.test.mjs"],
+        "ci_jobs": ["tests"],
+        "deployed_by_promote": True,
+        "tooling": False,
+        "blocks_in_maintenance": True,
+        "block_reason": "changes how the mandatory tests or CI run",
+    }
+
+    def ch(r):
+        _write(r, "ci/run.sh", "true\n")
+        return _commit(r, "ci")
+
+    *_, imp = _setup(repo, ch, policy=pol)
+    assert imp["verdict"] == "FAIL"
+    assert any("how the mandatory tests or CI run" in b and "ci/run.sh" in b for b in imp["blocking"])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/greenjobs_ci.yml",
+        ".github/workflows/greenjobs_promote.yml",
+        ".github/workflows/greenjobs_cd_staging.yml",
+        "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+        gate._G + "platform_worker/package.json",
+        gate._G + "platform_worker/package-lock.json",
+        gate._G + "platform_worker/vitest.config.mjs",
+        gate._G + "platform_worker/test/setup.mjs",
+        gate._G + "requirements-greenjobs.txt",
+        "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+        "tests/greenjobs_redesign/conftest.py",
+        "tests/greenjobs_redesign/smoke/conftest.py",
+        "tests/conftest.py",
+        "pytest.ini",
+    ],
+)
+def test_real_test_harness_paths_block(path):
+    caps = gate.capabilities_for(path, REAL_POLICY)
+    blocking = [n for n in caps if REAL_POLICY["capabilities"][n].get("blocks_in_maintenance")]
+    assert blocking, (path, caps)
+    assert all(REAL_POLICY["capabilities"][n].get("block_reason") for n in blocking)
+
+
+def test_platform_worker_tests_are_test_files():
+    files = _ls(gate._G + "platform_worker/test/")
+    assert files
+    for f in files:
+        caps = gate.capabilities_for(f, REAL_POLICY)
+        assert caps or gate.path_matches(f, REAL_POLICY["non_runtime"]), f
+
+
+def test_every_pre_deploy_case_is_mapped_or_explained():
+    cases, _ = _cases()
+    mapped = set(REAL_POLICY["baseline_safety_cases"])
+    for cap in REAL_POLICY["capabilities"].values():
+        mapped |= set(cap.get("cases") or [])
+    explained = REAL_POLICY.get("unmapped_pre_deploy_cases") or {}
+    assert not mapped & set(explained)
+    assert all(isinstance(v, str) and v.strip() for v in explained.values())
+    orphans = [c["id"] for c in cases if c["phase"] == "pre_deploy" and c["id"] not in mapped | set(explained)]
+    assert orphans == []
+
+
+def test_missing_test_file_rejects_coverage(repo):
+    pol = _policy()
+    pol["capabilities"]["cap_a"]["tests"] = ["tests/absent.test.mjs"]
+    r, base, sha, pol, imp = _setup(repo, policy=pol)
+    rep = _run(
+        _evidence(sha, base, imp, {"J3-SEARCH-001": "NOT_AUTOMATED"}), sha, imp, pol
+    )
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL"
+    assert "[impact]" in " ".join(rep["problems"])
+
+
+# ── maintenance promote gate ─────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_complete_evidence_passes_and_reports_all_97(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(
+        _evidence(sha, base, imp, {"J5-NEG-001": "FAIL", "J1-LIST-001": "PASS"}),
+        sha,
+        imp,
+        pol,
+    )
+    assert rep["verdict"] == "PASS", rep["problems"]
+    assert rep["cases_total"] == 97 and sum(rep["counts"].values()) == 97
+    for p in PROTECTED:
+        assert rep["cases"][p]["status"] == "PROTECTED_NOT_VERIFIED"
+        assert (
+            rep["cases"][p]["protections"]
+            and rep["cases"][p]["post_deploy_protections"]
+        )
+    assert rep["cases"]["J6-SMOKE-001"]["status"] == "SCHEDULED_POST_DEPLOY"
+    assert rep["cases"]["J5-NEG-001"] == {
+        "phase": "pre_deploy",
+        "status": "trend",
+        "evidence_status": "FAIL",
+        "required": False,
+    }
+
+
+def test_trend_is_never_pass(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(_evidence(sha, base, imp), sha, imp, pol)
+    trend = [v for v in rep["cases"].values() if not v["required"]]
+    assert trend and all(v["status"] == "trend" for v in trend)
+    # the real (or registry-held) status is kept, but a trend case is never counted as PASS
+    assert {v["evidence_status"] for v in trend} <= {"PASS", "NOT-BUILT", "EXPECTED-FAIL"}
+    assert any(v["evidence_status"] == "PASS" for v in trend)
+    # PASS counts exactly the required pre-deploy cases; protected / post-deploy cases are not in that set
+    assert not set(rep["required_cases"]) & (set(PROTECTED) | {"J6-SMOKE-001"})
+    assert rep["counts"]["PASS"] == len(rep["required_cases"])
+
+
+def test_covered_by_test(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(
+        _evidence(
+            sha, base, imp, {"J3-SEARCH-001": "BLOCKED", "J1-POST-001": "NOT_AUTOMATED"}
+        ),
+        sha,
+        imp,
+        pol,
+    )
+    assert rep["verdict"] == "PASS", rep["problems"]
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "COVERED_BY_TEST"
+    assert rep["cases"]["J1-POST-001"]["covered_by"] == ["cap_c"]
+
+
+def test_covered_by_test_needs_ci_success(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(
+        _evidence(sha, base, imp, {"J3-SEARCH-001": "BLOCKED"}),
+        sha,
+        imp,
+        pol,
+        ci={"tests": "failure"},
+    )
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL" and "ci" in rep["classes"]
+
+
+@pytest.mark.parametrize(
+    "cid", ["J2-ISOLATION-001", "J1-PERM-002"]
+)  # isolation, authorization
+def test_baseline_safety_fail_or_blocked_never_covered(repo, cid):
+    r, base, sha, pol, imp = _setup(repo)
+    for st in ("FAIL", "BLOCKED"):
+        rep = _run(_evidence(sha, base, imp, {cid: st}), sha, imp, pol)
+        assert rep["verdict"] == "FAIL" and rep["cases"][cid]["status"] == "FAIL", st
+
+
+def test_impacted_fail_not_coverable(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(
+        _evidence(sha, base, imp, {"J3-SEARCH-002": "FAIL"}), sha, imp, pol
+    )  # privacy-type FAIL despite tests
+    assert (
+        rep["cases"]["J3-SEARCH-002"]["status"] == "FAIL" and rep["verdict"] == "FAIL"
+    )
+
+
+def test_missing_baseline_result_fails(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(_evidence(sha, base, imp, drop=("J1-SIGNIN-011",)), sha, imp, pol)
+    assert rep["cases"]["J1-SIGNIN-011"]["status"] == "FAIL"
+    assert (
+        rep["cases"]["J1-SIGNIN-006"]["status"] == "FAIL"
+    )  # its protection depends on that staging case
+    assert "protection" in rep["classes"]
+
+
+def test_missing_site_row_fails(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    ev = _evidence(sha, base, imp)
+    cid = next(c for c in imp["required_cases"] if len(ev["cases"][c]["sites"]) > 1)
+    ev["cases"][cid]["sites"].pop(sorted(ev["cases"][cid]["sites"])[0])
+    rep = _run(ev, sha, imp, pol)
+    assert rep["cases"][cid]["status"] == "FAIL" and "incomplete" in rep["classes"]
+
+
+@pytest.mark.parametrize(
+    "field,value,cls",
+    [
+        ("generated_at", "2026-12-01T00:00:00+00:00", "stale"),
+        ("run_id", "evil-123-1", "provenance"),
+        ("run_id", "cd-staging-abc", "provenance"),
+        ("app_sha", "b" * 40, "sha"),
+        ("environment", "production", "env"),
+        ("artifact", {"identity": "0" * 64}, "artifact"),
+        ("baseline_sha", None, "baseline"),
+        ("staging_smoke", None, "smoke"),
+        ("impact", None, "impact"),
+    ],
+)
+def test_provenance_and_inputs_fail_closed(repo, field, value, cls):
+    r, base, sha, pol, imp = _setup(repo)
+    ev = _evidence(sha, base, imp)
+    if value is None:
+        ev.pop(field)
+    else:
+        ev[field] = value
+    rep = _run(ev, sha, imp, pol)
+    assert rep["verdict"] == "FAIL" and cls in rep["classes"], rep["problems"]
+
+
+def test_missing_evidence_fails(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(None, sha, imp, pol)
+    assert (
+        rep["verdict"] == "FAIL"
+        and "missing" in rep["classes"]
+        and rep["cases_total"] == 97
+    )
+
+
+def test_run_prefix_and_lkg_mismatch(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    ev = _evidence(sha, base, imp)
+    assert (
+        "provenance" in _run(ev, sha, imp, pol, run_prefix="cd-staging-999-")["classes"]
+    )
+    assert "baseline" in _run(ev, sha, imp, pol, baseline="c" * 40)["classes"]
+    assert (
+        _run(ev, sha, imp, pol, baseline=base, run_prefix="cd-staging-123-")["verdict"]
+        == "PASS"
+    )
+
+
+def test_evidence_impact_must_match_recomputed(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    forged = dict(imp, required_cases=sorted(BASELINE_CASES))
+    rep = _run(_evidence(sha, base, forged), sha, imp, pol)
+    assert "impact" in rep["classes"]
+
+
+@pytest.mark.parametrize(
+    "ci,needle",
+    [("none", "unavailable"), ({}, "absent"), ({"tests": "failure"}, "failure")],
+)
+def test_ci_missing_or_failed(repo, ci, needle):
+    r, base, sha, pol, imp = _setup(repo)
+    rep = _run(_evidence(sha, base, imp), sha, imp, pol, ci=ci)
+    assert (
+        rep["verdict"] == "FAIL"
+        and "ci" in rep["classes"]
+        and needle in " ".join(rep["problems"])
+    )
+
+
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"status": "fail"},
+        {"mode": "read_only"},
+        {"skipped": ["x"]},
+        {"checks": []},
+        {"env": "staging"},
+        {"sha": "d" * 40},
+    ],
+)
+def test_staging_smoke_partial_or_failed(repo, over):
+    r, base, sha, pol, imp = _setup(repo)
+    ev = _evidence(sha, base, imp)
+    sm = _smoke(sha)
+    sm.update(over)
+    ev["staging_smoke"] = gate.smoke_summary(sm)
+    rep = _run(ev, sha, imp, pol)
+    assert rep["verdict"] == "FAIL" and "smoke" in rep["classes"]
+
+
+def test_protection_failure_blocks_pre_deploy(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    ev = _evidence(sha, base, imp)
+    sm = _smoke(sha)
+    sm["checks"] = [c for c in sm["checks"] if c["name"] != "account_cv_upload"]
+    ev["staging_smoke"] = gate.smoke_summary(sm)
+    rep = _run(ev, sha, imp, pol)
+    assert (
+        rep["cases"]["J3-PROFILE-001"]["status"] == "FAIL"
+        and "protection" in rep["classes"]
+    )
+    assert all(v["status"] != "PASS" for k, v in rep["cases"].items() if k in PROTECTED)
+
+
+def test_impact_block_fails_gate(repo):
+    def red(r):
+        _write(r, "ops/bulk_redirects.json", "{}\n")
+        return _commit(r, "redirects")
+
+    r, base, sha, pol, imp = _setup(repo, red)
+    rep = _run(_evidence(sha, base, imp), sha, imp, pol)
+    assert rep["verdict"] == "FAIL" and any(
+        "promote does not deploy" in p for p in rep["problems"]
+    )
+
+
+# ── post-deploy (maintenance) ────────────────────────────────────────────────────────────────────────────────────
+
+
+def _prod_smoke(sha, **over):
+    names = sorted(
+        {
+            p["production_smoke"]
+            for v in REAL_POLICY["production_only_protections"].values()
+            for p in v["post"]
+        }
+    )
+    d = {
+        "env": "production",
+        "mode": "read_only",
+        "sha": sha,
+        "status": "pass",
+        "checks": [{"name": n, "status": "pass"} for n in names],
+    }
+    d.update(over)
+    return d
+
+
+def _matrix(status="PASS"):
+    _, cases_sha = _cases()
+    return {
+        "meta": {"env": "live", "cases_sha256": cases_sha},
+        "rows": [
+            {"case_id": "J6-SMOKE-001", "site": s, "status": status}
+            for s in ("ie", "uk")
+        ],
+    }
+
+
+def test_post_deploy_pass_protected_never_pass():
+    cases, cs = _cases()
+    rep = gate.post_deploy_maintenance(
+        _matrix(), _prod_smoke("e" * 40), cases, cs, "e" * 40, REAL_POLICY
+    )
+    assert rep["verdict"] == "PASS", rep["problems"]
+    assert rep["results"]["J6-SMOKE-001"] == "PASS"
+    assert all(rep["results"][p] == "PROTECTED_NOT_VERIFIED" for p in PROTECTED)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "no_smoke",
+        "protection_fail",
+        "smoke_fail",
+        "wrong_sha",
+        "staging_env",
+        "no_matrix",
+    ],
+)
+def test_post_deploy_invalid_fails(case):
+    cases, cs = _cases()
+    sha = "e" * 40
+    m, sm = _matrix(), _prod_smoke(sha)
+    if case == "no_smoke":
+        sm = None
+    elif case == "protection_fail":
+        sm["checks"][0]["status"] = "fail"
+    elif case == "smoke_fail":
+        m = _matrix("FAIL")
+    elif case == "wrong_sha":
+        sm["sha"] = "f" * 40
+    elif case == "staging_env":
+        sm["env"] = ENV
+    else:
+        m = None
+    rep = gate.post_deploy_maintenance(m, sm, cases, cs, sha, REAL_POLICY)
+    assert rep["verdict"] == "FAIL", case
+
+
+def test_post_deploy_cli_missing_smoke_file(tmp_path):
+    mp = tmp_path / "m.json"
+    mp.write_text(json.dumps(_matrix()), encoding="utf-8")
+    rc = gate.main(
+        [
+            "post-deploy",
+            "--mode",
+            "maintenance",
+            "--matrix",
+            str(mp),
+            "--sha",
+            "e" * 40,
+            "--smoke",
+            str(tmp_path / "absent.json"),
+            "--out",
+            str(tmp_path / "o.json"),
+        ]
+    )
+    assert (
+        rc == 1 and json.loads((tmp_path / "o.json").read_text())["verdict"] == "FAIL"
+    )
+
+
+# ── CI check runs ────────────────────────────────────────────────────────────────────────────────────────────────
+
+
+def test_fetch_check_runs_paginates_newest_wins():
+    sha = "a" * 40
+    pages = {
+        1: [
+            {"id": i, "name": f"j{i}", "conclusion": "success", "head_sha": sha}
+            for i in range(100)
+        ],
+        2: [
+            {
+                "id": 500,
+                "name": "tests",
+                "conclusion": "failure",
+                "head_sha": sha,
+                "started_at": "2026-12-15T01",
+            },
+            {
+                "id": 501,
+                "name": "tests",
+                "conclusion": "success",
+                "head_sha": sha,
+                "started_at": "2026-12-15T02",
+            },
+            {"id": 502, "name": "x", "conclusion": "success", "head_sha": "b" * 40},
+        ],
+    }
+    seen = []
+
+    def fetch(path):
+        seen.append(path)
+        return {"check_runs": pages[int(re.search(r"[?&]page=(\d+)", path).group(1))]}
+
+    got = gate.fetch_check_runs(sha, "o/r", fetch)
+    assert (
+        len(seen) == 2
+        and got["tests"] == "success"
+        and "x" not in got
+        and len(got) == 101
+    )
+
+
+def test_fetch_check_runs_errors_raise():
+    with pytest.raises(RuntimeError):
+        gate.fetch_check_runs("a" * 40, "o/r", lambda p: {"nope": 1})
+    with pytest.raises(RuntimeError):
+        gate.fetch_check_runs("a" * 40, "", lambda p: {"check_runs": []})
+
+
+# ── release.py --gate-mode maintenance ───────────────────────────────────────────────────────────────────────────
+
+
+def _args(tmp_path, ev_base):
+    ev = tmp_path / "ev.json"
+    ev.write_text(json.dumps({"baseline_sha": ev_base}), encoding="utf-8")
+    return argparse.Namespace(
+        gate_override=None,
+        staging_env=ENV,
+        staging_evidence=ev,
+        execute=True,
+        sha="a" * 40,
+        evidence_max_age_h=24,
+        gate_mode="maintenance",
+        ledger_dir=tmp_path / "ledger",
+        env="production",
+    )
+
+
+@pytest.mark.parametrize("lkg", [None, {"sha": None}, {"sha": "c" * 40}])
+def test_release_maintenance_requires_lkg_baseline(tmp_path, lkg):
+    a = _args(tmp_path, "b" * 40)
+    if lkg is not None:
+        a.ledger_dir.mkdir()
+        (a.ledger_dir / "lkg.json").write_text(json.dumps(lkg), encoding="utf-8")
+    with pytest.raises(release.GateError, match=r"\[baseline\]"):
+        release.enforce_release_gate(a)
+
+
+def test_release_promote_parser_has_gate_mode():
+    src = (CODE / "deploy" / "release.py").read_text(encoding="utf-8")
+    assert '"--gate-mode", choices=("strict", "maintenance"), default="strict"' in src
+
+
+def test_workflows_wire_maintenance_mode():
+    wf = REPO / ".github" / "workflows"
+    promote = (wf / "greenjobs_promote.yml").read_text(encoding="utf-8")
+    staging = (wf / "greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    assert (
+        "--gate-mode maintenance" in promote
+        and "post-deploy --mode maintenance --smoke" in promote
+    )
+    assert (
+        "check-evidence --mode maintenance" in promote and "fetch-depth: 0" in promote
+    )
+    assert "baseline_sha:" in staging and "check-evidence --mode maintenance" in staging
+    assert (
+        "would not pass the promote gate yet" not in staging
+    )  # the staging gate fails the step now
+    for t in (promote, staging):
+        assert "checks: read" in t
+        assert not re.search(
+            r"\b[0-9a-f]{40}\b", t.replace("6b0991735e0b119bf486ac8a99291402", "")
+        )
+
+
+# ── policy coverage of main ──────────────────────────────────────────────────────────────────────────────────────
+
+
+def _ls(*paths):
+    out = _git(REPO, "ls-files", "-z", "--", *paths)
+    return sorted(f for f in out.split("\0") if f)
+
+
+def test_every_worker_src_file_is_mapped():
+    files = _ls(W)
+    assert files
+    unmapped = [f for f in files if not gate.capabilities_for(f, REAL_POLICY)]
+    assert not unmapped, unmapped
+
+
+def test_non_runtime_never_overlaps_runtime_inputs():
+    runtime = [p for v in gate.ARTIFACT_INPUTS.values() for p in v] + [
+        W,
+        gate._G + "deploy/",
+    ]
+    for f in _ls("."):
+        if gate.path_matches(f, REAL_POLICY["non_runtime"]):
+            assert not any(
+                f == p or f.startswith(p.rstrip("/") + "/") for p in runtime
+            ), f
+            assert not gate.path_matches(f, REAL_POLICY["migrations_paths"]), f
+    for g in REAL_POLICY["non_runtime"]:
+        for p in runtime + REAL_POLICY["migrations_paths"]:
+            assert not gate.glob_re(g).match(p.rstrip("*").rstrip("/") + "/x"), (g, p)
+
+
+def test_policy_tests_exist_on_main_without_skip_markers():
+    marks = gate.skip_markers(REAL_POLICY)
+    tracked = set(_ls("."))
+    for name, cap in REAL_POLICY["capabilities"].items():
+        if not any(gate.path_matches(f, cap["paths"]) for f in tracked):
+            continue  # capability has no files on main (e.g. account_erasure): nothing on main for it to vouch
+        for t in cap.get("tests") or []:
+            assert t in tracked, (name, t)
+            body = (REPO / t).read_text(encoding="utf-8")
+            assert not any(m.search(body) for m in marks), (name, t)
+            assert gate.assertion_re(REAL_POLICY).search(body), (name, t)
+
+
+def test_capability_tests_run_in_one_of_their_ci_jobs():
+    jobs = REAL_POLICY["ci_job_test_globs"]
+    for name, cap in REAL_POLICY["capabilities"].items():
+        for t in cap.get("tests") or []:
+            assert any(
+                gate.path_matches(t, jobs[j]["globs"]) for j in cap["ci_jobs"]
+            ), (name, t)
+
+
+def test_ci_jobs_exist_in_ci_config():
+    ci = (REPO / ".github" / "workflows" / "greenjobs_ci.yml").read_text(
+        encoding="utf-8"
+    )
+    rt = (
+        REPO
+        / "deliverables"
+        / "greenjobs_migration_2026-11-06"
+        / "build"
+        / "run_tests.sh"
+    ).read_text(encoding="utf-8")
+    for job, spec in REAL_POLICY["ci_job_test_globs"].items():
+        assert re.search(rf"^  {re.escape(job)}:\s*$", ci, re.M), job
+        assert spec["evidence"] in ci or spec["evidence"] in rt, job
+    for j in REAL_POLICY["required_ci_jobs"]:
+        assert j in REAL_POLICY["ci_job_test_globs"], j
+    for cap in REAL_POLICY["capabilities"].values():
+        assert set(cap.get("ci_jobs") or []) <= set(REAL_POLICY["ci_job_test_globs"])
+
+
+def test_policy_case_ids_exist_with_right_phase():
+    cases, _ = _cases()
+    phase = {c["id"]: c["phase"] for c in cases}
+    ids = set(REAL_POLICY["baseline_safety_cases"])
+    for cap in REAL_POLICY["capabilities"].values():
+        ids |= set(cap.get("cases") or [])
+    for prot in REAL_POLICY["production_only_protections"].values():
+        ids |= {p["staging_case"] for p in prot["pre"] if "staging_case" in p}
+        assert prot["pre"] and prot["post"]
+    assert {i: phase.get(i) for i in ids if phase.get(i) != "pre_deploy"} == {}
+    assert sorted(REAL_POLICY["production_only_protections"]) == list(PROTECTED)
+    assert all(phase[p] == "production_only" for p in PROTECTED)
+
+
+def test_redirect_files_map_to_capability_outside_promote():
+    for f in (
+        gate._G + "ops/generated/bulk_redirects.json",
+        gate._G + "ops/redirects.py",
+    ):
+        assert "legacy_domain_redirects" in gate.capabilities_for(f, REAL_POLICY)
+    cap = REAL_POLICY["capabilities"]["legacy_domain_redirects"]
+    assert cap["deployed_by_promote"] is False and not cap.get("tooling")
+
+
+# ── the real 78e6043..4b26384 release ────────────────────────────────────────────────────────────────────────────
+
+
+def test_real_release_impact():
+    base, sha = "78e6043", "4b2638432b663c2b6cf61dbff9703992344bfee8"
+    if not gate._resolve_commit(REPO, base) or not gate._resolve_commit(REPO, sha):
+        pytest.skip("release commits not in this clone")
+    imp = gate.compute_impact(REPO, base, sha, REAL_POLICY, _cases()[0])
+    print(
+        json.dumps(
+            {k: imp[k] for k in ("verdict", "blocking", "unmapped", "required_cases")},
+            indent=1,
+        )
+    )
+    print("capabilities:", sorted(imp["capabilities"]))
+    assert set(REAL_POLICY["baseline_safety_cases"]) <= set(imp["required_cases"])
+    assert "legacy_domain_redirects" in imp["capabilities"] and imp["verdict"] == "FAIL"

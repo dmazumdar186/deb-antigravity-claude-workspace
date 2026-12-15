@@ -467,7 +467,12 @@ def test_full_smoke_on_staging_gj_runs_every_admin_call_through_the_board_hosts(
     for n in ("admin_list_concurrency", "admin_create[email]", "admin_create[link]", "account_sign_in_link",
               "account_apply_stored_cv", "admin_close[email]", "admin_close[link]"):
         assert by[n]["status"] == "pass", n
-    assert t.admin_hits and all(h.endswith(".pages.dev") for _, h, _ in t.admin_hits)
+    # the anonymous erase probe deliberately also hits the Worker host (no credentials); every credentialed call stays
+    # on the board host
+    assert t.admin_hits and all(h.endswith(".pages.dev") for _, h, p in t.admin_hits if p != smoke.ERASE_PATH)
+    for site in ("ie", "uk"):
+        assert ".pages.dev" in by[f"erase_refused_service_token[{site}]"]["detail"]
+        assert by[f"erase_refused_unauthenticated[{site}]"]["status"] == "pass"
 
 
 def test_prodcraft_staging_write_flow_stays_on_the_worker_host(cfg):

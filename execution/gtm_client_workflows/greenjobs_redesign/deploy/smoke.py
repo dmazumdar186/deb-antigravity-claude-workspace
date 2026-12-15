@@ -12,7 +12,9 @@ description: Black-box checks of a deployed GreenJobs environment over HTTPS. Re
     overflow at 360-430 px (a browser that cannot start fails the gate). Console-list load (staging `full`, 6 Dec P0
     class): GET /api/admin/jobs with the console's exact query on IE and UK at the same moment, x rounds (default 5)
     concurrently, with the service token; every answer must be 200 and the whole burst must finish inside the budget
-    (environments.json smoke.admin_list_concurrency); in full_no_access it is SKIPPED (no token). Write checks (staging `full` mode only): create an email-mode and a link-mode job
+    (environments.json smoke.admin_list_concurrency); in full_no_access it is SKIPPED (no token). Erase-route guard (every
+    mode): an anonymous preview POST to /api/admin/candidates/erase naming nobody must be refused (401/403/Access login;
+    404 = absent), and in `full` the service token must get 403 (staff only); nothing it sends can reach apply. Write checks (staging `full` mode only): create an email-mode and a link-mode job
     through the admin API with the staging Access service token, poll until public (<= 15 min), apply
     in both modes (DRY_RUN, synthetic applicant, no CV), close both, expect the closed status (410).
     Production `read_only` mode writes nothing unless --canary: one hidden draft job, closed at once,
@@ -70,6 +72,14 @@ ACCOUNT_SMOKE_EMAIL = "smoke-account@example.com"
 ACCOUNT_SMOKE_LINK = "/api/admin/accounts/smoke-link"
 # staff-only sign-ups CSV (member data): every smoke credential must be refused, never served
 SIGNUPS_EXPORT = "/api/admin/signups.csv"
+# staff-only candidate erasure (release 4b26384, platform_worker src/accounts/erase.js): negative probes only. The body
+# names nobody (an .invalid address), is a preview and never carries a confirm_token, so the HMAC gate stops it even if
+# every auth layer failed open. The anonymous probe also sends no Origin / Idempotency-Key. Never point it at a person.
+ERASE_PATH = "/api/admin/candidates/erase"
+ERASE_PROBE_BODY = {"email": "smoke-nobody@invalid.example", "mode": "preview"}
+ERASE_ANON_REFUSED = (401, 403)
+ERASE_STAFF_ERROR = "forbidden"  # platform_worker util.js err(code, status) -> {"error": code}; the staff gate's code
+
 # environments.json access kinds without a service token (release.py NO_ACCESS_KINDS): smoke runs full_no_access, whose
 # fail-closed probes hit worker_urls only; "board_otp" puts a human-only Access app on the board hosts, never there.
 NO_ACCESS_KINDS = ("none", "board_otp")
@@ -1155,6 +1165,67 @@ class Smoke:
             + (f"; not 200: {', '.join(bad[:10])}" if bad else ""),
         )
 
+    def check_erase_route_guarded(self) -> None:
+        """Negative security probes for POST /api/admin/candidates/erase (staff only). Per site:
+        erase_refused_unauthenticated: no credentials, on the Worker host and the admin host (where they differ): 401/403
+        or a 302/303 to the Cloudflare Access login = refused; 404 = route absent (safe, detail "absent"); 2xx, other 3xx,
+        5xx or a network error fails. Every mode: it never authenticates, so it cannot write (read_only included).
+        erase_refused_service_token (mode full only): with a same-origin Origin and a fresh Idempotency-Key (so the CSRF
+        and idempotency gates pass), the smoke service token must get 403 {"error": "forbidden"} (the staff gate) or 404
+        if absent; 403 with any other code (e.g. csrf) = "staff check not reached", fail; anything else fails.
+        Header values are never logged."""
+        body = json.dumps(ERASE_PROBE_BODY).encode()
+        base_h = {"Content-Type": "application/json", "Accept": "application/json"}
+        for site, worker in self.sites("worker_urls"):
+            if not worker:
+                self.rec(f"erase_refused_unauthenticated[{site}]", False, "no Worker host")
+                continue
+            hosts = list(dict.fromkeys([worker, self.admin_base(site, worker)]))
+            outcomes = []
+            for host in hosts:
+                r = self.send("POST", host + ERASE_PATH, dict(base_h), body)
+                loc = r.headers.get("location", "")
+                if r.status in ERASE_ANON_REFUSED:
+                    outcomes.append(("refused", f"{urlsplit(host).hostname} -> HTTP {r.status}"))
+                elif r.status in (302, 303) and "cloudflareaccess" in (urlsplit(loc).hostname or ""):
+                    outcomes.append(("refused", f"{urlsplit(host).hostname} -> HTTP {r.status} Access login"))
+                elif r.status == 404:
+                    outcomes.append(("absent", f"{urlsplit(host).hostname} -> HTTP 404 absent"))
+                else:
+                    outcomes.append(("bad", f"{urlsplit(host).hostname} -> HTTP {r.status}"))
+            ok = all(o != "bad" for o, _ in outcomes)
+            absent = all(o == "absent" for o, _ in outcomes)
+            self.rec(
+                f"erase_refused_unauthenticated[{site}]",
+                ok,
+                ("absent: " if ok and absent else "")
+                + f"anonymous POST {ERASE_PATH}: " + "; ".join(d for _, d in outcomes)
+                + ("" if ok else " (want 401/403/Access login/404)"),
+            )
+            if self.mode != "full":
+                continue
+            svc = self.access_headers()
+            if svc is None:
+                self.rec(f"erase_refused_service_token[{site}]", False, "GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET not set (required in full mode)")
+                continue
+            adm = self.admin_base(site, worker)
+            # pass the CSRF and idempotency gates (same-origin Origin, a fresh UUID per call) so a 403 can only come from
+            # the staff gate: auth.js refuses a service token off SERVICE_SCOPES and index.js admin() refuses
+            # auth.kind != 'staff', both as err('forbidden', 403) = {"error": "forbidden"}. Still no confirm_token.
+            h = {**svc, **base_h, "Origin": adm, "Idempotency-Key": str(uuid.uuid4())}
+            r = self.send("POST", adm + ERASE_PATH, h, body)
+            code = (r.json() or {}).get("error") if r.status == 403 and isinstance(r.json(), dict) else None
+            where = f"service token POST {ERASE_PATH} on {urlsplit(adm).hostname} -> HTTP {r.status}"
+            if r.status == 404:
+                ok, detail = True, f"absent: {where}"
+            elif r.status == 403 and code == ERASE_STAFF_ERROR:
+                ok, detail = True, f"{where} error={code!r} (staff check)"
+            elif r.status == 403:
+                ok, detail = False, f"staff check not reached: {where} error={code!r} (want {ERASE_STAFF_ERROR!r})"
+            else:
+                ok, detail = False, f"{where} (want 403 error={ERASE_STAFF_ERROR!r}, or 404 absent)"
+            self.rec(f"erase_refused_service_token[{site}]", ok, detail)
+
     # admin requests a Worker without Access must refuse: (name, method, path key, extra headers)
     FAIL_CLOSED_PROBES = (
         ("anon_console", "GET", "/admin/", {}),
@@ -1258,6 +1329,7 @@ class Smoke:
         self.check_browser()  # before write_flow: the per-IP apply limit (5 / 10 min) covers 2 browser + 1 CV + 2 API applies
         self.check_redirects()
         self.check_export()
+        self.check_erase_route_guarded()  # negative only: anonymous every mode, service token in full
         if self.mode == "full":
             self.check_admin_list_concurrency()
             self.write_flow()

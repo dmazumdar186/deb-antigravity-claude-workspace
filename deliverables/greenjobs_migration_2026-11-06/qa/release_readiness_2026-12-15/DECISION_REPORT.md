@@ -127,3 +127,26 @@ Estimate: 9-12 working hours after approval. Today's window ends at 21:00 CET, s
 | Failed deploy/verification triggers recovery | UNVERIFIED live; structural tests only. Cannot be executed safely without a prod promote |
 | Rollback does not overwrite customer data | VERIFIED by design: rollback touches Worker and Pages only, never D1 |
 | No undocumented manual steps | The D1 restore is manual and documented; promote approval is manual by design |
+
+## Staging re-run after the runner fixes (15 Dec, run 49549912973)
+
+CD from main ac4f58e (PR #75 merged) staged release 4b26384 on staging-gj. Smoke passed, and the gate verdict is FAIL. It is evaluated at 13:37Z and is valid for 24 h, so it expires at 16 Dec 13:37Z.
+
+| | Run 49539347471 | Run 49549912973 |
+|---|---|---|
+| PASS (of 93 pre_deploy) | 24 | 30 |
+| FAIL | 10 | 6 |
+| BLOCKED | 34 | 32 |
+| NOT-BUILT | 9 | 9 |
+| NOT_AUTOMATED | 16 | 16 |
+
+1. Six cases moved to PASS on both sites:
+   1. J1-PERM-003 and J1-SIGNIN-011: anonymous probes now carry no token.
+   2. J2-JOBS-003: cookie Path=/.
+   3. J3-SEARCH-001: the keyword job-count discrepancy. The recompute now matches lib.js, and the site was correct.
+   4. J6-SANITY-001: synthetic-account sign-in.
+   5. J6-UX-001.
+2. Six FAILs remain, and each is a real finding, not a runner defect:
+   1. J1-SIGNIN-007, J1-SIGNIN-012, J1-ACCOUNTS-007 and J1-PERM-001 need a staff Access identity. The Worker refuses service tokens for staff routes by design.
+   2. J2-APPS-002: the applicants page loads (HTTP 200), but for an application with no files the Files cell is blank instead of "no CV". The release code renders `''` there. This is a product gap and a spec question for the client. The fix sits outside this release's diff.
+   3. J6-REGR-001: no daily production regression is scheduled. This is unchanged and is GRE-INT-33.

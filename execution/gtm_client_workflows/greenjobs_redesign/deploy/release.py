@@ -1308,7 +1308,8 @@ INTENT_FILE = "promotion_intent.json"  # written before the first mutation; stag
 LKG_FILE = "lkg.json"  # the last-known-good release; written only on a verified commit
 LOCK_FILE = "promote.lock.json"  # owner token + lease; one promote or recover at a time
 LEASE_S = 1800
-DONE_STAGES = ("committed", "recovered")
+# "rolled_back": the automatic rollback restored the intent's exact LKG and reconciled lkg.json (D1/D2 fix, 15 Dec)
+DONE_STAGES = ("committed", "recovered", "rolled_back")
 # R7: commands that change production when run with --execute
 PROD_MUTATING_CMDS = ("promote", "recover", "rollback", "bootstrap")
 
@@ -2254,6 +2255,8 @@ class Release:
             "d1_bookmark": prev.get("d1_bookmark"),
             "started_at": utc_now(),
         }
+        # the record names its run, so a later `rollback` of this record can find (and reconcile) this intent
+        self.record["run_id"] = self.run_id
         try:
             self._write_intent()
         except BaseException:
@@ -2469,6 +2472,7 @@ class Release:
                 "reason": "first_deploy: no previous Worker version exists; use release.py unroute",
             }
             record["rolled_back"] = False
+            record.pop("rollback_pending", None)
             self.finish("rollback", "rollback_impossible")
             raise GateError(
                 "first deploy: no previous Worker version to roll back to. Take the routes off instead: "
@@ -2487,6 +2491,7 @@ class Release:
                 "reason": "no recorded previous Worker version / Pages deployment / extra Worker version",
             }
             record["rolled_back"] = False
+            record.pop("rollback_pending", None)
             self.finish("rollback", "rollback_impossible")
             raise GateError(
                 "rollback target missing from the record (first deploy?); restore by hand"
@@ -2533,6 +2538,8 @@ class Release:
         except (StepError, GateError):
             record["rollback"] = {"status": "partial", "done": done}
             record["rolled_back"] = False
+            record.pop("rollback_pending", None)
+            # lkg.json and the intent stay untouched: the intent is incomplete, so `release.py recover` is the path
             self.finish("rollback", "rollback_failed")
             raise
         bm = prev.get("d1_bookmark")
@@ -2551,9 +2558,82 @@ class Release:
         }
         if self.execute:
             record["rolled_back"] = True
+            record.pop("rollback_pending", None)
+            try:
+                record["ledger_reconcile"] = self.reconcile_ledger_after_rollback(
+                    record, lkg_targets(wv, pages, extra)
+                )
+            except (StepError, GateError) as e:
+                # code IS restored; the ledger is not durable/consistent: say so and fail loud
+                record["ledger_reconcile"] = f"failed: {e}"
+                self.finish("rollback", "rolled_back")
+                raise StepError(
+                    f"code rolled back, but lkg.json / promotion_intent.json were not reconciled: {e}"
+                ) from e
         return self.finish(
             "rollback", "rolled_back" if self.execute else "rollback_planned"
         )
+
+    def reconcile_ledger_after_rollback(
+        self, record: dict[str, Any], restored: dict[str, Any]
+    ) -> str:
+        """D1/D2 (15 Dec): after a SUCCESSFUL code rollback of the promote that wrote promotion_intent.json, put the
+        ledger back in step with production. lkg.json is rewritten from intent["lkg"] (the exact previous LKG) when
+        this run had already committed itself as the LKG, and the intent is marked "rolled_back" (a done stage), so
+        the next promote is neither refused as incomplete nor as "differs from the stored LKG". Only when the intent
+        is this record's run AND its LKG is exactly what the rollback restored; anything else leaves both files as
+        they are (then `release.py recover` / a by-hand reconcile is the path). lkg.json first, then the intent: a
+        failure between the two leaves an incomplete-or-committed intent that recover/the R4 gate still catch.
+        """
+        run_id = record.get("run_id")
+        intent = read_json_file(self.ledger_dir / INTENT_FILE)
+        if not run_id or intent is None or intent.get("run_id") != run_id:
+            return "skipped: no promotion intent for this record's run"
+        if intent.get("stage") == "rolled_back":
+            return "already reconciled"
+        prev_lkg = intent.get("lkg") or {}
+        prev_t = lkg_targets(
+            prev_lkg.get("worker_version_id"),
+            prev_lkg.get("pages_deployments"),
+            prev_lkg.get("extra_worker_versions"),
+        )
+        if not prev_t["worker_version_id"] or not prev_t["pages_deployments"] or prev_t != restored:
+            print(
+                f"[{self.env}] WARNING: the intent's LKG {prev_t} is not what the rollback restored {restored}; "
+                "lkg.json and promotion_intent.json left as they are (reconcile by hand)"
+            )
+            return "skipped: intent LKG differs from the restored targets"
+        lkg_path = self.ledger_dir / LKG_FILE
+        current = read_json_file(lkg_path)
+        reverted = False
+        if current is not None and current.get("run_id") == run_id:
+            self._guard()
+            before = lkg_path.read_bytes()
+            append_ledger_row(
+                self.ledger_dir,
+                "lkg_reverted",
+                {"run_id": run_id, "sha": record.get("sha"), "env": self.env},
+            )
+            lkg = {
+                "env": self.env,
+                "sha": prev_lkg.get("sha"),
+                "run_id": prev_lkg.get("run_id"),
+                "release_id": prev_lkg.get("release_id"),
+                "ledger_position": len(read_ledger(self.ledger_dir)),
+                "committed_at": utc_now(),
+                "reverted_from_run_id": run_id,
+                **prev_t,
+            }
+            try:
+                write_json_atomic(lkg_path, lkg)
+                self.persist(LKG_FILE)
+            except BaseException:
+                restore_bytes(lkg_path, before)
+                raise
+            reverted = True
+        self.intent = intent
+        self.mark("rolled_back")
+        return "lkg reverted, intent rolled_back" if reverted else "intent rolled_back (lkg.json unchanged)"
 
     def unroute(self, record: dict[str, Any] | None) -> dict[str, Any]:
         """Fallback for a bad FIRST production deploy (no previous version): delete every Worker route of this
@@ -2702,6 +2782,32 @@ def enforce_release_gate(args: argparse.Namespace) -> None:
             raise GateError(msg)
         print(f"[production] GATE (would refuse on --execute): {msg}")
         return
+    if getattr(args, "gate_mode", "strict") == "maintenance":
+        # Maintenance gate (release_impact.json): the evidence must be measured from the stored last-known-good
+        # release, so lkg.json must exist and name a sha; bootstrap writes sha None, which fails closed here.
+        ledger_dir = getattr(args, "ledger_dir", None) or (ROOT / ".tmp" / "greenjobs_release" / args.env)
+        lkg = read_json_file(Path(ledger_dir) / LKG_FILE)
+        lkg_sha = (lkg or {}).get("sha")
+        if not lkg_sha or not re.fullmatch(r"[0-9a-f]{40}", str(lkg_sha)):
+            raise GateError(f"staging evidence maintenance gate FAIL [baseline]: {ledger_dir}/{LKG_FILE} has no 40-hex sha "
+                            f"({lkg_sha!r}); a maintenance release needs a known last-known-good baseline")
+        try:
+            ev_base = json.loads(Path(args.staging_evidence).read_text(encoding="utf-8")).get("baseline_sha")
+        except (OSError, ValueError, AttributeError) as e:
+            raise GateError(f"staging evidence maintenance gate FAIL [missing]: evidence unreadable ({e})") from e
+        if ev_base != lkg_sha:
+            raise GateError(f"staging evidence maintenance gate FAIL [baseline]: evidence baseline_sha "
+                            f"{str(ev_base)[:12]!r} != last-known-good {str(lkg_sha)[:12]!r}")
+        rep = gate.run_check_maintenance(
+            args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
+            **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}), repo=payload_root(),
+            gh_repo=os.environ.get("GITHUB_REPOSITORY"), baseline=lkg_sha,
+        )
+        if rep["verdict"] != "PASS":
+            raise GateError(f"staging evidence maintenance gate FAIL {rep['classes']}: " + "; ".join(rep["problems"]))
+        print(f"staging evidence maintenance gate PASS: {rep['counts']} of {rep['cases_total']} cases, "
+              f"run {rep['run_id']}, env {env}, baseline {lkg_sha[:12]}")
+        return
     rep = gate.run_check_evidence(
         args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
         **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}), repo=payload_root(),
@@ -2838,6 +2944,7 @@ def main(argv: list[str] | None = None) -> int:
     pp.add_argument("--allow-destructive", action="store_true")
     pp.add_argument("--staging-evidence", type=Path, default=None, help="release_count_gate.py build-evidence JSON from cd-staging of this sha (every pre_deploy case PASS)")
     pp.add_argument("--staging-env", default=None, help="staging env the evidence must come from (default $GREENJOBS_STAGING_ENV or staging)")
+    pp.add_argument("--gate-mode", choices=("strict", "maintenance"), default="strict", help="strict: every pre_deploy case PASS; maintenance: baseline safety + change-impacted cases under deploy/release_impact.json, baseline = lkg.json sha")
     pp.add_argument("--evidence-max-age-h", type=float, default=24, help="reject evidence older than this many hours (default 24, bounded 1..168)")
     pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP); used by --gate-override")
     pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON: validated and recorded for audit only; never skips the staging-evidence check")
@@ -2887,7 +2994,7 @@ def main(argv: list[str] | None = None) -> int:
         "--post-deploy-gate",
         type=Path,
         default=None,
-        help="release_count_gate.py post-deploy JSON; anything but verdict PASS for this sha records fail + rolled_back",
+        help="release_count_gate.py post-deploy JSON; anything but verdict PASS for this sha records fail + rollback_pending (rolled_back null until rollback runs)",
     )
     sp.add_argument(
         "--promote-outcome",
@@ -3037,7 +3144,10 @@ def main(argv: list[str] | None = None) -> int:
                 rec["smoke"]["post_deploy_gate"] = "fail" if post_problem else "pass"
                 if post_problem:
                     rec["smoke"]["post_deploy_problem"] = post_problem
-                    rec["rolled_back"] = True
+            if args.promote_outcome == "success" and rec["smoke"]["status"] != "pass":
+                # D3 (15 Dec): the workflow's rollback step runs AFTER this; only rollback() records true/false
+                rec["rolled_back"] = None
+                rec["rollback_pending"] = True
             if sm.get("mode") == NO_ACCESS_MODE:
                 probes = [c for c in sm.get("checks", []) if c.get("name", "").startswith("admin_fail_closed[")]
                 rec["smoke"]["admin_fail_closed"] = (
@@ -3084,7 +3194,7 @@ def main(argv: list[str] | None = None) -> int:
         if (
             args.execute
             and args.env == "production"
-            and args.cmd in ("promote", "recover", "bootstrap")
+            and args.cmd in ("promote", "recover", "bootstrap", "rollback")
         ):
             rel.persist = r2_persist(ledger_dir, args.env)
         if not args.execute:
