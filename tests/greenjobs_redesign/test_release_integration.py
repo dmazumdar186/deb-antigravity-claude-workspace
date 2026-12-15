@@ -426,3 +426,21 @@ def test_promote_and_checks_pass_the_payload_dir():
     ev = _step(s, "evidence")["run"]
     assert ev.count("--payload-dir .") == 2
     assert "--payload-dir ." in _step(s, "stage --env")["run"]
+
+
+@pytest.mark.parametrize(
+    "name,job",
+    [
+        ("greenjobs_cd_staging.yml", "deploy-staging"),
+        ("greenjobs_promote.yml", "promote"),
+    ],
+)
+def test_release_runner_installs_mains_pinned_python_deps_before_deploying(name, job):
+    """15 Dec staging run 49528764818: the deploy step's gaia_feed_sync imported requests on a bare runner. The
+    release jobs install main's pinned requirements (the file CI installs) before any deploy step runs."""
+    steps = _job(name, job)["steps"]
+    want = "pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt"
+    idx = [i for i, s in enumerate(steps) if want in (s.get("run") or "")]
+    assert len(idx) == 1
+    deploy = [i for i, s in enumerate(steps) if "release.py\" stage" in (s.get("run") or "") or "release.py\" promote" in (s.get("run") or "")]
+    assert deploy and idx[0] < deploy[0]
