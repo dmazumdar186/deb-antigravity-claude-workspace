@@ -1182,7 +1182,9 @@ class Runner:
                 f"{label}: probe was not sent anonymously (runner defect: trace without anon=True)"
             )
             return
-        if t["error"] and not t["hops"]:
+        if t["error"] and not any(h.get("status") == 200 for h in t["hops"]):
+            # The chain broke on the network before any answer could prove or disprove the refusal: BLOCKED.
+            # A 200 already seen in the chain is a real leak and still FAILs below.
             run.error(f"{label}: {t['error']}")
             return
         run.check(

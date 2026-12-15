@@ -59,6 +59,11 @@ class Blocked(Exception):
     """The case cannot run here; the message is the exact reason."""
 
 
+class AddressUnavailable(Blocked):
+    """This one address cannot sign in (404 not seeded, 429 capped); another address may. Only this subclass lets
+    session_any fall over: any other failure (5xx, bad token, no cookie) is a real fault and stops the case."""
+
+
 
 
 def idem(seed: str) -> str:
@@ -228,6 +233,8 @@ class Ctx:
         reused by every later case, because issueToken caps each address (core.js recipientCapped: 3 an hour, 6 a day).
         """
         if email in self._sess:
+            if isinstance(self._sess[email], Blocked):
+                raise self._sess[email]
             if isinstance(self._sess[email], str):
                 raise Blocked(self._sess[email])
             return self._sess[email]
@@ -246,7 +253,7 @@ class Ctx:
                 svc=True,
             )
             if r.status == 404:
-                raise Blocked(
+                raise AddressUnavailable(
                     f"smoke-link 404 for the synthetic account {who(email)} on {self.env} ({self.site}): either the "
                     f"account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or "
                     f"ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the {self.site} board (debugHookOn "
@@ -267,7 +274,7 @@ class Ctx:
                     svc=True,
                 )
             if r.status == 429:
-                raise Blocked(
+                raise AddressUnavailable(
                     f"smoke-link 429 rate_limited for {who(email)} ({self.site}): the Worker's per-address cap "
                     f"(core.js recipientCapped: 3 sign-in links an hour, 6 a day per address) is reached; it clears "
                     f"as the oldest link in the window ages out (1 h / 24 h after it was issued)"
@@ -300,20 +307,23 @@ class Ctx:
             )
             s = {"cookie": cookie, "csrf": me.get("csrf", "")}
         except Blocked as e:
-            self._sess[email] = str(e)
+            self._sess[email] = e
             raise
         self._sess[email] = s
         return s
 
-    def session_any(self, emails: list[str]) -> tuple[str, dict]:
-        """The first address of `emails` that signs in; (email, session). A 404 (not seeded) or 429 (capped) on one
-        address falls over to the next; Blocked with every address's reason when none signs in."""
+    def session_any(self, emails: list[str], notes: list | None = None) -> tuple[str, dict]:
+        """The first address of `emails` that signs in; (email, session). Only a 404 (not seeded) or 429 (capped)
+        on one address falls over to the next, and each skipped reason is appended to `notes`; any other failure
+        is raised at once. Blocked with every address's reason when none signs in."""
         reasons = []
         for em in emails:
             try:
                 return em, self.session(em)
-            except Blocked as e:
+            except AddressUnavailable as e:
                 reasons.append(str(e))
+                if notes is not None:
+                    notes.append(f"skipped {who(em)}: {e}")
         raise Blocked("no synthetic candidate could sign in: " + " | ".join(reasons))
 
 
@@ -959,7 +969,7 @@ def c_j2_iso_002(ctx, rec):
 
 
 def c_j6_sanity_001(ctx, rec):
-    used, s = ctx.session_any(candidate_pool(ctx.site))
+    used, s = ctx.session_any(candidate_pool(ctx.site), rec.notes)
     rec.check(
         "candidate sign-in via hook",
         bool(s.get("cookie")),

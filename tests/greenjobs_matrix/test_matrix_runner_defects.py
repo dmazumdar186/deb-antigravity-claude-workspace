@@ -195,6 +195,22 @@ def test_refused_non_anonymous_probe_is_blocked_not_passed():
     assert run.checks == [] and "not sent anonymously" in run.errors[0]
 
 
+def test_refused_mid_chain_network_error_is_blocked_not_failed():
+    run = FakeRun()
+    t = tr(None, hops=[{"status": 302, "url": "u"}])
+    t["error"] = "read timeout"
+    mr.Runner.refused(None, run, t, "admin")
+    assert run.checks == [] and "read timeout" in run.errors[0]
+
+
+def test_refused_network_error_after_a_200_still_fails():
+    run = FakeRun()
+    t = tr(None, hops=[{"status": 200, "url": "u"}])
+    t["error"] = "read timeout"
+    mr.Runner.refused(None, run, t, "admin")
+    assert run.checks == [("admin refused anonymously", False)]
+
+
 class _R:
     status_code, headers, content, text, url = (
         302,
@@ -334,6 +350,31 @@ def test_session_any_falls_over_from_unseeded_404():
     pool = ms.candidate_pool("ie")
     used, _ = ctx(Board({pool[0]: [404]})).session_any(pool)
     assert used == pool[1]
+
+
+def test_session_any_does_not_fall_over_on_a_server_error():
+    pool = ms.candidate_pool("ie")
+    b = Board({pool[0]: [500]})
+    with pytest.raises(ms.Blocked) as e:
+        ctx(b).session_any(pool)
+    assert "HTTP 500" in str(e.value) and b.links.get(pool[1], 0) == 0
+
+
+def test_session_any_records_the_skipped_reason():
+    pool = ms.candidate_pool("ie")
+    notes = []
+    used, _ = ctx(Board({pool[0]: [429]})).session_any(pool, notes)
+    assert used == pool[1] and len(notes) == 1 and "429" in notes[0] and pool[0] not in notes[0]
+
+
+def test_cached_failure_keeps_its_kind():
+    pool = ms.candidate_pool("ie")
+    c = ctx(Board({pool[0]: [500]}))
+    with pytest.raises(ms.Blocked):
+        c.session(pool[0])
+    with pytest.raises(ms.Blocked) as e:
+        c.session_any(pool)
+    assert not isinstance(e.value, ms.AddressUnavailable)
 
 
 def test_session_any_blocked_when_all_capped_without_addresses():
