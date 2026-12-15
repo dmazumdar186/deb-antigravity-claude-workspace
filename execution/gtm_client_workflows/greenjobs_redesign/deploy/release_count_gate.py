@@ -14,12 +14,14 @@ description: Operator-approved split (2026-12-15, a principle, not a waiver): ev
       post-deploy     production_only cases from a matrix_run on live: exit 1 unless every one is PASS.
       impact          (git, offline) maintenance change impact of --base..--sha under deploy/release_impact.json:
                       changed paths (both sides of renames) -> capabilities, plus reverse static importers of changed
-                      Worker src; unmapped files, migrations, capabilities deployed outside promote and missing or
-                      skip-marked capability tests block. Sorted JSON on stdout.
+                      Worker src; unmapped files, migrations, capabilities deployed outside promote or marked
+                      blocks_in_maintenance (the CI / test harness) and missing, skip-marked or assertion-free
+                      capability tests block. Sorted JSON on stdout.
       check-evidence --mode maintenance  the maintenance promote gate: strict provenance, then baseline_sha == LKG,
                       the full staging smoke, the recomputed impact, the required CI jobs on the exact sha, the
                       baseline safety cases + impacted cases (PASS, or COVERED_BY_TEST for a non-baseline
-                      BLOCKED/NOT_AUTOMATED/NOT_RUN case whose capability tests and CI passed), the production_only
+                      BLOCKED/NOT_AUTOMATED/NOT_RUN case whose capability tests are unchanged since baseline and
+                      passed CI), the production_only
                       protections; every other case is reported as trend with its real status. All 97 reported.
       post-deploy --mode maintenance --smoke  J6-SMOKE-001 must PASS; protected production_only cases need every
                       named production smoke check pass (reported PROTECTED_NOT_VERIFIED, never PASS).
@@ -644,8 +646,9 @@ def post_deploy_check(matrix: object, cases: list[dict], cases_sha: str, sha: st
 # A maintenance release changes a known set of files on top of the live last-known-good (LKG) release. The required
 # cases are the baseline safety cases plus the cases of every capability the change set touches; every one must PASS on
 # staging on each listed site, except that a BLOCKED / NOT_AUTOMATED / not-run non-baseline case counts as
-# COVERED_BY_TEST when every touched capability that lists it has its tests at the payload sha (no skip marker) and
-# its CI jobs succeeded on that exact sha. Every other case is reported as `trend` with its real status. The policy
+# COVERED_BY_TEST when every touched capability that lists it has its tests at the payload sha (no skip marker, at
+# least one assertion), none of those tests or their imported helpers changed between baseline and sha, and its CI
+# jobs succeeded on that exact sha. Every other case is reported as `trend` with its real status. The policy
 # file is the only source of non-blocking rules; nothing is waived because it fails or lacks automation.
 
 POLICY = Path(__file__).resolve().parent / "release_impact.json"
@@ -780,11 +783,18 @@ def skip_markers(policy: dict) -> list[re.Pattern]:
     return [re.compile(x) for x in policy.get("skip_markers_regex") or []]
 
 
-def test_problems(repo: Path, sha: str, tests: list[str], markers: list[re.Pattern]) -> list[str]:
-    """Why the listed tests cannot vouch at <sha>: absent, or carrying a skip marker (the matching text quoted)."""
+def assertion_re(policy: dict) -> re.Pattern:
+    return re.compile(policy.get("assertion_regex") or r"\bexpect\(|\bassert")
+
+
+def test_problems(repo: Path, sha: str, tests: list[str], markers: list[re.Pattern],
+                  assertion: re.Pattern | None = None) -> list[str]:
+    """Why the listed tests cannot vouch at <sha>: absent, carrying a skip marker (the matching text quoted), or
+    empty / assertion-free (no match of the policy's assertion_regex)."""
     out = []
     if not tests:
         return ["capability lists no tests"]
+    assertion = assertion or assertion_re({})
     for t in tests:
         body = _show(repo, sha, t)
         if body is None:
@@ -796,7 +806,34 @@ def test_problems(repo: Path, sha: str, tests: list[str], markers: list[re.Patte
                 line = body[: m.start()].count("\n") + 1
                 out.append(f"{t}:{line} skip marker {m.group(0)!r}")
                 break
+        if not assertion.search(body):
+            out.append(f"{t} is empty or has no assertion at {sha[:12]}")
     return out
+
+
+def test_dependencies(repo: Path, sha: str, test: str) -> set[str]:
+    """The test file plus every file it reaches through relative imports at <sha> (same import rule as the Worker
+    graph), stopping at platform_worker/src: those are the code under test, not part of the test."""
+    import posixpath  # noqa: PLC0415
+
+    seen, todo = {test}, [test]
+    while todo:
+        cur = todo.pop()
+        if not cur.endswith((".js", ".mjs", ".cjs")):
+            continue
+        src = _show(repo, sha, cur)
+        if src is None:
+            continue
+        for m in _IMPORT_RE.finditer(src):
+            spec = m.group(2) or m.group(4) or m.group(6)
+            tgt = posixpath.normpath(posixpath.join(posixpath.dirname(cur), spec))
+            for cand in (tgt, tgt + ".js", tgt + ".mjs", tgt + "/index.js"):
+                if _show(repo, sha, cand) is not None:
+                    if not cand.startswith(WORKER_SRC) and cand not in seen:
+                        seen.add(cand)
+                        todo.append(cand)
+                    break
+    return seen
 
 
 def capabilities_for(path: str, policy: dict) -> list[str]:
@@ -854,13 +891,19 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         blocking.append(f"[impact] migration change(s) are never a maintenance release: {migrations}")
     touched = sorted({c for v in list(files.values()) + list(prop_caps.values()) for c in v})
     markers = skip_markers(policy)
+    assertion = assertion_re(policy)
+    changed_set = set(paths)
     caps_rep: dict[str, dict] = {}
     for name in touched:
         c = policy["capabilities"][name]
-        tp = test_problems(repo, s, list(c.get("tests") or []), markers)
+        tests = list(c.get("tests") or [])
+        tp = test_problems(repo, s, tests, markers, assertion)
+        # A test (or a helper it imports) changed in this change set vouches for nothing: the payload wrote it.
+        deps = {d for t in tests for commit in (b, s) for d in test_dependencies(repo, commit, t)}
         caps_rep[name] = {
             "tests_ok": not tp,
             "test_problems": tp,
+            "tests_changed": sorted(deps & changed_set),
             "ci_jobs": sorted(c.get("ci_jobs") or []),
             "cases": sorted(x for x in c.get("cases") or [] if phase.get(x) == "pre_deploy"),
             "deployed_by_promote": bool(c.get("deployed_by_promote")),
@@ -869,7 +912,8 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         if tp:
             blocking.append(f"[impact] capability {name}: tests cannot vouch: {tp}")
         if c.get("blocks_in_maintenance"):
-            blocking.append(f"[impact] capability {name} changed: {c.get('rationale')}")
+            why = c.get("block_reason") or c.get("rationale")
+            blocking.append(f"[impact] capability {name} changed: {why}; changed: {sorted(p for p, v in files.items() if name in v)}")
         if not c.get("deployed_by_promote") and not c.get("tooling"):
             why = c.get("block_reason") or "is deployed outside release.py promote"
             blocking.append(f"[impact] capability {name} changed: {why}")
@@ -1007,8 +1051,8 @@ def check_maintenance(
         if impact.get("base") != bsha and ev_ok:
             probs.append(("baseline", f"impact computed from {str(impact.get('base'))[:12]!r}, evidence baseline {str(bsha)[:12]!r}"))
         evi = e.get("impact") if isinstance(e.get("impact"), dict) else None
-        if ev_ok and (evi is None or evi.get("required_cases") != impact.get("required_cases")
-                      or evi.get("base") != impact.get("base")):
+        canon = lambda x: json.dumps(x, sort_keys=True)  # noqa: E731
+        if ev_ok and (evi is None or canon(evi) != canon(impact)):
             probs.append(("impact", "evidence impact absent or differs from the impact recomputed from the payload"))
     req_ci = list(policy.get("required_ci_jobs") or [])
     if ci is None:
@@ -1026,6 +1070,8 @@ def check_maintenance(
         c = caps.get(name) or {}
         if not c.get("tests_ok"):
             return f"{name} tests: {c.get('test_problems')}"
+        if c.get("tests_changed", True):  # absent key = evidence from an older gate: fail closed
+            return f"{name} tests changed between baseline and sha: {c.get('tests_changed', 'unknown')}"
         miss = {j: ci.get(j, "absent") for j in c.get("ci_jobs") or [] if ci.get(j) != "success"}
         return f"{name} CI not success: {miss}" if miss else None
 
