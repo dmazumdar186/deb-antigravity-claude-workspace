@@ -143,6 +143,11 @@ jobs:
         with:
           python-version: "3.11"
 
+      # The payload scripts the release runs (e.g. gaia_feed_sync -> execution.modules.jev_client) import third-party
+      # packages; install main's pinned list, the same file CI installs (15 Dec staging run: no module named requests).
+      - name: Install the pinned GreenJobs Python dependencies (main's requirements-greenjobs.txt, as CI)
+        run: python -m pip install --quiet -r _gate/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+
       - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
