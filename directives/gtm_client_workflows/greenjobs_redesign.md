@@ -420,12 +420,13 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      migration gate, migrate, Worker, boards); `smoke.py --mode read_only` (canary off by default); on failure
      `release.py rollback --execute` and smoke again.
   3b. Erase-route negative probes (`smoke.py check_erase_route_guarded`, release 4b26384; body names nobody,
-     preview only, no Origin / Idempotency-Key / confirm_token, so it can never reach apply):
+     preview only, never a confirm_token, so it can never reach apply):
      - `erase_refused_unauthenticated[<site>]` (every mode, prod read_only included): anonymous POST
        `/api/admin/candidates/erase` on the Worker host (and the admin host where different) must get 401/403 or a
        302/303 to the Cloudflare Access login; 404 = route absent, PASS "absent"; 2xx, other 3xx, 5xx, network = FAIL.
-     - `erase_refused_service_token[<site>]` (mode `full` only): smoke service token on the admin host must get
-       exactly 403 (staff only) or 404 absent; anything else, or a missing token, FAILs.
+     - `erase_refused_service_token[<site>]` (mode `full` only): smoke service token on the admin host, with
+       same-origin Origin + fresh uuid4 Idempotency-Key, must get 403 `{"error":"forbidden"}` (staff gate) or 404
+       absent; 403 with another code = "staff check not reached" FAIL; anything else, or a missing token, FAILs.
   3a. Staging-evidence gate (operator 15 Dec, replacing the 10 Dec 97/97 count gate; nothing skipped, no override
      added): every case in `tests/greenjobs_matrix/cases.json` carries `phase` + `phase_reason`: `pre_deploy` (92;
      must PASS on staging before promote) or `production_only` (5; verified right after deploy). cd-staging runs

@@ -46,11 +46,10 @@ class Fake:
         ans = self.svc if "CF-Access-Client-Id" in headers else self.anon
         if isinstance(ans, BaseException):
             raise ans
-        return (
-            ans
-            if isinstance(ans, smoke.Resp)
-            else smoke.Resp(ans, {}, b'{"error":"x"}')
-        )
+        if isinstance(ans, smoke.Resp):
+            return ans
+        code = "forbidden" if ans == 403 else "x"
+        return smoke.Resp(ans, {}, json.dumps({"error": code}).encode())
 
 
 def probe(cfg, fake, env="staging", mode="full", secrets=SECRETS):
@@ -157,9 +156,46 @@ def test_body_names_nobody_and_can_never_reach_apply(cfg):
             and "account_id" not in data
         )
         assert data.get("mode") == "preview"
-        # no CSRF Origin, no Idempotency-Key: the Worker's write gates refuse it even if auth failed open
-        assert "Origin" not in headers and "Idempotency-Key" not in headers
         assert "Cf-Access-Jwt-Assertion" not in headers and "Cookie" not in headers
+        if "CF-Access-Client-Id" not in headers:  # anonymous probe: no CSRF Origin, no Idempotency-Key
+            assert "Origin" not in headers and "Idempotency-Key" not in headers
+
+
+def test_service_token_403_forbidden_passes_as_staff_check(cfg):
+    by = probe(cfg, Fake(svc=smoke.Resp(403, {}, b'{"error":"forbidden"}')))
+    c = by["erase_refused_service_token[ie]"]
+    assert c["status"] == "pass" and "staff check" in c["detail"]
+
+
+@pytest.mark.parametrize("body", [b'{"error":"csrf"}', b'{"error":"idempotency_key_required"}', b"", b"<html>"])
+def test_service_token_403_other_code_fails_staff_check_not_reached(cfg, body):
+    by = probe(cfg, Fake(svc=smoke.Resp(403, {}, body)))
+    c = by["erase_refused_service_token[ie]"]
+    assert c["status"] == "fail" and c["detail"].startswith("staff check not reached")
+
+
+def test_service_token_probe_passes_csrf_and_idempotency_gates(cfg):
+    fake = Fake()
+    probe(cfg, fake)
+    svc = [(u, h) for _, u, h, _ in fake.calls if "CF-Access-Client-Id" in h]
+    assert len(svc) == 2
+    for url, h in svc:
+        u = urlsplit(url)
+        assert h["Origin"] == f"{u.scheme}://{u.netloc}"
+        assert smoke.uuid.UUID(h["Idempotency-Key"]).version == 4
+    assert len({h["Idempotency-Key"] for _, h in svc}) == 2  # fresh per call
+    again = Fake()
+    probe(cfg, again)
+    keys2 = {h["Idempotency-Key"] for _, _, h, _ in again.calls if "CF-Access-Client-Id" in h}
+    assert keys2.isdisjoint({h["Idempotency-Key"] for _, h in svc})  # and per run
+
+
+def test_no_confirm_token_ever_sent(cfg):
+    for svc in (403, 404, 500):
+        fake = Fake(anon=403, svc=svc)
+        probe(cfg, fake)
+        for _, _, h, body in fake.calls:
+            assert b"confirm_token" not in body and "confirm_token" not in json.dumps(h).lower()
 
 
 def test_secret_values_never_in_details(cfg):
