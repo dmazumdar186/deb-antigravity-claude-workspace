@@ -403,6 +403,11 @@ def test_process_exit_is_not_a_skip_marker():
         "pytestmark = pytest.mark.skipif(True, reason='x')",
         "@unittest.skip('x')",
         "@unittest.skipIf(True, 'x')",
+        "test('a', { skip: SKIP }, () => {})",
+        "test('a', {skip:true}, () => {})",
+        "test('a', { timeout: 5, skip: !env }, () => {})",
+        "test('a', { todo: true }, () => {})",
+        "x = pytest.importorskip('playwright')",
     ],
 )
 def test_real_policy_skip_markers(body):

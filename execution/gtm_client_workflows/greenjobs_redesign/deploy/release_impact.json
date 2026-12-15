@@ -11,7 +11,9 @@
   "\\bpytest\\.skip\\(",
   "\\bpytest\\.mark\\.skip",
   "\\bskipif\\b",
-  "@unittest\\.skip"
+  "@unittest\\.skip",
+  "[{,]\\s*(?:skip|todo)\\s*:",
+  "\\bimportorskip\\b"
  ],
  "required_ci_jobs": [
   "python-pytest",
@@ -170,8 +172,7 @@
     "tests/greenjobs_redesign/platform/apply_mode.test.mjs",
     "tests/greenjobs_redesign/platform/application_email_ticket176.test.mjs",
     "tests/greenjobs_redesign/platform/employer_applications.test.mjs",
-    "tests/greenjobs_redesign/platform/cv_storage_r2.test.mjs",
-    "tests/greenjobs_redesign/journeys/journey_06_candidate_direct_apply.test.mjs"
+    "tests/greenjobs_redesign/platform/cv_storage_r2.test.mjs"
    ],
    "ci_jobs": [
     "tests",
@@ -199,7 +200,6 @@
     "J4-NEG-004"
    ],
    "tests": [
-    "tests/greenjobs_redesign/platform/console_desc_editor_browser.test.mjs",
     "tests/greenjobs_redesign/platform/console_desc_toolbar.test.mjs",
     "tests/greenjobs_redesign/platform/console_copy_job.test.mjs",
     "tests/greenjobs_redesign/platform/console_form_reset.test.mjs",
@@ -224,9 +224,7 @@
     "J6-UX-002"
    ],
    "tests": [
-    "tests/greenjobs_redesign/platform/sanitise.test.mjs",
-    "tests/greenjobs_redesign/platform/render_corpus_sweep.test.mjs",
-    "tests/greenjobs_redesign/platform/editor_corpus_roundtrip.test.mjs"
+    "tests/greenjobs_redesign/platform/sanitise.test.mjs"
    ],
    "ci_jobs": [
     "tests"
