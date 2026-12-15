@@ -439,6 +439,13 @@ def test_r2_persist_pushes_the_file_and_fails_closed(monkeypatch, tmp_path):
     assert cmd[cmd.index("--names") + 1] == "promotion_intent.json"
     assert cmd[cmd.index("--env") + 1] == "production"
 
+    # a relative ledger dir is resolved against the caller's cwd, not the CLI's cwd (ROOT = main's _gate in CI)
+    calls.clear()
+    monkeypatch.chdir(tmp_path)
+    release.r2_persist(Path(".tmp/ledger"), "production")("lkg.json")
+    local = calls[0][calls[0].index("--local-dir") + 1]
+    assert local == str((tmp_path / ".tmp/ledger").resolve())
+
     monkeypatch.setattr(release.subprocess, "run", lambda cmd, **kw: Done(1))
     with pytest.raises(
         release.StepError, match="persisting promotion_intent.json to R2 failed"

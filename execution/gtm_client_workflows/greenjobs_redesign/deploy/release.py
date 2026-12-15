@@ -2884,7 +2884,9 @@ def r2_persist(ledger_dir: Path, env: str) -> Callable[[str], None]:
             "--names",
             name,
             "--local-dir",
-            str(ledger_dir),
+            # absolute: the CLI runs with cwd=ROOT (main's _gate checkout in CI) while ledger_dir is relative to the
+            # caller's cwd (15 Dec bootstrap run 49583769650: lkg.json was written, the push looked under _gate/)
+            str(Path(ledger_dir).resolve()),
             "--execute",
         ]
         rc = subprocess.run(cmd, cwd=ROOT, env=dict(os.environ), check=False).returncode
