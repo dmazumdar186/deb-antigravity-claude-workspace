@@ -710,9 +710,7 @@ async function applyStored(c) {
 
 // ---------- delete my account ----------
 
-// opts (staff erasure, accounts/erase.js): extra = statements appended to the same atomic batch; auditStmt replaces the
-// default account.delete row (one audit row per erasure).
-export async function deleteAccount(env, account, now, actor = 'account', opts = {}) {
+export async function deleteAccount(env, account, now, actor = 'account') {
   const db = env.DB;
   const aid = account.id;
   if (!(await deleteAllCvs(env, aid, now))) return false;
@@ -730,8 +728,7 @@ export async function deleteAccount(env, account, now, actor = 'account', opts =
     db.prepare('UPDATE account_sources SET source_email_hash = NULL, cv_filename = NULL WHERE account_id = ?1').bind(aid),
     db.prepare(`UPDATE accounts SET email_norm = NULL, first_name = NULL, last_name = NULL, phone = NULL, location = NULL, headline = NULL,
       sectors_json = '[]', status = 'deleted', recovery_reason = NULL, deleted_at = ?2, updated_at = ?2 WHERE id = ?1`).bind(aid, t),
-    opts.auditStmt || audit(env, now, actor, 'account.delete', aid, `delete:${aid}`, {}),
-    ...(opts.extra || []),
+    audit(env, now, actor, 'account.delete', aid, `delete:${aid}`, {}),
   ];
   if (email) {
     stmts.push(
