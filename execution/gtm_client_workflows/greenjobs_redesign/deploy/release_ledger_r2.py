@@ -111,7 +111,9 @@ def env_file_ok(p: Path, name: str, env: str, want_sha: str | None) -> bool:
 def obj(op: str, key: str, path: Path) -> list[str]:
     argv = WRANGLER + ["r2", "object", op, key]
     if op != "delete":
-        argv += ["--file", str(path)]
+        # absolute: wrangler runs with cwd=ROOT (main's _gate checkout in CI) while --local-dir is relative to the
+        # caller's cwd (15 Dec staging run 49534887086: every push FAILed, the lock's tempdir path worked)
+        argv += ["--file", str(Path(path).resolve())]
     if op == "put":
         argv += ["--content-type", "application/json"]
     return argv + ["--remote"]

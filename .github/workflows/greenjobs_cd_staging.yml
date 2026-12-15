@@ -223,6 +223,13 @@ jobs:
         id: deploy
         run: python "$GJ/release.py" stage --env "$STAGE_ENV" --execute --sha "$SHA" --ledger-dir "$LEDGER" --payload-dir .
 
+      # smoke.py's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright npm package
+      # from its own ancestors; install it there, pinned as CI (15 Dec staging run 49534887086: playwright not installed).
+      - name: Install Playwright for the browser smoke (npm, pinned, where _gate's browser_smoke.mjs resolves it)
+        run: |
+          npm install --no-save --no-package-lock --prefix _gate playwright@1.63.0
+          npx --prefix _gate playwright install --with-deps chromium
+
       - name: Smoke tests against staging (full mode, read + write flow, DRY_RUN; any FAIL or SKIP fails)
         id: smoke
         run: python "$GJ/smoke.py" --env "$STAGE_ENV" --mode full --sha "$SHA" --out "$LEDGER/smoke.json"
