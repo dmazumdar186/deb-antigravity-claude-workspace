@@ -603,7 +603,8 @@ def test_pr62_f4_main_push_never_stages_main():
         assert 'if [ -z "$HEAD_BRANCH" ]' in gate and '"$HEAD_BRANCH" = "main"' not in gate
         co = next(s for s in j["steps"] if s.get("uses", "").startswith("actions/checkout") and "path" not in s.get("with", {}))
         assert co["with"]["ref"] == "${{ github.event.workflow_run.head_sha || inputs.sha }}"
-    assert d["jobs"]["deploy-staging"]["needs"] == "authorize"
+    assert d["jobs"]["deploy-staging"]["needs"] == ["authorize", "trusted-ci"]
+    assert "needs.authorize.result == 'success'" in d["jobs"]["deploy-staging"]["if"]
 
 
 def test_pr62_f5_one_non_cancelling_group_per_environment_on_the_deploy_job():

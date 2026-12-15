@@ -330,6 +330,7 @@ def build_evidence(
     baseline_sha: str | None = None,
     staging_smoke: dict | None = None,
     impact: dict | None = None,
+    tooling_sha: str | None = None,
 ) -> dict:
     """Merge this run's matrix_run results (one per --needs) into one evidence doc. For each (case, site) the row of
     the run whose meta.needs equals the case's needs wins; a case no run enumerated is left out (the gate then
@@ -391,6 +392,8 @@ def build_evidence(
         doc["staging_smoke"] = staging_smoke
     if impact is not None:
         doc["impact"] = impact
+    if tooling_sha is not None:
+        doc["tooling_sha"] = tooling_sha
     return doc
 
 
@@ -999,6 +1002,114 @@ def staging_smoke_problems(sm: object, sha: str, env: str) -> list[str]:
     return out
 
 
+# ── trusted CI (operator Option A, 15 Dec) ─────────────────────────────────────────────────────────────────────
+# Mandatory suites run from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha):
+# deploy/trusted_ci.py overlays ONLY release_impact.json trusted_ci.overlay_allowlist paths, runs greenjobs_ci.yml's
+# commands and writes this evidence. It satisfies a required CI job absent from the candidate's check runs, or a
+# capability test file absent at the candidate sha, and nothing else; a job present in check runs keeps its own result.
+TRUSTED_CI_KIND = "greenjobs_trusted_ci"
+_ABSENT_TEST = re.compile(r"^(\S+) absent at [0-9a-f]{12}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_CLOCK_SKEW_S = 300
+
+
+def overlay_path_problem(path: object, tpol: dict) -> str | None:
+    """Why <path> may not be overlaid from tooling onto the candidate payload (None = allowed)."""
+    if not isinstance(path, str) or not path or path.startswith("/") or "\\" in path or any(
+            p in ("", ".", "..") for p in path.split("/")):
+        return f"overlay path {path!r} is not a clean repo-relative path"
+    if path_matches(path, tpol.get("overlay_denylist") or []):
+        return f"overlay path {path} touches an application, schema, migration, Worker config or site file"
+    if not path_matches(path, tpol.get("overlay_allowlist") or []):
+        return f"overlay path {path} is not an allowlisted test-harness path"
+    return None
+
+
+def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha: str, policy: dict, max_age_h: float,
+                      now: dt.datetime, tooling_repo: Path | None) -> tuple[dict[str, list[str]], list[str]]:
+    """({job: test files} of the trusted-CI jobs whose evidence is bound and clean, problems). A binding problem
+    (kind, app_sha, tooling_sha, cases sha, age, overlay) rejects the whole document; a job problem drops that job."""
+    tpol = policy.get("trusted_ci") or {}
+    if not isinstance(doc, dict) or doc.get("kind") != TRUSTED_CI_KIND or doc.get("schema") != 1:
+        return {}, ["evidence unreadable or not a greenjobs_trusted_ci schema 1 document"]
+    probs: list[str] = []
+    if not SHA40.match(str(tooling_sha or "")):
+        probs.append(f"tooling sha {tooling_sha!r} is not a pinned 40-hex commit")
+    if doc.get("app_sha") != sha:
+        probs.append(f"app_sha {str(doc.get('app_sha'))[:12]!r} != candidate {sha[:12]!r}")
+    if doc.get("tooling_sha") != tooling_sha:
+        probs.append(f"tooling_sha {str(doc.get('tooling_sha'))[:12]!r} != pinned tooling {str(tooling_sha)[:12]!r}")
+    if doc.get("cases_sha256") != cases_sha:
+        probs.append(f"cases_sha256 {str(doc.get('cases_sha256'))[:12]!r} != registry {cases_sha[:12]!r}")
+    if not str(doc.get("run_id") or "").strip():
+        probs.append("run_id missing")
+    ts = _parse_ts(doc.get("generated_at"))
+    if ts is None:
+        probs.append(f"generated_at {doc.get('generated_at')!r} unparseable")
+    else:
+        age = (now - ts).total_seconds()
+        if age < -_CLOCK_SKEW_S or age > max_age_h * 3600:
+            probs.append(f"generated_at {doc.get('generated_at')} is {age / 3600:.1f} h old (window 0-{max_age_h:g} h)")
+    ov = doc.get("overlay")
+    paths: set[str] = set()
+    if not isinstance(ov, list) or not ov:
+        probs.append("overlay file list missing or empty")
+        ov = []
+    for o in ov:
+        p = o.get("path") if isinstance(o, dict) else None
+        why = overlay_path_problem(p, tpol)
+        if why:
+            probs.append(why)
+            continue
+        if p in paths:
+            probs.append(f"overlay path {p} listed twice")
+        paths.add(p)
+        h = o.get("sha256")
+        if not _SHA256.match(str(h or "")):
+            probs.append(f"overlay {p} sha256 {h!r} is not 64-hex")
+        elif tooling_repo is None or not SHA40.match(str(tooling_sha or "")):
+            probs.append(f"overlay {p} not verifiable: no tooling checkout")
+        else:
+            rc, body = _git(Path(tooling_repo), "show", f"{tooling_sha}:{p}")
+            if rc != 0:
+                probs.append(f"overlay {p} absent at tooling {str(tooling_sha)[:12]}")
+            elif hashlib.sha256(body).hexdigest() != h:
+                probs.append(f"overlay {p} sha256 differs from tooling {str(tooling_sha)[:12]}")
+    if probs:
+        return {}, probs
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    globs = policy.get("ci_job_test_globs") or {}
+    ok: dict[str, list[str]] = {}
+    for j in tpol.get("jobs") or []:
+        r = jobs.get(j)
+        if not isinstance(r, dict):
+            continue  # not run: the job stays absent and the gate's own CI check reports it
+        n = {k: r.get(k) for k in ("pass", "fail", "skip", "exit_code")}
+        jp: list[str] = []
+        if not all(isinstance(v, int) and not isinstance(v, bool) for v in n.values()):
+            jp.append(f"counts not integers: {n}")
+        elif n["fail"] != 0 or n["skip"] != 0 or n["exit_code"] != 0 or n["pass"] < 1:
+            jp.append(f"not clean: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
+        cmd = str(r.get("command") or "")
+        miss = [x for x in (tpol.get("command_must_contain") or {}).get(j) or [] if x not in cmd]
+        if miss:
+            jp.append(f"command {cmd!r} lacks {miss}")
+        files = r.get("test_files")
+        if not isinstance(files, list) or not files:
+            jp.append("test_files missing or empty")
+            files = []
+        for t in files:
+            if t not in paths:
+                jp.append(f"test file {t!r} did not run from the tooling overlay")
+            elif not path_matches(t, (globs.get(j) or {}).get("globs") or []):
+                jp.append(f"test file {t} is not a {j} test")
+        if jp:
+            probs.append(f"job {j}: {jp}")
+        else:
+            ok[j] = sorted(files)
+    return ok, probs
+
+
 def check_maintenance(
     ev: object,
     sha: str,
@@ -1013,6 +1124,9 @@ def check_maintenance(
     now: dt.datetime | None = None,
     baseline: str | None = None,
     run_prefix: str | None = None,
+    trusted: object = None,
+    tooling_sha: str | None = None,
+    tooling_repo: Path | None = None,
 ) -> dict:
     """The maintenance promote gate. Provenance as strict mode, then baseline, staging smoke, impact, CI, the required
     cases and the production_only protections. Reports every one of the registry's cases."""
@@ -1041,12 +1155,53 @@ def check_maintenance(
     if ev_ok:
         for x in staging_smoke_problems(e.get("staging_smoke"), sha, env):
             probs.append(("smoke", x))
+    # trusted CI (Option A): absent evidence changes nothing; supplied evidence must bind or it is a problem
+    trusted_jobs: dict[str, list[str]] = {}
+    if trusted is not None:
+        trusted_jobs, tprobs = verify_trusted_ci(trusted, sha, tooling_sha, cases_sha, policy, strict["max_age_h"], now,
+                                                 tooling_repo)
+        probs += [("ci", f"trusted-ci: {x}") for x in tprobs]
+        if ev_ok and e.get("tooling_sha") is not None and e.get("tooling_sha") != tooling_sha:
+            probs.append(("provenance", f"evidence tooling_sha {str(e.get('tooling_sha'))[:12]!r} != pinned tooling "
+                                        f"{str(tooling_sha)[:12]!r}"))
+    tpol = policy.get("trusted_ci") or {}
+    caps = (impact.get("capabilities") or {}) if isinstance(impact, dict) else {}
+    trusted_files = {t for v in trusted_jobs.values() for t in v}
+
+    def trusted_absent_ok(name: str) -> bool:
+        """Every problem of the capability's tests is an absent file that ran clean from the tooling overlay in one
+        of the capability's own CI jobs, and the tooling copy of each passes the same static check compute_impact
+        applies to payload tests (no skip marker, at least one assertion)."""
+        c = caps.get(name) or {}
+        tp = c.get("test_problems") or []
+        own = {t for j in c.get("ci_jobs") or [] for t in trusted_jobs.get(j) or []}
+        ms = [_ABSENT_TEST.match(str(x)) for x in tp]
+        if not tp or not all(m and m.group(1) in own and m.group(1) in trusted_files for m in ms):
+            return False
+        static = test_problems(Path(tooling_repo), str(tooling_sha), [m.group(1) for m in ms], skip_markers(policy),
+                               assertion_re(policy))
+        if static:
+            probs.append(("ci", f"trusted-ci: capability {name} tooling tests cannot vouch: {static}"))
+        return not static
+
+    cc_name = tpol.get("ci_config_capability")
+    cc_req = set(tpol.get("ci_config_requires") or ["__unset__"])
+    waived: list[str] = []
+    waived_caps: set[str] = set()
     if not isinstance(impact, dict):
         probs.append(("impact", "impact could not be computed from the payload"))
         impact = {}
     else:
         for x in impact.get("blocking") or []:
             cls = x[1:x.index("]")] if x.startswith("[") else "impact"
+            mt = re.match(r"^\[impact\] capability (\S+): tests cannot vouch: ", x)
+            if trusted_jobs and mt and trusted_absent_ok(mt.group(1)):
+                waived.append(x)
+                waived_caps.add(mt.group(1))
+                continue
+            if trusted_jobs and cc_name and x.startswith(f"[impact] capability {cc_name} changed: ") and cc_req <= set(trusted_jobs):
+                waived.append(x)
+                continue
             probs.append((cls if cls in MAINT_CLASSES else "impact", x.split("] ", 1)[-1]))
         if impact.get("base") != bsha and ev_ok:
             probs.append(("baseline", f"impact computed from {str(impact.get('base'))[:12]!r}, evidence baseline {str(bsha)[:12]!r}"))
@@ -1055,10 +1210,14 @@ def check_maintenance(
         if ev_ok and (evi is None or canon(evi) != canon(impact)):
             probs.append(("impact", "evidence impact absent or differs from the impact recomputed from the payload"))
     req_ci = list(policy.get("required_ci_jobs") or [])
+    ci_from_trusted: list[str] = []
     if ci is None:
         probs.append(("ci", "check runs of this sha unavailable (GitHub API)"))
         ci = {}
     else:
+        # a job ABSENT from the candidate's check runs counts as success only on bound, clean trusted-CI evidence
+        ci_from_trusted = sorted(j for j in trusted_jobs if j not in ci)
+        ci = {**ci, **{j: "success" for j in ci_from_trusted}}
         bad = {j: ci.get(j, "absent") for j in req_ci if ci.get(j) != "success"}
         if bad:
             probs.append(("ci", f"required CI job(s) not success on {sha[:12]}: {bad}"))
@@ -1068,7 +1227,7 @@ def check_maintenance(
 
     def cap_vouches(name: str) -> str | None:
         c = caps.get(name) or {}
-        if not c.get("tests_ok"):
+        if not c.get("tests_ok") and name not in waived_caps:
             return f"{name} tests: {c.get('test_problems')}"
         if c.get("tests_changed", True):  # absent key = evidence from an older gate: fail closed
             return f"{name} tests changed between baseline and sha: {c.get('tests_changed', 'unknown')}"
@@ -1162,6 +1321,13 @@ def check_maintenance(
         "impact": {k: impact.get(k) for k in ("base", "sha", "verdict", "blocking", "unmapped", "files", "propagated")}
                   | {"capabilities": sorted(caps)},
         "ci": ci,
+        "trusted_ci": None if trusted is None else {
+            "tooling_sha": tooling_sha,
+            "run_id": trusted.get("run_id") if isinstance(trusted, dict) else None,
+            "jobs_accepted": sorted(trusted_jobs),
+            "ci_from_trusted": ci_from_trusted,
+            "blocking_satisfied": waived,
+        },
         "cases": res,
     }
 
@@ -1180,8 +1346,13 @@ def run_check_maintenance(
     fetch=_gh_api,
     policy_path: Path = POLICY,
     now: dt.datetime | None = None,
+    trusted_path: Path | None = None,
+    tooling_sha: str | None = None,
+    tooling_repo: Path = ROOT,
 ) -> dict:
-    """Read, recompute impact from the payload checkout, fetch CI, evaluate, write the report, return it."""
+    """Read, recompute impact from the payload checkout, fetch CI, evaluate, write the report, return it.
+    trusted_path: trusted-CI evidence (deploy/trusted_ci.py); verified against tooling_sha in tooling_repo, the
+    gate's own pinned checkout. Unreadable evidence is passed as {} so the gate reports it."""
     cases, cases_sha = _cases(cases_path)
     policy = load_policy(policy_path)
     ev = None
@@ -1206,7 +1377,14 @@ def run_check_maintenance(
         ci = fetch_check_runs(sha, gh_repo or "", fetch)
     except RuntimeError as e:
         print(f"check-runs: {e}", file=sys.stderr)
-    rep = check_maintenance(ev, sha, env, cases, cases_sha, art, impact, ci, policy, max_age_h, now, baseline, run_prefix)
+    trusted = None
+    if trusted_path is not None:
+        try:
+            trusted = json.loads(Path(trusted_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            trusted = {}
+    rep = check_maintenance(ev, sha, env, cases, cases_sha, art, impact, ci, policy, max_age_h, now, baseline, run_prefix,
+                            trusted, tooling_sha, tooling_repo)
     d = Path(evidence_dir)
     d.mkdir(parents=True, exist_ok=True)
     tag = sha[:12] if SHA40.match(sha or "") else "nosha"
@@ -1275,6 +1453,7 @@ def _cli(argv: list[str]) -> int:
     b.add_argument("--payload-dir", type=Path, default=ROOT, help="checkout of the release sha (artifact identity source)")
     b.add_argument("--baseline", default=None, help="maintenance: last-known-good sha the change set is measured from")
     b.add_argument("--smoke", type=Path, default=None, help="maintenance: this run's staging smoke.json")
+    b.add_argument("--tooling-sha", default=None, help="the pinned main-branch tooling sha this run used")
     c = sub.add_parser("check-evidence")
     c.add_argument("--evidence", type=Path, default=None)
     c.add_argument("--sha", required=True)
@@ -1286,6 +1465,8 @@ def _cli(argv: list[str]) -> int:
     c.add_argument("--baseline", default=None, help="maintenance: last-known-good sha the evidence must be measured from")
     c.add_argument("--repo", default=None, help="maintenance: owner/name for the CI check-runs of --sha")
     c.add_argument("--run-prefix", default=None, help="maintenance: evidence run_id must start with this")
+    c.add_argument("--trusted-ci", type=Path, default=None, help="maintenance: trusted-CI evidence (trusted_ci.py)")
+    c.add_argument("--tooling-sha", default=None, help="maintenance: pinned tooling sha the trusted CI must match")
     g = sub.add_parser("impact")
     g.add_argument("--base", required=True)
     g.add_argument("--sha", required=True)
@@ -1341,6 +1522,8 @@ def _cli(argv: list[str]) -> int:
                     extra["impact"] = compute_impact(a.payload_dir, a.baseline, a.sha, None, cases)
                 except (OSError, ValueError) as e:
                     extra["impact"] = {"verdict": "FAIL", "error": str(e)}
+            if a.tooling_sha is not None:
+                extra["tooling_sha"] = a.tooling_sha
             if a.smoke is not None:
                 try:
                     extra["staging_smoke"] = smoke_summary(json.loads(a.smoke.read_text(encoding="utf-8"))) or {}
@@ -1359,7 +1542,8 @@ def _cli(argv: list[str]) -> int:
         return 0
     if a.cmd == "check-evidence" and a.mode == "maintenance":
         rep = run_check_maintenance(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir,
-                                    repo=a.payload_dir, gh_repo=a.repo, baseline=a.baseline, run_prefix=a.run_prefix)
+                                    repo=a.payload_dir, gh_repo=a.repo, baseline=a.baseline, run_prefix=a.run_prefix,
+                                    trusted_path=a.trusted_ci, tooling_sha=a.tooling_sha)
         print(f"staging evidence maintenance gate {rep['verdict']} {rep['classes']}: {rep['cases_total']} cases "
               f"{rep['counts']} trend {rep['trend_by_status']}")
         for x in rep["problems"]:

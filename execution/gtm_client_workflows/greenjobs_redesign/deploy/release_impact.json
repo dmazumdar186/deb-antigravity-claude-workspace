@@ -695,5 +695,63 @@
   "J2-JOBS-005": "not built (matrix NOT-BUILT: posting takes one region), so no capability owns its code; reported as trend",
   "J2-JOBS-006": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend",
   "J4-ONBOARD-003": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend"
+ },
+ "trusted_ci": {
+  "rationale": "Operator Option A (15 Dec): the worker-vitest, journeys and security-tenant-isolation suites run from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha). Only the allowlisted test-harness paths are overlaid from tooling; the candidate's application, schema, migrations, Worker config and site files are never replaced. A required CI job ABSENT from the candidate's check runs, or a capability test file absent at the candidate sha, is satisfied only by trusted-CI evidence bound to the same app_sha, tooling_sha and cases.json sha256, within max_age_h, with fail 0 and skip 0. ci_config stops blocking only when trusted CI covers every job in ci_config_requires.",
+  "jobs": [
+   "worker-vitest",
+   "journeys",
+   "security-tenant-isolation"
+  ],
+  "command_must_contain": {
+   "worker-vitest": [
+    "npm test"
+   ],
+   "journeys": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/journeys/journey_*.test.mjs"
+   ],
+   "security-tenant-isolation": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs"
+   ]
+  },
+  "overlay_allowlist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/security/security_routes.test.mjs",
+   "tests/greenjobs_redesign/security/security_routes_part2.test.mjs",
+   "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+   "tests/greenjobs_redesign/security/security_helpers.mjs",
+   "tests/greenjobs_redesign/journeys/_helpers/harness.mjs",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_prune": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_denylist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler*.toml",
+   "**/wrangler*.toml",
+   "**/migrations/**",
+   "**/*.sql",
+   "deliverables/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/build_site.py",
+   "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/ops/**",
+   ".github/**"
+  ],
+  "ci_config_capability": "ci_config",
+  "ci_config_requires": [
+   "python-pytest",
+   "tests",
+   "sast",
+   "worker-vitest",
+   "security-tenant-isolation",
+   "journeys"
+  ]
  }
 }

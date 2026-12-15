@@ -375,7 +375,11 @@ def test_trusted_tooling_runs_from_main_and_the_sha_is_payload(name, job):
     j = _job(name, job)
     assert j["env"]["GJ"].startswith("_gate/") and "GREENJOBS_PAYLOAD_DIR" in j["env"]
     gates = [s for s in j["steps"] if (s.get("with") or {}).get("path") == "_gate"]
-    assert gates and gates[0]["with"]["ref"] == "main"
+    # Option A (15 Dec): main's tooling pinned to ONE exact sha, resolved and checked on main by the first job
+    pin_job = "authorize" if job == "deploy-staging" else "verify"
+    assert gates and gates[0]["with"]["ref"] == "${{ needs.%s.outputs.tooling_sha }}" % pin_job
+    pin = next(s for s in _job(name, pin_job)["steps"] if s.get("id") == "tooling")["run"]
+    assert 'merge-base --is-ancestor "$T" origin/main' in pin and "^[0-9a-f]{40}$" in pin
     runs = "\n".join(s.get("run") or "" for s in j["steps"])
     assert "python execution/" not in runs and "matrix_run.py" in runs
     for line in runs.splitlines():

@@ -205,12 +205,17 @@ def test_cd_staging_authorizes_before_the_deploy_queue():
     auth, dep = d["jobs"]["authorize"], d["jobs"]["deploy-staging"]
     assert "concurrency" not in auth and "environment" not in auth
     assert "secrets." not in yaml.safe_dump(auth)
-    assert dep["needs"] == "authorize"
+    assert dep["needs"] == ["authorize", "trusted-ci"] and "needs.authorize.result == 'success'" in dep["if"]
+    assert "concurrency" not in d["jobs"]["trusted-ci"] and "environment" not in d["jobs"]["trusted-ci"]
+    assert "secrets." not in yaml.safe_dump(d["jobs"]["trusted-ci"])
     assert dep["concurrency"]["group"].startswith("greenjobs-deploy-")
     assert dep["concurrency"]["cancel-in-progress"] is False
     run = "\n".join(st.get("run", "") for st in auth["steps"])
     assert "_gate/" in run and "release_branch_gate.py" in run and "${{" not in run
-    assert next(st for st in auth["steps"] if st.get("with", {}).get("path") == "_gate")["with"]["ref"] == "main"
+    pin = next(st for st in auth["steps"] if st.get("id") == "tooling")["run"]
+    assert 'merge-base --is-ancestor "$T" origin/main' in pin
+    assert next(st for st in auth["steps"] if st.get("with", {}).get("path") == "_gate")["with"]["ref"] == (
+        "${{ steps.tooling.outputs.sha }}")
 
 
 def test_cd_staging_accepts_release_branches_but_takes_the_gate_from_main():
@@ -223,7 +228,7 @@ def test_cd_staging_accepts_release_branches_but_takes_the_gate_from_main():
     gate_co = next(
         i for i, st in enumerate(steps) if st.get("with", {}).get("path") == "_gate"
     )
-    assert steps[gate_co]["with"]["ref"] == "main"
+    assert steps[gate_co]["with"]["ref"] == "${{ needs.authorize.outputs.tooling_sha }}"  # main, pinned once
     gate_run = next(
         i
         for i, st in enumerate(steps)
