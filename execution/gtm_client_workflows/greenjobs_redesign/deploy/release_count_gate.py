@@ -1,14 +1,29 @@
-"""GreenJobs release count gate: a release promotes only after a 100% matrix run (offline, no network).
+"""GreenJobs release gates: staging evidence (promote), post-deploy production_only check, legacy 97/97 report.
 
-description: Operator order 2026-12-10: "ALL TEST CASES SHOULD BE RUN, NOTHING CAN BE SKIPPED." Reads a matrix_run
-    results JSON, the smoke result JSON and tests/greenjobs_matrix/cases.json. PASSES only if every case id of
-    cases.json appears (count must equal 97), every row of every id is PASS, no (case_id, site) row is duplicated,
-    the results carry this release's run id (meta.run_id == --run-id) and finished within --max-age-min (default
-    120) minutes, and the smoke has status pass, checks, and 0 SKIP. NOT_AUTOMATED, BLOCKED, SKIP, FAIL, missing or
-    duplicate ids all fail and are listed by status. Writes
-    deliverables/greenjobs_migration_2026-11-06/qa/evidence/release_gate_<run_id>.json (pass or fail).
-inputs: --matrix PATH --smoke PATH --run-id ID [--max-age-min N] [--cases PATH] [--evidence-dir DIR]
-outputs: the evidence report; exit 0 pass, 1 fail, 2 unreadable input.
+description: Operator-approved split (2026-12-15, a principle, not a waiver): every case of
+    tests/greenjobs_matrix/cases.json carries `phase`. pre_deploy cases must PASS on production-equivalent staging
+    before promote; production_only cases (live data / production infrastructure) are verified right after deploy,
+    and any FAIL there triggers release.py rollback --execute. All 97 stay registered; a pre_deploy case without a
+    runner FAILS the gate (never skipped); NOT-BUILT and EXPECTED-FAIL-ON-PROD keep their own status, never PASS.
+    Subcommands (offline, no network):
+      build-evidence  merge this staging run's matrix_run results into the evidence JSON (run_id, app_sha,
+                      environment, artifact identity, generated_at, cases_sha256, per-case results).
+      check-evidence  the promote gate: PASS only if every pre_deploy case is PASS. Rejection classes:
+                      missing, failed, incomplete, stale, sha, env, artifact, unverifiable (a production_only case
+                      the post-deploy step cannot run, so a deploy would be rolled back by construction).
+      post-deploy     production_only cases from a matrix_run on live: exit 1 unless every one is PASS.
+      phase-ids       comma list of case ids of one phase (for matrix_run --ids).
+    Legacy (no subcommand): the 10 Dec single-run 97/97 report below, kept for its evidence files; it is no longer
+    the promote gate.
+
+    Legacy 97/97 report (operator order 2026-12-10): a matrix_run results JSON + smoke JSON pass only if all 97 ids
+    appear, every row is PASS, no duplicate (case, site), meta.run_id == --run-id, finished within --max-age-min,
+    and the smoke passed with 0 SKIP; writes qa/evidence/release_gate_<run_id>.json.
+inputs: build-evidence --sha --env --run-id --matrix PATH... --out PATH | check-evidence --evidence PATH --sha --env
+    [--max-age-h N] | post-deploy --matrix PATH [--sha] | phase-ids --phase P | legacy: --matrix --smoke --run-id
+    [--max-age-min N] [--cases PATH] [--evidence-dir DIR]
+outputs: evidence JSON (build-evidence); gate report JSON under qa/evidence/ (check-evidence, post-deploy, legacy);
+    stdout verdict, problems on stderr. Exit 0 pass, 1 fail, 2 unreadable input / usage.
 """
 
 from __future__ import annotations
@@ -161,7 +176,409 @@ def run_gate(
     return rep
 
 
+# ── staging evidence gate (operator-approved pre_deploy / production_only split, 2026-12-15) ─────────────────
+
+PHASES = ("pre_deploy", "production_only")
+# needs with an implemented runner: matrix_run.py (live_ro) and matrix_signin.py (live_signin, ci, live_write).
+# tests/greenjobs_matrix/test_cases_registry.py pins this against both modules.
+RUNNER_NEEDS = ("live_ro", "live_signin", "ci", "live_write")
+# needs the post-deploy step can run against production: matrix_run --env live (live_ro); ci is offline.
+# matrix_signin refuses every env but staging-gj for live_signin / live_write, so those cannot verify production.
+POST_DEPLOY_RUNNER_NEEDS = ("live_ro", "ci")
+# registry statuses that keep their own status and never count as PASS
+HELD_STATUS = {"NOT-BUILT": "NOT-BUILT", "EXPECTED-FAIL-ON-PROD": "EXPECTED-FAIL"}
+EVIDENCE_KIND = "greenjobs_staging_evidence"
+REJECTION_CLASSES = ("missing", "failed", "incomplete", "stale", "sha", "env", "artifact", "unverifiable")
+MAX_AGE_H_DEFAULT, MAX_AGE_H_FLOOR, MAX_AGE_H_CEIL = 24, 1, 168
+ENVS = Path(__file__).resolve().parent / "environments.json"
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+_G = "execution/gtm_client_workflows/greenjobs_redesign/"
+# What gets deployed, by input: the Worker bundle (wrangler bundles platform_worker/src with the pinned lockfile) and
+# the Pages output (build_site.py + its modules, page sources, proxy overlay, redirects). The built Pages tree is
+# environment-specific by design (staging URLs, stats, analytics off), so identity is pinned at these inputs.
+ARTIFACT_INPUTS = {
+    "worker": (
+        _G + "platform_worker/src",
+        _G + "platform_worker/wrangler.toml",
+        _G + "platform_worker/package.json",
+        _G + "platform_worker/package-lock.json",
+    ),
+    "pages": (
+        _G + "build_site.py",
+        _G + "validate_site.py",
+        _G + "ops/legacy_pages.py",
+        _G + "ops/cms_pages.py",
+        _G + "ops/generated",
+        _G + "deploy/pages_proxy",
+        "deliverables/greenjobs_redesign_2026-09-22/src",
+    ),
+}
+
+
+def artifact_identity(repo: Path = ROOT) -> dict:
+    """sha256 over (path, sha256(bytes)) of every tracked file under ARTIFACT_INPUTS, read from the working tree."""
+    import subprocess  # noqa: PLC0415
+
+    out: dict = {"definition": "sha256 of tracked Worker-bundle and Pages-build input files (path + content)"}
+    total = hashlib.sha256()
+    n = 0
+    for part, paths in sorted(ARTIFACT_INPUTS.items()):
+        p = subprocess.run(
+            ["git", "ls-files", "-z", "--", *paths], cwd=repo, capture_output=True, check=False
+        )
+        files = sorted(f for f in p.stdout.decode("utf-8", "replace").split("\0") if f)
+        if p.returncode or not files:
+            raise ValueError(f"artifact inputs for {part} not found in {repo} (git ls-files rc {p.returncode})")
+        h = hashlib.sha256()
+        for f in files:
+            fp = Path(repo) / f
+            if not fp.is_file():  # tracked but deleted in the working tree: identity must differ
+                h.update(f"{f}\0<absent>\n".encode())
+                continue
+            h.update(f"{f}\0{hashlib.sha256(fp.read_bytes()).hexdigest()}\n".encode())
+        out[f"{part}_inputs_sha256"] = h.hexdigest()
+        out[f"{part}_files"] = len(files)
+        total.update(f"{part}\0{h.hexdigest()}\n".encode())
+        n += len(files)
+    out["identity"] = total.hexdigest()
+    out["files"] = n
+    return out
+
+
+def _cases(cases_path: Path = CASES) -> tuple[list[dict], str]:
+    raw = Path(cases_path).read_bytes()
+    return json.loads(raw)["cases"], hashlib.sha256(raw).hexdigest()
+
+
+def phase_ids(cases: list[dict], phase: str) -> list[str]:
+    return [c["id"] for c in cases if c.get("phase") == phase]
+
+
+def held_status(case: dict) -> str | None:
+    return HELD_STATUS.get(str(case.get("matrix_status")))
+
+
+def required_sites(case: dict) -> list[str]:
+    """Sites a case must PASS on: its registry `sites` list ("-" = site-independent, one row with site "-"), the same
+    rule matrix_run.case_sites applies. An empty list is a registry defect and leaves nothing to satisfy it."""
+    return [str(s) for s in (case.get("sites") or [])]
+
+
+def missing_sites(case: dict, sites: dict) -> list[str]:
+    return [s for s in required_sites(case) if s not in sites]
+
+
+def _row_status(statuses: list[str]) -> str:
+    if not statuses:
+        return "NOT_RUN"
+    if all(s == "PASS" for s in statuses):
+        return "PASS"
+    for s in ("FAIL", "BLOCKED", "NOT_AUTOMATED", "SKIP"):
+        if s in statuses:
+            return s
+    return next(s for s in statuses if s != "PASS")
+
+
+def build_evidence(
+    matrices: list[dict],
+    sha: str,
+    env: str,
+    run_id: str,
+    cases: list[dict],
+    cases_sha: str,
+    artifact: dict,
+    now: dt.datetime | None = None,
+) -> dict:
+    """Merge this run's matrix_run results (one per --needs) into one evidence doc. For each (case, site) the row of
+    the run whose meta.needs equals the case's needs wins; a case no run enumerated is left out (the gate then
+    rejects the evidence as incomplete). Refuses runs of another run id, env or registry."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    if not SHA40.match(sha or ""):
+        raise ValueError("--sha must be a full 40-hex sha")
+    if not SAFE_ID.match(run_id or ""):
+        raise ValueError(f"run id {run_id!r} must match {SAFE_ID.pattern}")
+    by_case = {c["id"]: c for c in cases}
+    picked: dict[tuple, tuple[bool, str]] = {}
+    runs = []
+    for m in matrices:
+        meta = m.get("meta") if isinstance(m, dict) and isinstance(m.get("meta"), dict) else {}
+        for k, want in (("run_id", run_id), ("env", env), ("cases_sha256", cases_sha)):
+            if meta.get(k) != want:
+                raise ValueError(f"matrix run meta.{k} {meta.get(k)!r} != {want!r}")
+        runs.append({"needs": meta.get("needs"), "finished_at": meta.get("finished_at"), "rows": len(m.get("rows") or [])})
+        for r in m.get("rows") or []:
+            cid, site = str(r.get("case_id")), str(r.get("site"))
+            if cid not in by_case:
+                raise ValueError(f"matrix row for unknown case {cid!r}")
+            own = meta.get("needs") == by_case[cid]["needs"]
+            key = (cid, site)
+            if key not in picked or (own and not picked[key][0]):
+                picked[key] = (own, str(r.get("status")))
+    per: dict[str, dict] = {}
+    for (cid, site), (_own, st) in sorted(picked.items()):
+        per.setdefault(cid, {})[site] = st
+    out_cases = {}
+    for c in cases:
+        if c["id"] not in per:
+            continue
+        sites = per[c["id"]]
+        st = held_status(c) or _row_status(list(sites.values()))
+        gap = missing_sites(c, sites)
+        if st == "PASS" and (gap or not required_sites(c)):
+            st = "INCOMPLETE"  # a PASS on some of the case's sites is not a PASS of the case
+        out_cases[c["id"]] = {"phase": c.get("phase"), "status": st, "sites": sites, "matrix_status": c.get("matrix_status")}
+        if gap:
+            out_cases[c["id"]]["missing_sites"] = gap
+    return {
+        "kind": EVIDENCE_KIND,
+        "schema": 1,
+        "run_id": run_id,
+        "app_sha": sha,
+        "environment": env,
+        "artifact": artifact,
+        "generated_at": now.isoformat(timespec="seconds"),
+        "cases_sha256": cases_sha,
+        "matrix_runs": runs,
+        "cases": out_cases,
+    }
+
+
+def check_evidence(
+    ev: object,
+    sha: str,
+    env: str,
+    cases: list[dict],
+    cases_sha: str,
+    artifact: dict | None,
+    max_age_h: float = MAX_AGE_H_DEFAULT,
+    now: dt.datetime | None = None,
+) -> dict:
+    """The promote gate. PASS only if every pre_deploy case is PASS in fresh evidence of this sha, env and artifact.
+    Every problem is tagged with its rejection class. `ev` None means the file was missing or unreadable."""
+    now = now or dt.datetime.now(dt.timezone.utc)
+    max_age_h = max(MAX_AGE_H_FLOOR, min(MAX_AGE_H_CEIL, float(max_age_h)))
+    probs: list[tuple[str, str]] = []
+    pre = phase_ids(cases, "pre_deploy")
+    prod = phase_ids(cases, "production_only")
+    unphased = [c["id"] for c in cases if c.get("phase") not in PHASES]
+    if len(cases) != EXPECTED_CASES or unphased:
+        probs.append(("incomplete", f"registry has {len(cases)} cases (expected {EXPECTED_CASES}); unphased: {unphased}"))
+    no_runner = [c["id"] for c in cases if c.get("phase") == "pre_deploy" and c.get("needs") not in RUNNER_NEEDS]
+    unverifiable = [
+        c["id"] for c in cases
+        if c.get("phase") == "production_only" and (c.get("needs") not in POST_DEPLOY_RUNNER_NEEDS or held_status(c))
+    ]
+    if unverifiable:
+        probs.append((
+            "unverifiable",
+            f"{len(unverifiable)} production_only case(s) the post-deploy step cannot PASS (no production runner, or "
+            f"NOT-BUILT / EXPECTED-FAIL): {unverifiable}; a deploy would be rolled back by construction",
+        ))
+    by_status: dict[str, list[str]] = {}
+    if not isinstance(ev, dict):
+        probs.append(("missing", "no staging evidence file (absent, unreadable or not a JSON object)"))
+        ev = None
+    elif ev.get("kind") != EVIDENCE_KIND or not isinstance(ev.get("cases"), dict) or not ev.get("run_id"):
+        probs.append(("missing", f"evidence lacks kind {EVIDENCE_KIND!r}, run_id or a cases object"))
+        ev = None
+    if ev is not None:
+        if ev.get("environment") != env:
+            probs.append(("env", f"evidence environment {ev.get('environment')!r} != expected staging env {env!r}"))
+        else:
+            try:
+                kind = json.loads(ENVS.read_text(encoding="utf-8"))["envs"].get(env, {}).get("kind")
+            except (OSError, ValueError, KeyError) as e:
+                kind = f"unreadable ({e})"
+            if kind != "staging":
+                probs.append(("env", f"environment {env!r} is kind {kind!r} in environments.json, not staging"))
+        if not SHA40.match(str(ev.get("app_sha") or "")) or ev.get("app_sha") != sha:
+            probs.append(("sha", f"evidence app_sha {ev.get('app_sha')!r} != promoted sha {sha!r}"))
+        got_art = (ev.get("artifact") or {}).get("identity") if isinstance(ev.get("artifact"), dict) else None
+        want_art = (artifact or {}).get("identity")
+        if not want_art or got_art != want_art:
+            probs.append(("artifact", f"evidence artifact identity {str(got_art)[:16]!r} != this checkout {str(want_art)[:16]!r}"))
+        gen = _parse_ts(ev.get("generated_at"))
+        if gen is None:
+            probs.append(("stale", "evidence generated_at missing or unparseable"))
+        elif now - gen > dt.timedelta(hours=max_age_h):
+            probs.append(("stale", f"evidence generated {ev['generated_at']}, older than {max_age_h:g} h"))
+        elif gen > now + dt.timedelta(minutes=5):
+            probs.append(("stale", f"evidence generated_at {ev['generated_at']} is in the future"))
+        if ev.get("cases_sha256") != cases_sha:
+            probs.append(("incomplete", f"evidence ran registry {str(ev.get('cases_sha256'))[:12]}, this sha has {cases_sha[:12]}"))
+        absent = [i for i in pre if i not in ev["cases"]]
+        if absent:
+            probs.append(("incomplete", f"{len(absent)} pre_deploy case(s) absent from evidence: {absent}"))
+        reg = {c["id"]: c for c in cases}
+        site_gaps: dict[str, list[str]] = {}
+        for cid in pre:
+            if cid not in ev["cases"]:
+                continue
+            r = ev["cases"][cid] if isinstance(ev["cases"][cid], dict) else {}
+            sites = r.get("sites") if isinstance(r.get("sites"), dict) else {}
+            st = held_status(reg[cid]) or str(r.get("status"))
+            if st == "INCOMPLETE":  # build-evidence's mark for a partial-site PASS: judged from the site rows below
+                st = "PASS"
+            if st == "PASS" and (not sites or any(v != "PASS" for v in sites.values())):
+                st = _row_status([str(v) for v in sites.values()]) if sites else "NOT_RUN"
+            gap = missing_sites(reg[cid], sites)
+            if st == "PASS" and (gap or not required_sites(reg[cid])):
+                # every site the case lists needs its own PASS row; a partial PASS is incomplete, never a PASS
+                site_gaps[cid] = gap or ["<registry lists no sites>"]
+                continue
+            by_status.setdefault(st, []).append(cid)
+        if site_gaps:
+            probs.append(("incomplete", f"{len(site_gaps)} pre_deploy case(s) lack a PASS on a listed site: "
+                          + "; ".join(f"{k} missing {v}" for k, v in list(site_gaps.items())[:20])
+                          + (" ..." if len(site_gaps) > 20 else "")))
+        bad = {k: v for k, v in by_status.items() if k != "PASS"}
+        for st, ids in sorted(bad.items()):
+            probs.append(("failed", f"{st}: {len(ids)} pre_deploy case(s): {ids[:20]}{' ...' if len(ids) > 20 else ''}"))
+    classes = sorted({c for c, _ in probs}, key=REJECTION_CLASSES.index)
+    return {
+        "gate": "staging_evidence",
+        "verdict": "FAIL" if probs else "PASS",
+        "classes": classes,
+        "problems": [f"[{c}] {m}" for c, m in probs],
+        "sha": sha,
+        "env": env,
+        "run_id": (ev or {}).get("run_id"),
+        "evaluated_at": now.isoformat(timespec="seconds"),
+        "max_age_h": max_age_h,
+        "cases_json_sha256": cases_sha,
+        "phase_counts": {"pre_deploy": len(pre), "production_only": len(prod)},
+        "pre_deploy_pass": len(by_status.get("PASS", [])),
+        "pre_deploy_by_status": {k: len(v) for k, v in sorted(by_status.items())},
+        "pre_deploy_without_runner": no_runner,
+        "production_only_unverifiable": unverifiable,
+    }
+
+
+def run_check_evidence(
+    evidence_path: Path | None,
+    sha: str,
+    env: str,
+    max_age_h: float = MAX_AGE_H_DEFAULT,
+    cases_path: Path = CASES,
+    evidence_dir: Path = EVIDENCE,
+    repo: Path = ROOT,
+) -> dict:
+    """Read, evaluate, write qa/evidence/staging_evidence_gate_<sha12>.json, return the report."""
+    cases, cases_sha = _cases(cases_path)
+    ev = None
+    if evidence_path is not None:
+        try:
+            ev = json.loads(Path(evidence_path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            ev = None
+    try:
+        art = artifact_identity(repo)
+    except ValueError:
+        art = None
+    rep = check_evidence(ev, sha, env, cases, cases_sha, art, max_age_h)
+    d = Path(evidence_dir)
+    d.mkdir(parents=True, exist_ok=True)
+    tag = sha[:12] if SHA40.match(sha or "") else "nosha"
+    (d / f"staging_evidence_gate_{tag}.json").write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    return rep
+
+
+def post_deploy_check(matrix: object, cases: list[dict], cases_sha: str, sha: str | None = None) -> dict:
+    """production_only cases from a matrix_run on live, right after deploy: every one must be PASS on every site
+    (NOT_AUTOMATED, BLOCKED, FAIL, a missing case, NOT-BUILT / EXPECTED-FAIL all fail). FAIL -> the workflow rolls back."""
+    probs: list[str] = []
+    m = matrix if isinstance(matrix, dict) else {}
+    meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
+    if not m:
+        probs.append("[missing] no post-deploy matrix results")
+    if m and meta.get("env") != "live":
+        probs.append(f"[env] post-deploy matrix env {meta.get('env')!r} != 'live'")
+    if m and meta.get("cases_sha256") != cases_sha:
+        probs.append("[incomplete] post-deploy matrix ran a different registry")
+    rows: dict[str, list[str]] = {}
+    for r in m.get("rows") or []:
+        rows.setdefault(str(r.get("case_id")), []).append(str(r.get("status")))
+    res = {}
+    for c in cases:
+        if c.get("phase") != "production_only":
+            continue
+        st = held_status(c) or _row_status(rows.get(c["id"], []))
+        res[c["id"]] = st
+        if st != "PASS":
+            probs.append(f"[failed] {c['id']}: {st}")
+    return {"gate": "post_deploy_production_only", "verdict": "FAIL" if probs else "PASS", "sha": sha,
+            "results": res, "problems": probs}
+
+
+def _cli(argv: list[str]) -> int:
+    ap = argparse.ArgumentParser(description="GreenJobs staging-evidence / post-deploy gates (offline)")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build-evidence")
+    b.add_argument("--sha", required=True)
+    b.add_argument("--env", required=True)
+    b.add_argument("--run-id", required=True)
+    b.add_argument("--matrix", type=Path, action="append", default=[], help="matrix_run JSON (repeat per --needs)")
+    b.add_argument("--out", type=Path, required=True)
+    c = sub.add_parser("check-evidence")
+    c.add_argument("--evidence", type=Path, default=None)
+    c.add_argument("--sha", required=True)
+    c.add_argument("--env", required=True)
+    c.add_argument("--max-age-h", type=float, default=MAX_AGE_H_DEFAULT)
+    c.add_argument("--evidence-dir", type=Path, default=EVIDENCE)
+    p = sub.add_parser("post-deploy")
+    p.add_argument("--matrix", type=Path, required=True)
+    p.add_argument("--sha", default=None)
+    p.add_argument("--out", type=Path, default=None)
+    i = sub.add_parser("phase-ids")
+    i.add_argument("--phase", choices=PHASES, required=True)
+    a = ap.parse_args(argv)
+    try:
+        cases, cases_sha = _cases()
+    except (OSError, ValueError, KeyError) as e:
+        print(f"cases.json unreadable: {e}", file=sys.stderr)
+        return 2
+    if a.cmd == "phase-ids":
+        print(",".join(phase_ids(cases, a.phase)))
+        return 0
+    if a.cmd == "build-evidence":
+        try:
+            ms = [json.loads(Path(x).read_text(encoding="utf-8")) for x in a.matrix]
+            doc = build_evidence(ms, a.sha, a.env, a.run_id, cases, cases_sha, artifact_identity())
+        except (OSError, ValueError) as e:
+            print(f"build-evidence: {e}", file=sys.stderr)
+            return 2
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+        st: dict[str, int] = {}
+        for v in doc["cases"].values():
+            st[v["status"]] = st.get(v["status"], 0) + 1
+        print(f"staging evidence {a.out}: {len(doc['cases'])} cases {dict(sorted(st.items()))}")
+        return 0
+    if a.cmd == "check-evidence":
+        rep = run_check_evidence(a.evidence, a.sha, a.env, a.max_age_h, evidence_dir=a.evidence_dir)
+        print(f"staging evidence gate {rep['verdict']} {rep['classes']}: {rep['pre_deploy_pass']}/"
+              f"{rep['phase_counts']['pre_deploy']} pre_deploy PASS")
+        for x in rep["problems"]:
+            print(f"  - {x}", file=sys.stderr)
+        return 0 if rep["verdict"] == "PASS" else 1
+    try:
+        m = json.loads(Path(a.matrix).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        m = None
+    rep = post_deploy_check(m, cases, cases_sha, a.sha)
+    if a.out:
+        a.out.parent.mkdir(parents=True, exist_ok=True)
+        a.out.write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
+    print(f"post-deploy production_only {rep['verdict']}: {rep['results']}")
+    for x in rep["problems"]:
+        print(f"  - {x}", file=sys.stderr)
+    return 0 if rep["verdict"] == "PASS" else 1
+
+
 def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids"):
+        return _cli(argv)
     ap = argparse.ArgumentParser(
         description="GreenJobs 97/97 release count gate (offline)"
     )

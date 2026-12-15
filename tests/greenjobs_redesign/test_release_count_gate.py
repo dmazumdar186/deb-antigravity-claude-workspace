@@ -152,71 +152,7 @@ def test_cli_exit_codes(run, tmp_path):
     )
 
 
-# release.py wiring: promote must refuse (exit 3) and never reach Release.promote when the gate fails
-@pytest.fixture
-def promote_spy(monkeypatch, tmp_path):
-    calls = []
-    monkeypatch.setattr(
-        release.Release, "promote", lambda self, *a, **k: calls.append(a)
-    )
-    monkeypatch.setattr(release, "GATE_EVIDENCE_DIR", tmp_path / "ev")
-    monkeypatch.setattr(release, "git_sha", lambda: "abc")
-    return calls
-
-
-def _argv(tmp_path, matrix, run_id=RUN, execute=False):
-    m, s = tmp_path / "m.json", tmp_path / "s.json"
-    m.write_text(json.dumps(matrix), encoding="utf-8")
-    s.write_text(json.dumps(_smoke()), encoding="utf-8")
-    a = [
-        "promote",
-        "--sha",
-        "abc",
-        "--ledger-dir",
-        str(tmp_path / "led"),
-        "--matrix-results",
-        str(m),
-        "--smoke-result",
-        str(s),
-        "--run-id",
-        run_id,
-    ]
-    return a + (["--execute"] if execute else [])
-
-
-def test_release_refuses_on_failed_gate(promote_spy, tmp_path, capsys):
-    m = _matrix()
-    m["rows"][0]["status"] = "NOT_AUTOMATED"
-    assert release.main(_argv(tmp_path, m)) == 3
-    assert promote_spy == []
-    assert "release count gate FAIL" in capsys.readouterr().err
-
-
-def test_release_refuses_execute_without_results(promote_spy, tmp_path, capsys, monkeypatch):
-    # the origin/CI and config refusals run first (test_pipeline_hardening); here they pass, so the gate must refuse
-    monkeypatch.setattr(release, "ci_deploy_problem", lambda *a, **k: None)
-    monkeypatch.setattr(release, "config_preflight", lambda *a, **k: [])
-    rc = release.main(
-        ["promote", "--sha", "abc", "--ledger-dir", str(tmp_path / "led"), "--execute"]
-    )
-    assert rc == 3 and promote_spy == []
-    assert "--matrix-results" in capsys.readouterr().err
-
-
-def test_release_execute_outside_ci_refused_by_ci_check_first(promote_spy, tmp_path, capsys, monkeypatch):
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    monkeypatch.delenv("CLAUDE_CODE_REMOTE", raising=False)
-    rc = release.main(
-        ["promote", "--sha", "abc", "--ledger-dir", str(tmp_path / "led"), "--execute"]
-    )
-    err = capsys.readouterr().err
-    assert rc == 3 and promote_spy == []
-    assert "only in GitHub Actions" in err and "--matrix-results" not in err
-
-
-def test_release_calls_promote_when_gate_passes(promote_spy, tmp_path):
-    assert release.main(_argv(tmp_path, _matrix())) == 0
-    assert len(promote_spy) == 1
+# release.py promote wiring now runs the staging-evidence gate: tests/greenjobs_redesign/test_staging_evidence_gate.py
 
 
 # --- one-time operator gate override (10 Dec) ---------------------------------------------------------------

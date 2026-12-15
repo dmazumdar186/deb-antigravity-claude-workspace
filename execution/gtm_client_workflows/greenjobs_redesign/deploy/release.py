@@ -14,7 +14,8 @@ description: Plans and (only with --execute) runs the GreenJobs Cloudflare relea
     release/*, OR in a Claude cloud session (CLAUDE_CODE_REMOTE=true) whose --sha equals origin/main (fetched live)
     and equals a clean local HEAD; then the offline config preflight (toml pins, secret names, smoke token suffix).
 inputs: subcommand (stage | promote | rollback | unroute | record-smoke | verify-promotable | seed-sql |
-    check-config [--golive] | preflight --env | scan-secrets); promote also needs --matrix-results --smoke-result --run-id (release_count_gate.py, 97/97); --sha; --ledger-dir; --execute; env
+    check-config [--golive] | preflight --env | scan-secrets); promote also needs --staging-evidence (release_count_gate.py check-evidence: every pre_deploy case PASS on
+    staging for this sha, env and artifact) [--staging-env] [--evidence-max-age-h]; --sha; --ledger-dir; --execute; env
     GREENJOBS_RELEASE_TARGET must equal the environment name for --execute; GITHUB_ACTIONS / GITHUB_REF or CLAUDE_CODE_REMOTE;
     Cloudflare token/account read from the env var names in environments.json (never printed).
 outputs: {ledger-dir}/deploy_record.json, {ledger-dir}/ledger.jsonl, {ledger-dir}/summary.md;
@@ -2658,29 +2659,38 @@ def git_sha() -> str:
 
 
 def enforce_release_gate(args: argparse.Namespace) -> None:
-    """Blocking 97/97 count gate before any promote (operator 10 Dec: nothing may be skipped). Dry-run runs it too:
-    results given and failing -> refuse; results absent -> printed 'would refuse' (as with --staging-record)."""
+    """Blocking staging-evidence gate before any promote (operator 15 Dec: the 97 cases split into pre_deploy, which
+    must all PASS on production-equivalent staging, and production_only, verified right after deploy). Rejects
+    missing / failed / incomplete / stale / sha / env / artifact / unverifiable evidence, naming the class. Dry-run
+    runs it too: evidence given and failing -> refuse; evidence absent -> printed 'would refuse'. The staging smoke
+    (full, 0 FAIL / 0 SKIP) stays enforced through --staging-record (verify_promotable)."""
     import importlib.util  # noqa: PLC0415
 
-    spec = importlib.util.spec_from_file_location("release_count_gate", HERE / "release_count_gate.py")
-    gate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gate)
-    if getattr(args, "gate_override", None):
+    gate = sys.modules.get("release_count_gate")
+    if gate is None or Path(getattr(gate, "__file__", "")).resolve() != (HERE / "release_count_gate.py").resolve():
+        spec = importlib.util.spec_from_file_location("release_count_gate", HERE / "release_count_gate.py")
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+    override = bool(getattr(args, "gate_override", None))
+    if override:
+        # Audit trail only (PR 63 review): an override is validated and recorded, then the staging-evidence check
+        # below runs exactly as without it. No override input can skip or soften the evidence check.
         apply_gate_override(args)
-        return
-    if not (args.matrix_results and args.smoke_result and args.run_id):
-        msg = "promote needs --matrix-results, --smoke-result and --run-id (100% matrix run, 97/97 PASS)"
-        if args.execute:
+    env = args.staging_env or os.environ.get("GREENJOBS_STAGING_ENV") or "staging"
+    if not args.staging_evidence:
+        msg = "staging evidence gate FAIL [missing]: promote needs --staging-evidence (every pre_deploy case PASS on staging)"
+        if args.execute or override:
             raise GateError(msg)
         print(f"[production] GATE (would refuse on --execute): {msg}")
         return
-    try:
-        rep = gate.run_gate(args.matrix_results, args.smoke_result, args.run_id, args.max_age_min, **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}))
-    except ValueError as e:
-        raise GateError(f"release count gate: {e}") from e
+    rep = gate.run_check_evidence(
+        args.staging_evidence, str(args.sha or git_sha()), env, args.evidence_max_age_h,
+        **({"evidence_dir": GATE_EVIDENCE_DIR} if GATE_EVIDENCE_DIR else {}),
+    )
     if rep["verdict"] != "PASS":
-        raise GateError("release count gate FAIL: " + "; ".join(rep["problems"]))
-    print(f"release count gate PASS: {rep['cases_pass']}/{rep['cases_expected']} cases, run {rep['run_id']}")
+        raise GateError(f"staging evidence gate FAIL {rep['classes']}: " + "; ".join(rep["problems"]))
+    print(f"staging evidence gate PASS: {rep['pre_deploy_pass']}/{rep['phase_counts']['pre_deploy']} pre_deploy cases, "
+          f"run {rep['run_id']}, env {env}")
 
 
 def apply_gate_override(args: argparse.Namespace, now: dt.datetime | None = None) -> dict:
@@ -2803,11 +2813,11 @@ def main(argv: list[str] | None = None) -> int:
         help="deploy_record.json from the staging run of this sha",
     )
     pp.add_argument("--allow-destructive", action="store_true")
-    pp.add_argument("--matrix-results", type=Path, default=None, help="matrix_run results JSON (all 97 cases PASS)")
-    pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP)")
-    pp.add_argument("--run-id", default=None, help="this release run id; must equal meta.run_id of the matrix results")
-    pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON (waives only the 97/97 count)")
-    pp.add_argument("--max-age-min", type=int, default=120, help="reject matrix results older than this (default 120)")
+    pp.add_argument("--staging-evidence", type=Path, default=None, help="release_count_gate.py build-evidence JSON from cd-staging of this sha (every pre_deploy case PASS)")
+    pp.add_argument("--staging-env", default=None, help="staging env the evidence must come from (default $GREENJOBS_STAGING_ENV or staging)")
+    pp.add_argument("--evidence-max-age-h", type=float, default=24, help="reject evidence older than this many hours (default 24, bounded 1..168)")
+    pp.add_argument("--smoke-result", type=Path, default=None, help="smoke.py --out JSON of this release (0 SKIP); used by --gate-override")
+    pp.add_argument("--gate-override", type=Path, default=None, help="one-time operator override JSON: validated and recorded for audit only; never skips the staging-evidence check")
     pp.add_argument("--accept-no-access-staging", action="store_true", help=no_access_help)
     pp.add_argument(
         "--operator-approval",
@@ -2850,6 +2860,12 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("record-smoke")
     sp.add_argument("--ledger-dir", type=Path, required=True)
     sp.add_argument("--smoke", type=Path, required=True)
+    sp.add_argument(
+        "--post-deploy-gate",
+        type=Path,
+        default=None,
+        help="release_count_gate.py post-deploy JSON; anything but verdict PASS for this sha records fail + rolled_back",
+    )
     vp = sub.add_parser("verify-promotable")
     vp.add_argument("--record", type=Path, required=True)
     vp.add_argument("--sha", required=True)
@@ -2938,6 +2954,22 @@ def main(argv: list[str] | None = None) -> int:
             if sm.get("sha") and rec.get("sha") and sm.get("sha") != rec.get("sha"):
                 status = "fail"
                 print(f"smoke.json is for {sm.get('sha')}, the record for {rec.get('sha')}", file=sys.stderr)
+            post_problem = None
+            if args.post_deploy_gate is not None:
+                # PR 63 review: a failed production_only post-deploy check rolls the release back, so the smoke must
+                # never be recorded as a pass for that sha. Missing / unreadable / foreign-sha gate files fail closed.
+                try:
+                    pdg = json.loads(args.post_deploy_gate.read_text(encoding="utf-8"))
+                except (OSError, ValueError) as e:
+                    pdg, post_problem = None, f"post-deploy gate unreadable: {e}"
+                if post_problem is None:
+                    if not isinstance(pdg, dict) or pdg.get("verdict") != "PASS":
+                        post_problem = f"post-deploy gate verdict {(pdg or {}).get('verdict') if isinstance(pdg, dict) else None!r}"
+                    elif pdg.get("sha") and rec.get("sha") and pdg.get("sha") != rec.get("sha"):
+                        post_problem = f"post-deploy gate is for {pdg.get('sha')}, the record for {rec.get('sha')}"
+                if post_problem:
+                    status = "fail"
+                    print(post_problem, file=sys.stderr)
             rec["smoke"] = {
                 "status": status,
                 "mode": sm.get("mode"),
@@ -2945,6 +2977,11 @@ def main(argv: list[str] | None = None) -> int:
                 "skipped": skipped,
                 "at": utc_now(),
             }
+            if args.post_deploy_gate is not None:
+                rec["smoke"]["post_deploy_gate"] = "fail" if post_problem else "pass"
+                if post_problem:
+                    rec["smoke"]["post_deploy_problem"] = post_problem
+                    rec["rolled_back"] = True
             if sm.get("mode") == NO_ACCESS_MODE:
                 probes = [c for c in sm.get("checks", []) if c.get("name", "").startswith("admin_fail_closed[")]
                 rec["smoke"]["admin_fail_closed"] = (
