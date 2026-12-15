@@ -1377,7 +1377,9 @@ class Release:
         self.kind = env_kind(self.ec, env)
         self.ledger_dir = ledger_dir
         self.runner, self.api, self.http_get = runner, api, http_get
-        self.workdir = workdir or (ROOT / ".tmp" / "greenjobs_release" / env)
+        # Scratch for payload scripts (gaia feed, staging seed, site builds) lives under the PAYLOAD checkout: those
+        # scripts confine --out to their own repo's .tmp/deliverables (15 Dec staging run 49531838124 refused _gate/.tmp).
+        self.workdir = workdir or (payload_root() / ".tmp" / "greenjobs_release" / env)
         self.environ = dict(os.environ) if environ is None else dict(environ)
         self.record = new_record(env, sha, execute)
         self.log: list[str] = []

@@ -444,3 +444,15 @@ def test_release_runner_installs_mains_pinned_python_deps_before_deploying(name,
     assert len(idx) == 1
     deploy = [i for i, s in enumerate(steps) if "release.py\" stage" in (s.get("run") or "") or "release.py\" promote" in (s.get("run") or "")]
     assert deploy and idx[0] < deploy[0]
+
+
+def test_release_workdir_follows_the_payload_dir(payload, monkeypatch, tmp_path):
+    """15 Dec staging run 49531838124: staging_seed.py (payload) refused --out under _gate/.tmp. The default
+    workdir is under the payload checkout, where the payload scripts confine their output."""
+    cfg = release.load_config()
+    monkeypatch.setenv(release.PAYLOAD_ENV, str(payload))
+    rel = release.Release(cfg, "staging-gj", "0" * 40, tmp_path / "ledger", execute=False)
+    assert rel.workdir == payload.resolve() / ".tmp" / "greenjobs_release" / "staging-gj"
+    monkeypatch.delenv(release.PAYLOAD_ENV)
+    rel = release.Release(cfg, "staging-gj", "0" * 40, tmp_path / "ledger", execute=False)
+    assert rel.workdir == release.ROOT / ".tmp" / "greenjobs_release" / "staging-gj"
