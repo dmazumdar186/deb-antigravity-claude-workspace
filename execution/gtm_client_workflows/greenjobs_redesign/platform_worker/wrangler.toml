@@ -377,7 +377,7 @@ HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","green
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token (environments.json _access_note; board_otp 2-6 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"   # that app's AUD (not a secret: it is in every JWT); workers.dev has no Access in front, so the Worker refuses admin there
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
-ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"
+ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"
 STAFF_IDP_ENABLED = "1"          # staff sign-in fallback IdP (src/staff_idp.js); 404 until its 3 secrets are set (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp"
 STAFF_IDP_CLIENT_ID = "cloudflare-access-staging-gj"
@@ -491,7 +491,7 @@ HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","gr
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"
 STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
-ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"
+ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"
 STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
 STAFF_IDP_CLIENT_ID = ""
@@ -588,10 +588,6 @@ workers_dev = false
 # it). The apex catch-all <zone>/* sends every other apex request to the Worker too, which 301s (308 for writes) to
 # CANONICAL_ORIGIN_<SITE> (src/index.js twinRedirect). There is no www.<zone>/* catch-all: www home, guides and
 # assets stay on Pages, except /assets/logos/r2/* (staff-uploaded employer logos read from R2, src/routes/logos.js).
-# P0 14 Dec 2026 (sign-in 405): the OTHER edition's path on each www host (www.greenjobs.ie/uk/*,
-# www.greenjobs.co.uk/ie/*) is routed too, so the Worker sends it to that edition's own host (src/index.js
-# wrongEditionRedirect) instead of Pages serving a stale copy whose form POST answers 405. The apex catch-all covers
-# the apex twin.
 routes = [
   { pattern = "www.greenjobs.ie/api/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/admin*", zone_name = "greenjobs.ie" },
@@ -606,7 +602,6 @@ routes = [
   { pattern = "www.greenjobs.ie/ie/sustainability-jobs-ireland/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/*", zone_name = "greenjobs.ie" },
-  { pattern = "www.greenjobs.ie/uk/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/assets/logos/r2/*", zone_name = "greenjobs.ie" },
@@ -623,7 +618,6 @@ routes = [
   { pattern = "www.greenjobs.co.uk/uk/sustainability-jobs-uk/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/*", zone_name = "greenjobs.co.uk" },
-  { pattern = "www.greenjobs.co.uk/ie/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/assets/logos/r2/*", zone_name = "greenjobs.co.uk" },

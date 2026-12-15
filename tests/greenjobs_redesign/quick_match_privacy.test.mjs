@@ -8,7 +8,7 @@
 //   fragment written, JS-off (form hidden, noscript present, forced submit sends
 //   nothing), the "Open the full search" link (plain, no query), and history back
 //   (no restored text, autocomplete off).
-// inputs: optional site dir argument or SITE env (default: the served site/ copy in
+// inputs: optional site dir argument or SITE env (run_tests.sh passes a fresh build from src/; default: the site/ copy in
 //   deliverables/greenjobs_redesign_2026-09-22); PORT env (default 8762).
 // outputs: PASS / FAIL / INFO lines on stdout; exit 1 on any FAIL.
 // Run: node tests/greenjobs_redesign/quick_match_privacy.test.mjs [site-dir]
@@ -49,7 +49,13 @@ let chromium = null;
 for (const mod of ['playwright', '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright']) {
   try { ({ chromium } = require(mod)); break; } catch { /* try the next location */ }
 }
-if (!chromium) { console.log('SKIP  quick match privacy: playwright is not installed'); process.exit(0); }
+// In CI (CI=true) or with GREENJOBS_REQUIRE_BROWSER=1 a missing browser is a failure, never a silent pass:
+// this file is part of the mandatory offline pack (run_tests.sh step 5).
+if (!chromium) {
+  const required = process.env.CI === 'true' || process.env.GREENJOBS_REQUIRE_BROWSER === '1';
+  console.log((required ? 'FAIL' : 'SKIP') + '  quick match privacy: playwright is not installed');
+  process.exit(required ? 1 : 0);
+}
 if (!existsSync(join(SITE, 'uk', 'jobs', 'index.html'))) {
   console.log(`FAIL  quick match privacy: no built jobs page under ${SITE}`); process.exit(1);
 }
@@ -249,7 +255,8 @@ const server = spawn('python3', ['-m', 'http.server', String(PORT), '--bind', '1
 let browser = null;
 try {
   for (let i = 0; i < 50; i++) {
-    try { const r = await fetch(ORIGIN + JOBS); if (r.ok) break; } catch { /* not up yet */ }
+    // HEAD: an unread GET body crashed undici (assert !this.paused) and orphaned the server.
+    try { const r = await fetch(ORIGIN + JOBS, { method: 'HEAD' }); if (r.ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
   staticChecks();

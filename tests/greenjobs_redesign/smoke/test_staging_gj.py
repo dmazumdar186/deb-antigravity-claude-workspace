@@ -104,13 +104,13 @@ def test_staging_gj_is_in_greenjobs_account_and_never_names_production_resources
         (GJ, 'ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"', 'ACCESS_AUD = ""', "ACCESS_AUD must be set"),
         (
             GJ,
-            'ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"',
+            'ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"',
             'ACCESS_SERVICE_TOKEN_IDS = ""',
             "ACCESS_SERVICE_TOKEN_IDS must hold exactly",
         ),
         (
             "staging-gj-uk",
-            'ACCESS_SERVICE_TOKEN_IDS = "bf831f2c70d78d55467fdbed3c88cef8.access"',
+            'ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"',
             'ACCESS_SERVICE_TOKEN_IDS = "a.access,b.access"',
             "ACCESS_SERVICE_TOKEN_IDS must hold exactly",
         ),
