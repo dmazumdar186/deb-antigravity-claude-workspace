@@ -456,3 +456,34 @@ def test_release_workdir_follows_the_payload_dir(payload, monkeypatch, tmp_path)
     monkeypatch.delenv(release.PAYLOAD_ENV)
     rel = release.Release(cfg, "staging-gj", "0" * 40, tmp_path / "ledger", execute=False)
     assert rel.workdir == release.ROOT / ".tmp" / "greenjobs_release" / "staging-gj"
+
+
+@pytest.mark.parametrize(
+    "name,job,smoke",
+    [
+        ("greenjobs_cd_staging.yml", "deploy-staging", "smoke.py\" --env \"$STAGE_ENV\""),
+        ("greenjobs_promote.yml", "promote", "smoke.py\" --env production"),
+    ],
+)
+def test_browser_smoke_finds_playwright_where_gate_resolves_it(name, job, smoke):
+    """15 Dec staging run 49534887086: every browser check FAILed 'playwright not installed' (pip's playwright is
+    not the npm package that _gate/'s browser_smoke.mjs requires). The pinned npm package is installed under _gate/
+    before the first smoke step."""
+    steps = _job(name, job)["steps"]
+    idx = [i for i, s in enumerate(steps)
+           if "npm install --no-save --no-package-lock --prefix _gate playwright@1.63.0" in (s.get("run") or "")
+           and "npx --prefix _gate playwright install --with-deps chromium" in (s.get("run") or "")]
+    assert len(idx) == 1
+    first_smoke = min(i for i, s in enumerate(steps) if smoke in (s.get("run") or ""))
+    assert idx[0] < first_smoke
+
+
+def test_r2_ledger_passes_wrangler_an_absolute_file(monkeypatch, tmp_path):
+    """15 Dec staging run 49534887086: wrangler runs with cwd=ROOT (_gate) while --local-dir is relative to the
+    caller, so every push of the deploy record FAILed. The --file argument is absolute."""
+    import release_ledger_r2 as r2
+    monkeypatch.chdir(tmp_path)
+    for op in ("put", "get"):
+        argv = r2.obj(op, "k", Path(".tmp/greenjobs_release/staging-gj/deploy_record.json"))
+        f = Path(argv[argv.index("--file") + 1])
+        assert f.is_absolute() and f == tmp_path / ".tmp/greenjobs_release/staging-gj/deploy_record.json"

@@ -172,10 +172,14 @@ jobs:
           jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }
 
-      - name: Install Playwright for the post-deploy matrix (pinned, as the other workflows)
+      # The production smoke's browser checks run main's browser_smoke.mjs from _gate/, which resolves the playwright
+      # npm package from its own ancestors (15 Dec staging run 49534887086: playwright not installed -> FAIL -> rollback).
+      - name: Install Playwright for the post-deploy matrix and the browser smoke (pinned, as the other workflows)
         run: |
           python -m pip install --quiet playwright==1.63.0
           python -m playwright install --with-deps chromium
+          npm install --no-save --no-package-lock --prefix _gate playwright@1.63.0
+          npx --prefix _gate playwright install --with-deps chromium
 
       - name: Config preflight (toml pins, required secret names; offline, no values printed)
         env:
