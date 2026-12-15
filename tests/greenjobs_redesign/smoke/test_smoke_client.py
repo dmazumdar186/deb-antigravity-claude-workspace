@@ -537,13 +537,15 @@ def test_network_error_is_a_failed_check_not_a_crash(cfg):
 def test_staging_full_without_access_token_fails(cfg):
     _res, by, mock, _ = run(cfg, secrets={"build_token": "bt"})
     assert by["write_flow"]["status"] == "fail"
-    assert not any(m == "POST" and "/api/alerts" not in u for m, u in mock.requests)  # the public alert sign-up needs no token
+    # the public alert sign-up needs no token; the erase probe is anonymous (negative check, never authenticates)
+    assert not any(m == "POST" and "/api/alerts" not in u and smoke.ERASE_PATH not in u for m, u in mock.requests)
 
 
 def test_production_read_only_writes_nothing(cfg):
     cfg["envs"]["production"].pop("smoke_origins", None)  # the mock serves one origin per site
     res, by, mock, _ = run(cfg, env="production", mode="read_only", secrets={})
-    assert not any(m != "GET" for m, _ in mock.requests)
+    # the only non-GET is the anonymous erase-route refusal probe (no credentials, so it cannot write)
+    assert not any(m != "GET" and smoke.ERASE_PATH not in u for m, u in mock.requests)
     assert by["export_auth"]["status"] == "skip"
     assert by["health[uk]"]["status"] == "pass"
     assert res["status"] == "pass", failed(res)
