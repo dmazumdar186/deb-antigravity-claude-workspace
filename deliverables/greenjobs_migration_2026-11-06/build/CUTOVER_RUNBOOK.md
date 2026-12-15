@@ -603,7 +603,7 @@ because the export carries balances but not how Strategies spends them (each is 
 
 **Credential contract (job-scoped GitHub environment secrets; never in code, logs or tickets).**
 1. `GREENJOBS_CF_TOKEN`: the Cloudflare token in cloud sessions. Workflows read it under the per-env names in `environments.json` (`GREENJOBS_PROD_CLOUDFLARE_API_TOKEN`, `GREENJOBS_STAGING_GJ_CLOUDFLARE_API_TOKEN`).
-2. `GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` + `_SECRET`: one service-token pair, rotated together, never mixed with another pair. Today cd-staging maps them in as `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `_SECRET` from the staging environment's secrets of those names, so the pair must live in the `staging-gj` environment.
+2. `GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` + `_SECRET`: the staging Access pair, one service token, rotated together, never mixed with another pair and with no fallback to the `GREENJOBS_SMOKE_ACCESS_*` secrets. Both live in the `staging-gj` GitHub environment and are read only by the `deploy-staging` job (environment `staging-gj`), which hands them to smoke and every matrix runner under the script env names `GREENJOBS_SMOKE_ACCESS_CLIENT_ID` / `_SECRET`. The job fails closed before deploy if either half is empty.
 3. `GREENJOBS_PROD_BUILD_TOKEN`: on the production Worker; the production smoke reads it as `GREENJOBS_SMOKE_BUILD_TOKEN`.
 4. `GREENJOBS_LEDGER_R2_API_TOKEN`: R2 ledger and deploy lock.
 
@@ -618,7 +618,7 @@ because the export carries balances but not how Strategies spends them (each is 
 | incomplete | a pre_deploy case is absent, or the evidence ran another registry | re-run cd-staging at this sha; never hand-edit the evidence |
 | stale | older than the max age, or dated in the future | re-run cd-staging for the sha |
 | sha | evidence is for another sha | promote the sha the evidence is for, or stage this one |
-| env | evidence is not from `$GREENJOBS_STAGING_ENV`, or that env is not kind staging | stage on the configured staging env |
+| env | evidence is not from `staging-gj` (promote's `--staging-env`), or that env is not kind staging | stage on staging-gj through greenjobs-cd-staging |
 | artifact | Worker/Pages inputs at this checkout differ from what staging ran | stage the exact sha again; check for a dirty or rewritten checkout |
 | unverifiable | a production_only case has no production runner, or is NOT-BUILT / EXPECTED-FAIL | build its post-deploy runner (promote would otherwise roll back by construction) |
 | post-deploy FAIL | a production_only case failed on live | rollback runs automatically; fix forward through the same path |

@@ -7,7 +7,7 @@ name: greenjobs-promote
 # cd-staging artifact; neither = stop) -> 0 FAIL / 0 SKIP full smoke for exactly this sha -> config preflight -> R2
 # deploy lock -> previous versions + D1 Time Travel bookmark -> migration gate -> migrate -> Worker -> boards ->
 # read-only smoke (optional hidden canary) -> automatic rollback of Worker + Pages on failure -> production record +
-# smoke.json to R2 -> unlock. The R2 pull runs in the `production` job because GREENJOBS_LEDGER_R2_API_TOKEN lives only
+# smoke.json to R2 -> unlock. Staging source: staging-gj (the only target greenjobs-cd-staging deploys). The R2 pull runs in the `production` job because GREENJOBS_LEDGER_R2_API_TOKEN lives only
 # in the staging*/production environments (an env-less job sees it empty); one job = one approval.
 
 on:
@@ -36,16 +36,6 @@ on:
 permissions:
   contents: read
   actions: read
-
-# one production deploy at a time (7 Dec failure b); a running promote is never cancelled. GitHub keeps only ONE
-# pending run per group: a newer dispatch replaces (cancels) the pending one. Re-dispatch the sha you want.
-concurrency:
-  group: greenjobs-deploy-production
-  cancel-in-progress: false
-
-env:
-  GJ: execution/gtm_client_workflows/greenjobs_redesign/deploy
-  STAGING_ENV: ${{ vars.GREENJOBS_STAGING_ENV || 'staging' }}
 
 jobs:
   verify:
@@ -80,7 +70,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: production
+    # one production deploy at a time (7 Dec failure b); a running promote is never cancelled. The group sits on this
+    # job, after `verify` (PR 62 review, finding 5): a dispatch that fails verify (wrong ref, bad sha) never enters the
+    # queue, so it cannot replace the one eligible pending run. Re-dispatch the sha you want.
+    concurrency:
+      group: greenjobs-deploy-production
+      cancel-in-progress: false
+    # No workflow-level env (PR 62 review, finding 2): every value and secret is scoped to this job, under environment
+    # production. KNOWN LIMITATION: staging-gj and production share Cloudflare account 6b0991735e0b119bf486ac8a99291402
+    # and GREENJOBS_CF_TOKEN can write both; a production-only scoped token is an operator follow-up (no rotation here).
     env:
+      GJ: execution/gtm_client_workflows/greenjobs_redesign/deploy
+      STAGING_ENV: staging-gj
       SHA: ${{ inputs.sha }}
       LEDGER: .tmp/greenjobs_release/production
       HOLDER: promote-${{ github.run_id }}-${{ github.run_attempt }}
@@ -89,8 +90,8 @@ jobs:
       # R7: release.py refuses production --execute unless this is set. Self-asserted here; the real gate is the
       # 'production' environment's required reviewers.
       GITHUB_ENVIRONMENT: production
-      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN }}
-      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID }}
+      GREENJOBS_PROD_CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_API_TOKEN || secrets.GREENJOBS_CF_TOKEN || secrets.GREENJOBS_CF_TOKEN_B }}
+      GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.GREENJOBS_PROD_CLOUDFLARE_ACCOUNT_ID || '6b0991735e0b119bf486ac8a99291402' }}
     steps:
       - name: Checkout the promoted sha
         uses: actions/checkout@v4
@@ -116,7 +117,7 @@ jobs:
         id: r2
         continue-on-error: true
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" pull --env "$STAGING_ENV" --sha "$SHA" --local-dir staging_ledger --execute
 
       - name: Fallback - the staging ledger artifact for this sha (error-level; neither source = stop)
@@ -165,9 +166,56 @@ jobs:
           [ "$CANARY" = "true" ] && extra+=(--canary)
           python "$GJ/release.py" preflight --env production "${extra[@]}"
 
+      - name: Fail closed - target, account, Worker, Pages, D1 and R2 match environments.json (no values printed)
+        # release.py preflight (above) already pins wrangler.toml's Worker / D1 / R2 to environments.json; this adds the
+        # selected target, the account id and the Pages projects, and refuses any staging name equal to a production
+        # name (staging-gj and production share one Cloudflare account).
+        env:
+          EXPECT_ENV: production
+        run: |
+          python3 - <<'PY'
+          import json, os, re, sys
+          envs = json.load(open(os.path.join(os.environ["GJ"], "environments.json"), encoding="utf-8"))["envs"]
+          want, tgt = os.environ["EXPECT_ENV"], os.environ.get("GREENJOBS_RELEASE_TARGET", "")
+          kind = "production" if want == "production" else "staging"
+          ec, errs = envs.get(tgt) or {}, []
+          if tgt != want:
+              errs.append(f"GREENJOBS_RELEASE_TARGET is {tgt!r}; this job deploys only {want!r}")
+          if ec.get("kind") != kind:
+              errs.append(f"environments.json {tgt!r} is not kind {kind}")
+          var = ec.get("account_id_env") or "<account_id_env missing>"
+          acct = os.environ.get(var, "")
+          if not re.fullmatch(r"[0-9a-f]{32}", acct):
+              errs.append(f"{var} is not a 32-hex Cloudflare account id")
+          elif ec.get("account_id") and acct != ec["account_id"]:
+              errs.append(f"{var} is not environments.json account_id for {tgt}")
+          pages = ec.get("pages") or {}
+          if sorted(pages) != ["ie", "uk"] or not all(pages.values()):
+              errs.append("environments.json pages must name the ie and uk projects")
+          if kind == "staging":
+              for ed, proj in pages.items():
+                  if (ec.get("board_urls") or {}).get(ed) != f"https://{proj}.pages.dev":
+                      errs.append(f"board_urls.{ed} is not the {proj} Pages project")
+          def names(e):
+              xs = [e.get("worker"), e.get("d1"), e.get("r2"), e.get("backup_bucket"), *(e.get("pages") or {}).values()]
+              return {x for x in xs + [w.get("worker") for w in e.get("extra_workers") or []] if x}
+          if not {"worker", "d1"} <= set(ec):
+              errs.append(f"environments.json {tgt!r} has no worker / d1")
+          for other, oc in envs.items():
+              if other != tgt and (oc.get("kind") == "production") != (kind == "production"):
+                  clash = sorted(names(ec) & names(oc))
+                  if clash:
+                      errs.append(f"{tgt} shares resource names with {other}: {clash}")
+          for e in errs:
+              print(f"::error title=Configuration failure::{e}")
+          if errs:
+              sys.exit(1)
+          print(f"target {tgt}: env, account, Worker, Pages, D1, R2 ok")
+          PY
+
       - name: Deploy lock in R2 (second line after the concurrency group)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" lock --env production --holder "$HOLDER" --sha "$SHA" --execute
 
       - name: Promote (previous versions, D1 Time Travel bookmark, migration gate, migrate, Worker, boards)
@@ -231,7 +279,7 @@ jobs:
       - name: Production record + smoke.json to R2 (durable ledger, 7 Dec failure d)
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: |
           [ -f "$LEDGER/deploy_record.json" ] || { echo "no deploy record to push"; exit 0; }
           names=(deploy_record.json); [ -f "$LEDGER/smoke.json" ] && names+=(smoke.json)
@@ -240,7 +288,7 @@ jobs:
       - name: Release the R2 deploy lock
         if: always()
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.GREENJOBS_LEDGER_R2_API_TOKEN || secrets.GREENJOBS_CF_TOKEN }}
         run: python "$GJ/release_ledger_r2.py" unlock --env production --holder "$HOLDER" --execute
 
       - name: Ledger to job summary
