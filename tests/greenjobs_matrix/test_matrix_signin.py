@@ -204,10 +204,10 @@ class FakeWorker:
     WORKPLACES = {"office", "hybrid", "remote", "site", "unspecified"}  # facets.js WORKPLACES
     SECTORS = {"Solar energy", "Wind energy"}  # a slice of taxonomy.json
 
-    def __init__(self, strip=True, close_410=True, keep_format=True, cv_limit=True, sniff=True):
+    def __init__(self, strip=True, close_410=True, keep_format=True, cv_limit=True, sniff=True, validate=True, leak_twin=False):
         self.jobs, self.calls, self.applications = {}, [], []
         self.strip, self.close_410, self.keep_format = strip, close_410, keep_format
-        self.cv_limit, self.sniff = cv_limit, sniff
+        self.cv_limit, self.sniff, self.validate, self.leak_twin = cv_limit, sniff, validate, leak_twin
 
     def _apply(self, h, b):
         """routes/apply.js order: 415 non-multipart, 413 on Content-Length, cv_required, job lookup, 415 cv_type."""
@@ -253,7 +253,7 @@ class FakeWorker:
                 bad.append("sectors")  # facets.js validatePicks
             if (body.get("workplace") or "unspecified") not in self.WORKPLACES:
                 bad.append("workplace")
-            if bad:
+            if bad and self.validate:
                 return ms.Resp(400, {}, json.dumps({"error": "invalid_input", "fields": bad}))
             ids = [f"{s}:gj:{h['Idempotency-Key']}" for s in body["sites"]]
             d = body["description"]
@@ -276,6 +276,10 @@ class FakeWorker:
         if m == "GET" and path.startswith("/api/jobs/"):
             jid = unquote(path.rsplit("/", 1)[1])
             j = self.jobs.get(jid)
+            if not j and self.leak_twin:  # wrong: the job also shows on the other board
+                j = next((v for k, v in self.jobs.items() if k.split(":", 1)[1] == jid.split(":", 1)[1]), None)
+                if j:
+                    return ms.Resp(200, {}, json.dumps(j))
             on_board = self.BOARDS[jid.split(":")[0]] == f"{urlsplit(u).scheme}://{urlsplit(u).hostname}"
             if not j or not on_board:
                 return ms.Resp(404, {}, "{}")
@@ -396,3 +400,15 @@ def test_neg_003_refused_off_staging_with_no_calls(monkeypatch):
     fake = FakeWorker()
     row = ms.run_one(case("J5-NEG-003"), "ie", "live", wctx(monkeypatch, fake))
     assert row["status"] == "BLOCKED" and fake.calls == []
+
+
+def test_post_002_fails_when_the_job_also_shows_on_the_other_board(monkeypatch):
+    fake = FakeWorker(leak_twin=True)
+    row = ms.run_one(case("J1-POST-002"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "twin" in row["reason"] and not open_jobs(fake)
+
+
+def test_post_005_fails_when_invalid_input_is_accepted(monkeypatch):
+    fake = FakeWorker(validate=False)
+    row = ms.run_one(case("J1-POST-005"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "refused 400" in row["reason"]

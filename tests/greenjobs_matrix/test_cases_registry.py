@@ -155,9 +155,10 @@ def test_journey_and_status_counts(cases):
         "J6": 14,
     }
     assert collections.Counter(c["matrix_status"] for c in cases) == {
-        # 15 Dec held-case triage (qa/acceptance_coverage_map_2026-12-15.md): all 12 expected-fails obsolete
-        # (8 OTP sign-in, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004 fixed at release 3914b230915c) and 3 of 12
-        # NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN. 9 NOT-BUILT remain real.
+        # 15 Dec held-case triage (qa/acceptance_coverage_map_2026-12-15.md): all 13 expected-fails of base cc88cd1
+        # obsolete (8 OTP sign-in J1-SIGNIN-001..006/009/010, J1-LIST-002/003, J2-JOBS-003, J3-SEARCH-004, J6-UX-002;
+        # fixed at release 3914b230915c) and 3 of 12 NOT-BUILT built (J1-COMPANY-005/006/007) -> OPEN.
+        # 9 NOT-BUILT remain real.
         "OPEN": 88,
         "NOT-BUILT": 9,
     }
