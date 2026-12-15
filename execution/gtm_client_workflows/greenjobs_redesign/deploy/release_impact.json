@@ -3,12 +3,15 @@
  "schema": 1,
  "glob_semantics": "'**' matches any characters including '/'; '*' matches any characters except '/'; a path may match several capabilities (union).",
  "skip_markers_regex": [
+  "\\b(?:describe|it|test)\\.skip\\b",
+  "\\b(?:describe|it|test)\\.skipIf\\b",
+  "\\.todo\\(",
+  "\\bx(?:describe|it|test)\\b",
   "\\.skip\\(",
-  "\\bit\\.skip\\b",
-  "\\bdescribe\\.skip\\b",
-  "\\btest\\.skip\\b",
-  "pytest\\.mark\\.skip(?!if)",
-  "\\bxit\\("
+  "\\bpytest\\.skip\\(",
+  "\\bpytest\\.mark\\.skip",
+  "\\bskipif\\b",
+  "@unittest\\.skip"
  ],
  "required_ci_jobs": [
   "python-pytest",
@@ -93,6 +96,7 @@
     "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/formpage.js"
    ],
    "cases": [
+    "J1-PERM-001",
     "J1-SIGNIN-001",
     "J1-SIGNIN-002",
     "J1-SIGNIN-003",
@@ -104,11 +108,11 @@
     "J1-SIGNIN-010",
     "J1-SIGNIN-011",
     "J1-SIGNIN-012",
-    "J1-PERM-001",
     "J2-SIGNIN-002",
     "J2-SIGNIN-003",
     "J2-SIGNIN-004",
     "J3-PROFILE-003",
+    "J4-NEG-002",
     "J4-ONBOARD-004",
     "J5-REGISTER-001",
     "J5-REGISTER-003"
@@ -222,15 +226,15 @@
    "tests": [
     "tests/greenjobs_redesign/platform/sanitise.test.mjs",
     "tests/greenjobs_redesign/platform/render_corpus_sweep.test.mjs",
-    "tests/greenjobs_redesign/platform/editor_corpus_roundtrip.test.mjs",
-    "tests/greenjobs_redesign/test_sanitise_xss.py"
+    "tests/greenjobs_redesign/platform/editor_corpus_roundtrip.test.mjs"
    ],
    "ci_jobs": [
     "tests"
    ],
    "deployed_by_promote": true,
    "tooling": false,
-   "rationale": "server-rendered pages and HTML sanitisation"
+   "rationale": "server-rendered pages and HTML sanitisation",
+   "tests_note": "tests/greenjobs_redesign/test_sanitise_xss.py is not listed: it carries a pytest skipif (node guard), so under the skip-marker rule it cannot vouch; list it again once that guard fails loud instead of skipping"
   },
   "security_headers": {
    "paths": [
@@ -518,8 +522,9 @@
     "execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py"
    ],
    "cases": [
-    "J6-SANITY-002",
-    "J6-REGR-002"
+    "J6-REGR-001",
+    "J6-REGR-002",
+    "J6-SANITY-002"
    ],
    "tests": [
     "tests/greenjobs_redesign/smoke/test_release.py",
@@ -536,7 +541,23 @@
   "ci_config": {
    "paths": [
     ".github/workflows/greenjobs_*.yml",
-    "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh"
+    "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/setup.mjs",
+    "execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt",
+    "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+    "conftest.py",
+    "tests/conftest.py",
+    "tests/greenjobs_redesign/conftest.py",
+    "tests/greenjobs_redesign/**/conftest.py",
+    "pytest.ini",
+    "pyproject.toml",
+    "setup.cfg",
+    "tox.ini",
+    "tests/pytest.ini",
+    "tests/greenjobs_redesign/pytest.ini"
    ],
    "cases": [],
    "tests": [
@@ -546,8 +567,10 @@
     "python-pytest"
    ],
    "deployed_by_promote": true,
-   "tooling": true,
-   "rationale": "CI definitions (main's copy runs the gate)"
+   "tooling": false,
+   "rationale": "files that define how the mandatory tests and CI checks run",
+   "blocks_in_maintenance": true,
+   "block_reason": "changes how the mandatory tests or CI run; greenjobs_ci.yml runs from the payload checkout, so this payload could turn its own required checks (tests, worker-vitest, python-pytest) green"
   },
   "ops_tooling": {
    "paths": [
@@ -574,7 +597,8 @@
   "deliverables/greenjobs_migration_2026-11-06/qa/**",
   "deliverables/greenjobs_redesign_2026-09-22/site/**",
   "deliverables/greenjobs_redesign_2026-09-22/proposal/**",
-  "deliverables/greenjobs_redesign_2026-09-22/research/**"
+  "deliverables/greenjobs_redesign_2026-09-22/research/**",
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/**"
  ],
  "non_runtime_rationale": "test code, docs, QA notes and the local preview build (site/ is build_site.py --out for local review; Pages deploys a fresh build of src/)",
  "production_only_protections": {
@@ -665,5 +689,13 @@
    ],
    "rationale": "imported-candidate inbox sign-in; staging smoke proves sign-in, profile page and CV, production smoke proves live data wiring"
   }
+ },
+ "assertion_regex": "\\bexpect\\(|\\bassert",
+ "skip_markers_rationale": "Any skip, conditional skip (skipIf / skipif), todo or x-prefixed test makes the listed test unable to vouch; an empty or assertion-free file (no expect( / assert) cannot vouch either.",
+ "unmapped_pre_deploy_cases": {
+  "J2-JOBS-004": "not built (matrix NOT-BUILT: no documents / reference field in the code), so no capability owns its code; reported as trend",
+  "J2-JOBS-005": "not built (matrix NOT-BUILT: posting takes one region), so no capability owns its code; reported as trend",
+  "J2-JOBS-006": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend",
+  "J4-ONBOARD-003": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend"
  }
 }

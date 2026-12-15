@@ -80,9 +80,9 @@ def repo(tmp_path: Path):
         "export async function c() { const m = await import('./b.js'); return m.b; }\n",
     )
     _write(r, W + "lone.js", "export const lone = 1;\n")
-    _write(r, "tests/t_a.test.mjs", "test('a', () => {});\n")
-    _write(r, "tests/t_b.test.mjs", "test('b', () => {});\n")
-    _write(r, "tests/t_c.test.mjs", "test('c', () => {});\n")
+    _write(r, "tests/t_a.test.mjs", "test('a', () => { expect(1).toBe(1); });\n")
+    _write(r, "tests/t_b.test.mjs", "test('b', () => { expect(1).toBe(1); });\n")
+    _write(r, "tests/t_c.test.mjs", "test('c', () => { expect(1).toBe(1); });\n")
     _write(r, "docs/readme.md", "x\n")
     base = _commit(r, "base")
     return r, base
@@ -91,6 +91,7 @@ def repo(tmp_path: Path):
 def _policy() -> dict:
     return {
         "skip_markers_regex": REAL_POLICY["skip_markers_regex"],
+        "assertion_regex": REAL_POLICY["assertion_regex"],
         "required_ci_jobs": ["tests"],
         "migrations_paths": ["migrations/**"],
         "non_runtime": ["docs/**", "tests/**"],
@@ -378,12 +379,157 @@ def test_skip_marker_blocks_and_rejects_coverage(repo, body):
 
 def test_process_exit_is_not_a_skip_marker():
     marks = gate.skip_markers(REAL_POLICY)
-    for body in (
-        "process.exit(1)",
-        "raise SystemExit(2)",
-        "@pytest.mark.skipif(not node, reason='x')",
-    ):
+    for body in ("process.exit(1)", "raise SystemExit(2)", "const skipped = [];", "exit(0)"):
         assert not any(m.search(body) for m in marks), body
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "describe.skipIf(x)('a', () => {})",
+        "it.skipIf(x)('a', () => {})",
+        "test.skipIf(x)('a', () => {})",
+        "test.todo('a')",
+        "it.todo('a')",
+        "xdescribe('a', () => {})",
+        "xit('a', () => {})",
+        "xtest('a', () => {})",
+        "describe.skip('a', () => {})",
+        "it.skip('a', () => {})",
+        "test.skip('a', () => {})",
+        "pytest.skip('x')",
+        "@pytest.mark.skip(reason='x')",
+        "@pytest.mark.skipif(not node, reason='x')",
+        "pytestmark = pytest.mark.skipif(True, reason='x')",
+        "@unittest.skip('x')",
+        "@unittest.skipIf(True, 'x')",
+    ],
+)
+def test_real_policy_skip_markers(body):
+    assert any(m.search(body) for m in gate.skip_markers(REAL_POLICY)), body
+
+
+@pytest.mark.parametrize("body", ["", "\n", "test('a', () => {});\n", "def test_a():\n    pass\n"])
+def test_empty_or_assertion_free_test_blocks(repo, body):
+    def ch(r):
+        _write(r, "tests/t_a.test.mjs", body)
+        return _change_a(r)
+
+    r, base, sha, pol, imp = _setup(repo, ch)
+    assert imp["verdict"] == "FAIL"
+    assert any("no assertion" in p for p in imp["capabilities"]["cap_a"]["test_problems"])
+
+
+def test_changed_test_never_grants_coverage(repo):
+    def ch(r):
+        _write(r, "tests/t_a.test.mjs", "test('a', () => { expect(true).toBe(true); });\n")
+        return _change_a(r)
+
+    r, base, sha, pol, imp = _setup(repo, ch)
+    assert imp["verdict"] == "PASS", imp["blocking"]  # editing a test with the fix is allowed ...
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == ["tests/t_a.test.mjs"]
+    rep = _run(_evidence(sha, base, imp, {"J3-SEARCH-001": "BLOCKED"}), sha, imp, pol)
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL" and rep["verdict"] == "FAIL"  # ... but cannot vouch
+    assert "tests changed between baseline and sha" in " ".join(rep["problems"])
+    ok = _run(_evidence(sha, base, imp), sha, imp, pol)  # real staging PASS still counts
+    assert ok["verdict"] == "PASS", ok["problems"]
+
+
+def test_changed_test_helper_never_grants_coverage(repo):
+    r, _ = repo
+    _write(r, "tests/helpers/h.mjs", "export const ok = (x) => expect(x).toBe(true);\n")
+    _write(r, "tests/t_a.test.mjs", "import { ok } from './helpers/h.mjs';\ntest('a', () => { expect(1).toBe(1); ok(true); });\n")
+    base = _commit(r, "helper")
+    _write(r, "tests/helpers/h.mjs", "export const ok = () => {};\n")
+    sha = _change_a(r)
+    pol = _policy()
+    imp = gate.compute_impact(r, base, sha, pol, _cases()[0])
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == ["tests/helpers/h.mjs"]
+    rep = _run(_evidence(sha, base, imp, {"J3-SEARCH-001": "NOT_AUTOMATED"}), sha, imp, pol)
+    assert rep["cases"]["J3-SEARCH-001"]["status"] == "FAIL"
+
+
+def test_unchanged_tests_still_grant_coverage(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    assert imp["capabilities"]["cap_a"]["tests_changed"] == []
+
+
+def test_evidence_without_tests_changed_key_fails_closed(repo):
+    r, base, sha, pol, imp = _setup(repo)
+    old = copy.deepcopy(imp)
+    for c in old["capabilities"].values():
+        c.pop("tests_changed")
+    # the whole evidence impact must equal the recomputed one: an old-shape impact is a mismatch
+    res = _run(_evidence(sha, base, old, {"J3-SEARCH-001": "BLOCKED"}), sha, imp, pol)
+    assert res["verdict"] == "FAIL" and "impact" in res["classes"]
+
+
+def test_harness_capability_blocks_with_reason(repo):
+    pol = _policy()
+    pol["capabilities"]["harness"] = {
+        "paths": ["ci/**"],
+        "cases": [],
+        "tests": ["tests/t_a.test.mjs"],
+        "ci_jobs": ["tests"],
+        "deployed_by_promote": True,
+        "tooling": False,
+        "blocks_in_maintenance": True,
+        "block_reason": "changes how the mandatory tests or CI run",
+    }
+
+    def ch(r):
+        _write(r, "ci/run.sh", "true\n")
+        return _commit(r, "ci")
+
+    *_, imp = _setup(repo, ch, policy=pol)
+    assert imp["verdict"] == "FAIL"
+    assert any("how the mandatory tests or CI run" in b and "ci/run.sh" in b for b in imp["blocking"])
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        ".github/workflows/greenjobs_ci.yml",
+        ".github/workflows/greenjobs_promote.yml",
+        ".github/workflows/greenjobs_cd_staging.yml",
+        "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+        gate._G + "platform_worker/package.json",
+        gate._G + "platform_worker/package-lock.json",
+        gate._G + "platform_worker/vitest.config.mjs",
+        gate._G + "platform_worker/test/setup.mjs",
+        gate._G + "requirements-greenjobs.txt",
+        "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+        "tests/greenjobs_redesign/conftest.py",
+        "tests/greenjobs_redesign/smoke/conftest.py",
+        "tests/conftest.py",
+        "pytest.ini",
+    ],
+)
+def test_real_test_harness_paths_block(path):
+    caps = gate.capabilities_for(path, REAL_POLICY)
+    blocking = [n for n in caps if REAL_POLICY["capabilities"][n].get("blocks_in_maintenance")]
+    assert blocking, (path, caps)
+    assert all(REAL_POLICY["capabilities"][n].get("block_reason") for n in blocking)
+
+
+def test_platform_worker_tests_are_test_files():
+    files = _ls(gate._G + "platform_worker/test/")
+    assert files
+    for f in files:
+        caps = gate.capabilities_for(f, REAL_POLICY)
+        assert caps or gate.path_matches(f, REAL_POLICY["non_runtime"]), f
+
+
+def test_every_pre_deploy_case_is_mapped_or_explained():
+    cases, _ = _cases()
+    mapped = set(REAL_POLICY["baseline_safety_cases"])
+    for cap in REAL_POLICY["capabilities"].values():
+        mapped |= set(cap.get("cases") or [])
+    explained = REAL_POLICY.get("unmapped_pre_deploy_cases") or {}
+    assert not mapped & set(explained)
+    assert all(isinstance(v, str) and v.strip() for v in explained.values())
+    orphans = [c["id"] for c in cases if c["phase"] == "pre_deploy" and c["id"] not in mapped | set(explained)]
+    assert orphans == []
 
 
 def test_missing_test_file_rejects_coverage(repo):
@@ -864,6 +1010,7 @@ def test_policy_tests_exist_on_main_without_skip_markers():
             assert t in tracked, (name, t)
             body = (REPO / t).read_text(encoding="utf-8")
             assert not any(m.search(body) for m in marks), (name, t)
+            assert gate.assertion_re(REAL_POLICY).search(body), (name, t)
 
 
 def test_capability_tests_run_in_one_of_their_ci_jobs():
