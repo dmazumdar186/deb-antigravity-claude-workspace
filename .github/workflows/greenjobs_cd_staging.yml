@@ -266,6 +266,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: greenjobs-staging-evidence-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
           path: |
             ${{ env.LEDGER }}/staging_evidence.json
             ${{ env.LEDGER }}/matrix_*.json
@@ -300,6 +301,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: greenjobs-staging-ledger-${{ github.event.workflow_run.head_sha || inputs.sha }}
+          overwrite: true  # a re-run of failed jobs re-uploads in the same run (audit LOW 1)
           path: |
             ${{ env.LEDGER }}/deploy_record.json
             ${{ env.LEDGER }}/ledger.jsonl
