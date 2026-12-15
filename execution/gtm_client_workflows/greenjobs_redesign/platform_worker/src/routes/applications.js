@@ -20,7 +20,7 @@ import { esc } from '../render/lib.js';
 import { shellCtx, shellPage } from '../render/pages.js';
 import { CONSOLE_CSP, err, json, nowIso, SECURITY_HEADERS, todayUtc } from '../util.js';
 import { isLive } from '../live.js';
-import { edOrigins, slugOf } from './board.js';
+import { slugOf } from './board.js';
 
 const ID_RE = /^(ie|uk):[a-z]{1,12}:[A-Za-z0-9._-]{1,80}$/;
 const APPS_PATH = /^\/api\/employer\/jobs\/([^/]+)\/applications$/;
@@ -264,13 +264,10 @@ export async function candidateApplications(c) {
   const rows = (await applicationsForAccount(env.DB, sess.account)).map((r) => ({ id: r.id, site: r.site, job_id: r.job_id,
     title: r.title || null, employer: r.employer || null, date: r.submitted_at, live: isLive(r, nowIso(now)) }));
   if (wantsJson(request)) return json({ applications: rows, total: rows.length });
-  const eds = edOrigins(env);
-  // P0 14 Dec: a job from the OTHER edition links to that edition's own host; this host has no Worker route for it.
-  const jobRoot = (s) => (s !== site && /^https:\/\//.test(String(eds[s] || '')) ? String(eds[s]).replace(/\/+$/, '') : '');
-  const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="${jobRoot(r.site)}/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
+  const li = rows.map((r) => `<li>${r.live && r.site ? `<a href="/${esc(r.site)}/jobs/${esc(slugOf(r.job_id))}/">${esc(r.title || 'A job')}</a>` : `${esc(r.title || 'A job')} <span class="note">(closed)</span>`}
 ${r.employer ? ` &middot; ${esc(r.employer)}` : ''} &middot; applied ${esc((r.date || '').slice(0, 10))}${r.site !== site ? ` (${esc(String(r.site).toUpperCase())})` : ''}</li>`).join('');
   const root = `${accountOrigin(env, site, url)}/`;
-  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: '', root, edOrigins: eds });
+  const ctx = shellCtx(site, { page: 'account', title: 'Your applications | GreenJobs', desc: 'Your applications', nJobs: 0, today, indexable: false, reqHost: '', root });
   const content = `<h1>Your applications</h1><ul class="account__list">${li || '<li>No applications yet.</li>'}</ul><p><a class="btn" href="/${site}/account/">Back to your account</a></p>`;
   return new Response(shellPage(ctx, `<div class="wrap pagehead account">${content}</div>`, []), {
     status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...SECURITY_HEADERS } });

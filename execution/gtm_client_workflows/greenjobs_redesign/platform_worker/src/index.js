@@ -238,31 +238,6 @@ export function twinRedirect(env, site, url, method) {
   return new Response(null, { status, headers: { Location: `${canon.origin}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
 }
 
-/**
- * P0 14 Dec 2026 (sign-in 405): a path of the OTHER edition on this host (www.greenjobs.ie/uk/..., www.greenjobs.co.uk/ie/...)
- * belongs on that edition's own board origin (CANONICAL_ORIGIN_<SEG>). Before this, no Worker route covered it, so
- * Pages served a stale static copy whose sign-in form POST answered an empty 405. GET/HEAD: 301 to the same path
- * there. Any other method: 303 to that edition's account page (account forms) or home, as a GET, so a stale form
- * never re-posts cross-origin (the CSRF check would refuse it) and nothing is sent. Null when the edition has no
- * board origin, that origin is this host (no loop on staging hosts that serve both paths), or this host is not a
- * board host (staging workers.dev keeps its R3-2 301).
- */
-export function wrongEditionRedirect(env, site, url, method) {
-  const seg = String(url.pathname || '').split('/')[1] || '';
-  if ((seg !== 'ie' && seg !== 'uk') || seg === site) return null;
-  // Only on a board host (www.greenjobs.ie / .co.uk, the staging Pages hosts): a non-board host such as staging
-  // workers.dev keeps its own 301 to this edition's board (eye r3 R3-2), unchanged.
-  if (!isBoardHost(env, url.hostname)) return null;
-  const target = boardOrigin(env, seg);
-  if (!target) return null;
-  if (new URL(target).hostname.toLowerCase() === String(url.hostname || '').toLowerCase()) return null;
-  if (method === 'GET' || method === 'HEAD') {
-    return new Response(null, { status: 301, headers: { Location: `${target}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
-  }
-  const account = url.pathname === `/${seg}/account` || url.pathname.startsWith(`/${seg}/account/`);
-  return new Response(null, { status: 303, headers: { Location: `${target}/${seg}/${account ? 'account/' : ''}`, 'Cache-Control': 'no-store' } });
-}
-
 /** GAP 1: every board page this Worker renders says so (`x-gj-render: worker`), so a smoke can tell it from Pages. */
 export function markWorkerRender(res) {
   if (!res) return res;
@@ -398,9 +373,6 @@ export function createHandler(deps = {}) {
     const method = request.method;
     const twin = twinRedirect(env, site, url, method);
     if (twin) return twin;
-    // After the twin (the apex keeps its 301/308 to www first, GAP 2), then the other edition's own host.
-    const wrongEd = wrongEditionRedirect(env, site, url, method);
-    if (wrongEd) return wrongEd;
     // Staff-uploaded employer logos (routes/logos.js): read from R2 by the employer's current D1 key, on any host.
     if (isLogoServePath(path)) return serveLogo(request, env, site, path);
 

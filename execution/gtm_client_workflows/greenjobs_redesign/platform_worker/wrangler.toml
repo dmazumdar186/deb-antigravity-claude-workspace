@@ -588,10 +588,6 @@ workers_dev = false
 # it). The apex catch-all <zone>/* sends every other apex request to the Worker too, which 301s (308 for writes) to
 # CANONICAL_ORIGIN_<SITE> (src/index.js twinRedirect). There is no www.<zone>/* catch-all: www home, guides and
 # assets stay on Pages, except /assets/logos/r2/* (staff-uploaded employer logos read from R2, src/routes/logos.js).
-# P0 14 Dec 2026 (sign-in 405): the OTHER edition's path on each www host (www.greenjobs.ie/uk/*,
-# www.greenjobs.co.uk/ie/*) is routed too, so the Worker sends it to that edition's own host (src/index.js
-# wrongEditionRedirect) instead of Pages serving a stale copy whose form POST answers 405. The apex catch-all covers
-# the apex twin.
 routes = [
   { pattern = "www.greenjobs.ie/api/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/admin*", zone_name = "greenjobs.ie" },
@@ -606,7 +602,6 @@ routes = [
   { pattern = "www.greenjobs.ie/ie/sustainability-jobs-ireland/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/account*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/ie/*", zone_name = "greenjobs.ie" },
-  { pattern = "www.greenjobs.ie/uk/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/sitemap-jobs.xml", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/jobboard/xmlfeeds/*", zone_name = "greenjobs.ie" },
   { pattern = "www.greenjobs.ie/assets/logos/r2/*", zone_name = "greenjobs.ie" },
@@ -623,7 +618,6 @@ routes = [
   { pattern = "www.greenjobs.co.uk/uk/sustainability-jobs-uk/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/account*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/uk/*", zone_name = "greenjobs.co.uk" },
-  { pattern = "www.greenjobs.co.uk/ie/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/sitemap-jobs.xml", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/jobboard/xmlfeeds/*", zone_name = "greenjobs.co.uk" },
   { pattern = "www.greenjobs.co.uk/assets/logos/r2/*", zone_name = "greenjobs.co.uk" },

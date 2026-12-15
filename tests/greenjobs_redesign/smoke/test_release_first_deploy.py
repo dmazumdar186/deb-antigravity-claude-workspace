@@ -212,9 +212,8 @@ def test_unroute_removes_only_our_routes_on_both_zones_and_is_idempotent(
     # 62 = 38 + 20 (P0 9 Dec: /{ed}/employers/* and the 4 landing routes per edition, www + apex)
     #      + 4 (10 Dec logo upload: /assets/logos/r2/* per edition, www + apex)
     # 66 = 62 + 4 (11 Dec live job counter: /{ed}/* per edition, www + apex)
-    # 68 = 66 + 2 (14 Dec P0 sign-in 405 containment: www.greenjobs.ie/uk/* and www.greenjobs.co.uk/ie/*, www only)
     assert (
-        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 68
+        out["status"] == "unrouted" and len(out["unroute"]["removed"]) == n_ours == 66
     )
     assert out["unroute"]["zones"] == ["greenjobs.co.uk", "greenjobs.ie"]
     assert all(
