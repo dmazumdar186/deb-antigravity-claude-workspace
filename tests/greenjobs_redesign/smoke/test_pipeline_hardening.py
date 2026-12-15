@@ -29,7 +29,7 @@ from test_smoke_client import fake_browser  # noqa: E402,F401  (autouse: the bro
 SHA = "a" * 40
 ACCT = "6b0991735e0b119bf486ac8a99291402"
 R2ENV = {"CLOUDFLARE_API_TOKEN": "t" * 40, "CLOUDFLARE_ACCOUNT_ID": ACCT}
-GJ_TOKEN_ID = "bf831f2c70d78d55467fdbed3c88cef8.access"  # [env.staging-gj] ACCESS_SERVICE_TOKEN_IDS
+GJ_TOKEN_ID = "77fce93529c875b10d5f39cbc79dcaa9.access"  # [env.staging-gj] ACCESS_SERVICE_TOKEN_IDS
 OTHER_TOKEN_ID = "b132c1aeefca481be2dbe0947cef5702.access"  # [env.staging] (ProdCraft) token
 
 
@@ -143,7 +143,7 @@ def test_preflight_ok_when_token_matches(cfg):
 def test_preflight_token_suffix_mismatch(cfg):
     probs = release.config_preflight(cfg, "staging-gj", _gj_env(OTHER_TOKEN_ID))
     text = "; ".join(probs)
-    assert "…cef5702" in text and "…c88cef8" in text and "ACCESS_SERVICE_TOKEN_IDS" in text
+    assert "…cef5702" in text and "…79dcaa9" in text and "ACCESS_SERVICE_TOKEN_IDS" in text
     assert OTHER_TOKEN_ID.split(".")[0] not in text and GJ_TOKEN_ID.split(".")[0] not in text  # suffixes only
 
 
