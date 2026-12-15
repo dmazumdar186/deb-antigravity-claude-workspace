@@ -415,6 +415,13 @@ Code `execution/gtm_client_workflows/greenjobs_redesign/deploy/` (`release.py`, 
      the smoke has 0 SKIP. `--execute` without the three flags is refused; dry-run prints "would refuse". Report:
      `deliverables/greenjobs_migration_2026-11-06/qa/evidence/release_gate_<run_id>.json`. Tests:
      `tests/greenjobs_redesign/test_release_count_gate.py`.
+  3b. Erase-route negative probes (`smoke.py check_erase_route_guarded`, release 4b26384; body names nobody,
+     preview only, no Origin / Idempotency-Key / confirm_token, so it can never reach apply):
+     - `erase_refused_unauthenticated[<site>]` (every mode, prod read_only included): anonymous POST
+       `/api/admin/candidates/erase` on the Worker host (and the admin host where different) must get 401/403 or a
+       302/303 to the Cloudflare Access login; 404 = route absent, PASS "absent"; 2xx, other 3xx, 5xx, network = FAIL.
+     - `erase_refused_service_token[<site>]` (mode `full` only): smoke service token on the admin host must get
+       exactly 403 (staff only) or 404 absent; anything else, or a missing token, FAILs.
   3b. Cloud route (operator 8 Dec, option 2; GitHub Actions has no Cloudflare secrets and the proxy blocks
      writing them): `deploy/cloud_release.sh stage` then `deploy/cloud_release.sh promote` from a Claude cloud
      session. Same steps as 2 and 3; release.py allows it only when `CLAUDE_CODE_REMOTE=true`, `--sha` = live
