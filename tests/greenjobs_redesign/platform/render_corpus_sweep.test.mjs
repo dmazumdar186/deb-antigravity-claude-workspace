@@ -9,11 +9,13 @@
 // salary / date / location / title strings only; never employer names, emails, CV or description text),
 // RENDER_CORPUS_LIMIT=N, RENDER_CORPUS_POOL=N (the "other live jobs" list a closed or cross-edition page is
 // rendered against; the job's own live board is used for its own live page), RENDER_CORPUS_NOW=ISO instant.
-// Without an export (CI) the test skips with a message.
+// Without an export (CI) the same sweep runs over the checked-in SYNTHETIC corpus (generated shapes, no real data:
+// tests/greenjobs_redesign/fixtures/synthetic_corpus/). With an export, BOTH runs happen: synthetic, then production.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const SRC = '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/';
 const { toJob } = await import(SRC + 'routes/board.js');
@@ -32,8 +34,8 @@ const NOW = process.env.RENDER_CORPUS_NOW ? new Date(process.env.RENDER_CORPUS_N
 const AT = NOW.toISOString().replace(/\.\d{3}Z$/, 'Z');
 const TODAY = AT.slice(0, 10);
 const ORIGIN = { ie: 'https://greenjobs.ie', uk: 'https://greenjobs.co.uk' };
-const SKIP = CORPUS ? false : 'no export given: set RENDER_CORPUS=/path/export.json (or a directory of *.json pages); production render sweep skipped';
-if (SKIP) console.log('# render_corpus_sweep: ' + SKIP);
+const SYNTH = fileURLToPath(new URL('../fixtures/synthetic_corpus/render_corpus.json', import.meta.url));
+if (!CORPUS) console.log('# render_corpus_sweep: no export given (RENDER_CORPUS unset): running the SYNTHETIC corpus only; the production sweep needs RENDER_CORPUS=/path/export.json');
 
 // Cause lines (file:line, as of 9 Dec 2026), filled in by the sweep's author from the source; '' = data, not code.
 const P = 'platform_worker/src/';
@@ -299,14 +301,29 @@ export function markdown(res) {
 // The hard defects a client sees as broken: none may be on a LIVE job.
 const HARD = ['render_exception', 'salary_zero_shown', 'about_off_10pct', 'salary_nan_undefined', 'jsonld_parse_error', 'page_text_bad_token', 'card_bad'];
 
-test('render sweep: every public renderer over every stored job, both editions', { skip: SKIP }, () => {
-  const rows = loadCorpus(CORPUS);
+function runSweep(label, rows, write) {
   assert.ok(rows.length > 0, 'empty export');
   const res = sweep(rows);
-  if (REPORT) writeFileSync(REPORT, JSON.stringify(res, null, 1));
-  if (MD) writeFileSync(MD, markdown(res));
-  console.log(`# render_corpus_sweep: ${res.totals.rows} rows (${res.totals.live} live), ${res.totals.renders} renders`);
+  if (write && REPORT) writeFileSync(REPORT, JSON.stringify(res, null, 1));
+  if (write && MD) writeFileSync(MD, markdown(res));
+  console.log(`# render_corpus_sweep [${label}]: ${res.totals.rows} rows (${res.totals.live} live), ${res.totals.renders} renders`);
   for (const [k, c] of Object.entries(res.classes)) if (c.live || c.closed) console.log(`#   ${k}: live ${c.live}, closed ${c.closed}`);
   const liveHard = HARD.filter((k) => res.classes[k].live > 0).map((k) => `${k}=${res.classes[k].live}`);
   assert.deepEqual(liveHard, [], 'hard render defects on live jobs');
+  return res;
+}
+
+test('render sweep over the SYNTHETIC corpus (generated shapes, no real data): every public renderer, both editions', () => {
+  const rows = JSON.parse(readFileSync(SYNTH, 'utf8'));
+  const res = runSweep('synthetic', rows, !CORPUS);
+  // the synthetic run must really exercise the sweep: every row on both editions, live and closed jobs
+  assert.equal(res.totals.renders, rows.length * 2);
+  assert.ok(res.totals.live > 0 && res.totals.closed > 0, 'synthetic corpus has live and closed jobs');
 });
+
+// Registered only with an export (the log line above says when it is not run): no skip under the production name.
+if (CORPUS) {
+  test('render sweep: every public renderer over every stored job, both editions', () => {
+    runSweep('production', loadCorpus(CORPUS), true);
+  });
+}

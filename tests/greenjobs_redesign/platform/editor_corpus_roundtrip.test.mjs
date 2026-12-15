@@ -6,13 +6,16 @@
 //    or: node tests/greenjobs_redesign/platform/editor_corpus_roundtrip.test.mjs /path/export
 // Export rows: [{ id, site, status, description }, ...]. Optional: EDITOR_CORPUS_REPORT=/path/report.json (counts,
 // ids and tag-structure-only samples; never description text), EDITOR_CORPUS_LIMIT=N, EDITOR_CORPUS_SEED=N.
-// Without an export (CI) the test skips with a message.
+// Without an export (CI) the same checks run over the checked-in SYNTHETIC corpus (generated shapes, no real data:
+// tests/greenjobs_redesign/fixtures/synthetic_corpus/). With an export, BOTH runs happen: synthetic, then production.
+// The synthetic run is named as such; it is never reported as the production run.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { consoleHtml, consoleAsset, serialiseEditor, storedToEditor } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/routes/console.js';
 import { descriptionHtml } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/sanitise.js';
 import { renderDescription } from '../../../execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/validate.js';
@@ -25,21 +28,25 @@ const CHM = 'gj-befa6515-1e03-4780-9c4c-70267266b981';
 const WORKERS = Math.max(1, Math.min(8, Number(process.env.EDITOR_CORPUS_WORKERS || 4)));
 const BATCH = 400;
 
+const SYNTH_DIR = fileURLToPath(new URL('../fixtures/synthetic_corpus/', import.meta.url));
+const SYNTH = join(SYNTH_DIR, 'editor_corpus.json');
+// Known product defects the synthetic corpus exposes, per check: the synthetic run asserts the failing ids are EXACTLY
+// these (a new failure fails; a fixed defect also fails until it is removed from the file). Never applied to an export.
+const KNOWN = JSON.parse(readFileSync(join(SYNTH_DIR, 'known_defects.json'), 'utf8')).editor_corpus_roundtrip;
+
 const require = createRequire(import.meta.url);
 let pw = null;
 let browser = null;
-if (CORPUS) {
-  for (const mod of ['playwright', '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright']) {
-    try { pw = require(mod); break; } catch { /* next */ }
-  }
-  if (pw) {
-    try { browser = await pw.chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] }); } catch { browser = null; }
-  }
+for (const mod of ['playwright', '/opt/node-tools/node_modules/playwright', '/opt/node22/lib/node_modules/playwright']) {
+  try { pw = require(mod); break; } catch { /* next */ }
 }
-const SKIP = !CORPUS
-  ? 'no export given: set EDITOR_CORPUS=/path/export.json (or pass the path as an argument); production corpus run skipped'
-  : !browser ? 'Playwright Chromium not available' : false;
-if (SKIP) console.log('# editor_corpus_roundtrip: ' + SKIP);
+if (pw) {
+  try { browser = await pw.chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] }); } catch { browser = null; }
+}
+// No browser is a FAIL, never a skip: CI installs Chromium (greenjobs_ci.yml), and a skip here would hide the gate.
+const NO_BROWSER = 'Playwright Chromium not available: install playwright + chromium (CI does, greenjobs_ci.yml)';
+if (!browser) console.log('# editor_corpus_roundtrip: ' + NO_BROWSER);
+if (!CORPUS) console.log('# editor_corpus_roundtrip: no export given (EDITOR_CORPUS unset): running the SYNTHETIC corpus only; the production corpus run needs EDITOR_CORPUS=/path/export.json');
 after(async () => { if (browser) await browser.close(); });
 
 function loadCorpus(p) {
@@ -173,9 +180,19 @@ function classifyRoundTrip(d, ser) {
   return 'other_html_rewrite';
 }
 
-test('GRE-5 editor over every stored production description: round-trip, no raw codes, public render, edit simulation', { skip: SKIP, timeout: 3_600_000 }, async (t) => {
+/** Visible text to place a caret in (the edit simulation needs one): an empty or tags-only description has none. */
+const HAS_TEXT = (d) => /[\p{L}\p{N}]{2}/u.test(String(d).replace(/<[^>]*>/g, ' '));
+
+/** The failing ids of one check: production (known = null) must be empty; synthetic must equal the known list. */
+function assertIds(name, ids, known, msg) {
+  if (!known) return assert.equal(ids.length, 0, msg + ids.slice(0, 50).join(', '));
+  const want = [...(known[name] || [])].sort();
+  assert.deepEqual([...new Set(ids)].sort(), want, `${msg}(synthetic corpus: failing ids must equal known_defects.json ${name}) `);
+}
+
+async function runCorpus(t, label, rows, known) {
+  assert.ok(browser, NO_BROWSER);
   const t0 = Date.now();
-  const rows = loadCorpus(CORPUS);
   const { server, base, state } = await startServer();
   t.after(() => server.close());
   const src = { ser: serialiseEditor.toString(), s2e: storedToEditor.toString() };
@@ -245,7 +262,9 @@ test('GRE-5 editor over every stored production description: round-trip, no raw 
   const rand = rng(SEED);
   const picked = new Set();
   const chm = rows.findIndex((r) => r.id === CHM || r.id.endsWith(':' + CHM.replace(/^gj-/, 'gj:')));
-  while (picked.size < Math.min(20, rows.length - (chm >= 0 ? 1 : 0))) { const i = Math.floor(rand() * rows.length); if (i !== chm) picked.add(i); }
+  // only rows with visible text can take a caret (an empty / tags-only description has no text node to edit)
+  const editable = rows.filter((r, i) => i !== chm && HAS_TEXT(r.description)).length;
+  while (picked.size < Math.min(20, editable)) { const i = Math.floor(rand() * rows.length); if (i !== chm && HAS_TEXT(rows[i].description)) picked.add(i); }
   const sim = [...picked];
   if (chm >= 0) sim.push(chm);
   state.jobs = sim.map((i) => job(rows[i], i));
@@ -334,7 +353,7 @@ test('GRE-5 editor over every stored production description: round-trip, no raw 
 
   R.runtime_s = Math.round((Date.now() - t0) / 1000);
   const summary = {
-    total: R.total, by_site_status: R.by_site_status,
+    corpus: label, total: R.total, by_site_status: R.by_site_status,
     roundtrip: { fail: R.roundtrip_fail.length, classes: R.roundtrip_classes },
     idempotent_fail: R.idempotent_fail.length, edited_save_text_changed: R.edited_save_text_changed.length,
     raw_codes: { fail: R.raw_codes_fail.length, also_on_public_page: R.raw_codes_also_on_public_page.length, tokens: R.raw_code_tokens },
@@ -348,16 +367,35 @@ test('GRE-5 editor over every stored production description: round-trip, no raw 
   console.log('# editor_corpus_roundtrip ' + JSON.stringify(summary));
   if (REPORT) writeFileSync(REPORT, JSON.stringify({ summary, ...R }, null, 1), { mode: 0o600 });
 
+  assert.ok(R.total > 0, 'empty corpus');
   assert.deepEqual(R.page_errors, [], 'no page errors');
-  assert.equal(R.unedited_save_ui.fail.length, 0, 'unedited Save changed the stored description: ' + R.unedited_save_ui.fail.join(', '));
-  assert.equal(R.idempotent_fail.length, 0, 'a second save of an edited description is not stable: ' + R.idempotent_fail.slice(0, 50).join(', '));
-  assert.equal(R.raw_codes_fail.length, 0, 'raw codes visible in the editor: ' + R.raw_codes_fail.slice(0, 50).join(', '));
-  assert.equal(R.public_code_fail.length, 0, 'raw codes visible on the public page: ' + R.public_code_fail.slice(0, 50).join(', '));
-  assert.equal(R.public_glued_fail.length, 0, 'blocks glued on one line on the public page: ' + R.public_glued_fail.slice(0, 50).join(', '));
+  assertIds('unedited_save_ui', R.unedited_save_ui.fail, known, 'unedited Save changed the stored description: ');
+  assertIds('idempotent_fail', R.idempotent_fail, known, 'a second save of an edited description is not stable: ');
+  assertIds('raw_codes_fail', R.raw_codes_fail, known, 'raw codes visible in the editor: ');
+  assertIds('public_code_fail', R.public_code_fail, known, 'raw codes visible on the public page: ');
+  assertIds('public_glued_fail', R.public_glued_fail, known, 'blocks glued on one line on the public page: ');
   // the caret must neither jump to the end nor leave the typed text (the next key must land right after it)
   for (const x of R.edit_sim) assert.ok(!x.caret_at_end && x.caret_kept && x.undo_restores, 'edit simulation ' + x.id + ': ' + JSON.stringify(x));
   // Agreed 2026-12-10: the byte-identical roundtrip of serialiseEditor(storedToEditor(d)) is replaced by three checks.
   // (a) an unedited save is byte-identical: asserted above (unedited_save_ui). (b) an edited save keeps the visible text:
-  assert.equal(R.edited_save_text_changed.length, 0, 'an edited save changed the visible text: ' + R.edited_save_text_changed.slice(0, 50).join(', '));
+  assertIds('edited_save_text_changed', R.edited_save_text_changed, known, 'an edited save changed the visible text: ');
   // (c) a second save is idempotent: asserted above (idempotent_fail).
+  return summary;
+}
+
+test('GRE-5 editor over the SYNTHETIC corpus (generated shapes, no real data): round-trip, no raw codes, public render, edit simulation', { timeout: 600_000 }, async (t) => {
+  const rows = JSON.parse(readFileSync(SYNTH, 'utf8'));
+  const summary = await runCorpus(t, 'synthetic', rows, KNOWN);
+  // the synthetic run must really exercise the checks: every row, and a full edit simulation
+  assert.equal(summary.total, rows.length);
+  assert.ok(summary.edit_sim.n >= 20, 'edit simulation ran on >= 20 rows, got ' + summary.edit_sim.n);
+  assert.ok(summary.unedited_save_ui.checked >= 20, 'unedited Save checked on >= 20 rows, got ' + summary.unedited_save_ui.checked);
 });
+
+// Registered only with an export: without one there is no production run to report (the log line above says so),
+// so CI shows one synthetic test, not a pass and not a silent skip under the production name.
+if (CORPUS) {
+  test('GRE-5 editor over every stored production description: round-trip, no raw codes, public render, edit simulation', { timeout: 3_600_000 }, async (t) => {
+    await runCorpus(t, 'production', loadCorpus(CORPUS), null);
+  });
+}

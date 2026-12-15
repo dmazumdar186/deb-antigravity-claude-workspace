@@ -1,0 +1,8 @@
+{
+ "description": "Product defects the synthetic corpus exposes, per check id of the corpus test. The synthetic run asserts the failing ids equal these lists exactly: a new failure fails the test, and a fixed defect fails it too until its id is removed here. Never applied to a production export (that run still asserts zero). Found 15 Dec 2026; present at production 78e6043 and candidate eea8efd alike.",
+ "editor_corpus_roundtrip": {
+  "edited_save_text_changed": ["syn:023:word_paste_mso", "syn:024:word_paste_conditional"],
+  "_edited_save_text_changed_reason": "Public renderer (render/sanitise.js descriptionHtml) shows Word-paste namespace tags <o:p></o:p> as literal visible text; the console editor drops them on save, so the visible text of an edited save differs. The PUBLIC_CODE check does not match '<o:p>', so only this check sees it."
+ },
+ "render_corpus_sweep": {}
+}
