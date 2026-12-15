@@ -16,7 +16,7 @@ import { REPO, makeWorld, adminRequest, validJobBody } from './helpers.mjs';
 
 const GJ_TEAM = 'misty-sea-a24f.cloudflareaccess.com';
 const GJ_AUD = '7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55';
-const GJ_SMOKE_TOKEN = 'bf831f2c70d78d55467fdbed3c88cef8.access';
+const GJ_SMOKE_TOKEN = '77fce93529c875b10d5f39cbc79dcaa9.access';
 
 const WRANGLER = readFileSync(resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler.toml'), 'utf8');
 
