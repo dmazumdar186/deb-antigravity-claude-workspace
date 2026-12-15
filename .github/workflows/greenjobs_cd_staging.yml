@@ -250,7 +250,7 @@ jobs:
         run: |
           M=_gate/execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py
           files=()
-          for needs in live_ro live_signin ci live_write; do
+          for needs in live_ro live_signin ci live_write staging_write; do
             python "$M" --env "$STAGE_ENV" --needs "$needs" --run-id "$RUN_ID" --out "$LEDGER/matrix_$needs" \
               || echo "::warning::matrix $needs had failures (judged by the promote gate)"
             [ -f "$LEDGER/matrix_$needs.json" ] && files+=(--matrix "$LEDGER/matrix_$needs.json")
