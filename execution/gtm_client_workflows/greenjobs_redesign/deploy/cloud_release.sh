@@ -9,8 +9,8 @@
 #                                    # .github/workflows/greenjobs_promote.yml (staging evidence gate, approval,
 #                                    # durable fail record, rollback); this runner never had the staging evidence.
 # Inputs (env names only, values never printed): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, GREENJOBS_CF_TOKEN
-# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN; staging-gj smoke pair is rotated per run
-# (or GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ if set).
+# (R2 ledger + production), GREENJOBS_STAGING_BUILD_TOKEN, GH_TOKEN, GREENJOBS_SMOKE_ACCESS_CLIENT_ID/SECRET_STAGING_GJ
+# (staging-gj smoke pair). 15 Dec: the staging token is never rotated by default (see the stage block).
 set -euo pipefail
 MODE="${1:?stage|recover}"
 if [ "$MODE" = promote ]; then
@@ -48,11 +48,15 @@ ledger() { CLOUDFLARE_API_TOKEN="$GREENJOBS_CF_TOKEN" CLOUDFLARE_ACCOUNT_ID="" p
 if [ "$MODE" = stage ]; then
   ENV=$STAGE_ENV; LEDGER=.tmp/greenjobs_release/$ENV; mkdir -p "$LEDGER"
   export GREENJOBS_RELEASE_TARGET=$ENV GREENJOBS_SMOKE_BUILD_TOKEN="${GREENJOBS_STAGING_BUILD_TOKEN:-}"
-  # staging-gj smoke credential (operator 8 Dec, MISTAKES_LEDGER): its secret is stored nowhere (the cloud proxy
-  # blocks the GitHub secrets API, and env vars are plain text), so each stage run rotates the staging-only Access
-  # service token and keeps the new pair in this process's memory. Production tokens and Access are not touched.
+  # staging-gj smoke credential. 8 Dec design: rotate the staging-only Access token on every stage run (memory only).
+  # 15 Dec (operator): that per-run rotate also invalidated the pair stored in the GitHub staging-gj environment,
+  # so greenjobs-cd-staging kept failing its Access step (about 50 rotations in 7 days). The pair now comes from the
+  # environment. A rotation needs an explicit opt-in naming this exact token id, so no other token can be targeted.
   STG_TOKEN_ID=89e14512-6005-4bfa-8f6e-3b243db08595
-  if [ -z "${GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ:-}" ]; then
+  if [ -n "${GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ:-}" ]; then
+    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID="${GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ:?set both _STAGING_GJ vars}" \
+           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ"
+  elif [ "${GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE:-}" = "$STG_TOKEN_ID" ]; then
     # Cloudflare error 971 (account-wide throttle, 8 Dec) is transient: back off and retry, never stop for a human.
     for w in 60 120 240 480 0; do
       resp="$(curl -sS -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
@@ -77,8 +81,9 @@ if [ "$MODE" = stage ]; then
     [ "$ok" = 1 ] || { echo "refusing: rotated staging-gj token not accepted (IE $a, UK $b)"; exit 5; }
     echo "staging-gj smoke token rotated; IE/UK admin 200"
   else
-    export GREENJOBS_SMOKE_ACCESS_CLIENT_ID="${GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ:?set both _STAGING_GJ vars}" \
-           GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET="$GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET_STAGING_GJ"
+    echo "refusing: set GREENJOBS_SMOKE_ACCESS_CLIENT_ID_STAGING_GJ and _SECRET_STAGING_GJ (no rotation by default:" >&2
+    echo "  rotating invalidates the GitHub staging-gj pair; opt in with GREENJOBS_ALLOW_STAGING_TOKEN_ROTATE=<token id>)" >&2
+    exit 2
   fi
   npm ci --silent --prefix execution/gtm_client_workflows/greenjobs_redesign/platform_worker
   python3 "$GJ/release.py" preflight --env $ENV
