@@ -193,6 +193,15 @@ test('erase: success removes PII everywhere, deletes R2 objects, revokes session
   const w = await world();
   const { app1, app2, cvKey } = seedCandidate(w);
   const other = seedCandidate(w, { id: B, email: 'cand.two@example.invalid', tag: 'Qwv' }); // a bystander who must be untouched
+  const run = (sql, ...p) => w.db.sqlite.prepare(sql).run(...p);
+  // imported CV-folder entries whose candidate had no account at import time (account_id NULL, candidate_source_id set)
+  const folderItem = "INSERT INTO employer_cv_folder_items (folder_id, item_key, account_id, candidate_source_id, note, origin, added_at) VALUES (?1, ?2, NULL, ?3, ?4, 'import', ?5)";
+  run(folderItem, `fld-${A}`, 'src:c-aaaa', 'c-aaaa', 'Zyxfirst imported note', TS);
+  run(folderItem, `fld-${B}`, 'src:c-bbbb', 'c-bbbb', 'Qwvfirst imported note', TS);
+  // verbatim source rows of the application's files and answers (strategies_full_import: target_id = the application id)
+  const srcRow = "INSERT INTO strategies_source_rows (site, source_table, source_id, entity, target_id, disposition, row_sha256, row_json, imported_at) VALUES ('ie', ?1, ?2, ?3, ?4, 'imported', ?5, ?6, ?7)";
+  run(srcRow, 'application_files', 'f-aaaa', 'application_file', app2, 'c'.repeat(64), JSON.stringify({ FileName: 'zyx_cv_file.pdf' }), TS);
+  run(srcRow, 'application_answers', 'q-aaaa', 'application_answer', app2, 'd'.repeat(64), JSON.stringify({ Answer: 'Zyx screening answer' }), TS);
   const deletes = [];
   const del = w.r2.delete.bind(w.r2);
   w.r2.delete = async (k) => { deletes.push(k); return del(k); };
@@ -218,6 +227,9 @@ test('erase: success removes PII everywhere, deletes R2 objects, revokes session
   const sweep = dump(w);
   for (const s of PII) assert.ok(!sweep.includes(s), `still present somewhere: ${s} :: ${sweep.split('\n').filter((l) => l.includes(s)).map((l) => l.slice(0, 300)).join(' | ')}`);
   assert.ok(sweep.includes('Qwv screening answer') && sweep.includes('cand.two@example.invalid'), 'bystander data must survive');
+  assert.ok(sweep.includes('Qwvfirst imported note'), "bystander's imported folder entry must survive");
+  assert.equal(w.db.q("SELECT COUNT(*) AS n FROM employer_cv_folder_items WHERE candidate_source_id = 'c-aaaa'")[0].n, 0);
+  for (const e of ['application_file', 'application_answer']) assert.equal(w.db.q('SELECT row_json FROM strategies_source_rows WHERE entity = ?1 AND target_id = ?2', e, app2)[0].row_json, '{"erased":true}');
   for (const [tbl, col] of [['accounts', 'id'], ['candidates', 'email_norm'], ['alert_subscriptions', 'email_norm'], ['newsletter_subscribers', 'email_norm']]) {
     const rows = w.db.q(`SELECT * FROM ${tbl}`).filter((x) => x[col] === A || x[col] === EMAIL);
     for (const row of rows) for (const s of PII) assert.ok(!JSON.stringify(row).includes(s), `${tbl} keeps ${s}`);
@@ -266,3 +278,58 @@ test('erase: a refusal found at execute time writes one refused audit row and er
   assert.equal(au[0].action, 'account.erase_refused');
   for (const s of PII) assert.ok(!au[0].detail_json.includes(s));
 });
+
+test('erase: a UK host learns nothing of an IE-only address (single, linked-only, mismatch, ambiguous): one 404 body', async () => {
+  const w = await world();
+  const { app1 } = seedCandidate(w);
+  const uk = { host: 'greenjobs.co.uk' };
+  const none = await erase(w, { email: 'nobody@example.invalid' }, uk);
+  const ref = { status: none.status, body: await none.text() };
+  assert.equal(ref.status, 404);
+  const same = async (body, why) => {
+    const r = await erase(w, body, uk);
+    assert.deepEqual({ status: r.status, body: await r.text() }, ref, why);
+  };
+  await same({ email: EMAIL }, 'single match');
+  await same({ email: 'other.alias@example.invalid' }, 'address only linked through an application');
+  await same({ email: EMAIL, account_id: B }, 'account_id mismatch');
+  seedCandidate(w, { id: B, email: 'cand.two@example.invalid', tag: 'Qwv' });
+  w.db.sqlite.prepare("INSERT INTO application_accounts (application_id, account_id, linked_by, linked_at) VALUES (?1, ?2, 'email', ?3)").run(app1, B, TS);
+  await same({ email: EMAIL }, 'ambiguous match');
+  await same({ email: EMAIL, account_id: A }, 'ambiguous match with account id');
+  // on its own edition the refusals are unchanged
+  assert.equal((await erase(w, { email: EMAIL })).status, 409);
+  assert.equal(audits(w).length, 0);
+});
+
+for (const [label, over] of [['account CV store not configured', { ACCOUNT_CV_STORE: '' }], ['R2 binding missing', { CVS: null }]]) {
+  test(`erase: ${label} is 503 cv_storage_unavailable with nothing deleted`, async () => {
+    const w = await world(over);
+    const r2 = w.r2;
+    seedCandidate(w, { id: A });
+    const before = dump(w);
+    const deletes = [];
+    const del = r2.delete.bind(r2);
+    r2.delete = async (k) => { deletes.push(k); return del(k); };
+    const { j } = await preview(w);
+    assert.match(j.confirm_token || '', /^\d{13}\./, JSON.stringify(j));
+    const r = await erase(w, { email: EMAIL, account_id: A, confirm_token: j.confirm_token, apply: true });
+    assert.equal(r.status, 503);
+    assert.equal((await r.json()).error, 'cv_storage_unavailable');
+    assert.deepEqual(deletes, []);
+    assert.equal(r2.objects.size, 3);
+    assert.equal(dump(w), before);
+  });
+}
+
+for (const [label, key] of [['unset', undefined], ['shorter than 32 characters', 'short-key-0123456789']]) {
+  test(`erase: ACCOUNT_SIGNING_KEY ${label} is 503 auth_unavailable and writes nothing`, async () => {
+    const w = await world({ ACCOUNT_SIGNING_KEY: key });
+    seedCandidate(w);
+    const before = dump(w);
+    const r = await erase(w, { email: EMAIL });
+    assert.equal(r.status, 503);
+    assert.equal((await r.json()).error, 'auth_unavailable');
+    assert.equal(dump(w), before);
+  });
+}
