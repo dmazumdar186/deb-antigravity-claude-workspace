@@ -103,7 +103,7 @@ Reach it from the "KPI dashboard" link at the top of `/{ed}/for-keith/`. It is d
 | ID | Case | Steps | Expected | Result |
 |---|------|-------|----------|--------|
 | PB-1 | Cookie copy | Open cookie Settings on any page. | Lists theme, edition, saved roles, weekly-email prompt dismissal, dashboard view and the choice itself; no "nothing else". | auto |
-| PB-2 | Quick job match privacy | Type a CV in the box on `/ie/jobs/`; watch the address bar; click "Open the full search"; load a legacy `#fit=` link. | Nothing is written to the URL or storage; the form is absent without JavaScript (`<noscript>` explains why); the search link has no query string; a legacy `#fit=` fragment restores no text and is cleared. No share control. | auto |
+| PB-2 | Quick job match privacy | Type in the box on `/ie/jobs/`; watch the address bar; click "Copy shareable link". | Nothing is written to the URL while typing; after the click the `#fit=` hash appears with the note "The link contains your text." | auto + manual |
 | PB-3 | B Corp | View source of home, header, footer. | "Certified B Corporation" only as the mark's `alt`; the text is the generic B Corp definition. | auto |
 | PB-4 | UK employers testimonials | Open `/uk/employers/`. | No placeholder slots; one line "Client testimonials are being collected for launch". | auto |
 | PB-5 | Demo forms | Home alerts, subscribe dialog, employers form before typing. | Launch note visible above the button; alert/subscribe show "Meanwhile, browse all roles →". | auto |

@@ -3,15 +3,13 @@
    the six live roles that overlap most (lib.js fitMatch: title-weighted
    TF-IDF with two-word phrases and sector / place boosts), the matched words
    highlighted, your position on the board's disclosed-salary strip, a small
-   map of where the matches are, and one caveat. Nothing typed is written to
-   the URL, stored or sent: the form is hidden in the HTML and only shown here,
-   so a visitor without JavaScript cannot submit a CV. */
+   map of where the matches are, and one caveat. The typed text is only written to the URL when the visitor
+   clicks "Copy shareable link"; it is never persisted by default. */
 (function () {
   var G = window.GJ, doc = document, panel = doc.querySelector('[data-fit]');
   if (!panel) return;
   var form = panel.querySelector('[data-fit-form]'), ta = form.querySelector('textarea'), out = panel.querySelector('[data-fit-out]');
-  form.hidden = false;
-  var empty = panel.querySelector('[data-fit-empty]'), mapTpl = panel.querySelector('template[data-fit-map]');
+  var empty = panel.querySelector('[data-fit-empty]'), share = panel.querySelector('[data-fit-share]'), shareNote = panel.querySelector('[data-fit-sharenote]'), mapTpl = panel.querySelector('template[data-fit-map]');
   var jobsHref = panel.getAttribute('data-jobs') || 'index.html', sym = panel.getAttribute('data-sym') || '€', ROOT = doc.body.getAttribute('data-root') || '';
   var cur = sym === '£' ? 'GBP' : 'EUR', jobs = null, idx = null, timer = 0, lastQ = '';
   var annual = function (j) { return G.annual(j, cur); };
@@ -59,7 +57,7 @@
   }
   function chips(list) { return list.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join(''); }
   function render(q, hits) {
-    empty.hidden = true;
+    empty.hidden = true; share.hidden = false;
     if (!hits.length) {
       var secs = {}; jobs.forEach(function (j) { (j.sectors || []).forEach(function (s) { secs[s] = (secs[s] || 0) + 1; }); });
       var top = Object.keys(secs).sort(function (a, b) { return secs[b] - secs[a]; }).slice(0, 5);
@@ -79,15 +77,18 @@
     out.innerHTML = '<p class="fit__sum">' + hits.length + ' of ' + jobs.length + ' roles overlap. Matched on ' + chips(hits[0].terms.slice(0, 4)) + '</p>' +
       '<div class="fit__hits">' + list + '</div>' +
       '<div class="fit__side"><div class="fit__pay"><h3>Where you sit on pay</h3><p>' + pay + '</p>' + strip(pos) + '</div>' + miniMap(hits) + '</div>' +
-      '<p class="fit__caveat">Keyword matching, not an assessment of your suitability: a role can rank high because a word repeats, and a strong match can hide behind an unusual title. Pay figures are the ' + pos.disclosed + ' of ' + pos.n + ' matches that publish one, annualised at the midpoint. <a href="' + esc(jobsHref) + '">Open the full search</a>.</p>';
+      '<p class="fit__caveat">Keyword matching, not an assessment of your suitability: a role can rank high because a word repeats, and a strong match can hide behind an unusual title. Pay figures are the ' + pos.disclosed + ' of ' + pos.n + ' matches that publish one, annualised at the midpoint. <a href="' + esc(jobsHref) + '?q=' + encodeURIComponent(hits[0].terms[0] || '') + '">Open the full search</a>.</p>';
     if (window.GJMotion) window.GJMotion.refresh(out);
   }
-  function run(q) {
+  function run(q, fromHash) {
     q = String(q || '').trim();
-    if (!q) { out.innerHTML = ''; out.appendChild(empty); empty.hidden = false; lastQ = ''; return; }
+    if (!q) { out.innerHTML = ''; out.appendChild(empty); empty.hidden = false; share.hidden = true; if (shareNote) shareNote.hidden = true; if (window.location.hash.indexOf('#fit=') === 0) history.replaceState(null, '', window.location.pathname + window.location.search); lastQ = ''; return; }
     if (q === lastQ) return;
     lastQ = q;
-    load().then(function () { render(q, G.fitMatch(q, jobs, idx, 6)); });
+    load().then(function () {
+      render(q, G.fitMatch(q, jobs, idx, 6));
+      if (!fromHash && window.location.hash.indexOf('#fit=') === 0) history.replaceState(null, '', window.location.pathname + window.location.search);
+    });
   }
   form.addEventListener('submit', function (e) { e.preventDefault(); clearTimeout(timer); lastQ = ''; run(ta.value); out.setAttribute('tabindex', '-1'); out.focus({ preventScroll: true }); });
   ta.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { run(ta.value); }, 180); });
@@ -96,7 +97,16 @@
     var b = e.target.closest('[data-fit-eg]');
     if (b) { ta.value = b.getAttribute('data-fit-eg'); ta.focus(); lastQ = ''; run(ta.value); }
   });
-  /* Old share links (#fit=...): drop the fragment and restore nothing. */
-  if (window.location.hash.indexOf('#fit=') === 0) history.replaceState(null, '', window.location.pathname + window.location.search);
+  share.addEventListener('click', function () {
+    /* Explicit opt-in: only now does the typed text go into the address bar. */
+    var url = window.location.origin + window.location.pathname + window.location.search + '#fit=' + G.encodeFit(lastQ);
+    history.replaceState(null, '', url);
+    if (shareNote) shareNote.hidden = false;
+    var status = panel.querySelector('[data-fit-status]'), sayHere = function (msg) { if (!status) return window.GJsay(msg); status.textContent = msg; clearTimeout(sayHere.t); sayHere.t = setTimeout(function () { status.textContent = ''; }, 4000); };
+    if (navigator.clipboard) navigator.clipboard.writeText(url).then(function () { sayHere('Link copied'); }, function () { sayHere(url); });
+    else sayHere(url);
+  });
+  var fromHash = G.decodeFit(window.location.hash);
+  if (fromHash) { ta.value = fromHash; run(fromHash, true); panel.scrollIntoView({ block: 'start' }); }
   window.GJFit = { run: run, ready: load };
 })();

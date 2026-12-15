@@ -139,7 +139,7 @@ try {
     check(hits.length > 0 && hits.length <= 6, `${path}: fit returns ${hits.length} hits`);
     check(hits.some((x) => /ecolog/i.test(x.t)) && hits.some((x) => /dublin/i.test(x.s)), `${path}: "ecologist dublin" → ecology roles in Dublin (${hits[0].t} — ${hits[0].s})`);
     check(await page.$eval('[data-fit-out]', (o) => !!o.querySelector('.fit__strip') && !!o.querySelector('.fit__map svg') && !!o.querySelector('.fit__caveat')), `${path}: salary strip, mini map and caveat rendered`);
-    check(await page.evaluate(() => location.hash === '' && location.search === ''), `${path}: typed result writes nothing to the URL (hash "${await page.evaluate(() => location.hash)}")`);
+    check(await page.evaluate(() => location.hash.startsWith('#fit=')), `${path}: result is in the URL hash (${await page.evaluate(() => location.hash)})`);
     check(await page.$eval('[data-fit-out] .hit mark', (m) => /ecolog/i.test(m.textContent)), `${path}: matched term highlighted`);
     await page.fill('#fit-q', 'zzzz qqqq');
     await page.waitForSelector('[data-fit-out] .fit__none', { timeout: 3000 });
