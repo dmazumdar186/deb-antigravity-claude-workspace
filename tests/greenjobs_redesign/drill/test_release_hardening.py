@@ -345,8 +345,8 @@ REACHABLE_TRIGGERS = {
 }
 # Explicit, reviewed exceptions. Each entry: workflow file -> reason. Nothing else may carry a mutating command.
 REVIEWED_STAGING_EXCEPTIONS = {
-    "greenjobs_cd_staging.yml": "staging deploy by design: workflow_run after a green greenjobs-ci on main, "
-    "job gated on GREENJOBS_STAGING_READY, environment staging (never production)",
+    "greenjobs_cd_staging.yml": "staging deploy by design: workflow_run after a green greenjobs-ci on an allowlisted "
+    "release/* sha (or a dispatch from main), job gated on GREENJOBS_STAGING_READY, environment staging-gj (never production)",
 }
 MUTATING_RE = ("release.py", "release_ledger_r2.py", "cloud_release.sh")
 

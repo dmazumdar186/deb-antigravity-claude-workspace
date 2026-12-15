@@ -194,7 +194,8 @@ def test_promote_dispatches_from_main_only_and_runs_the_gate_from_the_main_check
     assert "release_branch_gate.py" in run and "--branch" in run
     assert "${{" not in run, "inputs reach the shell via env only"
     assert d["jobs"]["promote"]["environment"] == "production"
-    assert d["concurrency"]["group"] == "greenjobs-deploy-production"
+    assert "concurrency" not in d, "the production group sits on the promote job, after verify"
+    assert d["jobs"]["promote"]["concurrency"]["group"] == "greenjobs-deploy-production"
 
 
 def test_cd_staging_authorizes_before_the_deploy_queue():
@@ -214,7 +215,8 @@ def test_cd_staging_authorizes_before_the_deploy_queue():
 
 def test_cd_staging_accepts_release_branches_but_takes_the_gate_from_main():
     d = _wf("greenjobs_cd_staging.yml")
-    assert d["on"]["workflow_run"]["branches"] == ["main", "release/**"]
+    # PR 62 review, finding 4: a push to main never stages main's tip; main is reached by an explicit dispatch only
+    assert d["on"]["workflow_run"]["branches"] == ["release/**"]
     assert "startsWith(github.event.workflow_run.head_branch, 'release/')" in d["jobs"]["authorize"]["if"]
     assert "vars.GREENJOBS_STAGING_READY == 'true'" in d["jobs"]["authorize"]["if"]
     steps = d["jobs"]["deploy-staging"]["steps"]  # the deploy job re-runs the gate before preflight (defence in depth)
