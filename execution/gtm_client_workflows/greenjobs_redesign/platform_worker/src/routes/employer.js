@@ -43,7 +43,7 @@ import { consoleAsset, consoleHtml } from './console.js';
 import { accountsEnabled, currentSession, staffAddress } from '../accounts/core.js';
 import { htmlPage } from '../accounts/routes.js';
 import { employerScopeHintHtml } from '../accounts/scope_hints.js';
-import { charge, employerEntitlementRoute, promoteJob, refund } from '../accounts/entitlements.js';
+import { candidateCvVisible, charge, cvAccessActive, employerEntitlementRoute, entitlementRow, promoteJob, refund } from '../accounts/entitlements.js';
 import { employerApplicationsRoute } from './applications.js';
 
 const JOB_PATH = /^\/api\/employer\/jobs\/([^/]+)$/;
@@ -576,8 +576,12 @@ async function foldersWrite(ctx, who, method, path) {
     if (!acct.ok) return json({ error: 'invalid_input', fields: ['account_id'] }, 400);
     const note = body.note === undefined || body.note === null ? null : typeof body.note === 'string' && body.note.length <= 2000 ? body.note.trim() : undefined;
     if (note === undefined) return json({ error: 'invalid_input', fields: ['note'] }, 400);
-    const a = await db.prepare("SELECT id FROM accounts WHERE id = ?1 AND status <> 'deleted'").bind(acct.value).first();
-    if (!a) return err('not_found', 404);
+    // Both gates run before any read of the candidate or write, so a refused add creates no rows and leaks nothing:
+    // (b) the employer organisation has an active CV-access entitlement (staff bypass as in cvAccessFor), then
+    // (a) the candidate's CV visibility is explicitly enabled (the same rule as CV search and CV view).
+    // A missing, deleted or hidden candidate gets the same generic 404.
+    if (!who.staff && !cvAccessActive(await entitlementRow(db, f.employer_id), now)) return json({ error: 'no_cv_access' }, 403);
+    if (!(await candidateCvVisible(db, site, acct.value))) return err('not_found', 404);
     const have = await db.prepare('SELECT item_key FROM employer_cv_folder_items WHERE folder_id = ?1 AND account_id = ?2').bind(f.id, acct.value).first();
     if (have) return json({ item_key: have.item_key, replayed: true });
     await db.batch([
