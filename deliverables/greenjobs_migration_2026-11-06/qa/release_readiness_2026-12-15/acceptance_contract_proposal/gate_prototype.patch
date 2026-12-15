@@ -1,0 +1,3659 @@
+--- a/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_count_gate.py
++++ b/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_count_gate.py
+@@ -188,9 +188,10 @@
+ # ── staging evidence gate (operator-approved pre_deploy / production_only split, 2026-12-15) ─────────────────
+ 
+ PHASES = ("pre_deploy", "production_only")
+-# needs with an implemented runner: matrix_run.py (live_ro) and matrix_signin.py (live_signin, ci, live_write).
+-# tests/greenjobs_matrix/test_cases_registry.py pins this against both modules.
+-RUNNER_NEEDS = ("live_ro", "live_signin", "ci", "live_write")
++# needs with an implemented runner: matrix_run.py (live_ro) and matrix_signin.py (live_signin, ci, live_write, and
++# staging_write: the WRITE table, run by cd-staging since 15 Dec). tests/greenjobs_matrix/test_cases_registry.py pins
++# this against both modules. Which case ids each runner implements: runner_catalogue() (acceptance contract).
++RUNNER_NEEDS = ("live_ro", "live_signin", "ci", "live_write", "staging_write")
+ # needs the post-deploy step can run against production: matrix_run --env live (live_ro); ci is offline.
+ # matrix_signin refuses every env but staging-gj for live_signin / live_write, so those cannot verify production.
+ POST_DEPLOY_RUNNER_NEEDS = ("live_ro", "ci")
+@@ -691,10 +692,439 @@
+     return 0 if rep["verdict"] == "PASS" else 1
+ 
+ 
++# ── acceptance contract (PROPOSAL 2026-12-15, awaiting operator approval; nothing here is wired into promote) ──
++# Every case carries `verification`: {"required_coverage": [sub-assertion slugs], "methods": [...]}. A method is one
++# of runner{needs}, smoke_check{checks}, manual_evidence{template, waiver}, not_built{ref}; each non-held method lists
++# the sub-assertions it `covers`. A case is PASS only when passing evidence covers every required sub-assertion on
++# every site the case lists; partial = INCOMPLETE, any FAIL from a listed method = FAILED (fail closed), NOT-BUILT =
++# HELD. Manual evidence counts only where the case lists that template, bound to the release sha + staging run id.
++
++VERIFICATION_TYPES = ("runner", "smoke_check", "manual_evidence", "not_built")
++TEMPLATES = ROOT / "tests" / "greenjobs_matrix" / "manual_evidence_templates.json"
++SMOKE_PY = Path(__file__).resolve().parent / "smoke.py"
++MATRIX_SIGNIN_PY = Path(__file__).resolve().parents[1] / "matrix_signin.py"
++MANUAL_KIND = "greenjobs_manual_evidence"
++MANUAL_MAX_AGE_H_DEFAULT, MANUAL_MAX_AGE_H_FLOOR, MANUAL_MAX_AGE_H_CEIL = 72, 1, 168
++SLUG = re.compile(r"^[a-z0-9_]{2,60}$")
++IDENTITY = re.compile(r"^(op|role|qa|staff|proposal):[a-z0-9._-]{1,40}$")  # role ids, never an email address
++HEX64 = re.compile(r"^[0-9a-f]{64}$")
++# matrix_signin.py tables per runner need; live_ro (matrix_run.run_case) and live_write (payment probe) run every case
++# of their need, so those resolve to the registry's own ids.
++_RUNNER_TABLES = {"live_signin": "SIGNIN", "ci": "CI", "staging_write": "WRITE"}
++_SMOKE_NAME = re.compile(r"""(?:\brec\(\s*|["']name["']:\s*)f?["']([A-Za-z_][A-Za-z0-9_]*(?:\[[^"'\]]*\])?)["']""")
++
++
++def runner_catalogue(cases: list[dict], signin_py: Path = MATRIX_SIGNIN_PY) -> dict[str, frozenset[str]]:
++    """{needs: case ids that runner implements}, read statically from matrix_signin.py (no import, no network)."""
++    try:
++        src = signin_py.read_text(encoding="utf-8")
++    except OSError:
++        src = ""
++    cat: dict[str, frozenset[str]] = {}
++    for needs, table in _RUNNER_TABLES.items():
++        m = re.search(rf"^{table} = \{{\n(.*?)^\}}", src, re.S | re.M)
++        cat[needs] = frozenset(re.findall(r'"(J\d-[A-Z]+-\d{3})"\s*:', m.group(1))) if m else frozenset()
++    for needs in ("live_ro", "live_write"):
++        cat[needs] = frozenset(c["id"] for c in cases if c.get("needs") == needs)
++    return cat
++
++
++def smoke_catalogue(smoke_py: Path = SMOKE_PY) -> list[re.Pattern]:
++    """Check-name patterns smoke.py can emit; `{x}` placeholders become one bracket token."""
++    try:
++        src = smoke_py.read_text(encoding="utf-8")
++    except OSError:
++        return []
++    pats = []
++    for name in sorted(set(_SMOKE_NAME.findall(src))):
++        rx = re.sub(r"\\\{[^}]*\\\}", "[A-Za-z0-9_.:-]+", re.escape(name))
++        pats.append(re.compile(f"^{rx}$"))
++    return pats
++
++
++def load_templates(path: Path = TEMPLATES) -> dict[str, dict]:
++    try:
++        doc = json.loads(path.read_text(encoding="utf-8"))
++    except (OSError, ValueError):
++        return {}
++    return {t["id"]: t for t in doc.get("templates", []) if isinstance(t, dict) and t.get("id")}
++
++
++def _sites(case: dict) -> list[str]:
++    s = required_sites(case)
++    return s or ["-"]
++
++
++def _expand(name: str, sites: list[str]) -> dict[str, str]:
++    """{site: concrete check name}; a name with {site} expands per site, any other covers every site."""
++    if "{site}" in name:
++        return {s: name.replace("{site}", s) for s in sites}
++    return {s: name for s in sites}
++
++
++def lint_verification(cases: list[dict], runners: dict, smoke: list[re.Pattern], templates: dict,
++                      allow_pending_waivers: bool = False) -> list[str]:
++    """Problems as '[lint:<kind>] CASE: message'. Kinds: unresolved (no available method covers a required
++    sub-assertion), unknown (runner / smoke check / template that does not exist), schema, pending (manual waiver
++    not approved by the operator; tolerated only with allow_pending_waivers)."""
++    out: list[str] = []
++    for c in cases:
++        cid, v = c.get("id"), c.get("verification")
++        if not isinstance(v, dict):
++            out.append(f"[lint:unresolved] {cid}: no verification block")
++            continue
++        req = v.get("required_coverage")
++        meths = v.get("methods")
++        if not isinstance(req, list) or not req or len(set(req)) != len(req) or not all(SLUG.match(str(x)) for x in req):
++            out.append(f"[lint:schema] {cid}: required_coverage must be a non-empty list of unique slugs")
++            req = []
++        if not isinstance(meths, list) or not meths:
++            out.append(f"[lint:unresolved] {cid}: mandatory case has no verification method")
++            continue
++        avail: set[str] = set()
++        held = False
++        for i, m in enumerate(meths):
++            t = m.get("type") if isinstance(m, dict) else None
++            where = f"{cid} method {i} ({t})"
++            if t not in VERIFICATION_TYPES:
++                out.append(f"[lint:schema] {where}: type must be one of {VERIFICATION_TYPES}")
++                continue
++            if t == "not_built":
++                held = True
++                if not str(m.get("ref") or "").strip():
++                    out.append(f"[lint:schema] {where}: not_built needs a ticket/decision ref")
++                if c.get("matrix_status") != "NOT-BUILT":
++                    out.append(f"[lint:schema] {where}: not_built on a case whose matrix_status is {c.get('matrix_status')!r}")
++                continue
++            cov = m.get("covers")
++            if not isinstance(cov, list) or not cov or not set(cov) <= set(req):
++                out.append(f"[lint:schema] {where}: covers must be a non-empty subset of required_coverage")
++                cov = []
++            ok = True
++            if t == "runner":
++                needs = m.get("needs")
++                if needs not in RUNNER_NEEDS:
++                    out.append(f"[lint:unknown] {where}: runner need {needs!r} does not exist")
++                    ok = False
++                elif cid not in runners.get(needs, ()):
++                    out.append(f"[lint:unknown] {where}: runner {needs} does not implement {cid}")
++                    ok = False
++                elif c.get("phase") == "production_only" and needs not in POST_DEPLOY_RUNNER_NEEDS:
++                    out.append(f"[lint:unknown] {where}: runner {needs} cannot run against production")
++                    ok = False
++            elif t == "smoke_check":
++                names = m.get("checks")
++                if not isinstance(names, list) or not names:
++                    out.append(f"[lint:schema] {where}: smoke_check needs a checks list")
++                    ok = False
++                else:
++                    for n in names:
++                        for concrete in _expand(str(n), _sites(c)).values():
++                            if not any(p.match(concrete) for p in smoke):
++                                out.append(f"[lint:unknown] {where}: smoke check {concrete!r} is not emitted by smoke.py")
++                                ok = False
++            elif t == "manual_evidence":
++                tpl = templates.get(m.get("template"))
++                w = m.get("waiver") if isinstance(m.get("waiver"), dict) else {}
++                if tpl is None:
++                    out.append(f"[lint:unknown] {where}: template {m.get('template')!r} does not exist")
++                    ok = False
++                elif tpl.get("env_kind") != ("live" if c.get("phase") == "production_only" else "staging"):
++                    out.append(f"[lint:schema] {where}: template {tpl['id']} is for {tpl.get('env_kind')}, case phase {c.get('phase')}")
++                    ok = False
++                if not IDENTITY.match(str(w.get("author") or "")) or not str(w.get("ref") or "").strip():
++                    out.append(f"[lint:schema] {where}: manual evidence needs an automation-gap waiver (author role id + ref)")
++                    ok = False
++                elif w.get("approved") is not True:
++                    if not allow_pending_waivers:
++                        out.append(f"[lint:pending] {where}: waiver {w.get('ref')} not approved by the operator")
++            if ok:
++                avail |= set(cov)
++        gap = [x for x in req if x not in avail]
++        if gap and not held:
++            out.append(f"[lint:unresolved] {cid}: no available method covers {gap}")
++    return out
++
++
++def ingest_smoke(doc: object, sha: str, env: str) -> tuple[dict[str, str], list[str]]:
++    """{check name: PASS|FAIL|SKIP} from a smoke.py JSON bound to this sha and staging env; else ({}, problems)."""
++    if not isinstance(doc, dict) or not isinstance(doc.get("checks"), list):
++        return {}, ["[smoke] no smoke result (absent or not a smoke.py JSON)"]
++    probs = []
++    if doc.get("sha") != sha:
++        probs.append(f"[smoke] smoke sha {str(doc.get('sha'))[:12]!r} != release sha {sha[:12]!r}; smoke ignored")
++    if doc.get("env") != env:
++        probs.append(f"[smoke] smoke env {doc.get('env')!r} != {env!r}; smoke ignored")
++    if probs:
++        return {}, probs
++    out: dict[str, str] = {}
++    for ch in doc["checks"]:
++        if isinstance(ch, dict) and ch.get("name"):
++            st = str(ch.get("status") or "").upper()
++            # a duplicate name keeps its worst status
++            out[ch["name"]] = st if out.get(ch["name"], "PASS") == "PASS" else out[ch["name"]]
++    return out, []
++
++
++def _sha256_file(p: Path) -> str:
++    return hashlib.sha256(p.read_bytes()).hexdigest()
++
++
++def ingest_manual(docs: list, sha: str, run_id: str, env: str, cases: list[dict], templates: dict,
++                  now: dt.datetime | None = None, artifact_root: Path | None = None) -> tuple[dict, list[str]]:
++    """Accepted manual evidence as {(case_id, template): [doc,...]} plus '[manual] ...' rejections. A document is
++    accepted only for a case that lists that template, for this sha and staging run id, inside the template's
++    max age, with a verifier who is not the waiver author, and artifacts whose hashes are well formed (and match the
++    stored files when artifact_root is given)."""
++    now = now or dt.datetime.now(dt.timezone.utc)
++    reg = {c["id"]: c for c in cases}
++    acc: dict[tuple[str, str], list[dict]] = {}
++    probs: list[str] = []
++    for d in docs:
++        if not isinstance(d, dict) or d.get("kind") != MANUAL_KIND or d.get("schema") != 1:
++            probs.append(f"[manual] rejected: not a {MANUAL_KIND} schema 1 document")
++            continue
++        cid, tid = d.get("case_id"), d.get("template")
++        tag = f"{cid}/{tid}"
++        case = reg.get(cid)
++        meth = next((m for m in ((case or {}).get("verification") or {}).get("methods", [])
++                     if isinstance(m, dict) and m.get("type") == "manual_evidence" and m.get("template") == tid), None)
++        if meth is None:
++            probs.append(f"[manual] {tag} rejected: case does not allow manual evidence with this template")
++            continue
++        tpl = templates.get(tid) or {}
++        why = []
++        if d.get("app_sha") != sha:
++            why.append(f"sha {str(d.get('app_sha'))[:12]!r} != release {sha[:12]!r} (evidence expires with its sha)")
++        if d.get("staging_run_id") != run_id:
++            why.append(f"staging run {d.get('staging_run_id')!r} != {run_id!r}")
++        want_env = "live" if tpl.get("env_kind") == "live" else env
++        if d.get("environment") != want_env:
++            why.append(f"environment {d.get('environment')!r} != {want_env!r}")
++        for k in ("operator", "verifier"):
++            if not IDENTITY.match(str(d.get(k) or "")):
++                why.append(f"{k} must be a role id (op:/role:/qa:/staff:), never an address")
++        if d.get("verifier") and d.get("verifier") == (meth.get("waiver") or {}).get("author"):
++            why.append("verifier is the author of the automation-gap waiver")
++        when = _parse_ts(d.get("performed_at"))
++        max_h = max(MANUAL_MAX_AGE_H_FLOOR, min(MANUAL_MAX_AGE_H_CEIL, float(tpl.get("max_age_h", MANUAL_MAX_AGE_H_DEFAULT))))
++        exp = _parse_ts(d.get("expires_at")) if d.get("expires_at") else None
++        if when is None:
++            why.append("performed_at missing")
++        elif now - when > dt.timedelta(hours=max_h) or (exp and exp < now):
++            why.append(f"expired (performed {d.get('performed_at')}, max {max_h:g} h)")
++        elif when > now + dt.timedelta(minutes=5):
++            why.append("performed_at in the future")
++        steps = d.get("steps")
++        if not isinstance(steps, list) or len(steps) < int(tpl.get("min_steps", 1)):
++            why.append(f"needs >= {tpl.get('min_steps', 1)} steps")
++        if not str(d.get("observed") or "").strip():
++            why.append("observed result missing")
++        if d.get("result") not in ("PASS", "FAIL"):
++            why.append("result must be PASS or FAIL")
++        cov = d.get("covers")
++        if not isinstance(cov, list) or not cov or not set(cov) <= set(meth.get("covers") or []):
++            why.append(f"covers must be a subset of {meth.get('covers')}")
++        sites = d.get("sites")
++        if not isinstance(sites, list) or not sites or not set(sites) <= set(_sites(case)):
++            why.append(f"sites must be a subset of {_sites(case)}")
++        arts = d.get("artifacts")
++        if not isinstance(arts, list) or len(arts) < int(tpl.get("min_artifacts", 1)):
++            why.append(f"needs >= {tpl.get('min_artifacts', 1)} artifact(s)")
++        else:
++            for a in arts:
++                if not isinstance(a, dict) or not HEX64.match(str(a.get("sha256") or "")) or not a.get("path"):
++                    why.append("artifact needs path + sha256")
++                elif artifact_root is not None:
++                    f = artifact_root / str(a["path"])
++                    if not f.is_file() or _sha256_file(f) != a["sha256"]:
++                        why.append(f"artifact {a['path']} missing or hash mismatch")
++        if why:
++            probs.append(f"[manual] {tag} rejected: " + "; ".join(why))
++            continue
++        acc.setdefault((cid, tid), []).append(d)
++    return acc, probs
++
++
++def _runner_site_status(case: dict, ev_cases: dict | None, live_rows: list | None) -> dict[str, str]:
++    """{site: PASS|FAIL|NONE} for the runner method: staging evidence (pre_deploy) or the live matrix (post-deploy)."""
++    sites = _sites(case)
++    if case.get("phase") == "production_only":
++        got: dict[str, list[str]] = {}
++        for r in live_rows or []:
++            if isinstance(r, dict) and r.get("case_id") == case["id"]:
++                got.setdefault(str(r.get("site")), []).append(str(r.get("status")))
++        return {s: ("PASS" if got.get(s) and all(x == "PASS" for x in got[s]) else
++                    "FAIL" if "FAIL" in got.get(s, []) else "NONE") for s in sites}
++    r = (ev_cases or {}).get(case["id"]) if isinstance(ev_cases, dict) else None
++    per = r.get("sites") if isinstance(r, dict) and isinstance(r.get("sites"), dict) else {}
++    return {s: ("PASS" if per.get(s) == "PASS" else "FAIL" if per.get(s) == "FAIL" else "NONE") for s in sites}
++
++
++def check_acceptance(cases: list[dict], cases_sha: str, ev: object, smoke_doc: object, manual_docs: list,
++                     sha: str, env: str, artifact: dict | None, phase: str = "pre_deploy",
++                     live_matrix: object = None, now: dt.datetime | None = None,
++                     runners: dict | None = None, smoke: list | None = None, templates: dict | None = None,
++                     artifact_root: Path | None = None, max_age_h: float = MAX_AGE_H_DEFAULT) -> dict:
++    """Per-case PASS / INCOMPLETE / MISSING / FAILED / HELD under the contract, for one phase. Runner evidence counts
++    only when the staging evidence passes check_evidence's binding checks (sha, env, artifact, freshness)."""
++    now = now or dt.datetime.now(dt.timezone.utc)
++    runners = runner_catalogue(cases) if runners is None else runners
++    smoke = smoke_catalogue() if smoke is None else smoke
++    templates = load_templates() if templates is None else templates
++    probs = list(lint_verification(cases, runners, smoke, templates))
++    base = check_evidence(ev, sha, env, cases, cases_sha, artifact, max_age_h, now)
++    bind = [p for p in base["problems"] if p.split("]")[0].strip("[") in ("missing", "sha", "env", "artifact", "stale")]
++    if isinstance(ev, dict) and ev.get("cases_sha256") != cases_sha:
++        bind.append(f"[incomplete] evidence ran registry {str(ev.get('cases_sha256'))[:12]}, this sha has {cases_sha[:12]}")
++    trusted = not bind
++    probs += [f"[evidence] {p} (runner evidence ignored)" for p in bind]
++    run_id = ev.get("run_id") if isinstance(ev, dict) else None
++    ev_cases = ev.get("cases") if trusted and isinstance(ev, dict) else None
++    smoke_st, sp = ingest_smoke(smoke_doc, sha, env) if phase == "pre_deploy" else ({}, [])
++    probs += sp
++    manual, mp = ingest_manual(manual_docs or [], sha, str(run_id or ""), env, cases, templates, now, artifact_root)
++    probs += mp
++    live_rows = live_matrix.get("rows") if isinstance(live_matrix, dict) and (live_matrix.get("meta") or {}).get("env") == "live" else None
++    results: dict[str, dict] = {}
++    for c in cases:
++        if c.get("phase") != phase:
++            continue
++        v = c.get("verification") or {}
++        req = list(v.get("required_coverage") or [])
++        sites = _sites(c)
++        covered = {s: set() for s in sites}
++        failed: list[str] = []
++        missing_ev: list[str] = []
++        held = None
++        for m in v.get("methods") or []:
++            t = m.get("type")
++            cov = set(m.get("covers") or [])
++            if t == "not_built":
++                held = m.get("ref")
++            elif t == "runner":
++                if m.get("needs") not in RUNNER_NEEDS or c["id"] not in runners.get(m.get("needs"), ()):
++                    continue
++                for s, st in _runner_site_status(c, ev_cases, live_rows).items():
++                    if st == "PASS":
++                        covered[s] |= cov
++                    elif st == "FAIL":
++                        failed.append(f"runner {m['needs']} FAIL on {s}")
++                    else:
++                        missing_ev.append(f"runner {m['needs']} on {s}")
++            elif t == "smoke_check":
++                per_site = {s: True for s in sites}
++                for n in m.get("checks") or []:
++                    for s, concrete in _expand(str(n), sites).items():
++                        st = smoke_st.get(concrete)
++                        if st == "FAIL":
++                            failed.append(f"smoke {concrete} FAIL")
++                        if st != "PASS":
++                            per_site[s] = False
++                            if st != "FAIL":
++                                missing_ev.append(f"smoke {concrete} {'absent' if st is None else st}")
++                for s, ok in per_site.items():
++                    if ok:
++                        covered[s] |= cov
++            elif t == "manual_evidence":
++                for d in manual.get((c["id"], m.get("template")), []):
++                    if d["result"] == "FAIL":
++                        failed.append(f"manual {m['template']} FAIL ({d.get('verifier')})")
++                        continue
++                    for s in d["sites"]:
++                        covered[s] |= set(d["covers"])
++                if not manual.get((c["id"], m.get("template"))):
++                    missing_ev.append(f"manual {m.get('template')}")
++        gaps = {s: [x for x in req if x not in covered[s]] for s in sites}
++        gaps = {s: g for s, g in gaps.items() if g}
++        if failed:
++            st = "FAILED"
++        elif held is not None:
++            st = "HELD"
++        elif not req:
++            st = "MISSING"
++        elif not gaps:
++            st = "PASS"
++        elif any(covered[s] for s in sites):
++            st = "INCOMPLETE"
++        else:
++            st = "MISSING"
++        results[c["id"]] = {"status": st, "uncovered": gaps, "failed": failed,
++                            "evidence_absent": sorted(set(missing_ev))[:10], **({"held": held} if held else {})}
++    counts: dict[str, int] = {}
++    for r in results.values():
++        counts[r["status"]] = counts.get(r["status"], 0) + 1
++    ok = counts.get("PASS", 0) == len(results) and not any(p.startswith(("[lint:", "[evidence]")) for p in probs)
++    return {
++        "gate": f"acceptance_contract:{phase}",
++        "proposal": True,
++        "verdict": "PASS" if ok else "FAIL",
++        "sha": sha, "env": env, "run_id": run_id, "phase": phase,
++        "evaluated_at": now.isoformat(timespec="seconds"),
++        "counts": dict(sorted(counts.items())),
++        "problems": probs,
++        "cases": results,
++    }
++
++
++def _contract_cli(argv: list[str]) -> int:
++    ap = argparse.ArgumentParser(description="GreenJobs acceptance contract (PROPOSAL, offline)")
++    sub = ap.add_subparsers(dest="cmd", required=True)
++    lv = sub.add_parser("lint-verification")
++    lv.add_argument("--cases", type=Path, default=CASES)
++    lv.add_argument("--allow-pending-waivers", action="store_true",
++                    help="report unapproved manual waivers but fail only on unresolved / unknown / schema")
++    ca = sub.add_parser("check-acceptance")
++    ca.add_argument("--evidence", type=Path, required=True)
++    ca.add_argument("--smoke", type=Path, default=None)
++    ca.add_argument("--manual-dir", type=Path, default=None, help="directory of manual evidence JSON documents")
++    ca.add_argument("--live-matrix", type=Path, default=None)
++    ca.add_argument("--sha", required=True)
++    ca.add_argument("--env", required=True)
++    ca.add_argument("--phase", choices=PHASES, default="pre_deploy")
++    ca.add_argument("--payload-dir", type=Path, default=ROOT)
++    ca.add_argument("--out", type=Path, default=None)
++    a = ap.parse_args(argv)
++    try:
++        cases, cases_sha = _cases(getattr(a, "cases", CASES))
++    except (OSError, ValueError, KeyError) as e:
++        print(f"cases.json unreadable: {e}", file=sys.stderr)
++        return 2
++    if a.cmd == "lint-verification":
++        probs = lint_verification(cases, runner_catalogue(cases), smoke_catalogue(), load_templates(),
++                                  a.allow_pending_waivers)
++        for p in probs:
++            print(f"  - {p}", file=sys.stderr)
++        kinds: dict[str, int] = {}
++        for p in probs:
++            k = p.split("]")[0].strip("[")
++            kinds[k] = kinds.get(k, 0) + 1
++        print(f"verification lint {'FAIL' if probs else 'PASS'}: {len(cases)} cases, {dict(sorted(kinds.items()))}")
++        return 1 if probs else 0
++
++    def _load(p):
++        try:
++            return json.loads(Path(p).read_text(encoding="utf-8")) if p else None
++        except (OSError, ValueError):
++            return None
++    manual = [_load(f) for f in sorted(a.manual_dir.glob("*.json"))] if a.manual_dir and a.manual_dir.is_dir() else []
++    rep = check_acceptance(cases, cases_sha, _load(a.evidence), _load(a.smoke), manual, a.sha, a.env,
++                           artifact_identity(a.payload_dir), a.phase, _load(a.live_matrix),
++                           artifact_root=a.manual_dir)
++    if a.out:
++        a.out.parent.mkdir(parents=True, exist_ok=True)
++        a.out.write_text(json.dumps(rep, indent=1) + "\n", encoding="utf-8")
++    print(f"acceptance contract {a.phase} {rep['verdict']}: {rep['counts']}")
++    for p in rep["problems"][:40]:
++        print(f"  - {p}", file=sys.stderr)
++    return 0 if rep["verdict"] == "PASS" else 1
++
++
+ def main(argv: list[str] | None = None) -> int:
+     argv = list(sys.argv[1:] if argv is None else argv)
+-    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids", "find-staging-run"):
+-        return _cli(argv)
++    if argv and argv[0] in ("build-evidence", "check-evidence", "post-deploy", "phase-ids", "find-staging-run",
++                            "lint-verification", "check-acceptance"):
++        return _contract_cli(argv) if argv[0] in ("lint-verification", "check-acceptance") else _cli(argv)
+     ap = argparse.ArgumentParser(
+         description="GreenJobs 97/97 release count gate (offline)"
+     )
+--- a/tests/greenjobs_matrix/cases.json
++++ b/tests/greenjobs_matrix/cases.json
+@@ -36,7 +36,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging synthetic staff identity + IdP outbox capture (>2 h)",
++    "note": "manual YES: only this staff member's inbox can prove delivery"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-002",
+@@ -72,7 +95,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging synthetic staff identity + IdP outbox capture (>2 h)",
++    "note": "manual YES: only this staff member's inbox can prove delivery"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-003",
+@@ -108,7 +154,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging synthetic staff identity + IdP outbox capture (>2 h)",
++    "note": "manual YES: only this staff member's inbox can prove delivery"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-004",
+@@ -144,7 +213,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging synthetic staff identity + IdP outbox capture (>2 h)",
++    "note": "manual YES: only this staff member's inbox can prove delivery"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-005",
+@@ -180,7 +272,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id + received time; /admin page text; HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging synthetic staff identity + IdP outbox capture (>2 h)",
++    "note": "manual YES: only this staff member's inbox can prove delivery"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-006",
+@@ -215,7 +330,30 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id; /admin page text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "code_delivered",
++     "session_opens"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-PROD-STAFF",
++      "covers": [
++       "code_delivered",
++       "session_opens"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "live_inbox (not built): synthetic staff identity on production",
++    "note": "production-only inbox: contract s4 time-boxed mechanism"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-007",
+@@ -250,7 +388,29 @@
+    ],
+    "expected": [
+     "Works end to end: page text after sign-out; HTTP 302/401"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "signout_ends_session",
++     "admin_requires_signin_again"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "signout_ends_session",
++       "admin_requires_signin_again"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "live_signin c_signin_007 exists but always FAILs; relist when fixed"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-008",
+@@ -285,7 +445,24 @@
+    ],
+    "expected": [
+     "Refused safely: Access page text; no inbox message; HTTP 403"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "unlisted_no_code_or_403",
++     "no_enumeration"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "unlisted_no_code_or_403",
++       "no_enumeration"
++      ]
++     }
++    ],
++    "note": "manual NO: a negative auth check must be automated; UNRESOLVED until the WRITE runner exists"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-009",
+@@ -319,7 +496,26 @@
+    ],
+    "expected": [
+     "Refused safely: Access error text; code age"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "expired_code_refused"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "expired_code_refused"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-SIGNIN-010",
+@@ -353,7 +549,26 @@
+    ],
+    "expected": [
+     "Refused safely: Access error text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "reused_code_refused"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-OTP",
++      "covers": [
++       "reused_code_refused"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-SIGNIN-011",
+@@ -388,7 +603,34 @@
+    "expected": [
+     "/admin/ answers 302/303/307 to *.cloudflareaccess.com or 401/403, never 200",
+     "/api/admin/jobs answers 302/303/307 to *.cloudflareaccess.com or 401/403, never 200 or 5xx"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "anon_refused",
++     "staff_session_ttl"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "anon_refused"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "staff_session_ttl"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-SIGNIN-012",
+@@ -422,7 +664,22 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403 body code=forbidden"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "non_staff_jwt_403"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "non_staff_jwt_403"
++      ]
++     }
++    ],
++    "note": "manual NO: Worker unit test with a locally signed JWT (~2 h); UNRESOLVED until in the CI table"
++   }
+   },
+   {
+    "id": "J1-SIGNIN-013",
+@@ -456,7 +713,21 @@
+    ],
+    "expected": [
+     "Refused safely: release check-config output; diff of the two lists"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-POST-001",
+@@ -491,7 +762,21 @@
+    ],
+    "expected": [
+     "Works end to end: job id per board; rendered HTML on public page"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-POST-002",
+@@ -525,7 +810,21 @@
+    ],
+    "expected": [
+     "Works end to end: job id; other board search returns 0"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-POST-003",
+@@ -559,7 +858,34 @@
+    ],
+    "expected": [
+     "Works end to end: preview text; edited field on public page; copy id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-POST-004",
+@@ -594,7 +920,34 @@
+    ],
+    "expected": [
+     "Works end to end: public page HTTP 404/410 when closed, 200 when reopened"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "close",
++     "reopen_delete"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "close"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "reopen_delete"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-POST-005",
+@@ -629,7 +982,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400 field errors; sanitised HTML"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-LIST-001",
+@@ -664,7 +1031,21 @@
+    ],
+    "expected": [
+     "Works end to end: row counts per filter vs D1 count"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-LIST-002",
+@@ -698,7 +1079,21 @@
+    ],
+    "expected": [
+     "Works end to end: filtered rows = D1 count for company"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-LIST-003",
+@@ -725,7 +1120,7 @@
+    "method": "Playwright",
+    "evidence_to_store": "no HTTP 429 in HAR; request count",
+    "matrix_status": "OPEN",
+-   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console walked up to 50x200 rows into RATE_ADMIN_PER_MIN=60) fixed at release 3914b230915c: one page per request, default 50 max 200, with the match total (routes/admin.js B5.4.1 S2). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (list loads up to 50\u00d7200; RATE_ADMIN_PER_MIN=60)",
++   "matrix_status_note": "15 Dec re-status: handoff 1.3 fault (console walked up to 50x200 rows into RATE_ADMIN_PER_MIN=60) fixed at release 3914b230915c: one page per request, default 50 max 200, with the match total (routes/admin.js B5.4.1 S2). Runner decides PASS/FAIL. Previous note: known defect handoff 1.3 (list loads up to 50×200; RATE_ADMIN_PER_MIN=60)",
+    "coverage": null,
+    "not_covered": null,
+    "steps": [
+@@ -733,7 +1128,21 @@
+    ],
+    "expected": [
+     "Refused safely: no HTTP 429 in HAR; request count"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-LIST-004",
+@@ -768,7 +1177,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 200, 0 rows"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-COMPANY-001",
+@@ -803,7 +1226,30 @@
+    ],
+    "expected": [
+     "Works end to end: registration status in D1; inbox message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "approve_state",
++     "reject_state",
++     "approval_mail_delivered"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "approve_state",
++       "reject_state",
++       "approval_mail_delivered"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-COMPANY-002",
+@@ -837,7 +1283,34 @@
+    ],
+    "expected": [
+     "Works end to end: entitlements version + value; employer console text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-COMPANY-003",
+@@ -872,7 +1345,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400/409"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-COMPANY-004",
+@@ -906,7 +1406,18 @@
+    ],
+    "expected": [
+     "Works end to end: employer id; employer_accounts row; no duplicate name_norm"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(a) approved future: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:51 K13; MASTER_OPEN_ITEMS.md:28 A11"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-COMPANY-005",
+@@ -940,7 +1451,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 409"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-COMPANY-006",
+@@ -974,7 +1512,34 @@
+    ],
+    "expected": [
+     "Works end to end: R2 key; img HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-COMPANY-007",
+@@ -1008,7 +1573,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400/413"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-001",
+@@ -1042,7 +1634,34 @@
+    ],
+    "expected": [
+     "Works end to end: D1 row changes; audit_log row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-002",
+@@ -1077,7 +1696,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400/409"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-003",
+@@ -1111,7 +1757,18 @@
+    ],
+    "expected": [
+     "Works end to end: CSV row counts vs D1"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(a) approved future: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:48 K10; STATUS_FEEDBACK_2026-12-04.md:51 F23"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-004",
+@@ -1145,7 +1802,18 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 200 empty CSV"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(a) approved future: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:48 K10; STATUS_FEEDBACK_2026-12-04.md:51 F23"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-005",
+@@ -1179,7 +1847,18 @@
+    ],
+    "expected": [
+     "Works end to end: banner served on board"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(a) approved future: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:47 K9; STATUS_FEEDBACK_2026-12-04.md:50 F22"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-006",
+@@ -1213,7 +1892,18 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(a) approved future: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:47 K9; STATUS_FEEDBACK_2026-12-04.md:50 F22"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-007",
+@@ -1248,7 +1938,27 @@
+    ],
+    "expected": [
+     "Works end to end: HTTP 200 bodies"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-ACCOUNTS-008",
+@@ -1282,7 +1992,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403/409"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-PERM-001",
+@@ -1317,7 +2054,27 @@
+    ],
+    "expected": [
+     "Works end to end: tab list page text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAFF-CONSOLE",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J1-PERM-002",
+@@ -1352,7 +2109,32 @@
+    ],
+    "expected": [
+     "Chain ends in a redirect to *.cloudflareaccess.com or a 401/403; no greenjobs hop answers 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "anon_refused",
++     "candidate_session_refused",
++     "employer_session_refused"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "anon_refused"
++      ]
++     },
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "candidate_session_refused",
++       "employer_session_refused"
++      ]
++     }
++    ],
++    "note": "runner covers anonymous only: INCOMPLETE until WRITE runner covers signed-in roles (manual NO)"
++   }
+   },
+   {
+    "id": "J1-PERM-003",
+@@ -1386,7 +2168,32 @@
+    ],
+    "expected": [
+     "Each answers a redirect to *.cloudflareaccess.com or 401/403; never 200 and never 5xx"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "anon_refused",
++     "candidate_session_refused",
++     "employer_session_refused"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "anon_refused"
++      ]
++     },
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "candidate_session_refused",
++       "employer_session_refused"
++      ]
++     }
++    ],
++    "note": "runner covers anonymous only: INCOMPLETE until WRITE runner covers signed-in roles (manual NO)"
++   }
+   },
+   {
+    "id": "J1-PERM-004",
+@@ -1420,7 +2227,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-SIGNIN-001",
+@@ -1455,7 +2276,32 @@
+    ],
+    "expected": [
+     "Works end to end: inbox message id; console page text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "link_delivered",
++     "session_opens",
++     "profile_and_cv_visible"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-PROD-INBOX-SYNTH",
++      "covers": [
++       "link_delivered",
++       "session_opens",
++       "profile_and_cv_visible"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "live_inbox (not built)",
++    "note": "production-only inbox: contract s4"
++   }
+   },
+   {
+    "id": "J2-SIGNIN-002",
+@@ -1489,7 +2335,29 @@
+    ],
+    "expected": [
+     "Works end to end: message id per pattern; console text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "each_old_site_pattern_signs_in",
++     "link_delivered"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "each_old_site_pattern_signs_in",
++       "link_delivered"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "note": "synthetic per-pattern gj-fixture- accounts only"
++   }
+   },
+   {
+    "id": "J2-SIGNIN-003",
+@@ -1524,7 +2392,21 @@
+    ],
+    "expected": [
+     "Works end to end: page text; cookie cleared"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-SIGNIN-004",
+@@ -1558,7 +2440,32 @@
+    ],
+    "expected": [
+     "Refused safely: identical response text; HTTP 400/410"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "unknown_email_no_enumeration",
++     "expired_link_refused",
++     "reused_link_refused",
++     "disabled_login_refused",
++     "needs_recovery_refused",
++     "rejected_registration_refused"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "unknown_email_no_enumeration",
++       "expired_link_refused",
++       "reused_link_refused",
++       "disabled_login_refused",
++       "needs_recovery_refused",
++       "rejected_registration_refused"
++      ]
++     }
++    ],
++    "note": "manual NO (six negatives, automate)"
++   }
+   },
+   {
+    "id": "J2-APPS-001",
+@@ -1592,7 +2499,21 @@
+    ],
+    "expected": [
+     "Works end to end: application count vs D1; CV HTTP 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-APPS-002",
+@@ -1626,7 +2547,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 404; page text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-JOBS-001",
+@@ -1661,7 +2596,34 @@
+    ],
+    "expected": [
+     "Works end to end: credit before/after; job page 200"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J2-JOBS-002",
+@@ -1696,7 +2658,24 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 402/403 body"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "zero_credits_refused",
++     "null_credits_rule"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "zero_credits_refused",
++       "null_credits_rule"
++      ]
++     }
++    ],
++    "note": "manual NO"
++   }
+   },
+   {
+    "id": "J2-JOBS-003",
+@@ -1730,7 +2709,21 @@
+    ],
+    "expected": [
+     "Works end to end: scrollWidth ≤ 390"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-JOBS-004",
+@@ -1764,7 +2757,18 @@
+    ],
+    "expected": [
+     "Works end to end: field on job page"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(b) old-site regression: deliverables/greenjobs_migration_2026-11-06/PRIORITY_MATRIX_2026-12-03.md:27 row 8, :33 row 14"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-JOBS-005",
+@@ -1798,7 +2802,18 @@
+    ],
+    "expected": [
+     "Works end to end: job on each region"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(b) old-site regression: deliverables/greenjobs_migration_2026-11-06/B_client_feedback.md:28; MASTER_OPEN_ITEMS.md:235 H21"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-JOBS-006",
+@@ -1832,7 +2847,18 @@
+    ],
+    "expected": [
+     "Works end to end: payment receipt; credit ledger row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(c) unknown, operator question: deliverables/greenjobs_migration_2026-11-06/FEASIBILITY_MATRIX.md:87, :98; MASTER_OPEN_ITEMS.md:29 A12"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-ISOLATION-001",
+@@ -1866,7 +2892,21 @@
+    ],
+    "expected": [
+     "Works end to end: company list vs employer_accounts"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J2-ISOLATION-002",
+@@ -1900,7 +2940,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403/404 per id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-PROFILE-001",
+@@ -1935,7 +2989,32 @@
+    ],
+    "expected": [
+     "Works end to end: message id; profile text vs D1"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "link_delivered",
++     "session_opens",
++     "imported_profile_visible"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-PROD-INBOX-SYNTH",
++      "covers": [
++       "link_delivered",
++       "session_opens",
++       "imported_profile_visible"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "live_inbox (not built)",
++    "note": "production-only inbox: contract s4; operator must accept a synthetic imported candidate"
++   }
+   },
+   {
+    "id": "J3-PROFILE-002",
+@@ -1969,7 +3048,34 @@
+    ],
+    "expected": [
+     "Works end to end: account_cvs version; accounts status=deleted"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J3-PROFILE-003",
+@@ -2003,7 +3109,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400/410; page text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J3-PROFILE-004",
+@@ -2038,7 +3171,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400; stored value unchanged"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J3-SEARCH-001",
+@@ -2080,7 +3240,21 @@
+     "Minimum-salary count is not above the unfiltered count and a higher minimum never returns more",
+     "Filters persist in the URL; a result opens a 200 job page with a heading",
+     "Sector landing count equals /api/stats sector n; company page lists at least one role"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-SEARCH-002",
+@@ -2117,7 +3291,66 @@
+    "expected": [
+     "On-site apply: #apply-form posts to /api/apply with name, email, CV (.pdf/.doc/.docx) and consent required, fields visible, no horizontal overflow on phone",
+     "External apply link answers (2xx/3xx, or a bot wall 401/403/429/999), never 404/410/5xx or no answer"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "search_form",
++     "apply_with_cv",
++     "apply_stored_or_no_cv",
++     "external_link",
++     "own_applications"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "search_form"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "browser_apply_cv[{site}]"
++      ],
++      "covers": [
++       "apply_with_cv"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "account_apply_stored_cv",
++       "apply[no_cv]"
++      ],
++      "covers": [
++       "apply_stored_or_no_cv"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "apply[link]",
++       "browser_link_apply"
++      ],
++      "covers": [
++       "external_link"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "own_applications"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-SEARCH-003",
+@@ -2156,7 +3389,32 @@
+     "No-match and injection searches answer 200 with 0 results and no injected script or element runs",
+     "API answers below 500 with valid JSON",
+     "Closed job answers 410 with no apply form"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "listing",
++     "closed_job"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "listing"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "closed_status[email]",
++       "closed_status[link]"
++      ],
++      "covers": [
++       "closed_job"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-SEARCH-004",
+@@ -2192,7 +3450,21 @@
+    "expected": [
+     "The page requests /api/stats",
+     "Every [data-live] and [data-live-sector] figure equals /api/stats; every [data-stat] figure matches /api/stats"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-ALERTS-001",
+@@ -2226,7 +3498,48 @@
+    ],
+    "expected": [
+     "Works end to end: alert message id; status=unsubscribed"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "save_job",
++     "create_alert",
++     "alert_mail_delivered",
++     "unsubscribe_works"
++    ],
++    "methods": [
++     {
++      "type": "smoke_check",
++      "checks": [
++       "account_save_job"
++      ],
++      "covers": [
++       "save_job"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "alert_signup[{site}]"
++      ],
++      "covers": [
++       "create_alert"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "alert_mail_delivered",
++       "unsubscribe_works"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-ALERTS-002",
+@@ -2261,7 +3574,37 @@
+    ],
+    "expected": [
+     "Works end to end: message id; attachment name and size"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "application_submitted",
++     "employer_mail_with_cv"
++    ],
++    "methods": [
++     {
++      "type": "smoke_check",
++      "checks": [
++       "browser_apply_cv[{site}]",
++       "apply[email]"
++      ],
++      "covers": [
++       "application_submitted"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "employer_mail_with_cv"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J3-ALERTS-003",
+@@ -2296,7 +3639,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400; no list_mail_ledger row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J4-ONBOARD-001",
+@@ -2331,7 +3701,32 @@
+    ],
+    "expected": [
+     "Works end to end: registration status; approval message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "register_pending_shown",
++     "staff_approve",
++     "approval_mail_delivered",
++     "first_signin"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "register_pending_shown",
++       "staff_approve",
++       "approval_mail_delivered",
++       "first_signin"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J4-ONBOARD-002",
+@@ -2366,7 +3761,31 @@
+    ],
+    "expected": [
+     "Works end to end: job id; search hit"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "credits_received",
++     "first_job_posted",
++     "job_live_searchable"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "credits_received",
++       "first_job_posted",
++       "job_live_searchable"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry (~1-1.5 h after fixture harness)"
++   }
+   },
+   {
+    "id": "J4-ONBOARD-003",
+@@ -2400,7 +3819,18 @@
+    ],
+    "expected": [
+     "Works end to end: payment receipt"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "not_built",
++      "ref": "(c) unknown, operator question: deliverables/greenjobs_migration_2026-11-06/FEASIBILITY_MATRIX.md:87, :98; MASTER_OPEN_ITEMS.md:29 A12"
++     }
++    ]
++   }
+   },
+   {
+    "id": "J4-ONBOARD-004",
+@@ -2435,7 +3865,28 @@
+    ],
+    "expected": [
+     "Refused safely: page text; no mail_events row; HTTP 410"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "pending_shows_pending_only",
++     "pending_cannot_post",
++     "no_approval_mail_before_approval",
++     "expired_link_refused"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "pending_shows_pending_only",
++       "pending_cannot_post",
++       "no_approval_mail_before_approval",
++       "expired_link_refused"
++      ]
++     }
++    ],
++    "note": "manual NO; mail absence = no mail_events row (D1 read)"
++   }
+   },
+   {
+    "id": "J4-NEG-001",
+@@ -2469,7 +3920,34 @@
+    ],
+    "expected": [
+     "Works end to end: HTTP 200; registration row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J4-NEG-002",
+@@ -2503,7 +3981,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 409 / near-match flag"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J4-NEG-003",
+@@ -2538,7 +4043,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400 field errors"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J4-NEG-004",
+@@ -2573,7 +4105,24 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 403/402"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "post_before_approval_refused",
++     "post_without_credits_refused"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "post_before_approval_refused",
++       "post_without_credits_refused"
++      ]
++     }
++    ],
++    "note": "manual NO"
++   }
+   },
+   {
+    "id": "J5-REGISTER-001",
+@@ -2608,7 +4157,42 @@
+    ],
+    "expected": [
+     "Works end to end: message id; profile text"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "register_submitted",
++     "link_delivered",
++     "session_opens",
++     "profile_created"
++    ],
++    "methods": [
++     {
++      "type": "smoke_check",
++      "checks": [
++       "account_sign_in_link",
++       "account_sign_in",
++       "browser_account_signin[{site}]"
++      ],
++      "covers": [
++       "session_opens"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "register_submitted",
++       "link_delivered",
++       "profile_created"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J5-REGISTER-002",
+@@ -2642,7 +4226,34 @@
+    ],
+    "expected": [
+     "Works end to end: account_cvs row; application id; alert message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J5-REGISTER-003",
+@@ -2677,7 +4288,37 @@
+    ],
+    "expected": [
+     "Refused safely: identical page text; inbox message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "expired_link_refused",
++     "reused_link_refused",
++     "existing_address_gets_signin_mail_no_new_account"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "expired_link_refused",
++       "reused_link_refused"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "existing_address_gets_signin_mail_no_new_account"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "note": "manual PARTIAL"
++   }
+   },
+   {
+    "id": "J5-NEG-001",
+@@ -2711,7 +4352,34 @@
+    ],
+    "expected": [
+     "Works end to end: HTTP 200; one application row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J5-NEG-002",
+@@ -2745,7 +4413,34 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 400"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J5-NEG-003",
+@@ -2780,7 +4475,21 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 413/415"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J5-NEG-004",
+@@ -2814,7 +4523,34 @@
+    ],
+    "expected": [
+     "Refused safely: one application row"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-WALK",
++      "covers": [
++       "objective"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ],
++    "automation_plan": "staging_write WRITE entry"
++   }
+   },
+   {
+    "id": "J5-NEG-005",
+@@ -2848,7 +4584,22 @@
+    ],
+    "expected": [
+     "Refused safely: stored value escaped; no execution"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ],
++    "note": "manual NO (load / mail volume / abuse): UNRESOLVED until runner"
++   }
+   },
+   {
+    "id": "J5-NEG-006",
+@@ -2882,7 +4633,22 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 429"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ],
++    "note": "manual NO (load / mail volume / abuse): UNRESOLVED until runner"
++   }
+   },
+   {
+    "id": "J6-EMAIL-001",
+@@ -2917,7 +4683,40 @@
+    ],
+    "expected": [
+     "Works end to end: Resend message id + inbox message id per type"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "staff_code",
++     "signin_link",
++     "approval",
++     "application_cv",
++     "alert",
++     "confirm",
++     "unsubscribe_confirm",
++     "ops_alert"
++    ],
++    "methods": [
++     {
++      "type": "manual_evidence",
++      "template": "MT-STAGING-MAIL",
++      "covers": [
++       "staff_code",
++       "signin_link",
++       "approval",
++       "application_cv",
++       "alert",
++       "confirm",
++       "unsubscribe_confirm",
++       "ops_alert"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-EMAIL-002",
+@@ -2951,7 +4750,22 @@
+    ],
+    "expected": [
+     "Refused safely: mail_events row; no second send"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ],
++    "note": "manual NO (load / mail volume / abuse): UNRESOLVED until runner"
++   }
+   },
+   {
+    "id": "J6-PERF-001",
+@@ -2988,7 +4802,33 @@
+    "expected": [
+     "Page load (loadEventEnd) <= 3000 ms laptop, <= 4000 ms phone; TTFB <= 800 ms",
+     "API max <= 800 ms (bar from PERF_TEST_2026-11-22: p95 < 800 ms)"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "public_latency",
++     "admin_list_concurrent",
++     "under_load"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "public_latency"
++      ]
++     },
++     {
++      "type": "smoke_check",
++      "checks": [
++       "admin_list_concurrency"
++      ],
++      "covers": [
++       "admin_list_concurrent"
++      ]
++     }
++    ],
++    "note": "under_load has no method: UNRESOLVED"
++   }
+   },
+   {
+    "id": "J6-PERF-002",
+@@ -3022,7 +4862,22 @@
+    ],
+    "expected": [
+     "Refused safely: HTTP 429 count; 0 5xx"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "staging_write",
++      "covers": [
++       "objective"
++      ]
++     }
++    ],
++    "note": "manual NO (load / mail volume / abuse): UNRESOLVED until runner"
++   }
+   },
+   {
+    "id": "J6-SEC-001",
+@@ -3058,7 +4913,21 @@
+     "HSTS max-age >= 31536000 with includeSubDomains on every response, the apex redirect included",
+     "X-Content-Type-Options nosniff, Referrer-Policy, Permissions-Policy on every response",
+     "HTML responses carry a CSP with frame-ancestors and X-Frame-Options DENY/SAMEORIGIN"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-SEC-002",
+@@ -3094,7 +4963,23 @@
+    "expected": [
+     "Every plain-HTTP request answers 301/308 to the https:// URL, never 200",
+     "CV and application routes answer 401/403 anonymously"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "headers",
++     "secret_scan"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "headers"
++      ]
++     }
++    ],
++    "note": "secret_scan has no method: UNRESOLVED"
++   }
+   },
+   {
+    "id": "J6-UX-001",
+@@ -3132,7 +5017,21 @@
+     "Account page button reads exactly 'Email me a sign-in link'",
+     "Access page offers 'Send login code'",
+     "No public page is wider than the 390 px viewport"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-UX-002",
+@@ -3169,7 +5068,34 @@
+    "expected": [
+     "No page is wider than 390 px",
+     "'Hide closed roles' is absent or changes the count"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "layout",
++     "no_clipped_labels"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "layout"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-VISUAL",
++      "covers": [
++       "no_clipped_labels"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-SMOKE-001",
+@@ -3210,7 +5136,34 @@
+     "Legacy domains end at the map target with 200, a valid certificate, and at least one role listed",
+     "live_jobs equals the /api/jobs count",
+     "Feeds are well-formed XML with at least one entry"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "public_up",
++     "admin_reachable_staff"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_ro",
++      "covers": [
++       "public_up"
++      ]
++     },
++     {
++      "type": "manual_evidence",
++      "template": "MT-PROD-STAFF",
++      "covers": [
++       "admin_reachable_staff"
++      ],
++      "waiver": {
++       "author": "proposal:contract-2026-12-15",
++       "ref": "ACCEPTANCE_CONTRACT.md s2/s4",
++       "approved": false
++      }
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-SMOKE-002",
+@@ -3244,7 +5197,21 @@
+    ],
+    "expected": [
+     "Refused safely: failing run + alert message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-SANITY-001",
+@@ -3278,7 +5245,21 @@
+    ],
+    "expected": [
+     "Works end to end: run report"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "live_signin",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-SANITY-002",
+@@ -3312,7 +5293,21 @@
+    ],
+    "expected": [
+     "Refused safely: deploy record; version id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-REGR-001",
+@@ -3345,7 +5340,21 @@
+    ],
+    "expected": [
+     "Works end to end: CI run id; evidence store"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   },
+   {
+    "id": "J6-REGR-002",
+@@ -3379,7 +5388,22 @@
+    ],
+    "expected": [
+     "Refused safely: blocked CI run id; alert message id"
+-   ]
++   ],
++   "verification": {
++    "required_coverage": [
++     "objective"
++    ],
++    "methods": [
++     {
++      "type": "runner",
++      "needs": "ci",
++      "covers": [
++       "objective"
++      ]
++     }
++    ]
++   }
+   }
+- ]
++ ],
++ "_verification_doc": "PROPOSAL 2026-12-15 acceptance contract (contract/ACCEPTANCE_CONTRACT.md): every case lists its verification methods and required_coverage; waivers approved=false until the operator signs off."
+ }
+--- a/tests/greenjobs_matrix/manual_evidence_templates.json
++++ b/tests/greenjobs_matrix/manual_evidence_templates.json
+@@ -0,0 +1,20 @@
++{
++  "_doc": "PROPOSAL 2026-12-15 (not approved). Manual evidence templates for the acceptance contract. A manual document is accepted only for a case whose verification lists the template; it is bound to app_sha + staging_run_id and expires with the sha or after max_age_h (clamped 1..168). Identities are role ids (op:/role:/qa:/staff:), never addresses. No personal data in steps, observed text or artifacts: synthetic gj-fixture- records and redacted screenshots only.",
++  "required_fields": ["kind", "schema", "case_id", "template", "app_sha", "staging_run_id", "environment", "operator", "verifier", "performed_at", "steps", "observed", "result", "covers", "sites", "artifacts"],
++  "templates": [
++    {"id": "MT-STAFF-OTP", "env_kind": "staging", "max_age_h": 72, "min_steps": 3, "min_artifacts": 1,
++     "description": "Staff member requests an Access/IdP code on staging-gj /admin, reads it in their own inbox, signs in. Artifact: redacted screenshot of the received message header (message id, received time) + /admin page."},
++    {"id": "MT-STAFF-CONSOLE", "env_kind": "staging", "max_age_h": 72, "min_steps": 2, "min_artifacts": 1,
++     "description": "Staff action in the staging-gj admin console on gj-fixture- records only. Artifact: screenshot or HAR of the result page/API response."},
++    {"id": "MT-STAGING-MAIL", "env_kind": "staging", "max_age_h": 72, "min_steps": 3, "min_artifacts": 1,
++     "description": "Flow on staging-gj that sends mail, run ONLY inside an operator-approved MAIL_RECIPIENT_ALLOWLIST window to the synthetic mailbox. Artifact: raw .eml of each received message (hash) + page screenshot."},
++    {"id": "MT-STAGING-WALK", "env_kind": "staging", "max_age_h": 72, "min_steps": 2, "min_artifacts": 1,
++     "description": "Browser walk-through on staging-gj with gj-fixture- accounts, no mail. Artifact: screenshots of each asserted state."},
++    {"id": "MT-VISUAL", "env_kind": "staging", "max_age_h": 72, "min_steps": 1, "min_artifacts": 2,
++     "description": "Visual check (clipped labels, layout) at desktop and mobile widths on both sites. Artifacts: one screenshot per viewport."},
++    {"id": "MT-PROD-STAFF", "env_kind": "live", "max_age_h": 24, "min_steps": 2, "min_artifacts": 1,
++     "description": "Post-promote, read-only staff check on production (sign-in + admin reachable). No production writes. Artifact: redacted screenshot."},
++    {"id": "MT-PROD-INBOX-SYNTH", "env_kind": "live", "max_age_h": 24, "min_steps": 3, "min_artifacts": 1,
++     "description": "Post-promote sign-in of a tagged synthetic production account (gj-fixture- prefix) through the synthetic mailbox. Artifact: raw .eml hash + profile page screenshot. Never a real customer account."}
++  ]
++}
+--- a/tests/greenjobs_redesign/test_staging_evidence_gate.py
++++ b/tests/greenjobs_redesign/test_staging_evidence_gate.py
+@@ -280,7 +280,8 @@
+ def test_runner_needs_match_the_runners():
+     src = (CODE / "matrix_signin.py").read_text(encoding="utf-8")
+     assert 'SIGNIN_NEEDS = ("live_signin", "ci", "live_write")' in src
+-    assert set(gate.RUNNER_NEEDS) == {"live_ro", "live_signin", "ci", "live_write"}
++    # acceptance-contract proposal: staging_write is a runner (cd_staging runs the matrix_signin WRITE table)
++    assert set(gate.RUNNER_NEEDS) == {"live_ro", "live_signin", "ci", "live_write", "staging_write"}
+ 
+ 
+ # --- every site the case lists needs its own PASS (PR 63 review) -------------------------------------------
+--- a/tests/greenjobs_redesign/test_acceptance_contract.py
++++ b/tests/greenjobs_redesign/test_acceptance_contract.py
+@@ -0,0 +1,254 @@
++"""Acceptance contract (PROPOSAL 2026-12-15, not approved): verification methods per case, coverage completeness,
++manual evidence bound to sha + staging run id, smoke ingestion and the verification lint. Offline: no network."""
++
++from __future__ import annotations
++
++import copy
++import datetime as dt
++import hashlib
++import json
++import subprocess
++import sys
++from pathlib import Path
++
++REPO = Path(__file__).resolve().parents[2]
++DEPLOY = REPO / "execution" / "gtm_client_workflows" / "greenjobs_redesign" / "deploy"
++sys.path.insert(0, str(DEPLOY))
++import release_count_gate as gate  # noqa: E402
++
++SHA, ENV, RUN = "a" * 40, "staging-gj", "cd-staging-1"
++NOW = dt.datetime(2026, 12, 15, 12, 0, tzinfo=dt.timezone.utc)
++ART = {"identity": "f" * 64}
++CSHA = "c" * 64
++APPROVED = {"author": "proposal:contract", "ref": "OPS-1", "approved": True}
++
++
++def _cases():
++    """Two synthetic pre_deploy cases: ALPHA (runner + smoke + manual), BETA (runner only)."""
++    return [
++        {"id": "J9-ALPHA-001", "phase": "pre_deploy", "needs": "live_ro", "sites": ["ie", "uk"], "matrix_status": "OPEN",
++         "verification": {"required_coverage": ["form", "apply_cv", "mail"], "methods": [
++             {"type": "runner", "needs": "live_ro", "covers": ["form"]},
++             {"type": "smoke_check", "checks": ["browser_apply_cv[{site}]"], "covers": ["apply_cv"]},
++             {"type": "manual_evidence", "template": "MT-STAGING-MAIL", "covers": ["mail"], "waiver": dict(APPROVED)}]}},
++        {"id": "J9-BETA-001", "phase": "pre_deploy", "needs": "staging_write", "sites": ["-"], "matrix_status": "OPEN",
++         "verification": {"required_coverage": ["objective"], "methods": [
++             {"type": "runner", "needs": "staging_write", "covers": ["objective"]}]}},
++    ]
++
++
++RUNNERS = {"live_ro": frozenset({"J9-ALPHA-001"}), "staging_write": frozenset({"J9-BETA-001"}),
++           "live_signin": frozenset(), "ci": frozenset(), "live_write": frozenset()}
++
++
++def _ev(cases, status="PASS", sha=SHA):
++    ms = []
++    for needs in {c["needs"] for c in cases}:
++        ms.append({"meta": {"run_id": RUN, "env": ENV, "cases_sha256": CSHA, "needs": needs},
++                   "rows": [{"case_id": c["id"], "site": s, "status": status}
++                            for c in cases if c["needs"] == needs for s in c["sites"]]})
++    ev = gate.build_evidence(ms, SHA, ENV, RUN, cases, CSHA, ART, now=NOW - dt.timedelta(hours=1))
++    ev["app_sha"] = sha
++    return ev
++
++
++def _smoke(sites=("ie", "uk"), status="pass", sha=SHA):
++    return {"env": ENV, "mode": "full", "sha": sha, "status": status,
++            "checks": [{"name": f"browser_apply_cv[{s}]", "status": status, "detail": "-"} for s in sites]}
++
++
++def _manual(**kw):
++    d = {"kind": gate.MANUAL_KIND, "schema": 1, "case_id": "J9-ALPHA-001", "template": "MT-STAGING-MAIL",
++         "app_sha": SHA, "staging_run_id": RUN, "environment": ENV, "operator": "op:qa-runner",
++         "verifier": "qa:verifier", "performed_at": (NOW - dt.timedelta(hours=2)).isoformat(),
++         "steps": ["open allowlist window", "submit gj-fixture- form", "read synthetic mailbox"],
++         "observed": "message received with expected subject", "result": "PASS", "covers": ["mail"],
++         "sites": ["ie", "uk"], "artifacts": [{"path": "a.eml", "sha256": "b" * 64}]}
++    d.update(kw)
++    return d
++
++
++def _acc(cases=None, ev=None, smoke=None, manual=None, **kw):
++    cases = cases or _cases()
++    return gate.check_acceptance(cases, CSHA, _ev(cases) if ev is None else ev, _smoke() if smoke is None else smoke,
++                                 [_manual()] if manual is None else manual, SHA, ENV, ART, now=NOW, runners=RUNNERS,
++                                 smoke=gate.smoke_catalogue(), templates=gate.load_templates(), **kw)
++
++
++# ── positive ──
++def test_complete_evidence_passes():
++    rep = _acc()
++    assert rep["verdict"] == "PASS", rep["problems"]
++    assert rep["counts"] == {"PASS": 2}
++
++
++def test_manual_artifact_rehash_accepts_matching_file(tmp_path):
++    (tmp_path / "a.eml").write_bytes(b"synthetic")
++    h = hashlib.sha256(b"synthetic").hexdigest()
++    rep = _acc(manual=[_manual(artifacts=[{"path": "a.eml", "sha256": h}])], artifact_root=tmp_path)
++    assert rep["verdict"] == "PASS", rep["problems"]
++
++
++# ── negative: evidence ──
++def test_missing_manual_evidence_is_incomplete():
++    rep = _acc(manual=[])
++    assert rep["verdict"] == "FAIL" and rep["cases"]["J9-ALPHA-001"]["status"] == "INCOMPLETE"
++    assert rep["cases"]["J9-ALPHA-001"]["uncovered"] == {"ie": ["mail"], "uk": ["mail"]}
++
++
++def test_missing_all_evidence_is_missing():
++    rep = gate.check_acceptance(_cases(), CSHA, None, None, [], SHA, ENV, ART, now=NOW, runners=RUNNERS,
++                                smoke=gate.smoke_catalogue(), templates=gate.load_templates())
++    assert rep["verdict"] == "FAIL"
++    assert {r["status"] for r in rep["cases"].values()} == {"MISSING"}
++
++
++def test_partial_site_coverage_is_incomplete():
++    rep = _acc(smoke=_smoke(sites=("ie",)))  # uk browser_apply_cv absent (as in staging run 5)
++    r = rep["cases"]["J9-ALPHA-001"]
++    assert r["status"] == "INCOMPLETE" and r["uncovered"] == {"uk": ["apply_cv"]}
++
++
++def test_wrong_sha_manual_evidence_rejected():
++    rep = _acc(manual=[_manual(app_sha="b" * 40)])
++    assert rep["cases"]["J9-ALPHA-001"]["status"] == "INCOMPLETE"
++    assert any("expires with its sha" in p for p in rep["problems"])
++
++
++def test_wrong_staging_run_manual_evidence_rejected():
++    rep = _acc(manual=[_manual(staging_run_id="cd-staging-0")])
++    assert rep["verdict"] == "FAIL" and any("staging run" in p for p in rep["problems"])
++
++
++def test_expired_manual_evidence_rejected():
++    rep = _acc(manual=[_manual(performed_at=(NOW - dt.timedelta(hours=73)).isoformat())])
++    assert rep["verdict"] == "FAIL" and any("expired" in p for p in rep["problems"])
++    rep = _acc(manual=[_manual(expires_at=(NOW - dt.timedelta(minutes=1)).isoformat())])
++    assert rep["verdict"] == "FAIL"
++
++
++def test_manual_on_case_that_does_not_allow_it_rejected():
++    rep = _acc(manual=[_manual(), _manual(case_id="J9-BETA-001", covers=["objective"], sites=["-"])])
++    assert any("J9-BETA-001/MT-STAGING-MAIL rejected: case does not allow" in p for p in rep["problems"])
++    rep = _acc(manual=[_manual(template="MT-STAGING-WALK")])
++    assert rep["cases"]["J9-ALPHA-001"]["status"] == "INCOMPLETE"
++
++
++def test_manual_verifier_rules():
++    for bad in ({"verifier": "proposal:contract"}, {"verifier": "someone@example.com"},
++                {"covers": ["form"]}, {"artifacts": [{"path": "a.eml", "sha256": "xyz"}]}, {"steps": ["one"]}):
++        rep = _acc(manual=[_manual(**bad)])
++        assert rep["cases"]["J9-ALPHA-001"]["status"] == "INCOMPLETE", bad
++
++
++def test_manual_artifact_hash_mismatch_rejected(tmp_path):
++    (tmp_path / "a.eml").write_bytes(b"other")
++    rep = _acc(artifact_root=tmp_path)
++    assert any("hash mismatch" in p for p in rep["problems"])
++
++
++def test_failures_fail_closed():
++    assert _acc(manual=[_manual(result="FAIL")])["cases"]["J9-ALPHA-001"]["status"] == "FAILED"
++    assert _acc(smoke=_smoke(status="fail"))["cases"]["J9-ALPHA-001"]["status"] == "FAILED"
++    assert _acc(ev=_ev(_cases(), status="FAIL"))["cases"]["J9-BETA-001"]["status"] == "FAILED"
++
++
++def test_runner_evidence_of_another_sha_is_ignored():
++    rep = _acc(ev=_ev(_cases(), sha="d" * 40))
++    assert rep["cases"]["J9-BETA-001"]["status"] == "MISSING" and rep["verdict"] == "FAIL"
++
++
++def test_smoke_of_another_sha_or_env_ignored():
++    _, p = gate.ingest_smoke(_smoke(sha="d" * 40), SHA, ENV)
++    assert p
++    st, p = gate.ingest_smoke(dict(_smoke(), env="live"), SHA, ENV)
++    assert st == {} and p
++
++
++def test_not_built_is_held():
++    c = _cases()
++    c[1]["matrix_status"] = "NOT-BUILT"
++    c[1]["verification"] = {"required_coverage": ["objective"], "methods": [{"type": "not_built", "ref": "GRE-X"}]}
++    rep = _acc(cases=c)
++    assert rep["cases"]["J9-BETA-001"]["status"] == "HELD" and rep["verdict"] == "FAIL"
++
++
++# ── lint ──
++def _lint(cases, **kw):
++    return gate.lint_verification(cases, RUNNERS, gate.smoke_catalogue(), gate.load_templates(), **kw)
++
++
++def test_lint_clean_fixture():
++    assert _lint(_cases()) == []
++
++
++def test_lint_unknown_smoke_check():
++    c = _cases()
++    c[0]["verification"]["methods"][1]["checks"] = ["browser_teleport[{site}]"]
++    probs = _lint(c)
++    assert any("[lint:unknown]" in p and "browser_teleport[ie]" in p for p in probs)
++    assert any("[lint:unresolved] J9-ALPHA-001" in p for p in probs)
++
++
++def test_lint_mandatory_case_without_method():
++    c = _cases()
++    c[1]["verification"]["methods"] = []
++    assert any("[lint:unresolved] J9-BETA-001: mandatory case has no verification method" in p for p in _lint(c))
++    c[1].pop("verification")
++    assert any("[lint:unresolved] J9-BETA-001" in p for p in _lint(c))
++
++
++def test_lint_unknown_runner_and_template():
++    c = _cases()
++    c[1]["verification"]["methods"][0]["needs"] = "live_inbox"
++    c[0]["verification"]["methods"][2]["template"] = "MT-NOPE"
++    probs = _lint(c)
++    assert any("runner need 'live_inbox' does not exist" in p for p in probs)
++    assert any("template 'MT-NOPE' does not exist" in p for p in probs)
++
++
++def test_lint_pending_waiver_and_wrong_env_template():
++    c = _cases()
++    c[0]["verification"]["methods"][2]["waiver"]["approved"] = False
++    assert any("[lint:pending]" in p for p in _lint(c))
++    assert _lint(c, allow_pending_waivers=True) == []
++    c[0]["verification"]["methods"][2]["template"] = "MT-PROD-STAFF"
++    assert any("is for live" in p for p in _lint(c))
++
++
++def test_staging_write_is_a_runner():
++    assert "staging_write" in gate.RUNNER_NEEDS
++    cases, _ = gate._cases()
++    cat = gate.runner_catalogue(cases)
++    assert {"J1-POST-001", "J1-POST-002", "J1-POST-004", "J1-POST-005", "J5-NEG-003"} <= cat["staging_write"]
++    assert "J1-SIGNIN-013" in cat["ci"] and "J1-LIST-001" in cat["live_signin"]
++    c = [copy.deepcopy(next(x for x in cases if x["id"] == "J1-POST-001"))]
++    assert gate.lint_verification(c, cat, gate.smoke_catalogue(), gate.load_templates()) == []
++
++
++def test_smoke_catalogue_covers_run5_names():
++    pats = gate.smoke_catalogue()
++    for n in ("account_sign_in_link", "browser_apply_cv[ie]", "security_headers[worker:uk]", "apply[no_cv]",
++              "alert_signup[uk]", "closed_status[link]"):
++        assert any(p.match(n) for p in pats), n
++    assert not any(p.match("apply[teleport]") for p in pats)
++
++
++# ── the real annotated registry ──
++def test_real_registry_annotated_and_lint_fails_on_unresolved():
++    cases, _ = gate._cases()
++    assert len(cases) == 97 and all(isinstance(c.get("verification"), dict) for c in cases)
++    nb = [c for c in cases if c.get("matrix_status") == "NOT-BUILT"]
++    assert len(nb) == 9 and all(m["type"] == "not_built" and m["ref"] for c in nb for m in c["verification"]["methods"])
++    probs = gate.lint_verification(cases, gate.runner_catalogue(cases), gate.smoke_catalogue(), gate.load_templates(),
++                                   allow_pending_waivers=True)
++    unresolved = {p.split()[1].rstrip(":") for p in probs if p.startswith("[lint:unresolved]")}
++    p0_no = {"J1-SIGNIN-008", "J1-SIGNIN-012", "J2-SIGNIN-004", "J2-JOBS-002", "J4-ONBOARD-004", "J4-NEG-004"}
++    assert p0_no <= unresolved and "J5-REGISTER-003" in unresolved
++    assert "J1-SIGNIN-001" not in unresolved  # manual YES resolves it once the waiver is approved
++
++
++def test_cli_lint_exit_code():
++    p = subprocess.run([sys.executable, str(DEPLOY / "release_count_gate.py"), "lint-verification"],
++                       capture_output=True, text=True, check=False)
++    assert p.returncode == 1 and "verification lint FAIL" in p.stdout
