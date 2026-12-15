@@ -77,7 +77,7 @@ def test_payments_not_built_fails():
 
 def test_seed_sql_idempotent():
     s = ms.seed_sql("ie")
-    assert s.count("\nINSERT OR IGNORE") == 4 and "DELETE" not in s
+    assert s.count("\nINSERT OR IGNORE") == 5 and "DELETE" not in s  # 4 employers + 1 matrix candidate
 
 
 def test_ci_cases_run_offline():

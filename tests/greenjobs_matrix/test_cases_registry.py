@@ -237,8 +237,10 @@ def test_recompute_port(mr):
         },
     ]
     assert [j["id"] for j in mr.recompute(jobs, q="ecolog")] == ["1", "3"]
-    assert [j["id"] for j in mr.recompute(jobs, q="the engineer")] == ["2"]
-    assert [j["id"] for j in mr.recompute(jobs, q="cafe")] == ["3"]
+    # J3-SEARCH-001 (15 Dec): the app's rule, board.js applyFilters: no stopwords dropped, no accent folding
+    assert [j["id"] for j in mr.recompute(jobs, q="senior engineer")] == ["2"]
+    assert mr.recompute(jobs, q="the engineer") == []
+    assert [j["id"] for j in mr.recompute(jobs, q="café")] == ["3"]
     assert [j["id"] for j in mr.recompute(jobs, loc="leinster")] == ["2"]
     assert [j["id"] for j in mr.recompute(jobs, sector="Water|Wind energy")] == [
         "2",

@@ -62,6 +62,11 @@ class Blocked(Exception):
     """The case cannot run here; the message is the exact reason."""
 
 
+class AddressUnavailable(Blocked):
+    """This one address cannot sign in (404 not seeded, 429 capped); another address may. Only this subclass lets
+    session_any fall over: any other failure (5xx, bad token, no cookie) is a real fault and stops the case."""
+
+
 
 
 def idem(seed: str) -> str:
@@ -70,6 +75,20 @@ def idem(seed: str) -> str:
 
 def emp_email(site: str, which: str) -> str:
     return f"matrix-employer-{which}-{site}@example.com"
+
+
+def cand_email(site: str) -> str:
+    """The matrix's own synthetic candidate, one per site (seed SQL), so J6-SANITY-001 does not share the Worker's
+    per-address sign-in cap (core.js recipientCapped: 3 an hour) with the deploy smoke's smoke-account address."""
+    return f"matrix-candidate-{site}@example.com"
+
+
+def candidate_pool(site: str) -> list[str]:
+    """Sign-in addresses J6-SANITY-001 may use, in order: the matrix's own per-site candidate, then the smoke account."""
+    return [cand_email(site), SMOKE_ACCOUNT]
+
+
+RETRY_AFTER_MAX_S = 30  # honour a 429 Retry-After up to this long, once; longer waits fall over to the next address
 
 
 def who(email: str) -> str:
@@ -217,6 +236,8 @@ class Ctx:
         reused by every later case, because issueToken caps each address (core.js recipientCapped: 3 an hour, 6 a day).
         """
         if email in self._sess:
+            if isinstance(self._sess[email], Blocked):
+                raise self._sess[email]
             if isinstance(self._sess[email], str):
                 raise Blocked(self._sess[email])
             return self._sess[email]
@@ -235,14 +256,28 @@ class Ctx:
                 svc=True,
             )
             if r.status == 404:
-                raise Blocked(
+                raise AddressUnavailable(
                     f"smoke-link 404 for the synthetic account {who(email)} on {self.env} ({self.site}): either the "
                     f"account is not seeded/active in the staging D1 (apply `matrix_signin.py --emit-seed-sql`), or "
                     f"ACCOUNT_DEBUG_HOOK is not \"1\" on the Worker env serving the {self.site} board (debugHookOn "
                     f"answers 404 when the hook is off); the Worker does not say which"
                 )
+            ra = _retry_after_s(r) if r.status == 429 else None
+            if ra is not None and ra <= RETRY_AFTER_MAX_S:
+                time.sleep(ra)
+                r = self.net.call(
+                    "POST",
+                    f"{self.board}/api/admin/accounts/smoke-link",
+                    {
+                        "Content-Type": "application/json",
+                        "Idempotency-Key": idem(f"{self.run_id}-{email}-retry"),
+                        "Origin": self.board,
+                    },
+                    json.dumps({"email": email}).encode(),
+                    svc=True,
+                )
             if r.status == 429:
-                raise Blocked(
+                raise AddressUnavailable(
                     f"smoke-link 429 rate_limited for {who(email)} ({self.site}): the Worker's per-address cap "
                     f"(core.js recipientCapped: 3 sign-in links an hour, 6 a day per address) is reached; it clears "
                     f"as the oldest link in the window ages out (1 h / 24 h after it was issued)"
@@ -275,13 +310,36 @@ class Ctx:
             )
             s = {"cookie": cookie, "csrf": me.get("csrf", "")}
         except Blocked as e:
-            self._sess[email] = str(e)
+            self._sess[email] = e
             raise
         self._sess[email] = s
         return s
 
+    def session_any(self, emails: list[str], notes: list | None = None) -> tuple[str, dict]:
+        """The first address of `emails` that signs in; (email, session). Only a 404 (not seeded) or 429 (capped)
+        on one address falls over to the next, and each skipped reason is appended to `notes`; any other failure
+        is raised at once. Blocked with every address's reason when none signs in."""
+        reasons = []
+        for em in emails:
+            try:
+                return em, self.session(em)
+            except AddressUnavailable as e:
+                reasons.append(str(e))
+                if notes is not None:
+                    notes.append(f"skipped {who(em)}: {e}")
+        raise Blocked("no synthetic candidate could sign in: " + " | ".join(reasons))
+
 
 # --------------------------------------------------------------------------- recorder
+
+
+def _retry_after_s(r: "Resp") -> float | None:
+    """Retry-After in seconds (delta form only); None when absent or not a number."""
+    v = (r.headers or {}).get("retry-after")
+    try:
+        return max(0.0, float(v)) if v is not None else None
+    except (TypeError, ValueError):
+        return None
 
 
 class Rec:
@@ -289,8 +347,9 @@ class Rec:
         self.checks, self.notes = [], []
 
     def check(self, name: str, ok: bool, detail: str = "") -> bool:
+        # "sub" is part of the row contract matrix_run's report writers read (run 49539347471: KeyError: 'sub').
         self.checks.append(
-            {"name": name, "ok": bool(ok), "detail": mr.short(detail, 240)}
+            {"sub": None, "name": name, "ok": bool(ok), "detail": mr.short(detail, 240)}
         )
         return bool(ok)
 
@@ -730,32 +789,62 @@ def c_j2_apps_002(ctx, rec):
         missf.status == 404,
         f"HTTP {missf.status}",
     )
-    if jobs:
-        a = ctx.net.call(
-            "GET",
-            f"{ctx.board}/employer/applications/?job={quote(jobs[0]['id'], safe='')}",
-            {"Cookie": s["cookie"], "Accept": "text/html"},
-        )
-        rec.check(
-            "applications page renders (no broken-link 5xx)",
-            a.status == 200,
-            f"HTTP {a.status}",
-        )
-        if "no cv" in a.text.lower() or "no file" in a.text.lower():
-            rec.notes.append("page shows the no-CV text")
-    rec.check(
-        "an application without a CV shows 'no CV' (needs one such row)",
-        any(
-            k
-            in ctx.net.call(
-                "GET",
-                f"{ctx.board}/employer/applications/",
-                {"Cookie": s["cookie"], "Accept": "text/html"},
-            ).text.lower()
-            for k in ("no cv", "no file", "no attachment")
-        ),
-        "text scan of the applications page",
+    nocv = find_no_cv_application(ctx, jobs, h)
+    if nocv is None:
+        if rec.failed:
+            return  # the 404 checks already FAIL the row
+        raise Blocked(NO_CV_FIXTURE_BLOCKER)
+    jid, app_id = nocv
+    page = ctx.net.call(
+        "GET",
+        f"{ctx.board}/employer/applications/?job={quote(jid, safe='')}",
+        {"Cookie": s["cookie"], "Accept": "text/html"},
     )
+    rec.check(
+        "applicants page of the job with a no-CV application renders",
+        page.status == 200,
+        f"HTTP {page.status}",
+    )
+    rec.check(
+        "an application without a CV shows 'no CV' (not a broken link)",
+        page.status == 200 and no_cv_text(page.text),
+        f"text scan of the applicants page for application {mr.short(str(app_id), 40)}",
+    )
+
+
+# Why J2-APPS-002 cannot self-seed its fixture through the app (verified against the release source, 15 Dec):
+NO_CV_FIXTURE_BLOCKER = (
+    "no application without a CV among employer A's jobs on staging, and the runner cannot create one: the app "
+    "refuses every CV-less application (routes/apply.js cv_required, operator 4 Dec; one-click apply answers "
+    "cv_missing), so such a row exists only as an imported legacy application, i.e. a direct staging D1 insert "
+    "(applications row on a matrix employer's job, no application_files, no cv_key), which needs wrangler and is "
+    "outside this runner's HTTP-only write path"
+)
+
+
+def no_cv_text(html: str) -> bool:
+    t = (html or "").lower()
+    return any(k in t for k in ("no cv", "no file", "no attachment"))
+
+
+def find_no_cv_application(ctx, jobs: list, h: dict):
+    """(job_id, application_id) of the first application with no files among the employer's own jobs, or None.
+    Reads at most 10 jobs (JSON applications route)."""
+    for j in (jobs or [])[:10]:
+        n = j.get("applications", j.get("apps_all"))
+        if isinstance(n, int) and n == 0:
+            continue  # the listing says no applications: skip the read
+        r = ctx.net.call(
+            "GET",
+            f"{ctx.board}/api/employer/jobs/{quote(str(j.get('id')), safe='')}/applications",
+            h,
+        )
+        b = r.json() if r.status == 200 else None
+        rows = (b.get("applications") if isinstance(b, dict) else b) or []
+        for a in rows:
+            if isinstance(a, dict) and not a.get("files") and not a.get("cv"):
+                return str(j.get("id")), a.get("id")
+    return None
 
 
 def c_j2_jobs_003(ctx, rec):
@@ -770,27 +859,38 @@ def c_j2_jobs_003(ctx, rec):
     )
 
 
+def pw_cookie(url: str, cookie: str) -> dict:
+    """A Playwright add_cookies entry for a `name=value` session cookie.
+
+    The session cookie is `__Host-gj_acct`: a __Host- cookie must be Secure, host-only and Path=/. Passing the page
+    URL (https://host/employer/) makes Playwright derive Path=/employer/, which Chromium rejects as "Invalid cookie
+    fields" (run 49539347471, J2-JOBS-003). So the URL is the origin root; sameSite is Playwright's exact casing."""
+    name, _, val = (cookie or "").partition("=")
+    name, val = name.strip(), val.split(";")[0].strip()
+    p = urlsplit(url)
+    if not name or p.scheme != "https" or not p.hostname:
+        raise Blocked(f"cannot build a browser cookie for {p.scheme}://{p.hostname}: no https origin or no cookie name")
+    return {
+        "name": name,
+        "value": val,
+        "url": f"https://{p.netloc}/",
+        "secure": True,
+        "httpOnly": True,
+        "sameSite": "Lax",
+    }
+
+
 def playwright_probe(url: str, cookie: str, width: int) -> dict:
     try:
         from playwright.sync_api import sync_playwright
     except ImportError as e:
         raise Blocked(f"playwright not installed: {e}")
-    name, _, val = cookie.partition("=")
+    ck = pw_cookie(url, cookie)
     try:
         with sync_playwright() as pw:
             b = pw.chromium.launch()
             c = b.new_context(viewport={"width": width, "height": 800})
-            c.add_cookies(
-                [
-                    {
-                        "name": name,
-                        "value": val,
-                        "url": url,
-                        "secure": True,
-                        "httpOnly": True,
-                    }
-                ]
-            )
+            c.add_cookies([ck])
             p = c.new_page()
             p.goto(url, wait_until="networkidle", timeout=45000)
             r = p.evaluate(
@@ -875,9 +975,11 @@ def c_j2_iso_002(ctx, rec):
 
 
 def c_j6_sanity_001(ctx, rec):
-    s = ctx.session(SMOKE_ACCOUNT)
+    used, s = ctx.session_any(candidate_pool(ctx.site), rec.notes)
     rec.check(
-        "candidate sign-in via hook", bool(s.get("cookie")), "session cookie issued"
+        "candidate sign-in via hook",
+        bool(s.get("cookie")),
+        f"session cookie issued for {who(used)}",
     )
     sr = ctx.net.call(
         "GET",
@@ -916,7 +1018,8 @@ def c_j6_sanity_001(ctx, rec):
             "apply (DRY_RUN, stored CV needed)",
             (ap.status == 201 and b.get("delivery") == "dry_run")
             or b.get("status") == "already_received"
-            or b.get("error") in ("cv_required", "no_cv"),
+            # cv_missing: one-click apply with no stored CV (accounts/routes.js, 409 + upload_url, "never a dead end")
+            or b.get("error") in ("cv_required", "no_cv", "cv_missing"),
             f"HTTP {ap.status} {b.get('delivery') or b.get('status') or b.get('error')}",
         )
     else:
@@ -1698,6 +1801,11 @@ def make_ctx(
 def run_one(case, site, env, ctx: Ctx | None) -> dict:
     t0 = time.monotonic()
     rec = Rec()
+    impl = {"ci": CI, "live_signin": SIGNIN}.get(case.get("needs"))
+    if impl is not None and case.get("id") not in impl:
+        return finish(
+            case, site, env, rec, t0, "BLOCKED", f"no implementation for {case.get('id')!r}", None
+        )
     try:
         if case["needs"] == "ci":
             CI[case["id"]](rec)
@@ -1731,10 +1839,6 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         return finish(
             case, site, env, rec, t0, "FAIL", str(e), ctx.board if ctx else None
         )
-    except KeyError as e:
-        return finish(
-            case, site, env, rec, t0, "BLOCKED", f"no implementation for {e}", None
-        )
     except Exception as e:  # the check itself broke: loud, with the type
         return finish(
             case,
@@ -1760,18 +1864,24 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
             continue
         for site in mr.case_sites(c, ["ie", "uk"]):
             ctx = None
-            if site != "-":
-                ctx = ctxs.get(site) or ctxs.setdefault(
-                    site,
-                    make_ctx(
-                        env if env in envs["envs"] else RELEASE_TARGET,
+            try:
+                if site != "-":
+                    ctx = ctxs.get(site) or ctxs.setdefault(
                         site,
-                        envs,
-                        max(1.0, gap),
-                        out_dir,
-                    ),
+                        make_ctx(
+                            env if env in envs["envs"] else RELEASE_TARGET,
+                            site,
+                            envs,
+                            max(1.0, gap),
+                            out_dir,
+                        ),
+                    )
+                row = run_one(c, site, env, ctx)
+            except Exception as e:  # one broken case costs one row, never the run
+                row = finish(
+                    c, site, env, Rec(), time.monotonic(), "BLOCKED",
+                    f"case setup crashed: {type(e).__name__}: {mr.short(e, 200)}", None,
                 )
-            row = run_one(c, site, env, ctx)
             rows.append(row)
             print(
                 f"{c['id']:<18} {site:<2} {row['status']:<8} {mr.short(row['reason'], 110)}",
@@ -1796,6 +1906,10 @@ def seed_sql(site: str) -> str:
             f"SELECT '{em}', e.id, 'active', NULL, '{TAG}', '{ts}', '{ts}' FROM employers e WHERE e.site = '{site}' AND EXISTS (SELECT 1 FROM jobs j WHERE j.employer_id = e.id) "
             f"AND e.id LIKE '%syn%' ORDER BY e.id LIMIT 1 OFFSET {i};"
         )
+    em = cand_email(site)
+    out.append(
+        f"INSERT OR IGNORE INTO accounts (id, email_norm, status, first_name, last_name, created_at, updated_at) VALUES ('acct:matrix-candidate-{site}', '{em}', 'active', 'Matrix', 'Candidate', '{ts}', '{ts}');"
+    )
     return "\n".join(out) + "\n"
 
 
