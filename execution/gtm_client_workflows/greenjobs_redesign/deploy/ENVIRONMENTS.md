@@ -188,9 +188,12 @@ unchanged by the synthetic rows (stats 133 IE / 81 UK = list).
 
 **Access with a service token (DONE 6 Dec, `access: board_service_token`, `smoke_mode: full`).** Access app
 `e41ed8c2…` (pages.dev `/admin`, `/api/admin` of both boards; staff OIDC IdP + PIN for people) has a Service Auth
-policy for the staging-only smoke service token `bf831f2c70d78d55467fdbed3c88cef8.access` (GreenJobs' account; its
-secret lives only in the staging smoke env, `.tmp/greenjobs_smoke/staging_gj_token.env` in the cloud session, and
-must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`). `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
+policy for the staging-only smoke service token. Since 15 Dec that is `greenjobs-staging-gj-github-actions`
+(client id `77fce93529c875b10d5f39cbc79dcaa9.access`, Access policy "GreenJobs staging GitHub Actions" on the
+STAGING-GJ app only, expires 15 Dec 2027); its pair lives only in the GitHub `staging-gj` environment secrets
+`GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID` / `_SECRET` and must override the env's ProdCraft `GREENJOBS_SMOKE_ACCESS_*`.
+No script rotates it (MISTAKES_LEDGER 22). The earlier token `bf831f2c…c88cef8.access` stays in Access but is no
+longer allowlisted. `[env.staging-gj]` + `[env.staging-gj-uk]` list that id
 in `ACCESS_SERVICE_TOKEN_IDS` (the Worker still limits it to `SERVICE_SCOPES`: create / read / close a job, the
 console list, the smoke sign-in hook, the CV manifest; staff routes answer 403); `ACCOUNT_DEBUG_HOOK = "1"` on IE
 only (the account flow runs on the IE board; `debugHookOn` also needs DRY_RUN + MAIL_PROVIDER none). Production's
