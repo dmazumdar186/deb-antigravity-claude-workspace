@@ -1,0 +1,71 @@
+# GreenJobs maintenance release 2026-12-15: GO/NO-GO package
+
+Prepared 15 Dec 2026, 19:00 CET. **Verdict: NO-GO.** Nothing is broken; the verdict is NO-GO because operator decisions are pending (section 4). No production change has been made.
+
+Evidence levels: E1 source-inspected, E2 test-executed, E3 staging-observed, E4 production-observed.
+
+## 1. Identity (the 22-item package, section 16 of the directive)
+
+| # | Item | Value | Level |
+|---|---|---|---|
+| 1 | Production (baseline) sha | 78e6043442f9cbf7f1006c4da947539b3171d960, worker_version e8e2b26b-2d84-4bdc-a49e-dd7b2de6009d | E4 |
+| 2 | LKG recorded | bootstrap run 49587301300 (Pages ie 0cca8547, uk af019a68) | E3 |
+| 3 | Candidate sha | eea8efdd6d577c025545c0d51214a879446ba50d on `release/2026-12-15-small-fixes` (fast-forward from 4b26384) | E2 |
+| 4 | Candidate scope | 78e6043..eea8efd: 52 files, +3337/-259; 0 migrations, 0 unmapped runtime changes | E2 |
+| 5 | Excluded from the batch | GRE-11 erase (899571f), legacy-domain redirect config (5533aad), board logos (eea8efd, depend on redirects), migration 0022, main-only changes | E1/E2 |
+| 6 | Tooling sha (main) | 770e6d00c04fd3850851057f1941f8bf136d46f4 (moving ref today; pinned in the correction) | E1 |
+| 7 | Generated assets | export run twice: zero diff, site_assets.gen.js sha256 c88a223f (stable) | E2 |
+| 8 | Committed site/ snapshot | not reproducible locally (248 mod / 22 new); release rebuilds Pages from live data, so the snapshot does not ship | E1, non-blocking |
+| 9 | Branch CI (candidate's own jobs) | run 49600307014: success (sast, python-pytest, tests) | E3 (Actions) |
+| 10 | Full local suite | run_tests.sh EXIT 0, ALL GREEN: pytest 335+38, node 728 pass/0 fail/2 skip, 31/0, ops 389, unit+integration 1373/0/0, release 305, dashboard 15, Quick Match 25/0 | E2 |
+| 11 | Trusted main CI vs candidate (Option A) | sast 4/4, worker-vitest 255/0, python-pytest 308/0, journeys 12/0, security 110 pass / 2 fail (P2-17, P2-18), tests 1865/0/2 skip | E2 |
+| 12 | Quick Match privacy | IE + UK, JS on and off: marker never in URL, fragment, navigations, ~105 requests, storage, cookies, IndexedDB, cache, history; no share control | E2 (static pages); Worker-rendered list pages not yet browser-checked |
+| 13 | Schema / data compatibility | no migration in the diff; deploy applies 0001..0021 idempotently on staging; production applies migrations only after a Time Travel bookmark | E1/E2 |
+| 14 | Mail | staging DRY_RUN="1": no mail sent; tests prove dry-run answers the same | E2 |
+| 15 | Staging deploy + full smoke | NOT YET: CD run 49604014671 refused at `authorize` (eea8efd not in release_branches.json). PR #78 adds it | E3 pending |
+| 16 | Maintenance gate | FAIL (run 49571120578 on 4b26384; local impact on eea8efd) | E2 |
+| 17 | Rollback | Worker + Pages auto-rollback on promote/smoke/record failure (drill tests pass); D1 never auto-restored | E1/E2 |
+| 18 | D1 restore drill | not drilled | open |
+| 19 | Locks | local lease tested; R2 lock stale-after-120-min untested | E1 |
+| 20 | Evidence freshness | 24 h default; baseline_sha must equal LKG | E1 |
+| 21 | Policy correction | `claude/gj-trusted-ci-gate` 6e38a89: 717 tests pass; not merged | E2 |
+| 22 | Post-release check | staff sign-in IE + UK, /api/admin/jobs 200, real apply with CV, mail in inbox; roll back first on any failure | plan |
+
+## 2. Gate verdict on eea8efd with the trusted-CI correction (local, real job results)
+
+1. As run: FAIL. Blocked by security (P2-17, P2-18), tests (2 skips), ci_config, routing, 5 NOT-BUILT cases.
+2. If P2-17/18 were fixed: FAIL. Blocked by 2 skips, ci_config, 5 NOT-BUILT.
+3. If the 2 named skips were also allowed: only J1-COMPANY-004 and J1-ACCOUNTS-003..006 (NOT-BUILT) remain.
+
+The negative proofs (D2): 17 binding negatives plus 6 jobs x (missing / failed / skipped / non-zero exit) all FAIL as required; 9 app-path overlay attempts refused.
+
+## 3. Blocker register
+
+| ID | Failure | Root cause | Class | Pre-existing | Resolution | Needs | Status |
+|---|---|---|---|---|---|---|---|
+| R1 | GRE-11 erase in batch | merged into release branch | destructive data | no | reverted 899571f | none | closed (E2) |
+| R2 | redirect capability changed | 01527b5/1b6acbb | prod config | no | restored 5533aad | none | closed (E2) |
+| R3 | board logos wrong without ?board= | keyed on redirect param | UX | no | held back eea8efd | ships with redirects | closed (E2) |
+| R4 | worker-vitest, journeys, security jobs absent | release line has 3 jobs, policy needs 6 | process | yes | trusted CI from pinned main | merge approval | correction ready |
+| R5 | ci_config blocks | any CI change blocks | process | yes | non-blocking only when trusted CI covers all jobs clean | merge approval | correction ready |
+| R6 | required test files absent at sha | tests exist only on main | process | yes | overlay-only test evidence | merge approval | cleared in correction |
+| R7 | P2-17, P2-18 folder add ignores CV visibility / entitlement | fix c5c2cdb only on main; production has the gap | security | yes | include c5c2cdb | scope expansion | open |
+| R8 | security suites race in parallel | shared prepareRun | test infra | yes | --test-concurrency=1 | in correction | cleared |
+| R9 | 4 staff-identity cases fail by construction | no staging staff Access identity | process | yes | staging staff identity | operator-held code | open |
+| R10 | 5 NOT-BUILT cases required | matrix marks them NOT-BUILT | policy | yes | operator decision (build, or treat identical baseline/candidate as non-blocking) | approval | open |
+| R11 | tooling not pinned | workflows check out `main` | provenance | yes | tooling_sha pinned, promote refuses empty | merge approval | correction ready |
+| R12 | R2 stale lock untested | no test | recovery | yes | add test | none | open (low) |
+| R13 | D1 restore not drilled | never automatic | recovery | yes | staged drill | window | open |
+| R14 | site/ snapshot not reproducible | snapshot stale | build | yes | deploy rebuilds | none | non-blocking |
+| R15 | 2 skips in tests job (GRE-5 editor corpus, render sweep) | need a production export (personal data) | process | yes | allow exactly those 2 named skips with reason text checked | approval | open |
+| R16 | eea8efd not authorized for staging | allowlist lists 4b26384 | process | no | PR #78 (one line) | protected merge | open |
+
+## 4. Decisions needed from the operator
+
+1. Merge PR #78 (authorize eea8efd), so staging CD runs deploy + full smoke on the candidate.
+2. Approve merging the trusted-CI correction (`claude/gj-trusted-ci-gate`).
+3. Allow the 2 named corpus skips (R15), or provide a sanitised corpus path.
+4. NOT-BUILT cases (R10): decide how the gate treats them.
+5. Include c5c2cdb (R7, pre-existing security gap) in this release, or ship it next.
+6. Staging staff identity for R9.
+7. Production promotion, after 1-6 and a staging smoke with 0 SKIP.
