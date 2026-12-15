@@ -94,11 +94,11 @@ def test_sector_domains_forward_to_sector_pages(built):
     )
     assert (
         items["windjobsuk.com/"]["target_url"]
-        == "https://www.greenjobs.co.uk/uk/jobs/?board=windjobs&sector=Wind%20energy"
+        == "https://www.greenjobs.co.uk/uk/jobs/?sector=Wind%20energy"
     )
     # 3 Dec switch: landing pages are a build-time snapshot; every sector domain forwards to the LIVE board
     assert items["ecologyjobsuk.com/"]["target_url"] == (
-        "https://www.greenjobs.co.uk/uk/jobs/?board=ecologyjobs&sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity")
+        "https://www.greenjobs.co.uk/uk/jobs/?sector=Ecology%2C%20nature%20recovery%20%26%20biodiversity")
     assert not any("-jobs-uk/" in items[d + "/"]["target_url"] for d in C.SECTOR_DOMAINS)
 
 
