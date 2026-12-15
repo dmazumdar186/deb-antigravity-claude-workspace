@@ -257,7 +257,9 @@ jobs:
         if: always() && steps.promote.outcome == 'success'
         run: |
           [ -f "$LEDGER/smoke.json" ] || echo '{"env":"production","sha":"'"$SHA"'","status":"fail","mode":"read_only","checks":[{"name":"smoke_did_not_run","status":"fail"}]}' > "$LEDGER/smoke.json"
-          python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json"
+          # a missing post_deploy_gate.json (smoke step died first) fails closed: recorded as fail + rolled_back
+          python "$GJ/release.py" record-smoke --ledger-dir "$LEDGER" --smoke "$LEDGER/smoke.json" \
+            --post-deploy-gate "$LEDGER/post_deploy_gate.json"
 
       - name: Automatic rollback (Worker + Pages to the recorded previous versions)
         id: rollback

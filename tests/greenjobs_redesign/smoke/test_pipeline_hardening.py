@@ -214,6 +214,40 @@ def test_record_smoke_exits_nonzero_on_fail_and_on_full_mode_skip(tmp_path):
     assert release.main(["record-smoke", "--ledger-dir", str(tmp_path), "--smoke", str(p)]) == 0
 
 
+def _record(tmp_path, gate=None, write=True):
+    p = _ledger(tmp_path, "pass", [{"name": "x", "status": "pass"}], mode="read_only")
+    g = tmp_path / "post_deploy_gate.json"
+    if write:
+        g.write_text(json.dumps(gate) if isinstance(gate, dict) else str(gate), encoding="utf-8")
+    rc = release.main(["record-smoke", "--ledger-dir", str(tmp_path), "--smoke", str(p), "--post-deploy-gate", str(g)])
+    return rc, json.loads((tmp_path / "deploy_record.json").read_text())
+
+
+def test_record_smoke_reads_post_deploy_gate(tmp_path):
+    """PR 63 review: a passing smoke.json is never recorded as pass when the production_only post-deploy check failed
+    (that failure rolls the release back): fail + rolled_back for that sha. Missing / unreadable / other-sha fail closed."""
+    rc, rec = _record(tmp_path, {"gate": "post_deploy_production_only", "verdict": "PASS", "sha": SHA})
+    assert rc == 0 and rec["smoke"]["status"] == "pass" and rec["smoke"]["post_deploy_gate"] == "pass"
+    assert "rolled_back" not in rec
+    for bad, write in (({"verdict": "FAIL", "sha": SHA, "problems": ["[failed] J1-SIGNIN-006: EXPECTED-FAIL"]}, True),
+                       ({"verdict": "PASS", "sha": "b" * 40}, True),
+                       ({"sha": SHA}, True),
+                       ("not json", True),
+                       (None, False)):
+        rc, rec = _record(tmp_path, bad, write)
+        assert rc == 1, bad
+        assert rec["smoke"]["status"] == "fail" and rec["smoke"]["post_deploy_gate"] == "fail", bad
+        assert rec["rolled_back"] is True and rec["sha"] == SHA and rec["smoke"]["post_deploy_problem"], bad
+    rows = [json.loads(x) for x in (tmp_path / "ledger.jsonl").read_text().splitlines()]
+    assert [r["smoke"]["status"] for r in rows if r["event"] == "smoke"] == ["pass"] + ["fail"] * 5
+
+
+def test_promote_workflow_record_step_passes_the_post_deploy_gate():
+    wf = (ROOT / ".github/workflows/greenjobs_promote.yml").read_text(encoding="utf-8")
+    rec = next(s for s in yaml.safe_load(wf)["jobs"]["promote"]["steps"] if s.get("id") == "record")
+    assert '--post-deploy-gate "$LEDGER/post_deploy_gate.json"' in rec["run"]
+
+
 def test_verify_promotable_refuses_any_skip_or_fail(cfg):
     rec = {"env": "staging-gj", "sha": SHA, "executed": True,
            "smoke": {"status": "pass", "mode": "full", "failed": [], "skipped": ["write_flow"]}}

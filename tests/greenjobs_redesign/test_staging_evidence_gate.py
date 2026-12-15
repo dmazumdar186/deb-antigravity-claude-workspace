@@ -44,7 +44,7 @@ def _passable():
 
 def _ev(cases, cases_sha, status="PASS", **kw):
     m = {"meta": {"run_id": RUN, "env": ENV, "cases_sha256": cases_sha, "needs": "live_ro"},
-         "rows": [{"case_id": c["id"], "site": "ie", "status": status} for c in cases]}
+         "rows": [{"case_id": c["id"], "site": s, "status": status} for c in cases for s in c["sites"]]}
     return gate.build_evidence([m], SHA, ENV, RUN, cases, cases_sha, ART, now=NOW - dt.timedelta(hours=1)) | kw
 
 
@@ -58,6 +58,13 @@ def test_all_97_cases_have_a_phase_and_reason():
     assert len(cases) == 97 and len({c["id"] for c in cases}) == 97
     assert all(c.get("phase") in gate.PHASES and str(c.get("phase_reason", "")).strip() for c in cases)
     assert len(gate.phase_ids(cases, "pre_deploy")) + len(gate.phase_ids(cases, "production_only")) == 97
+    # 15 Dec review: J2-SIGNIN-002 moved to pre_deploy (staging seed accounts reproduce each pattern) -> 93 / 4
+    assert len(gate.phase_ids(cases, "pre_deploy")) == 93 and len(gate.phase_ids(cases, "production_only")) == 4
+    by_id = {c["id"]: c for c in cases}
+    assert by_id["J2-SIGNIN-002"]["phase"] == "pre_deploy"
+    # J1-SIGNIN-006 keeps its EXPECTED-FAIL status, which never counts as a PASS
+    assert by_id["J1-SIGNIN-006"]["matrix_status"].startswith("EXPECTED-FAIL")
+    assert gate.held_status(by_id["J1-SIGNIN-006"]) == "EXPECTED-FAIL"
 
 
 def test_valid_evidence_passes():
@@ -163,10 +170,11 @@ def test_build_evidence_refuses_foreign_run():
 def test_build_evidence_prefers_the_cases_own_runner():
     cases, sha = _passable()
     cid = next(c["id"] for c in cases if c["needs"] == "live_signin")
+    sites = next(c["sites"] for c in cases if c["id"] == cid)
     other = {"meta": {"run_id": RUN, "env": ENV, "cases_sha256": sha, "needs": "live_ro"},
-             "rows": [{"case_id": cid, "site": "ie", "status": "NOT_AUTOMATED"}]}
+             "rows": [{"case_id": cid, "site": s, "status": "NOT_AUTOMATED"} for s in sites]}
     own = {"meta": {"run_id": RUN, "env": ENV, "cases_sha256": sha, "needs": "live_signin"},
-           "rows": [{"case_id": cid, "site": "ie", "status": "PASS"}]}
+           "rows": [{"case_id": cid, "site": s, "status": "PASS"} for s in sites]}
     for order in ([other, own], [own, other]):
         ev = gate.build_evidence(order, SHA, ENV, RUN, cases, sha, ART)
         assert ev["cases"][cid]["status"] == "PASS"
@@ -270,3 +278,97 @@ def test_runner_needs_match_the_runners():
     src = (CODE / "matrix_signin.py").read_text(encoding="utf-8")
     assert 'SIGNIN_NEEDS = ("live_signin", "ci", "live_write")' in src
     assert set(gate.RUNNER_NEEDS) == {"live_ro", "live_signin", "ci", "live_write"}
+
+
+# --- every site the case lists needs its own PASS (PR 63 review) -------------------------------------------
+def test_partial_site_pass_is_incomplete():
+    cases, sha = _passable()
+    cid = next(c["id"] for c in cases if c["phase"] == "pre_deploy" and c["sites"] == ["ie", "uk"])
+    ev = _ev(cases, sha)
+    del ev["cases"][cid]["sites"]["uk"]  # PASS on ie only, status still forged PASS
+    rep = _check(ev, cases, sha)
+    assert rep["verdict"] == "FAIL" and rep["classes"] == ["incomplete"]
+    assert any(cid in p and "uk" in p for p in rep["problems"])
+    assert rep["pre_deploy_pass"] == rep["phase_counts"]["pre_deploy"] - 1
+
+
+def test_build_evidence_marks_partial_site_pass_incomplete():
+    cases, sha = _passable()
+    cid = next(c["id"] for c in cases if c["phase"] == "pre_deploy" and c["sites"] == ["ie", "uk"])
+    m = {"meta": {"run_id": RUN, "env": ENV, "cases_sha256": sha, "needs": "live_ro"},
+         "rows": [{"case_id": c["id"], "site": s, "status": "PASS"} for c in cases for s in c["sites"]
+                  if not (c["id"] == cid and s == "uk")]}
+    ev = gate.build_evidence([m], SHA, ENV, RUN, cases, sha, ART, now=NOW - dt.timedelta(hours=1))
+    assert ev["cases"][cid]["status"] == "INCOMPLETE" and ev["cases"][cid]["missing_sites"] == ["uk"]
+    rep = _check(ev, cases, sha)
+    assert rep["verdict"] == "FAIL" and rep["classes"] == ["incomplete"]
+
+
+def test_site_independent_case_needs_its_dash_row():
+    cases, sha = _passable()
+    cid = next(c["id"] for c in cases if c["phase"] == "pre_deploy" and c["sites"] == ["-"])
+    ev = _ev(cases, sha)
+    ev["cases"][cid]["sites"] = {"ie": "PASS"}  # a row on another site does not stand in for "-"
+    assert _check(ev, cases, sha)["classes"] == ["incomplete"]
+
+
+# --- an override can never skip the staging-evidence check (PR 63 review) ----------------------------------
+@pytest.fixture
+def override_ok(monkeypatch):
+    seen = []
+    monkeypatch.setattr(release, "apply_gate_override",
+                        lambda args, now=None: seen.append(args.gate_override) or {"verdict": "OVERRIDE"})
+    return seen
+
+
+def _ovr_argv(tmp_path, ev, execute=False):
+    ov = tmp_path / "override.json"
+    ov.write_text("{}", encoding="utf-8")
+    return _argv(tmp_path, ev, execute) + ["--gate-override", str(ov)]
+
+
+def test_override_with_missing_evidence_refused_even_on_dry_run(promote_spy, override_ok, tmp_path, capsys):
+    assert release.main(_ovr_argv(tmp_path, None)) == 3
+    assert promote_spy == [] and len(override_ok) == 1
+    assert "[missing]" in capsys.readouterr().err
+
+
+def test_override_with_missing_evidence_refused_on_execute(promote_spy, override_ok, tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(release, "ci_deploy_problem", lambda *a, **k: None)
+    monkeypatch.setattr(release, "config_preflight", lambda *a, **k: [])
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("GITHUB_ENVIRONMENT", "production")
+    monkeypatch.setenv("GREENJOBS_RELEASE_TARGET", "production")
+    assert release.main(_ovr_argv(tmp_path, None, execute=True) + ["--authorised-by", "test"]) == 3
+    assert promote_spy == [] and "[missing]" in capsys.readouterr().err
+
+
+def test_override_with_failed_evidence_refused(promote_spy, override_ok, tmp_path, capsys):
+    cases, sha = _real()  # the real registry cannot pass today
+    assert release.main(_ovr_argv(tmp_path, _ev(cases, sha))) == 3
+    assert promote_spy == [] and len(override_ok) == 1
+    assert "staging evidence gate FAIL" in capsys.readouterr().err
+
+
+def test_invalid_override_still_refused(promote_spy, tmp_path, capsys):
+    assert release.main(_ovr_argv(tmp_path, None)) == 3 and promote_spy == []
+    assert "gate override" in capsys.readouterr().err
+
+
+def test_override_never_stands_in_for_passing_evidence(promote_spy, override_ok, tmp_path, monkeypatch):
+    cases, sha = _passable()
+
+    def fake(path, s, env, max_age_h=24, **kw):
+        ev = json.loads(Path(path).read_text(encoding="utf-8"))
+        return gate.check_evidence(ev, s, env, cases, sha, ART, max_age_h, NOW)
+
+    monkeypatch.setattr(gate, "run_check_evidence", fake)
+    ev = _ev(cases, sha)
+    ev["cases"][gate.phase_ids(cases, "pre_deploy")[0]] |= {"status": "FAIL", "sites": {"ie": "FAIL", "uk": "FAIL"}}
+    assert release.main(_ovr_argv(tmp_path, ev)) == 3 and promote_spy == []
+    assert release.main(_ovr_argv(tmp_path, _ev(cases, sha))) == 0 and len(promote_spy) == 1
+
+
+def test_cloud_release_no_longer_wires_an_override():
+    src = (CODE / "deploy" / "cloud_release.sh").read_text(encoding="utf-8")
+    assert "GJ_GATE_OVERRIDE" not in src and "--gate-override" not in src

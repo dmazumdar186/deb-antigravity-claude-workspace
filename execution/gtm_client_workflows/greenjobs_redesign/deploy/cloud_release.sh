@@ -117,8 +117,7 @@ elif [ "$MODE" = promote ]; then
   # look like this run's deploy and trigger a rollback to ITS previous release. Only this run's record may be read.
   rm -f "$LEDGER/deploy_record.json" "$LEDGER/smoke.json"
   rc=0; python3 "$GJ/release.py" promote --execute --sha "$SHA" --ledger-dir "$LEDGER" \
-    --staging-record staging_ledger/deploy_record.json \
-    ${GJ_GATE_OVERRIDE:+--gate-override "$GJ_GATE_OVERRIDE" --smoke-result staging_ledger/smoke.json} || rc=$?
+    --staging-record staging_ledger/deploy_record.json || rc=$?
   if [ "$rc" != 0 ]; then
     # DECISION 4: a failed promote is recovered to the EXACT stored last-known-good, never to an older ledger record.
     # Dry-run first (logs the plan, no network), then the explicit --execute. Nothing to do if no intent exists.

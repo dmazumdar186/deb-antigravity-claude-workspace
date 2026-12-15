@@ -258,6 +258,16 @@ def held_status(case: dict) -> str | None:
     return HELD_STATUS.get(str(case.get("matrix_status")))
 
 
+def required_sites(case: dict) -> list[str]:
+    """Sites a case must PASS on: its registry `sites` list ("-" = site-independent, one row with site "-"), the same
+    rule matrix_run.case_sites applies. An empty list is a registry defect and leaves nothing to satisfy it."""
+    return [str(s) for s in (case.get("sites") or [])]
+
+
+def missing_sites(case: dict, sites: dict) -> list[str]:
+    return [s for s in required_sites(case) if s not in sites]
+
+
 def _row_status(statuses: list[str]) -> str:
     if not statuses:
         return "NOT_RUN"
@@ -313,7 +323,12 @@ def build_evidence(
             continue
         sites = per[c["id"]]
         st = held_status(c) or _row_status(list(sites.values()))
+        gap = missing_sites(c, sites)
+        if st == "PASS" and (gap or not required_sites(c)):
+            st = "INCOMPLETE"  # a PASS on some of the case's sites is not a PASS of the case
         out_cases[c["id"]] = {"phase": c.get("phase"), "status": st, "sites": sites, "matrix_status": c.get("matrix_status")}
+        if gap:
+            out_cases[c["id"]]["missing_sites"] = gap
     return {
         "kind": EVIDENCE_KIND,
         "schema": 1,
@@ -395,15 +410,27 @@ def check_evidence(
         if absent:
             probs.append(("incomplete", f"{len(absent)} pre_deploy case(s) absent from evidence: {absent}"))
         reg = {c["id"]: c for c in cases}
+        site_gaps: dict[str, list[str]] = {}
         for cid in pre:
             if cid not in ev["cases"]:
                 continue
             r = ev["cases"][cid] if isinstance(ev["cases"][cid], dict) else {}
             sites = r.get("sites") if isinstance(r.get("sites"), dict) else {}
             st = held_status(reg[cid]) or str(r.get("status"))
+            if st == "INCOMPLETE":  # build-evidence's mark for a partial-site PASS: judged from the site rows below
+                st = "PASS"
             if st == "PASS" and (not sites or any(v != "PASS" for v in sites.values())):
                 st = _row_status([str(v) for v in sites.values()]) if sites else "NOT_RUN"
+            gap = missing_sites(reg[cid], sites)
+            if st == "PASS" and (gap or not required_sites(reg[cid])):
+                # every site the case lists needs its own PASS row; a partial PASS is incomplete, never a PASS
+                site_gaps[cid] = gap or ["<registry lists no sites>"]
+                continue
             by_status.setdefault(st, []).append(cid)
+        if site_gaps:
+            probs.append(("incomplete", f"{len(site_gaps)} pre_deploy case(s) lack a PASS on a listed site: "
+                          + "; ".join(f"{k} missing {v}" for k, v in list(site_gaps.items())[:20])
+                          + (" ..." if len(site_gaps) > 20 else "")))
         bad = {k: v for k, v in by_status.items() if k != "PASS"}
         for st, ids in sorted(bad.items()):
             probs.append(("failed", f"{st}: {len(ids)} pre_deploy case(s): {ids[:20]}{' ...' if len(ids) > 20 else ''}"))
