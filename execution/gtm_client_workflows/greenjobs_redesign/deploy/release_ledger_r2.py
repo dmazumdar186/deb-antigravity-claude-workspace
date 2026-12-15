@@ -43,7 +43,11 @@ import dns_flip as F  # noqa: E402
 ROOT = Path(__file__).resolve().parents[4]
 LOCAL = ROOT / ".tmp/greenjobs_release"
 BUCKET_PREFIX = "greenjobs-backups/release"
-WORKER_DIR = ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker"
+# The pinned wrangler lives in the PAYLOAD checkout (the workflows `npm ci` there and run this file from main's
+# _gate checkout, 15 Dec), so resolve it from GREENJOBS_PAYLOAD_DIR like release.py payload_root(); unset = this repo.
+PAYLOAD_ENV = "GREENJOBS_PAYLOAD_DIR"
+PAYLOAD_ROOT = Path(os.environ[PAYLOAD_ENV]).resolve() if os.environ.get(PAYLOAD_ENV) else ROOT
+WORKER_DIR = PAYLOAD_ROOT / "execution/gtm_client_workflows/greenjobs_redesign/platform_worker"
 WRANGLER = ["npx", "--no-install", f"--prefix={WORKER_DIR}", "wrangler"]
 NAMES = ("staging_A.json", "staging_B.json")
 ENV_NAMES = ("deploy_record.json", "smoke.json")
