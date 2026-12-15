@@ -38,6 +38,7 @@ G = gate._G
 WT = G + "platform_worker/test/"
 VTEST = WT + "w.test.mjs"
 SEC = "tests/greenjobs_redesign/security/security_routes.test.mjs"
+JRN = "tests/greenjobs_redesign/journeys/journey_01.test.mjs"
 TPOL = REAL_POLICY["trusted_ci"]
 BODY = "import { it, expect } from 'vitest';\nit('w', () => { expect(1).toBe(1); });\n"
 
@@ -65,6 +66,7 @@ def world(tmp_path: Path):
         SEC,
         "import test from 'node:test';\nimport assert from 'node:assert';\ntest('s', () => assert.ok(1));\n",
     )
+    _write(t, JRN, "import test from 'node:test';\nimport assert from 'node:assert';\ntest('j', () => assert.ok(1));\n")
     _write(
         t, G + "platform_worker/package.json", '{"scripts": {"test": "vitest run"}}\n'
     )
@@ -110,6 +112,21 @@ def world(tmp_path: Path):
     }
 
 
+CMD_EXTRA = {
+    "sast": "release.py scan-secrets F; python workspace_sast.py --files F; node --check F; release.py check-config",
+    "python-pytest": "python -m pytest tests/greenjobs_redesign/smoke -q && python -m pytest -q "
+    "tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py "
+    "tests/greenjobs_redesign/test_repo_member_data.py",
+    "tests": "bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh && node --no-warnings --test "
+    "tests/greenjobs_redesign/platform/uptime_cron.test.mjs",
+}
+CAND = {  # candidate-sourced test files (never in the overlay)
+    "sast": [],
+    "python-pytest": ["tests/greenjobs_redesign/smoke/test_release.py"],
+    "tests": ["tests/greenjobs_redesign/test_build.py"],
+}
+
+
 def _sha256_at(repo: Path, sha: str, path: str) -> str:
     rc, body = gate._git(repo, "show", f"{sha}:{path}")
     assert rc == 0, path
@@ -120,7 +137,8 @@ def _trusted(
     app_sha: str, tsha: str, trepo: Path, jobs: dict[str, list[str]], /, **over
 ) -> dict:
     files = sorted(
-        {f for v in jobs.values() for f in v} | set(over.pop("extra_overlay", []))
+        {f for j, v in jobs.items() if j not in CAND for f in v}
+        | set(over.pop("extra_overlay", []))
     )
     doc = {
         "kind": gate.TRUSTED_CI_KIND,
@@ -138,6 +156,7 @@ def _trusted(
                     "journeys": "node --test --test-concurrency=1 tests/greenjobs_redesign/journeys/journey_*.test.mjs",
                     "security-tenant-isolation": "node --test --test-concurrency=1 "
                     "tests/greenjobs_redesign/security/security_routes*.test.mjs",
+                    **CMD_EXTRA,
                 }[j],
                 "pass": 7,
                 "fail": 0,
@@ -407,23 +426,89 @@ def test_staging_evidence_tooling_sha_must_match(world):
     )
 
 
-def test_ci_config_stays_blocking_unless_all_required_jobs_are_trusted(world):
-    w = world
+def _cc_run(w, trusted):
     imp = copy.deepcopy(w["imp"])
     line = "[impact] capability ci_config changed: changes how the mandatory tests or CI run; changed: ['x']"
     imp["blocking"] = imp["blocking"] + [line]
     ev = _evidence(w["sha"], w["base"], imp)
-    rep = _run(
-        ev,
-        w["sha"],
-        imp,
-        w["pol"],
-        ci={"tests": "success"},
-        trusted=_good(w),
-        tooling_sha=w["tsha"],
-        tooling_repo=w["t"],
-    )
-    assert any("capability ci_config changed" in p for p in rep["problems"])
+    return _run(ev, w["sha"], imp, w["pol"], ci={"tests": "success"}, trusted=trusted,
+                tooling_sha=w["tsha"], tooling_repo=w["t"])
+
+
+def _cc_blocks(rep) -> bool:
+    return any("capability ci_config changed" in p for p in rep["problems"])
+
+
+def _all6(w, **over):
+    jobs = {"worker-vitest": [VTEST], "security-tenant-isolation": [SEC], "journeys": [JRN], **CAND}
+    return _trusted(w["sha"], w["tsha"], w["t"], jobs, **over)
+
+
+def test_ci_config_stays_blocking_unless_all_required_jobs_are_trusted(world):
+    assert _cc_blocks(_cc_run(world, _good(world)))
+
+
+def test_ci_config_clears_when_all_six_required_jobs_are_trusted_and_clean(world):
+    rep = _cc_run(world, _all6(world))
+    assert not _cc_blocks(rep), rep["problems"]
+    assert rep["verdict"] == "PASS", rep["problems"]
+    assert sorted(rep["trusted_ci"]["jobs_accepted"]) == sorted(TPOL["ci_config_requires"])
+
+
+@pytest.mark.parametrize("job", TPOL["ci_config_requires"])
+@pytest.mark.parametrize("how", ["missing", "failed", "skipped", "exit"])
+def test_ci_config_blocks_when_any_required_job_is_missing_or_not_clean(world, job, how):
+    d = _all6(world)
+    if how == "missing":
+        del d["jobs"][job]
+    else:
+        d["jobs"][job].update({"failed": {"fail": 1}, "skipped": {"skip": 1}, "exit": {"exit_code": 1}}[how])
+    rep = _cc_run(world, d)
+    assert _cc_blocks(rep) and rep["verdict"] == "FAIL"
+
+
+@pytest.mark.parametrize(
+    "job,files,needle",
+    [
+        ("python-pytest", ["tests/greenjobs_redesign/test_build.py"], "not a python-pytest test"),
+        ("python-pytest", [VTEST], "is overlaid but python-pytest runs the candidate"),
+        ("tests", [JRN], "is overlaid but tests runs the candidate"),
+        ("python-pytest", [], "test_files missing or empty"),
+        ("sast", ["tests/greenjobs_redesign/test_build.py"], "a checks job lists test files"),
+    ],
+)
+def test_candidate_and_checks_jobs_are_bound_to_their_source(world, job, files, needle):
+    d = _all6(world)
+    d["jobs"][job]["test_files"] = files
+    rep = _cc_run(world, d)
+    assert _cc_blocks(rep) and any(needle in p for p in rep["problems"]), rep["problems"]
+
+
+def test_candidate_job_files_never_clear_an_absent_test_blocker(world):
+    """python-pytest / tests run the candidate's own files: only overlay jobs can vouch for an absent test."""
+    w = world
+    pol = copy.deepcopy(w["pol"])
+    pol["capabilities"]["cap_w"]["ci_jobs"] = ["python-pytest"]
+    imp = gate.compute_impact(w["r"], w["base"], w["sha"], pol, tm._cases()[0])
+    assert any("cap_w: tests cannot vouch" in b for b in imp["blocking"])
+    d = _all6(w)
+    rep = _run(_evidence(w["sha"], w["base"], imp), w["sha"], imp, pol, ci={"tests": "success"}, trusted=d,
+               tooling_sha=w["tsha"], tooling_repo=w["t"])
+    assert rep["verdict"] == "FAIL" and any("cap_w: tests cannot vouch" in p for p in rep["problems"])
+
+
+def test_record_parsers_junit_log_steps(tmp_path):
+    x = tmp_path / "r.xml"
+    x.write_text('<testsuites><testsuite tests="5" failures="1" errors="1" skipped="1"/></testsuites>')
+    assert trusted_ci.parse_junit([x]) == {"pass": 2, "fail": 2, "skip": 1}
+    log = ("== 2/6\n====== 12 passed, 1 skipped in 3.2s ======\n# pass 4\n# fail 0\n# skipped 0\n"
+           "25 passed, 0 failed\n\u2139 pass 3\n\u2139 todo 1\n")
+    assert trusted_ci.parse_log(log) == {"pass": 44, "fail": 0, "skip": 2}
+    with pytest.raises(ValueError):
+        trusted_ci.parse_log("nothing here\n")
+    assert trusted_ci.parse_steps(["scan=0", "sast=0", "cfg=2"]) == {"pass": 2, "fail": 1, "skip": 0}
+    r = trusted_ci.record("tests", "c", 0, tmp_path, log=tmp_path / "missing.log")
+    assert r["fail"] == 1 and r["pass"] == 0 and "error" in r
 
 
 # ── overlay helper ───────────────────────────────────────────────────────────────────────────────────────────────

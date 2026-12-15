@@ -97,8 +97,8 @@ jobs:
           python3 _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy/release_branch_gate.py \
             --sha "$SHA" --branch "$BR" --repo .
 
-  # Trusted CI (operator Option A, 15 Dec): the mandatory worker-vitest, journeys and security-tenant-isolation suites run
-  # from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
+  # Trusted CI (operator Option A, 15 Dec): EVERY required greenjobs-ci job (sast, python-pytest, tests, worker-vitest,
+  # journeys, security-tenant-isolation) runs from the PINNED main tooling against the exact candidate payload. deploy/trusted_ci.py overlays only the allowlisted
   # test-harness files (release_impact.json trusted_ci.overlay_allowlist) and refuses any application, schema,
   # migration, Worker config or site path; the candidate's application code is never replaced. Commands are
   # greenjobs_ci.yml's (security with --test-concurrency=1). No environment, no secrets, local miniflare/wrangler only.
@@ -119,6 +119,7 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.sha }}
           path: payload
+          fetch-depth: 0  # sast scans what the candidate adds over main, as greenjobs_ci.yml does
 
       - name: Checkout the pinned tooling (exact sha)
         uses: actions/checkout@v4
@@ -126,10 +127,12 @@ jobs:
           ref: ${{ needs.authorize.outputs.tooling_sha }}
           path: _tooling
 
-      - name: Set up Python 3.11
+      - name: Set up Python 3.11 (sast) and 3.13 (default, the pytest jobs), as greenjobs_ci.yml
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: |
+            3.11
+            3.13
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -143,6 +146,37 @@ jobs:
           python3 "$T/execution/gtm_client_workflows/greenjobs_redesign/deploy/trusted_ci.py" overlay \
             --tooling-dir "$T" --payload-dir "$P" --tooling-sha "$TOOLING_SHA" --out "$OUT/overlay.json"
 
+      # sast: main's scanners (tooling checkout) over the files the candidate adds or changes against main
+      - name: sast (greenjobs_ci.yml checks from the pinned tooling over the candidate's changed files)
+        working-directory: payload
+        run: |
+          set +e
+          D="$T/execution/gtm_client_workflows/greenjobs_redesign/deploy"
+          base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
+          if [ -z "$base" ] || [ "$base" = "$(git rev-parse HEAD)" ]; then base="$(git rev-list --max-parents=0 HEAD | tail -1)"; fi
+          git diff --name-only --diff-filter=ACMR "$base" HEAD -- \
+            execution/gtm_client_workflows/greenjobs_redesign deliverables/greenjobs_migration_2026-11-06 \
+            tests/greenjobs_redesign .github/workflows | grep -E '(greenjobs|^\.github/workflows/greenjobs_)' > "$OUT/gj.txt"
+          mapfile -t files < "$OUT/gj.txt"
+          s1=0; s2=0; s3=0
+          if [ "${#files[@]}" -gt 0 ]; then
+            python3.11 "$D/release.py" scan-secrets "${files[@]}" || s1=1
+            grep -E '\.py$' "$OUT/gj.txt" > "$OUT/py.txt" || true
+            if [ -s "$OUT/py.txt" ]; then
+              python3.11 -m pip install --quiet ruff semgrep
+              mapfile -t pyf < "$OUT/py.txt"
+              python3.11 "$T/execution/infrastructure/workspace_sast.py" --files "${pyf[@]}" || s2=1
+            fi
+            while read -r f; do node --check "$f" || s3=1; done < <(grep -E '\.(m?js)$' "$OUT/gj.txt")
+          fi
+          GREENJOBS_PAYLOAD_DIR="$P" python3.11 "$D/release.py" check-config; s4=$?
+          rc=$(( s1 || s2 || s3 || s4 ))
+          python3 "$D/trusted_ci.py" record --job sast \
+            --command "release.py scan-secrets; workspace_sast.py --files; node --check; release.py check-config" \
+            --exit-code "$rc" --root "$P" --steps "scan-secrets=$s1" "workspace_sast=$s2" "node-check=$s3" "check-config=$s4" \
+            --out "$OUT/jobs/sast.json"
+          exit 0
+
       - name: worker-vitest (greenjobs_ci.yml command, tooling harness, candidate src)
         working-directory: payload/execution/gtm_client_workflows/greenjobs_redesign/platform_worker
         run: |
@@ -154,12 +188,51 @@ jobs:
             --out "$OUT/jobs/worker-vitest.json"
           exit 0
 
+      - name: Pinned Python packages and Playwright + Chromium (as greenjobs_ci.yml)
+        working-directory: payload
+        run: |
+          python -m pip install --quiet -r "$T/execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt"
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      # python-pytest and tests run the CANDIDATE's own test files (they exercise the candidate's own deploy and site
+      # code) under main's commands; run_tests.sh is byte-identical at main and the candidate, so it is not overlaid.
+      - name: python-pytest (greenjobs_ci.yml commands)
+        working-directory: payload
+        run: |
+          set +e
+          python -m pytest tests/greenjobs_redesign/smoke -q --junitxml="$OUT/pytest_smoke.xml"; r1=$?
+          python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py \
+            tests/greenjobs_redesign/test_repo_member_data.py --junitxml="$OUT/pytest_dpa.xml"; r2=$?
+          python3 "$T/execution/gtm_client_workflows/greenjobs_redesign/deploy/trusted_ci.py" record --job python-pytest \
+            --command "python -m pytest tests/greenjobs_redesign/smoke -q && python -m pytest -q tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py" \
+            --exit-code "$(( r1 || r2 ))" --root "$P" --junit "$OUT/pytest_smoke.xml" "$OUT/pytest_dpa.xml" \
+            --files 'tests/greenjobs_redesign/smoke/**/*.py' tests/greenjobs_redesign/test_dpa_guards.py \
+            tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py \
+            --out "$OUT/jobs/python-pytest.json"
+          exit 0
+
+      - name: tests (greenjobs_ci.yml offline pack run_tests.sh + uptime cron)
+        working-directory: payload
+        env:
+          PYTHON: python
+        run: |
+          set +e
+          bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh 2>&1 | tee "$OUT/tests.log"; r1=${PIPESTATUS[0]}
+          node --no-warnings --test --test-reporter=tap tests/greenjobs_redesign/platform/uptime_cron.test.mjs 2>&1 | tee -a "$OUT/tests.log"
+          r2=${PIPESTATUS[0]}
+          python3 "$T/execution/gtm_client_workflows/greenjobs_redesign/deploy/trusted_ci.py" record --job tests \
+            --command "bash deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh && node --no-warnings --test tests/greenjobs_redesign/platform/uptime_cron.test.mjs" \
+            --exit-code "$(( r1 || r2 ))" --root "$P" --log "$OUT/tests.log" \
+            --files 'tests/greenjobs_redesign/platform/*.test.mjs' 'tests/greenjobs_redesign/ops/**/*.py' 'tests/greenjobs_redesign/ops/**/*.mjs' \
+            tests/greenjobs_redesign/test_build.py tests/greenjobs_redesign/test_sanitise_xss.py \
+            tests/greenjobs_redesign/test_pages_files.py --out "$OUT/jobs/tests.json"
+          exit 0
+
       - name: journeys (greenjobs_ci.yml command, serial, TAP)
         working-directory: payload
         run: |
           set +e
-          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
-          npx --prefix . playwright install --with-deps chromium
           set -o pipefail
           node --no-warnings --test --test-concurrency=1 --test-reporter=tap \
             tests/greenjobs_redesign/journeys/journey_*.test.mjs | tee "$OUT/journeys.tap"
@@ -219,6 +292,8 @@ jobs:
             ${{ env.OUT }}/overlay.json
             ${{ env.OUT }}/jobs/*.json
             ${{ env.OUT }}/*.tap
+            ${{ env.OUT }}/*.xml
+            ${{ env.OUT }}/*.log
             ${{ env.OUT }}/wrangler-dev.log
           if-no-files-found: warn
           retention-days: 90
@@ -228,7 +303,7 @@ jobs:
           python3 - <<'PY'
           import json, os, sys
           d = json.load(open(os.path.join(os.environ["OUT"], "trusted_ci.json"), encoding="utf-8"))
-          want = ("worker-vitest", "journeys", "security-tenant-isolation")
+          want = ("sast", "python-pytest", "tests", "worker-vitest", "journeys", "security-tenant-isolation")
           bad = {j: d["jobs"].get(j) and {k: d["jobs"][j].get(k) for k in ("pass", "fail", "skip", "exit_code")} for j in want
                  if not (d["jobs"].get(j) and d["jobs"][j].get("fail") == 0 and d["jobs"][j].get("skip") == 0
                          and d["jobs"][j].get("exit_code") == 0 and (d["jobs"][j].get("pass") or 0) > 0)}

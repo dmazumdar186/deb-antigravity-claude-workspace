@@ -29,6 +29,7 @@ import re
 import shutil
 import subprocess
 import sys
+import xml.etree.ElementTree as ET  # nosec B405: parses only junit reports this job just wrote
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -131,6 +132,79 @@ def parse_vitest(doc: dict, root: Path) -> tuple[dict, list[str]]:
     return n, sorted(set(files))
 
 
+def parse_junit(paths: list[Path]) -> dict:
+    """pytest --junitxml reports: pass = tests - failures - errors - skipped (summed over every testsuite)."""
+    n = {"pass": 0, "fail": 0, "skip": 0}
+    for p in paths:
+        root = ET.parse(p).getroot()  # nosec B314: own pytest report
+        suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+        if not suites:
+            raise ValueError(f"{p}: no testsuite")
+        for su in suites:
+            t, f, e, s = (int(su.get(k, 0)) for k in ("tests", "failures", "errors", "skipped"))
+            n["pass"] += t - f - e - s
+            n["fail"] += f + e
+            n["skip"] += s
+    return n
+
+
+# run_tests.sh mixes pytest summaries, node --test TAP/spec summaries and "N passed, M failed" lines
+_PYTEST_SUMMARY = re.compile(r"^=*\s*(\d+ (?:passed|failed|skipped|error|errors|xfailed|xpassed)\b.*) in [\d.]+s")
+_PYTEST_PART = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed)\b")
+_NODE = re.compile(r"^(?:#|\u2139) (pass|fail|cancelled|skipped|todo) (\d+)\s*$")
+_PLAIN = re.compile(r"^(\d+) passed, (\d+) failed\s*$")
+
+
+def parse_log(text: str) -> dict:
+    n = {"pass": 0, "fail": 0, "skip": 0}
+    seen = False
+    for line in text.splitlines():
+        line = line.strip()
+        m = _PYTEST_SUMMARY.match(line)
+        if m:
+            seen = True
+            for c, k in _PYTEST_PART.findall(m.group(1)):
+                key = {"passed": "pass", "xfailed": "pass", "skipped": "skip"}.get(k, "fail")
+                n[key] += int(c)
+            continue
+        m = _NODE.match(line)
+        if m:
+            seen = True
+            n[{"pass": "pass", "skipped": "skip", "todo": "skip"}.get(m.group(1), "fail")] += int(m.group(2))
+            continue
+        m = _PLAIN.match(line)
+        if m:
+            seen = True
+            n["pass"] += int(m.group(1))
+            n["fail"] += int(m.group(2))
+    if not seen:
+        raise ValueError("no test summary line found in the log")
+    return n
+
+
+def parse_steps(steps: list[str]) -> dict:
+    """name=rc for a job made of checks (sast): pass = checks with rc 0, fail = the rest."""
+    n = {"pass": 0, "fail": 0, "skip": 0}
+    for st in steps:
+        name, _, rc = st.rpartition("=")
+        if not name or not rc.lstrip("-").isdigit():
+            raise ValueError(f"step {st!r} is not name=rc")
+        n["pass" if int(rc) == 0 else "fail"] += 1
+    if not steps:
+        raise ValueError("no steps")
+    return n
+
+
+def expand_files(root: Path, files: list[str] | None) -> list[str]:
+    out: set[str] = set()
+    for f in files or []:
+        if any(c in f for c in "*?["):
+            out.update(p.relative_to(root).as_posix() for p in root.glob(f) if p.is_file())
+        else:
+            out.add(f)
+    return sorted(out)
+
+
 def record(
     job: str,
     command: str,
@@ -139,19 +213,29 @@ def record(
     tap: Path | None = None,
     vitest: Path | None = None,
     files: list[str] | None = None,
+    junit: list[Path] | None = None,
+    log: Path | None = None,
+    steps: list[str] | None = None,
 ) -> dict:
     rec: dict = {"command": command, "exit_code": exit_code}
     try:
         if vitest is not None:
             n, tf = parse_vitest(json.loads(vitest.read_text(encoding="utf-8")), root)
         else:
-            n, tf = parse_tap(Path(tap).read_text(encoding="utf-8")), sorted(
-                set(files or [])
-            )
+            tf = expand_files(root, files)
+            if junit:
+                n = parse_junit(junit)
+            elif log is not None:
+                n = parse_log(Path(log).read_text(encoding="utf-8", errors="replace"))
+            elif steps:
+                n = parse_steps(steps)
+            else:
+                n = parse_tap(Path(tap).read_text(encoding="utf-8"))
     except (
         OSError,
         ValueError,
         TypeError,
+        ET.ParseError,
     ) as e:  # no report = no pass: recorded as a failure, never a skip-over
         n, tf = {"pass": 0, "fail": 1, "skip": 0}, sorted(set(files or []))
         rec["error"] = str(e)
@@ -203,7 +287,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     r.add_argument("--tap", type=Path, default=None)
     r.add_argument("--vitest-json", type=Path, default=None)
-    r.add_argument("--files", nargs="*", default=[])
+    r.add_argument("--junit", type=Path, nargs="+", default=None)
+    r.add_argument("--log", type=Path, default=None, help="mixed pytest / node --test log (run_tests.sh)")
+    r.add_argument("--steps", nargs="+", default=None, help="name=rc per check (sast)")
+    r.add_argument("--files", nargs="*", default=[], help="test files; globs expand under --root")
     r.add_argument("--out", type=Path, required=True)
     m = sub.add_parser("merge")
     m.add_argument("--app-sha", required=True)
@@ -220,10 +307,11 @@ def main(argv: list[str] | None = None) -> int:
             )
             msg = f"overlaid {len(doc['overlay'])} harness file(s), pruned {len(doc['pruned'])}"
         elif a.cmd == "record":
-            if (a.tap is None) == (a.vitest_json is None):
-                raise ValueError("give exactly one of --tap / --vitest-json")
+            if sum(x is not None for x in (a.tap, a.vitest_json, a.junit, a.log, a.steps)) != 1:
+                raise ValueError("give exactly one of --tap / --vitest-json / --junit / --log / --steps")
             doc = record(
-                a.job, a.command, a.exit_code, a.root, a.tap, a.vitest_json, a.files
+                a.job, a.command, a.exit_code, a.root, a.tap, a.vitest_json, a.files,
+                a.junit, a.log, a.steps,
             )
             msg = f"{a.job}: pass {doc['pass']} fail {doc['fail']} skip {doc['skip']} exit {doc['exit_code']}"
         else:

@@ -42,7 +42,7 @@ on:
         default: false
         type: boolean
       tooling_sha:
-        description: "Empty = main's tip, resolved once. Else a full 40-char sha on main; trusted-CI evidence only counts when it equals the staging run's tooling_sha"
+        description: "Full 40-char sha on main: the tooling_sha the greenjobs-cd-staging run of this sha recorded (empty = refused; only bootstrap_lkg may leave it empty, then main's tip)"
         required: false
         default: ""
         type: string
@@ -62,6 +62,7 @@ jobs:
       SHA: ${{ inputs.sha }}
       RELEASE_BRANCH: ${{ inputs.release_branch }}
       TOOLING_INPUT: ${{ inputs.tooling_sha }}
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
     outputs:
       tooling_sha: ${{ steps.tooling.outputs.sha }}
     steps:
@@ -72,10 +73,14 @@ jobs:
           fetch-depth: 0
 
       # Option A (operator 15 Dec): the release tooling is one exact sha for the run, never the moving main ref.
-      - name: Pin the release tooling sha (input, or main's tip resolved once) and require it on main
+      - name: Pin the release tooling sha (the staging run's; empty refused outside bootstrap) and require it on main
         id: tooling
         run: |
-          T="${TOOLING_INPUT:-$(git rev-parse origin/main)}"
+          T="$TOOLING_INPUT"
+          if [ -z "$T" ]; then
+            [ "$BOOTSTRAP_LKG" = "true" ] || { echo "::error::tooling_sha is required: pass the tooling_sha recorded by the greenjobs-cd-staging run of $SHA"; exit 1; }
+            T="$(git rev-parse origin/main)"
+          fi
           [[ "$T" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tooling_sha must be 40 lowercase hex chars"; exit 1; }
           git merge-base --is-ancestor "$T" origin/main || { echo "::error::tooling_sha $T is not on main"; exit 1; }
           echo "sha=$T" >> "$GITHUB_OUTPUT"
@@ -227,6 +232,9 @@ jobs:
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
             --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
+          # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
+          jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
+            || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }
           # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
           jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }

@@ -1094,19 +1094,28 @@ def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha:
         miss = [x for x in (tpol.get("command_must_contain") or {}).get(j) or [] if x not in cmd]
         if miss:
             jp.append(f"command {cmd!r} lacks {miss}")
+        # test_source: "overlay" = main's test files from the tooling overlay (these alone can clear an absent-test
+        # blocker); "candidate" = the candidate's own tests under main's command; "checks" = scanner steps, no files
+        src = (tpol.get("test_source") or {}).get(j, "overlay")
         files = r.get("test_files")
-        if not isinstance(files, list) or not files:
+        if not isinstance(files, list) or (not files and src != "checks"):
             jp.append("test_files missing or empty")
             files = []
+        if src == "checks" and files:
+            jp.append(f"a checks job lists test files {files[:3]}")
         for t in files:
-            if t not in paths:
+            if src == "overlay" and t not in paths:
                 jp.append(f"test file {t!r} did not run from the tooling overlay")
+            elif src == "candidate" and t in paths:
+                jp.append(f"test file {t!r} is overlaid but {j} runs the candidate's own tests")
             elif not path_matches(t, (globs.get(j) or {}).get("globs") or []):
                 jp.append(f"test file {t} is not a {j} test")
+        if src not in ("overlay", "candidate", "checks"):
+            jp.append(f"unknown test_source {src!r}")
         if jp:
             probs.append(f"job {j}: {jp}")
         else:
-            ok[j] = sorted(files)
+            ok[j] = sorted(files) if src == "overlay" else []
     return ok, probs
 
 
