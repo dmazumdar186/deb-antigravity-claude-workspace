@@ -52,12 +52,13 @@ No downstream stage is marked verified because its code exists or its unit tests
 1. **Policy gap, gate cannot pass.** 51 pre_deploy cases (23 P0) have no verification method at all; 9 are NOT-BUILT; the gate does not accept smoke checks or manual evidence. Needs an operator policy decision.
 2. **Post-deploy gate always fails.** J1-SIGNIN-006, J2-SIGNIN-001, J3-PROFILE-001 need an inbox; promote would deploy, fail its own gate and roll back. Needs a policy decision (or an inbox runner, 3-4 h).
 3. **Runner defects (tooling, not app):**
-   1. `matrix_run crashed: KeyError: 'sub'`, 3 times (matrix_run.py reads `f0['sub']`/`e0['sub']`), the probable cause of most of the 34 BLOCKED rows.
+   1. `matrix_run crashed: KeyError: 'sub'`, 3 times (matrix_run.py reads `f0['sub']`/`e0['sub']`). Corrected after investigation: the crash hit the HTML report after the JSON was written, so it caused 0 of the 34 BLOCKED rows; it cost the exit code and report only.
    2. "Anonymous" admin probes return 200/403 where curl gets 302/401: the runner most likely sends Access service-token headers. False FAILs: J1-SIGNIN-011, J1-PERM-003, J6-UX-001, J6-SMOKE-001.
    3. J2-JOBS-003: Playwright `add_cookies` "Invalid cookie fields".
    4. J6-SANITY-001: sign-in-link 429, from the Worker's per-address cap of 3 being hit by repeated runs.
 4. **Real FAILs needing data or a decision:** J1-SIGNIN-007/012, J1-ACCOUNTS-007, J1-PERM-001 need a staff Access identity on staging; J2-APPS-002 needs an application without a CV (fixture); J6-REGR-001 needs a scheduled daily prod regression.
 5. **Unresolved:** J3-SEARCH-001 keyword count (IE 88 vs 69, UK 28 vs 19). Not yet known whether the app or the recompute is wrong. It must be investigated before release; a wrong public count is customer-visible.
+   Update (15 Dec, later): resolved as a runner defect. The recompute ignored job descriptions; the app counts are correct (patched recompute equals the page on staging IE/UK and production IE/UK, 0 ID differences). Fixed in the runner commit.
 
 ## 4. Unverified downstream prerequisites
 
