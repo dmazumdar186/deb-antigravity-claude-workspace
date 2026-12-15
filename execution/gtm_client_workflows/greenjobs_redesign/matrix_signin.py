@@ -13,7 +13,8 @@ description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 
   dry-run, smoke.Smoke with a broken transport, access_setup, telegram_alert dry-run, ci_runner).
   live_write: never charges or writes; the site's payment surface is read from the Worker source and a staging read.
   A feature that is not built is FAIL "feature not built", never a pass.
-  staging_write (WRITE): staff job posting with the staging service token (J1-POST-001/002/004/005): synthetic,
+  staging_write (WRITE): staff job posting with the staging service token (J1-POST-001/002/004/005) and the
+  candidate CV refusals (J5-NEG-003, 413 oversize / 415 wrong type, nothing stored): synthetic,
   run-tagged jobs, closed again by the same row; a staging_write case without an implementation is BLOCKED.
 inputs: run_cases(cases, env, gap, out_dir); CLI: --env staging-gj (default; any other env is refused for
   live_signin / live_write), --ids, --out DIR, --gap S, --emit-seed-sql DIR; env GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID,
@@ -432,7 +433,10 @@ def close_selected(ctx, rec):
         "employer": f"Matrix {ctx.run_id}",
         "location": "Dublin" if ctx.site == "ie" else "London",
         "sites": [ctx.site],
-        "workplace": "onsite",
+        # validatePicks (platform_worker/src/facets.js) refuses "onsite" and a missing sector list with 400
+        # invalid_input [sectors, workplace]: send a taxonomy sector and a real workplace key (15 Dec fix).
+        "sectors": ["Solar energy"],
+        "workplace": "office",
         "job_type": "Permanent",
         "apply_mode": "email",
         "apply_email": f"{ctx.run_id}@example.com",
@@ -1542,12 +1546,76 @@ def w_post_005(ctx, rec):
         _close_all(ctx, rec, boards, ids, "post005")
 
 
+# Candidate apply refusals (routes/apply.js apply()): an oversize body is refused 413 cv_too_large on Content-Length
+# before the form is parsed, any rate counter or job lookup, so nothing is stored; a wrong-type CV passes every
+# earlier step against a synthetic live job and is refused 415 cv_type by sniffCv before the insert and the mail.
+# Uses one apply-ip and one apply-email slot (RATE_APPLY_PER_10MIN 5) per site; the job is closed in finally.
+CV_OVERSIZE_BYTES = 5 * 1024 * 1024 + 384 * 1024  # > MAX_CV_BYTES 5 MB + FORM_OVERHEAD 256 KB
+APPLY_TS_AGE_MS = 10_000  # checkRenderTs wants a render stamp at least 3 s and at most 24 h old
+
+
+def _multipart(fields: dict, file_name: str, file_bytes: bytes, file_type: str) -> tuple[bytes, str]:
+    boundary = f"gjmatrix{uuid.uuid4().hex}"
+    parts = []
+    for k, v in fields.items():
+        parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode())
+    parts.append(
+        f'--{boundary}\r\nContent-Disposition: form-data; name="cv"; filename="{file_name}"\r\n'
+        f"Content-Type: {file_type}\r\n\r\n".encode()
+        + file_bytes
+        + b"\r\n"
+    )
+    parts.append(f"--{boundary}--\r\n".encode())
+    return b"".join(parts), f"multipart/form-data; boundary={boundary}"
+
+
+def _apply(ctx, fields: dict, file_name: str, file_bytes: bytes, file_type: str) -> Resp:
+    body, ct = _multipart(fields, file_name, file_bytes, file_type)
+    h = {"Content-Type": ct, "Origin": ctx.board, "Accept": "application/json"}
+    return ctx.net.call("POST", f"{ctx.board}/api/apply", h, body, svc=True)
+
+
+def w_neg_003(ctx, rec):
+    """CV refusals: oversize -> 413 cv_too_large (nothing parsed); wrong type -> 415 cv_type (nothing stored)."""
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    big = b"%PDF-1.4\n" + b"0" * CV_OVERSIZE_BYTES
+    r = _apply(ctx, {"job_id": f"{ctx.site}:gj:matrix-none", "website": ""}, "cv.pdf", big, "application/pdf")
+    rec.check(
+        "oversize CV refused 413 cv_too_large",
+        r.status == 413 and (r.json() or {}).get("error") == "cv_too_large",
+        f"HTTP {r.status} {mr.short(r.text, 80)}",
+    )
+    ids = _create(ctx, rec, "J5-NEG-003", "neg003")
+    try:
+        for jid in ids[:1]:
+            fields = {
+                "job_id": jid,
+                "name": "Matrix Tester",
+                "email": f"{ctx.run_id}@example.com",
+                "phone": "",
+                "cover_note": "Synthetic matrix probe: wrong CV file type.",
+                "consent": "yes",
+                "website": "",
+                "ts": str(int(time.time() * 1000) - APPLY_TS_AGE_MS),
+            }
+            w = _apply(ctx, fields, "cv.txt", b"plain text, not a CV document\n" * 4, "text/plain")
+            rec.check(
+                "wrong-type CV refused 415 cv_type",
+                w.status == 415 and (w.json() or {}).get("error") == "cv_type",
+                f"HTTP {w.status} {mr.short(w.text, 80)}",
+            )
+    finally:
+        _close_all(ctx, rec, boards, ids, "neg003")
+
+
 WRITE_NEEDS = ("staging_write",)
 WRITE = {
     "J1-POST-001": w_post_001,
     "J1-POST-002": w_post_002,
     "J1-POST-004": w_post_004,
     "J1-POST-005": w_post_005,
+    "J5-NEG-003": w_neg_003,
 }
 
 

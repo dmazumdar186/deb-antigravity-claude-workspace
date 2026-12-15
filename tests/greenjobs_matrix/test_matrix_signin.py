@@ -201,9 +201,40 @@ class FakeWorker:
 
     BOARDS = {"ie": "https://b.example", "uk": "https://u.example"}
 
-    def __init__(self, strip=True, close_410=True, keep_format=True):
-        self.jobs, self.calls = {}, []
+    WORKPLACES = {"office", "hybrid", "remote", "site", "unspecified"}  # facets.js WORKPLACES
+    SECTORS = {"Solar energy", "Wind energy"}  # a slice of taxonomy.json
+
+    def __init__(self, strip=True, close_410=True, keep_format=True, cv_limit=True, sniff=True):
+        self.jobs, self.calls, self.applications = {}, [], []
         self.strip, self.close_410, self.keep_format = strip, close_410, keep_format
+        self.cv_limit, self.sniff = cv_limit, sniff
+
+    def _apply(self, h, b):
+        """routes/apply.js order: 415 non-multipart, 413 on Content-Length, cv_required, job lookup, 415 cv_type."""
+        import re
+
+        ct = h.get("Content-Type", "")
+        if not ct.startswith("multipart/form-data"):
+            return ms.Resp(415, {}, json.dumps({"error": "unsupported_media_type"}))
+        if self.cv_limit and len(b) > 5 * 1024 * 1024 + 256 * 1024:
+            return ms.Resp(413, {}, json.dumps({"error": "cv_too_large"}))
+        boundary = ct.split("boundary=", 1)[1].encode()
+        form = {}
+        for part in b.split(b"--" + boundary)[1:-1]:
+            head, _, val = part.strip(b"\r\n").partition(b"\r\n\r\n")
+            name = re.search(rb'name="([^"]+)"', head).group(1).decode()
+            form[name] = val
+        if not form.get("cv"):
+            return ms.Resp(400, {}, json.dumps({"error": "cv_required"}))
+        if form.get("consent") != b"yes" or form.get("website"):
+            return ms.Resp(400, {}, json.dumps({"error": "invalid_input"}))
+        jid = form.get("job_id", b"").decode()
+        if self.jobs.get(jid, {}).get("status") != "live":
+            return ms.Resp(404, {}, json.dumps({"error": "job_not_found"}))
+        if self.sniff and not form["cv"].startswith((b"%PDF-", b"\xd0\xcf\x11\xe0", b"PK\x03\x04")):
+            return ms.Resp(415, {}, json.dumps({"error": "cv_type"}))
+        self.applications.append(jid)
+        return ms.Resp(201, {}, json.dumps({"ok": True}))
 
     def __call__(self, m, u, h, b):
         from urllib.parse import unquote, urlsplit
@@ -212,9 +243,16 @@ class FakeWorker:
         path = urlsplit(u).path
         if m == "GET" and path == "/api/admin/jobs":
             return ms.Resp(200, {}, json.dumps({"jobs": []}))
+        if m == "POST" and path == "/api/apply":
+            return self._apply(h, b)
         if m == "POST" and path == "/api/admin/jobs":
             body = json.loads(b)
             bad = [k for k, lo, hi in (("title", 3, 160), ("description", 20, 20000)) if not lo <= len(body.get(k) or "") <= hi]
+            sectors = body.get("sectors") or []
+            if not (1 <= len(sectors) <= 3 and set(sectors) <= self.SECTORS):
+                bad.append("sectors")  # facets.js validatePicks
+            if (body.get("workplace") or "unspecified") not in self.WORKPLACES:
+                bad.append("workplace")
             if bad:
                 return ms.Resp(400, {}, json.dumps({"error": "invalid_input", "fields": bad}))
             ids = [f"{s}:gj:{h['Idempotency-Key']}" for s in body["sites"]]
@@ -313,3 +351,48 @@ def test_staging_write_without_service_token_is_blocked(monkeypatch):
     c.net.access = {}
     row = ms.run_one(case("J1-POST-001"), "ie", "staging-gj", c)
     assert row["status"] == "BLOCKED" and not fake.jobs
+
+
+def test_close_selected_sends_a_body_the_worker_accepts():
+    """15 Dec fix: close_selected used workplace "onsite" and no sectors, which validatePicks refuses with 400."""
+    fake = FakeWorker()
+    rec = ms.Rec()
+    ms.close_selected(ctx(fake), rec)
+    assert not rec.failed, rec.__dict__
+    assert fake.jobs and not open_jobs(fake)
+
+
+def test_fake_worker_refuses_the_old_close_selected_body():
+    """The fake really applies the picks rule: the pre-fix body (onsite, no sectors) is refused 400 naming both."""
+    fake = FakeWorker()
+    old = {"title": "matrix close", "description": "x" * 30, "sites": ["ie"], "workplace": "onsite", "status": "draft"}
+    r = fake("POST", "https://b.example/api/admin/jobs", {"Idempotency-Key": "k"}, json.dumps(old).encode())
+    assert r.status == 400 and set(json.loads(r.text)["fields"]) >= {"sectors", "workplace"}
+
+
+def test_neg_003_passes_on_a_correct_worker_and_stores_nothing(monkeypatch):
+    for site in ("ie", "uk"):
+        fake = FakeWorker()
+        c = wctx(monkeypatch, fake)
+        c.site, c.board = site, FakeWorker.BOARDS[site]
+        row = ms.run_one(case("J5-NEG-003"), site, "staging-gj", c)
+        assert row["status"] == "PASS", (site, row["reason"])
+        assert fake.applications == [] and fake.jobs and not open_jobs(fake)
+
+
+def test_neg_003_fails_when_oversize_is_accepted(monkeypatch):
+    fake = FakeWorker(cv_limit=False)
+    row = ms.run_one(case("J5-NEG-003"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "413" in row["reason"] and not open_jobs(fake)
+
+
+def test_neg_003_fails_when_wrong_type_is_accepted(monkeypatch):
+    fake = FakeWorker(sniff=False)
+    row = ms.run_one(case("J5-NEG-003"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "FAIL" and "415" in row["reason"] and not open_jobs(fake)
+
+
+def test_neg_003_refused_off_staging_with_no_calls(monkeypatch):
+    fake = FakeWorker()
+    row = ms.run_one(case("J5-NEG-003"), "ie", "live", wctx(monkeypatch, fake))
+    assert row["status"] == "BLOCKED" and fake.calls == []
