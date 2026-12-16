@@ -708,3 +708,29 @@ def test_d1_real_candidate_with_passing_trusted_ci():
     # ci_config needs trusted coverage of every required job (python-pytest, tests, sast too): stays blocking
     assert any("capability ci_config changed" in p for p in rep["problems"])
     assert rep["verdict"] == "FAIL"
+
+
+# --- junit reports are written while the candidate's tests run: a DTD is refused, never parsed ---------------------
+_BOMB = ('<?xml version="1.0"?><!DOCTYPE t [<!ENTITY a "aaaaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;&a;&a;">]>'
+         '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="c" name="&b;"/></testsuite>')
+_XXE = ('<?xml version="1.0"?><!DOCTYPE t [<!ENTITY x SYSTEM "file:///etc/hostname">]>'
+        '<testsuite tests="1" failures="0" errors="0" skipped="0"><testcase classname="c" name="&x;"/></testsuite>')
+
+
+@pytest.mark.parametrize("body", [_BOMB, _XXE, _BOMB.replace("<!DOCTYPE", "<!doctype")])
+def test_junit_report_with_a_dtd_is_refused(tmp_path, body):
+    p = tmp_path / "pytest_x.xml"
+    p.write_text(body, encoding="utf-8")
+    with pytest.raises((ValueError, trusted_ci.ET.ParseError)):
+        trusted_ci.parse_junit([p])
+    with pytest.raises((ValueError, trusted_ci.ET.ParseError)):
+        trusted_ci.junit_skip_names([p])
+
+
+def test_plain_junit_report_still_counts(tmp_path):
+    p = tmp_path / "pytest_x.xml"
+    p.write_text('<testsuites><testsuite tests="3" failures="1" errors="0" skipped="1">'
+                 '<testcase classname="c" name="a"/><testcase classname="c" name="b"><skipped/></testcase>'
+                 '<testcase classname="c" name="d"><failure/></testcase></testsuite></testsuites>', encoding="utf-8")
+    assert trusted_ci.parse_junit([p]) == {"pass": 1, "fail": 1, "skip": 1}
+    assert trusted_ci.junit_skip_names([p]) == ["c::b"]

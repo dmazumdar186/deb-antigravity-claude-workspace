@@ -47,7 +47,7 @@ import shutil
 import subprocess
 import sys
 import zipfile
-import xml.etree.ElementTree as ET  # nosec B405: parses only junit reports this job just wrote
+import xml.etree.ElementTree as ET  # ParseError and the fallback parser; see _junit_root
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -192,10 +192,25 @@ def tap_skip_names(text: str) -> list[str]:
     return out + [f"soft-skip: {x}" for x in soft_skips(text)]
 
 
+def _junit_root(p: Path):
+    """Root element of one junit report. The report is written while the CANDIDATE's tests run, so it is untrusted:
+    any DTD (the only route to entity expansion or external entities) is refused, which the callers record as a
+    failed job. defusedxml parses it when installed; the DTD refusal applies either way."""
+    raw = p.read_bytes()
+    low = raw.lower()
+    if b"<!doctype" in low or b"<!entity" in low:
+        raise ValueError(f"{p}: junit report carries a DTD; refused")
+    try:
+        from defusedxml.ElementTree import fromstring
+    except ImportError:
+        fromstring = ET.fromstring
+    return fromstring(raw)
+
+
 def junit_skip_names(paths: list[Path]) -> list[str]:
     out = []
     for p in paths:
-        for tc in ET.parse(p).getroot().iter("testcase"):  # nosec B314: own pytest report
+        for tc in _junit_root(p).iter("testcase"):
             if tc.find("skipped") is not None:
                 out.append(f"{tc.get('classname', '')}::{tc.get('name', '')}")
     return out
@@ -234,7 +249,7 @@ def parse_junit(paths: list[Path]) -> dict:
     """pytest --junitxml reports: pass = tests - failures - errors - skipped (summed over every testsuite)."""
     n = {"pass": 0, "fail": 0, "skip": 0}
     for p in paths:
-        root = ET.parse(p).getroot()  # nosec B314: own pytest report
+        root = _junit_root(p)
         suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
         if not suites:
             raise ValueError(f"{p}: no testsuite")
