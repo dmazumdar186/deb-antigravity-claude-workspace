@@ -577,6 +577,8 @@ _RAW = {"journeys": "journeys.tap", "security-tenant-isolation": "security.tap",
 
 def _gh_api(path: str) -> bytes:
     p = subprocess.run(["gh", "api", path], capture_output=True, timeout=120, check=False)
+    if p.returncode and b"--allow-escape-sequences" in p.stderr:  # newer gh refuses job logs (ANSI colours) without it
+        p = subprocess.run(["gh", "api", "--allow-escape-sequences", path], capture_output=True, timeout=120, check=False)
     if p.returncode:
         raise ValueError(f"gh api {path.split('?')[0]} failed: {p.stderr.decode('utf-8', 'replace').strip()[:200]}")
     return p.stdout
