@@ -30,3 +30,14 @@ History is append-only. Earlier directives are never erased.
 - Completed work that stays valid: everything in section 5 of the GO/NO-GO register (candidate 11216ec, trusted-CI runs 49825292508 and 49821977707, PR #81 to #84 heads, 97-case classification, backup and nightly corrections).
 - Evidence needing revalidation: Actions availability (billing block since 15:17 UTC 16 Dec); all staging evidence (IE and UK still on different SHAs).
 - Impact on delivery: dates unchanged (21 Dec, 23 Dec, 7 Jan). Level 5 is not a precondition for the maintenance release.
+
+## 2026-12-16: GJ-CTO-RELEASE-V1.2.0 (received after V1.3.0)
+- Text: `GJ-CTO-RELEASE-V1.2.0.md` (verbatim). The operator sent it on 16 Dec after the V1.3.0 entry above recorded it as not found; that entry stays as written (append-only) and is corrected here.
+- Corrections to the V1.3.0 entry:
+  1. The "V1.2.0 engineering register" is the existing V1.1.0 register at 7d544468 (section 5 of `../GO_NOGO_2026-12-15_maintenance.md`), as assumed.
+  2. There is no pre-approved R19 contract. V1.2.0 section 6 asks for a per-test evidence package and one consolidated operator decision; V1.3.0 "resolve R19 through the approved candidate visibility contract" applies once that decision is given.
+- What changed against V1.1.0: Actions billing as P0; CI cost governance (per-run register, avoidable duplicates, smallest safe trigger corrections); integration order for PRs #81 to #84 (#80 excluded); trusted-CI work is integration of staging and promotion consumers, not redesign; 97-case reconciliation with individual NOT-BUILT dispositions and one staging identity request; staging recovery; the ten-gate rubric frozen; one consolidated operator decision request.
+- Why: turn the existing corrections into an integrated, verified release without repeating work or spending CI on duplicates.
+- Completed work that stays valid: runs 49817386363, 49821977707, 49825292508; nightly run 49813969474; heads 11216ec, 0e9d18a9, ad58ab46; the 97-case classification (33 / 4 / 9 / 4 / 47, to be recounted).
+- Evidence needing revalidation: the 11 negative controls (individual evidence to be read, not the worker's count); the staging state; the trusted-CI head (now 4cf874e3 after the junit XML hardening, was 2af88bca).
+- Impact on delivery: dates unchanged. Internal planning targets recorded: 17 Dec billing and R19, 18 Dec trusted CI and staging, 19 Dec presentation acceptance, 20 Dec Release A eligible, 22 Dec Release B eligible, 4 Jan multi-location rehearsal.
