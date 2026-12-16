@@ -12,11 +12,27 @@ the exact candidate payload. This helper runs inside the cd-staging `trusted-ci`
   merge    bind manifest + job records into the evidence JSON: kind greenjobs_trusted_ci, app_sha, tooling_sha,
            cases_sha256 (tooling registry), run_id, generated_at, overlay, jobs.
 
-release_count_gate.verify_trusted_ci is the only consumer. Offline; no secrets, no network, no Cloudflare.
+  hash-tree / source-id / audit-overlay
+           source integrity: sha256 of every payload file before the overlay, after it and after the suites, plus the
+           payload's git HEAD, tree and status. Only allowlisted harness paths may differ; after the suites the only
+           other tolerated change is ADDED files under trusted_ci.scratch_allowlist (git-ignored, absent at checkout).
+  verify   the verdict on one evidence dir, fail closed: gate (clean jobs, declared skips only, shas, overlay) + raw
+           recount of every digested report + source integrity + GitHub binding (run, job conclusion, job log counts,
+           artifact digest). --in-job = everything but the GitHub binding; it ends the trusted-ci job, exit 1 on any
+           problem. Only the GitHub-bound PASS is authoritative.
+  controls negative controls: copies of a real evidence dir, each broken one way (a really-failed suite, a payload
+           file changed after checkout, missing report, tampered manifest, wrong sha, missing job, undeclared skip);
+           each must fail verify with a NEW problem matching its reason. Exit 0 only when every control does.
 
-inputs: overlay --tooling-dir --payload-dir --tooling-sha --out | record --job --command --exit-code (--tap | --vitest-json)
-        [--files ...] --root --out | merge --app-sha --tooling-sha --run-id --manifest --jobs-dir --out
-outputs: overlay manifest JSON, job record JSON, trusted-CI evidence JSON
+verify is the authority; release_count_gate.verify_trusted_ci is its gate half. No secrets, no Cloudflare; only the
+GitHub-bound verify reads the network (gh api, read-only).
+
+inputs: overlay --tooling-dir --payload-dir --tooling-sha --out | record --job --command --exit-code (--tap | --vitest-json
+        | --junit | --log | --steps) [--files ...] --root --out | merge --app-sha --tooling-sha --run-id --manifest
+        --jobs-dir [--reports-dir] --out | hash-tree --root --out | source-id --payload-dir --out | audit-overlay --pre
+        --post [--scratch] --out | verify --dir --app-sha --tooling-sha [--repo | --in-job] --out | controls --dir
+        --canary-dir --work --app-sha --tooling-sha --out
+outputs: overlay manifest, job record, trusted-CI evidence, hash manifests, verdict JSON, controls JSON
 """
 
 from __future__ import annotations
@@ -155,7 +171,39 @@ def parse_tap(text: str) -> dict:
     n = _node_counts(blocks)
     floor = sum(1 for ln in lines if ln.startswith(("not ok ", "Bail out!")))
     n["fail"] = max(n["fail"], floor)
+    n["skip"] += len(soft_skips(text))
     return n
+
+
+_TAP_SKIP = re.compile(r"^\s*(?:not )?ok \d+ - (.*?) # (?:SKIP|TODO)\b", re.I)
+# a script that prints "SKIP  <what>" and exits 0 (dashboard_dom.test.mjs without Chromium, test_build.py): node shows
+# it as a "# SKIP  ..." comment and counts the file as a PASS, so the summary alone hides it
+_SOFT_SKIP = re.compile(r"^(?:# )?SKIP\b[ :]+(.*)$")
+_PYTEST_SKIP = re.compile(r"^SKIPPED \[\d+\] (.*)$")
+
+
+def soft_skips(text: str) -> list[str]:
+    return [m.group(1).strip() for m in (_SOFT_SKIP.match(ln.strip()) for ln in text.splitlines()) if m]
+
+
+def tap_skip_names(text: str) -> list[str]:
+    """Names of the node --test points marked # SKIP / # TODO (any nesting depth), then the soft skips."""
+    out = [m.group(1).strip() for m in (_TAP_SKIP.match(ln) for ln in text.splitlines()) if m]
+    return out + [f"soft-skip: {x}" for x in soft_skips(text)]
+
+
+def junit_skip_names(paths: list[Path]) -> list[str]:
+    out = []
+    for p in paths:
+        for tc in ET.parse(p).getroot().iter("testcase"):  # nosec B314: own pytest report
+            if tc.find("skipped") is not None:
+                out.append(f"{tc.get('classname', '')}::{tc.get('name', '')}")
+    return out
+
+
+def vitest_skip_names(doc: dict) -> list[str]:
+    return [str(a.get("fullName") or a.get("title") or "?") for r in doc.get("testResults") or []
+            for a in r.get("assertionResults") or [] if a.get("status") in ("pending", "skipped", "todo", "disabled")]
 
 
 def parse_vitest(doc: dict, root: Path) -> tuple[dict, list[str]]:
@@ -204,6 +252,7 @@ def parse_junit(paths: list[Path]) -> dict:
 _PYTEST_SUMMARY = re.compile(r"^=*\s*(\d+ (?:passed|failed|skipped|error|errors|xfailed|xpassed)\b.*) in [\d.]+s")
 _PYTEST_PART = re.compile(r"(\d+) (passed|failed|skipped|errors?|xfailed|xpassed)\b")
 _PLAIN = re.compile(r"^(\d+) passed, (\d+) failed\s*$")
+_UNIT = re.compile(r"^Unit\+Integration: (\d+) passed, (\d+) failed, (\d+) skipped\s*$")  # test_build.py
 # xfailed = an expected failure hidden behind a marker -> skip (the gate rejects skips); xpassed -> fail (a stale
 # marker over a test whose expectation is unknown); errors (fixture / collection) -> fail
 _PYTEST_KEY = {"passed": "pass", "skipped": "skip", "xfailed": "skip"}
@@ -230,6 +279,14 @@ def parse_log(text: str) -> dict:
             seen = True
             n["pass"] += int(m.group(1))
             n["fail"] += int(m.group(2))
+            continue
+        m = _UNIT.match(line)
+        if m:
+            seen = True
+            n["pass"] += int(m.group(1))
+            n["fail"] += int(m.group(2))
+            n["skip"] += int(m.group(3))
+    n["skip"] += len(soft_skips(text))  # a silent self-skip is a skip, never a pass
     if not seen:
         raise ValueError("no test summary line found in the log")
     return n
@@ -271,19 +328,27 @@ def record(
     steps: list[str] | None = None,
 ) -> dict:
     rec: dict = {"command": command, "exit_code": exit_code}
+    names: list[str] = []
     try:
         if vitest is not None:
-            n, tf = parse_vitest(json.loads(vitest.read_text(encoding="utf-8")), root)
+            vdoc = json.loads(vitest.read_text(encoding="utf-8"))
+            n, tf = parse_vitest(vdoc, root)
+            names = vitest_skip_names(vdoc)
         else:
             tf = expand_files(root, files)
             if junit:
                 n = parse_junit(junit)
+                names = junit_skip_names(junit)
             elif log is not None:
-                n = parse_log(Path(log).read_text(encoding="utf-8", errors="replace"))
+                text = Path(log).read_text(encoding="utf-8", errors="replace")
+                n = parse_log(text)
+                names = tap_skip_names(text)
             elif steps:
                 n = parse_steps(steps)
             else:
-                n = parse_tap(Path(tap).read_text(encoding="utf-8"))
+                text = Path(tap).read_text(encoding="utf-8")
+                n = parse_tap(text)
+                names = tap_skip_names(text)
     except (
         OSError,
         ValueError,
@@ -296,7 +361,8 @@ def record(
         # a crash, a tier with no summary line, or a runner that died after an earlier summary: never a clean count
         n["fail"] = 1
         rec.setdefault("error", f"exit {exit_code} with no counted failure")
-    return {**rec, **n, "test_files": tf}
+    # every skip is named (the gate compares the names with trusted_ci.allowed_skips; an unnamed skip is undeclared)
+    return {**rec, **n, "skipped": sorted(names), "test_files": tf}
 
 
 _SKIP_DIRS = {".git", "node_modules", "__pycache__", ".pytest_cache"}
@@ -322,17 +388,25 @@ def hash_tree(root: Path) -> dict:
     return out
 
 
-def audit_overlay(pre: dict, post: dict, policy: dict) -> dict:
+def audit_overlay(pre: dict, post: dict, policy: dict, scratch: bool = False) -> dict:
     """Every path whose bytes differ between two hash manifests, split into harness (allowlisted / pruned) and
-    application paths. ok is True only when no application path was added, removed or changed."""
+    application paths. ok is True only when no application path was added, removed or changed.
+
+    scratch=True (post-run audit only) sets aside paths under trusted_ci.scratch_allowlist that the suites ADDED. A
+    scratch path that already existed in the candidate checkout is not scratch: it fails the audit, as does any
+    change to or removal of one. Nothing else is tolerated."""
     tpol = policy.get("trusted_ci") or {}
     harness = (tpol.get("overlay_allowlist") or []) + (tpol.get("overlay_prune") or [])
+    sc = (tpol.get("scratch_allowlist") or []) if scratch else []
     diff = sorted(p for p in set(pre) | set(post) if pre.get(p) != post.get(p))
+    added = [p for p in diff if sc and p not in pre and not gate.path_matches(p, harness) and gate.path_matches(p, sc)]
+    held = set(added)
     app = [
         {"path": p, "pre": pre.get(p), "post": post.get(p)}
         for p in diff
-        if not gate.path_matches(p, harness)
+        if not gate.path_matches(p, harness) and p not in held
     ]
+    in_checkout = sorted(p for p in pre if sc and gate.path_matches(p, sc))
 
     def cls(m: dict) -> dict:
         res = {}
@@ -342,9 +416,13 @@ def audit_overlay(pre: dict, post: dict, policy: dict) -> dict:
         return res
 
     app_pre = {p: h for p, h in pre.items() if not gate.path_matches(p, harness)}
-    app_post = {p: h for p, h in post.items() if not gate.path_matches(p, harness)}
+    app_post = {p: h for p, h in post.items() if not gate.path_matches(p, harness) and p not in held}
     return {
-        "ok": not app,
+        "ok": not app and not in_checkout,
+        "scratch_allowlist": sc,
+        "scratch_added": len(added),
+        "scratch_added_sha256": hashlib.sha256(json.dumps([(p, post[p]) for p in added]).encode()).hexdigest(),
+        "scratch_in_checkout": in_checkout,
         "files_pre": len(pre),
         "files_post": len(post),
         "harness_changed": [p for p in diff if gate.path_matches(p, harness)],
@@ -355,6 +433,90 @@ def audit_overlay(pre: dict, post: dict, policy: dict) -> dict:
         "classes_pre": cls(pre),
         "classes_post": cls(post),
     }
+
+
+def source_id(payload: Path, policy: dict) -> dict:
+    """What git itself says about the candidate checkout after the suites ran: HEAD, tree, every path git sees as
+    changed or untracked (ignored paths excluded), and whether each scratch root is untracked and git-ignored."""
+    def g(*a: str) -> str:
+        r = subprocess.run(["git", *a], cwd=payload, capture_output=True, text=True, check=False)
+        if r.returncode:
+            raise ValueError(f"git {a[0]} failed in {payload}: {r.stderr.strip()[:200]}")
+        return r.stdout
+    sc = (policy.get("trusted_ci") or {}).get("scratch_allowlist") or []
+    roots = sorted({x.split("/")[0] for x in sc})
+    status = [ln for ln in g("status", "--porcelain=v1", "--untracked-files=all").splitlines() if ln.strip()]
+    ign = subprocess.run(["git", "check-ignore", *[f"{r}/x" for r in roots]], cwd=payload, capture_output=True,
+                         text=True, check=False).stdout.split() if roots else []
+    return {
+        "head": g("rev-parse", "HEAD").strip(),
+        "tree": g("rev-parse", "HEAD^{tree}").strip(),
+        "status": status,
+        "scratch_tracked": [f for f in g("ls-files", "--", *roots).splitlines() if f] if roots else [],
+        "scratch_not_ignored": [r for r in roots if f"{r}/x" not in ign],
+    }
+
+
+_INTEGRITY = ("manifest/pre_overlay.json", "manifest/post_overlay.json", "manifest/post_run.json",
+              "manifest/source_id.json")
+
+
+def verify_integrity(doc: dict, d: Path, policy: dict, app_sha: str) -> list[str]:
+    """Source integrity, recomputed from the digested hash manifests (never from the job's own audit verdict): the
+    overlay changed harness paths only; after the suites ran, nothing but declared scratch was added and no
+    application path changed; every overlaid file still has its tooling bytes; git agrees."""
+    tpol = policy.get("trusted_ci") or {}
+    harness = (tpol.get("overlay_allowlist") or []) + (tpol.get("overlay_prune") or [])
+    reps = doc.get("reports") if isinstance(doc.get("reports"), dict) else {}
+    probs: list[str] = []
+    m: dict[str, dict] = {}
+    for rel in _INTEGRITY:
+        if rel not in reps:
+            probs.append(f"{rel} is not digested in the evidence")
+            continue
+        try:
+            m[rel] = json.loads((d / rel).read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            probs.append(f"{rel} unreadable: {e}")
+            continue
+        if not isinstance(m[rel], dict) or not m[rel]:
+            probs.append(f"{rel} is empty or not an object")
+    if probs:
+        return probs
+    pre, po, pr, sid = (m[x] for x in _INTEGRITY)
+    a1 = audit_overlay(pre, po, policy)
+    if not a1["ok"]:
+        probs.append(f"overlay: application path(s) changed by the overlay: {[c['path'] for c in a1['app_changed']][:10]}")
+    a2 = audit_overlay(pre, pr, policy, scratch=True)
+    if a2["app_changed"]:
+        probs.append(f"post-run: application path(s) changed after checkout ({len(a2['app_changed'])}): "
+                     f"{[c['path'] for c in a2['app_changed']][:10]}")
+    if a2["scratch_in_checkout"]:
+        probs.append(f"post-run: scratch path(s) exist in the candidate checkout: {a2['scratch_in_checkout'][:10]}")
+    ov = {o.get("path"): o.get("sha256") for o in doc.get("overlay") or [] if isinstance(o, dict)}
+    for p, h in ov.items():
+        if po.get(p) != h or pr.get(p) != h:
+            probs.append(f"overlay {p} sha256 != payload manifest (post-overlay {str(po.get(p))[:12]}, "
+                         f"post-run {str(pr.get(p))[:12]})")
+    pruned = set(doc.get("pruned") or [])
+    for p in a2["harness_changed"]:
+        if p not in ov and p not in pruned:
+            probs.append(f"harness path {p} changed but is not in the overlay manifest")
+    for p in sorted(pruned):
+        if p in pr:
+            probs.append(f"pruned path {p} is present after the run")
+    if sid.get("head") != app_sha:
+        probs.append(f"payload HEAD {str(sid.get('head'))[:12]!r} != candidate {app_sha[:12]!r}")
+    st = sid.get("status")
+    dirty = [ln for ln in (st if isinstance(st, list) else ["status missing"])
+             if not gate.path_matches(str(ln)[3:].strip('"'), harness)
+             and not any(part in _SKIP_DIRS for part in str(ln)[3:].strip('"').split("/"))]
+    if dirty:
+        probs.append(f"git status: non-harness path(s) changed or untracked in the payload: {dirty[:10]}")
+    if sid.get("scratch_tracked") or sid.get("scratch_not_ignored"):
+        probs.append(f"scratch is tracked or not git-ignored at the candidate: tracked "
+                     f"{(sid.get('scratch_tracked') or [])[:5]} not ignored {sid.get('scratch_not_ignored')}")
+    return probs
 
 
 _REPORT_GLOBS = ("*.tap", "*.xml", "*.log", "vitest.json", "raw/*.log", "jobs/*.json", "manifest/*.json",
@@ -410,7 +572,7 @@ TRUSTED_WORKFLOWS = (".github/workflows/greenjobs_cd_staging.yml", ".github/work
 _RUN_ID = re.compile(r"^[a-z-]+-(\d+)-(\d+)$")
 _REC_LINE = re.compile(r"\b([a-z-]+): pass (\d+) fail (\d+) skip (\d+) exit (-?\d+)\s*$")
 _RAW = {"journeys": "journeys.tap", "security-tenant-isolation": "security.tap", "worker-vitest": "vitest.json",
-        "tests": "tests.log"}
+        "tests": "tests.log", "sast": "sast_steps.log"}
 
 
 def _gh_api(path: str) -> bytes:
@@ -420,18 +582,27 @@ def _gh_api(path: str) -> bytes:
     return p.stdout
 
 
-def _recount(job: str, d: Path) -> dict | None:
+_SAST_STEP = re.compile(r"^sast-step ([A-Za-z0-9_.-]+) rc=(-?\d+)\s*$")
+
+
+def _recount(job: str, d: Path) -> tuple[dict, list[str]] | None:
+    """(counts, skip names) re-derived from the job's digested raw report; None when the report is absent."""
     if job == "python-pytest":
         xs = sorted(d.glob("pytest_*.xml"))
-        return parse_junit(xs) if xs else None
+        return (parse_junit(xs), junit_skip_names(xs)) if xs else None
     f = d / _RAW.get(job, "")
     if job not in _RAW or not f.is_file():
         return None
+    text = f.read_text(encoding="utf-8", errors="replace")
+    if job == "sast":  # one line per scanner step, written by the step itself: sast-step <name> rc=<n>
+        steps = [f"{m.group(1)}={m.group(2)}" for m in map(_SAST_STEP.match, text.splitlines()) if m]
+        return (parse_steps(steps), []) if steps else None
     if job == "worker-vitest":
-        return parse_vitest(json.loads(f.read_text(encoding="utf-8")), d)[0]
+        vdoc = json.loads(text)
+        return parse_vitest(vdoc, d)[0], vitest_skip_names(vdoc)
     if job == "tests":
-        return parse_log(f.read_text(encoding="utf-8", errors="replace"))
-    return parse_tap(f.read_text(encoding="utf-8", errors="replace"))
+        return parse_log(text), tap_skip_names(text)
+    return parse_tap(text), tap_skip_names(text)
 
 
 def verify_raw(doc: dict, d: Path, policy: dict) -> list[str]:
@@ -456,21 +627,24 @@ def verify_raw(doc: dict, d: Path, policy: dict) -> list[str]:
             probs.append(f"job {j}: jobs/{j}.json not digested")
         elif json.loads(jf.read_text(encoding="utf-8")) != r:
             probs.append(f"job {j}: merged record differs from jobs/{j}.json")
-        if j == "sast" or r.get("error"):
-            continue  # sast counts are scanner step exit codes (bound by the GitHub job log below)
+        if r.get("error"):
+            continue  # already recorded as a failure (no report = no pass); the gate rejects the job
         try:
-            n = _recount(j, d)
+            rc = _recount(j, d)
         except (OSError, ValueError, TypeError, ET.ParseError) as e:
             probs.append(f"job {j}: raw report unparseable: {e}")
             continue
-        if n is None:
+        if rc is None:
             probs.append(f"job {j}: raw report missing")
             continue
+        n, names = rc
         got = {k: r.get(k) for k in ("pass", "fail", "skip")}
         if r.get("exit_code") != 0 and n["fail"] == 0:
             n["fail"] = 1
         if got != n:
             probs.append(f"job {j}: counts {got} != raw report {n}")
+        if r.get("skipped") != sorted(names):
+            probs.append(f"job {j}: skipped names {r.get('skipped')} != raw report {sorted(names)}")
     return probs
 
 
@@ -506,6 +680,8 @@ def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sh
     facts.update(job_id=job.get("id"), job_conclusion=job.get("conclusion"))
     if job.get("status") != "completed" or job.get("head_sha") not in (None, tooling_sha):
         probs.append(f"job {job.get('id')} status {job.get('status')} head_sha {str(job.get('head_sha'))[:12]}")
+    elif job.get("conclusion") != "success":
+        probs.append(f"job {job.get('id')} concluded {job.get('conclusion')!r}, not success")
     try:
         log = api(f"repos/{repo}/actions/jobs/{job.get('id')}/logs").decode("utf-8", "replace")
     except (ValueError, OSError) as e:
@@ -545,24 +721,160 @@ def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sh
 
 
 def verify(d: Path, repo: str | None, app_sha: str, tooling_sha: str, tooling_repo: Path, max_age_h: float = 24.0,
-           now: dt.datetime | None = None, api=_gh_api, offline: bool = False) -> dict:
-    """Full verdict for one downloaded trusted-CI artifact dir: gate semantics + raw-report binding + GitHub binding."""
+           now: dt.datetime | None = None, api=_gh_api, offline: bool = False, in_job: bool = False) -> dict:
+    """Full verdict for one trusted-CI artifact dir: gate semantics + raw-report binding + source integrity + GitHub
+    binding. in_job=True is the gate the trusted-ci job runs on its own evidence before the job can conclude: every
+    check except the GitHub binding (the job's log and artifact digest do not exist until it ends), so its PASS is
+    marked not authoritative; the workflow's verify job repeats it with the binding."""
     policy = gate.load_policy()
-    raw = (d / "trusted_ci.json").read_bytes()
-    doc = json.loads(raw)
+    need = set((policy.get("trusted_ci") or {}).get("jobs") or [])
+    scope = "in-job" if in_job else "offline" if offline else "github-bound"
+    try:
+        raw = (d / "trusted_ci.json").read_bytes()
+        doc = json.loads(raw)
+        if not isinstance(doc, dict):
+            raise ValueError("not a JSON object")
+    except (OSError, ValueError) as e:
+        return {"pass": False, "authoritative": False, "scope": scope, "clean_jobs": [], "counts": {}, "github": {},
+                "problems": [f"evidence: trusted_ci.json missing or unreadable: {e}"]}
     now = now or dt.datetime.now(dt.timezone.utc)
     ok, probs = gate.verify_trusted_ci(doc, app_sha, tooling_sha, gate._cases()[1], policy, max_age_h, now,
                                        tooling_repo)
     probs = [f"gate: {x}" for x in probs] + [f"raw: {x}" for x in verify_raw(doc, d, policy)]
+    probs += [f"integrity: {x}" for x in verify_integrity(doc, d, policy, app_sha)]
+    for j in sorted(need - set(ok)):
+        if not any(f"job {j}" in x for x in probs):
+            probs.append(f"gate: job {j}: no clean record in the evidence")
     facts: dict = {}
-    if offline:
+    if in_job:
+        pass
+    elif offline:
         probs.append("github: not checked (offline)")
     else:
         facts, gp = verify_github(doc, raw, repo or "", app_sha, tooling_sha, api)
         probs += [f"github: {x}" for x in gp]
-    counts = {j: {k: r.get(k) for k in ("pass", "fail", "skip", "exit_code")} for j, r in (doc.get("jobs") or {}).items()}
-    return {"pass": not probs and set(ok) == set((policy.get("trusted_ci") or {}).get("jobs") or []),
+    jobs = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
+    counts = {j: {k: r.get(k) for k in ("pass", "fail", "skip", "exit_code")} for j, r in jobs.items()
+              if isinstance(r, dict)}
+    passed = not probs and set(ok) == need and bool(need)
+    return {"pass": passed, "authoritative": passed and scope == "github-bound", "scope": scope,
             "clean_jobs": sorted(ok), "counts": counts, "github": facts, "problems": probs}
+
+
+# ── controls: every way the evidence can be wrong must fail verify, for the stated reason ─────────────────────────
+def _remerge(d: Path) -> None:
+    """Rewrite trusted_ci.json from the dir's own records and re-digest every report, as a forger would."""
+    doc = json.loads((d / "trusted_ci.json").read_text(encoding="utf-8"))
+    doc["jobs"] = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((d / "jobs").glob("*.json"))}
+    doc["reports"] = report_digests(d)
+    (d / "trusted_ci.json").write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+
+
+def _edit(f: Path, fn) -> None:
+    doc = json.loads(f.read_text(encoding="utf-8"))
+    fn(doc)
+    f.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+
+
+def _c_failing(d: Path, canary: Path | None) -> None:
+    if canary is None:
+        raise ValueError("no canary dir")
+    shutil.copyfile(canary / "vitest.json", d / "vitest.json")
+    shutil.copyfile(canary / "jobs" / "worker-vitest.json", d / "jobs" / "worker-vitest.json")
+    _remerge(d)
+
+
+def _c_modified(d: Path, canary: Path | None) -> None:
+    if canary is None:
+        raise ValueError("no canary dir")
+    for f in ("post_run.json", "source_id.json"):
+        shutil.copyfile(canary / "manifest" / f, d / "manifest" / f)
+    _remerge(d)
+
+
+def _c_missing(d: Path, _c) -> None:
+    (d / "journeys.tap").unlink()
+
+
+def _c_manifest(d: Path, _c) -> None:
+    def fn(m: dict) -> None:
+        k = sorted(m)[0]
+        m[k] = hashlib.sha256(b"tampered").hexdigest()
+    _edit(d / "manifest" / "post_run.json", fn)
+
+
+def _c_overlay(d: Path, _c) -> None:
+    _edit(d / "trusted_ci.json", lambda m: m["overlay"][0].update(sha256=hashlib.sha256(b"tampered").hexdigest()))
+
+
+def _c_skipped_job(d: Path, _c) -> None:
+    (d / "jobs" / "security-tenant-isolation.json").unlink()
+    _remerge(d)
+
+
+def _c_undeclared_skip(d: Path, _c) -> None:
+    def fn(r: dict) -> None:
+        r.update({"pass": r["pass"] - 1, "skip": r["skip"] + 1,
+                  "skipped": sorted([*(r.get("skipped") or []), "control: a skip nobody declared"])})
+    _edit(d / "jobs" / "journeys.json", fn)
+    _remerge(d)
+
+
+def _c_suppressed(d: Path, _c) -> None:
+    _edit(d / "jobs" / "python-pytest.json", lambda r: r.update({"pass": r["pass"] - 1, "fail": 1, "exit_code": 1}))
+    _remerge(d)
+
+
+def _c_no_evidence(d: Path, _c) -> None:
+    (d / "trusted_ci.json").unlink()
+
+
+# (control, mutation, verify() overrides, regex one NEW problem must match)
+CONTROLS = (
+    ("failing-mandatory-test", _c_failing, {}, r"^gate: job worker-vitest: .*not clean: pass \d+ fail [1-9]"),
+    ("payload-file-modified-after-checkout", _c_modified, {},
+     r"^integrity: post-run: application path\(s\) changed after checkout .*platform_worker/src/"),
+    ("missing-evidence-file", _c_missing, {}, r"^raw: report journeys\.tap missing"),
+    ("tampered-manifest", _c_manifest, {}, r"^raw: report manifest/post_run\.json sha256 differs"),
+    ("tampered-overlay-manifest", _c_overlay, {}, r"^gate: overlay \S+ sha256 differs from tooling"),
+    ("mismatched-app-sha", None, {"app_sha": "1" * 40}, r"^gate: app_sha '[0-9a-f]{12}' != candidate '111111111111'"),
+    ("mismatched-tooling-sha", None, {"tooling_sha": "2" * 40},
+     r"^gate: tooling_sha '[0-9a-f]{12}' != pinned tooling '222222222222'"),
+    ("skipped-mandatory-job", _c_skipped_job, {}, r"^raw: job security-tenant-isolation missing from the evidence"),
+    ("undeclared-skip", _c_undeclared_skip, {}, r"^gate: job journeys: .*undeclared skip\(s\)"),
+    ("recorded-failure-kept-green", _c_suppressed, {}, r"^gate: job python-pytest: .*not clean: pass \d+ fail 1 "),
+    ("evidence-file-absent", _c_no_evidence, {}, r"^evidence: trusted_ci\.json missing or unreadable"),
+)
+
+
+def controls(baseline: Path, canary: Path | None, work: Path, app_sha: str, tooling_sha: str, tooling_repo: Path,
+             now: dt.datetime | None = None) -> dict:
+    """Negative controls over one real evidence dir. Each control copies it, breaks one thing, runs the in-job verify
+    and must (1) not pass and (2) raise a problem the untouched evidence does not have, matching the control's
+    reason. ok only when every control does both."""
+    kw = {"repo": None, "app_sha": app_sha, "tooling_sha": tooling_sha, "tooling_repo": tooling_repo, "now": now,
+          "in_job": True}
+    base = verify(baseline, **kw)
+    rows = []
+    for name, mutate, over, want in CONTROLS:
+        d = work / name
+        if d.exists():
+            shutil.rmtree(d)
+        shutil.copytree(baseline, d)
+        try:
+            if mutate:
+                mutate(d, canary)
+            res = verify(d, **{**kw, **over})
+            new = [x for x in res["problems"] if x not in base["problems"]]
+            hit = [x for x in new if re.search(want, x)]
+            row = {"control": name, "expected": want, "verify_pass": res["pass"], "matched": hit[:3],
+                   "new_problems": len(new), "ok": res["pass"] is False and bool(hit)}
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as e:
+            row = {"control": name, "expected": want, "verify_pass": None, "matched": [], "new_problems": 0,
+                   "ok": False, "error": f"control could not be applied: {e}"}
+        rows.append(row)
+    return {"ok": all(r["ok"] for r in rows), "app_sha": app_sha, "tooling_sha": tooling_sha,
+            "baseline": {"pass": base["pass"], "problems": base["problems"]}, "controls": rows}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -604,7 +916,8 @@ def main(argv: list[str] | None = None) -> int:
     au = sub.add_parser("audit-overlay")
     au.add_argument("--pre", type=Path, required=True)
     au.add_argument("--post", type=Path, required=True)
-    au.add_argument("--allow-generated", action="store_true", help="report application-path changes, exit 0")
+    au.add_argument("--scratch", action="store_true",
+                    help="post-run audit: set aside paths ADDED under trusted_ci.scratch_allowlist; all else fails")
     au.add_argument("--out", type=Path, required=True)
     v = sub.add_parser("verify")
     v.add_argument("--dir", type=Path, required=True, help="downloaded trusted-CI artifact dir")
@@ -614,7 +927,20 @@ def main(argv: list[str] | None = None) -> int:
     v.add_argument("--tooling-repo", type=Path, default=Path("."))
     v.add_argument("--max-age-h", type=float, default=24.0)
     v.add_argument("--offline", action="store_true")
+    v.add_argument("--in-job", action="store_true",
+                   help="gate inside the trusted-ci job: all checks but the GitHub binding; PASS is not authoritative")
     v.add_argument("--out", type=Path, required=True)
+    si = sub.add_parser("source-id")
+    si.add_argument("--payload-dir", type=Path, required=True)
+    si.add_argument("--out", type=Path, required=True)
+    c = sub.add_parser("controls")
+    c.add_argument("--dir", type=Path, required=True, help="real trusted-CI evidence dir (baseline)")
+    c.add_argument("--canary-dir", type=Path, default=None, help="really-executed failing run: vitest.json, jobs/, manifest/")
+    c.add_argument("--work", type=Path, required=True)
+    c.add_argument("--app-sha", required=True)
+    c.add_argument("--tooling-sha", required=True)
+    c.add_argument("--tooling-repo", type=Path, default=Path("."))
+    c.add_argument("--out", type=Path, required=True)
     a = ap.parse_args(argv)
     try:
         if a.cmd == "overlay":
@@ -631,13 +957,29 @@ def main(argv: list[str] | None = None) -> int:
             )
             msg = f"{a.job}: pass {doc['pass']} fail {doc['fail']} skip {doc['skip']} exit {doc['exit_code']}"
         elif a.cmd == "verify":
-            doc = verify(a.dir, a.repo, a.app_sha, a.tooling_sha, a.tooling_repo, a.max_age_h, offline=a.offline)
+            doc = verify(a.dir, a.repo, a.app_sha, a.tooling_sha, a.tooling_repo, a.max_age_h, offline=a.offline,
+                         in_job=a.in_job)
             a.out.parent.mkdir(parents=True, exist_ok=True)
             a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
-            print(f"trusted-ci verify: {'PASS' if doc['pass'] else 'FAIL'} ({len(doc['problems'])} problem(s))")
+            print(f"trusted-ci verify [{doc['scope']}{'' if doc['authoritative'] or not doc['pass'] else ', not authoritative'}]: "
+                  f"{'PASS' if doc['pass'] else 'FAIL'} ({len(doc['problems'])} problem(s))")
+            for j, n in sorted(doc["counts"].items()):
+                print(f"  {j}: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
             for x in doc["problems"]:
                 print(f"  - {x}")
             return 0 if doc["pass"] else 1
+        elif a.cmd == "controls":
+            doc = controls(a.dir, a.canary_dir, a.work, a.app_sha, a.tooling_sha, a.tooling_repo)
+            a.out.parent.mkdir(parents=True, exist_ok=True)
+            a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
+            print(f"trusted-ci controls: {'OK' if doc['ok'] else 'NOT OK'} (baseline pass={doc['baseline']['pass']})")
+            for r in doc["controls"]:
+                print(f"  {'ok  ' if r['ok'] else 'FAIL'} {r['control']}: verify pass={r['verify_pass']} "
+                      f"reason={(r['matched'] or [r.get('error', 'no matching problem')])[0][:220]}")
+            return 0 if doc["ok"] else 1
+        elif a.cmd == "source-id":
+            doc = source_id(a.payload_dir, gate.load_policy())
+            msg = f"source id: head {doc['head'][:12]} tree {doc['tree'][:12]} status lines {len(doc['status'])}"
         elif a.cmd == "hash-tree":
             doc = hash_tree(a.root)
             msg = f"hashed {len(doc)} file(s) under {a.root}"
@@ -646,10 +988,12 @@ def main(argv: list[str] | None = None) -> int:
                 json.loads(a.pre.read_text(encoding="utf-8")),
                 json.loads(a.post.read_text(encoding="utf-8")),
                 gate.load_policy(),
+                scratch=a.scratch,
             )
             msg = (f"overlay audit: ok={doc['ok']} harness changed {len(doc['harness_changed'])} "
+                   f"scratch added {doc['scratch_added']} scratch in checkout {len(doc['scratch_in_checkout'])} "
                    f"application changed {len(doc['app_changed'])} {[c['path'] for c in doc['app_changed']][:20]}")
-            if not doc["ok"] and not a.allow_generated:
+            if not doc["ok"]:
                 a.out.parent.mkdir(parents=True, exist_ok=True)
                 a.out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
                 print(msg, file=sys.stderr)

@@ -1025,6 +1025,23 @@ def overlay_path_problem(path: object, tpol: dict) -> str | None:
     return None
 
 
+def undeclared_skips(names: object, skip: int, allowed: list) -> list[str]:
+    """The skips of one trusted-CI job that release_impact.json trusted_ci.allowed_skips does not declare. Every skip
+    must be named in the job record; a name is allowed only when it equals a declared entry's name exactly, and each
+    entry covers one skip. A skip count that differs from the number of names is itself undeclared."""
+    names = list(names) if isinstance(names, list) and all(isinstance(x, str) for x in names) else None
+    if names is None or len(names) != skip:
+        return [f"{skip} skip(s) counted but {0 if names is None else len(names)} named"] if skip or names else []
+    left = [str(a.get("name")) for a in allowed if isinstance(a, dict) and str(a.get("reason") or "").strip()]
+    out = []
+    for x in names:
+        if x in left:
+            left.remove(x)
+        else:
+            out.append(x)
+    return out
+
+
 def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha: str, policy: dict, max_age_h: float,
                       now: dt.datetime, tooling_repo: Path | None) -> tuple[dict[str, list[str]], list[str]]:
     """({job: test files} of the trusted-CI jobs whose evidence is bound and clean, problems). A binding problem
@@ -1088,8 +1105,12 @@ def verify_trusted_ci(doc: object, sha: str, tooling_sha: str | None, cases_sha:
         jp: list[str] = []
         if not all(isinstance(v, int) and not isinstance(v, bool) for v in n.values()):
             jp.append(f"counts not integers: {n}")
-        elif n["fail"] != 0 or n["skip"] != 0 or n["exit_code"] != 0 or n["pass"] < 1:
+        elif n["fail"] != 0 or n["exit_code"] != 0 or n["pass"] < 1:
             jp.append(f"not clean: pass {n['pass']} fail {n['fail']} skip {n['skip']} exit {n['exit_code']}")
+        else:
+            und = undeclared_skips(r.get("skipped"), n["skip"], (tpol.get("allowed_skips") or {}).get(j) or [])
+            if und:
+                jp.append(f"not clean: pass {n['pass']} fail 0 skip {n['skip']} exit 0; undeclared skip(s): {und}")
         cmd = str(r.get("command") or "")
         miss = [x for x in (tpol.get("command_must_contain") or {}).get(j) or [] if x not in cmd]
         if miss:

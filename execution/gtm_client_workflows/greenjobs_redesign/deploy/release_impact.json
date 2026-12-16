@@ -59,7 +59,8 @@
   },
   "security-tenant-isolation": {
    "globs": [
-    "tests/greenjobs_redesign/security/security_routes*.test.mjs"
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs",
+    "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs"
    ],
    "evidence": "security/security_routes"
   },
@@ -697,7 +698,7 @@
   "J4-ONBOARD-003": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend"
  },
  "trusted_ci": {
-  "rationale": "Operator Option A (15 Dec): every required greenjobs-ci job (sast, python-pytest, tests, worker-vitest, journeys, security-tenant-isolation) runs from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha). Only the allowlisted test-harness paths are overlaid from tooling; the candidate's application, schema, migrations, Worker config and site files are never replaced. A required CI job ABSENT from the candidate's check runs, or a capability test file absent at the candidate sha, is satisfied only by trusted-CI evidence bound to the same app_sha, tooling_sha and cases.json sha256, within max_age_h, with fail 0 and skip 0. ci_config stops blocking only when trusted CI covers every job in ci_config_requires. test_source: worker-vitest, journeys and security run main's overlaid test files (only these clear an absent-test blocker); python-pytest and tests run the candidate's own tests (they exercise the candidate's own deploy and site code) under main's commands and run_tests.sh (byte-identical at 770e6d0 and eea8efd, so not overlaid); sast runs main's scanners from the tooling checkout over the candidate's files.",
+  "rationale": "Operator Option A (15 Dec): every required greenjobs-ci job (sast, python-pytest, tests, worker-vitest, journeys, security-tenant-isolation) runs from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha). Only the allowlisted test-harness paths are overlaid from tooling; the candidate's application, schema, migrations, Worker config and site files are never replaced. A required CI job ABSENT from the candidate's check runs, or a capability test file absent at the candidate sha, is satisfied only by trusted-CI evidence bound to the same app_sha, tooling_sha and cases.json sha256, within max_age_h, with fail 0 and no skip outside allowed_skips (each entry is one exact test name with its reason; a skip that is unnamed, undeclared or repeated fails the job). scratch_allowlist names the only paths the suites may ADD under the payload (git-ignored scratch, never tracked, never deployed); any other added, changed or removed path fails the post-run source-integrity audit. ci_config stops blocking only when trusted CI covers every job in ci_config_requires. test_source: worker-vitest, journeys and security run main's overlaid test files (only these clear an absent-test blocker); python-pytest and tests run the candidate's own tests (they exercise the candidate's own deploy and site code) under main's commands and run_tests.sh (byte-identical at 770e6d0 and eea8efd, so not overlaid); sast runs main's scanners from the tooling checkout over the candidate's files.",
   "jobs": [
    "sast",
    "python-pytest",
@@ -750,6 +751,7 @@
    "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
    "tests/greenjobs_redesign/security/security_routes.test.mjs",
    "tests/greenjobs_redesign/security/security_routes_part2.test.mjs",
+   "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs",
    "tests/greenjobs_redesign/security/local_worker_setup.mjs",
    "tests/greenjobs_redesign/security/security_helpers.mjs",
    "tests/greenjobs_redesign/journeys/_helpers/harness.mjs",
@@ -779,6 +781,21 @@
    "worker-vitest",
    "security-tenant-isolation",
    "journeys"
+  ],
+  "allowed_skips": {
+   "tests": [
+    {
+     "name": "GRE-5 editor over every stored production description: round-trip, no raw codes, public render, edit simulation",
+     "reason": "needs EDITOR_CORPUS, an export of production job descriptions; CI holds no production data"
+    },
+    {
+     "name": "render sweep: every public renderer over every stored job, both editions",
+     "reason": "needs RENDER_CORPUS, an export of production jobs; CI holds no production data"
+    }
+   ]
+  },
+  "scratch_allowlist": [
+   ".tmp/**"
   ]
  }
 }

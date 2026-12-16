@@ -215,6 +215,7 @@ def _artifact(tmp_path: Path) -> tuple[Path, dict]:
     (d / "journeys.tap").write_text(green)
     (d / "security.tap").write_text(green)
     (d / "tests.log").write_text("5 passed in 1.0s\n")
+    (d / "sast_steps.log").write_text("".join(f"sast-step s{i} rc=0\n" for i in range(4)))
     (d / "pytest_smoke.xml").write_text(
         '<testsuite tests="4" failures="0" errors="0" skipped="0"/>'
     )
@@ -246,6 +247,7 @@ def _artifact(tmp_path: Path) -> tuple[Path, dict]:
             "pass": counts[j],
             "fail": 0,
             "skip": 0,
+            "skipped": [],
             "test_files": [],
         }
         (d / "jobs" / f"{j}.json").write_text(json.dumps(jobs[j]))
