@@ -21,3 +21,12 @@ History is append-only. Earlier directives are never erased.
 - Completed work that stays valid: blocker register R1-R18, the 97-case registry, trusted-CI correction branch, synthetic corpus branch, backup and restore drill evidence of 14 Dec.
 - Evidence needing revalidation: anything bound to candidate 3f5e336 (the candidate is now 11216ec); all staging evidence (staging is split across two SHAs).
 - Impact on delivery: Release A and B ride one maintenance candidate; Release C stays isolated.
+
+## 2026-12-16: GJ-CTO-RELEASE-V1.3.0
+- Text: `GJ-CTO-RELEASE-V1.3.0.md` (verbatim, as received 16 Dec).
+- Predecessor named in the text: GJ-CTO-RELEASE-V1.2.0. Not found and not read: 0 hits in the repository (main and remote branches), 0 operator messages in the session record, 0 threads in the operator's Gmail (searched 16 Dec about 15:55 UTC). Missing context: the "V1.2.0 engineering register" (taken to be section 5 of `../GO_NOGO_2026-12-15_maintenance.md`, the only register that reported 40/100) and the "approved candidate visibility contract" for R19 (no record states it).
+- What changed: final target raised from Level 4 to Level 5 (L5-01 to L5-08, each NOT STARTED / IN PROGRESS / BLOCKED / VERIFIED); Level 4 workstreams A to G ordered with Actions billing first; loop prevention and per-session checkpoint; production approval per immutable release identity.
+- Why: finish Level 4 without rework, deliver the three dated client releases, then show sustained operation.
+- Completed work that stays valid: everything in section 5 of the GO/NO-GO register (candidate 11216ec, trusted-CI runs 49825292508 and 49821977707, PR #81 to #84 heads, 97-case classification, backup and nightly corrections).
+- Evidence needing revalidation: Actions availability (billing block since 15:17 UTC 16 Dec); all staging evidence (IE and UK still on different SHAs).
+- Impact on delivery: dates unchanged (21 Dec, 23 Dec, 7 Jan). Level 5 is not a precondition for the maintenance release.

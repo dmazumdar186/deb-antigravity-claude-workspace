@@ -145,3 +145,41 @@ Employer credits, external job feeds, Durable Objects, supply chain, performance
 ### 5.6 Verdict 16 Dec
 
 **NO-GO: specific mandatory blockers remain.** Operator: merge PR #83; decide R19; then staging deploy and smoke can run (engineering). Supersedes the decision list in section 4 where the two differ.
+
+## 6. 16 Dec baseline under GJ-CTO-RELEASE-V1.3.0 (same register, same rubric)
+
+V1.2.0 was not found in any record (see `directives/CHANGELOG.md`); this section resumes from section 5.
+
+### 6.1 Frozen identities (about 16:00 UTC 16 Dec)
+
+| Item | Value |
+|---|---|
+| Production application | 78e6043442f9cbf7f1006c4da947539b3171d960 |
+| main | 9df6b6586ebbc2d76622ebac7d118d90c0459b27 |
+| Candidate | 11216ec51def375cddd7d380642caf137c0519c4 (`release/2026-12-15-small-fixes`) |
+| Trusted tooling | 2af88bca4878cb2ac06042d568838418c8806bc3 (PR #84, not on main) |
+| Corrective PRs (draft) | #81 backup ad58ab46; #82 nightly 0e9d18a9; #83 authorisation for 11216ec e9769d01; #84 trusted CI 2af88bca. #80 (authorisation for 3f5e336) is superseded: excluded |
+| GitHub Actions | Blocked by account billing since 15:17 UTC (MASTER_OPEN_ITEMS J.9). Last run that started: 49825292508, 14:53 UTC |
+| Execution budget | Not readable from this session (billing endpoints need account-owner scope) |
+| Client acceptance | 0 of 13 Release A and B items verified on staging; 0 verified live |
+
+### 6.2 Level 4 score: 40/100, unchanged
+
+No gate has new evidence since section 5.1, so the score is not re-derived: G1 5, G2 5, G3 5, G4 5, G5 0, G6 5, G7 5, G8 5, G9 0, G10 5. The five V1.3.0 layers: engineering implementation exists for trusted CI, backup capacity, nightly and the candidate; verified capability is limited to the runs listed in section 5; operational availability is 0 while Actions is blocked; release eligibility NO; customer delivery 0.
+
+### 6.3 Level 5: 0 of 8 verified
+
+| Capability | Status | Basis |
+|---|---|---|
+| L5-01 Repeatable production delivery | BLOCKED | Needs 2 approved releases; none eligible yet |
+| L5-02 Operational recovery | BLOCKED | Staging exercises need Actions; offline failure-path tests exist (simulated only) |
+| L5-03 Backup and disaster recovery | IN PROGRESS | PR #81; restore drill 14 Dec; no live parts upload, no copy outside Cloudflare |
+| L5-04 Production observability | IN PROGRESS | greenjobs-monitor exists; one alert channel; no synthetic alert test recorded |
+| L5-05 Cost sustainability | IN PROGRESS | Usage measurement from run records, section 6.5 |
+| L5-06 Architecture and integration assurance | IN PROGRESS | Section 5.5 lists unreviewed areas |
+| L5-07 Maintainability and continuity | IN PROGRESS | This register, directive history, MASTER_OPEN_ITEMS |
+| L5-08 Multi-location readiness | IN PROGRESS | Per-site multi-region on main only; canonical identity, dedup, credits, rollback open |
+
+### 6.4 Counters (V1.3.0 section 10), 16 Dec
+
+Verified blockers closed 0 since section 5; newly discovered blockers 1 (Actions billing); unresolved regressions 0 release-critical known on the candidate (R19 is main's stricter policy against production's rule, decision open); components reused: all of section 5.2; unnecessary rework 0; avoidable CI executions 3 (billing-blocked greenjobs-ci runs 49830528622, 49830692062, 49831541092: 0 steps, no minutes consumed); client requirements verified on staging 0, live 0; authorised releases 0; verified recovery exercises 0 under this directive.
