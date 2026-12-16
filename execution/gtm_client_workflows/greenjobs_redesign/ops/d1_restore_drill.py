@@ -1,7 +1,10 @@
 """GreenJobs quarterly restore drill: restore the latest D1 backup into a scratch database and check row counts.
 
 description: Takes the newest good backup in backup_log.jsonl, downloads it
-  from R2 (d1/<date>.sql.gz, gunzipped locally; legacy d1/<date>.sql as is), creates a scratch D1 database named
+  from R2 (d1/<date>.sql.gz, gunzipped locally; legacy d1/<date>.sql as is; a backup uploaded as parts is fetched
+  through its d1/<date>.sql.gz.manifest.json, every part and the reassembled file checked against the manifest's
+  sha256, d1_backup.fetch_backup; the sha256 in the backup_log row or --expect-sha256 is checked when there is one),
+  creates a scratch D1 database named
   greenjobs-drill-<date>, reorders the dump (d1_dump_order: parents before children) and executes it, counts every
   table the backup recorded counts for (the schema's tables when it recorded none) and compares with the
   counts recorded at backup time (restored >= recorded, because the export
@@ -15,7 +18,8 @@ description: Takes the newest good backup in backup_log.jsonl, downloads it
   dump, PRAGMA quick_check is ok and foreign_key_check is empty, and each table's first and last row (by rowid)
   hash identically on D1 and locally. Only counts, names and match totals are logged, never row values. The
   scratch database is created with --jurisdiction eu (production is WEUR) and is never bound to a Worker.
-inputs: [--live] [--sqlite DUMP.sql|DUMP.sql.gz] [--verify] [--key d1/DATE.sql.gz] [--bucket ...] [--state-dir DIR]
+inputs: [--live] [--sqlite DUMP.sql|DUMP.sql.gz] [--verify] [--key d1/DATE.sql.gz] [--expect-sha256 HEX]
+  [--bucket ...] [--state-dir DIR]
   env (live): CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID
 outputs: <state>/restore_drill_log.jsonl {at, mode, key, ok, detail}; exit 0 pass, 1 fail
 Schedule: quarterly (first Monday of Jan/Apr/Jul/Oct), graded by metrics.py B2.
@@ -259,6 +263,7 @@ def drill(
     runner: BK.Runner = run_long,
     verify: bool = False,
     key: str | None = None,
+    expect_sha256: str | None = None,
 ) -> dict[str, Any]:
     log = Path(state) / "restore_drill_log.jsonl"
     if sqlite_dump:
@@ -276,8 +281,10 @@ def drill(
     if key is not None:
         if not KEY_RE.fullmatch(key):
             raise ValueError(f"--key must look like d1/YYYY-MM-DD.sql.gz, got {key!r}")
+        if expect_sha256 is not None and not BK.SHA_RE.fullmatch(expect_sha256):
+            raise ValueError("--expect-sha256 must be 64 lower-case hex characters")
         verify = True
-        b = {"key": key, "counts": {}}
+        b = {"key": key, "counts": {}, "sha256": expect_sha256}
     else:
         b = latest_backup(state)
     if not b:
@@ -356,12 +363,16 @@ def drill(
         dump_tables: dict[str, int] = {}
         vproblems: list[str] = []
         summary: dict[str, Any] = {}
+        source: dict[str, Any] = {}
         try:
             for n, cmd in enumerate(steps if not missing else []):
                 if n == len(steps) - 1 and dump_tables:  # verify: count every table the dump holds
                     cmd = BK.WRANGLER + ["d1", "execute", scratch, "--remote", "--json", "--command",
                                          BK.count_sql(sorted(dump_tables))]
-                code, out = runner(cmd)
+                if n == 0:  # single object, or parts through the manifest; checksums verified before any restore
+                    code, out, source = BK.fetch_backup(bucket, str(b["key"]), fetched, runner, b.get("sha256"))
+                else:
+                    code, out = runner(cmd)
                 if code != 0:
                     break
                 created = created or n == create_step
@@ -392,6 +403,8 @@ def drill(
             "ok": not problems,
             "detail": detail,
         }
+        if source:
+            row["source"] = {k: source[k] for k in ("source", "bytes", "sha256", "parts", "manifest_sha256") if k in source}
         if verify:
             row["verify"] = summary
             row["est_rows_written"] = sum(dump_tables.values())  # D1 bills rows written: the import's cost driver
@@ -413,8 +426,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--state-dir", type=Path, default=C.STATE_DIR)
     ap.add_argument("--verify", action="store_true", help="also check schema, integrity and row hashes vs the dump")
     ap.add_argument("--key", help="restore this R2 object (d1/YYYY-MM-DD.sql.gz); implies --verify")
+    ap.add_argument("--expect-sha256", help="with --key: the whole-file sha256 the backup run printed; a mismatch fails")
     a = ap.parse_args(argv)
-    r = drill(a.state_dir, a.bucket, a.live, a.sqlite, verify=a.verify, key=a.key)
+    r = drill(a.state_dir, a.bucket, a.live, a.sqlite, verify=a.verify, key=a.key, expect_sha256=a.expect_sha256)
     print(f"restore drill {r['mode']}: ok={r['ok']} {r['detail']}")
     return 0 if r["ok"] is not False else 1
 

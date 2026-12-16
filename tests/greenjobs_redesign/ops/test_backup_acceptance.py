@@ -213,62 +213,8 @@ def test_backup_uploads_a_gzip_whose_sha256_and_bytes_are_recorded(tmp_path, mon
     assert r["sha256"] == hashlib.sha256(body).hexdigest() and r["compression"] == "gzip"
 
 
-def test_backup_over_the_r2_put_limit_fails_loud_without_uploading(tmp_path, monkeypatch):
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
-    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
-    monkeypatch.setattr(BK, "R2_PUT_MAX_BYTES", 10)
-    dump = tmp_path / "src.sql"
-    counts = make_dump(dump)
-    uploads = []
-    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, uploads))
-    assert r["status"] == "failed" and "300 MiB" in r["error"] and uploads == []
-    assert BK.main(["--state-dir", str(tmp_path), "--date", "2026-12-15"]) == 0  # dry-run unaffected
-
-
-def _gz_size(dump: Path, tmp_path: Path) -> int:
-    out = tmp_path / "probe.sql.gz"
-    BK.gzip_file(dump, out)  # deterministic: the same bytes the backup will upload
-    return out.stat().st_size
-
-
-@pytest.mark.parametrize("share, warned", [(0.84, False), (0.85, True), (0.916, True), (1.0, True)])
-def test_backup_near_the_r2_put_limit_uploads_and_records_a_size_warning(tmp_path, monkeypatch, capsys, share, warned):
-    """14 Dec: the first .gz was 91.6% of the 300 MiB put limit; from 85% the run still succeeds but warns once."""
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
-    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
-    dump = tmp_path / "src.sql"
-    counts = make_dump(dump)
-    size = _gz_size(dump, tmp_path)
-    limit = int(size / share) if share < 1 else size
-    if share >= BK.SIZE_WARN_SHARE:
-        assert size >= BK.SIZE_WARN_SHARE * limit, "precondition: rounding keeps the share at or above the threshold"
-    monkeypatch.setattr(BK, "R2_PUT_MAX_BYTES", limit)
-    uploads = []
-    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, uploads))
-    assert r["status"] == "ok" and r["ok"] is True and uploads == ["b/d1/2026-12-14.sql.gz"]
-    row = C.read_jsonl(tmp_path / "backup_log.jsonl")[-1]
-    warning_lines = [x for x in capsys.readouterr().out.splitlines() if "WARNING" in x]
-    if warned:
-        assert r["size_warning"] == row["size_warning"]
-        assert row["size_warning"]["bytes"] == size and row["size_warning"]["limit_bytes"] == limit
-        assert row["size_warning"]["percent"] == round(100 * size / limit, 1)
-        assert len(warning_lines) == 1 and f"{size} bytes" in warning_lines[0]
-    else:
-        assert "size_warning" not in r and "size_warning" not in row and warning_lines == []
-
-
-def test_size_warning_line_is_a_github_annotation_in_actions(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("CLOUDFLARE_API_TOKEN", "fakeTok_0123456789abcdefghijklmnopqrstuv")
-    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
-    monkeypatch.setenv("GITHUB_ACTIONS", "true")
-    dump = tmp_path / "src.sql"
-    counts = make_dump(dump)
-    monkeypatch.setattr(BK, "R2_PUT_MAX_BYTES", int(_gz_size(dump, tmp_path) / 0.9))
-    r = BK.backup(tmp_path, "2026-12-14", "greenjobs", "b", True, fake_wrangler(dump, counts, []))
-    assert r["status"] == "ok" and "size_warning" in r
-    line = next(x for x in capsys.readouterr().out.splitlines() if "WARNING" in x)
-    assert line.startswith("::warning::WARNING:")
+# 16 Dec: the over-limit, near-limit and annotation tests moved to test_backup_parts.py with the split upload
+# (from 85% of the put limit the dump is uploaded as parts; the alert is the split capacity's margin).
 
 
 def test_size_warning_bounds():
@@ -367,15 +313,16 @@ def test_restore_drill_live_restores_into_scratch_and_deletes_only_scratch(
     monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID", "a")
     dump = tmp_path / "src.sql"
     counts = make_dump(dump)
+    bodies = []
     BK.backup(
-        tmp_path, "2026-12-04", "greenjobs", "b", True, fake_wrangler(dump, counts, [])
+        tmp_path, "2026-12-04", "greenjobs", "b", True, fake_wrangler(dump, counts, [], bodies=bodies)
     )
     seen = []
 
     def run(cmd):
         seen.append(cmd)
-        if cmd[4:7] == ["r2", "object", "get"]:
-            Path(cmd[cmd.index("--file") + 1]).write_text(dump.read_text())
+        if cmd[4:7] == ["r2", "object", "get"]:  # the uploaded bytes: the drill checks the recorded sha256
+            Path(cmd[cmd.index("--file") + 1]).write_bytes(bodies[0])
             return 0, ""
         if "--command" in cmd:
             return 0, json.dumps(

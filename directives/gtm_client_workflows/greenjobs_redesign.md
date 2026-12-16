@@ -314,6 +314,15 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
   counts each, `wrangler d1 export --remote`, gzips the dump and uploads `d1/<date>.sql.gz` to GreenJobs' R2 bucket
   (`GJ_BACKUP_BUCKET`, default `greenjobs-backups`); the row records `bytes` + `sha256` of the uploaded .gz,
   `raw_bytes`, `counts` and `schema_tables_absent`; once per day (skip if done, a legacy `d1/<date>.sql` counts).
+  Capacity (16 Dec): `wrangler r2 object put` refuses a file over 300 MiB. Under 85% of that the dump is one object;
+  from 85% it goes up as fixed 100 MiB parts `d1/<date>.sql.gz.<sha12>.part-NNNN-of-MMMM` in the same bucket, each
+  read back and compared (size + sha256), then `d1/<date>.sql.gz.manifest.json` last (whole-file sha256, part list,
+  counts); a backup without a manifest is not a backup. `GJ_BACKUP_PART_BYTES`, `GJ_BACKUP_LIMIT_MARGIN` (0.15);
+  40 parts max (4,000 MiB). Exit 1 + alert: a failed part or manifest (falls back to the single object while it
+  still fits, row `degraded`), size within the margin of the parts capacity, or over it (nothing uploaded). The run
+  prints `bytes= sha256= upload= manifest_sha256=` (the runner's backup_log does not persist). Nothing is deleted.
+  Restore: `d1_restore_drill.py` tries the single object first, the manifest only when that key does not exist;
+  `--key K --expect-sha256 HEX` anchors a drill to the job-log checksum. Tests: `ops/test_backup_parts.py`.
   Fail loud: table list empty/unparseable, under 50% of schema.sql's tables or over 3x their count (wrong
   database; the error quotes the counts and up to 5 non-schema names), an OSError while gzipping or deleting the raw
   dump (failure row, email-scrubbed via `dpa_guard.scrub`, exit 1), or the .gz over wrangler's 300 MiB
@@ -351,6 +360,7 @@ never enter the go/no-go gate, the overall status grade, SLA figures or incident
 
 - 2026-11-20 (ops): redirects (bulk list + Worker table + M2 coverage), DNS watcher, uptime/posting probe with incidents and service levels, metrics runner + status page + client measures object, daily D1 backup + restore drill, 10-day acceptance checks, weekly and monthly report renderers; network domains marked optional.
 - 2026-12-09 (monitor): `ops/go_live_monitor.py` gains the `employer_scope_gap` check (cross-site employer login with no scope on the sign-in site; state key `employer_scope_to`); a dead clause removed.
+- 2026-12-16 (backup capacity): the .gz reached 288,315,603 bytes, 91.7% of wrangler's 300 MiB put limit; `d1_backup.py` now uploads verified parts + a manifest from 85%, `d1_restore_drill.py` reassembles and checks them; single-object backups restore unchanged. No new provider, credential or delete.
 - 2026-12-14 (backup): `d1_backup.py` counts the live tables (not schema.sql's list) and uploads a gzipped dump `d1/<date>.sql.gz` with a 300 MiB guard; `d1_restore_drill.py` reads .gz and counts the recorded tables. First good backup since 1 Dec: `d1/2026-12-14.sql.gz`, 288,266,373 bytes, sha256 re-checked from R2.
 - 2026-11-28 (backup/restore, f4a5c32): new `ops/d1_dump_order.py` (parents-first reorder of a D1 export); `d1_restore_drill.py` reorders before replay and its `--sqlite` check runs with foreign keys ON; `import_rehearsal.py --remote-d1` reorders before its restore and records `load_error_shape`.
 ## Classifier, D1 import, review queue, employer posting (migration, 2026-11-20)
