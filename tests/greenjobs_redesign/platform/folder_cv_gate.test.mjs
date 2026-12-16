@@ -1,7 +1,9 @@
 // P2-17 / P2-18 (security fix c5c2cdb on main, ported to the maintenance release): a recruiter may add a candidate to
-// a sourcing folder only when (a) the candidate's CV visibility is explicitly enabled (profile 'anonymous' answered
-// "no") and (b) the employer organisation has an active CV-access entitlement (staff bypass as in cvAccessFor).
-// CV search, CV view and folder add share one visibility rule (entitlements.js cvVisible / candidateCvVisible).
+// a sourcing folder only when (a) this board's CV search would list the candidate and (b) the employer organisation
+// has an active CV-access entitlement (staff bypass as in cvAccessFor).
+// CV search, CV view and folder add share one visibility rule (entitlements.js cvVisible / candidateCvVisible), and
+// that rule is the one production runs (baseline 78e6043): hidden only on a stored "anonymous = yes" reading or an
+// "active = no" reading. A legacy profile with no, an empty or an unrecognised answer stays listed, as before.
 // Offline port of main's G1-G7 scenarios (tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs) on
 // node:sqlite (helpers.mjs), plus both editions, tenant boundaries and every stored visibility value.
 // Synthetic data only: example.invalid addresses, fixture CV bytes.
@@ -21,24 +23,38 @@ const cvBytes = (id) => `SYNTHETIC CV ${id} - test fixture, not a real document.
 const CANDS = [
   ['CA', 'ie', '0', undefined], // explicit "not anonymous": visible
   ['CH', 'ie', '1', undefined], // explicit "anonymous": hidden
-  ['CN', 'ie', undefined, undefined], // never answered (no row): hidden
+  ['CN', 'ie', undefined, undefined], // never answered (no row, legacy profile): listed, as in production
   ['CI', 'ie', '0', '0'], // visible answer but marked inactive: hidden
   ['CU', 'uk', '0', undefined], // UK edition, visible on the UK board only
+  ['UH', 'uk', '1', undefined], // UK edition, explicit "anonymous": hidden
+  ['UN', 'uk', undefined, undefined], // UK edition, never answered (legacy profile): listed, as in production
 ];
 // Every stored form of the bool that the import (accounts_import.py profile_values keeps the raw export cell) or the
-// account form (profile.js: '', '0', '1') can leave, with the expected visibility.
+// account form (profile.js: '', '0', '1') can leave, with the visibility production gives it (baseline 78e6043).
 const LEGACY = [
-  ['', false], ['1', false], ['-1', false], ['true', false], ['True', false], ['TRUE', false], ['yes', false],
-  ['Yes', false], ['y', false], ['t', false], ['on', false],
+  ['', true], ['   ', true],
+  ['1', false], ['-1', false], ['true', false], ['True', false], ['TRUE', false], ['yes', false], ['Yes', false],
+  ['YES', false], ['y', false], ['Y', false], ['t', false], ['on', false], ['ON', false], [' 1 ', false],
   ['0', true], ['false', true], ['False', true], ['FALSE', true], ['no', true], ['No', true], ['n', true],
   ['f', true], ['off', true], [' 0 ', true],
-  ['maybe', false], ['2', false], ['null', false],
+  ['maybe', true], ['2', true], ['null', true], ['NULL', true], ['hidden', true],
 ];
+// The production rule, copied verbatim from entitlements.js + profile.js at the production baseline 78e6043. It is the
+// oracle for the table test below: the shipped cvVisible must return the same answer for every input.
+const PROD_TRUE = new Set(['1', '-1', 'true', 'yes', 'y', 't', 'on']);
+const prodTruthy = (v) => PROD_TRUE.has(String(v ?? '').trim().toLowerCase());
+function prodCvVisible(r) {
+  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim();
+  const active = r.active === null || r.active === undefined ? '' : String(r.active).trim();
+  if (anon !== '' && prodTruthy(anon)) return false;
+  if (active !== '' && !prodTruthy(active)) return false;
+  return true;
+}
 const LEGACY_ID = (i) => acct(0x100 + i);
 const ID = Object.fromEntries(CANDS.map(([k], i) => [k, acct(i + 1)]));
 
-async function world() {
-  const w = await makeWorld({ ACCOUNT_CV_STORE: 'r2', EMPLOYER_POSTING_ENABLED: '1' });
+async function world(env = {}) {
+  const w = await makeWorld({ ACCOUNT_CV_STORE: 'r2', EMPLOYER_POSTING_ENABLED: '1', ...env });
   const db = w.db.sqlite;
   const emp = db.prepare(`INSERT INTO employers (id, site, source, source_id, name, name_norm, created_at, updated_at) VALUES (?1, ?2, 'strategies', ?3, ?4, ?5, ?6, ?6)`);
   emp.run(EMP.A, 'ie', 'emp-gate-a', 'Synthetic Org A', 'synthetic org a', TS);
@@ -111,19 +127,25 @@ test('G1 IE: visible candidate + entitled org can search, view the CV and add to
 test('G1 UK: visible UK candidate + entitled UK org can search, view and add on the UK board', async () => {
   const w = await world();
   const listed = (await (await search(w, REC.U, 'uk')).json()).results.map((x) => x.candidate);
-  assert.deepEqual(listed, [ID.CU], 'the UK board lists only its own visible candidate');
+  assert.deepEqual(listed.sort(), [ID.CU, ID.UN].sort(), 'the UK board lists only its own candidates, and not the hidden one');
   const v = await view(w, REC.U, 'uk', ID.CU);
   assert.equal(v.status, 200);
   assert.equal(new TextDecoder().decode(await v.arrayBuffer()), cvBytes('CU'));
   const fid = await folder(w, REC.U, 'uk');
   assert.equal((await add(w, REC.U, 'uk', fid, ID.CU)).status, 201);
   assert.equal(rows(w, fid, ID.CU), 1);
+  // UK hidden candidate: refused on every route; UK legacy never-answered candidate: served as in production
+  assert.equal((await view(w, REC.U, 'uk', ID.UH)).status, 404);
+  assert.equal((await add(w, REC.U, 'uk', fid, ID.UH)).status, 404);
+  assert.equal(rows(w, fid, ID.UH), 0);
+  assert.equal((await view(w, REC.U, 'uk', ID.UN)).status, 200);
+  assert.equal((await add(w, REC.U, 'uk', fid, ID.UN)).status, 201);
 });
 
-test('G2 / G2b: hidden (anonymous = yes), never-answered and inactive candidates are refused (404) and not stored', async () => {
+test('G2: hidden (anonymous = yes) and inactive candidates are refused (404) and not stored', async () => {
   const w = await world();
   const fid = await folder(w, REC.A, 'ie');
-  for (const k of ['CH', 'CN', 'CI']) {
+  for (const k of ['CH', 'CI']) {
     const r = await add(w, REC.A, 'ie', fid, ID[k]);
     assert.equal(r.status, 404, `${k} must be refused (got ${r.status})`);
     assert.deepEqual(await r.json(), { error: 'not_found' });
@@ -131,9 +153,21 @@ test('G2 / G2b: hidden (anonymous = yes), never-answered and inactive candidates
     assert.equal((await view(w, REC.A, 'ie', ID[k])).status, 404, `${k}: CV view refused too`);
   }
   const listed = (await (await search(w, REC.A, 'ie')).json()).results.map((x) => x.candidate);
-  for (const k of ['CH', 'CN', 'CI']) assert.ok(!listed.includes(ID[k]), `${k} not listed in CV search`);
+  for (const k of ['CH', 'CI']) assert.ok(!listed.includes(ID[k]), `${k} not listed in CV search`);
   // missing and deleted accounts get the same generic 404
   for (const id of [acct(0xabc), acct(0x99)]) assert.equal((await add(w, REC.A, 'ie', fid, id)).status, 404);
+});
+
+test('legacy profile with no stored visibility answer: listed, viewable and addable exactly as in production', async () => {
+  const w = await world();
+  const listed = (await (await search(w, REC.A, 'ie')).json()).results.map((x) => x.candidate);
+  assert.ok(listed.includes(ID.CN), 'a never-answered legacy profile stays in CV search');
+  const v = await view(w, REC.A, 'ie', ID.CN);
+  assert.equal(v.status, 200);
+  assert.equal(new TextDecoder().decode(await v.arrayBuffer()), cvBytes('CN'));
+  const fid = await folder(w, REC.A, 'ie');
+  assert.equal((await add(w, REC.A, 'ie', fid, ID.CN)).status, 201, 'what CV search lists can be put in a folder');
+  assert.equal(rows(w, fid, ID.CN), 1);
 });
 
 test('G3 / G4: an org without CV access is refused (403 no_cv_access) for visible and hidden candidates; search and view too', async () => {
@@ -162,8 +196,8 @@ test('staff bypass the entitlement exactly as CV search does, but never the visi
   const fid = await folder(w, STAFF, 'ie', EMP.B); // staff acting for org B (no CV access)
   assert.equal((await add(w, STAFF, 'ie', fid, ID.CA)).status, 201);
   assert.equal((await add(w, STAFF, 'ie', fid, ID.CH)).status, 404);
-  assert.equal((await add(w, STAFF, 'ie', fid, ID.CN)).status, 404);
-  assert.equal(rows(w, fid, ID.CH) + rows(w, fid, ID.CN), 0);
+  assert.equal((await add(w, STAFF, 'ie', fid, ID.CI)).status, 404);
+  assert.equal(rows(w, fid, ID.CH) + rows(w, fid, ID.CI), 0);
 });
 
 test('tenant boundary: another org\'s folder, the other edition\'s folder and the other country\'s candidate are refused', async () => {
@@ -183,13 +217,15 @@ test('tenant boundary: another org\'s folder, the other edition\'s folder and th
   assert.deepEqual(counts(w), before, 'refused cross-tenant requests write no rows');
 });
 
-test('every stored visibility value: cvVisible, CV search, CV view and folder add agree', async () => {
+test('every stored visibility value: cvVisible equals the production rule; CV search, CV view and folder add agree with it', async () => {
   const { cvVisible } = await workerModule('accounts/entitlements.js');
-  const w = await world();
+  // one request per route per stored value: above the default per-minute request limit, which is not under test here
+  const w = await world({ RATE_ADMIN_PER_MIN: '1000' });
   const fid = await folder(w, REC.A, 'ie');
   const listed = new Set((await (await search(w, REC.A, 'ie')).json()).results.map((x) => x.candidate));
   for (const [i, [value, visible]] of LEGACY.entries()) {
     const id = LEGACY_ID(i);
+    assert.equal(prodCvVisible({ anon: value, active: null }), visible, `production rule for ${JSON.stringify(value)}`);
     assert.equal(cvVisible({ anon: value, active: null }), visible, `cvVisible(${JSON.stringify(value)})`);
     assert.equal(listed.has(id), visible, `search listing for ${JSON.stringify(value)}`);
     const v = await view(w, REC.A, 'ie', id);
@@ -198,10 +234,15 @@ test('every stored visibility value: cvVisible, CV search, CV view and folder ad
     assert.equal(r.status, visible ? 201 : 404, `folder add for ${JSON.stringify(value)}`);
     assert.equal(rows(w, fid, id), visible ? 1 : 0);
   }
-  assert.equal(cvVisible({ anon: undefined, active: undefined }), false, 'no row = hidden');
-  assert.equal(cvVisible({ anon: null, active: null }), false, 'NULL = hidden');
+  assert.equal(cvVisible({ anon: undefined, active: undefined }), true, 'no row = listed, as in production');
+  assert.equal(cvVisible({ anon: null, active: null }), true, 'NULL = listed, as in production');
   assert.equal(cvVisible({ anon: '0', active: 'false' }), false, 'inactive = hidden');
   assert.equal(cvVisible({ anon: '0', active: '1' }), true);
+  // the full anonymous x active grid (stored values, no row, NULL, numbers) against the verbatim production rule
+  const grid = [undefined, null, 0, 1, ...LEGACY.map(([v]) => v)];
+  for (const anon of grid) for (const active of grid) {
+    assert.equal(cvVisible({ anon, active }), prodCvVisible({ anon, active }), `anon=${JSON.stringify(anon)} active=${JSON.stringify(active)}`);
+  }
 });
 
 test('G5: an application id is not an account; the folder detail exposes no CV bytes', async () => {
@@ -222,7 +263,7 @@ test('G6: refused folder adds and CV views write no rows (items, audit, ledger)'
   const fa = await folder(w, REC.A, 'ie');
   const fb = await folder(w, REC.B, 'ie');
   const before = counts(w);
-  const cases = [[REC.A, fa, ID.CH], [REC.A, fa, ID.CN], [REC.A, fa, ID.CI], [REC.B, fb, ID.CA], [REC.B, fb, ID.CH], [REC.A, fa, ID.CU]];
+  const cases = [[REC.A, fa, ID.CH], [REC.A, fa, ID.CI], [REC.B, fb, ID.CA], [REC.B, fb, ID.CH], [REC.A, fa, ID.CU]];
   for (const [who, fid, id] of cases) {
     const r = await add(w, who, 'ie', fid, id);
     assert.ok(r.status === 403 || r.status === 404, `refused (got ${r.status})`);
@@ -241,7 +282,7 @@ test('G7: error responses carry no CV content, name, headline, address or storag
   const leak = [];
   for (const k of ['CA', 'CH', 'CN', 'CI', 'CU']) leak.push(cvBytes(k), `Candidate${k}`, `Synthetic headline ${k}`, `candidate-${k.toLowerCase()}@`, `seed/cv-${k.toLowerCase()}-1`);
   const denied = [
-    await add(w, REC.A, 'ie', fa, ID.CH), await add(w, REC.A, 'ie', fa, ID.CN), await add(w, REC.B, 'ie', fb, ID.CA),
+    await add(w, REC.A, 'ie', fa, ID.CH), await add(w, REC.A, 'ie', fa, ID.CI), await add(w, REC.B, 'ie', fb, ID.CN),
     await add(w, REC.B, 'ie', fb, ID.CH), await add(w, REC.A, 'ie', fb, ID.CA), await add(w, REC.A, 'ie', fa, ID.CU),
     await view(w, REC.A, 'ie', ID.CH), await view(w, REC.B, 'ie', ID.CA),
   ];

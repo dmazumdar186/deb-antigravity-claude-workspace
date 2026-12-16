@@ -176,15 +176,11 @@ const VISIBLE_SQL = `SELECT a.id, a.first_name, a.last_name, a.headline, a.locat
   WHERE a.status = 'active' AND a.email_norm IS NOT NULL
     AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'candidate')`;
 
-// Stored answers that mean "not anonymous" (profile bool field 'anonymous' = '0'). An absent row, '' (Not set) or any
-// other value is NOT an explicit yes to visibility, so the candidate stays hidden (fail closed).
-const ANON_NO = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
-
-/** Visible to employer CV search: listed only on an explicit "not anonymous" answer and not marked inactive. */
+/** Visible to employer CV search: listed only on an explicit "not anonymous" reading and not marked inactive. */
 export function cvVisible(r) {
-  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim().toLowerCase();
+  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim();
   const active = r.active === null || r.active === undefined ? '' : String(r.active).trim();
-  if (!ANON_NO.has(anon)) return false;
+  if (anon !== '' && truthy(anon)) return false;
   if (active !== '' && !truthy(active)) return false;
   return true;
 }

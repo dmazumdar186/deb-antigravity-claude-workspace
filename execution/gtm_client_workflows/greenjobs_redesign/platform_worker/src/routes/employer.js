@@ -578,7 +578,7 @@ async function foldersWrite(ctx, who, method, path) {
     if (note === undefined) return json({ error: 'invalid_input', fields: ['note'] }, 400);
     // Both gates run before any read of the candidate or write, so a refused add creates no rows and leaks nothing:
     // (b) the employer organisation has an active CV-access entitlement (staff bypass as in cvAccessFor), then
-    // (a) the candidate's CV visibility is explicitly enabled (the same rule as CV search and CV view).
+    // (a) the candidate is one this board's CV search would list (the same, unchanged rule as CV search and CV view).
     // A missing, deleted or hidden candidate gets the same generic 404.
     if (!who.staff && !cvAccessActive(await entitlementRow(db, f.employer_id), now)) return json({ error: 'no_cv_access' }, 403);
     if (!(await candidateCvVisible(db, site, acct.value))) return err('not_found', 404);
