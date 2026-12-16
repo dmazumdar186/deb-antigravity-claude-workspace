@@ -108,15 +108,38 @@ jobs:
       - name: Install pinned Python packages
         run: python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
 
+      # The smoke directory holds two real-browser tests (browser_smoke.mjs in Chromium). Without this step they
+      # get {"error": "playwright not installed"} and fail with KeyError 'checks' (nightly run 49673633158), the
+      # same cause greenjobs_ci.yml records for CI run 48777679970. Same pinned install as the other jobs.
+      - name: Playwright + Chromium (repo-root node_modules)
+        run: |
+          npm install --no-save --no-package-lock --prefix . playwright@1.63.0
+          npx --prefix . playwright install --with-deps chromium
+
+      # Each entry point runs and is timed even when an earlier one fails; a failing one prints the end of its
+      # log here and the step still exits non-zero. (Before: bash -e stopped at the first failure inside t(),
+      # so no summary line, no log and no artifact reached the run.)
       - name: Timed runs of the three CI entry points (report only, per 08_test_perf.md)
         run: |
           mkdir -p "$RUNNER_TEMP/perf"
-          t() { local name=$1; shift; local s e; s=$(date +%s); "$@" > "$RUNNER_TEMP/perf/$name.log" 2>&1; local rc=$?; e=$(date +%s); echo "$name rc=$rc secs=$((e-s))" | tee -a "$RUNNER_TEMP/perf/summary.txt"; return "$rc"; }
+          fail=0
+          t() {
+            local name=$1; shift; local s e rc=0
+            s=$(date +%s); "$@" > "$RUNNER_TEMP/perf/$name.log" 2>&1 || rc=$?; e=$(date +%s)
+            echo "$name rc=$rc secs=$((e-s))" | tee -a "$RUNNER_TEMP/perf/summary.txt"
+            if [ "$rc" -ne 0 ]; then
+              fail=1
+              echo "::error::performance entry point $name exited $rc (last 80 log lines follow)"
+              tail -n 80 "$RUNNER_TEMP/perf/$name.log"
+            fi
+          }
           t smoke python -m pytest tests/greenjobs_redesign/smoke -q -p no:cacheprovider
           t dpa_named python -m pytest -q -p no:cacheprovider tests/greenjobs_redesign/test_dpa_guards.py tests/greenjobs_redesign/test_strategies_cv_fetch.py tests/greenjobs_redesign/test_repo_member_data.py
           t uptime_cron node --no-warnings --test tests/greenjobs_redesign/platform/uptime_cron.test.mjs
+          exit "$fail"
 
       - name: Upload timings
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: greenjobs-perf-timings
