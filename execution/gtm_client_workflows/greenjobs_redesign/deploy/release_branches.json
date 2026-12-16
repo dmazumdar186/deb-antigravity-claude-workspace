@@ -3,7 +3,8 @@
   "releases": {
     "release/2026-12-15-small-fixes": [
       "4b2638432b663c2b6cf61dbff9703992344bfee8",
-      "eea8efdd6d577c025545c0d51214a879446ba50d"
+      "eea8efdd6d577c025545c0d51214a879446ba50d",
+      "11216ec51def375cddd7d380642caf137c0519c4"
     ]
   }
 }
