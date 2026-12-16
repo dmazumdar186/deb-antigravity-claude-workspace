@@ -79,12 +79,12 @@ Refs refreshed 16 Dec: main 9df6b65; production baseline 78e6043; candidate `rel
 
 ### 5.1 Level 4 gates (0 / 5 / 10; same criteria all day)
 
-The operator's provisional score was 55. Recalculated from evidence at the start of 16 Dec: **35/100**. Current: **35/100** (no gate has run or deploy evidence yet that justifies a rise).
+The operator's provisional score was 55. Recalculated from evidence at the start of 16 Dec: **35/100**. Current: **40/100** (G2 0 to 5 at 15:17 UTC 16 Dec on runs 49825292508 and 49821977707; no other gate has run or deploy evidence yet that justifies a rise).
 
 | Gate | Start | Now | Evidence for the score | What moves it to 10 |
 |---|---|---|---|---|
 | G1 source and release identity | 5 | 5 | exact-SHA allowlist works (PR #78); final SHA not yet authorised (PR #83 draft) | PR #83 merged, release manifest bound to 11216ec |
-| G2 trustworthy CI | 0 | 0 | run 49615328867 said SUCCESS with python-pytest 307/1; correction not merged | correction merged, positive and negative control runs on GitHub |
+| G2 trustworthy CI | 0 | 5 | correction at tooling 2af88bca (draft PR #84, not merged): run 49825292508 on 3f5e336 SUCCESS with GitHub-bound verify PASS; run 49821977707 on 11216ec FAILURE, matching its real outcome (security job 117 pass / 4 fail, R19); 11 of 11 negative controls fail for the stated reason in each run; run 49817386363 failed closed on unreadable job logs, fixed in 2af88bca | correction merged to main and one trusted-CI run from main whose conclusion matches the job results; cd-staging's own trusted-ci job brought up to the stricter gate |
 | G3 regression testing | 5 | 5 | nightly 49673633158 failed; fix run 49813969474 success on branch (PR #82, not merged) | PR #82 merged and one scheduled nightly passes |
 | G4 release orchestration | 5 | 5 | cd-staging refuses unauthorised SHAs; `release.py stage` has no retry | one full orchestrated run on 11216ec |
 | G5 consistent staging | 0 | 0 | staging split: IE Worker on eea8efd, UK Worker and both Pages on 4b26384 | cd-staging success on 11216ec, both editions |
@@ -104,7 +104,7 @@ Override: none active today (the strict-visibility regression R17 was removed fr
 | CV visibility rule | `platform_worker/src/accounts/entitlements.js` | 0547346 | text equal to 78e6043; 2,116 value pairs, 0 differences (worker report) | yes | 2 | same |
 | Board logos, 6 of 8 | `src/js/main.js`, `src/assets/boards/` | 11216ec | `board_logos_h10.test.mjs`; local run_tests.sh ALL GREEN | yes | 3 PARTIALLY IMPLEMENTED | R20: 2 production redirect entries (operator) |
 | Staging authorisation | `deploy/release_branches.json` | e9769d0 (PR #83) | gate test 18 passed | yes | 7 BLOCKED (merge approval) | operator merges PR #83 |
-| Trusted-CI correction | branch `claude/gj-trusted-ci-run-1797357940` | 8e4bdf5 | control run 49817386363 in progress at time of writing | tooling | 3 | finish control runs, then merge approval |
+| Trusted-CI correction | branch `claude/gj-trusted-ci-run-1797357940` | 2af88bca | runs 49825292508 (positive, success), 49821977707 (11216ec, accurate failure), 49817386363 (failed closed, fixed); controls 11/11 in each | tooling | 2 | operator merge of draft PR #84; then align the cd-staging trusted-ci job (not run, read from the workflow only) |
 | Staging deploy path | `greenjobs-cd-staging` | main | 10013 = Cloudflare incident opouehn312z5, 15 Dec 18:34-18:47 UTC, not UK-specific | yes | 2 | dispatch after PR #83 |
 | Staging D1 schema | staging D1 | n/a | 23 migrations incl. 0022 (additive table, unused by the candidate; candidate ships 21) | caveat | 2 | record in the staging verdict |
 | Acceptance registry | `tests/greenjobs_matrix/cases.json` | main | 97 cases: 33 staging-runnable, 4 staff-identity, 9 NOT-BUILT (5 required), 4 production-only, 47 without an automated verifier | yes | 3 | maintenance gate run on 11216ec |
@@ -131,7 +131,7 @@ Override: none active today (the strict-visibility regression R17 was removed fr
 ### 5.4 Metrics (V1.1.0 section 13)
 
 - M1 blocker closure: 18 at start of 15 Dec; closed 7 (R1, R2, R3, R6, R8, R14 non-blocking, R17). New since: 4 (R19-R22), counted separately.
-- M2 Level 4 score: 35/100 (start 35).
+- M2 Level 4 score: 40/100 (start 35; G2 0 to 5).
 - M3 reuse: 7 workstreams, 0 new frameworks, trackers or matrices; all fixes are edits to existing files plus 2 new test files.
 - M4 unnecessary rework: 0.
 - M5 regressions: 1 found (R17 strict visibility), 0 unresolved in the candidate.
