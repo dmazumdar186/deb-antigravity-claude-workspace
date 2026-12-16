@@ -72,3 +72,76 @@ The negative proofs (D2): 17 binding negatives plus 6 jobs x (missing / failed /
 5. Done in 3f5e336, subject to 1a.
 6. Staging staff identity for R9.
 7. Production promotion, after 1-6 and a staging smoke with 0 SKIP.
+
+## 5. 16 Dec update under GJ-CTO-RELEASE-V1.1.0 (register extended, not replaced)
+
+Refs refreshed 16 Dec: main 9df6b65; production baseline 78e6043; candidate `release/2026-12-15-small-fixes` = **11216ec51def375cddd7d380642caf137c0519c4** (3f5e336 + 0547346 + 11216ec). 3f5e336 and PR #80 are superseded. Directive texts and changelog: `qa/directives/`.
+
+### 5.1 Level 4 gates (0 / 5 / 10; same criteria all day)
+
+The operator's provisional score was 55. Recalculated from evidence at the start of 16 Dec: **35/100**. Current: **35/100** (no gate has run or deploy evidence yet that justifies a rise).
+
+| Gate | Start | Now | Evidence for the score | What moves it to 10 |
+|---|---|---|---|---|
+| G1 source and release identity | 5 | 5 | exact-SHA allowlist works (PR #78); final SHA not yet authorised (PR #83 draft) | PR #83 merged, release manifest bound to 11216ec |
+| G2 trustworthy CI | 0 | 0 | run 49615328867 said SUCCESS with python-pytest 307/1; correction not merged | correction merged, positive and negative control runs on GitHub |
+| G3 regression testing | 5 | 5 | nightly 49673633158 failed; fix run 49813969474 success on branch (PR #82, not merged) | PR #82 merged and one scheduled nightly passes |
+| G4 release orchestration | 5 | 5 | cd-staging refuses unauthorised SHAs; `release.py stage` has no retry | one full orchestrated run on 11216ec |
+| G5 consistent staging | 0 | 0 | staging split: IE Worker on eea8efd, UK Worker and both Pages on 4b26384 | cd-staging success on 11216ec, both editions |
+| G6 acceptance and API contract | 5 | 5 | 97 cases registered; 0 run on staging for this candidate | maintenance gate on 11216ec after deploy, every case dispositioned |
+| G7 security and data protection | 5 | 5 | 0547346 restores production's visibility rule, folder gate kept; branch CI 49816450931 success; trusted CI with main's tests expected 4 fails (R19) | R19 decided, trusted CI passes on the candidate |
+| G8 backup and recovery | 5 | 5 | backup 49809409133 success at 91.7% of the 300 MiB client limit; restore drill 14 Dec accepted; PR #81 not merged | PR #81 merged, one parts-format backup and restore drill |
+| G9 production promotion readiness | 0 | 0 | no staging smoke on the candidate | smoke 0 fail 0 skip, eligibility gate pass |
+| G10 monitoring | 5 | 5 | monitor and daily alive mail run; a backup run that never starts raises nothing | second alert path, verified |
+
+Override: none active today (the strict-visibility regression R17 was removed from the candidate before any deploy).
+
+### 5.2 Component register (V1.1.0 section 4 statuses)
+
+| Component | Location | SHA | Evidence | Applies to 11216ec | Status | Smallest next action |
+|---|---|---|---|---|---|---|
+| Folder CV gate (P2-17/18) | `platform_worker/src/routes/employer.js` | 0547346 | `folder_cv_gate.test.mjs`; CI 49816450931 | yes | 2 IMPLEMENTED, VALIDATION REQUIRED | staging proof on both editions |
+| CV visibility rule | `platform_worker/src/accounts/entitlements.js` | 0547346 | text equal to 78e6043; 2,116 value pairs, 0 differences (worker report) | yes | 2 | same |
+| Board logos, 6 of 8 | `src/js/main.js`, `src/assets/boards/` | 11216ec | `board_logos_h10.test.mjs`; local run_tests.sh ALL GREEN | yes | 3 PARTIALLY IMPLEMENTED | R20: 2 production redirect entries (operator) |
+| Staging authorisation | `deploy/release_branches.json` | e9769d0 (PR #83) | gate test 18 passed | yes | 7 BLOCKED (merge approval) | operator merges PR #83 |
+| Trusted-CI correction | branch `claude/gj-trusted-ci-run-1797357940` | 8e4bdf5 | control run 49817386363 in progress at time of writing | tooling | 3 | finish control runs, then merge approval |
+| Staging deploy path | `greenjobs-cd-staging` | main | 10013 = Cloudflare incident opouehn312z5, 15 Dec 18:34-18:47 UTC, not UK-specific | yes | 2 | dispatch after PR #83 |
+| Staging D1 schema | staging D1 | n/a | 23 migrations incl. 0022 (additive table, unused by the candidate; candidate ships 21) | caveat | 2 | record in the staging verdict |
+| Acceptance registry | `tests/greenjobs_matrix/cases.json` | main | 97 cases: 33 staging-runnable, 4 staff-identity, 9 NOT-BUILT (5 required), 4 production-only, 47 without an automated verifier | yes | 3 | maintenance gate run on 11216ec |
+| Nightly regression | `.github/workflows/greenjobs_nightly.yml`, `drill/test_staging_token_no_rotate.py` | 0e9d18a (PR #82) | run 49813969474 success | tooling | 2 | merge approval, then a scheduled run |
+| Backup capacity | `ops/d1_backup.py`, `ops/d1_restore_drill.py` | ad58ab4 (PR #81) | 7 checks success; 25 tests offline | tooling | 2 | merge approval, one live parts run and drill |
+| Restore drill | `qa/evidence/d1_restore_drill_2026-12-14.json` | n/a | operator acceptance recorded 14 Dec | single-object format only | 1 VERIFIED, REUSE | none until the parts format is live |
+| Synthetic corpus (R15) | branch `claude/gj-synthetic-corpus-1797358090` | da105e1 | built | yes | 7 BLOCKED (acceptance) | operator accepts or declines |
+| Candidate 3f5e336, PR #80 | n/a | 3f5e336 | n/a | no | 6 SUPERSEDED | close PR #80 (operator) |
+| Multi-location (Release C) | main only | n/a | per-site multi-region built; canonical identity, dedup, credits, rollback missing | no | 3 | isolated branch after A and B |
+| GRE-11 candidate removal | own branch | n/a | erase endpoint never deployed | no | 7 BLOCKED (operator and client) | erase authorisation, retention period |
+
+### 5.3 Blocker register additions
+
+| ID | Failure | Root cause | Class | Pre-existing | Resolution | Needs | Status |
+|---|---|---|---|---|---|---|---|
+| R16 | (update) | | | | PR #83 authorises 11216ec; PR #80 superseded | merge approval for #83 | open |
+| R17 | (update) | | | | removed from the candidate in 0547346: production's rule restored | none for the candidate | closed in candidate (code, CI 49816450931) |
+| R18 | (update) | Cloudflare incident opouehn312z5, ended 15 Dec 18:47 UTC | provider | | redeploy via cd-staging | PR #83 | open until a deploy succeeds |
+| R19 | main's `security_folder_cv_gate` G2b, G5b, G6, G7 fail on the candidate (5 pass / 4 fail) | main carries the strict policy c5c2cdb; trusted CI runs main's tests | policy | no | decide which policy main carries | operator | open |
+| R20 | Conservation and Ecology cannot get their own logos | both domains forward to one identical URL | prod config | yes | change 2 production redirect entries | operator authorisation | open |
+| R21 | backup at 91.7% of the 300 MiB upload limit (headroom 26,257,197 bytes) | wrangler client-side limit | recovery | yes | PR #81 (100 MiB parts from 85%) | merge approval | correction ready |
+| R22 | nightly red (run 49673633158) | rotation scan walked installed SDK code; performance job had no log upload | test infra | yes | PR #82 | merge approval | correction ready |
+
+### 5.4 Metrics (V1.1.0 section 13)
+
+- M1 blocker closure: 18 at start of 15 Dec; closed 7 (R1, R2, R3, R6, R8, R14 non-blocking, R17). New since: 4 (R19-R22), counted separately.
+- M2 Level 4 score: 35/100 (start 35).
+- M3 reuse: 7 workstreams, 0 new frameworks, trackers or matrices; all fixes are edits to existing files plus 2 new test files.
+- M4 unnecessary rework: 0.
+- M5 regressions: 1 found (R17 strict visibility), 0 unresolved in the candidate.
+- M6 client delivery coverage on staging: 0 of 13 promised items verified on staging; live 0 of 13.
+- M7 release execution: exact-candidate staging deploys 0; promotions 0; post-deploy verifications 0.
+
+### 5.5 Not reviewed today (no exhaustive-assurance claim)
+
+Employer credits, external job feeds, Durable Objects, supply chain, performance under load (`GJ_NIGHTLY_STAGING_LOAD` unreadable), email integrations beyond the existing tests.
+
+### 5.6 Verdict 16 Dec
+
+**NO-GO: specific mandatory blockers remain.** Operator: merge PR #83; decide R19; then staging deploy and smoke can run (engineering). Supersedes the decision list in section 4 where the two differ.
