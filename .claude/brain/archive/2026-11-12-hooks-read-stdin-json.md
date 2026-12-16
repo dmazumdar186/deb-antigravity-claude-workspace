@@ -3,7 +3,7 @@ id: 2026-11-12-hooks-read-stdin-json
 triggers: hook, settings.json, posttooluse, pretooluse, formatter, hook script
 scope: infra
 strength: 1
-status: active
+status: archived
 created: 2026-11-12
 confirmed: 2026-11-12
 source: 11b6652

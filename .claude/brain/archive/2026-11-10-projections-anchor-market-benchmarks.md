@@ -3,7 +3,7 @@ id: 2026-11-10-projections-anchor-market-benchmarks
 triggers: projections, forecast, revenue, business plan, financial, smic
 scope: outward
 strength: 1
-status: active
+status: archived
 created: 2026-11-10
 confirmed: 2026-11-10
 source: 7f0437e

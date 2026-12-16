@@ -3,7 +3,7 @@ id: 2026-10-05-cloud-research-fallbacks
 triggers: research, firecrawl, tavily, youtube transcript, wikipedia, web search, cloud
 scope: infra
 strength: 1
-status: active
+status: archived
 created: 2026-10-05
 confirmed: 2026-10-06
 source: .claude/notes/general.md

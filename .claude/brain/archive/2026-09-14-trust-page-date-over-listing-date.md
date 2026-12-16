@@ -3,7 +3,7 @@ id: 2026-09-14-trust-page-date-over-listing-date
 triggers: freshness, posted date, job search, wttj, linkedin jobs, stale
 scope: code
 strength: 2
-status: active
+status: archived
 created: 2026-09-14
 confirmed: 2026-10-26
 source: .claude/notes/log.md

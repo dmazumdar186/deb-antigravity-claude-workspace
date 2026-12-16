@@ -3,7 +3,7 @@ id: 2026-11-09-gate-rounds-must-not-add-hedges
 triggers: hedge, hedges, softening, gate round adds
 scope: outward
 strength: 2
-status: active
+status: archived
 created: 2026-11-09
 confirmed: 2026-11-09
 source: deliverables/asset_voyages_rfp_2026-10-28/30_Postmortem_Lost_to_voyagedemo.md

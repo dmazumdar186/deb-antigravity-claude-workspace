@@ -3,7 +3,7 @@ id: 2026-11-10-cold-copy-no-intent-claims
 triggers: cold email, gtm copy, sequence, instantly, offer, campaign, ask
 scope: gtm
 strength: 2
-status: active
+status: archived
 created: 2026-11-10
 confirmed: 2026-11-10
 source: b27f4ce

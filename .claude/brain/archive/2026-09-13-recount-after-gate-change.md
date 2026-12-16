@@ -3,7 +3,7 @@ id: 2026-09-13-recount-after-gate-change
 triggers: gates.py, gate change, near-miss, counts, sourcing, gaia, threshold
 scope: code
 strength: 2
-status: active
+status: archived
 created: 2026-09-13
 confirmed: 2026-09-13
 source: .claude/notes/log.md
