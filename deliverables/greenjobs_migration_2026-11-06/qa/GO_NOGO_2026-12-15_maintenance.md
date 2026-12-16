@@ -148,7 +148,7 @@ Employer credits, external job feeds, Durable Objects, supply chain, performance
 
 ## 6. 16 Dec baseline under GJ-CTO-RELEASE-V1.3.0 (same register, same rubric)
 
-V1.2.0 was not found in any record (see `directives/CHANGELOG.md`); this section resumes from section 5.
+V1.2.0 was supplied by the operator later on 16 Dec and is preserved in `directives/GJ-CTO-RELEASE-V1.2.0.md`; it contains no pre-approved R19 contract. This section resumes from section 5; section 6.5 onward records work under V1.2.0 and V1.3.0 together.
 
 ### 6.1 Frozen identities (about 16:00 UTC 16 Dec)
 
