@@ -974,6 +974,30 @@ def c_j2_iso_002(ctx, rec):
     )
 
 
+PICK_SCAN = 20  # live jobs read before the picker gives up
+
+
+def internal_apply_job(ctx, scan: int = PICK_SCAN) -> tuple[str | None, int]:
+    """First live job whose public detail says apply_mode 'email' (applications taken on the site), and how many
+    jobs were read. The board list does not carry apply_mode, so each candidate's detail is read. A link-mode job is
+    never picked: the app answers 409 apply_externally for those, correctly (smoke.py asserts it)."""
+    h = {"Accept": "application/json", "Origin": ctx.board}
+    live = ctx.net.call("GET", f"{ctx.board}/api/jobs?limit={scan}", h).json() or {}
+    jobs = (live.get("jobs") if isinstance(live, dict) else live) or []
+    seen = 0
+    for j in jobs[:scan]:
+        jid = str((j or {}).get("id") or "")
+        if not jid:
+            continue
+        seen += 1
+        d = ctx.net.call("GET", f"{ctx.board}/api/jobs/{quote(jid, safe='')}", h)
+        b = d.json() or {}
+        b = b.get("job") if isinstance(b.get("job"), dict) else b
+        if d.status == 200 and b.get("apply_mode") == "email":
+            return jid, seen
+    return None, seen
+
+
 def c_j6_sanity_001(ctx, rec):
     used, s = ctx.session_any(candidate_pool(ctx.site), rec.notes)
     rec.check(
@@ -993,15 +1017,13 @@ def c_j6_sanity_001(ctx, rec):
         lst.status == 200 and bool((lst.json() or {}).get("jobs") is not None),
         f"HTTP {lst.status}",
     )
-    live = (
-        ctx.net.call(
-            "GET", f"{ctx.board}/api/jobs?limit=1", {"Accept": "application/json"}
-        ).json()
-        or {}
+    jid, seen = internal_apply_job(ctx)
+    rec.check(
+        "a live internal-apply job exists to apply to",
+        bool(jid),
+        f"picked {jid}" if jid else f"none of the {seen} live jobs read on the staging board takes applications on the site",
     )
-    jobs = live.get("jobs") if isinstance(live, dict) else live
-    if jobs:
-        jid = jobs[0].get("id")
+    if jid:
         ap = ctx.net.call(
             "POST",
             f"{ctx.board}/{ctx.site}/account/apply",
@@ -1021,10 +1043,6 @@ def c_j6_sanity_001(ctx, rec):
             # cv_missing: one-click apply with no stored CV (accounts/routes.js, 409 + upload_url, "never a dead end")
             or b.get("error") in ("cv_required", "no_cv", "cv_missing"),
             f"HTTP {ap.status} {b.get('delivery') or b.get('status') or b.get('error')}",
-        )
-    else:
-        rec.check(
-            "a live job exists to apply to", False, "no live job on the staging board"
         )
     em = ctx.session(emp_email(ctx.site, "a"))
     el = ctx.net.call(
@@ -1712,13 +1730,218 @@ def w_neg_003(ctx, rec):
         _close_all(ctx, rec, boards, ids, "neg003")
 
 
+# ---- apply cases: every apply goes to a run-tagged job this run creates and closes, or to the synthetic matrix
+# employer's own job; never to a real employer's job. Mail stays DRY_RUN on staging (delivery 'dry_run').
+
+APPLY_BUCKET_S = 600  # ratelimit.js: fixed 600 s buckets, RATE_APPLY_PER_10MIN applies per IP and per email
+APPLY_LIMIT = 5
+CV_EXACT_BYTES = 5 * 1024 * 1024  # MAX_CV_BYTES: the largest CV the app accepts
+HOSTILE_MARK = "gjx7"
+HOSTILE_NAME = f"<script>{HOSTILE_MARK}()</script>"
+HOSTILE_NOTE = f"'; DROP TABLE applications;-- <img src=x onerror={HOSTILE_MARK}()> \" OR 1=1"
+
+
+def _pdf(size: int | None = None) -> bytes:
+    head = b"%PDF-1.4\n% GreenJobs matrix CV (synthetic)\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n"
+    return head if size is None else head + b"0" * (size - len(head))
+
+
+def _apply_fields(ctx, jid: str, email: str, **kw) -> dict:
+    f = {
+        "job_id": jid,
+        "name": "Matrix Tester",
+        "email": email,
+        "phone": "",
+        "cover_note": "Synthetic matrix application; mail is DRY_RUN on staging.",
+        "consent": "yes",
+        "website": "",
+        "ts": str(int(time.time() * 1000) - APPLY_TS_AGE_MS),
+    }
+    f.update(kw)
+    return f
+
+
+def _apply_in_budget(ctx, rec, fields: dict, cv: bytes, name: str = "cv.pdf", ctype: str = "application/pdf") -> Resp:
+    """One apply; if the per-IP budget of this 10-minute bucket is already spent by earlier cases, wait once for the
+    next bucket and try again. A second 429 is returned as it is (the case then fails on its own check)."""
+    r = _apply(ctx, fields, name, cv, ctype)
+    if r.status == 429:
+        wait = APPLY_BUCKET_S - (time.time() % APPLY_BUCKET_S) + 3
+        rec.notes.append(f"apply budget spent in this bucket; waited {int(wait)} s for the next one")
+        time.sleep(wait)
+        fields = dict(fields, ts=str(int(time.time() * 1000) - APPLY_TS_AGE_MS))
+        r = _apply(ctx, fields, name, cv, ctype)
+    return r
+
+
+def _own_job(ctx, rec, cid: str, seed: str):
+    ctx.svc_ok()
+    boards = _boards(ctx)
+    ids = _create(ctx, rec, cid, seed)
+    if not ids:
+        raise Failed("the run-tagged job could not be created, so nothing was applied to")
+    return boards, ids
+
+
+def w_neg_001(ctx, rec):
+    """Valid edge input: plus-address email and a CV of exactly MAX_CV_BYTES are accepted, once."""
+    boards, ids = _own_job(ctx, rec, "J5-NEG-001", "neg001")
+    try:
+        f = _apply_fields(ctx, ids[0], f"matrix+{ctx.run_id}@example.com")
+        r = _apply_in_budget(ctx, rec, f, _pdf(CV_EXACT_BYTES))
+        b = r.json() or {}
+        rec.check(
+            "plus-address email and CV at exactly 5 MB accepted (mail dry run)",
+            r.status == 201 and b.get("status") == "received" and b.get("delivery") == "dry_run",
+            f"HTTP {r.status} {b.get('status') or b.get('error')} delivery={b.get('delivery')}",
+        )
+    finally:
+        _close_all(ctx, rec, boards, ids, "neg001")
+
+
+def w_neg_004(ctx, rec):
+    """Double apply: the first is received, the identical second is answered 'already_received' (one row, no mail)."""
+    boards, ids = _own_job(ctx, rec, "J5-NEG-004", "neg004")
+    try:
+        f = _apply_fields(ctx, ids[0], f"matrix-dup-{ctx.run_id}@example.com")
+        a = _apply_in_budget(ctx, rec, f, _pdf())
+        ab = a.json() or {}
+        rec.check(
+            "first apply received (mail dry run)",
+            a.status == 201 and ab.get("delivery") == "dry_run",
+            f"HTTP {a.status} {ab.get('status') or ab.get('error')} delivery={ab.get('delivery')}",
+        )
+        d = _apply_in_budget(ctx, rec, f, _pdf())
+        db = d.json() or {}
+        rec.check(
+            "second identical apply deduplicated",
+            d.status == 200 and db.get("status") == "already_received",
+            f"HTTP {d.status} {db.get('status') or db.get('error')}",
+        )
+    finally:
+        _close_all(ctx, rec, boards, ids, "neg004")
+
+
+def w_neg_005(ctx, rec):
+    """Hostile input in the apply form. Header injection (line break in the name) is refused 400; script and
+    SQL text in name and cover note is stored as plain text and comes back escaped on the employer's applicants
+    page. The stored-value read-back needs a job the synthetic matrix employer owns, so that is where it applies."""
+    ctx.svc_ok()
+    s, r, b = _own_jobs(ctx, emp_email(ctx.site, "a"))
+    jid = None
+    for j in b.get("jobs", []) if r.status == 200 else []:
+        d = _public(ctx, {ctx.site: ctx.board}, str(j.get("id")))
+        dj = d.json() or {}
+        dj = dj.get("job") if isinstance(dj.get("job"), dict) else dj
+        if d.status == 200 and dj.get("apply_mode") == "email":
+            jid = str(j["id"])
+            break
+    if not jid:
+        raise Blocked(
+            "hostile-input read-back needs a live internal-apply job owned by the synthetic matrix employer "
+            f"({who(emp_email(ctx.site, 'a'))}); none on this board (employer list HTTP {r.status}), and a real "
+            "employer's job is never used"
+        )
+    for label, kw in (("name", {"name": "Matrix\r\nBcc: x@example.com"}),):
+        f = _apply_fields(ctx, jid, f"matrix-h-{ctx.site}@example.com", **kw)
+        h = _apply_in_budget(ctx, rec, f, _pdf())
+        rec.check(
+            f"header injection in {label} refused 400",
+            h.status == 400,
+            f"HTTP {h.status} {(h.json() or {}).get('error')}",
+        )
+    email = f"matrix-hostile-{ctx.site}@example.com"  # fixed: a re-run converges on the same one row
+    f = _apply_fields(ctx, jid, email, name=HOSTILE_NAME, cover_note=HOSTILE_NOTE)
+    a = _apply_in_budget(ctx, rec, f, _pdf())
+    ab = a.json() or {}
+    stored = (a.status == 201 and ab.get("delivery") == "dry_run") or ab.get("status") == "already_received"
+    rec.check(
+        "script / SQL text refused or stored as text (mail dry run)",
+        stored or a.status == 400,
+        f"HTTP {a.status} {ab.get('status') or ab.get('error')}",
+    )
+    if stored:
+        pg = ctx.net.call(
+            "GET",
+            f"{ctx.board}/employer/applications/?job={quote(jid, safe='')}",
+            {"Accept": "text/html", "Cookie": s["cookie"]},
+        )
+        raw = f"<script>{HOSTILE_MARK}" in pg.text or f"onerror={HOSTILE_MARK}()>" in pg.text
+        rec.check(
+            "applicants page shows the stored value escaped, never as markup",
+            pg.status == 200 and not raw and f"&lt;script&gt;{HOSTILE_MARK}" in pg.text,
+            f"HTTP {pg.status}, raw markup present: {raw}",
+        )
+    rec.notes.append("scope: the public apply form fields (name, email, cover note); other forms are covered by J1-POST-005")
+
+
+def w_neg_006(ctx, rec):
+    """Apply rate limit: repeated applies from one address stop with 429 + Retry-After after at most APPLY_LIMIT
+    counted requests. Runs last: it spends the bucket's whole budget on purpose."""
+    boards, ids = _own_job(ctx, rec, "J5-NEG-006", "neg006")
+    try:
+        f = _apply_fields(ctx, ids[0], f"matrix-rate-{ctx.run_id}@example.com")
+        counted, last = 0, None
+        for _ in range(APPLY_LIMIT + 1):
+            last = _apply(ctx, dict(f, ts=str(int(time.time() * 1000) - APPLY_TS_AGE_MS)), "cv.pdf", _pdf(), "application/pdf")
+            if last.status == 429:
+                break
+            counted += 1
+        hdr = {k.lower(): v for k, v in (last.headers or {}).items()}
+        rec.check(
+            f"429 rate_limited within {APPLY_LIMIT + 1} applies",
+            last.status == 429 and counted <= APPLY_LIMIT and (last.json() or {}).get("error") == "rate_limited",
+            f"HTTP {last.status} after {counted} counted applies",
+        )
+        rec.check("429 carries Retry-After", bool(hdr.get("retry-after")), f"Retry-After: {hdr.get('retry-after')}")
+    finally:
+        _close_all(ctx, rec, boards, ids, "neg006")
+
+
+def w_alerts_003(ctx, rec):
+    """A tampered unsubscribe link is refused 400 (read-only: an invalid token changes nothing). The rest of the case
+    (a reused real link, no mail to a pending or unsubscribed address) needs a real alert email and the mail ledger."""
+    for method in ("GET", "POST"):
+        r = ctx.net.call(
+            method,
+            f"{ctx.board}/api/alerts/unsubscribe?site={ctx.site}&token=au.{ctx.run_id}.tampered",
+            {"Accept": "text/html", "Origin": ctx.board},
+            b"" if method == "POST" else None,
+        )
+        rec.check(f"tampered unsubscribe link refused 400 ({method})", r.status == 400, f"HTTP {r.status}")
+    raise Blocked(
+        "tampered link refused (checks above ran); reuse of a real unsubscribe link and 'no alert mail after "
+        "unsubscribe / while pending' need a real alert email's signed link and the list_mail_ledger, which the "
+        "staging service token cannot read and dry-run mail never delivers"
+    )
+
+
+# Cases no runner can prove with what automation holds; each says what it needs (never a silent PASS).
+WRITE_BLOCKED = {
+    "J1-POST-003": "preview / edit / copy are staff console actions (PUT /api/admin/jobs/<id>); the service token is limited to create, close and read",
+    "J2-JOBS-001": "edit and reopen of an employer job and the credit before/after need a staff identity to grant credits and reopen",
+    "J2-JOBS-002": "needs the synthetic employer set to 0 credits by staff (entitlements are staff-only); the fixture is unmetered (NULL credits)",
+    "J4-ONBOARD-002": "credits are granted by staff; needs a real staff Access identity",
+    "J4-NEG-004": "needs an unapproved employer registration and a 0-credit employer; approval state and credits are staff-only",
+    "J5-REGISTER-002": "the alert message id needs a real inbox; staging mail is DRY_RUN and delivers nothing",
+    "J6-EMAIL-002": "needs a signed provider bounce webhook, the mail cron and the mail_events ledger; none is reachable with the staging service token",
+}
+
+
 WRITE_NEEDS = ("staging_write",)
+WRITE_LAST = ("J5-NEG-006",)  # spends the apply budget of its bucket: after every other case
+WRITE_ANY_SITE = {"J5-NEG-006": "ie"}  # site '-' cases that still need one staging board
 WRITE = {
     "J1-POST-001": w_post_001,
     "J1-POST-002": w_post_002,
     "J1-POST-004": w_post_004,
     "J1-POST-005": w_post_005,
     "J5-NEG-003": w_neg_003,
+    "J5-NEG-001": w_neg_001,
+    "J5-NEG-004": w_neg_004,
+    "J5-NEG-005": w_neg_005,
+    "J5-NEG-006": w_neg_006,
+    "J3-ALERTS-003": w_alerts_003,
 }
 
 
@@ -1818,6 +2041,8 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
                 )
             if case.get("matrix_status") == "NOT-BUILT":
                 raise Failed(f"feature not built ({case.get('matrix_status_note') or 'NOT-BUILT'})")
+            if case["id"] in WRITE_BLOCKED:
+                raise Blocked(f"no staging_write runner yet for this case: {WRITE_BLOCKED[case['id']]}")
             if case["id"] not in WRITE:
                 raise Blocked(
                     "no staging_write runner yet for this case (see qa/acceptance_coverage_map_2026-12-15.md); "
@@ -1859,18 +2084,20 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
     rows = []
     ctxs: dict[str, Ctx] = {}
     # Stable sort: the sign-out case runs after every case that reuses the shared session.
-    for c in sorted(cases, key=lambda c: c["id"] in SESSION_ENDERS):
+    for c in sorted(cases, key=lambda c: (c["id"] in WRITE_LAST, c["id"] in SESSION_ENDERS)):
         if c["needs"] not in SIGNIN_NEEDS + WRITE_NEEDS:
             continue
         for site in mr.case_sites(c, ["ie", "uk"]):
             ctx = None
             try:
-                if site != "-":
-                    ctx = ctxs.get(site) or ctxs.setdefault(
-                        site,
+                board_site = WRITE_ANY_SITE.get(c["id"], site)
+                if board_site != "-":
+                    site_ = board_site
+                    ctx = ctxs.get(site_) or ctxs.setdefault(
+                        site_,
                         make_ctx(
                             env if env in envs["envs"] else RELEASE_TARGET,
-                            site,
+                            site_,
                             envs,
                             max(1.0, gap),
                             out_dir,

@@ -412,3 +412,204 @@ def test_post_005_fails_when_invalid_input_is_accepted(monkeypatch):
     fake = FakeWorker(validate=False)
     row = ms.run_one(case("J1-POST-005"), "ie", "staging-gj", wctx(monkeypatch, fake))
     assert row["status"] == "FAIL" and "refused 400" in row["reason"]
+
+
+# --------------------------------------------------------------------------- J6-SANITY-001 picker + apply cases
+
+
+class FakeApply(FakeWorker):
+    """FakeWorker plus the apply behaviours the new cases assert: dry-run receipt, duplicate answer, per-IP rate
+    limit, header-injection refusal, the employer's applicants page, and apply_mode on the public job detail."""
+
+    def __init__(self, dedupe=True, limit=5, escape=True, refuse_headers=True, modes=None, own_job=True, **kw):
+        super().__init__(**kw)
+        self.dedupe, self.limit, self.escape, self.refuse_headers = dedupe, limit, escape, refuse_headers
+        self.modes, self.counted, self.rows, self.applied_to = modes or {}, 0, {}, []
+        if own_job:
+            self.jobs["ie:gj:own"] = {"id": "ie:gj:own", "status": "live", "apply_mode": "email", "employer_id": "e1"}
+
+    def _apply(self, h, b):
+        import html as _html
+        import re
+
+        boundary = h["Content-Type"].split("boundary=", 1)[1].encode()
+        form = {}
+        for part in b.split(b"--" + boundary)[1:-1]:
+            head, _, val = part[2:-2].partition(b"\r\n\r\n")
+            form[re.search(rb'name="([^"]+)"', head).group(1).decode()] = val
+        if len(form.get("cv", b"")) > 5 * 1024 * 1024:
+            return ms.Resp(413, {}, json.dumps({"error": "cv_too_large"}))
+        self.counted += 1
+        if self.limit and self.counted > self.limit:
+            return ms.Resp(429, {"Retry-After": "600"}, json.dumps({"error": "rate_limited"}))
+        name, email = form["name"].decode(), form["email"].decode()
+        if self.refuse_headers and ("\r" in name or "\n" in name):
+            return ms.Resp(400, {}, json.dumps({"error": "invalid_input"}))
+        jid = form["job_id"].decode()
+        if self.jobs.get(jid, {}).get("status") != "live":
+            return ms.Resp(404, {}, json.dumps({"error": "job_not_found"}))
+        self.applied_to.append(jid)
+        if self.dedupe and (jid, email) in self.rows:
+            return ms.Resp(200, {}, json.dumps({"ok": True, "status": "already_received"}))
+        self.rows[(jid, email)] = _html.escape(name) if self.escape else name
+        return ms.Resp(201, {}, json.dumps({"ok": True, "status": "received", "delivery": "dry_run"}))
+
+    def __call__(self, m, u, h, b):
+        from urllib.parse import unquote, urlsplit
+
+        path = urlsplit(u).path
+        if path.endswith("/api/admin/accounts/smoke-link"):
+            return ms.Resp(201, {}, json.dumps({"token": "tok"}))
+        if path.endswith("/account/verify"):
+            return ms.Resp(200, {"set-cookie": "__Host-gj_acct=abc; Path=/"}, "{}")
+        if path.endswith("/account/"):
+            return ms.Resp(200, {}, json.dumps({"csrf": "c"}))
+        if path == "/api/employer/jobs":
+            return ms.Resp(200, {}, json.dumps({"jobs": [j for j in self.jobs.values() if j.get("employer_id")]}))
+        if path == "/employer/applications/":
+            jid = unquote(urlsplit(u).query.split("job=", 1)[1])
+            return ms.Resp(200, {}, "".join(f"<td>{v}</td>" for (j, _), v in self.rows.items() if j == jid))
+        if path == "/api/alerts/unsubscribe":
+            return ms.Resp(400, {}, "Link not valid")
+        if m == "GET" and path == "/api/jobs":
+            self.calls.append((m, u))
+            return ms.Resp(200, {}, json.dumps({"jobs": [{"id": i} for i in self.modes]}))
+        if m == "GET" and path.startswith("/api/jobs/") and unquote(path.rsplit("/", 1)[1]) in self.modes:
+            jid = unquote(path.rsplit("/", 1)[1])
+            return ms.Resp(200, {}, json.dumps({"id": jid, "apply_mode": self.modes[jid]}))
+        r = super().__call__(m, u, h, b)
+        if m == "POST" and path == "/api/admin/jobs" and r.status == 201:
+            for i in r.json()["ids"]:
+                self.jobs[i]["apply_mode"] = "email"
+        return r
+
+
+def run_w(monkeypatch, cid, fake, site="ie"):
+    monkeypatch.setattr(ms.time, "sleep", lambda _s: None)
+    return ms.run_one(case(cid), site, "staging-gj", wctx(monkeypatch, fake))
+
+
+def test_picker_skips_link_mode_jobs_and_takes_the_first_internal_one():
+    fake = FakeApply(modes={"ie:strat:1": "link", "ie:strat:2": "link", "ie:strat:3": "email", "ie:strat:4": "email"})
+    assert ms.internal_apply_job(ctx(fake)) == ("ie:strat:3", 3)
+
+
+def test_picker_returns_none_when_every_live_job_applies_externally():
+    fake = FakeApply(modes={"ie:strat:1": "link", "ie:strat:2": "link"})
+    assert ms.internal_apply_job(ctx(fake)) == (None, 2)
+
+
+def test_sanity_001_fails_loudly_with_no_internal_job_and_never_applies(monkeypatch):
+    fake = FakeApply(modes={"ie:strat:1": "link"})
+    posted = []
+    orig = fake.__call__
+
+    def spy(m, u, h, b):
+        if u.endswith("/account/apply"):
+            posted.append(u)
+        return orig(m, u, h, b)
+
+    row = ms.run_one(case("J6-SANITY-001"), "ie", "staging-gj", ctx(spy))
+    assert row["status"] == "FAIL" and "internal-apply job" in row["reason"] and not posted
+
+
+def test_sanity_001_applies_to_the_internal_job_not_the_first_listed(monkeypatch):
+    fake = FakeApply(modes={"ie:strat:1": "link", "ie:strat:2": "email"})
+    sent = []
+    orig = fake.__call__
+
+    def spy(m, u, h, b):
+        if u.endswith("/account/apply"):
+            sent.append(json.loads(b)["job_id"])
+            return ms.Resp(409, {}, json.dumps({"error": "apply_externally"}))
+        return orig(m, u, h, b)
+
+    row = ms.run_one(case("J6-SANITY-001"), "ie", "staging-gj", ctx(spy))
+    assert sent == ["ie:strat:2"]
+    assert row["status"] == "FAIL" and "apply_externally" in row["reason"]  # a 409 is never accepted as a pass
+
+
+def test_apply_cases_pass_on_a_correct_worker_and_close_their_jobs(monkeypatch):
+    for cid in ("J5-NEG-001", "J5-NEG-004", "J5-NEG-006"):
+        fake = FakeApply(own_job=False)
+        row = run_w(monkeypatch, cid, fake)
+        assert row["status"] == "PASS", (cid, row["reason"])
+        assert fake.jobs and not open_jobs(fake), cid
+
+
+def test_neg_001_sends_exactly_the_cv_limit_and_fails_when_refused(monkeypatch):
+    assert len(ms._pdf(ms.CV_EXACT_BYTES)) == 5 * 1024 * 1024 and ms._pdf().startswith(b"%PDF-")
+    monkeypatch.setattr(ms, "CV_EXACT_BYTES", 5 * 1024 * 1024 + 1)
+    row = run_w(monkeypatch, "J5-NEG-001", FakeApply(own_job=False))
+    assert row["status"] == "FAIL" and "413" in row["reason"]
+
+
+def test_neg_004_fails_when_the_second_apply_is_stored_again(monkeypatch):
+    fake = FakeApply(dedupe=False, own_job=False)
+    row = run_w(monkeypatch, "J5-NEG-004", fake)
+    assert row["status"] == "FAIL" and "deduplicated" in row["reason"] and not open_jobs(fake)
+
+
+def test_neg_006_fails_when_no_limit_is_enforced(monkeypatch):
+    fake = FakeApply(limit=0, own_job=False)
+    row = run_w(monkeypatch, "J5-NEG-006", fake)
+    assert row["status"] == "FAIL" and "429" in row["reason"] and not open_jobs(fake)
+
+
+def test_apply_waits_once_for_the_next_bucket_when_the_budget_is_spent(monkeypatch):
+    fake = FakeApply(own_job=False)
+    fake.counted = 5  # earlier cases spent this bucket
+    slept = []
+
+    def sleep(sec):
+        slept.append(sec)
+        fake.counted = 0  # a new bucket
+
+    monkeypatch.setattr(ms.time, "sleep", sleep)
+    row = ms.run_one(case("J5-NEG-001"), "ie", "staging-gj", wctx(monkeypatch, fake))
+    assert row["status"] == "PASS", row["reason"]
+    assert len(slept) == 1 and 0 < slept[0] <= ms.APPLY_BUCKET_S + 3
+
+
+def test_neg_005_passes_on_escaped_output_and_uses_only_the_matrix_employers_job(monkeypatch):
+    fake = FakeApply()
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "PASS", row["reason"]
+    assert set(fake.applied_to) == {"ie:gj:own"}
+
+
+def test_neg_005_fails_when_markup_comes_back_raw_or_header_injection_is_accepted(monkeypatch):
+    row = run_w(monkeypatch, "J5-NEG-005", FakeApply(escape=False))
+    assert row["status"] == "FAIL" and "escaped" in row["reason"]
+    row = run_w(monkeypatch, "J5-NEG-005", FakeApply(refuse_headers=False))
+    assert row["status"] == "FAIL" and "header injection" in row["reason"]
+
+
+def test_neg_005_is_blocked_without_a_matrix_employer_job_and_applies_nowhere(monkeypatch):
+    fake = FakeApply(own_job=False)
+    row = run_w(monkeypatch, "J5-NEG-005", fake)
+    assert row["status"] == "BLOCKED" and "synthetic matrix employer" in row["reason"] and not fake.applied_to
+
+
+def test_alerts_003_checks_the_tampered_link_then_stays_blocked(monkeypatch):
+    row = run_w(monkeypatch, "J3-ALERTS-003", FakeApply())
+    assert row["status"] == "BLOCKED" and "list_mail_ledger" in row["reason"]
+    assert [c for c in row.get("checks", []) if "tampered" in str(c)] or "tampered" in row["reason"]
+
+
+def test_cases_that_need_staff_or_an_inbox_stay_blocked_with_their_reason(monkeypatch):
+    for cid, why in ms.WRITE_BLOCKED.items():
+        assert cid not in ms.WRITE
+        fake = FakeApply()
+        row = run_w(monkeypatch, cid, fake, site=mr.case_sites(case(cid), ["ie", "uk"])[0])
+        assert row["status"] == "BLOCKED" and why in row["reason"] and not fake.calls, cid
+
+
+def test_rate_limit_case_runs_last_on_one_staging_board(monkeypatch, tmp_path):
+    order = []
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, *a: ("ctx", site))
+    monkeypatch.setattr(ms, "run_one", lambda c, site, env, cx: order.append((c["id"], site, cx)) or
+                        {"status": "PASS", "reason": ""})
+    ms.run_cases([case("J5-NEG-006"), case("J5-NEG-004")], "staging-gj", 0, tmp_path)
+    assert [o[0] for o in order] == ["J5-NEG-004", "J5-NEG-004", "J5-NEG-006"]
+    assert order[-1][1:] == ("-", ("ctx", "ie"))

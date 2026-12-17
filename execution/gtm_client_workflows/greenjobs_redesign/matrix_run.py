@@ -225,6 +225,17 @@ def clean_url(u: str | None) -> str | None:
     )
 
 
+def closed_slugs(rows: list, site: str) -> list[str]:
+    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:gj:<uuid>' -> 'gj-<uuid>'
+    (the rule deploy/smoke.py check_board_job_page uses); any other id shape is skipped."""
+    out = []
+    for r in rows or []:
+        p = str((r or {}).get("id") or "").split(":")
+        if len(p) == 3 and p[0] == site and p[1] in ("strat", "gj") and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
+            out.append(p[2] if p[1] == "strat" else f"gj-{p[2]}")
+    return out
+
+
 def short(e: BaseException | str, n: int = 220) -> str:
     s = e if isinstance(e, str) else f"{type(e).__name__}: {e}"
     s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", str(s))
@@ -1816,8 +1827,25 @@ class Runner:
                 if tried >= 5:
                     break
             if not found:
-                run.error(f"no closed job id answered 410 among {tried} seed ids tried")
-            else:
+                # Every seed job can be live on staging; then take a closed id from the read-only admin list (the
+                # staging service token may read it) and open that job's public page.
+                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=5&offset=0&status=closed")
+                try:
+                    rows = (ar.json() or {}).get("jobs") or [] if ar.status_code == 200 else []
+                except ValueError:
+                    rows = []
+                for slug in closed_slugs(rows, cfg.site):
+                    tried += 1
+                    url = f"{cfg.www}/{ed}/jobs/{slug}/"
+                    if self.http.get(url).status_code == 410:
+                        found = url
+                        break
+                if not found:
+                    run.error(
+                        f"no closed job id answered 410 among {tried} ids tried "
+                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows)"
+                    )
+            if found:
                 pg, status = self.nav(
                     run, "laptop", found, expect=410, label="closed job"
                 )

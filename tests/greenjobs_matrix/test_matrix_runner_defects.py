@@ -528,3 +528,10 @@ def test_matches_q_is_the_app_rule():
 def test_fetch_jobs_requests_descriptions():
     src = (Path(mr.__file__)).read_text(encoding="utf-8")
     assert '"text": "0"' not in src and "'text': '0'" not in src
+
+
+def test_closed_slugs_maps_admin_ids_to_page_slugs_for_one_site_only():
+    rows = [{"id": "ie:strat:42"}, {"id": "ie:gj:0a1b-2c"}, {"id": "uk:strat:7"}, {"id": "ie:other:1"},
+            {"id": "ie:gj:../x"}, {}, None]
+    assert mr.closed_slugs(rows, "ie") == ["42", "gj-0a1b-2c"]
+    assert mr.closed_slugs([], "ie") == [] and mr.closed_slugs(None, "uk") == []
