@@ -1686,7 +1686,7 @@
    ],
    "executions": 2,
    "method": "API",
-   "evidence_to_store": "HTTP 402/403 body",
+   "evidence_to_store": "HTTP 409 body error=no_job_credits; no job created; credit balance unchanged",
    "matrix_status": "OPEN",
    "matrix_status_note": null,
    "coverage": null,
@@ -1695,7 +1695,7 @@
     "Post refused at 0 credits (and NULL credits per rule)"
    ],
    "expected": [
-    "Refused safely: HTTP 402/403 body"
+    "Refused safely: HTTP 409 body error=no_job_credits; no job created; credit balance unchanged"
    ]
   },
   {
@@ -2563,7 +2563,7 @@
    ],
    "executions": 2,
    "method": "API",
-   "evidence_to_store": "HTTP 403/402",
+   "evidence_to_store": "HTTP 403 pending_approval before approval; HTTP 409 no_job_credits without credits (no job created, credit balance unchanged)",
    "matrix_status": "OPEN",
    "matrix_status_note": null,
    "coverage": null,
@@ -2572,7 +2572,7 @@
     "Posting before approval or without credits refused"
    ],
    "expected": [
-    "Refused safely: HTTP 403/402"
+    "Refused safely: HTTP 403 pending_approval before approval; HTTP 409 no_job_credits without credits (no job created, credit balance unchanged)"
    ]
   },
   {

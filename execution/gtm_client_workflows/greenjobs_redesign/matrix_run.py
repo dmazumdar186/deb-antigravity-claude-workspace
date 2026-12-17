@@ -382,6 +382,25 @@ def case_sites(case: dict, sites: list[str]) -> list[str]:
     return [s for s in case.get("sites", []) if s in sites]
 
 
+def order_cases(cases: list[dict], tiers: list) -> list[dict]:
+    """Stable order for one invocation: a case in tiers[i] runs after every case of an earlier tier and after every
+    case in no tier. The LAST tier is for cases that end a session (sign-out): nothing may be scheduled after them."""
+    def rank(c):
+        return max((i + 1 for i, ids in enumerate(tiers) if c["id"] in ids), default=0)
+
+    return sorted(cases, key=rank)
+
+
+def assert_enders_last(order: list[str], dependents, enders) -> None:
+    """Raise if a case that depends on a session is scheduled after a case that ends it (before any request)."""
+    first = min((i for i, cid in enumerate(order) if cid in enders), default=None)
+    if first is None:
+        return
+    late = [cid for cid in order[first + 1 :] if cid in dependents and cid not in enders]
+    if late:
+        raise RuntimeError(f"session-dependent cases scheduled after the sign-out case {order[first]}: {late}")
+
+
 def not_automated_reason(case: dict, needs_sel: str) -> str:
     if needs_sel != "live_ro":
         return f"--needs {needs_sel}: this runner implements the live_ro checks only; case needs {case['needs']}"
@@ -2566,6 +2585,11 @@ def parse_args(argv=None):
     ap.add_argument("--env", choices=("live", "staging", "staging-gj"), default="live")
     ap.add_argument("--needs", choices=NEEDS, default="live_ro")
     ap.add_argument(
+        "--session-final",
+        action="store_true",
+        help="this invocation is the last use of the opt-in session files: only then the staff sign-out case runs",
+    )
+    ap.add_argument(
         "--ids", default="", help="comma list of case ids (default: all 97)"
     )
     ap.add_argument("--sites", default="ie,uk")
@@ -2682,7 +2706,8 @@ def main(argv=None) -> int:
         import matrix_signin  # sign-in / ci / live_write checks live in their own module
 
         for row in matrix_signin.run_cases(
-            [c for c in sel if c["needs"] == args.needs], args.env, args.gap, out.parent
+            [c for c in sel if c["needs"] == args.needs], args.env, args.gap, out.parent,
+            session_final=True if getattr(args, "session_final", False) else None,
         ):
             results[(row["case_id"], row["site"])] = row
     rows = []

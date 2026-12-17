@@ -1,8 +1,12 @@
 """Offline tests for matrix_signin (no network): Access wall -> BLOCKED, payments -> FAIL, ci cases PASS."""
 
 import json
+import os
+import signal
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(
     0,
@@ -618,15 +622,31 @@ def test_rate_limit_case_runs_last_on_one_staging_board(monkeypatch, tmp_path):
 # --------------------------------------------------------------------------- opt-in session files (identity cases)
 
 STG = "https://greenjobs-gj-stg-ie.pages.dev"
-STAFF_V, OTHER_V, DEAD_V = "staffSESSION." + "a" * 40, "otherSESSION." + "b" * 40, "deadSESSION." + "c" * 40
+STG_AUD, STG_TEAM = ms.staging_access("ie")
+
+
+def jwt(tag, aud=None, iss=None, exp_in=3600, **extra):
+    """An unsigned Access-shaped session JWT (the runner decodes the payload only; the fake board decides identity)."""
+    import base64
+    import time as _t
+
+    b = lambda o: base64.urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip("=")  # noqa: E731
+    claims = {"aud": aud if isinstance(aud, list) else [aud or STG_AUD], "iss": iss or f"https://{STG_TEAM}", **extra}
+    if exp_in is not None:
+        claims["exp"] = int(_t.time()) + exp_in
+    return f"{b({'alg': 'RS256'})}.{b(claims)}.{tag}{'s' * 30}"
+
+
+STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION"), jwt("deadSESSION")
 
 
 class FakeIdent:
     """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
 
-    def __init__(self, refuse=409, logout_kills=True):
+    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False):
         self.calls, self.cookies, self.out = [], [], False
         self.refuse, self.logout_kills = refuse, logout_kills
+        self.err, self.creates, self.charges = err, creates, charges
         self.ent, self.jobs = None, []
 
     def __call__(self, m, u, h, b):
@@ -672,11 +692,17 @@ class FakeIdent:
             return J(200, {"csrf": "c"})
         if path == "/api/employer/entitlements":
             return J(200, {"employers": [{"employer_id": "ie:syn:1", "entitlements": self.ent}]})
+        if path == "/api/employer/jobs" and m == "GET":
+            return J(200, {"jobs": [{"id": i} for i in self.jobs], "total": len(self.jobs)})
         if path == "/api/employer/jobs" and m == "POST":
             if (self.ent or {}).get("pending") == 1:
                 return J(403, {"error": "pending_approval"})
             if (self.ent or {}).get("job_credits") == 0:
-                return J(self.refuse, {"error": "no_job_credits"})
+                if self.creates:  # a faulty Worker: answers the refusal but stores the job
+                    self.jobs.append("ie:gj:9")
+                if self.charges:  # a faulty Worker: answers the refusal but moves the balance
+                    self.ent = {**self.ent, "job_credits": -1}
+                return J(self.refuse, {"error": self.err})
             self.jobs.append("ie:gj:1")
             return J(201, {"id": "ie:gj:1", "version": 1})
         return J(404, {"error": "not_found"})
@@ -764,6 +790,7 @@ def test_identity_cases_pass_with_the_right_sessions_and_the_value_never_shows(m
     monkeypatch.setattr(ms, "make_ctx", lambda env, site, envs, gap, out: real(env, site, envs, 0, out, fake))
     monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "x")
     monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", "y")
+    monkeypatch.setenv(ms.SESSION_FINAL_VAR, "1")
     ie = [dict(case(i), sites=["ie"], dimensions="ie") for i in ("J1-SIGNIN-007", "J1-PERM-001", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-LIST-004")]
     rows = ms.run_cases(ie, "staging-gj", 0, tmp_path)
     ids = ("J1-PERM-001", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-LIST-004", "J1-SIGNIN-007")  # sign-out ran last
@@ -810,17 +837,216 @@ def test_sign_out_case_order_is_unchanged_without_a_staff_session(monkeypatch, t
     assert order[-1] == "J1-SIGNIN-007" and set(order[:-2]) == {"J1-PERM-001", "J5-NEG-006"}
 
 
-def test_zero_credit_post_refusal_is_judged_on_the_status_the_case_states(monkeypatch, tmp_path):
+def test_zero_credit_post_refusal_is_exactly_409_no_job_credits(monkeypatch, tmp_path):
+    """Operator contract correction: 409 + no_job_credits, no job created, balance unchanged; anything else FAILs."""
     monkeypatch.setattr(ms.time, "sleep", lambda _s: None)
     files = sess(tmp_path, staff=STAFF_V)
-    fake = FakeIdent(refuse=403)
-    row = ms.run_one(case("J2-JOBS-002"), "ie", "staging-gj", ictx(fake, files))
-    assert row["status"] == "PASS", row["reason"]
-    assert fake.ent["job_credits"] is None and not fake.jobs  # put back to unmetered, nothing posted
-    fake = FakeIdent(refuse=409)  # refused, but not with the 402/403 the case states: reported, not passed
-    row = ms.run_one(case("J2-JOBS-002"), "ie", "staging-gj", ictx(fake, files))
-    assert row["status"] == "FAIL" and "409" in row["reason"] and fake.ent["job_credits"] is None
-    fake = FakeIdent(refuse=403)
+    for cid in ("J2-JOBS-002", "J4-NEG-004"):
+        fake = FakeIdent(refuse=409)
+        row = ms.run_one(case(cid), "ie", "staging-gj", ictx(fake, files))
+        assert row["status"] == "PASS", (cid, row["reason"])
+        # entitlements put back to what they were (NULL = unmetered stays NULL), nothing posted
+        assert fake.ent["job_credits"] is None and not fake.jobs
+        names = " | ".join(c["name"] for c in row["evidence"]["checks"])
+        assert "exactly HTTP 409" in names and "no_job_credits" in names and "no job is created" in names
+        assert "credit balance unchanged" in names
+        bad = (
+            ("402", dict(refuse=402)),
+            ("403", dict(refuse=403)),
+            ("error code", dict(refuse=409, err="conflict")),
+            ("no job is created", dict(refuse=409, creates=True)),
+            ("credit balance unchanged", dict(refuse=409, charges=True)),
+        )
+        for want, kw in bad:
+            fake = FakeIdent(**kw)
+            row = ms.run_one(case(cid), "ie", "staging-gj", ictx(fake, files))
+            failed = " | ".join(f"{c['name']}: {c['detail']}" for c in row["evidence"]["checks"] if not c["ok"])
+            assert row["status"] == "FAIL" and want in failed, (cid, kw, failed)
+    # the pending-approval leg of J4-NEG-004 is still judged on its own code
+    fake = FakeIdent(refuse=409)
     row = ms.run_one(case("J4-NEG-004"), "ie", "staging-gj", ictx(fake, files))
-    assert row["status"] == "PASS", row["reason"]
-    assert fake.ent["pending"] is None and fake.ent["job_credits"] is None and not fake.jobs
+    assert any("pending_approval" in c["name"] and c["ok"] for c in row["evidence"]["checks"])
+    c2, c4 = case("J2-JOBS-002"), case("J4-NEG-004")
+    assert "409" in c2["expected"][0] and "no_job_credits" in c2["expected"][0] and "402" not in json.dumps(c2)
+    assert "409 no_job_credits" in c4["expected"][0] and "pending_approval" in c4["expected"][0] and "402" not in json.dumps(c4)
+
+
+# --------------------------------------------------------------------------- session safety (order, isolation, expiry, clean-up)
+
+
+def _both_sites(monkeypatch, tmp_path, fake, final, **vals):
+    for k, v in sess(tmp_path, **vals).items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "x")
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", "y")
+    monkeypatch.delenv(ms.SESSION_FINAL_VAR, raising=False)
+    real = ms.make_ctx
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, envs, gap, out: real(env, site, envs, 0, out, fake))
+    cs = [case("J1-SIGNIN-007"), case("J1-PERM-001")]
+    return ms.run_cases(cs, "staging-gj", 0, tmp_path, session_final=final)
+
+
+def test_orchestrator_schedules_sign_out_after_every_session_case():
+    cs = [c for c in mr.load_cases() if c["id"] in ms.IDENTITY_CASES]
+    assert {c["needs"] for c in cs} >= {"live_signin", "staging_write"}  # the session spans more than one needs group
+    tiers = [ms.SESSION_ENDERS, ms.WRITE_LAST, ms.STAFF_SESSION_ENDERS]
+    order = [c["id"] for c in mr.order_cases(list(reversed(cs)) + cs[:0], tiers)]
+    assert order[-1] == "J1-SIGNIN-007" and len(order) == len(ms.IDENTITY_CASES)
+    mr.assert_enders_last(order, ms.IDENTITY_CASES, ms.STAFF_SESSION_ENDERS)
+    bad = ["J1-PERM-001", "J1-SIGNIN-007", "J2-JOBS-002"]
+    with pytest.raises(RuntimeError, match="J2-JOBS-002"):
+        mr.assert_enders_last(bad, ms.IDENTITY_CASES, ms.STAFF_SESSION_ENDERS)
+    mr.assert_enders_last(["J1-SIGNIN-007", "J1-LIST-004"], ms.IDENTITY_CASES, ms.STAFF_SESSION_ENDERS)  # not a session case
+
+
+def test_a_session_case_scheduled_after_sign_out_stops_the_run_before_any_request(monkeypatch, tmp_path):
+    fake = FakeIdent()
+    monkeypatch.setattr(mr, "order_cases", lambda cases, tiers: sorted(cases, key=lambda c: c["id"] != "J1-SIGNIN-007"))
+    with pytest.raises(RuntimeError, match="scheduled after the sign-out case"):
+        _both_sites(monkeypatch, tmp_path, fake, True, staff=STAFF_V)
+    assert not fake.calls and not (tmp_path / "staff.txt").exists()
+
+
+def test_sign_out_runs_once_on_the_last_site_and_is_blocked_on_the_earlier_one(monkeypatch, tmp_path):
+    fake = FakeIdent()
+    rows = _both_sites(monkeypatch, tmp_path, fake, True, staff=STAFF_V)
+    by = {(r["case_id"], r["site"]): r for r in rows}
+    assert [(r["case_id"], r["site"]) for r in rows][-2:] == [("J1-SIGNIN-007", "ie"), ("J1-SIGNIN-007", "uk")]
+    assert by[("J1-PERM-001", "ie")]["status"] == by[("J1-PERM-001", "uk")]["status"] == "PASS"
+    assert by[("J1-SIGNIN-007", "ie")]["status"] == "BLOCKED" and "deferred to the last site (uk)" in by[("J1-SIGNIN-007", "ie")]["reason"]
+    assert by[("J1-SIGNIN-007", "uk")]["status"] == "PASS", by[("J1-SIGNIN-007", "uk")]["reason"]
+    outs = [i for i, (m, p) in enumerate(fake.calls) if p == "/cdn-cgi/access/logout"]
+    assert len(outs) == 1 and fake.cookies[outs[0]][0] == "greenjobs-gj-stg-uk.pages.dev"
+    # nothing that needs the staff session was sent after the sign-out except the sign-out's own re-check
+    assert [p for _m, p in fake.calls[outs[0] + 1 :]] == ["/admin/"]
+
+
+def test_sign_out_is_blocked_unless_the_invocation_is_the_last_use_of_the_session(monkeypatch, tmp_path):
+    fake = FakeIdent()
+    rows = _both_sites(monkeypatch, tmp_path, fake, None, staff=STAFF_V)  # no flag, no variable: not final
+    so = [r for r in rows if r["case_id"] == "J1-SIGNIN-007"]
+    assert [r["status"] for r in so] == ["BLOCKED", "BLOCKED"] and all("not marked as the last use" in r["reason"] for r in so)
+    assert not fake.out and ("GET", "/cdn-cgi/access/logout") not in fake.calls
+    assert all(r["status"] == "PASS" for r in rows if r["case_id"] == "J1-PERM-001")
+    assert mr.parse_args(["--needs", "live_signin", "--session-final"]).session_final is True
+    assert mr.parse_args([]).session_final is False
+
+
+def test_session_of_another_audience_or_issuer_is_refused(tmp_path):
+    import tomllib
+
+    prod = tomllib.loads(ms.WRANGLER.read_text(encoding="utf-8"))["env"]["production"]["vars"]["ACCESS_AUD"]
+    assert prod and prod != STG_AUD and ms.staging_access("uk") == (STG_AUD, STG_TEAM)  # one Access app for IE + UK
+    for bad, why in (
+        (jwt("prodSESSION", aud=prod), "audience mismatch"),
+        (jwt("twoAUD", aud=[STG_AUD, prod]), "audience mismatch"),
+        (jwt("issSESSION", iss="https://other-team.cloudflareaccess.com"), "issuer mismatch"),
+    ):
+        fake = FakeIdent()
+        c = ictx(fake, sess(tmp_path, staff=bad, nonstaff=bad))
+        for cid in ("J1-PERM-001", "J1-SIGNIN-012", "J1-SIGNIN-007", "J2-JOBS-002"):
+            row = ms.run_one(case(cid), "ie", "staging-gj", c)
+            assert row["status"] == "BLOCKED" and why in row["reason"], (cid, row["reason"])
+            assert bad not in json.dumps(row) and prod not in json.dumps(row)
+        assert not any("CF_Authorization" in ck for _h, ck in fake.cookies)  # never sent anywhere
+
+
+def test_expired_or_long_lived_session_is_blocked_with_minutes_only(tmp_path):
+    assert ms.SESSION_MAX_REMAINING_MIN <= 120
+    cases_ = (
+        (jwt("oldSESSION", exp_in=-600), "expired 10 min ago"),
+        (jwt("longSESSION", exp_in=(ms.SESSION_MAX_REMAINING_MIN + 30) * 60 + 30), "not short-lived"),
+        (jwt("noexpSESSION", exp_in=None), "no expiry"),
+        ("notajwt" + "a" * 40, "does not hold an Access session JWT"),
+    )
+    for bad, why in cases_:
+        fake = FakeIdent()
+        inp = ms.load_session_inputs(sess(tmp_path, staff=bad))["staff"]
+        assert inp.error and why in inp.error and bad not in inp.error and bad not in repr(inp), why
+        c = ictx(fake, sess(tmp_path, staff=bad))
+        row = ms.run_one(case("J1-PERM-001"), "ie", "staging-gj", c)
+        assert row["status"] == "BLOCKED" and why in row["reason"] and bad not in json.dumps(row)
+        assert not any("CF_Authorization" in ck for _h, ck in fake.cookies)
+    assert f"{ms.SESSION_MAX_REMAINING_MIN + 30} min of lifetime left" in ms.session_claims_error(cases_[1][0])
+    ok = jwt("okSESSION", exp_in=ms.SESSION_MAX_REMAINING_MIN * 60 - 60)
+    assert ms.session_claims_error(ok, "ie") is None and ms.session_claims_error(ok, "uk") is None
+    # a session that expires mid-run is refused at use, not only at load
+    live = ms.load_session_inputs(sess(tmp_path, staff=STAFF_V))["staff"]
+    assert live.error is None
+    import time as _t
+
+    assert "expired" in ms.session_claims_error(STAFF_V, "ie", now=_t.time() + 2 * 3600)
+
+
+def _session_run(monkeypatch, tmp_path, run_one):
+    files = sess(tmp_path, staff=STAFF_V, nonstaff=OTHER_V)
+    for k, v in files.items():
+        monkeypatch.setenv(k, v)
+
+    class C:
+        ident = {}
+
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, *a: C())
+    monkeypatch.setattr(ms, "run_one", run_one)
+    paths = [Path(p) for p in files.values()]
+    assert all(p.exists() for p in paths)
+    return paths
+
+
+def test_session_files_are_removed_after_a_successful_run(monkeypatch, tmp_path):
+    seen = []
+    paths = _session_run(monkeypatch, tmp_path, lambda c, s, e, cx: seen.append(all(p.exists() for p in paths)) or {"status": "PASS", "reason": ""})
+    before = signal.getsignal(signal.SIGTERM)
+    ms.run_cases([case("J1-PERM-001")], "staging-gj", 0, tmp_path)
+    assert seen and all(seen) and not any(p.exists() for p in paths)  # there during the run, gone after
+    assert signal.getsignal(signal.SIGTERM) is before
+    # a second run in the same job finds no file: BLOCKED with the reason, never the service-token path
+    assert ms.load_session_inputs()["staff"].error
+
+
+def test_session_files_are_removed_after_a_failed_run(monkeypatch, tmp_path):
+    def boom(c, s, e, cx):
+        raise RuntimeError("case crashed")
+
+    paths = _session_run(monkeypatch, tmp_path, boom)
+    rows = ms.run_cases([case("J1-PERM-001")], "staging-gj", 0, tmp_path)
+    assert rows and all(r["status"] == "BLOCKED" for r in rows) and not any(p.exists() for p in paths)
+    paths = _session_run(monkeypatch, tmp_path, boom)
+    monkeypatch.setattr(ms, "_run_cases", lambda *a: (_ for _ in ()).throw(OSError("runner broke")))
+    with pytest.raises(OSError):
+        ms.run_cases([case("J1-PERM-001")], "staging-gj", 0, tmp_path)
+    assert not any(p.exists() for p in paths)
+
+
+def test_session_files_are_removed_on_cancellation(monkeypatch, tmp_path):
+    def ctrl_c(c, s, e, cx):
+        raise KeyboardInterrupt
+
+    paths = _session_run(monkeypatch, tmp_path, ctrl_c)
+    with pytest.raises(KeyboardInterrupt):
+        ms.run_cases([case("J1-PERM-001")], "staging-gj", 0, tmp_path)
+    assert not any(p.exists() for p in paths)
+
+    def term(c, s, e, cx):
+        os.kill(os.getpid(), signal.SIGTERM)
+        for _ in range(200):  # the handler runs between bytecodes
+            pass
+        return {"status": "PASS", "reason": ""}
+
+    before = signal.getsignal(signal.SIGTERM)
+    paths = _session_run(monkeypatch, tmp_path, term)
+    with pytest.raises(SystemExit) as ex:
+        ms.run_cases([case("J1-PERM-001")], "staging-gj", 0, tmp_path)
+    assert ex.value.code == 143 and not any(p.exists() for p in paths)
+    assert signal.getsignal(signal.SIGTERM) is before
+
+
+def test_removed_session_file_is_overwritten_first(monkeypatch, tmp_path):
+    f = tmp_path / "s.txt"
+    f.write_text(STAFF_V, encoding="utf-8")
+    inp = ms.load_session_inputs({ms.STAFF_SESSION_VAR: str(f)})
+    wrote = []
+    real_unlink = Path.unlink
+    monkeypatch.setattr(Path, "unlink", lambda self, **k: wrote.append(self.read_bytes()) or real_unlink(self, **k))
+    assert ms.wipe_session_files(inp) == [] and not f.exists()
+    assert wrote == [b"\0" * len(STAFF_V)] and inp["staff"].error

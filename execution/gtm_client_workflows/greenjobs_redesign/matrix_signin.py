@@ -21,13 +21,20 @@ inputs: run_cases(cases, env, gap, out_dir); CLI: --env staging-gj (default; any
   GREENJOBS_SMOKE_ACCESS_CLIENT_ID / _SECRET (never printed, logged or written).
   Opt-in: GJ_MATRIX_STAFF_SESSION_FILE / GJ_MATRIX_NONSTAFF_SESSION_FILE = path of a file holding a staging Access
   session cookie value (file only; staging board hosts only; identity probed before use; value redacted everywhere).
-  Used only by IDENTITY_CASES; with neither set nothing changes.
+  Used only by IDENTITY_CASES; with neither set nothing changes. A session must be the staging-gj Access app's
+  (JWT aud + issuer checked, unverified decode, never logged), not expired and at most SESSION_MAX_REMAINING_MIN from
+  expiry; run_cases deletes the file when it ends (success, failure, Ctrl-C, SIGTERM). The staff sign-out case runs
+  only in the invocation marked last (--session-final / GJ_MATRIX_SESSION_FINAL=1), after every other case, on the
+  last site (IE and UK share one Access app); anywhere else it is BLOCKED.
 outputs: list of rows; the CLI writes DIR/matrix_signin_<env>_<date>.json and prints one line per row.
 """
 
 from __future__ import annotations
 
 import argparse
+import base64
+import signal
+import tomllib
 import datetime as dt
 import json
 import os
@@ -73,6 +80,10 @@ IDENTITY_CASES = (
     "J1-POST-004", "J1-SIGNIN-007", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-PERM-001",
 )
 STAFF_SESSION_ENDERS = ("J1-SIGNIN-007",)
+SESSION_FINAL_VAR = "GJ_MATRIX_SESSION_FINAL"  # "1" = this invocation is the last use of the session files
+# Upper bound on the lifetime a session may still have when it is used. Not derivable from this repo (the Access
+# app's session duration lives in Cloudflare): a session that outlives the bound is BLOCKED, never used.
+SESSION_MAX_REMAINING_MIN = 120
 _SECRETS: list[str] = []  # loaded session values, scrubbed from every row before it is returned
 
 
@@ -90,8 +101,12 @@ class AddressUnavailable(Blocked):
 class SessionInput:
     """One opt-in session: the cookie value read from the file a variable names. The value is never in repr/str."""
 
-    def __init__(self, role: str, var: str, value: str | None, error: str | None):
+    def __init__(self, role: str, var: str, value: str | None, error: str | None, path: str | None = None):
         self.role, self.var, self._value, self.error, self.ended = role, var, value, error, False
+        self.path = path  # the file run_cases removes when the invocation ends
+
+    def claims_error(self, site: str | None = None) -> str | None:
+        return session_claims_error(self._value, site)
 
     def __repr__(self):
         return f"SessionInput({self.role}, {self.var}, {'error' if self.error else REDACTED})"
@@ -116,15 +131,101 @@ def load_session_inputs(environ=None) -> dict:
             if raw.startswith(SESSION_COOKIE + "="):
                 raw = raw[len(SESSION_COOKIE) + 1 :].split(";")[0].strip()
             if SESSION_VALUE_RE.match(raw):
-                value = raw
                 if raw not in _SECRETS:
                     _SECRETS.append(raw)
+                error = session_claims_error(raw)
+                value = None if error else raw
             else:
                 error = "the file does not hold one session cookie value (expected the Access JWT on one line)"
         except OSError as e:
             error = f"the file could not be read ({type(e).__name__})"
-        out[role] = SessionInput(role, var, value, error)
+        out[role] = SessionInput(role, var, value, error, path)
     return out
+
+
+def _jwt_claims(value: str) -> dict | None:
+    """The payload of a JWT, decoded WITHOUT verifying it (the Worker verifies; this only refuses a wrong file)."""
+    parts = (value or "").split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        j = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+    except ValueError:
+        return None
+    return j if isinstance(j, dict) else None
+
+
+def staging_access(site: str) -> tuple[str, str]:
+    """(AUD, team domain) of the Access app in front of the staging-gj board of `site`, from wrangler.toml."""
+    e = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))["envs"][RELEASE_TARGET]
+    name = next((w["wrangler_env"] for w in e.get("extra_workers", []) if w.get("site") == site), e["wrangler_env"])
+    v = tomllib.loads(WRANGLER.read_text(encoding="utf-8"))["env"][name]["vars"]
+    return str(v.get("ACCESS_AUD") or ""), str(v.get("ACCESS_TEAM_DOMAIN") or "").lower()
+
+
+def session_claims_error(value: str | None, site: str | None = None, now: float | None = None) -> str | None:
+    """Why this session value may not be used (None = it may). Expiry always; with `site`, audience and issuer too.
+    Messages carry minutes and yes/no only: never a claim value, never the token."""
+    c = _jwt_claims(value or "")
+    if c is None:
+        return "the file does not hold an Access session JWT (three parts, JSON payload)"
+    exp = c.get("exp")
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+        return "the session carries no expiry (exp); refused"
+    left = (exp - (time.time() if now is None else now)) / 60
+    if left <= 0:
+        return f"the session expired {int(-left)} min ago"
+    if left > SESSION_MAX_REMAINING_MIN:
+        return (
+            f"the session is not short-lived: {int(left)} min of lifetime left, more than the "
+            f"{SESSION_MAX_REMAINING_MIN} min bound (SESSION_MAX_REMAINING_MIN); refused"
+        )
+    if site is None:
+        return None
+    try:
+        aud, team = staging_access(site)
+    except (OSError, KeyError, ValueError) as e:
+        return f"the staging Access audience of the {site} board could not be read ({type(e).__name__}); refused"
+    if not aud or not team:
+        return f"no Access audience is configured for the staging {site} board; refused"
+    got = c.get("aud")
+    got = [got] if isinstance(got, str) else got if isinstance(got, list) else []
+    if got != [aud]:
+        return f"the session is not for the staging {site} board's Access app (audience mismatch); refused"
+    if (urlsplit(str(c.get("iss") or "")).hostname or "").lower() != team:
+        return f"the session was not issued by the staging {site} board's Access team (issuer mismatch); refused"
+    return None
+
+
+def wipe_session_files(idents: dict) -> list[str]:
+    """Best-effort overwrite then unlink of every session file; returns the variables whose file is still there."""
+    left = []
+    for inp in idents.values():
+        inp._value, inp.ended = None, True
+        inp.error = inp.error or "the session file was removed at the end of an earlier run"
+        p = Path(inp.path) if inp.path else None
+        if p is None:
+            continue
+        try:
+            if p.is_file() and not p.is_symlink():
+                n = p.stat().st_size
+                with open(p, "r+b") as fh:
+                    fh.write(b"\0" * n)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+        except OSError:
+            pass
+        try:
+            p.unlink(missing_ok=True)
+        except OSError:
+            pass
+        if os.path.lexists(p):
+            left.append(inp.var)
+    return left
+
+
+def _on_sigterm(_signum, _frame):
+    raise SystemExit(143)  # unwinds through run_cases' finally: the session files are removed
 
 
 def scrub(text: str) -> str:
@@ -266,6 +367,7 @@ class Ctx:
     )
     ident: dict = field(default_factory=dict)  # role -> SessionInput (opt-in session files); {} = today's behaviour
     _idp: dict = field(default_factory=dict)  # role -> None (probed ok) or the Blocked reason, per site
+    signout_deferred: str = ""  # set by run_cases: why the staff sign-out may not run in this row
 
     def identity(self, role: str, fresh: bool = False) -> "SessionInput":
         """The session of `role` ('staff' | 'nonstaff') once the Worker has confirmed who it is. Raises Blocked.
@@ -283,6 +385,9 @@ class Ctx:
             raise Blocked(f"refused: a session file is used on {RELEASE_TARGET} only; got --env {self.env}")
         if inp.ended and not fresh:
             raise Blocked(f"{var}: this session was ended by the sign-out case earlier in this run")
+        bad = inp.claims_error(self.site)
+        if bad:
+            raise Blocked(f"{var}: {bad}")
         if fresh or role not in self._idp:
             try:
                 r = self._ident_send(inp, "GET", f"{self.board}/api/admin/list-measures", {"Accept": "application/json"}, None)
@@ -534,6 +639,8 @@ def c_signin_007(ctx, rec):
         f"HTTP {r.status} -> {urlsplit(r.headers.get('location', '')).hostname}",
     )
     if "staff" in ctx.ident:
+        if ctx.signout_deferred:
+            raise Blocked(ctx.signout_deferred)
         return s_signin_007(ctx, rec)
     raise staff_identity_blocked(
         "the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login)"
@@ -2259,12 +2366,46 @@ def _credits(ctx, s: dict):
 
 
 def _refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> Resp:
-    """A publish that must be refused: nothing created, and the status is the one the case states (402/403)."""
+    """A publish refused before approval: nothing created, HTTP 402/403 (the no-credit refusal is _no_credit_refused)."""
     r, jid = _emp_post(ctx, s, emp_id, cid, seed)
     detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
     rec.check(f"{what}: the post is refused and no job is created", jid is None and r.status >= 400, detail)
     rec.check(f"{what}: refusal is HTTP 402/403 as the case states", r.status in (402, 403), detail)
     _emp_close(ctx, rec, s, jid, seed)
+    return r
+
+
+NO_CREDIT_STATUS, NO_CREDIT_CODE = 409, "no_job_credits"  # employer.js createJob: json({error:'no_job_credits'}, 409)
+
+
+def _job_ids(ctx, s: dict) -> tuple[list | None, object]:
+    r = _emp(ctx, s, "GET", "/api/employer/jobs?limit=50")
+    j = r.json() if r.status == 200 else None
+    if not isinstance(j, dict) or not isinstance(j.get("jobs"), list):
+        return None, None
+    return sorted(str(x.get("id")) for x in j["jobs"]), j.get("total")
+
+
+def _no_credit_refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> Resp:
+    """A publish at 0 job credits: exactly HTTP 409 {error: no_job_credits}, no job created (the employer's job list
+    is the same before and after) and the credit balance unchanged."""
+    jobs0, bal0 = _job_ids(ctx, s), _credits(ctx, s)
+    r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
+    j = r.json()
+    j = j if isinstance(j, dict) else {}
+    detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
+    rec.check(f"{what}: refusal is exactly HTTP {NO_CREDIT_STATUS}", r.status == NO_CREDIT_STATUS, detail)
+    rec.check(f"{what}: error code is {NO_CREDIT_CODE}", j.get("error") == NO_CREDIT_CODE, detail)
+    jobs1, bal1 = _job_ids(ctx, s), _credits(ctx, s)
+    rec.check(
+        f"{what}: no job is created (response carries no job id; the employer's job list is unchanged)",
+        not j.get("id") and jobs0[0] is not None and jobs0 == jobs1,
+        f"job list before={len(jobs0[0]) if jobs0[0] is not None else 'unreadable'} "
+        f"after={len(jobs1[0]) if jobs1[0] is not None else 'unreadable'}, total {jobs0[1]!r} -> {jobs1[1]!r}",
+    )
+    rec.check(f"{what}: credit balance unchanged", bal0 == 0 and bal1 == 0, f"job_credits before={bal0!r} after={bal1!r}")
+    new = sorted(set(jobs1[0] or []) - set(jobs0[0] or []))
+    _emp_close(ctx, rec, s, str(j.get("id") or "") or (new[0] if new else None), seed)
     return r
 
 
@@ -2303,12 +2444,11 @@ def w_jobs_001(ctx, rec):
 
 
 def w_jobs_002(ctx, rec):
-    """Post refused at 0 credits; the balance stays 0. NULL credits = unmetered by rule (job_credit.js), not a refusal."""
+    """Post refused at 0 credits with 409 no_job_credits; no job, balance unchanged. NULL credits = unmetered by rule
+    (job_credit.js), not a refusal."""
 
     def run(s, emp_id):
-        _refused(ctx, rec, s, emp_id, "J2-JOBS-002", "jobs002", "0 credits")
-        left = _credits(ctx, s)
-        rec.check("balance still 0 after the refusal", left == 0, f"job_credits={left!r}")
+        _no_credit_refused(ctx, rec, s, emp_id, "J2-JOBS-002", "jobs002", "0 credits")
         rec.notes.append("NULL job_credits is the unmetered state (job_credit.js jobCreditGate): by rule it is not refused, so it is not asserted as a refusal")
 
     _with_ent(ctx, rec, "jobs002", {"job_credits": 0}, run)
@@ -2344,7 +2484,8 @@ def w_onboard_002(ctx, rec):
 
 
 def w_j4_neg_004(ctx, rec):
-    """Posting before approval (the employer's pending flag, employer.js approvedOnly) and at 0 credits is refused."""
+    """Posting before approval (the employer's pending flag, employer.js approvedOnly) is refused with pending_approval;
+    at 0 credits it is refused with exactly 409 no_job_credits, no job created, balance unchanged."""
 
     def pending(s, emp_id):
         r = _refused(ctx, rec, s, emp_id, "J4-NEG-004", "neg404-pending", "before approval")
@@ -2353,7 +2494,7 @@ def w_j4_neg_004(ctx, rec):
     _with_ent(ctx, rec, "neg404-pending", {"pending": 1}, pending)
     _with_ent(
         ctx, rec, "neg404-credits", {"job_credits": 0},
-        lambda s, emp_id: _refused(ctx, rec, s, emp_id, "J4-NEG-004", "neg404-credits", "without credits"),
+        lambda s, emp_id: _no_credit_refused(ctx, rec, s, emp_id, "J4-NEG-004", "neg404-credits", "without credits"),
     )
 
 
@@ -2530,22 +2671,66 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
         )
 
 
-def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
-    """Run every case of needs live_signin / ci / live_write; one row per case x site ('-' for ci)."""
+def signout_deferral(case_id: str, site: str, sites: list[str], idents: dict, final: bool) -> str:
+    """Why the staff sign-out may not run in this row ('' = it may). IE and UK are behind ONE Access app (same AUD,
+    wrangler.toml env.staging-gj / env.staging-gj-uk; environments.json _access_note), so one sign-out spends the
+    session for both boards and for every later invocation."""
+    if case_id not in STAFF_SESSION_ENDERS or "staff" not in idents:
+        return ""
+    if not final:
+        return (
+            "sign-out deferred: this invocation is not marked as the last use of the staff session "
+            f"(--session-final / {SESSION_FINAL_VAR}=1); signing out here would end the session the identity cases "
+            "of the other runs need"
+        )
+    if site != sites[-1]:
+        return (
+            f"sign-out deferred to the last site ({sites[-1]}): IE and UK share one Access app and session, so "
+            f"signing out on {site} would end it for {sites[-1]}; the sign-out itself is proven by the {sites[-1]} row"
+        )
+    return ""
+
+
+def run_cases(cases: list[dict], env: str, gap: float, out_dir, session_final: bool | None = None) -> list[dict]:
+    """Run every case of needs live_signin / ci / live_write; one row per case x site ('-' for ci).
+    Session files (opt-in) are removed when this returns or is interrupted, whatever happened."""
     out_dir = Path(out_dir)
     envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
     rows = []
     ctxs: dict[str, Ctx] = {}
     idents = load_session_inputs()  # {} unless a session-file variable is set
-    # Stable sort: the sign-out case runs after every case that reuses the shared session; with a staff session file
-    # the staff sign-out case runs after every other case (it ends that session on both boards).
-    for c in sorted(
+    if not idents:
+        return _run_cases(cases, env, gap, out_dir, envs, rows, ctxs, idents, False)
+    final = (os.environ.get(SESSION_FINAL_VAR) or "").strip() == "1" if session_final is None else bool(session_final)
+    old = None
+    try:
+        try:
+            old = signal.signal(signal.SIGTERM, _on_sigterm)
+        except ValueError:  # not the main thread: no handler; try/finally still covers return, error and Ctrl-C
+            old = None
+        return _run_cases(cases, env, gap, out_dir, envs, rows, ctxs, idents, final)
+    finally:
+        left = wipe_session_files(idents)
+        if old is not None:
+            signal.signal(signal.SIGTERM, old)
+        for var in left:
+            print(f"error: the session file of {var} could not be removed; remove it by hand", file=sys.stderr, flush=True)
+
+
+def _run_cases(cases, env, gap, out_dir, envs, rows, ctxs, idents, final) -> list[dict]:
+    # The orchestrator's order (matrix_run.order_cases): the sign-out case of the shared employer session after the
+    # cases that reuse it; with a staff session file the staff sign-out case after EVERY other case, then checked.
+    order = mr.order_cases(
         cases,
-        key=lambda c: ("staff" in idents and c["id"] in STAFF_SESSION_ENDERS, c["id"] in WRITE_LAST, c["id"] in SESSION_ENDERS),
-    ):
+        [SESSION_ENDERS, WRITE_LAST, STAFF_SESSION_ENDERS if "staff" in idents else ()],
+    )
+    if "staff" in idents:
+        mr.assert_enders_last([c["id"] for c in order], IDENTITY_CASES, STAFF_SESSION_ENDERS)
+    for c in order:
         if c["needs"] not in SIGNIN_NEEDS + WRITE_NEEDS:
             continue
-        for site in mr.case_sites(c, ["ie", "uk"]):
+        sites = mr.case_sites(c, ["ie", "uk"])
+        for site in sites:
             ctx = None
             try:
                 board_site = WRITE_ANY_SITE.get(c["id"], site)
@@ -2565,6 +2750,8 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
                         ctx.ident = idents
                     elif idents:
                         ctx.ident = {}
+                    if idents:
+                        ctx.signout_deferred = signout_deferral(c["id"], site, sites, idents, final)
                 row = run_one(c, site, env, ctx)
             except Exception as e:  # one broken case costs one row, never the run
                 row = finish(
