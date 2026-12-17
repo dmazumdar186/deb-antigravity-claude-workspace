@@ -157,15 +157,15 @@ V1.2.0 was supplied by the operator later on 16 Dec and is preserved in `directi
 | Production application | 78e6043442f9cbf7f1006c4da947539b3171d960 |
 | main | 9df6b6586ebbc2d76622ebac7d118d90c0459b27 |
 | Candidate | 11216ec51def375cddd7d380642caf137c0519c4 (`release/2026-12-15-small-fixes`) |
-| Trusted tooling | 2af88bca4878cb2ac06042d568838418c8806bc3 (PR #84, not on main) |
-| Corrective PRs (draft) | #81 backup ad58ab46; #82 nightly 0e9d18a9; #83 authorisation for 11216ec e9769d01; #84 trusted CI 2af88bca. #80 (authorisation for 3f5e336) is superseded: excluded |
-| GitHub Actions | Blocked by account billing since 15:17 UTC (MASTER_OPEN_ITEMS J.9). Last run that started: 49825292508, 14:53 UTC |
+| Trusted tooling | 095d064fad04497126344964ea43ba1763dc1c39 (PR #84 head on 17 Dec, not on main; was 2af88bca, then 4cf874e3) |
+| Corrective PRs (draft) | #81 backup ad58ab46; #82 nightly 0e9d18a9; #83 authorisation for 11216ec e9769d01; #84 trusted CI 095d064f. #80 (authorisation for 3f5e336) is superseded: excluded |
+| GitHub Actions | Blocked by account billing 15:17 to about 15:58 UTC 16 Dec. Runners execute again: probe run 49839621685 (PR #79, 6 of 6 jobs success, 15:58 to 16:09 UTC). Restoration is inferred from that run, not confirmed by the operator |
 | Execution budget | Not readable from this session (billing endpoints need account-owner scope) |
 | Client acceptance | 0 of 13 Release A and B items verified on staging; 0 verified live |
 
 ### 6.2 Level 4 score: 40/100, unchanged
 
-No gate has new evidence since section 5.1, so the score is not re-derived: G1 5, G2 5, G3 5, G4 5, G5 0, G6 5, G7 5, G8 5, G9 0, G10 5. The five V1.3.0 layers: engineering implementation exists for trusted CI, backup capacity, nightly and the candidate; verified capability is limited to the runs listed in section 5; operational availability is 0 while Actions is blocked; release eligibility NO; customer delivery 0.
+No gate has new evidence since section 5.1, so the score is not re-derived: G1 5, G2 5, G3 5, G4 5, G5 0, G6 5, G7 5, G8 5, G9 0, G10 5. The five V1.3.0 layers: engineering implementation exists for trusted CI, backup capacity, nightly and the candidate; verified capability is limited to the runs listed in section 5; operational availability: Actions runs again since 15:58 UTC 16 Dec (run 49839621685), staging still inconsistent; release eligibility NO; customer delivery 0.
 
 ### 6.3 Level 5: 0 of 8 verified
 
@@ -182,4 +182,49 @@ No gate has new evidence since section 5.1, so the score is not re-derived: G1 5
 
 ### 6.4 Counters (V1.3.0 section 10), 16 Dec
 
-Verified blockers closed 0 since section 5; newly discovered blockers 1 (Actions billing); unresolved regressions 0 release-critical known on the candidate (R19 is main's stricter policy against production's rule, decision open); components reused: all of section 5.2; unnecessary rework 0; avoidable CI executions 3 (billing-blocked greenjobs-ci runs 49830528622, 49830692062, 49831541092: 0 steps, no minutes consumed); client requirements verified on staging 0, live 0; authorised releases 0; verified recovery exercises 0 under this directive.
+Verified blockers closed 0 since section 5; newly discovered blockers 1 (Actions billing, lifted 15:58 UTC 16 Dec); unresolved regressions 0 release-critical known on the candidate (R19 is main's stricter policy against production's rule, decision open); components reused: all of section 5.2; unnecessary rework 0; avoidable CI executions 3 (billing-blocked greenjobs-ci runs 49830528622, 49830692062, 49831541092: 0 steps, no minutes consumed); client requirements verified on staging 0, live 0; authorised releases 0; verified recovery exercises 0 under this directive.
+
+### 6.5 CI usage, 16 Dec (V1.2.0 section 3)
+
+Per-run register with workflow, run id, trigger, sha, per-job duration, scope, mandatory, equivalent evidence and superseded: `evidence_2026-12-17/ci_cost_register.md`.
+
+1. 20 GreenJobs runs between 13:50 and 16:30 UTC; 17 of them between 13:57 and 15:21 UTC. Measured job time 247.8 minutes: greenjobs-ci 137.1, trusted-ci-run 58.0, nightly 51.2, cd-staging 1.6.
+2. Billed usage: the run timing endpoint returns 0 billable ms for all 20 runs, so billed minutes are not accessible from this session. No dollar figure is inferred.
+3. Push and pull_request overlap on one sha: 0 of 180 runs (9 to 16 Dec).
+4. Avoidable, 9 to 16 Dec: 35 greenjobs-ci runs on documentation-only changes ran all 6 jobs; 77 automatic cd-staging attempts ended 40 failure, 37 skipped, 0 success; the branch-only trusted-ci workflow re-ran the same suites 4 times on 16 Dec (58 job-minutes).
+5. Three corrections are written as diffs against main and pass actionlint; none is applied. D1: a PR that changes only `qa/**/*.md` skips worker-vitest, journeys and security-tenant-isolation (about 29 job executions a week; main and `release/**` unchanged). D2: cd-staging by dispatch only (about 21 runs a week; needs the operator's word). D3: pip and npm cache (under 1 job-minute a run). D1 and D3 edit `greenjobs_ci.yml`, which the maintenance gate blocks inside a maintenance release.
+
+### 6.6 R19 decision package (V1.2.0 section 6)
+
+Full evidence per test: `evidence_2026-12-17/r19_package.md`.
+
+1. Trusted run 49840963630 (tooling 4cf874e3, candidate 11216ec) failed exactly four tests, all on the fixture candidate with no stored visibility answer: G2b (folder add answered 201, expected denial), G5b (listed in CV search), G6 (add answered 200), G7 (add answered 200; no leak assertion failed). The verifier rejected the run: security-tenant-isolation pass 117, fail 4, exit 1. The other five suites were clean (journeys 12, python-pytest 308, sast 4, tests 3258 with 2 declared skips, worker-vitest 255).
+2. Finding: main's stricter rule (hidden unless the candidate opted in) is a product-policy change with no recorded client approval. It entered in commit c5c2cdb3 (11 Dec) through the shared `cvVisible`, so CV search and CV view changed with folder add. P2-17 and P2-18 pass without it. The candidate keeps production's rule, identical over 2,116 input pairs.
+3. Evidence that points the other way: production's own header comment says unknown means not listed, and the privacy notice says the candidate "can choose to make their CV searchable".
+4. Option A, keep production's rule: candidate stays 11216ec; main's `entitlements.js`, the four tests and `parity_gaps.test.mjs` change to that rule. Option B, adopt the strict rule: a new candidate sha, new authorisation, CI and staging; candidates with no stored answer disappear from employer CV search.
+5. Not known: how many production profiles have no stored answer (the read-only count was refused by the session's permission layer; it needs an approved read-only mechanism). The client question on this (CUTOVER_RUNBOOK E5) has no answer; the 17 Dec mailbox sweep found no client message on visibility.
+
+### 6.7 Trusted-CI contract (V1.2.0 section 5)
+
+Hop table and what is verified or inferred: `evidence_2026-12-17/tci_contract.md`.
+
+1. Individual negative controls read in job logs 153533268592 and 153516220885: 11 of 11 rejected in each. Gap: no replay or stale-evidence control.
+2. Defect found 16 Dec, pre-existing: cd-staging and promote never called `trusted_ci.py verify`; only the count gate judged trusted evidence, and old-shape evidence passes the count gate with 0 problems. Missed because the consumers were reviewed by text, never run against the verifier. Impact: the stricter contract was not enforced at the staging or production gate. Correction: commit 095d064f on PR #84 (cd-staging produces evidence with the reference workflow's steps; cd-staging and promote run the GitHub-bound verify before the count gate). Control: 6 new tests in `test_trusted_ci_fail_closed.py`. Directive: V1.2.0 section 5.
+3. Checked 17 Dec in code: the two trusted-CI test files 125 passed (exit 0). Not checked: any real cd-staging or promote run. One verifier rule changed and needs review at integration: a cd-staging run is bound by the staging provenance rule instead of head sha equal to tooling sha.
+4. Defect found 16 Dec, new in the correction branch: 2 semgrep highs (`use-defused-xml-parse`) in `trusted_ci.py`. Missed because local tests do not run semgrep and the GitHub check was blocked by billing. Impact: PR #84 `sast` red. Correction 4cf874e3 (`_junit_root` refuses a DTD); `sast` success on GitHub. Control: the sast job and two DTD tests.
+
+### 6.8 Acceptance and integration (V1.2.0 sections 4, 7, 9)
+
+Package: `evidence_2026-12-17/acceptance_package.md`; per-case table `evidence_2026-12-17/acceptance_table97.md`.
+
+1. Registry recount from the runner dispatch tables: 33 / 4 / 9 (5 required) / 4 / 47 = 97, same ids. Gate verdict on 11216ec stays FAIL.
+2. NOT-BUILT dispositions, none PASS: J1-COMPANY-004 staff create and duplicate refusal exist at both shas, only the near-match warning is absent (carried baseline for that part only; the built parts need a staff run); J1-ACCOUNTS-003 and -004 no report route at either sha; J1-ACCOUNTS-005 `ad_access` is a stored column only; J1-ACCOUNTS-006 nothing to refuse, must block once -005 ships. The release diff touches none of them. A carried-baseline classification is a policy edit and needs the operator's word.
+3. Identity: one operator-attended staff session on staging for J1-SIGNIN-007, J1-ACCOUNTS-007, J1-PERM-001; one operator-controlled non-staff address admitted by the staging Access policy for J1-SIGNIN-012. No credential is requested.
+4. Corpus: both tests still skip on 11216ec; the synthetic branch does not replace the production-export run.
+5. The 47 without a verifier: 4 coverable now, 24 have tests absent at the sha, 18 have tests changed by the release, 1 is a trend case.
+6. 13 client items: implemented 10 (2 partial, 1 no); locally verified 8 (4 partial); CI verified 11 (1 partial); staging verified 0; production verified 0. Partials: board logos 6 of 8 (R20) and B6; A7 is untraced.
+7. Integration: PR #81 audit WARNINGS, safe to merge (102 tests; 4 fix-later findings, highest MEDIUM `d1_backup.py:89`); PR #82 audit PASS; trial merge on main in order #81, #82, #83, #84 had 0 conflicts (at 4cf874e3). #83 is valid only while 11216ec stays the candidate. None is merged: integration approval is the operator's.
+
+### 6.9 Verdict 17 Dec
+
+NO-GO — SPECIFIC MANDATORY BLOCKERS REMAIN. Score 40/100, unchanged: no gate has new passing evidence on the candidate. Blockers: R19 decision; PRs #81 to #84 not on main; staging inconsistent; 0 of 13 client items verified on staging. Planning target "17 Dec: billing and R19 resolved" is met for billing only.
