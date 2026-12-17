@@ -159,3 +159,19 @@ test('candidate: own application history (imported by email link or account link
   assert.equal((await call(null)).status, 401);
   assert.equal((await call(null, 'text/html')).status, 303);
 });
+
+test('employer: an application with no files shows a plain "No CV" label; one with a file keeps its CV link (J2-APPS-002)', async () => {
+  const { w } = await world();
+  const page = async (job) => {
+    const r = await get(w, `/employer/applications/?job=${encodeURIComponent(job)}`, 'jobs@chmrecruit.example');
+    assert.equal(r.status, 200);
+    return r.text();
+  };
+  const none = await page('ie:strat:8003');
+  assert.match(none, /Old Applicant/);
+  assert.match(none, /<td>No CV<\/td>/);
+  assert.doesNotMatch(none, /Download CV/);
+  const withFile = await page('ie:strat:8001');
+  assert.match(withFile, new RegExp(`<a href="/api/employer/applications/${encodeURIComponent('ie:strat:A1')}/files/0">Download CV</a>`));
+  assert.doesNotMatch(withFile, /No CV/);
+});
