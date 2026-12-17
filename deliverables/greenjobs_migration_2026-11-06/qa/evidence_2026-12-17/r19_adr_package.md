@@ -65,10 +65,10 @@ SELECT s.site,
   END AS anon_class,
   COUNT(DISTINCT a.id) AS candidates
 FROM accounts a
-JOIN account_sources s ON s.account_id = a.id AND s.role = 'candidate'
+JOIN account_sources s ON s.account_id = a.id AND s.kind = 'candidate'
 JOIN account_cvs c ON c.account_id = a.id AND c.status = 'current'
 LEFT JOIN account_profile_fields f ON f.account_id = a.id AND f.site = s.site AND f.field = 'anonymous'
-WHERE a.status = 'active' AND a.email IS NOT NULL
+WHERE a.status = 'active' AND a.email_norm IS NOT NULL
 GROUP BY s.site, anon_class ORDER BY s.site, anon_class;
 
 -- Per edition: all saved folder entries (denominator for the masked share; join the first query's hidden set to get the numerator).
@@ -76,7 +76,7 @@ SELECT fo.site, COUNT(*) AS saved_entries
 FROM employer_cv_folder_items i JOIN employer_cv_folders fo ON fo.id = i.folder_id
 GROUP BY fo.site;
 ```
-Column names follow VISIBLE_SQL in ENT [S]; the exact role/site columns must be checked against schema.sql before running [N].
+Checked 17 Dec against build/d1/schema.sql and VISIBLE_SQL: corrected `s.role` to `s.kind` and `a.email` to `a.email_norm`; all other tables and columns exist [S]. Not executed [N].
 
 ## E. Notice, default and label
 
@@ -93,6 +93,8 @@ Column names follow VISIBLE_SQL in ENT [S]; the exact role/site columns must be 
 4. Should saved folder entries be masked, kept but not deleted, when the candidate hides, goes inactive or the employer's CV access ends?
 5. Which privacy notice wording will be published, and when, for IE and for the UK?
 6. Should candidates who never answered be asked to choose at next login?
+
+Sent 17 Dec, Gmail message 1a283348e3942bdc. Wording changed in review: question 2 drops the production clause; question 3 asks "should an employer be able to"; question 4 states the intent (entry stays, name and headline no longer shown) and asks for confirmation or removal instead.
 
 ## G. Status after orchestrator review (17 Dec)
 
