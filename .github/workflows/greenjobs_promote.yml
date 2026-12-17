@@ -41,6 +41,11 @@ on:
         required: false
         default: false
         type: boolean
+      tooling_sha:
+        description: "Full 40-char sha on main: the tooling_sha the greenjobs-cd-staging run of this sha recorded (empty = refused; only bootstrap_lkg may leave it empty, then main's tip)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -56,12 +61,30 @@ jobs:
     env:
       SHA: ${{ inputs.sha }}
       RELEASE_BRANCH: ${{ inputs.release_branch }}
+      TOOLING_INPUT: ${{ inputs.tooling_sha }}
+      BOOTSTRAP_LKG: ${{ inputs.bootstrap_lkg }}
+    outputs:
+      tooling_sha: ${{ steps.tooling.outputs.sha }}
     steps:
       - name: Checkout main
         uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
+
+      # Option A (operator 15 Dec): the release tooling is one exact sha for the run, never the moving main ref.
+      - name: Pin the release tooling sha (the staging run's; empty refused outside bootstrap) and require it on main
+        id: tooling
+        run: |
+          T="$TOOLING_INPUT"
+          if [ -z "$T" ]; then
+            [ "$BOOTSTRAP_LKG" = "true" ] || { echo "::error::tooling_sha is required: pass the tooling_sha recorded by the greenjobs-cd-staging run of $SHA"; exit 1; }
+            T="$(git rev-parse origin/main)"
+          fi
+          [[ "$T" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::tooling_sha must be 40 lowercase hex chars"; exit 1; }
+          git merge-base --is-ancestor "$T" origin/main || { echo "::error::tooling_sha $T is not on main"; exit 1; }
+          echo "sha=$T" >> "$GITHUB_OUTPUT"
+          echo "pinned tooling sha: $T"
 
       - name: The sha is a full sha on main, or on an allowlisted release branch with main's release tooling
         run: |
@@ -94,6 +117,7 @@ jobs:
       # cases.json, environments.json) runs from the main checkout in _gate/; the promoted sha at the workspace root is
       # only the application payload (--payload-dir / GREENJOBS_PAYLOAD_DIR).
       GJ: _gate/execution/gtm_client_workflows/greenjobs_redesign/deploy
+      TOOLING_SHA: ${{ needs.verify.outputs.tooling_sha }}
       GREENJOBS_PAYLOAD_DIR: ${{ github.workspace }}
       STAGING_ENV: staging-gj
       SHA: ${{ inputs.sha }}
@@ -114,10 +138,10 @@ jobs:
           ref: ${{ inputs.sha }}
           fetch-depth: 0  # the maintenance gate diffs the lkg baseline..sha in this checkout
 
-      - name: Checkout main for the release tooling (the promoted sha never supplies its own tooling)
+      - name: Checkout the pinned main tooling (the promoted sha never supplies its own tooling)
         uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ needs.verify.outputs.tooling_sha }}
           path: _gate
 
       - name: Set up Python 3.11
@@ -202,9 +226,25 @@ jobs:
           [ -n "$run_id" ] || { echo "::error::[missing] no trusted greenjobs-cd-staging run uploaded greenjobs-staging-evidence-$SHA: promote stopped"; exit 1; }
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-evidence-$SHA" -D staging_evidence \
             || { echo "::error::[missing] no greenjobs-staging-evidence-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+          # trusted-CI evidence (same run's artifact) is bound to this sha, the pinned tooling sha and the cases sha256
+          # and is re-verified in full here from that run's own trusted-CI artifact (raw reports, manifests, GitHub binding)
+          tci=()
+          if [ -f staging_evidence/trusted_ci.json ]; then
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-trusted-ci-$SHA" -D trusted_ci_art \
+              || { echo "::error::[missing] no greenjobs-trusted-ci-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+            cmp -s trusted_ci_art/trusted_ci.json staging_evidence/trusted_ci.json \
+              || { echo "::error::[unverifiable] staging evidence trusted_ci.json is not the one in the trusted-CI artifact of run $run_id: promote stopped"; exit 1; }
+            python "$GJ/trusted_ci.py" verify --dir trusted_ci_art --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
+              || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
+            tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
+          fi
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
-            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-"
+            --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
+          # the staging run's pinned tooling is the tooling promoted with (evidence without one predates pinning: re-run staging)
+          jq -e --arg t "$TOOLING_SHA" '.tooling_sha == $t' staging_evidence/staging_evidence.json >/dev/null \
+            || { echo "::error::[provenance] staging evidence tooling_sha is not the pinned $TOOLING_SHA: promote stopped"; exit 1; }
           # the evidence names the run that built it: it must be the trusted run whose artifact was downloaded
           jq -e --arg p "cd-staging-$run_id-" '(.run_id // "") | startswith($p)' staging_evidence/staging_evidence.json >/dev/null \
             || { echo "::error::[unverifiable] staging evidence run_id is not from run $run_id: promote stopped"; exit 1; }

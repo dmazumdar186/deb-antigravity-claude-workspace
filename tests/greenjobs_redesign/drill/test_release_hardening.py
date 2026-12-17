@@ -406,8 +406,8 @@ def test_r8_every_production_mutation_sits_in_a_production_environment_job():
 
 def test_r8_audit_covers_every_greenjobs_workflow():
     assert (
-        len(_workflows()) == 7
-    ), "the audit must see every greenjobs workflow (7 on disk)"
+        len(_workflows()) == 8
+    ), "the audit must see every greenjobs workflow (8 on disk, incl. greenjobs_trusted_ci_run.yml)"
 
 
 # ── R5: a typed NotFound is absent; a transient read failure is never absent ────────────────────────

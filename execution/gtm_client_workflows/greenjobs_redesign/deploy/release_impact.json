@@ -59,7 +59,8 @@
   },
   "security-tenant-isolation": {
    "globs": [
-    "tests/greenjobs_redesign/security/security_routes*.test.mjs"
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs",
+    "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs"
    ],
    "evidence": "security/security_routes"
   },
@@ -695,5 +696,106 @@
   "J2-JOBS-005": "not built (matrix NOT-BUILT: posting takes one region), so no capability owns its code; reported as trend",
   "J2-JOBS-006": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend",
   "J4-ONBOARD-003": "not built (matrix NOT-BUILT: no payment provider code), so no capability owns its code; reported as trend"
+ },
+ "trusted_ci": {
+  "rationale": "Operator Option A (15 Dec): every required greenjobs-ci job (sast, python-pytest, tests, worker-vitest, journeys, security-tenant-isolation) runs from pinned main-branch tooling (tooling_sha) against the exact candidate payload (app_sha). Only the allowlisted test-harness paths are overlaid from tooling; the candidate's application, schema, migrations, Worker config and site files are never replaced. A required CI job ABSENT from the candidate's check runs, or a capability test file absent at the candidate sha, is satisfied only by trusted-CI evidence bound to the same app_sha, tooling_sha and cases.json sha256, within max_age_h, with fail 0 and no skip outside allowed_skips (each entry is one exact test name with its reason; a skip that is unnamed, undeclared or repeated fails the job). scratch_allowlist names the only paths the suites may ADD under the payload (git-ignored scratch, never tracked, never deployed); any other added, changed or removed path fails the post-run source-integrity audit. ci_config stops blocking only when trusted CI covers every job in ci_config_requires. test_source: worker-vitest, journeys and security run main's overlaid test files (only these clear an absent-test blocker); python-pytest and tests run the candidate's own tests (they exercise the candidate's own deploy and site code) under main's commands and run_tests.sh (byte-identical at 770e6d0 and eea8efd, so not overlaid); sast runs main's scanners from the tooling checkout over the candidate's files.",
+  "jobs": [
+   "sast",
+   "python-pytest",
+   "tests",
+   "worker-vitest",
+   "journeys",
+   "security-tenant-isolation"
+  ],
+  "command_must_contain": {
+   "worker-vitest": [
+    "npm test"
+   ],
+   "journeys": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/journeys/journey_*.test.mjs"
+   ],
+   "security-tenant-isolation": [
+    "--test-concurrency=1",
+    "tests/greenjobs_redesign/security/security_routes*.test.mjs"
+   ],
+   "sast": [
+    "scan-secrets",
+    "workspace_sast.py",
+    "node --check",
+    "check-config"
+   ],
+   "python-pytest": [
+    "pytest tests/greenjobs_redesign/smoke",
+    "tests/greenjobs_redesign/test_dpa_guards.py",
+    "tests/greenjobs_redesign/test_strategies_cv_fetch.py",
+    "tests/greenjobs_redesign/test_repo_member_data.py"
+   ],
+   "tests": [
+    "deliverables/greenjobs_migration_2026-11-06/build/run_tests.sh",
+    "tests/greenjobs_redesign/platform/uptime_cron.test.mjs"
+   ]
+  },
+  "test_source": {
+   "sast": "checks",
+   "python-pytest": "candidate",
+   "tests": "candidate",
+   "worker-vitest": "overlay",
+   "journeys": "overlay",
+   "security-tenant-isolation": "overlay"
+  },
+  "overlay_allowlist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/package-lock.json",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/vitest.config.mjs",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/security/security_routes.test.mjs",
+   "tests/greenjobs_redesign/security/security_routes_part2.test.mjs",
+   "tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs",
+   "tests/greenjobs_redesign/security/local_worker_setup.mjs",
+   "tests/greenjobs_redesign/security/security_helpers.mjs",
+   "tests/greenjobs_redesign/journeys/_helpers/harness.mjs",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_prune": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/*",
+   "tests/greenjobs_redesign/journeys/journey_*"
+  ],
+  "overlay_denylist": [
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/wrangler*.toml",
+   "**/wrangler*.toml",
+   "**/migrations/**",
+   "**/*.sql",
+   "deliverables/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/build_site.py",
+   "execution/gtm_client_workflows/greenjobs_redesign/deploy/**",
+   "execution/gtm_client_workflows/greenjobs_redesign/ops/**",
+   ".github/**"
+  ],
+  "ci_config_capability": "ci_config",
+  "ci_config_requires": [
+   "python-pytest",
+   "tests",
+   "sast",
+   "worker-vitest",
+   "security-tenant-isolation",
+   "journeys"
+  ],
+  "allowed_skips": {
+   "tests": [
+    {
+     "name": "GRE-5 editor over every stored production description: round-trip, no raw codes, public render, edit simulation",
+     "reason": "needs EDITOR_CORPUS, an export of production job descriptions; CI holds no production data"
+    },
+    {
+     "name": "render sweep: every public renderer over every stored job, both editions",
+     "reason": "needs RENDER_CORPUS, an export of production jobs; CI holds no production data"
+    }
+   ]
+  },
+  "scratch_allowlist": [
+   ".tmp/**"
+  ]
  }
 }
