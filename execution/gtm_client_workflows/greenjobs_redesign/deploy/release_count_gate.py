@@ -550,13 +550,14 @@ def _gh_api(path: str) -> object:
         raise RuntimeError(f"gh api {path.split('?')[0]} returned non-JSON") from e
 
 
-def run_trust_problem(run: object, sha: str, repo: str) -> str | None:
-    """None if this workflow run may vouch for a staging artifact of <sha>; else the reason (evidence quote)."""
+def run_trust_problem(run: object, sha: str, repo: str, concluded: bool = True) -> str | None:
+    """None if this workflow run may vouch for a staging artifact of <sha>; else the reason (evidence quote).
+    concluded=False skips only the run-conclusion check: for a caller inside the run, which judges the job instead."""
     if not isinstance(run, dict):
         return "run unreadable"
     if run.get("path") != STAGING_WORKFLOW_PATH:
         return f"path {run.get('path')!r} is not {STAGING_WORKFLOW_PATH}"
-    if run.get("status") != "completed" or run.get("conclusion") != "success":
+    if concluded and (run.get("status") != "completed" or run.get("conclusion") != "success"):
         return f"status {run.get('status')!r} conclusion {run.get('conclusion')!r}"
     head_repo = (run.get("head_repository") or {}).get("full_name") if isinstance(run.get("head_repository"), dict) else None
     if head_repo != repo:

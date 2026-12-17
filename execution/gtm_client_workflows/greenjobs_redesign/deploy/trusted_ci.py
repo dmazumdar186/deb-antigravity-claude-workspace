@@ -680,7 +680,16 @@ def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sh
     probs = []
     if str(run.get("id")) != run_id:
         probs.append(f"run {run_id}: API returned run {run.get('id')}")
-    if run.get("head_sha") != tooling_sha:
+    # cd-staging always executes main's workflow file and pins its tooling to a sha on main; GitHub reports the
+    # release head (workflow_run) or main's tip (dispatch) as head_sha, so its run is bound by the staging gate's own
+    # provenance rule. The run's conclusion is not asked here: the trusted-ci job's conclusion is, below.
+    staging = run.get("path") == gate.STAGING_WORKFLOW_PATH
+    job_head = run.get("head_sha") if staging else tooling_sha
+    if staging:
+        why = gate.run_trust_problem(run, app_sha, repo, concluded=False)
+        if why:
+            probs.append(f"run {run_id}: {why}")
+    elif run.get("head_sha") != tooling_sha:
         probs.append(f"run {run_id} head_sha {str(run.get('head_sha'))[:12]} != tooling sha {tooling_sha[:12]}")
     if run.get("path") not in TRUSTED_WORKFLOWS:
         probs.append(f"run {run_id} ran {run.get('path')!r}, not a trusted-CI workflow")
@@ -695,7 +704,7 @@ def verify_github(doc: dict, raw_doc: bytes, repo: str, app_sha: str, tooling_sh
         return facts, probs + [f"run {run_id} attempt {attempt}: {len(tj)} trusted-ci job(s) for {app_sha[:12]}"]
     job = tj[0]
     facts.update(job_id=job.get("id"), job_conclusion=job.get("conclusion"))
-    if job.get("status") != "completed" or job.get("head_sha") not in (None, tooling_sha):
+    if job.get("status") != "completed" or job.get("head_sha") not in (None, job_head):
         probs.append(f"job {job.get('id')} status {job.get('status')} head_sha {str(job.get('head_sha'))[:12]}")
     elif job.get("conclusion") != "success":
         probs.append(f"job {job.get('id')} concluded {job.get('conclusion')!r}, not success")

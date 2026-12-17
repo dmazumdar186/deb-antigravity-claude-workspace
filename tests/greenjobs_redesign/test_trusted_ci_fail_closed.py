@@ -400,3 +400,226 @@ def test_workflow_gates_after_upload_and_suppresses_nothing():
     assert "security_folder_cv_gate.test.mjs" in y and "PW_CHROMIUM" in y and "candidate_sha" in y
     assert "actions: read" in y and '"$TCI" controls' in y and "trusted_ci_candidate.txt" in y
     assert "steps.gate_on_failure.outcome" in y and "matrix" not in y
+
+
+# ── the consumers (cd-staging, promote) speak the same contract as the verifier ─────────────────────────────────────
+WF = ROOT / ".github" / "workflows"
+CD_PATH = ".github/workflows/greenjobs_cd_staging.yml"
+
+
+def _producer_steps(name: str) -> list[str]:
+    """The run scripts of the trusted-ci job from the pre-overlay hash to the in-job gate, run-specific names removed."""
+    import yaml
+
+    steps = yaml.safe_load((WF / name).read_text(encoding="utf-8"))["jobs"][
+        "trusted-ci"
+    ]["steps"]
+    runs = [s["run"] for s in steps if "run" in s]
+    first = next(i for i, r in enumerate(runs) if "manifest/pre_overlay.json" in r)
+    return [re.sub(r"\b(cd-staging|trusted-ci-run)-", "RUN-", r) for r in runs[first:]]
+
+
+def test_cd_staging_produces_evidence_with_the_reference_workflows_steps():
+    ref, cd = _producer_steps("greenjobs_trusted_ci_run.yml"), _producer_steps(
+        "greenjobs_cd_staging.yml"
+    )
+    assert (
+        len(ref) >= 12 and cd == ref
+    ), "cd-staging's trusted-ci steps drifted from greenjobs_trusted_ci_run.yml"
+    y = (WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    job = y[y.index("\n  trusted-ci:") : y.index("\n  deploy-staging:")]
+    assert (
+        "--reports-dir" in job
+        and "manifest/*.json" in job
+        and "/vitest.json" in job
+        and "raw/*.log" in job
+    )
+    assert job.index("actions/upload-artifact@") < job.index('"$TCI" verify --in-job')
+    assert (
+        "python3 - <<" not in job
+    ), "no second copy of the gate's rules inside the job"
+
+
+def test_staging_and_promote_gates_run_the_full_verifier_before_the_count_gate():
+    for name, d in (
+        ("greenjobs_cd_staging.yml", ".tmp/trusted_ci"),
+        ("greenjobs_promote.yml", "trusted_ci_art"),
+    ):
+        y = (WF / name).read_text(encoding="utf-8")
+        v = y.index(
+            f'"$GJ/trusted_ci.py" verify --dir {d} --repo "$GITHUB_REPOSITORY" --app-sha "$SHA"'
+        )
+        call = y[v : y.index("\n", y.index("--out", v))]
+        assert '--tooling-sha "$TOOLING_SHA"' in call and "--tooling-repo _gate" in call
+        assert (
+            "--offline" not in call
+            and "--in-job" not in call
+            and "--max-age-h" not in call
+        )
+        assert v < y.index("check-evidence --mode maintenance", v), name
+        assert "actions: read" in y
+    cd = (WF / "greenjobs_cd_staging.yml").read_text(encoding="utf-8")
+    assert (
+        "|| tci_rc=$?" in cd
+        and '[ "$tci_rc" = 0 ] || {' in cd
+        and "trusted_ci_verify.json" in cd
+    )
+    pr = (WF / "greenjobs_promote.yml").read_text(encoding="utf-8")
+    assert (
+        'gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-trusted-ci-$SHA" -D trusted_ci_art'
+        in pr
+    )
+    assert (
+        "cmp -s trusted_ci_art/trusted_ci.json staging_evidence/trusted_ci.json" in pr
+    )
+    assert (
+        "--trusted-ci staging_evidence/trusted_ci.json" not in pr
+    ), "the gate reads the verified artifact's copy"
+
+
+def _old_shape(d: Path) -> None:
+    """The evidence cd-staging produced before 16 Dec: merged without report digests, no manifests, no sast steps log."""
+    doc = json.loads((d / "trusted_ci.json").read_text())
+    man = json.loads((d / "overlay.json").read_text())
+    old = trusted_ci.merge(APP, TOOL, "cd-staging-123-1", man, doc["jobs"], NOW)
+    assert not old.get("reports")
+    (d / "trusted_ci.json").write_text(json.dumps(old, indent=1) + "\n")
+    for f in list((d / "manifest").iterdir()) + [
+        d / "sast_steps.log",
+        d / "vitest.json",
+    ]:
+        f.unlink()
+
+
+def test_the_old_cd_staging_evidence_shape_passes_the_count_gate_but_not_the_verifier(
+    art,
+):
+    d = art[0]
+    _old_shape(d)
+    doc = json.loads((d / "trusted_ci.json").read_text())
+    ok, probs = gate.verify_trusted_ci(
+        doc, APP, TOOL, gate._cases()[1], POLICY, 24, NOW, Path(".")
+    )
+    assert probs == [] and set(ok) == set(
+        TPOL["jobs"]
+    ), "the count gate alone accepts it: it never saw the raw reports"
+    res = _verify(d)
+    assert res["pass"] is False
+    assert (
+        "raw: evidence has no report digests: counts are not bound to raw reports"
+        in res["problems"]
+    )
+    assert any(x.startswith("integrity: ") for x in res["problems"])
+
+
+class StagingGH(GH):
+    """A greenjobs-cd-staging run as GitHub reports it under workflow_run: head = the release sha, still in progress."""
+
+    def __init__(self, d: Path, **run):
+        super().__init__(d)
+        self.run = {
+            "id": 123,
+            "run_attempt": 1,
+            "path": CD_PATH,
+            "event": "workflow_run",
+            "head_branch": "release/x",
+            "head_sha": APP,
+            "head_repository": {"full_name": "o/r"},
+            "status": "in_progress",
+            "conclusion": None,
+            **run,
+        }
+
+    def __call__(self, path: str) -> bytes:
+        if path.endswith("/runs/123"):
+            return json.dumps(self.run).encode()
+        if "/jobs?" in path:
+            return json.dumps(
+                {
+                    "jobs": [
+                        {
+                            "id": 9,
+                            "name": "trusted-ci",
+                            "status": "completed",
+                            "conclusion": self.conclusion,
+                            "head_sha": self.run["head_sha"],
+                        }
+                    ]
+                }
+            ).encode()
+        return super().__call__(path)
+
+
+def _as_staging_run(d: Path) -> None:
+    doc = json.loads((d / "trusted_ci.json").read_text())
+    doc["run_id"] = "cd-staging-123-1"
+    (d / "trusted_ci.json").write_text(json.dumps(doc, indent=1) + "\n")
+
+
+def test_a_cd_staging_run_is_bound_by_the_staging_provenance_rule(art):
+    d = art[0]
+    _as_staging_run(d)
+    res = _verify(d, in_job=False, repo="o/r", api=StagingGH(d))
+    assert res["problems"] == [] and res["authoritative"] is True
+    dispatch = {
+        "event": "workflow_dispatch",
+        "head_branch": "main",
+        "head_sha": "d" * 40,
+    }
+    assert (
+        _verify(d, in_job=False, repo="o/r", api=StagingGH(d, **dispatch))["pass"]
+        is True
+    )
+    for bad, why in (
+        ({"head_sha": "e" * 40}, "workflow_run head_sha"),
+        ({"head_branch": "feature/x"}, "is not release/**"),
+        ({"head_repository": {"full_name": "fork/r"}}, "head repository"),
+        ({"event": "push"}, "neither workflow_run nor workflow_dispatch"),
+        ({"event": "workflow_dispatch", "head_branch": "release/x"}, "not main"),
+    ):
+        res = _verify(d, in_job=False, repo="o/r", api=StagingGH(d, **bad))
+        assert res["pass"] is False and any(why in x for x in res["problems"]), (
+            bad,
+            res["problems"],
+        )
+    gh = StagingGH(d)
+    gh.conclusion = "failure"
+    assert any(
+        "concluded 'failure'" in x
+        for x in _verify(d, in_job=False, repo="o/r", api=gh)["problems"]
+    )
+
+
+def test_the_reference_workflow_keeps_its_tooling_head_binding(art):
+    d = art[0]
+
+    def moved(path: str) -> bytes:
+        if path.endswith("/runs/123"):
+            return json.dumps(
+                {
+                    "id": 123,
+                    "head_sha": APP,
+                    "run_attempt": 1,
+                    "event": "workflow_run",
+                    "head_branch": "release/x",
+                    "head_repository": {"full_name": "o/r"},
+                    "path": ".github/workflows/greenjobs_trusted_ci_run.yml",
+                }
+            ).encode()
+        return GH(d)(path)
+
+    res = _verify(d, in_job=False, repo="o/r", api=moved)
+    assert res["pass"] is False and any("!= tooling sha" in x for x in res["problems"])
+
+
+def test_run_trust_problem_still_demands_a_successful_concluded_run_by_default():
+    run = {
+        "path": CD_PATH,
+        "event": "workflow_dispatch",
+        "head_branch": "main",
+        "status": "in_progress",
+        "conclusion": None,
+        "head_repository": {"full_name": "o/r"},
+    }
+    assert "conclusion None" in gate.run_trust_problem(run, APP, "o/r")
+    assert gate.run_trust_problem(run, APP, "o/r", concluded=False) is None

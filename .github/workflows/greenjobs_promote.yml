@@ -227,8 +227,18 @@ jobs:
           gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-staging-evidence-$SHA" -D staging_evidence \
             || { echo "::error::[missing] no greenjobs-staging-evidence-$SHA artifact in run $run_id: promote stopped"; exit 1; }
           # trusted-CI evidence (same run's artifact) is bound to this sha, the pinned tooling sha and the cases sha256
+          # and is re-verified in full here from that run's own trusted-CI artifact (raw reports, manifests, GitHub binding)
           tci=()
-          [ -f staging_evidence/trusted_ci.json ] && tci=(--trusted-ci staging_evidence/trusted_ci.json)
+          if [ -f staging_evidence/trusted_ci.json ]; then
+            gh run download "$run_id" --repo "$GITHUB_REPOSITORY" -n "greenjobs-trusted-ci-$SHA" -D trusted_ci_art \
+              || { echo "::error::[missing] no greenjobs-trusted-ci-$SHA artifact in run $run_id: promote stopped"; exit 1; }
+            cmp -s trusted_ci_art/trusted_ci.json staging_evidence/trusted_ci.json \
+              || { echo "::error::[unverifiable] staging evidence trusted_ci.json is not the one in the trusted-CI artifact of run $run_id: promote stopped"; exit 1; }
+            python "$GJ/trusted_ci.py" verify --dir trusted_ci_art --repo "$GITHUB_REPOSITORY" --app-sha "$SHA" \
+              --tooling-sha "$TOOLING_SHA" --tooling-repo _gate --out "$LEDGER/trusted_ci_verify.json" \
+              || { echo "::error::[ci] trusted-CI evidence of run $run_id failed trusted_ci.py verify: promote stopped"; exit 1; }
+            tci=(--trusted-ci trusted_ci_art/trusted_ci.json)
+          fi
           python "$GJ/release_count_gate.py" check-evidence --mode maintenance --evidence staging_evidence/staging_evidence.json \
             --sha "$SHA" --env "$STAGING_ENV" --evidence-dir "$LEDGER/gate" --payload-dir . \
             --repo "$GITHUB_REPOSITORY" --run-prefix "cd-staging-$run_id-" --tooling-sha "$TOOLING_SHA" "${tci[@]}"
