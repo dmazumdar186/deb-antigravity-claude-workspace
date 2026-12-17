@@ -19,6 +19,9 @@ description: Companion to matrix_run.py (live_ro). Runs the 18 `live_signin`, 5 
 inputs: run_cases(cases, env, gap, out_dir); CLI: --env staging-gj (default; any other env is refused for
   live_signin / live_write), --ids, --out DIR, --gap S, --emit-seed-sql DIR; env GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID,
   GREENJOBS_SMOKE_ACCESS_CLIENT_ID / _SECRET (never printed, logged or written).
+  Opt-in: GJ_MATRIX_STAFF_SESSION_FILE / GJ_MATRIX_NONSTAFF_SESSION_FILE = path of a file holding a staging Access
+  session cookie value (file only; staging board hosts only; identity probed before use; value redacted everywhere).
+  Used only by IDENTITY_CASES; with neither set nothing changes.
 outputs: list of rows; the CLI writes DIR/matrix_signin_<env>_<date>.json and prints one line per row.
 """
 
@@ -58,6 +61,21 @@ RELEASE_TARGET = "staging-gj"
 SESSION_ENDERS = ("J2-SIGNIN-003",)
 
 
+STAFF_SESSION_VAR = "GJ_MATRIX_STAFF_SESSION_FILE"
+NONSTAFF_SESSION_VAR = "GJ_MATRIX_NONSTAFF_SESSION_FILE"
+SESSION_VARS = {"staff": STAFF_SESSION_VAR, "nonstaff": NONSTAFF_SESSION_VAR}
+SESSION_COOKIE = "CF_Authorization"  # the Cloudflare Access session cookie of the staging Access app
+SESSION_VALUE_RE = re.compile(r"^[A-Za-z0-9._-]{20,8192}$")  # a JWT; anything else never reaches a header
+REDACTED = "[redacted-session]"
+# The only cases that may use a session file. The sign-out case ends the staff session: it runs after every other.
+IDENTITY_CASES = (
+    "J1-POST-003", "J2-JOBS-001", "J2-JOBS-002", "J4-ONBOARD-002", "J4-NEG-004",
+    "J1-POST-004", "J1-SIGNIN-007", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-PERM-001",
+)
+STAFF_SESSION_ENDERS = ("J1-SIGNIN-007",)
+_SECRETS: list[str] = []  # loaded session values, scrubbed from every row before it is returned
+
+
 class Blocked(Exception):
     """The case cannot run here; the message is the exact reason."""
 
@@ -67,6 +85,58 @@ class AddressUnavailable(Blocked):
     session_any fall over: any other failure (5xx, bad token, no cookie) is a real fault and stops the case."""
 
 
+
+
+class SessionInput:
+    """One opt-in session: the cookie value read from the file a variable names. The value is never in repr/str."""
+
+    def __init__(self, role: str, var: str, value: str | None, error: str | None):
+        self.role, self.var, self._value, self.error, self.ended = role, var, value, error, False
+
+    def __repr__(self):
+        return f"SessionInput({self.role}, {self.var}, {'error' if self.error else REDACTED})"
+
+    def cookie(self) -> str:
+        return f"{SESSION_COOKIE}={self._value}"
+
+
+def load_session_inputs(environ=None) -> dict:
+    """{role: SessionInput} for each session variable that is set; {} when neither is (the default path).
+    The variable holds a PATH; the value comes only from that file. An unreadable or malformed file is kept as an
+    error, so its cases are BLOCKED with the reason instead of silently taking the service-token path."""
+    environ = os.environ if environ is None else environ
+    out = {}
+    for role, var in SESSION_VARS.items():
+        path = (environ.get(var) or "").strip()
+        if not path:
+            continue
+        value, error = None, None
+        try:
+            raw = Path(path).read_text(encoding="utf-8").strip()
+            if raw.startswith(SESSION_COOKIE + "="):
+                raw = raw[len(SESSION_COOKIE) + 1 :].split(";")[0].strip()
+            if SESSION_VALUE_RE.match(raw):
+                value = raw
+                if raw not in _SECRETS:
+                    _SECRETS.append(raw)
+            else:
+                error = "the file does not hold one session cookie value (expected the Access JWT on one line)"
+        except OSError as e:
+            error = f"the file could not be read ({type(e).__name__})"
+        out[role] = SessionInput(role, var, value, error)
+    return out
+
+
+def scrub(text: str) -> str:
+    for v in _SECRETS:
+        text = text.replace(v, REDACTED)
+    return text
+
+
+def staging_hosts() -> set:
+    """Hosts a session cookie may be sent to: the board hosts of the release target (staging-gj), nothing else."""
+    envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
+    return {urlsplit(u).hostname for u in envs["envs"][RELEASE_TARGET]["board_urls"].values()}
 
 
 def idem(seed: str) -> str:
@@ -194,6 +264,57 @@ class Ctx:
     browser: object = (
         None  # injectable: callable(url, cookie_name, cookie_val, width) -> {scrollWidth, innerWidth}
     )
+    ident: dict = field(default_factory=dict)  # role -> SessionInput (opt-in session files); {} = today's behaviour
+    _idp: dict = field(default_factory=dict)  # role -> None (probed ok) or the Blocked reason, per site
+
+    def identity(self, role: str, fresh: bool = False) -> "SessionInput":
+        """The session of `role` ('staff' | 'nonstaff') once the Worker has confirmed who it is. Raises Blocked.
+
+        Probe: GET /api/admin/list-measures (staff-only read, index.js admin()): 200 = an address on STAFF_EMAILS,
+        403 {error: forbidden} from the Worker = a valid Access login that is not staff, anything else = the session
+        is expired or not valid for this board. The wrong identity for the role is BLOCKED, never used."""
+        inp = self.ident.get(role)
+        var = SESSION_VARS[role]
+        if inp is None:
+            raise Blocked(f"no {role} session: {var} is not set")
+        if inp.error:
+            raise Blocked(f"{var}: {inp.error}")
+        if self.env != RELEASE_TARGET:
+            raise Blocked(f"refused: a session file is used on {RELEASE_TARGET} only; got --env {self.env}")
+        if inp.ended and not fresh:
+            raise Blocked(f"{var}: this session was ended by the sign-out case earlier in this run")
+        if fresh or role not in self._idp:
+            try:
+                r = self._ident_send(inp, "GET", f"{self.board}/api/admin/list-measures", {"Accept": "application/json"}, None)
+                j = r.json()
+                is_staff = r.status == 200 and isinstance(j, dict) and "measures" in j
+                is_other = r.status == 403 and isinstance(j, dict) and j.get("error") == "forbidden"
+                if (role == "staff" and is_staff) or (role == "nonstaff" and is_other):
+                    self._idp[role] = None
+                elif role == "staff" and is_other:
+                    self._idp[role] = f"{var}: the session resolves to a non-staff identity (Worker 403 forbidden); not used"
+                elif role == "nonstaff" and is_staff:
+                    self._idp[role] = f"{var}: the session resolves to a STAFF identity (Worker 200); not used as non-staff"
+                else:
+                    self._idp[role] = (
+                        f"{var}: the session is expired or not valid for the {self.site} board (identity probe HTTP "
+                        f"{r.status}{', Access sign-in wall' if is_access_wall(r) else ''})"
+                        + ("; it was ended by the sign-out case earlier in this run" if inp.ended else "")
+                    )
+            except Blocked as e:
+                self._idp[role] = str(e)
+        if self._idp[role]:
+            raise Blocked(self._idp[role])
+        return inp
+
+    def _ident_send(self, inp, method, url, headers, body) -> Resp:
+        u = urlsplit(url)
+        if u.scheme != "https" or (u.hostname or "") not in staging_hosts():
+            raise Blocked(f"refused: {inp.var} goes only to the staging board hosts; {u.hostname} is not one")
+        return self.net.call(method, url, {**(headers or {}), "Cookie": inp.cookie()}, body)
+
+    def ident_call(self, role: str, method: str, url: str, headers: dict | None = None, body=None) -> Resp:
+        return self._ident_send(self.identity(role), method, url, headers, body)
 
     def svc_ok(self) -> None:
         """Raise Blocked unless the Access service token reaches the staging console list (cached per site)."""
@@ -381,6 +502,8 @@ def finish(
     )
     row["duration_ms"] = round((time.monotonic() - t0) * 1000)
     row["executions_covered"] = 1 if status == "PASS" else 0
+    if _SECRETS:  # a session file is loaded: no row may carry its value, whatever a server echoed back
+        row = json.loads(scrub(json.dumps(row)))
     return row
 
 
@@ -410,12 +533,43 @@ def c_signin_007(ctx, rec):
         ),
         f"HTTP {r.status} -> {urlsplit(r.headers.get('location', '')).hostname}",
     )
+    if "staff" in ctx.ident:
+        return s_signin_007(ctx, rec)
     raise staff_identity_blocked(
         "the sign-out leg of staff sign-out (the anonymous half passed: /admin/ redirects to Access login)"
     )
 
 
+def _asks_sign_in(r: Resp) -> bool:
+    return is_access_wall(r) or r.status == 401
+
+
+def s_signin_007(ctx, rec):
+    """Staff session: /admin/ opens, sign-out (the Access logout of the board host), the same cookie is then refused.
+    Runs last (STAFF_SESSION_ENDERS): the session file is spent afterwards."""
+    inp = ctx.identity("staff", fresh=True)
+    a = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
+    rec.check("signed-in staff opens /admin/", a.status == 200 and "<html" in a.text[:400].lower(), f"HTTP {a.status}")
+    out = ctx._ident_send(inp, "GET", f"{ctx.board}/cdn-cgi/access/logout", {"Accept": "text/html"}, None)
+    inp.ended = True
+    rec.check("sign-out answers", out.status in (200, 302, 303), f"HTTP {out.status}")
+    b = ctx._ident_send(inp, "GET", f"{ctx.board}/admin/", {"Accept": "text/html"}, None)
+    rec.check(
+        "after sign-out the same session no longer opens /admin/ (asks for sign-in)",
+        _asks_sign_in(b),
+        f"HTTP {b.status} -> {urlsplit(b.headers.get('location', '')).hostname}",
+    )
+
+
 def c_signin_012(ctx, rec):
+    if "nonstaff" in ctx.ident:  # uses only the non-staff session
+        r = ctx.ident_call("nonstaff", "GET", f"{ctx.board}/api/admin/jobs?limit=1&offset=0&q=&status=&employer=", ctx.hdr())
+        rec.check(
+            "valid Access login not on STAFF_EMAILS gets 403 forbidden from the Worker",
+            r.status == 403 and (r.json() or {}).get("error") == "forbidden",
+            f"HTTP {r.status} {mr.short(r.text, 80)}",
+        )
+        return
     ctx.svc_ok()
     raise Failed(
         "needs staff Access identity on staging: "
@@ -636,6 +790,16 @@ def c_accounts_007(ctx, rec):
         imp.status in (400, 413, 422),
         f"HTTP {imp.status}",
     )
+    if "staff" in ctx.ident and not rec.failed:
+        for name, path, key in (("review queue", "/api/admin/review", None), ("list measures", "/api/admin/list-measures", "measures")):
+            r = ctx.ident_call("staff", "GET", f"{ctx.board}{path}", ctx.hdr())
+            j = r.json()
+            rec.check(
+                f"staff reads {name} (HTTP 200 body)",
+                r.status == 200 and isinstance(j, dict) and (key is None or key in j),
+                f"HTTP {r.status} keys={sorted(j)[:6] if isinstance(j, dict) else None}",
+            )
+        return
     raise (
         staff_identity_blocked(
             "reading the review queue and list measures as staff (HTTP 200 bodies)"
@@ -645,7 +809,20 @@ def c_accounts_007(ctx, rec):
     )
 
 
+STAFF_TABS = ("/admin/", "/admin/review", "/admin/accounts", "/admin/companies", "/admin/entitlements")
+
+
 def c_perm_001(ctx, rec):
+    if "staff" in ctx.ident:
+        ctx.identity("staff")
+        for tab in STAFF_TABS:
+            r = ctx.ident_call("staff", "GET", f"{ctx.board}{tab}", {"Accept": "text/html"})
+            rec.check(f"staff opens {tab}", r.status == 200 and "<html" in r.text[:400].lower(), f"HTTP {r.status}")
+        rec.notes.append(
+            "tabs read: " + ", ".join(STAFF_TABS) + "; one staff identity (the session file's); the outside-staff-scope "
+            "refusals are J1-SIGNIN-012 (non-staff login) and J1-PERM-004 (service token)"
+        )
+        return
     ctx.svc_ok()
     raise staff_identity_blocked("seeing every admin tab")
 
@@ -1631,6 +1808,8 @@ def w_post_004(ctx, rec):
     finally:
         if not closed:
             _close_all(ctx, rec, boards, ids, "post004")
+    if not rec.failed and "staff" in ctx.ident:
+        return _post_004_reopen(ctx, rec, boards, ids)
     if not rec.failed:
         raise Blocked(
             "close checks passed; reopen (and delete, if offered) is PUT /api/admin/jobs/<id>, staff only: the "
@@ -1917,6 +2096,277 @@ def w_alerts_003(ctx, rec):
 
 
 # Cases no runner can prove with what automation holds; each says what it needs (never a silent PASS).
+# --------------------------------------------------------------------------- staging_write with a staff session file
+
+
+def _jwrite(ctx, board: str, seed: str) -> dict:
+    return {
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+        "Origin": board,
+        "Idempotency-Key": idem(f"{ctx.run_id}-{seed}-{ctx.site}"),
+    }
+
+
+def _staff(ctx, method: str, path: str, body=None, seed: str = "") -> Resp:
+    h = ctx.hdr() if body is None else _jwrite(ctx, ctx.board, seed)
+    return ctx.ident_call("staff", method, f"{ctx.board}{path}", h, None if body is None else json.dumps(body).encode())
+
+
+def _emp(ctx, s: dict, method: str, path: str, body=None, seed: str = "") -> Resp:
+    h = {**(ctx.hdr() if body is None else _jwrite(ctx, ctx.board, seed)), "Cookie": s["cookie"]}
+    return ctx.net.call(method, f"{ctx.board}{path}", h, None if body is None else json.dumps(body).encode())
+
+
+def _put_versioned(send, body: dict, version, seed: str) -> Resp:
+    """PUT with optimistic `version`; on 409 stale_version retry once with the version the Worker names."""
+    r = send({**body, "version": version}, seed)
+    v = (r.json() or {}).get("version") if r.status == 409 else None
+    if isinstance(v, int) and v != version:
+        r = send({**body, "version": v}, seed + "-v")
+    return r
+
+
+def _jp(jid: str) -> str:
+    return quote(jid, safe="")
+
+
+def _admin_job(ctx, jid: str) -> tuple[Resp, dict]:
+    a = _staff(ctx, "GET", f"/api/admin/jobs/{_jp(jid)}")
+    j = a.json() or {}
+    return a, (j.get("job") or j) if a.status == 200 else {}
+
+
+def _staff_close(ctx, rec, ids: list[str], seed: str) -> None:
+    for jid in ids:
+        c = _staff(ctx, "POST", f"/api/admin/jobs/{_jp(jid)}/close", {}, f"{seed}-close-{jid}")
+        rec.check("clean-up: job closed", c.status in (200, 201, 409), f"HTTP {c.status}")
+
+
+def _post_004_reopen(ctx, rec, boards: dict, ids: list[str]) -> None:
+    """Staff session leg of J1-POST-004: reopen the closed job (PUT status live), public 200 again, then close it."""
+    try:
+        for jid in ids:
+            _, job = _admin_job(ctx, jid)
+            r = _put_versioned(
+                lambda b, sd: _staff(ctx, "PUT", f"/api/admin/jobs/{_jp(jid)}", b, sd), {"status": "live"}, job.get("version"), f"post004-reopen-{jid}"
+            )
+            rec.check("staff reopens the closed job", r.status == 200, f"HTTP {r.status} {mr.short(r.text, 80)}")
+            g = _public(ctx, boards, jid, 200)
+            rec.check("reopened job is public again (200)", g.status == 200, f"HTTP {g.status}")
+            d = ctx.ident_call("staff", "DELETE", f"{ctx.board}/api/admin/jobs/{_jp(jid)}", ctx.hdr())
+            rec.notes.append(f"delete: DELETE on the job answered HTTP {d.status} (the console API offers no delete route)")
+    finally:
+        _staff_close(ctx, rec, ids, "post004-reclose")
+
+
+def w_post_003(ctx, rec):
+    """Preview, edit, copy as staff. The console has no separate Preview control: the pre-publish view is the saved
+    draft read back by staff (not public). Edit publishes it with a new title; Copy saves the same content as a new job."""
+    ctx.identity("staff")
+    boards = _boards(ctx)
+    body = _job_body(ctx, "J1-POST-003", status="draft")
+    r = _staff(ctx, "POST", "/api/admin/jobs", body, "post003")
+    j = r.json() or {}
+    ids = [str(i) for i in (j.get("ids") or ([j["id"]] if j.get("id") else []))] if r.status in (200, 201) else []
+    rec.check("staff saves a draft", bool(ids), f"HTTP {r.status} {mr.short(r.text, 80) if not ids else ''}")
+    made = list(ids)
+    try:
+        for jid in ids:
+            a, job = _admin_job(ctx, jid)
+            rec.check(
+                "preview: staff reads the draft's text before it is public",
+                a.status == 200 and body["title"] in a.text and job.get("status") == "draft",
+                f"HTTP {a.status} status={job.get('status')!r}",
+            )
+            p = _public(ctx, boards, jid)
+            rec.check("draft is not public", p.status in (404, 410), f"HTTP {p.status}")
+            edited = f"[{ctx.run_id}] matrix J1-POST-003 edited"
+            e = _put_versioned(
+                lambda b, sd: _staff(ctx, "PUT", f"/api/admin/jobs/{_jp(jid)}", b, sd), {"title": edited, "status": "live"}, job.get("version"), f"post003-edit-{jid}"
+            )
+            rec.check("staff edits the title and publishes", e.status == 200, f"HTTP {e.status} {mr.short(e.text, 80)}")
+            g = _public(ctx, boards, jid, 200)
+            rec.check("edited field shows on the public job", g.status == 200 and edited in g.text, f"HTTP {g.status}")
+            c = _staff(ctx, "POST", "/api/admin/jobs", _job_body(ctx, "J1-POST-003", title=edited), f"post003-copy-{jid}")
+            cj = c.json() or {}
+            new = [str(i) for i in (cj.get("ids") or ([cj["id"]] if cj.get("id") else []))] if c.status in (200, 201) else []
+            made += new
+            rec.check("copy creates a new job id", bool(new) and jid not in new, f"HTTP {c.status}, {len(new)} id(s)")
+            for nid in new:
+                n = _public(ctx, boards, nid, 200)
+                rec.check("the copy is public with the same title", n.status == 200 and edited in n.text, f"HTTP {n.status}")
+    finally:
+        _staff_close(ctx, rec, made, "post003")
+
+
+def _emp_balance(ctx, s: dict) -> tuple[str | None, dict | None, Resp]:
+    r = _emp(ctx, s, "GET", "/api/employer/entitlements")
+    e = ((r.json() or {}).get("employers") or [{}])[0] if r.status == 200 else {}
+    return e.get("employer_id"), e.get("entitlements"), r
+
+
+def _staff_ent(ctx, emp_id: str) -> dict | None:
+    r = _staff(ctx, "GET", f"/api/admin/entitlements?q={quote(emp_id, safe='')}")
+    if r.status != 200:
+        raise Blocked(f"staff entitlement read answered HTTP {r.status}")
+    row = next((e for e in (r.json() or {}).get("employers", []) if e.get("employer_id") == emp_id), None)
+    if row is None:
+        raise Blocked("the synthetic employer is not in the staff entitlement list of this board")
+    return row.get("entitlements")
+
+
+def _put_ent(ctx, emp_id: str, cols: dict, seed: str) -> Resp:
+    cur = _staff_ent(ctx, emp_id)
+    return _put_versioned(
+        lambda b, sd: _staff(ctx, "PUT", f"/api/admin/entitlements/{quote(emp_id, safe='')}", b, sd),
+        cols, cur["version"] if cur else 0, seed,
+    )
+
+
+def _with_ent(ctx, rec, seed: str, cols: dict, fn) -> None:
+    """Staff sets `cols` on the synthetic matrix employer A, runs fn(session, employer_id), then puts back exactly
+    the values that were there (None = unmetered / not pending), whatever fn did."""
+    ctx.identity("staff")
+    s = ctx.session(emp_email(ctx.site, "a"))
+    emp_id, _, r = _emp_balance(ctx, s)
+    if not emp_id:
+        raise Blocked(f"the synthetic employer's balance read answered HTTP {r.status}; no employer id")
+    orig = _staff_ent(ctx, emp_id) or {}
+    try:
+        w = _put_ent(ctx, emp_id, cols, f"{seed}-set")
+        if not rec.check(f"staff sets {cols}", w.status == 200, f"HTTP {w.status} {mr.short(w.text, 80)}"):
+            return
+        fn(s, emp_id)
+    finally:
+        b = _put_ent(ctx, emp_id, {k: orig.get(k) for k in cols}, f"{seed}-restore")
+        rec.check("clean-up: the employer's entitlements are put back", b.status == 200, f"HTTP {b.status}")
+
+
+def _emp_post(ctx, s: dict, emp_id: str, cid: str, seed: str) -> tuple[Resp, str | None]:
+    r = _emp(ctx, s, "POST", "/api/employer/jobs", {**_job_body(ctx, cid), "employer_id": emp_id}, seed)
+    return r, (str((r.json() or {}).get("id") or "") or None) if r.status in (200, 201) else None
+
+
+def _emp_close(ctx, rec, s: dict, jid: str | None, seed: str) -> None:
+    if jid:
+        c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, f"{seed}-close")
+        rec.check("clean-up: job closed", c.status in (200, 201, 409), f"HTTP {c.status}")
+
+
+def _credits(ctx, s: dict):
+    return (_emp_balance(ctx, s)[1] or {}).get("job_credits")
+
+
+def _refused(ctx, rec, s: dict, emp_id: str, cid: str, seed: str, what: str) -> Resp:
+    """A publish that must be refused: nothing created, and the status is the one the case states (402/403)."""
+    r, jid = _emp_post(ctx, s, emp_id, cid, seed)
+    detail = f"HTTP {r.status} {mr.short(r.text, 80)}"
+    rec.check(f"{what}: the post is refused and no job is created", jid is None and r.status >= 400, detail)
+    rec.check(f"{what}: refusal is HTTP 402/403 as the case states", r.status in (402, 403), detail)
+    _emp_close(ctx, rec, s, jid, seed)
+    return r
+
+
+def w_jobs_001(ctx, rec):
+    """Employer posts with a credit, edits, closes, reopens; the credit balance drops by one; the job page is 200."""
+    boards = _boards(ctx)
+
+    def run(s, emp_id):
+        before = _credits(ctx, s)
+        r, jid = _emp_post(ctx, s, emp_id, "J2-JOBS-001", "jobs001")
+        rec.check("employer posts a live job", bool(jid), f"HTTP {r.status} {mr.short(r.text, 80) if not jid else ''}")
+        if not jid:
+            return
+        try:
+            after = _credits(ctx, s)
+            rec.check("one credit used", before == 2 and after == 1, f"credit before={before!r} after={after!r}")
+            g = _public(ctx, boards, jid, 200)
+            rec.check("job page 200", g.status == 200, f"HTTP {g.status}")
+            put = lambda b, sd: _emp(ctx, s, "PUT", f"/api/employer/jobs/{_jp(jid)}", b, sd)  # noqa: E731
+            edited = f"[{ctx.run_id}] matrix J2-JOBS-001 edited"
+            e = _put_versioned(put, {"title": edited}, (r.json() or {}).get("version", 1), "jobs001-edit")
+            g = _public(ctx, boards, jid, 200)
+            rec.check("employer edit shows on the job page", e.status == 200 and edited in g.text, f"edit HTTP {e.status}, page HTTP {g.status}")
+            c = _emp(ctx, s, "POST", f"/api/employer/jobs/{_jp(jid)}/close", {}, "jobs001-shut")
+            g = _public(ctx, boards, jid, 410)
+            rec.check("employer closes the job (public 410)", c.status in (200, 201) and g.status == 410, f"close HTTP {c.status}, page HTTP {g.status}")
+            o = _put_versioned(put, {"status": "live"}, (e.json() or {}).get("version", 2), "jobs001-reopen")
+            g = _public(ctx, boards, jid, 200)
+            rec.check("employer reopens the job (public 200)", o.status == 200 and g.status == 200, f"reopen HTTP {o.status}, page HTTP {g.status}")
+            rec.notes.append(f"credit before={before!r} after post={after!r} after reopen={_credits(ctx, s)!r}")
+            rec.notes.append("logo not asserted: the synthetic matrix employer has no uploaded logo")
+        finally:
+            _emp_close(ctx, rec, s, jid, "jobs001")
+
+    _with_ent(ctx, rec, "jobs001", {"job_credits": 2}, run)
+
+
+def w_jobs_002(ctx, rec):
+    """Post refused at 0 credits; the balance stays 0. NULL credits = unmetered by rule (job_credit.js), not a refusal."""
+
+    def run(s, emp_id):
+        _refused(ctx, rec, s, emp_id, "J2-JOBS-002", "jobs002", "0 credits")
+        left = _credits(ctx, s)
+        rec.check("balance still 0 after the refusal", left == 0, f"job_credits={left!r}")
+        rec.notes.append("NULL job_credits is the unmetered state (job_credit.js jobCreditGate): by rule it is not refused, so it is not asserted as a refusal")
+
+    _with_ent(ctx, rec, "jobs002", {"job_credits": 0}, run)
+
+
+def w_onboard_002(ctx, rec):
+    """Staff grants a credit, the employer posts a first job, it is live and in the public job list the search reads."""
+    boards = _boards(ctx)
+
+    def run(s, emp_id):
+        got = _credits(ctx, s)
+        rec.check("employer sees the credit staff granted", got == 1, f"job_credits={got!r}")
+        r, jid = _emp_post(ctx, s, emp_id, "J4-ONBOARD-002", "onboard002")
+        rec.check("employer posts the job", bool(jid), f"HTTP {r.status} {mr.short(r.text, 80) if not jid else ''}")
+        if not jid:
+            return
+        try:
+            g = _public(ctx, boards, jid, 200)
+            rec.check("job is live (public 200)", g.status == 200, f"job id {jid.split(':')[0]}:gj:..., HTTP {g.status}")
+            t0, hit, lst = time.monotonic(), False, None
+            while True:
+                lst = ctx.net.call("GET", f"{ctx.board}/api/jobs?limit=50", {"Accept": "application/json", "Origin": ctx.board})
+                hit = any(x.get("id") == jid for x in (lst.json() or {}).get("jobs", []))
+                if hit or time.monotonic() - t0 >= VISIBLE_WAIT_S:
+                    break
+                time.sleep(VISIBLE_POLL_S)
+            rec.check("search hit: the job is in the public live job list (newest first) the board search reads", hit, f"HTTP {lst.status}")
+            rec.notes.append("the Worker has no server-side keyword endpoint; the hit is the job's row in GET /api/jobs. Employer = the seeded synthetic matrix employer, not a newly registered company (J4-ONBOARD-001 covers registration)")
+        finally:
+            _emp_close(ctx, rec, s, jid, "onboard002")
+
+    _with_ent(ctx, rec, "onboard002", {"job_credits": 1}, run)
+
+
+def w_j4_neg_004(ctx, rec):
+    """Posting before approval (the employer's pending flag, employer.js approvedOnly) and at 0 credits is refused."""
+
+    def pending(s, emp_id):
+        r = _refused(ctx, rec, s, emp_id, "J4-NEG-004", "neg404-pending", "before approval")
+        rec.check("before approval: the Worker says pending_approval", (r.json() or {}).get("error") == "pending_approval", mr.short(r.text, 80))
+
+    _with_ent(ctx, rec, "neg404-pending", {"pending": 1}, pending)
+    _with_ent(
+        ctx, rec, "neg404-credits", {"job_credits": 0},
+        lambda s, emp_id: _refused(ctx, rec, s, emp_id, "J4-NEG-004", "neg404-credits", "without credits"),
+    )
+
+
+# Runners that need the staff session file; without it these cases keep their WRITE_BLOCKED reason.
+STAFF_WRITE = {
+    "J1-POST-003": w_post_003,
+    "J2-JOBS-001": w_jobs_001,
+    "J2-JOBS-002": w_jobs_002,
+    "J4-ONBOARD-002": w_onboard_002,
+    "J4-NEG-004": w_j4_neg_004,
+}
+
+
 WRITE_BLOCKED = {
     "J1-POST-003": "preview / edit / copy are staff console actions (PUT /api/admin/jobs/<id>); the service token is limited to create, close and read",
     "J2-JOBS-001": "edit and reopen of an employer job and the credit before/after need a staff identity to grant credits and reopen",
@@ -2041,6 +2491,9 @@ def run_one(case, site, env, ctx: Ctx | None) -> dict:
                 )
             if case.get("matrix_status") == "NOT-BUILT":
                 raise Failed(f"feature not built ({case.get('matrix_status_note') or 'NOT-BUILT'})")
+            if case["id"] in STAFF_WRITE and ctx is not None and "staff" in getattr(ctx, "ident", {}):
+                STAFF_WRITE[case["id"]](ctx, rec)
+                return finish(case, site, env, rec, t0, url=ctx.board)
             if case["id"] in WRITE_BLOCKED:
                 raise Blocked(f"no staging_write runner yet for this case: {WRITE_BLOCKED[case['id']]}")
             if case["id"] not in WRITE:
@@ -2083,8 +2536,13 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
     envs = json.loads(mr.ENVS_PATH.read_text(encoding="utf-8"))
     rows = []
     ctxs: dict[str, Ctx] = {}
-    # Stable sort: the sign-out case runs after every case that reuses the shared session.
-    for c in sorted(cases, key=lambda c: (c["id"] in WRITE_LAST, c["id"] in SESSION_ENDERS)):
+    idents = load_session_inputs()  # {} unless a session-file variable is set
+    # Stable sort: the sign-out case runs after every case that reuses the shared session; with a staff session file
+    # the staff sign-out case runs after every other case (it ends that session on both boards).
+    for c in sorted(
+        cases,
+        key=lambda c: ("staff" in idents and c["id"] in STAFF_SESSION_ENDERS, c["id"] in WRITE_LAST, c["id"] in SESSION_ENDERS),
+    ):
         if c["needs"] not in SIGNIN_NEEDS + WRITE_NEEDS:
             continue
         for site in mr.case_sites(c, ["ie", "uk"]):
@@ -2103,6 +2561,10 @@ def run_cases(cases: list[dict], env: str, gap: float, out_dir) -> list[dict]:
                             out_dir,
                         ),
                     )
+                    if idents and c["id"] in IDENTITY_CASES:
+                        ctx.ident = idents
+                    elif idents:
+                        ctx.ident = {}
                 row = run_one(c, site, env, ctx)
             except Exception as e:  # one broken case costs one row, never the run
                 row = finish(

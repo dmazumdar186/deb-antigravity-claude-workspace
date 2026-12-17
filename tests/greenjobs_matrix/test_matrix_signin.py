@@ -613,3 +613,214 @@ def test_rate_limit_case_runs_last_on_one_staging_board(monkeypatch, tmp_path):
     ms.run_cases([case("J5-NEG-006"), case("J5-NEG-004")], "staging-gj", 0, tmp_path)
     assert [o[0] for o in order] == ["J5-NEG-004", "J5-NEG-004", "J5-NEG-006"]
     assert order[-1][1:] == ("-", ("ctx", "ie"))
+
+
+# --------------------------------------------------------------------------- opt-in session files (identity cases)
+
+STG = "https://greenjobs-gj-stg-ie.pages.dev"
+STAFF_V, OTHER_V, DEAD_V = "staffSESSION." + "a" * 40, "otherSESSION." + "b" * 40, "deadSESSION." + "c" * 40
+
+
+class FakeIdent:
+    """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
+
+    def __init__(self, refuse=409, logout_kills=True):
+        self.calls, self.cookies, self.out = [], [], False
+        self.refuse, self.logout_kills = refuse, logout_kills
+        self.ent, self.jobs = None, []
+
+    def __call__(self, m, u, h, b):
+        from urllib.parse import urlsplit
+
+        path = urlsplit(u).path
+        ck = h.get("Cookie", "")
+        self.calls.append((m, path))
+        self.cookies.append((urlsplit(u).hostname, ck))
+        J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
+        wall = ms.Resp(302, {"location": "https://t.cloudflareaccess.com/cdn-cgi/access/login"}, "")
+        who = "staff" if STAFF_V in ck and not self.out else "other" if OTHER_V in ck else None
+        if path == "/cdn-cgi/access/logout":
+            self.out = self.logout_kills
+            return ms.Resp(200, {}, "<html>signed out</html>")
+        if path.startswith("/admin") or (path.startswith("/api/admin") and "CF-Access-Client-Id" not in h):
+            if who is None:
+                return wall
+            if who == "other":
+                return J(403, {"error": "forbidden", "echo": ck})
+            if path == "/api/admin/list-measures":
+                return J(200, {"measures": [], "echo": ck})
+            if path == "/api/admin/review":
+                return J(200, {"items": []})
+            if path == "/api/admin/entitlements":
+                return J(200, {"employers": [{"employer_id": "ie:syn:1", "entitlements": self.ent}]})
+            if path.startswith("/api/admin/entitlements/") and m == "PUT":
+                body = json.loads(b)
+                cur = self.ent or {"version": 0, "job_credits": None, "pending": None}
+                assert body.pop("version") == cur["version"]
+                self.ent = {**cur, **body, "version": cur["version"] + 1}
+                return J(200, {"entitlements": self.ent})
+            return ms.Resp(200, {}, "<html><body>tab " + ck + "</body></html>")
+        if path == "/api/admin/accounts/smoke-link":
+            return J(201, {"token": "t"})
+        if path == "/api/admin/import":
+            return J(400, {"error": "invalid_input"})
+        if path.startswith("/api/admin"):
+            return J(403, {"error": "forbidden"}) if path != "/api/admin/jobs" else J(200, {"jobs": []})
+        if path.endswith("/account/verify"):
+            return ms.Resp(200, {"set-cookie": "__Host-gj_acct=acct1; Path=/"}, "{}")
+        if path.endswith("/account/"):
+            return J(200, {"csrf": "c"})
+        if path == "/api/employer/entitlements":
+            return J(200, {"employers": [{"employer_id": "ie:syn:1", "entitlements": self.ent}]})
+        if path == "/api/employer/jobs" and m == "POST":
+            if (self.ent or {}).get("pending") == 1:
+                return J(403, {"error": "pending_approval"})
+            if (self.ent or {}).get("job_credits") == 0:
+                return J(self.refuse, {"error": "no_job_credits"})
+            self.jobs.append("ie:gj:1")
+            return J(201, {"id": "ie:gj:1", "version": 1})
+        return J(404, {"error": "not_found"})
+
+
+def ictx(fake, files, board=STG):
+    net = ms.Net({"CF-Access-Client-Id": "x", "CF-Access-Client-Secret": "y"}, {"greenjobs-gj-stg-ie.pages.dev", "b.example"}, 0, fake)
+    c = ms.Ctx("staging-gj", "ie", board, net, "mxs-test", Path("."))
+    c.ident = ms.load_session_inputs(files)
+    return c
+
+
+def sess(tmp_path, **vals):
+    out = {}
+    for role, v in vals.items():
+        f = tmp_path / f"{role}.txt"
+        f.write_text(v + "\n", encoding="utf-8")
+        out[ms.SESSION_VARS[role]] = str(f)
+    return out
+
+
+def test_no_session_variables_leaves_identity_cases_as_they_were(monkeypatch):
+    for v in ms.SESSION_VARS.values():
+        monkeypatch.delenv(v, raising=False)
+    assert ms.load_session_inputs() == {}
+    fake = FakeIdent()
+    c = ictx(fake, {})
+    row = ms.run_one(case("J1-PERM-001"), "ie", "staging-gj", c)
+    assert row["status"] != "PASS" and "needs staff Access identity on staging" in row["reason"]
+    row = ms.run_one(case("J1-SIGNIN-012"), "ie", "staging-gj", c)
+    assert row["status"] != "PASS" and "cannot be minted by automation" in row["reason"]
+    for cid in ms.STAFF_WRITE:
+        row = ms.run_one(case(cid), "ie", "staging-gj", c)
+        assert row["status"] == "BLOCKED" and ms.WRITE_BLOCKED[cid] in row["reason"], cid
+    assert not any(ck for _h, ck in fake.cookies)  # no session cookie header on the default path
+
+
+def test_session_value_comes_from_the_file_only(tmp_path):
+    assert ms.load_session_inputs({ms.STAFF_SESSION_VAR: STAFF_V})["staff"].error  # a plain value is not a path
+    bad = tmp_path / "bad.txt"
+    bad.write_text("two words\r\nX-Injected: 1", encoding="utf-8")
+    assert ms.load_session_inputs({ms.STAFF_SESSION_VAR: str(bad)})["staff"].error
+    ok = ms.load_session_inputs(sess(tmp_path, staff="CF_Authorization=" + STAFF_V))["staff"]
+    assert ok.error is None and ok.cookie() == "CF_Authorization=" + STAFF_V and STAFF_V not in repr(ok)
+
+
+def test_wrong_identity_is_blocked_never_used(tmp_path):
+    fake = FakeIdent()
+    c = ictx(fake, sess(tmp_path, staff=OTHER_V, nonstaff=STAFF_V))
+    for cid in ("J1-PERM-001", "J1-POST-003", "J2-JOBS-002"):
+        row = ms.run_one(case(cid), "ie", "staging-gj", c)
+        assert row["status"] == "BLOCKED" and "non-staff identity" in row["reason"], cid
+    row = ms.run_one(case("J1-SIGNIN-012"), "ie", "staging-gj", c)
+    assert row["status"] == "BLOCKED" and "STAFF identity" in row["reason"]
+    assert not fake.jobs and fake.ent is None
+
+
+def test_expired_session_is_blocked(tmp_path):
+    c = ictx(FakeIdent(), sess(tmp_path, staff=DEAD_V, nonstaff=DEAD_V))
+    for cid in ("J1-PERM-001", "J1-SIGNIN-007", "J1-SIGNIN-012", "J4-NEG-004"):
+        row = ms.run_one(case(cid), "ie", "staging-gj", c)
+        assert row["status"] == "BLOCKED" and "expired or not valid" in row["reason"], cid
+
+
+def test_session_is_refused_for_a_host_that_is_not_staging(tmp_path):
+    fake = FakeIdent()
+    files = sess(tmp_path, staff=STAFF_V, nonstaff=OTHER_V)
+    for board in ("https://b.example", "https://greenjobs.ie", "http://greenjobs-gj-stg-ie.pages.dev"):
+        c = ictx(fake, files, board=board)
+        for cid in ("J1-PERM-001", "J1-SIGNIN-012"):
+            row = ms.run_one(case(cid), "ie", "staging-gj", c)
+            assert row["status"] == "BLOCKED" and "refused" in row["reason"], (board, cid)
+    assert not any("CF_Authorization" in ck for _h, ck in fake.cookies)
+    c = ictx(fake, files)
+    c.env = "production"
+    assert ms.run_one(case("J1-PERM-001"), "ie", "production", c)["status"] == "BLOCKED"
+    assert not any("CF_Authorization" in ck for _h, ck in fake.cookies)
+
+
+def test_identity_cases_pass_with_the_right_sessions_and_the_value_never_shows(monkeypatch, tmp_path, capsys):
+    fake = FakeIdent()
+    for k, v in sess(tmp_path, staff=STAFF_V, nonstaff=OTHER_V).items():
+        monkeypatch.setenv(k, v)
+    real = ms.make_ctx
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, envs, gap, out: real(env, site, envs, 0, out, fake))
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_ID", "x")
+    monkeypatch.setenv("GREENJOBS_SMOKE_ACCESS_CLIENT_SECRET", "y")
+    ie = [dict(case(i), sites=["ie"], dimensions="ie") for i in ("J1-SIGNIN-007", "J1-PERM-001", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-LIST-004")]
+    rows = ms.run_cases(ie, "staging-gj", 0, tmp_path)
+    ids = ("J1-PERM-001", "J1-SIGNIN-012", "J1-ACCOUNTS-007", "J1-LIST-004", "J1-SIGNIN-007")  # sign-out ran last
+    assert len(rows) == 5
+    by = dict(zip(ids, rows))
+    out = capsys.readouterr().out
+    assert [ln.split()[0] for ln in out.splitlines() if ln.startswith("J")] == list(ids)
+    for cid in ("J1-SIGNIN-007", "J1-PERM-001", "J1-SIGNIN-012", "J1-ACCOUNTS-007"):
+        assert by[cid]["status"] == "PASS", (cid, by[cid]["reason"])
+    text = json.dumps(rows) + out
+    assert STAFF_V not in text and OTHER_V not in text  # the fake echoes the cookie; rows and stdout stay clean
+    # the non-staff case sent only the non-staff session; a non-identity case sent no session cookie at all
+    assert fake.out and all(h == "greenjobs-gj-stg-ie.pages.dev" for h, ck in fake.cookies if "CF_Authorization" in ck)
+
+
+def test_sign_out_that_does_not_end_the_session_fails(tmp_path):
+    c = ictx(FakeIdent(logout_kills=False), sess(tmp_path, staff=STAFF_V))
+    row = ms.run_one(case("J1-SIGNIN-007"), "ie", "staging-gj", c)
+    assert row["status"] == "FAIL" and "after sign-out" in row["reason"]
+    row = ms.run_one(case("J1-PERM-001"), "ie", "staging-gj", c)
+    assert row["status"] == "BLOCKED" and "ended by the sign-out case" in row["reason"]
+
+
+def test_sign_out_case_order_is_unchanged_without_a_staff_session(monkeypatch, tmp_path):
+    for v in ms.SESSION_VARS.values():
+        monkeypatch.delenv(v, raising=False)
+    order = []
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, *a: ("ctx", site))
+    monkeypatch.setattr(ms, "run_one", lambda c, site, env, cx: order.append(c["id"]) or
+                        {"status": "PASS", "reason": ""})
+    cs = [case("J1-SIGNIN-007"), case("J1-PERM-001")]
+    ms.run_cases(cs, "staging-gj", 0, tmp_path)
+    assert order[0] == "J1-SIGNIN-007"
+    f = tmp_path / "s.txt"
+    f.write_text(STAFF_V, encoding="utf-8")
+    monkeypatch.setenv(ms.STAFF_SESSION_VAR, str(f))
+    order.clear()
+
+    class C:  # run_cases sets .ident on the shared context
+        ident = {}
+
+    monkeypatch.setattr(ms, "make_ctx", lambda env, site, *a: C())
+    ms.run_cases(cs + [case("J5-NEG-006")], "staging-gj", 0, tmp_path)
+    assert order[-1] == "J1-SIGNIN-007" and set(order[:-2]) == {"J1-PERM-001", "J5-NEG-006"}
+
+
+def test_zero_credit_post_refusal_is_judged_on_the_status_the_case_states(monkeypatch, tmp_path):
+    monkeypatch.setattr(ms.time, "sleep", lambda _s: None)
+    files = sess(tmp_path, staff=STAFF_V)
+    fake = FakeIdent(refuse=403)
+    row = ms.run_one(case("J2-JOBS-002"), "ie", "staging-gj", ictx(fake, files))
+    assert row["status"] == "PASS", row["reason"]
+    assert fake.ent["job_credits"] is None and not fake.jobs  # put back to unmetered, nothing posted
+    fake = FakeIdent(refuse=409)  # refused, but not with the 402/403 the case states: reported, not passed
+    row = ms.run_one(case("J2-JOBS-002"), "ie", "staging-gj", ictx(fake, files))
+    assert row["status"] == "FAIL" and "409" in row["reason"] and fake.ent["job_credits"] is None
+    fake = FakeIdent(refuse=403)
+    row = ms.run_one(case("J4-NEG-004"), "ie", "staging-gj", ictx(fake, files))
+    assert row["status"] == "PASS", row["reason"]
+    assert fake.ent["pending"] is None and fake.ent["job_credits"] is None and not fake.jobs
