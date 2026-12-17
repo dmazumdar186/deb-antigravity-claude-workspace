@@ -16,7 +16,7 @@ const KEY = 'test-account-signing-key-0123456789abcdef';
 const LIST_KEY = 'test-signing-key-0123456789abcdef-not-real';
 const FX = resolve(REPO, 'tests/greenjobs_redesign/fixtures/strategies/accounts');
 const IMPORT = resolve(REPO, 'execution/gtm_client_workflows/greenjobs_redesign/strategies_import.py');
-const { cvVisible } = await workerModule('accounts/entitlements.js');
+const { cvVisible, cvFolderAddAllowed } = await workerModule('accounts/entitlements.js');
 
 let sqlCache = null;
 function importSql() {
@@ -279,15 +279,23 @@ test('CV search: CV access on and not expired; anonymous / inactive candidates n
   assert.equal(w.db.q("SELECT COUNT(*) AS n FROM audit_log WHERE action = 'cv.view'")[0].n, 1);
 });
 
-test('CV visibility rule: listed only on an explicit "not anonymous" answer and not marked inactive (no answer = hidden, fail closed)', () => {
-  assert.equal(cvVisible({ anon: null, active: null }), false);
-  assert.equal(cvVisible({ anon: '', active: null }), false);
+test('CV visibility rule: listed only when not anonymous and not inactive (unknown = the export flag absent); folder add also needs an explicit answer (GJ-ADR-R19)', () => {
+  // base predicate: production semantics for CV search and CV view
+  assert.equal(cvVisible({ anon: null, active: null }), true);
+  assert.equal(cvVisible({ anon: '', active: null }), true);
   assert.equal(cvVisible({ anon: '0', active: '1' }), true);
   assert.equal(cvVisible({ anon: 'false', active: null }), true);
   assert.equal(cvVisible({ anon: '1', active: '1' }), false);
   assert.equal(cvVisible({ anon: 'True', active: null }), false);
   assert.equal(cvVisible({ anon: '0', active: '0' }), false);
   assert.equal(cvVisible({ anon: '', active: 'false' }), false);
+  // the strict reading survives as the one named folder-add condition: no answer / blank is not explicit
+  assert.equal(cvFolderAddAllowed({ anon: null, active: null }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '', active: null }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '0', active: '1' }), true);
+  assert.equal(cvFolderAddAllowed({ anon: 'false', active: null }), true);
+  assert.equal(cvFolderAddAllowed({ anon: '1', active: '1' }), false);
+  assert.equal(cvFolderAddAllowed({ anon: '0', active: '0' }), false);
 });
 
 // ---------- 3. alerts: daily, up to 10 ----------
