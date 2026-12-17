@@ -225,6 +225,17 @@ def clean_url(u: str | None) -> str | None:
     )
 
 
+def closed_slugs(rows: list, site: str) -> list[str]:
+    """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:gj:<uuid>' -> 'gj-<uuid>'
+    (the rule deploy/smoke.py check_board_job_page uses); any other id shape is skipped."""
+    out = []
+    for r in rows or []:
+        p = str((r or {}).get("id") or "").split(":")
+        if len(p) == 3 and p[0] == site and p[1] in ("strat", "gj") and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
+            out.append(p[2] if p[1] == "strat" else f"gj-{p[2]}")
+    return out
+
+
 def short(e: BaseException | str, n: int = 220) -> str:
     s = e if isinstance(e, str) else f"{type(e).__name__}: {e}"
     s = re.sub(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", "<email>", str(s))
@@ -369,6 +380,25 @@ def case_sites(case: dict, sites: list[str]) -> list[str]:
     if "-" in case.get("sites", []):
         return ["-"]
     return [s for s in case.get("sites", []) if s in sites]
+
+
+def order_cases(cases: list[dict], tiers: list) -> list[dict]:
+    """Stable order for one invocation: a case in tiers[i] runs after every case of an earlier tier and after every
+    case in no tier. The LAST tier is for cases that end a session (sign-out): nothing may be scheduled after them."""
+    def rank(c):
+        return max((i + 1 for i, ids in enumerate(tiers) if c["id"] in ids), default=0)
+
+    return sorted(cases, key=rank)
+
+
+def assert_enders_last(order: list[str], dependents, enders) -> None:
+    """Raise if a case that depends on a session is scheduled after a case that ends it (before any request)."""
+    first = min((i for i, cid in enumerate(order) if cid in enders), default=None)
+    if first is None:
+        return
+    late = [cid for cid in order[first + 1 :] if cid in dependents and cid not in enders]
+    if late:
+        raise RuntimeError(f"session-dependent cases scheduled after the sign-out case {order[first]}: {late}")
 
 
 def not_automated_reason(case: dict, needs_sel: str) -> str:
@@ -1816,8 +1846,25 @@ class Runner:
                 if tried >= 5:
                     break
             if not found:
-                run.error(f"no closed job id answered 410 among {tried} seed ids tried")
-            else:
+                # Every seed job can be live on staging; then take a closed id from the read-only admin list (the
+                # staging service token may read it) and open that job's public page.
+                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=5&offset=0&status=closed")
+                try:
+                    rows = (ar.json() or {}).get("jobs") or [] if ar.status_code == 200 else []
+                except ValueError:
+                    rows = []
+                for slug in closed_slugs(rows, cfg.site):
+                    tried += 1
+                    url = f"{cfg.www}/{ed}/jobs/{slug}/"
+                    if self.http.get(url).status_code == 410:
+                        found = url
+                        break
+                if not found:
+                    run.error(
+                        f"no closed job id answered 410 among {tried} ids tried "
+                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows)"
+                    )
+            if found:
                 pg, status = self.nav(
                     run, "laptop", found, expect=410, label="closed job"
                 )
@@ -2538,6 +2585,11 @@ def parse_args(argv=None):
     ap.add_argument("--env", choices=("live", "staging", "staging-gj"), default="live")
     ap.add_argument("--needs", choices=NEEDS, default="live_ro")
     ap.add_argument(
+        "--session-final",
+        action="store_true",
+        help="this invocation is the last use of the opt-in session files: only then the staff sign-out case runs",
+    )
+    ap.add_argument(
         "--ids", default="", help="comma list of case ids (default: all 97)"
     )
     ap.add_argument("--sites", default="ie,uk")
@@ -2654,7 +2706,8 @@ def main(argv=None) -> int:
         import matrix_signin  # sign-in / ci / live_write checks live in their own module
 
         for row in matrix_signin.run_cases(
-            [c for c in sel if c["needs"] == args.needs], args.env, args.gap, out.parent
+            [c for c in sel if c["needs"] == args.needs], args.env, args.gap, out.parent,
+            session_final=True if getattr(args, "session_final", False) else None,
         ):
             results[(row["case_id"], row["site"])] = row
     rows = []
