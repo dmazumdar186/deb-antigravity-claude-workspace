@@ -167,7 +167,7 @@ async function applicantsPage(ctx, who, id) {
   const fid = (a, f) => `/api/employer/applications/${encodeURIComponent(a.id)}/files/${f.n}`;
   const rows = apps.map((a) => `<tr><td>${esc(a.name)}</td><td><a href="mailto:${esc(a.email)}">${esc(a.email)}</a>${a.phone ? `<br>${esc(a.phone)}` : ''}</td>
 <td>${esc((a.date || '').slice(0, 10))}</td>
-<td>${a.files.length ? a.files.map((f) => (f.available ? `<a href="${fid(a, f)}">Download ${esc(f.kind === 'cv' ? 'CV' : f.kind === 'cover' ? 'cover letter' : f.name)}</a>` : `${esc(f.kind === 'cv' ? 'CV' : f.name)} (file not available)`)).join('<br>') : ''}</td>
+<td>${a.files.every((f) => f.kind === 'cover') ? `No CV${a.files.length ? '<br>' : ''}` : ''}${a.files.map((f) => (f.available ? `<a href="${fid(a, f)}">Download ${esc(f.kind === 'cv' ? 'CV' : f.kind === 'cover' ? 'cover letter' : f.name)}</a>` : `${esc(f.kind === 'cv' ? 'CV' : f.name)} (file not available)`)).join('<br>')}</td>
 <td>${a.cover_note ? `<details><summary>Cover note</summary><p>${esc(a.cover_note)}</p></details>` : ''}${a.answers.length ? `<dl>${a.answers.map((x) => `<dt>${esc(x.question)}</dt><dd>${esc(x.answer)}</dd>`).join('')}</dl>` : ''}</td></tr>`).join('');
   return page(site, who.email, `Applicants: ${job.title}`, `<p>${esc(job.employer || '')}${job.job_ref ? ` &middot; ref ${esc(job.job_ref)}` : ''} &middot; ${apps.length} applicant${apps.length === 1 ? '' : 's'}</p>
 <table><thead><tr><th>Name</th><th>Email</th><th>Applied</th><th>Files</th><th>Cover note and answers</th></tr></thead><tbody>${rows || '<tr><td colspan="5">No applications.</td></tr>'}</tbody></table>

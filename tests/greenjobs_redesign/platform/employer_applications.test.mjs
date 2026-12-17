@@ -41,7 +41,7 @@ async function world() {
     VALUES ('ie:strat:A1', 'attachment', 'files/a1/portfolio.pdf', 'portfolio.pdf', NULL, 10, ?1, 'application/pdf', ?2)`).run('0'.repeat(64), TS);
   db.prepare(`INSERT INTO application_answers (application_id, question_key, position, question, answer, imported_at)
     VALUES ('ie:strat:A1', 'Q1', 1, 'Do you hold a full driving licence?', 'Yes', ?1)`).run(TS);
-  return { w, sha, key };
+  return { w, sha, key, db };
 }
 
 const as = (email, o = {}) => ({ ...o, claims: { email } });
@@ -158,4 +158,29 @@ test('candidate: own application history (imported by email link or account link
   assert.match(html, /Ecologist \(2012 advert\)<\/[^>]*>|Ecologist \(2012 advert\) <span class="note">\(closed\)/);
   assert.equal((await call(null)).status, 401);
   assert.equal((await call(null, 'text/html')).status, 303);
+});
+
+test('employer: an application with no files shows a plain "No CV" label; one with a file keeps its CV link (J2-APPS-002)', async () => {
+  const { w } = await world();
+  const page = async (job) => {
+    const r = await get(w, `/employer/applications/?job=${encodeURIComponent(job)}`, 'jobs@chmrecruit.example');
+    assert.equal(r.status, 200);
+    return r.text();
+  };
+  const none = await page('ie:strat:8003');
+  assert.match(none, /Old Applicant/);
+  assert.match(none, /<td>No CV<\/td>/);
+  assert.doesNotMatch(none, /Download CV/);
+  const withFile = await page('ie:strat:8001');
+  assert.match(withFile, new RegExp(`<a href="/api/employer/applications/${encodeURIComponent('ie:strat:A1')}/files/0">Download CV</a>`));
+  assert.doesNotMatch(withFile, /No CV/);
+  // cover letter only: the letter stays downloadable and the cell still says there is no CV
+  const { w: w2, db } = await world();
+  db.prepare(`INSERT INTO application_files (application_id, kind, source_path, file_name, store_key, bytes, sha256, content_type, imported_at)
+    VALUES ('ie:strat:A2', 'cover', 'files/a2/cover.pdf', 'cover.pdf', NULL, 10, ?1, 'application/pdf', ?2)`).run('1'.repeat(64), TS);
+  const r = await get(w2, `/employer/applications/?job=${encodeURIComponent('ie:strat:8003')}`, 'jobs@chmrecruit.example');
+  const coverOnly = await r.text();
+  assert.match(coverOnly, /<td>No CV<br>/);
+  assert.match(coverOnly, /cover/i);
+  assert.doesNotMatch(coverOnly, /Download CV/);
 });
