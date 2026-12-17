@@ -255,10 +255,15 @@ export function wrongEditionRedirect(env, site, url, method) {
   const target = boardOrigin(env, seg);
   if (!target) return null;
   if (new URL(target).hostname.toLowerCase() === String(url.hostname || '').toLowerCase()) return null;
+  const account = url.pathname === `/${seg}/account` || url.pathname.startsWith(`/${seg}/account/`);
+  // A sign-in / verify link token (?t=) never rides a cacheable cross-origin redirect: 302, no-store, no referrer,
+  // token dropped; the visitor lands on that edition's account page and asks for a fresh link (17 Dec review).
+  if ((method === 'GET' || method === 'HEAD') && url.searchParams.has('t')) {
+    return new Response(null, { status: 302, headers: { Location: `${target}/${seg}/${account ? 'account/' : ''}`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+  }
   if (method === 'GET' || method === 'HEAD') {
     return new Response(null, { status: 301, headers: { Location: `${target}${url.pathname}${url.search}`, 'Cache-Control': 'public, max-age=3600' } });
   }
-  const account = url.pathname === `/${seg}/account` || url.pathname.startsWith(`/${seg}/account/`);
   return new Response(null, { status: 303, headers: { Location: `${target}/${seg}/${account ? 'account/' : ''}`, 'Cache-Control': 'no-store' } });
 }
 
