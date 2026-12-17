@@ -176,7 +176,11 @@ const VISIBLE_SQL = `SELECT a.id, a.first_name, a.last_name, a.headline, a.locat
   WHERE a.status = 'active' AND a.email_norm IS NOT NULL
     AND EXISTS (SELECT 1 FROM account_sources s WHERE s.account_id = a.id AND s.site = ?1 AND s.kind = 'candidate')`;
 
-/** Visible to employer CV search: listed only on an explicit "not anonymous" reading and not marked inactive. */
+/**
+ * Base visibility predicate (production rule, baseline 78e6043): CV search, CV view and folder read use it unchanged.
+ * Hidden only on a stored "anonymous = yes" reading or a stored "active = no" reading; no row, NULL, '' (Not set),
+ * blanks and unrecognised values stay listed.
+ */
 export function cvVisible(r) {
   const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim();
   const active = r.active === null || r.active === undefined ? '' : String(r.active).trim();
@@ -185,13 +189,34 @@ export function cvVisible(r) {
   return true;
 }
 
+// Stored 'anonymous' answers that explicitly mean "not anonymous" (profile bool '0' and the export's spellings of no).
+const ANON_EXPLICIT_NO = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
+
 /**
- * Shared visibility check for one candidate on this site (same rule as CV search and CV view). Used by the folder
- * add route so a folder cannot hold a candidate the employer could not see in CV search.
+ * GJ-ADR-R19 folder-add condition, on top of the base predicate: the candidate explicitly chose to be visible.
+ * No row, NULL, '' (Not set), blanks and unrecognised values are not an explicit choice.
  */
-export async function candidateCvVisible(db, site, accountId) {
+export function cvVisibilityExplicit(r) {
+  const anon = r.anon === null || r.anon === undefined ? '' : String(r.anon).trim().toLowerCase();
+  return ANON_EXPLICIT_NO.has(anon);
+}
+
+/** Folder add: the base predicate AND the explicit-visibility condition (one rule, no second visibility algorithm). */
+export function cvFolderAddAllowed(r) {
+  return cvVisible(r) && cvVisibilityExplicit(r);
+}
+
+/** Folder add check for one candidate on this site: listed by this board's CV search AND explicitly visible. */
+export async function candidateFolderAddAllowed(db, site, accountId) {
   const r = await db.prepare(`${VISIBLE_SQL} AND a.id = ?2`).bind(site, accountId).first();
-  return Boolean(r && cvVisible(r));
+  return Boolean(r && cvFolderAddAllowed(r));
+}
+
+/** Folder read: the account ids among one folder's items that this board's CV search would list now (base rule). */
+export async function folderVisibleIds(db, site, folderId) {
+  const { results } = await db.prepare(`${VISIBLE_SQL} AND a.id IN (SELECT account_id FROM employer_cv_folder_items WHERE folder_id = ?2)`)
+    .bind(site, folderId).all();
+  return new Set(results.filter((r) => cvVisible(r)).map((r) => r.id));
 }
 
 async function cvAccessFor(ctx, who, url) {
