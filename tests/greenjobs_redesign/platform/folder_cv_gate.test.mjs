@@ -4,6 +4,8 @@
 // CV search, CV view and folder add share one visibility rule (entitlements.js cvVisible / candidateCvVisible), and
 // that rule is the one production runs (baseline 78e6043): hidden only on a stored "anonymous = yes" reading or an
 // "active = no" reading. A legacy profile with no, an empty or an unrecognised answer stays listed, as before.
+// GJ-ADR-R19: folder add additionally needs an explicit "not anonymous" answer (cvVisibilityExplicit on top of
+// cvVisible), and a folder read shows a stored candidate only while CV search would show them to that organisation.
 // Offline port of main's G1-G7 scenarios (tests/greenjobs_redesign/security/security_folder_cv_gate.test.mjs) on
 // node:sqlite (helpers.mjs), plus both editions, tenant boundaries and every stored visibility value.
 // Synthetic data only: example.invalid addresses, fixture CV bytes.
@@ -139,7 +141,9 @@ test('G1 UK: visible UK candidate + entitled UK org can search, view and add on 
   assert.equal((await add(w, REC.U, 'uk', fid, ID.UH)).status, 404);
   assert.equal(rows(w, fid, ID.UH), 0);
   assert.equal((await view(w, REC.U, 'uk', ID.UN)).status, 200);
-  assert.equal((await add(w, REC.U, 'uk', fid, ID.UN)).status, 201);
+  // GJ-ADR-R19: listed and viewable, but not addable to a folder without an explicit visibility answer
+  assert.equal((await add(w, REC.U, 'uk', fid, ID.UN)).status, 404);
+  assert.equal(rows(w, fid, ID.UN), 0);
 });
 
 test('G2: hidden (anonymous = yes) and inactive candidates are refused (404) and not stored', async () => {
@@ -158,7 +162,7 @@ test('G2: hidden (anonymous = yes) and inactive candidates are refused (404) and
   for (const id of [acct(0xabc), acct(0x99)]) assert.equal((await add(w, REC.A, 'ie', fid, id)).status, 404);
 });
 
-test('legacy profile with no stored visibility answer: listed, viewable and addable exactly as in production', async () => {
+test('legacy profile with no stored visibility answer: listed and viewable as in production, not addable to a folder (R19)', async () => {
   const w = await world();
   const listed = (await (await search(w, REC.A, 'ie')).json()).results.map((x) => x.candidate);
   assert.ok(listed.includes(ID.CN), 'a never-answered legacy profile stays in CV search');
@@ -166,8 +170,10 @@ test('legacy profile with no stored visibility answer: listed, viewable and adda
   assert.equal(v.status, 200);
   assert.equal(new TextDecoder().decode(await v.arrayBuffer()), cvBytes('CN'));
   const fid = await folder(w, REC.A, 'ie');
-  assert.equal((await add(w, REC.A, 'ie', fid, ID.CN)).status, 201, 'what CV search lists can be put in a folder');
-  assert.equal(rows(w, fid, ID.CN), 1);
+  const r = await add(w, REC.A, 'ie', fid, ID.CN);
+  assert.equal(r.status, 404, 'folder add needs an explicit visibility answer');
+  assert.deepEqual(await r.json(), { error: 'not_found' });
+  assert.equal(rows(w, fid, ID.CN), 0);
 });
 
 test('G3 / G4: an org without CV access is refused (403 no_cv_access) for visible and hidden candidates; search and view too', async () => {
@@ -218,7 +224,9 @@ test('tenant boundary: another org\'s folder, the other edition\'s folder and th
 });
 
 test('every stored visibility value: cvVisible equals the production rule; CV search, CV view and folder add agree with it', async () => {
-  const { cvVisible } = await workerModule('accounts/entitlements.js');
+  const { cvVisible, cvVisibilityExplicit, cvFolderAddAllowed } = await workerModule('accounts/entitlements.js');
+  const EXPLICIT_NO = new Set(['0', 'false', 'no', 'n', 'f', 'off']);
+  const explicit = (v) => EXPLICIT_NO.has(String(v ?? '').trim().toLowerCase());
   // one request per route per stored value: above the default per-minute request limit, which is not under test here
   const w = await world({ RATE_ADMIN_PER_MIN: '1000' });
   const fid = await folder(w, REC.A, 'ie');
@@ -230,9 +238,11 @@ test('every stored visibility value: cvVisible equals the production rule; CV se
     assert.equal(listed.has(id), visible, `search listing for ${JSON.stringify(value)}`);
     const v = await view(w, REC.A, 'ie', id);
     assert.equal(v.status, visible ? 200 : 404, `CV view for ${JSON.stringify(value)}`);
+    const addable = visible && explicit(value);
+    assert.equal(cvFolderAddAllowed({ anon: value, active: null }), addable, `cvFolderAddAllowed(${JSON.stringify(value)})`);
     const r = await add(w, REC.A, 'ie', fid, id);
-    assert.equal(r.status, visible ? 201 : 404, `folder add for ${JSON.stringify(value)}`);
-    assert.equal(rows(w, fid, id), visible ? 1 : 0);
+    assert.equal(r.status, addable ? 201 : 404, `folder add for ${JSON.stringify(value)}`);
+    assert.equal(rows(w, fid, id), addable ? 1 : 0);
   }
   assert.equal(cvVisible({ anon: undefined, active: undefined }), true, 'no row = listed, as in production');
   assert.equal(cvVisible({ anon: null, active: null }), true, 'NULL = listed, as in production');
@@ -242,6 +252,9 @@ test('every stored visibility value: cvVisible equals the production rule; CV se
   const grid = [undefined, null, 0, 1, ...LEGACY.map(([v]) => v)];
   for (const anon of grid) for (const active of grid) {
     assert.equal(cvVisible({ anon, active }), prodCvVisible({ anon, active }), `anon=${JSON.stringify(anon)} active=${JSON.stringify(active)}`);
+    // the folder-add rule is the base rule plus exactly one condition, never a second visibility algorithm
+    assert.equal(cvFolderAddAllowed({ anon, active }), prodCvVisible({ anon, active }) && explicit(anon), `add anon=${JSON.stringify(anon)} active=${JSON.stringify(active)}`);
+    assert.equal(cvVisibilityExplicit({ anon, active }), explicit(anon));
   }
 });
 
@@ -292,3 +305,77 @@ test('G7: error responses carry no CV content, name, headline, address or storag
     for (const term of leak) assert.ok(!t.includes(term), `error body must not contain candidate data (${term.slice(0, 14)}...)`);
   }
 });
+
+// ---------- GJ-ADR-R19: folder read respects current privacy and access; more refused-add states ----------
+const readFolder = async (w, who, site, fid) => {
+  const r = await req(w, 'GET', `/api/employer/folders/${encodeURIComponent(fid)}`, who, { host: HOST[site] });
+  return { status: r.status, text: await r.text() };
+};
+const itemOf = (text, key) => JSON.parse(text).items.find((i) => i.item_key === key);
+const setField = (w, id, site, field, value) => {
+  w.db.sqlite.prepare('DELETE FROM account_profile_fields WHERE account_id = ?1 AND site = ?2 AND field = ?3').run(id, site, field);
+  if (value !== undefined) w.db.sqlite.prepare(`INSERT INTO account_profile_fields (account_id, site, field, value, origin, updated_at) VALUES (?1, ?2, ?3, ?4, 'import', ?5)`).run(id, site, field, value, TS);
+};
+
+for (const [site, who, k, empId] of [['ie', REC.A, 'CA', EMP.A], ['uk', REC.U, 'CU', EMP.U]]) {
+  test(`R19 ${site.toUpperCase()}: a saved folder entry stops showing the candidate after hide, inactive, CV removal, CV-access expiry or deletion`, async () => {
+    const w = await world();
+    const fid = await folder(w, who, site);
+    assert.equal((await add(w, who, site, fid, ID[k])).status, 201);
+    const shownNow = async () => itemOf((await readFolder(w, who, site, fid)).text, ID[k]);
+    const base = await shownNow();
+    assert.equal(base.available, true);
+    assert.equal(base.headline, `Synthetic headline ${k}`);
+    const hiddenItem = (it, why) => {
+      assert.equal(it.available, false, why);
+      assert.equal(it.account_id, null, why);
+      assert.equal(it.name, '', why);
+      assert.equal(it.headline, '', why);
+    };
+    const leakFree = async (why) => {
+      const t = (await readFolder(w, who, site, fid)).text;
+      for (const term of [`Candidate${k}`, `Synthetic headline ${k}`, cvBytes(k), `seed/cv-${k.toLowerCase()}-1`]) assert.ok(!t.includes(term), `${why}: no ${term.slice(0, 14)}`);
+    };
+    setField(w, ID[k], site, 'anonymous', '1');
+    hiddenItem(await shownNow(), 'after hide'); await leakFree('after hide');
+    assert.equal((await view(w, who, site, ID[k])).status, 404, 'CV view refused after hide');
+    const before = counts(w);
+    const replay = await add(w, who, site, fid, ID[k]);
+    assert.equal(replay.status, 404, 'a replayed add of a now-hidden candidate is refused, not a 200 replay');
+    assert.deepEqual(counts(w), before, 'refused replay writes nothing');
+    setField(w, ID[k], site, 'anonymous', '0');
+    assert.equal((await shownNow()).available, true, 'visible again after un-hide');
+    setField(w, ID[k], site, 'active', '0');
+    hiddenItem(await shownNow(), 'inactive');
+    setField(w, ID[k], site, 'active', undefined);
+    w.db.sqlite.prepare(`UPDATE account_cvs SET status = 'deleted' WHERE account_id = ?1`).run(ID[k]);
+    hiddenItem(await shownNow(), 'no current CV');
+    assert.equal((await view(w, who, site, ID[k])).status, 404, 'no CV view without a current CV');
+    w.db.sqlite.prepare(`UPDATE account_cvs SET status = 'current' WHERE account_id = ?1`).run(ID[k]);
+    w.db.sqlite.prepare(`UPDATE employer_entitlements SET cv_expiry = '2026-01-01' WHERE employer_id = ?1`).run(empId);
+    hiddenItem(await shownNow(), 'expired CV access'); await leakFree('expired CV access');
+    w.db.sqlite.prepare(`UPDATE employer_entitlements SET cv_expiry = '2099-12-31' WHERE employer_id = ?1`).run(empId);
+    w.db.sqlite.prepare(`DELETE FROM employer_accounts WHERE email_norm = ?1`).run(who);
+    const gone = await readFolder(w, who, site, fid);
+    assert.equal(gone.status, 403, 'a recruiter no longer in the organisation cannot read its folder');
+    assert.ok(!gone.text.includes(`Synthetic headline ${k}`));
+    w.db.sqlite.prepare(`INSERT INTO employer_accounts (email_norm, employer_id, status, expires_at, created_by, created_at, updated_at) VALUES (?1, ?2, 'active', NULL, 'import', ?3, ?3)`).run(who, empId, TS);
+    w.db.sqlite.prepare(`UPDATE accounts SET status = 'deleted' WHERE id = ?1`).run(ID[k]);
+    hiddenItem(await shownNow(), 'deleted account');
+    assert.equal(rows(w, fid, ID[k]), 1, 'the entry itself stays so the recruiter can remove it (no data rewrite)');
+  });
+
+  test(`R19 ${site.toUpperCase()}: folder add refuses missing, blank, whitespace and malformed answers and writes nothing`, async () => {
+    const w = await world({ RATE_ADMIN_PER_MIN: '1000' });
+    const fid = await folder(w, who, site);
+    for (const value of [undefined, '', '   ', 'maybe', '2', 'null']) {
+      setField(w, ID[k], site, 'anonymous', value);
+      const before = counts(w);
+      const r = await add(w, who, site, fid, ID[k]);
+      assert.equal(r.status, 404, `anonymous=${JSON.stringify(value)}`);
+      assert.deepEqual(await r.json(), { error: 'not_found' });
+      assert.deepEqual(counts(w), before, `no rows for anonymous=${JSON.stringify(value)}`);
+      assert.equal((await view(w, who, site, ID[k])).status, 200, `CV view keeps production semantics for ${JSON.stringify(value)}`);
+    }
+  });
+}
