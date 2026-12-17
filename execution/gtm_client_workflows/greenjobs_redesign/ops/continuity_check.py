@@ -508,8 +508,12 @@ def check_r2(
                     f"{bucket}/{BACKUP_PREFIX} empty: not producing yet (production not live)",
                 )
             )
+        elif not (done := [i for i in items if ".part-" not in i["key"]]):
+            # split upload (d1_backup.upload_parts): parts without a manifest are not a backup
+            out.append(Result("backup d1", FAIL, f"{bucket}/{BACKUP_PREFIX}: {len(items)} part(s), no manifest or whole backup"))
         else:
-            newest = max(items, key=lambda i: parse_ts(i["last_modified"]))
+            # a part is never the freshness signal: the manifest is written last and is the commit marker
+            newest = max(done, key=lambda i: parse_ts(i["last_modified"]))
             age = (now - parse_ts(newest["last_modified"])).total_seconds() / 3600
             out.append(
                 Result(

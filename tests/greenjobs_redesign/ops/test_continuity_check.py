@@ -254,6 +254,17 @@ def test_r2_ok_and_fail():
     assert statuses(CC.check_r2(lambda: no_last, "b", "b/m.json", NOW))[1] == "FAIL"
 
 
+def test_r2_split_backup_parts_are_not_a_fresh_backup():
+    part = "d1/2026-12-17.sql.gz.0123456789ab.part-0001-of-0003"
+    # a split run that died before its manifest: fresh parts, last committed backup 30 h old
+    torn = FakeR2((200, [obj("d1/2026-12-16.sql.gz.manifest.json", 30), obj(part, 1)], ""), state(1))
+    assert statuses(CC.check_r2(lambda: torn, "b", "b/monitor/state.json", NOW))[0] == "FAIL"
+    only_parts = FakeR2((200, [obj(part, 1)], ""), state(1))
+    assert statuses(CC.check_r2(lambda: only_parts, "b", "b/monitor/state.json", NOW))[0] == "FAIL"
+    good = FakeR2((200, [obj(part, 2), obj("d1/2026-12-17.sql.gz.manifest.json", 1)], ""), state(1))
+    assert statuses(CC.check_r2(lambda: good, "b", "b/monitor/state.json", NOW))[0] == "OK"
+
+
 def test_r2_unknown_paths():
     nothing = FakeR2((200, [], ""), (404, b"<Error><Code>NoSuchKey</Code></Error>"))
     r = CC.check_r2(lambda: nothing, "b", "b/monitor/state.json", NOW)
