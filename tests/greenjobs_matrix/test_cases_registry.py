@@ -331,3 +331,25 @@ def test_plan_offline(mr, capsys):
         for c in json.loads(CASES.read_text(encoding="utf-8"))["cases"]
         if c["sites"] == ["-"]
     )
+
+
+def test_daily_production_regression_is_scheduled_read_only_and_registered():
+    """J6-REGR-001: greenjobs-nightly runs the read-only live_ro matrix against production every day, with no secret,
+    and the continuity register names it (the string the case's own check scans for)."""
+    yaml = pytest.importorskip("yaml")
+    wf = yaml.safe_load((ROOT / ".github" / "workflows" / "greenjobs_nightly.yml").read_text(encoding="utf-8"))
+    crons = [s["cron"] for s in wf[True if True in wf else "on"]["schedule"]]
+    assert any(re.fullmatch(r"\d+ \d+ \* \* \*", c) for c in crons), crons  # once a day, every day
+    job = wf["jobs"]["production-regression"]
+    assert "if" not in job and "env" not in job  # unconditional, nothing injected
+    text = json.dumps(job)
+    assert "secrets." not in text and "vars." not in text
+    runs = " ".join(s.get("run", "") for s in job["steps"])
+    assert "matrix_run.py --env live --needs live_ro" in runs
+    for word in ("release.py", "smoke.py", "wrangler", "curl", "--canary", "staging_write", "live_write"):
+        assert word not in runs, word
+    reg = json.dumps(json.loads((ROOT / "docs" / "continuity" / "greenjobs.json").read_text(encoding="utf-8")))
+    assert re.search(
+        r"daily[^\"]{0,80}(regression|matrix|smoke)|(regression|matrix)[^\"]{0,80}daily", reg, re.I
+    )
+    assert "production-regression" in reg
