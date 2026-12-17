@@ -88,6 +88,40 @@ jobs:
         if: always()
         run: pkill -f "dev --local --config .tmp/security_qa/wrangler.toml" || true
 
+  # Daily production regression (matrix case J6-REGR-001): the read-only live_ro matrix cases against the live boards.
+  # Anonymous, GET/HEAD/OPTIONS only (matrix_run.py aborts every other method and self-tests that guard first), no
+  # secret, no write, no mail. A FAIL or BLOCKED case fails this job (red run on main); it deploys and reverts nothing.
+  production-regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install pinned Python packages and Chromium
+        run: |
+          python -m pip install --quiet -r execution/gtm_client_workflows/greenjobs_redesign/requirements-greenjobs.txt
+          python -m pip install --quiet playwright==1.63.0
+          python -m playwright install --with-deps chromium
+
+      - name: Read-only matrix against production (live_ro cases, both sites)
+        run: |
+          python execution/gtm_client_workflows/greenjobs_redesign/matrix_run.py --env live --needs live_ro \
+            --run-id "nightly-$GITHUB_RUN_ID" --out "$RUNNER_TEMP/prod_regression/matrix_live_ro"
+
+      - name: Upload the production regression record
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: greenjobs-production-regression
+          path: ${{ runner.temp }}/prod_regression/
+          retention-days: 30
+
   performance:
     runs-on: ubuntu-latest
     timeout-minutes: 60

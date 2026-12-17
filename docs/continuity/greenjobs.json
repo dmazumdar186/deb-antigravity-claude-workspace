@@ -348,6 +348,16 @@
    ]
   },
   "ci_release": {
+   "scheduled_checks": [
+    {
+     "how": "greenjobs-nightly job production-regression: daily production regression of the read-only live_ro matrix cases (matrix_run.py --env live --needs live_ro; anonymous, GET only, no secret); write, sign-in and inbox cases run on staging at each release, never on production",
+     "schedule": "17 3 * * * UTC",
+     "failure_domain": "github-actions",
+     "status": "built_not_live",
+     "last_drill": null,
+     "evidence": ".github/workflows/greenjobs_nightly.yml (job production-regression); no scheduled run recorded yet"
+    }
+   ],
    "primary": {
     "how": "GitHub Actions greenjobs-ci on main",
     "failure_domain": "github-actions",
