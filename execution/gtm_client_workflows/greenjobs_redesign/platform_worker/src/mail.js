@@ -86,6 +86,24 @@ export function refusedRecipients(env, payload) {
   return all.filter((a) => !allow.has(a));
 }
 
+/** Controlled test inbox (operator 18 Dec 2026, staging only): DRY_RUN stays "1" and every other mail stays dry. ONE
+ *  address may receive TRANSACTIONAL mail (sign-in links, account mail, applications) when MAIL_TEST_INBOX names it,
+ *  MAIL_TEST_INBOX_CONFIRM = "single-inbox" and the transactional key is set. Fails closed: production (DRY_RUN "0"),
+ *  a list or malformed address, a missing confirm or key = no test inbox. The list stream and ops alerts never use it. */
+export function testInbox(env) {
+  if (!env || env.DRY_RUN !== '1' || env.MAIL_TEST_INBOX_CONFIRM !== 'single-inbox') return '';
+  const a = String(env.MAIL_TEST_INBOX || '').trim().toLowerCase();
+  if (!a || a.includes(',') || !isValidEmail(a) || !streamKey(env)) return '';
+  return a;
+}
+
+/** True only when the payload's EVERY destination (to / cc / bcc; at least one) is exactly the test inbox. */
+export function testInboxAllows(env, payload) {
+  const inbox = testInbox(env);
+  if (!inbox) return false;
+  return refusedRecipients({ MAIL_RECIPIENT_ALLOWLIST: inbox }, payload).length === 0;
+}
+
 const PROVIDER_URL = 'https://api.resend.com/emails';
 
 /** timeoutMs is injectable for tests; a hung provider aborts (TimeoutError) instead of leaving the row 'pending'. */
@@ -288,7 +306,7 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      if (!isLive(env)) return { status: 'dry_run' };
+      if (!isLive(env) && !testInboxAllows(env, payload)) return { status: 'dry_run' };
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
