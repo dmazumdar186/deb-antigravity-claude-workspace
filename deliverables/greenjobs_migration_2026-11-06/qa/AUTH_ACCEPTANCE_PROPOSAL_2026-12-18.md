@@ -113,3 +113,104 @@ On current code both asserts fail: :2430 sends the POST, and :2447-2448 closes `
 4. Workaround 2: operator-run manual verification (group G method) for C/E cases, evidence saved the same way.
 5. Fallback 1: affected cases stay BLOCKED with the exact reason (no reclassification).
 6. Fallback 2: release gate proceeds on the already-PASS runner set with the BLOCKED list named in the decision report, operator decides.
+
+---
+
+# Reconciliation against run 50313859244 (18 Dec, supersedes the blocker premises above)
+
+# Blockers, reconciled against staging run 50313859244 (replaces section 1 "F, C, E first" and its premise)
+
+Evidence (all from run 50313859244, app sha 08ee303a, tooling sha eb48fbc3, RUN_ID `cd-staging-50313859244-1`):
+- `LOG` = `stg_run/deploy_job.log` (job log)
+- `SW` = `a_17236764192/matrix_staging_write.json`, `SI` = `a_17236764192/matrix_live_signin.json`, `EV` = `a_17236764192/staging_evidence.json`
+- Code at the tooling sha: `git show eb48fbc3:execution/gtm_client_workflows/greenjobs_redesign/matrix_signin.py` (`MS`)
+
+## 1. Two premises of the proposal are wrong for this run
+
+### 1.1 The staging-gj Access service token is present and works
+1. Workflow maps the pair: `.github/workflows/greenjobs_cd_staging.yml:381-382` `GREENJOBS_SMOKE_ACCESS_CLIENT_ID: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID }}` / `..._SECRET: ${{ secrets.GREENJOBS_STAGING_GJ_ACCESS_CLIENT_SECRET }}`.
+2. Fail-closed pair check passed: step "Access service token pair is complete" starts `LOG:723`, ends `LOG:751` with no `##[error]`/`Configuration failure` emitted; the next step runs at `LOG:752`, and `LOG:778` prints `preflight staging-gj: ok`. The only `##[error]` in the job is `LOG:2167` (the evidence gate, below).
+3. The token reaches the Worker: smoke `LOG:1714` `PASS  erase_refused_service_token[ie]  service token POST /api/admin/candidates/erase ... -> HTTP 403 error='forbidden' (staff check)` (a Worker 403, not an Access edge refusal); `LOG:1718` `PASS signups_export_staff_only service token GET /api/admin/signups.csv -> HTTP 403`.
+4. The matrix's own gate `svc_ok` (`MS:424-455`) would have recorded `"Cloudflare Access refused the staging-gj service token ... the secret that pairs with the staging-gj token id is not in this environment"`. That string, and `"no Access service token in env"` (`MS:318`), occur **0 times** across `LOG`, all five `matrix_*.json`, `EV` and `gate/*.json`.
+5. Positive proof per case: `SI rows[181]` J6-SANITY-001 ie PASS, checks `"candidate sign-in via hook" -> "session cookie issued for candidate-ie"` and `"admin list answers 200 (service token)" -> "HTTP 200"`; `SW rows[25]` J1-POST-001 ie PASS `"create job (post001)" -> "HTTP 201"`.
+
+**Corrected:** nothing hinges on "the secret that pairs with GREENJOBS_STAGING_GJ_ACCESS_CLIENT_ID". It is set, passed preflight, and every smoke-link / service-token case with a runner PASSED.
+
+### 1.2 `staging_write` is already in the workflow's needs loop and ran
+1. Workflow `greenjobs_cd_staging.yml:547` `for needs in live_ro live_signin ci live_write staging_write; do`; same line executed at `LOG:1920`.
+2. `LOG:2132` `rows 186 executed 25 PASS 15 FAIL 10 BLOCKED 52 NOT_AUTOMATED 109 -> .../matrix_staging_write`.
+3. `EV.matrix_runs` lists all five: `live_ro` 14:50:34, `live_signin` 14:53:50, `ci` 14:53:51, `live_write` 14:53:52, `staging_write` 15:00:49.
+
+**Corrected:** no workflow change is needed. Origin of both stale claims: `qa/acceptance_coverage_map_2026-12-15.md:19` ("New staging_write rows need `staging_write` in the needs loop ... until the staging-gj Access service-token secret is set, they record BLOCKED"), which predates this run.
+
+## 2. Actual status of the 66 identity cases in run 50313859244
+
+Statuses from `EV.cases.<id>.status` (both sites agree for every case); reasons from the row in the needs file that executed the case.
+
+| Real blocker | n | Cases |
+|---|---|---|
+| PASS (no blocker) | 20 | F (all 12), C (7 of 8), E: J6-SANITY-001 |
+| (a) no runner implemented | 16 | A2 (8), J2-SIGNIN-004, D (4), J3-PROFILE-002/003/004 |
+| (b) needs a human staff / non-staff Access session (deferred; operator sign-in, not a credential) | 10 | A1 (9), J1-SIGNIN-012 |
+| (c) needs a real inbox / provider | 20 | G (19), J5-REGISTER-002 |
+| (d) runner ran and failed on the product | 0 | - |
+| (e) other | 0 | - |
+| **Total** | **66** | |
+
+### PASS (20)
+| Case | Status | Evidence |
+|---|---|---|
+| J1-POST-001, -002, -005; J5-NEG-001, -003, -004, -006 | PASS | `SW rows[25],[27],[33],[152],[156],[158],[162]`, e.g. J1-POST-001 "14 check(s) passed" (`LOG:2055`) |
+| J1-LIST-001..004; J1-PERM-004 | PASS | `SI rows[35],[37],[39],[41],[78]`; J1-PERM-004 "service token refused on /api/admin/review -> HTTP 403" |
+| J2-APPS-001, -002; J2-ISOLATION-001, -002; J2-JOBS-003; J2-SIGNIN-003 | PASS | `SI rows[88],[90],[104],[106],[96],[84]` (synthetic employer via smoke-link) |
+| J5-NEG-005 | PASS | `SW rows[160]` "4 check(s) passed" (`LOG:2126`) |
+| J6-SANITY-001 | PASS | `SI rows[181]` "candidate sign-in via hook" |
+
+### (a) No runner implemented (16): all BLOCKED
+Quoted reason (`SW rows[45]` etc.; `MS` run_one fallback): `"no staging_write runner yet for this case (see qa/acceptance_coverage_map_2026-12-15.md); needs a staff Access identity or a synthetic employer/candidate flow not built in matrix_signin"` (e.g. `LOG:2065`, `LOG:2096`).
+1. J1-COMPANY-002, -003, -005, -006, -007; J1-ACCOUNTS-001, -002, -008 (`SW rows[45..59],[71]`). The coverage map rows 83-96 say these are staff-console actions, so once written they also fall under (b).
+2. J2-SIGNIN-004 (`SW rows[86]`); J4-ONBOARD-004, J4-NEG-001, -002, -003 (`SW rows[136..142]`); J3-PROFILE-002, -003, -004 (`SW rows[110..114]`). These need a synthetic employer/candidate flow written; the token they would use already works (1.1).
+
+### (b) Needs a human Access session (10)
+| Case | Status | Quoted reason |
+|---|---|---|
+| J1-POST-003 | BLOCKED | `SW rows[29]` "no staging_write runner yet for this case: preview / edit / copy are staff console actions (PUT /api/admin/jobs/<id>); the service token is limited to create, close and read" |
+| J1-POST-004 | BLOCKED | `SW rows[31]` "close checks passed; reopen (and delete, if offered) is PUT /api/admin/jobs/<id>, staff only ... so reopen needs a real staff Access session" |
+| J2-JOBS-001 | BLOCKED | `SW rows[92]` "...edit and reopen of an employer job and the credit before/after need a staff identity to grant credits and reopen" |
+| J2-JOBS-002 | BLOCKED | `SW rows[94]` "...needs the synthetic employer set to 0 credits by staff (entitlements are staff-only); the fixture is unmetered (NULL credits)" (`LOG:2090`) |
+| J4-ONBOARD-002 | BLOCKED | `SW rows[132]` "...credits are granted by staff; needs a real staff Access identity" |
+| J4-NEG-004 | BLOCKED | `SW rows[144]` "...needs an unapproved employer registration and a 0-credit employer; approval state and credits are staff-only" (`LOG:2114`) |
+| J1-SIGNIN-007 | FAIL | `SI rows[12]` "needs staff Access identity on staging: the sign-out leg of staff sign-out (the anonymous half passed ...) needs a real staff Access session; automation holds only the staging service token, which the Worker limits to SERVICE_SCOPES (auth.js authenticateStaff refuses service tokens), and a staff sign-in needs an emailed one-time code the operator holds" |
+| J1-ACCOUNTS-007 | FAIL | `SI rows[69]` "needs staff Access identity on staging: reading the review queue and list measures as staff ..." |
+| J1-PERM-001 | FAIL | `SI rows[72]` "needs staff Access identity on staging: seeing every admin tab needs a real staff Access session ..." |
+| J1-SIGNIN-012 | FAIL | `SI rows[22]` "needs staff Access identity on staging: an Access JWT for a valid non-staff address cannot be minted by automation (Access signs it after a human one-time-code login)" (`LOG:2001`) |
+
+Notes:
+1. The four FAIL rows are fail-closed markers for the missing human session, not product failures; every check that did run passed (e.g. J1-SIGNIN-007 "anon /admin/ asks for sign-in -> HTTP 302"). The fifth FAIL in `EV` is J6-SMOKE-001 (live_ro, outside the 66).
+2. Reason text is stale for J1-POST-003, J2-JOBS-001, J2-JOBS-002, J4-ONBOARD-002, J4-NEG-004: runners **exist** in `STAFF_WRITE` (`MS:2542-2548`) and run only when a staff session file is supplied (`MS` run_one: `if case["id"] in STAFF_WRITE and ... "staff" in ctx.ident`); otherwise the `WRITE_BLOCKED` text "no staging_write runner yet" is printed. The blocker is the absent staff session, not a missing runner.
+3. Consequence for the zero-credit cleanup risk: J2-JOBS-002 and J4-NEG-004 did not execute in this run, so `_no_credit_refused` never sent a POST or closed a job in 50313859244.
+
+### (c) Needs a real inbox / provider (20)
+1. G (19): every row NOT_AUTOMATED, reason `"--needs staging_write: this runner implements the live_ro checks only; case needs inbox"` (e.g. `SW rows[1]` J1-SIGNIN-001). 16 pre_deploy, 3 production_only (J1-SIGNIN-006, J2-SIGNIN-001, J3-PROFILE-001).
+2. J5-REGISTER-002 BLOCKED: `SW rows[148]` "no staging_write runner yet for this case: the alert message id needs a real inbox; staging mail is DRY_RUN and delivers nothing" (`LOG:2116`).
+
+## 3. Credential requests
+
+None. No case in this run is blocked on a missing credential:
+1. The proposal's 25-case "one unblock" set (F 12 + C 8 + E 5) actually stands at 20 PASS, 4 no-runner (J2-SIGNIN-004, J3-PROFILE-002/003/004), 1 inbox (J5-REGISTER-002).
+2. Group (b) needs an operator-performed staff (and one non-staff) Access sign-in, handed to the runner via `GJ_MATRIX_STAFF_SESSION_FILE` / `GJ_MATRIX_NONSTAFF_SESSION_FILE` (`MS:71-73`). That is a human session, not a stored credential, and enabling staff sessions is out of scope for this change. Widening the service token's scope would be a privilege change and is out of bounds.
+
+## 4. What actually fails the release gate for these cases
+
+The maintenance gate (`LOG:2135-2166`, ending `LOG:2166` `staging evidence maintenance gate FAIL ['failed']`) fails these identity cases for two reasons:
+1. `required: FAIL` for the four (b) FAIL rows (J1-SIGNIN-007, J1-SIGNIN-012, J1-ACCOUNTS-007, J1-PERM-001).
+2. `BLOCKED/NOT_AUTOMATED and not COVERED_BY_TEST`, because test files changed between baseline and sha. Example: J2-JOBS-002 `"employer_console tests changed between baseline and sha: ['tests/greenjobs_redesign/platform/console_desc_toolbar.test.mjs', 'tests/greenjobs_redesign/platform/employer_applications.test.mjs']"`. The same reason hits J1-POST-003/004, J2-JOBS-001, J4-ONBOARD-002 and J4-NEG-004. A mail-test variant (`delivery_alert_label_h20.test.mjs`) hits J1-COMPANY-001, J3-ALERTS-001/002, J4-ONBOARD-001 and J6-EMAIL-001, and an apply-test variant hits J5-REGISTER-002.
+
+This is a test-coverage condition in the gate, not an identity or credential condition. It clears only if a COVERED_BY_TEST mapping holds at the next sha, or if the case is actually executed.
+
+## 5. Corrected next steps (no credentials, no workflow change)
+1. Drop the "set the secret / add staging_write to the needs loop" step. Both are already true.
+2. (a) Write the 8 synthetic-flow runners (J2-SIGNIN-004, D×4, J3-PROFILE×3) on the existing service token and smoke-link path.
+3. (b) Stays deferred until the operator decides on staff sessions. Before any staff session is used, land the zero-credit cleanup fix, because J2-JOBS-002 and J4-NEG-004 are the first cases that would execute `_no_credit_refused`.
+4. (c) Unchanged: operator-run controlled-inbox evidence.
+5. Correct `acceptance_coverage_map_2026-12-15.md:19` and the `WRITE_BLOCKED` "no staging_write runner yet" wording for the five `STAFF_WRITE` cases (it should read "needs staff session").
