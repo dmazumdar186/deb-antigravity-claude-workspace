@@ -1,3 +1,23 @@
+## STAGING RELEASE CYCLE — OPERATOR DIRECTIVE 18 DEC 2026 (resume point; read first on any reset)
+
+Directive (operator, 18 Dec ~13:45Z, verbatim essentials): PR #91 @6d35f27 and PR #92 @9bf7c14 accepted; J5-NEG-005 cleanup remediation + L.17 correction accepted; staff identity deferred this cycle only; expected 63-65/88; production NO-GO. Diana footer: head office "Gaia Talent Ltd, trading as GreenJobs"; copyright "© 2008–2026 Gaia Talent Ltd, trading as GreenJobs"; keep dynamic year, address, contacts; canonical templates + 404root.html; independently reversible; no unrelated legal content. Sequence: merge #91, merge #92, footer, X = release SHA, additive pin PR on main (release_branches.json), merge after review+CI -> P, ONE dispatch greenjobs-cd-staging {sha X, release_branch release/2026-12-15-small-fixes, baseline_sha 78e6043442f9cbf7f1006c4da947539b3171d960, tooling_sha P} after auto unpinned runs finish. Verify: smoke + 97-case acceptance, footer both boards, A6 on populated pages, cross-country sign-in + token redirects, J3-SEARCH-003, J5-NEG-005, synthetic jobs closed both boards, counts vs 63/88, regressions. Also: authenticated-acceptance proposal; zero-credit cleanup risk when initial job list unavailable. Boundaries: no prod deploy/ledger mutation, no weakened assertions/waivers, DRY_RUN + controlled inbox kept, no new creds/sessions/privileges, no self-approval, no client emails. Interrupt only for permission/mandatory review, scope deviation, new risk, unresolvable blocker. One consolidated report at the end.
+
+| # | Step | Status | Evidence |
+|---|---|---|---|
+| 1 | Merge PR #91 (main) | DONE 18 Dec | merge commit 75f6d1597706fa97adc7e231ff56fcaf72fce139; 7/7 checks green on 6d35f27 |
+| 2 | Merge PR #92 (release) | DONE 18 Dec | merge commit 7d54ebc4678f602a33fb3c2f74e6560e6912235d; 4/4 checks green on 9bf7c14 |
+| 3 | Footer correction (PR #93 -> release) | DONE 18 Dec | merge 08ee303a; commit 6dfb7c48; CI 4/4 green; local build tests 98 passed; independent audit WARNINGS (demo site/ not rebuilt, not deployed); red-team 4/4 PASS on PR text; _shell.html (head office + copyright), chooser.html, 404root.html, site_assets.gen.js regenerated (--check ok), tests/greenjobs_redesign/test_footer_entity.py (4 pass; 4 fail on old copy) |
+| 4 | X = release tip after footer merge | DONE | X = 08ee303a528cfc6a73e560f1ba2bcfaf3976ff9e |
+| 5 | Pin PR on main (additive) | DONE (PR #94, 7/7 checks green) | commit 7e5e327c, +1 line; release_branch_gate.py PASS locally |
+| 6 | Merge pin -> P | DONE 14:18Z | P = eb48fbc30362141ffa2a99ab1ec4f9cbc4de46f3; prior auto cd-staging runs 50310316299, 50313574337 refused at authorize (unpinned), deploy skipped |
+| 7 | Single staging dispatch | DISPATCHED 14:18:54Z | run 50313859244 (sha X, release_branch, baseline 78e60434, tooling P); do NOT dispatch again |
+| 8 | Smoke + 97-case acceptance + verification list | DONE 15:20Z | run 50313859244: smoke 68/68, trusted-ci PASS; acceptance 64/88 (36 PASS + 28 COVERED_BY_TEST) vs 63/88 on 17 Dec (run 50099600852); only change J5-NEG-005 FAIL->PASS; 0 regressions; footer PASS both boards; synthetic jobs none live; details qa/STAGING_CYCLE_2026-12-18_VERIFICATION.md |
+| 9 | Auth-acceptance proposal + zero-credit cleanup risk | DONE (proposal; fix not built) | qa/AUTH_ACCEPTANCE_PROPOSAL_2026-12-18.md; 66 identity cases in 8 groups; cleanup UNSAFE: matrix_signin.py:2418-2449 _no_credit_refused diffs against empty baseline when job list fails and closes new[0] (may not be run-created); fix = abort if baseline unreadable, close only POST-returned ids, page lists, read back |
+| 10 | Consolidated report | DONE 18 Dec | given to operator in chat |
+
+Next action: cycle COMPLETE. Production NO-GO. Open: build zero-credit cleanup fix before staff testing; operator decision on auth proposal; J3-SEARCH-003 404-vs-410 root cause; robots.txt Sitemap (J6-SMOKE-001).
+Note: this tracker copy lives on the session branch claude/admiring-albattani-8ooel1 during the cycle; merged to main after the dispatch so main CI does not interfere with P.
+
 ## HARD EXPECTATION (operator, 7 Dec 21:32 CET): Strategies CV import, 0 margin of error
 1. No extension: Strategies deletes both exports about 7 days after their email. Import inside that window.
 2. 0.00 failures: every CV in 5104.zip (.IE) and 5105.zip (.CO.UK) is in R2 and mapped to its account on the right site.
