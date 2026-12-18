@@ -1342,10 +1342,17 @@ PG_BASE = (
     "export const employerSlug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-');\n"
     "export const p = TEMPLATES.job;\n"
     "export function mark(w, h) {\n"
-    "  return `<span class=\"bcorp\" title=\"${BCORP_NOTE}\"><img src=\"/b.svg\" alt=\"${BCORP_ALT}\" "
+    "  let markHtml = '';\n"
+    "  markHtml = `<span class=\"bcorp\" title=\"${BCORP_NOTE}\"><img src=\"/b.svg\" alt=\"${BCORP_ALT}\" "
     "width=\"${w}\" height=\"${h}\"></span><p>${OTHER_NOTE}</p>`;\n"
+    "  return { markHtml };\n"
     "}\n"
 )
+# The pre-round-4 PG_BASE shape: mark() returned the template itself. Its caller could compare or index the
+# result unseen (`mark().includes(..)`), so a `return`ed template now fails closed.
+PG_BASE_RETURN = PG_BASE.replace(
+    "  let markHtml = '';\n  markHtml = `", "  return `").replace("`;\n  return { markHtml };\n", "`;\n")
+assert PG_BASE_RETURN.count("return `<span") == 1
 NOTE = "'B Corp Certification is a benchmark'"
 
 
@@ -1462,6 +1469,15 @@ def test_real_pages_js_tokenizes_and_declares_the_constants():
 EVIL = "'x onerror=alert(1)'"
 
 
+def _assigned(use: str) -> str:
+    """`return `...`;` rewritten as the holder shape (`let v = ''; v = `...`; return { v };`), so a fixture written to
+    reach an HTML-context check still reaches it now that a returned template fails closed on position."""
+    out, n = re.subn(r"return (`.*`)( \+ x)?;", lambda m: f"let v = '';\n  v = {m.group(1)}{m.group(2) or ''};\n"
+                     "  return { v };", use, count=1)
+    assert n == 1, use
+    return out
+
+
 def _tc_use_impact(sa_repo, use: str, new_value: str = EVIL):
     base = PG_BASE + use
     return _pg_impact(sa_repo, _pg_sub(NOTE, new_value, base), base_text=base)
@@ -1485,31 +1501,31 @@ def _tc_use_impact(sa_repo, use: str, new_value: str = EVIL):
     ("export const p7 = () => `<b>${BCORP_NOTE}</b>`;\n", "opens after '=>'"),
     ("export function p8(el) { el.innerHTML = `<b>${BCORP_NOTE}</b>`; }\n", "plain identifier"),
     ("export const p9 = `<b>${BCORP_NOTE}</b>`;\n", "exported"),
-    ("export function p10(x) { return `<b>${BCORP_NOTE}</b>` + x; }\n", "followed by '+'"),
+    (_assigned("export function p10(x) { return `<b>${BCORP_NOTE}</b>` + x; }\n"), "followed by '+'"),
     # HTML position inside the template
-    ("export function h1() { return `<img alt=${BCORP_NOTE}>`; }\n", "HTML state 'bval'"),
-    ("export function h2() { return `<img ${BCORP_NOTE}>`; }\n", "HTML state 'battr'"),
-    ("export function h3() { return `<img data-${BCORP_NOTE}=\"1\">`; }\n", "HTML state 'attr'"),
-    ("export function h4() { return `<${BCORP_NOTE}>x</b>`; }\n", "HTML state 'open'"),
-    ("export function h5() { return `<img src=\"x\" onerror=\"${BCORP_NOTE}\">`; }\n", "'onerror' is not on"),
-    ("export function h6() { return `<a href=\"${BCORP_NOTE}\">x</a>`; }\n", "'href' is not on"),
-    ("export function h7() { return `<img src=\"${BCORP_NOTE}\">`; }\n", "'src' is not on"),
-    ("export function h8() { return `<form action=\"${BCORP_NOTE}\"></form>`; }\n", "'action' is not on"),
-    ("export function h9() { return `<button formaction='${BCORP_NOTE}'></button>`; }\n", "'formaction' is not on"),
-    ("export function h10() { return `<b style=\"${BCORP_NOTE}\"></b>`; }\n", "'style' is not on"),
-    ("export function h11() { return `<i srcdoc=\"${BCORP_NOTE}\"></i>`; }\n", "'srcdoc' is not on"),
-    ("export function h12() { return `<object data=\"${BCORP_NOTE}\"></object>`; }\n", "'data' is not on"),
-    ("export function h13() { return `<script>${BCORP_NOTE}</script>`; }\n", "follows a <script>"),
-    ("export function h14() { return `<style>${BCORP_NOTE}</style>`; }\n", "follows a <style>"),
-    ("export function h15() { return `<svg><desc>${BCORP_NOTE}</desc></svg>`; }\n", "follows a <svg>"),
-    ("export function h16() { return `<textarea>${BCORP_NOTE}</textarea>`; }\n", "follows a <textarea>"),
+    (_assigned("export function h1() { return `<img alt=${BCORP_NOTE}>`; }\n"), "HTML state 'bval'"),
+    (_assigned("export function h2() { return `<img ${BCORP_NOTE}>`; }\n"), "HTML state 'battr'"),
+    (_assigned("export function h3() { return `<img data-${BCORP_NOTE}=\"1\">`; }\n"), "HTML state 'attr'"),
+    (_assigned("export function h4() { return `<${BCORP_NOTE}>x</b>`; }\n"), "HTML state 'open'"),
+    (_assigned("export function h5() { return `<img src=\"x\" onerror=\"${BCORP_NOTE}\">`; }\n"), "'onerror' is not on"),
+    (_assigned("export function h6() { return `<a href=\"${BCORP_NOTE}\">x</a>`; }\n"), "'href' is not on"),
+    (_assigned("export function h7() { return `<img src=\"${BCORP_NOTE}\">`; }\n"), "'src' is not on"),
+    (_assigned("export function h8() { return `<form action=\"${BCORP_NOTE}\"></form>`; }\n"), "'action' is not on"),
+    (_assigned("export function h9() { return `<button formaction='${BCORP_NOTE}'></button>`; }\n"), "'formaction' is not on"),
+    (_assigned("export function h10() { return `<b style=\"${BCORP_NOTE}\"></b>`; }\n"), "'style' is not on"),
+    (_assigned("export function h11() { return `<i srcdoc=\"${BCORP_NOTE}\"></i>`; }\n"), "'srcdoc' is not on"),
+    (_assigned("export function h12() { return `<object data=\"${BCORP_NOTE}\"></object>`; }\n"), "'data' is not on"),
+    (_assigned("export function h13() { return `<script>${BCORP_NOTE}</script>`; }\n"), "follows a <script>"),
+    (_assigned("export function h14() { return `<style>${BCORP_NOTE}</style>`; }\n"), "follows a <style>"),
+    (_assigned("export function h15() { return `<svg><desc>${BCORP_NOTE}</desc></svg>`; }\n"), "follows a <svg>"),
+    (_assigned("export function h16() { return `<textarea>${BCORP_NOTE}</textarea>`; }\n"), "follows a <textarea>"),
     ("export function h17() { const s = `${BCORP_NOTE}`; return s; }\n", "no tag before it"),
     ("export function h18() { const s = `${BCORP_NOTE}<b></b>`; return s; }\n", "no tag before it"),
-    ("export function h19() { return `<p>${BCORP_NOTE}`; }\n", "does not close"),
-    ("export function h20() { return `<p title=\"${BCORP_NOTE}`; }\n", "does not close"),
-    ("export function h21() { return `<p></p><!-- ${BCORP_NOTE} --><p></p>`; }\n", "cannot classify"),
-    ("export function h22() { return `<p>\\n${BCORP_NOTE}</p>`; }\n", "backslash"),
-    ("export function h23(attrs) { return `<img ${attrs} title=\"${BCORP_NOTE}\">`; }\n", "another interpolation"),
+    (_assigned("export function h19() { return `<p>${BCORP_NOTE}`; }\n"), "does not close"),
+    (_assigned("export function h20() { return `<p title=\"${BCORP_NOTE}`; }\n"), "does not close"),
+    (_assigned("export function h21() { return `<p></p><!-- ${BCORP_NOTE} --><p></p>`; }\n"), "cannot classify"),
+    (_assigned("export function h22() { return `<p>\\n${BCORP_NOTE}</p>`; }\n"), "backslash"),
+    (_assigned("export function h23(attrs) { return `<img ${attrs} title=\"${BCORP_NOTE}\">`; }\n"), "another interpolation"),
     # the constant used outside a template
     ("export const o1 = 'B: ' + BCORP_NOTE;\n", "used other than"),
     ("export const o2 = { [BCORP_NOTE]: 1 };\n", "used other than"),
@@ -1562,10 +1578,32 @@ def test_real_pages_js_usage_still_exempt(sa_repo, old, new):
     "export function s2() { return `<abbr title='${BCORP_NOTE}'>B</abbr>`; }\n",
     "export function s3() { return `<br/><em>${BCORP_NOTE}</em>`; }\n",
 ])
+def test_text_constant_safe_contexts_returned_now_fail_closed(sa_repo, use):
+    # round 4: the same safe HTML contexts, but `return`ed: the caller may compare or index the string unseen
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use, "'B Corp reworded'"), "opens after 'return'")
+
+
+@pytest.mark.parametrize("use", [
+    _assigned("export function s1() { return `<p class=\"x\">${BCORP_NOTE}</p>`; }\n"),
+    _assigned("export function s2() { return `<abbr title='${BCORP_NOTE}'>B</abbr>`; }\n"),
+    _assigned("export function s3() { return `<br/><em>${BCORP_NOTE}</em>`; }\n"),
+])
 def test_text_constant_safe_contexts_stay_exempt(sa_repo, use):
     imp = _tc_use_impact(sa_repo, use, "'B Corp reworded'")
     assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
     assert imp["propagated"] == {}
+
+
+def test_text_constant_returned_template_bypass_fails_closed(sa_repo):
+    # round-4 bypass (a): a returned template, then read as a string by the caller
+    use = ("export function f() { return `<p>${BCORP_NOTE}</p>`; }\n"
+           "export const g = () => f().includes('B Corp');\n")
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use), "opens after 'return'")
+
+
+def test_text_constant_old_return_shaped_mark_fails_closed(sa_repo):
+    imp = _pg_impact(sa_repo, _pg_sub(NOTE, "'B Corp reworded'", PG_BASE_RETURN), base_text=PG_BASE_RETURN)
+    _assert_pg_propagates(imp, "opens after 'return'")
 
 
 def test_real_pages_js_every_use_is_in_a_safe_context():
@@ -1573,6 +1611,8 @@ def test_real_pages_js_every_use_is_in_a_safe_context():
     assert src.count("${BCORP_NOTE}") == 3 and src.count("${BCORP_ALT}") == 3
     decls = gate._text_const_decls(gate._js_tokens(src), {"BCORP_NOTE", "BCORP_ALT"})
     assert isinstance(decls, dict), decls
+    holders, keys, _ = gate._text_const_sink_keys(gate._js_tokens(src), {"BCORP_NOTE", "BCORP_ALT"})
+    assert holders == {"bcorp", "hdrBcorp", "bcorpFooter"} and keys == {"bcorp", "hdr_bcorp", "bcorp_footer"}
 
 
 
@@ -1602,7 +1642,7 @@ def _holder_fn(name: str, misuse: str, ret: str = "return { x };") -> str:
     (_holder_fn("b11b", "", "return { x }[c];"), "holder x used outside"),
     (_holder_fn("b12", "const z = x;"), "holder x used outside"),
     (_holder_fn("b13", "f(function () { return { x }; });"), "holder x used outside"),
-    (_holder_fn("b14", "", "return `<b>${x}</b>`;"), "returned inside a template"),
+    (_holder_fn("b14", "", "return `<b>${x}</b>`;"), "opens after 'return'"),
     (_holder_fn("b15", "x = 'a' + c;"), "assigned something other than"),
     (_holder_fn("b16", "let w = '';\n  w = `<p>${x}</p>`;", "return { x, n: w.length };"), "holder w used outside"),
     ("x = `<p>${BCORP_NOTE}</p>`;\nexport function b17() { return { x }; }\n", "not declared exactly once"),
@@ -1689,3 +1729,83 @@ def test_non_dict_shell_with_url_path_propagates(sa_repo):
     # same members, new order: only the non-dict guard stops this reaching per-site indexing
     imp = _sa_impact(r2, _sa_text(shell=["https://b.example/", "https://a.example/"]))
     _assert_propagates(imp, "non-content export SHELL changed")
+
+
+# ── text constants: the holders' object keys are read only as TEMPLATES placeholders (round-4 bypass b) ─────────────
+# shellCtx returns the holders as `bcorp`, `hdr_bcorp`, `bcorp_footer`. Any read of those keys outside a {{key}}
+# placeholder in site_assets TEMPLATES (property access, ['key'], destructuring, an `if`, another module) fails closed,
+# as does a changed module that substitutes {{...}} placeholders. Probes sit in admin.js / other.js (unchanged unless
+# stated), so the holder and string checks inside pages.js cannot be what catches them.
+
+ADMIN_HEAD = "import { p } from './pages.js';\n"
+SINK_TPL = {
+    "_shell": ("<html><body><header>{{hdr_bcorp}}</header>{{content}}<footer>{{bcorp_footer}}"
+               "<p class=\"bcorp-line\">{{bcorp}}</p><i class=\"bcorp\"></i></footer><script>theme()</script></body></html>"),
+    "job": "<h1>{{title}}</h1>",
+}
+RENDER_JS = ("export function render(t, c) {\n"
+             "  return t.replace(/\\{\\{([a-zA-Z0-9_:]+)\\}\\}/g, (m, k) => c[k]);\n}\n")
+
+
+def _tc_sink_impact(sa_repo, files: dict | None = None, sha_files: dict | None = None, tpl=None, shell=None,
+                    pages_extra: str = ""):
+    r, _ = sa_repo
+    _write(r, SA, _sa_text(SINK_TPL if tpl is None else tpl, shell))
+    for f, t in (files or {}).items():
+        _write(r, W + f, t)
+    base = PG_BASE + REAL_USE + pages_extra
+    _write(r, PG, base)
+    b = _commit(r, "sink base")
+    _write(r, PG, _pg_sub(NOTE, "'B Corp reworded'", base))
+    for f, t in (sha_files or {}).items():
+        _write(r, W + f, t)
+    sha = _commit(r, "sink change")
+    return gate.compute_impact(r, b, sha, _tc_policy(), _cases()[0])
+
+
+@pytest.mark.parametrize("files,why", [
+    ({"admin.js": ADMIN_HEAD + "export const k1 = (c) => c.bcorp.length > 3;\n"}, "key bcorp read in"),
+    ({"admin.js": ADMIN_HEAD + "export const k2 = (c) => c['hdr_bcorp'];\n"}, "key hdr_bcorp named by a string"),
+    ({"admin.js": ADMIN_HEAD + "export const k3 = ({ bcorp_footer }) => bcorp_footer;\n"}, "key bcorp_footer read"),
+    ({"admin.js": ADMIN_HEAD + "export function k4(c) { if (c.hdr_bcorp) return 1; return 0; }\n"},
+     "key hdr_bcorp read in"),
+    ({"other.js": "export const k5 = (c) => c?.bcorp_footer;\n"}, "key bcorp_footer read in"),
+    ({"admin.js": ADMIN_HEAD + "export const k6 = (c) => c['\\x62corp'];\n"}, "key bcorp named by a string"),
+    ({"admin.js": ADMIN_HEAD + "export const k7 = (r, c) => r('<p>{{bcorp}}</p>', c);\n"},
+     "placeholder outside site_assets TEMPLATES"),
+    ({"admin.js": ADMIN_HEAD + "const x = 1 / 2 / 3; export const k8 = (c) => c.bcorp;\n"}, "does not tokenize"),
+])
+def test_text_constant_key_sink_read_fails_closed(sa_repo, files, why):
+    _assert_pg_propagates(_tc_sink_impact(sa_repo, files), why)
+
+
+def test_text_constant_key_sink_in_pages_js_fails_closed(sa_repo):
+    imp = _tc_sink_impact(sa_repo, pages_extra="export const k9 = (c) => c.hdr_bcorp;\n")
+    _assert_pg_propagates(imp, "key hdr_bcorp used in")
+
+
+@pytest.mark.parametrize("tpl,shell,why", [
+    ({**SINK_TPL, "bcorp": "<b>x</b>"}, None, "key bcorp is a key in site_assets"),
+    (None, {**SA_SHELL, "ie": {**SA_SHELL["ie"], "x": "{{hdr_bcorp}}"}}, "placeholder outside site_assets TEMPLATES"),
+    (None, {**SA_SHELL, "ie": {**SA_SHELL["ie"], "x": "bcorp_footer"}}, "key bcorp_footer named by a string"),
+])
+def test_text_constant_key_sink_site_assets_fails_closed(sa_repo, tpl, shell, why):
+    _assert_pg_propagates(_tc_sink_impact(sa_repo, tpl=tpl, shell=shell), why)
+
+
+def test_text_constant_key_sink_changed_renderer_fails_closed(sa_repo):
+    imp = _tc_sink_impact(sa_repo, {"other.js": RENDER_JS},
+                          {"other.js": RENDER_JS.replace("c[k]", "String(c[k]).slice(0, 9)")})
+    _assert_pg_propagates(imp, "the renderer is not provably plain")
+
+
+def test_text_constant_key_sink_real_shape_stays_exempt(sa_repo):
+    # REAL_USE returns the three keys; TEMPLATES reads them only as {{key}} (class="bcorp" / bcorp-line are markup);
+    # an unchanged renderer module and markup text naming bcorp elsewhere are fine.
+    files = {"other.js": RENDER_JS,
+             "admin.js": ADMIN_HEAD + "export const badge = () => `<i class=\"bcorp bcorp-line\"></i>`;\n"}
+    imp = _tc_sink_impact(sa_repo, files)
+    assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
+    assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
+    assert "{{bcorp}}" in imp["content_only"][PG]["evidence"] or "placeholder" in imp["content_only"][PG]["evidence"]
+
