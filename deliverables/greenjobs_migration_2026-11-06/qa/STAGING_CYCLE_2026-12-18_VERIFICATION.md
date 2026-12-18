@@ -174,3 +174,95 @@ jobs0 = None -> empty set, then closes `new[0]`) remains latent for the day thes
 4. Gate FAIL problems (24) are the same set as 17 Dec minus J5-NEG-005; all causes are pre-existing (staff identity, NOT-BUILT, test-file changes voiding COVERED_BY_TEST).
 5. No missing evidence files: 5 matrix files (186 rows each), staging_evidence, gate, trusted_ci, trusted_ci_verify, smoke, ledger (2 lines), deploy_record, summary present.
 6. Unresolved: J3-SEARCH-003 probes got 404 (cause not established); 9 synthetic-job cases closed with HTTP 200 but no read-back (see §5); cross-country sign-in through a real inbox and real zone routes not verified; A6 rules not re-measured in a browser/axe on X (release_a_verify.js not run).
+
+## Follow-up 18 Dec (A6, cleanup, redirects, J3)
+
+Read-only. GETs to staging and live pages, plus one SELECT on staging D1. No writes, no deploy. Deployed version
+confirmed via `/api/health` on both staging boards: `release 08ee303a528cfc6a73e560f1ba2bcfaf3976ff9e` (15:18Z). The
+A6 script records `sha=null` (no `[data-sha]` in pages); X is identified by `/api/health`, not by the script.
+
+### A. A6 re-measured on X with `release_a_verify.js`: patches 0001-0003 VERIFIED deployed; A6 rules not all met (unchanged)
+Script: `qa/evidence_2026-12-18/data/release_a_verify.js` (branch `claude/gj-gonogo-1215-1797357025`). Usage:
+`node release_a_verify.js [baseIE] [baseUK] > out.json`. It was run unmodified with default bases (staging pages.dev)
+at 15:13Z, with Playwright Chromium and axe-core 4.10.2 in `scratchpad/a6/axe/`. The 17 Dec axe version is not
+recorded. Output: `scratchpad/a6/ra_08ee.json`. Baseline: `scratchpad/a6/ra_c7dc.json` (c7dc2403, same script).
+Coverage: 8 runs (IE/UK x 1440/390 x light/dark), on home (+ typeahead "eco"), jobs (+ #fit, palette), and one job
+page (`/ie/jobs/11501648/`, `/uk/jobs/11501574/`). All pages returned 200 with 0 page errors.
+The script outputs measurements only. The verdicts below are derived from them.
+
+| Rule / patch | c7dc2403 (17 Dec) | X (now) | Verdict |
+|---|---|---|---|
+| 0001 typeahead kind label 0.85rem (rule 4/5) | text 0.95, kind **0.7**, sub 0.85 | text 0.95, kind **0.85**, sub 0.85; 7 rows, no clip, ArrowDown active, axe 0 | PASS (fixed) |
+| 0001 phone `.sect h3` clipping | 4 clips | 0 | PASS (fixed) |
+| 0001 map-list contrast (axe color-contrast) | 4 | 0 | PASS (fixed) |
+| 0002 tooltip (axe aria-tooltip-name) | 24 | 0 | PASS (fixed) |
+| 0003 marquee (axe aria-hidden-focus) | 16 | 0 | PASS (fixed) |
+| axe total, all pages + typeahead/#fit/palette | 44 nodes | **0** | PASS |
+| Keyboard: focusable without a focus ring (14 tabs) | 0 | 0 | PASS |
+| Horizontal overflow | 0 | 0 | PASS |
+| Light = dark (size maps per page) | equal | equal (0 differences) | PASS |
+| Rule 1 nav 0.95rem | header nav 0.95; script's broad `nav a` also catches 0.9 links ("About us", "Testimonials") | same | PASS per the 13 Dec scope (`release_a_scope_trace.md` §3), unchanged |
+| Rules 2/3 buttons 0.98, large 1.05/1.08 | 0.98, 1.05 (desktop) and 1.08 (phone) present. Script's `button` also catches cookie "Accept"/"Settings" 0.85 and others | same | PASS per scope, unchanged |
+| Rule 5 small text 0.85/0.9/1.0 | exempt 0.72 (search labels, kbd hints); below range, outside the rule: 0.625 "Advertisement", 0.62 "Hiring this week"; UK job chart 0.75/0.813 | same | unchanged from c7dc2403. Ad/badge were already open on 18 Dec. The UK job chart text is newly surfaced here (not in the 13 Dec table; rule 7 says chart text is not touched), and is pre-existing |
+| Rule 6 one section-heading size | 3.6 plus one home H2 at 2.4 (phone 2.0/1.6); 0.85 h2 eyebrows; job-page H2 2.2 | same | PASS with the known exceptions (home 2.4, job H2 2.2 already open), unchanged |
+| Rule 7 sub-headings 1.2-1.35 | 1.2/1.25 present | same | unchanged |
+
+Other differences against 17 Dec: none in nav/button/heading/label/small size sets. The one exception is the
+UK job page: the 0.85 cookie-banner buttons show in one theme run on each date and not the other, so this is
+run-order flake. Home "clipped" entries are `span.vh` (visually hidden by design). Job-page clips (12 per 8 runs)
+are the same as on 17 Dec. **Verdict: the A6 patches are now verified deployed and rendered on X (closes the
+NOT VERIFIED gap from the 18 Dec correction for home/jobs/job/typeahead). Ask pages are still not measured. The
+typography size sets are identical to c7dc2403, so there are no regressions. The open A6 exceptions stay as recorded.**
+
+### B. Synthetic-job clean-up: 0 open synthetic jobs on staging D1 (VERIFIED)
+Ids were not recorded. `matrix_staging_write.json` for J1-POST-001/002/005 and J5-NEG-001/003/004/006 holds
+only "close ie/uk job | HTTP 200". `deploy_job.log` holds ids only for smoke (`gj-87fd169a…`, `gj-30fbcdc7…`).
+The token in `scratchpad/.cf` is active and reaches exactly one account, `6b0991735e0b…` (GreenJobs). Staging-gj D1
+is `greenjobs-staging` `0fdfac64-cd0f-47f0-b59e-9ada16d6ec21` (wrangler `env.staging-gj` and `env.staging-gj-uk`,
+release branch). One SELECT was run via `POST /accounts/{id}/d1/database/{id}/query`: open jobs (`status != 'closed'`)
+WHERE (`source='console' AND created_at >= '2026-12-18'`) OR employer `contact_email LIKE 'matrix-%@example.com'`
+OR title LIKE `%matrix%` / `%cd-staging-%` OR `apply_email`/`created_by LIKE '%@example.com'`.
+**Result: 0 rows** (rows_read 73,932, changes 0).
+Predicate coverage, from code on the release branch: both job insert paths write `source='console'`
+(`routes/admin.js:307` SQL_JOB_UPSERT, `sql_0003.js:94` EMPLOYER_JOB_INSERT). They write `created_at = nowIso()`
+(ISO `…Z`, `util.js:39`). So every job the 14:53-15:00Z run created today is in clause 1, whatever its title.
+Spot check by public page: J5-NEG-005's `gj-ea9b385a…` (IE) and `gj-043a4bf1…` (UK), and smoke's `gj-87fd169a…` /
+`gj-30fbcdc7…`, all answer **410** now. Positive-control query, if the caller wants the denominator (not run:
+the brief allowed one SELECT): the same WHERE without the status filter, `GROUP BY status`.
+
+### C. pages.dev token drop on cross-country redirect: BY DESIGN, not a regression
+Re-probed now (pages.dev, `t=abc123`): `/uk/account/verify?t=` and `/uk/account/?t=` on the IE host give 302 to
+`https://greenjobs-gj-stg-uk.pages.dev/uk/account/` with the token dropped, `no-store`, `no-referrer`. UK -> IE is
+the mirror. Token-free requests give 301 `public, max-age=3600`.
+Source: commit `2435e0c7f` (17 Dec, "wrong-edition redirect never carries a sign-in token across domains", Worker
+`platform_worker/src/index.js` + `wrong_edition_token.test.mjs`). It is an ancestor of c7dc2403, NOT of live
+78e6043. It answers 302, no-store, no-referrer with the token dropped, to that edition's account page, on purpose:
+a token must never cross domains. The 17 Dec note §5 recorded the identical pages.dev behaviour, so this is
+unchanged since 17 Dec.
+PR #92 0005 (`65ae8f9f6`) is a different path: same-edition hops (apex twin and workers.dev -> board host). It
+keeps `?t=` because the hop stays on the same edition, and makes those redirects `no-store` + `no-referrer`. That
+matches what workers.dev shows. A workers.dev cross-path request then lands on the board host's wrong-edition rule
+and loses the token there.
+Live 78e6043 has neither commit. The redirect comes from the Worker (`2435e0c7f` changes `platform_worker/src/index.js`). Per the 17 Dec note §5,
+staging Pages `_routes.json` sends these paths to the Worker. The 302 itself carries no `x-gj-render` header. The only `_headers` on the release branch is the 2026-09-22 site.
+
+### D. J3-SEARCH-003 404 vs 410: UNRESOLVED (application 410 path proven working)
+- Worker: `routes/board.js:209-218`. A job slug not among live jobs is looked up with `SELECT title,status FROM
+  jobs WHERE id=? AND site=?`, giving 410 when the row exists and is not draft, else 404. Slug->id is `idOfSlug`
+  (`board.js:36`, `SLUG_RE` `\d{1,20}` or `(gj|gaia|broadbean|idibu|logicmelon)-[A-Za-z0-9-]{1,64}`). Responses
+  200/404/410 are edge-cached (`index.js:193`).
+- Controls now (GET): staging IE `gj-87fd169a…` 410 (also with the run's `?mx=cd-staging-50313859244-1` bust, and
+  with the runner's UA + dummy CF-Access headers). `gj-30fbcdc7…` 410. J5-NEG-005 jobs IE/UK 410. Unknown gj uuid 404.
+  Live `www.greenjobs.ie/ie/jobs/gj-87fd169a…/` gives 404, as expected: that is a staging-only id.
+- Runner (`matrix_run.py` on main, `closed_slugs` :232, probe loop :1839-1876): `{www}/{ed}/jobs/{slug}/?mx=<run_id>`
+  from `/api/admin/jobs?limit=50&status=closed` (newest `updated_at` first). The probed slugs are not recorded in
+  the evidence.
+- Contradiction not explained: the smoke-closed `gj-87fd169a`/`gj-30fbcdc7` (closed ≤ 14:45Z) should be among
+  IE's newest closed rows when J3 ran at 14:46Z, and they answer 410 now. Yet all 10 IE probes got 404.
+  Candidate causes, none proven:
+  1. (weak) The admin list order or content differs from what was assumed. `closed_slugs` already filters on site.
+  2. (lead) A slug over 64 characters, which SLUG_RE rejects with 404 but `closed_slugs` accepts. Possible for non-gj
+     sources.
+  3. (weak) A 404 edge-cached for the probe URL. Each run has its own `?mx=` buster.
+- Next step, not done: have the runner record the probed URLs, or run a SELECT of the 50 newest closed ids per site
+  (id length, source). No fix made.
