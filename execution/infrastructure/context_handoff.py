@@ -90,9 +90,9 @@ def session_args(branch: str | None = None, create: bool = False) -> dict:
     """create_session arguments that start the new cloud session INSIDE the repo (so its hooks load).
     create=True (the session-args subcommand): on detached HEAD, create the local handoff branch at HEAD."""
     rev = branch or handoff_branch()
-    if create and branch is None and _detached() and rev != "main":
-        if _git("rev-parse", "--verify", "-q", f"refs/heads/{rev}")[0] != 0:
-            _git("branch", rev, "HEAD")
+    if (create and branch is None and _detached() and rev != "main"
+            and _git("rev-parse", "--verify", "-q", f"refs/heads/{rev}")[0] != 0):
+        _git("branch", rev, "HEAD")
     return {"source_url": REPO_URL, "source_revision": rev}
 
 
