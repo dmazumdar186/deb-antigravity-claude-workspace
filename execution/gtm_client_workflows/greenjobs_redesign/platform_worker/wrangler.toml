@@ -376,7 +376,7 @@ LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging.greenjobs.workers.dev":"ie","greenjobs-gj-stg-ie.pages.dev":"ie"}'   # pages.dev: the board host, reached through the Pages service binding (deploy/pages_proxy, GAP 1)
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token (environments.json _access_note; board_otp 2-6 Dec): staging-only Access app on the pages.dev board hosts' /admin + /api/admin, One-time PIN
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"   # that app's AUD (not a secret: it is in every JWT); workers.dev has no Access in front, so the Worker refuses admin there
-STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
+STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie,debolshop@gmail.com"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
 ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"
 STAFF_IDP_ENABLED = "1"          # staff sign-in fallback IdP (src/staff_idp.js); 404 until its 3 secrets are set (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = "https://greenjobs-platform-staging.greenjobs.workers.dev/api/staff-idp"
@@ -492,7 +492,7 @@ LIVE_CONFIRM = ""
 HOST_SITE_MAP = '{"greenjobs-platform-staging-uk.greenjobs.workers.dev":"uk","greenjobs-gj-stg-uk.pages.dev":"uk"}'
 ACCESS_TEAM_DOMAIN = "misty-sea-a24f.cloudflareaccess.com"   # access = board_service_token: the same staging-only Access app also covers greenjobs-gj-stg-uk.pages.dev/admin + /api/admin
 ACCESS_AUD = "7b57bd9b8c076b5474874b7537358ae3709092314b9947c97c543012c8fe5e55"
-STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
+STAFF_EMAILS = "accounts@gaiatalent.com,debanjan@prodcraft.fyi,diana@greenjobs.ie,keith@gaiatalent.com,rashieda.ely@greenjobs.ie,rashieda@greenjobs.ie,debolshop@gmail.com"   # operator 4 Dec: the six staff addresses on every staff list (staff_idp.test.mjs pins it)
 ACCESS_SERVICE_TOKEN_IDS = "77fce93529c875b10d5f39cbc79dcaa9.access"
 STAFF_IDP_ENABLED = "0"          # staff sign-in fallback IdP (src/staff_idp.js): "1" + STAFF_IDP_* + 3 secrets (runbook qa/STAFF_SIGNIN_FALLBACK.md)
 STAFF_IDP_ISSUER = ""            # e.g. "https://www.greenjobs.ie/api/staff-idp"
