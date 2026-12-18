@@ -8,14 +8,14 @@ Directive (operator, 18 Dec ~13:45Z, verbatim essentials): PR #91 @6d35f27 and P
 | 2 | Merge PR #92 (release) | DONE 18 Dec | merge commit 7d54ebc4678f602a33fb3c2f74e6560e6912235d; 4/4 checks green on 9bf7c14 |
 | 3 | Footer correction (PR #93 -> release) | DONE 18 Dec | merge 08ee303a; commit 6dfb7c48; CI 4/4 green; local build tests 98 passed; independent audit WARNINGS (demo site/ not rebuilt, not deployed); red-team 4/4 PASS on PR text; _shell.html (head office + copyright), chooser.html, 404root.html, site_assets.gen.js regenerated (--check ok), tests/greenjobs_redesign/test_footer_entity.py (4 pass; 4 fail on old copy) |
 | 4 | X = release tip after footer merge | DONE | X = 08ee303a528cfc6a73e560f1ba2bcfaf3976ff9e |
-| 5 | Pin PR on main (additive) | DONE (PR #94 open, CI pending) | commit 7e5e327c, +1 line; release_branch_gate.py PASS locally |
-| 6 | Merge pin -> P | TODO | |
-| 7 | Single staging dispatch | TODO | |
+| 5 | Pin PR on main (additive) | DONE (PR #94, 7/7 checks green) | commit 7e5e327c, +1 line; release_branch_gate.py PASS locally |
+| 6 | Merge pin -> P | DONE 14:18Z | P = eb48fbc30362141ffa2a99ab1ec4f9cbc4de46f3; prior auto cd-staging runs 50310316299, 50313574337 refused at authorize (unpinned), deploy skipped |
+| 7 | Single staging dispatch | DISPATCHED 14:18:54Z | run 50313859244 (sha X, release_branch, baseline 78e60434, tooling P); do NOT dispatch again |
 | 8 | Smoke + 97-case acceptance + verification list | TODO | |
 | 9 | Auth-acceptance proposal + zero-credit cleanup risk | DRAFTED | 66 identity cases in 8 groups; cleanup UNSAFE: matrix_signin.py:2418-2449 _no_credit_refused diffs against empty baseline when job list fails and closes new[0] (may not be run-created); fix = abort if baseline unreadable, close only POST-returned ids, page lists, read back |
 | 10 | Consolidated report | TODO | |
 
-Next action: PR #94 CI green + release-branch auto CI/cd-staging (unpinned) finished -> merge #94 -> P -> single dispatch.
+Next action: wait for run 50313859244 (smoke + 97-case matrix), download artifacts, verify list, report.
 Note: this tracker copy lives on the session branch claude/admiring-albattani-8ooel1 during the cycle; merged to main after the dispatch so main CI does not interfere with P.
 
 ## HARD EXPECTATION (operator, 7 Dec 21:32 CET): Strategies CV import, 0 margin of error
