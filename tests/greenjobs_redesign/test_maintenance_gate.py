@@ -1454,6 +1454,127 @@ def test_real_pages_js_tokenizes_and_declares_the_constants():
     assert sorted(decls.values()) == ["BCORP_ALT", "BCORP_NOTE"], decls
 
 
+# ── text constants: every use must sit in a safe HTML context (round-2 audit MEDIUM) ─────────────────────────────
+# Each use of a listed constant must be element text between tags, or the quoted value of an allowlisted attribute
+# (alt, title, aria-label), in a template that is a whole statement value (`IDENT = `...`;` or `return `...`;`)
+# outside any call, `new`, argument list or other template. Anything else fails closed: the module propagates.
+
+EVIL = "'x onerror=alert(1)'"
+
+
+def _tc_use_impact(sa_repo, use: str, new_value: str = EVIL):
+    base = PG_BASE + use
+    return _pg_impact(sa_repo, _pg_sub(NOTE, new_value, base), base_text=base)
+
+
+@pytest.mark.parametrize("use,why", [
+    # templates inside a call, `new`, argument list or array (the enclosure check)
+    ("export function e1(fn) { fn(() => { return `<b>${BCORP_NOTE}</b>`; }); }\n", "inside a call"),
+    ("export function e2() { setTimeout(function () { return `<b>${BCORP_NOTE}</b>`; }, 0); }\n", "inside a call"),
+    ("export function e3() { return [function () { return `<b>${BCORP_NOTE}</b>`; }]; }\n", "inside a call"),
+    ("export function e4() { new Promise(() => { return `<b>${BCORP_NOTE}</b>`; }); }\n", "inside a call"),
+    ("export function e5() { return `<p>${`<b>${BCORP_NOTE}</b>`}</p>`; }\n", "another template"),
+    # a template opening directly after ( or as a call argument: eval, fn, new Function, setTimeout (enclosure)
+    ("export function p1() { eval(`<b>${BCORP_NOTE}</b>`); }\n", "inside a call"),
+    ("export function p2(fn) { fn(`<b>${BCORP_NOTE}</b>`); }\n", "inside a call"),
+    ("export const p3 = () => new Function(`<b>${BCORP_NOTE}</b>`);\n", "inside a call"),
+    ("export function p4() { setTimeout(`<b>${BCORP_NOTE}</b>`, 0); }\n", "inside a call"),
+    ("export function p5() { return (`<b>${BCORP_NOTE}</b>`); }\n", "inside a call"),
+    ("export function p6(fn) { fn(1, `<b>${BCORP_NOTE}</b>`); }\n", "inside a call"),
+    # template position: only `IDENT = `...`;` (not exported) or `return `...`;`
+    ("export const p7 = () => `<b>${BCORP_NOTE}</b>`;\n", "opens after '=>'"),
+    ("export function p8(el) { el.innerHTML = `<b>${BCORP_NOTE}</b>`; }\n", "plain identifier"),
+    ("export const p9 = `<b>${BCORP_NOTE}</b>`;\n", "exported"),
+    ("export function p10(x) { return `<b>${BCORP_NOTE}</b>` + x; }\n", "followed by '+'"),
+    # HTML position inside the template
+    ("export function h1() { return `<img alt=${BCORP_NOTE}>`; }\n", "HTML state 'bval'"),
+    ("export function h2() { return `<img ${BCORP_NOTE}>`; }\n", "HTML state 'battr'"),
+    ("export function h3() { return `<img data-${BCORP_NOTE}=\"1\">`; }\n", "HTML state 'attr'"),
+    ("export function h4() { return `<${BCORP_NOTE}>x</b>`; }\n", "HTML state 'open'"),
+    ("export function h5() { return `<img src=\"x\" onerror=\"${BCORP_NOTE}\">`; }\n", "'onerror' is not on"),
+    ("export function h6() { return `<a href=\"${BCORP_NOTE}\">x</a>`; }\n", "'href' is not on"),
+    ("export function h7() { return `<img src=\"${BCORP_NOTE}\">`; }\n", "'src' is not on"),
+    ("export function h8() { return `<form action=\"${BCORP_NOTE}\"></form>`; }\n", "'action' is not on"),
+    ("export function h9() { return `<button formaction='${BCORP_NOTE}'></button>`; }\n", "'formaction' is not on"),
+    ("export function h10() { return `<b style=\"${BCORP_NOTE}\"></b>`; }\n", "'style' is not on"),
+    ("export function h11() { return `<i srcdoc=\"${BCORP_NOTE}\"></i>`; }\n", "'srcdoc' is not on"),
+    ("export function h12() { return `<object data=\"${BCORP_NOTE}\"></object>`; }\n", "'data' is not on"),
+    ("export function h13() { return `<script>${BCORP_NOTE}</script>`; }\n", "follows a <script>"),
+    ("export function h14() { return `<style>${BCORP_NOTE}</style>`; }\n", "follows a <style>"),
+    ("export function h15() { return `<svg><desc>${BCORP_NOTE}</desc></svg>`; }\n", "follows a <svg>"),
+    ("export function h16() { return `<textarea>${BCORP_NOTE}</textarea>`; }\n", "follows a <textarea>"),
+    ("export function h17() { const s = `${BCORP_NOTE}`; return s; }\n", "no tag before it"),
+    ("export function h18() { const s = `${BCORP_NOTE}<b></b>`; return s; }\n", "no tag before it"),
+    ("export function h19() { return `<p>${BCORP_NOTE}`; }\n", "does not close"),
+    ("export function h20() { return `<p title=\"${BCORP_NOTE}`; }\n", "does not close"),
+    ("export function h21() { return `<p></p><!-- ${BCORP_NOTE} --><p></p>`; }\n", "cannot classify"),
+    ("export function h22() { return `<p>\\n${BCORP_NOTE}</p>`; }\n", "backslash"),
+    ("export function h23(attrs) { return `<img ${attrs} title=\"${BCORP_NOTE}\">`; }\n", "another interpolation"),
+    # the constant used outside a template
+    ("export const o1 = 'B: ' + BCORP_NOTE;\n", "used other than"),
+    ("export const o2 = { [BCORP_NOTE]: 1 };\n", "used other than"),
+    ("export const o3 = { BCORP_NOTE: 1 };\n", "used other than"),
+    ("export function o4(f) { return f(BCORP_NOTE); }\n", "used other than"),
+    ("export function o5() { return BCORP_NOTE; }\n", "used other than"),
+    ("export { BCORP_NOTE };\n", "used other than"),
+    ("export const o7 = (x) => x !== BCORP_NOTE;\n", "used other than"),
+    ("export function o8() { return `<p>${BCORP_NOTE + 'x'}</p>`; }\n", "used other than"),
+])
+def test_text_constant_unsafe_use_fails_closed(sa_repo, use, why):
+    _assert_pg_propagates(_tc_use_impact(sa_repo, use), why)
+
+
+@pytest.mark.parametrize("value", ["'a ${b} c'", "'a \\\\ b'", "'say \"hi\"'", "'it\\'s'", "'a ` b'", "'a > b'"])
+def test_text_constant_value_with_template_or_quote_chars_fails_closed(sa_repo, value):
+    _assert_pg_propagates(_pg_impact(sa_repo, _pg_sub(NOTE, value)), "not plain text")
+
+
+# the real render/pages.js shape (lines ~86-88 at HEAD): quoted title/alt/aria-label values and <span> element text
+REAL_USE = (
+    "export function brand(root, BRIEF, BCORP_URL) {\n"
+    "  let bcorp = '';\n  let hdrBcorp = '';\n  let bcorpFooter = '';\n"
+    "  if (BRIEF.b_corp && BRIEF.bcorp_size) {\n"
+    "    const [w, h] = BRIEF.bcorp_size;\n"
+    "    bcorp = `<img class=\"bcorp\" src=\"${root}assets/logos/b-corp-logo.svg\" alt=\"${BCORP_ALT}\" "
+    "title=\"${BCORP_NOTE}\" width=\"${w}\" height=\"${h}\" loading=\"lazy\">`;\n"
+    "    hdrBcorp = `<a class=\"hdr__bcorp\" href=\"${BCORP_URL}\" target=\"_blank\" rel=\"noopener\" "
+    "title=\"${BCORP_NOTE}\" aria-label=\"${BCORP_ALT} (opens bcorporation.net in a new tab)\"><img "
+    "src=\"${root}assets/logos/b-corp-logo.svg\" alt=\"${BCORP_ALT}\" width=\"${w}\" height=\"${h}\"></a>`;\n"
+    "    bcorpFooter = `<p class=\"bcorp-line bcorp-line--footer\">${bcorp}<span>${BCORP_NOTE}</span></p>`;\n"
+    "  }\n  return [bcorp, hdrBcorp, bcorpFooter];\n}\n"
+)
+
+
+@pytest.mark.parametrize("old,new", [
+    (NOTE, "'B Corp Certification is a globally recognised benchmark for social and environmental performance.'"),
+    ("'Certified B Corporation'", "'Certified B Corporation (since 2021)'"),
+    (NOTE, EVIL),  # inert inside a quoted title value and <span> text: quoting is what makes it safe
+])
+def test_real_pages_js_usage_still_exempt(sa_repo, old, new):
+    base = PG_BASE + REAL_USE
+    imp = _pg_impact(sa_repo, _pg_sub(old, new, base), base_text=base)
+    assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
+    assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
+
+
+@pytest.mark.parametrize("use", [
+    "export function s1() { return `<p class=\"x\">${BCORP_NOTE}</p>`; }\n",
+    "export function s2() { return `<abbr title='${BCORP_NOTE}'>B</abbr>`; }\n",
+    "export function s3() { return `<br/><em>${BCORP_NOTE}</em>`; }\n",
+])
+def test_text_constant_safe_contexts_stay_exempt(sa_repo, use):
+    imp = _tc_use_impact(sa_repo, use, "'B Corp reworded'")
+    assert imp["content_only"][PG]["exempt"] is True, imp["content_only"][PG]
+    assert imp["propagated"] == {}
+
+
+def test_real_pages_js_every_use_is_in_a_safe_context():
+    src = (REPO / W / "render/pages.js").read_text(encoding="utf-8")
+    assert src.count("${BCORP_NOTE}") == 3 and src.count("${BCORP_ALT}") == 3
+    decls = gate._text_const_decls(gate._js_tokens(src), {"BCORP_NOTE", "BCORP_ALT"})
+    assert isinstance(decls, dict), decls
+
+
 # ── site_assets TEMPLATES unsafe markup and the two surviving mutations (audit finding 4) ──────────────────────────
 
 @pytest.mark.parametrize("markup,why", [

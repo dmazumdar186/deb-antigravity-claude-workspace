@@ -1172,8 +1172,17 @@ def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int
 
 # Named text constants (policy `text_constant_modules`): the only change a listed module may carry without
 # propagating is the plain-text value of a top-level `const NAME = '<text>';` whose NAME is listed and which is used
-# nowhere but as `${NAME}` inside an untagged template literal that is not compared or indexed.
-_TEXT_CONST_FORBIDDEN = re.compile(r"[<>\"'`&\\]|\{\{|javascript\s*:", re.I)
+# nowhere but as `${NAME}` inside an untagged template literal that is not compared or indexed, and EVERY such use
+# sits in a safe HTML context (_text_const_use_ctx): element text between tags, or a quoted value of an allowlisted
+# attribute. Anything the scanner cannot classify fails closed (the module propagates as a normal code change).
+_TEXT_CONST_FORBIDDEN = re.compile(r"[<>\"'`&\\]|\{\{|\$\{|javascript\s*:", re.I)
+# Attributes whose quoted value is inert text. Deliberately an allowlist (not a denylist of on*/href/src/action/
+# formaction/style/srcdoc): an attribute not named here, e.g. <object data="...">, fails closed.
+_TEXT_CONST_SAFE_ATTRS = {"alt", "title", "aria-label"}
+# Elements whose content is not plain element text (raw text, script, foreign content): any use after one of these
+# in the holding template fails closed.
+_TEXT_CONST_RAW_ELEMENTS = {"script", "style", "svg", "math", "iframe", "noscript", "template", "textarea", "title",
+                            "xmp", "noembed", "noframes", "plaintext", "object", "embed"}
 _TAGGING_PREV = {"ident", "num", "tpl_close"}
 _COMPARE = {"==", "===", "!=", "!==", "<", ">", "<=", ">=", "in", "instanceof"}
 
@@ -1217,10 +1226,180 @@ def _text_const_decls(tokens: list[tuple[str, str]], names: set[str]) -> dict[in
         if tagged or before == ("punct", ")") or before == ("punct", "]") or before[1] in _COMPARE \
                 or after[1] in _COMPARE or after in (("punct", "."), ("punct", "?."), ("punct", "["), ("punct", "(")):
             return f"{val} interpolated into a template that is tagged, compared or indexed"
+        bad = _text_const_use_ctx(tokens, nz, pos, o, close, nz[pos[k] - 1])
+        if bad:
+            return f"{val} use fails closed: {bad}"
     missing = names - set(decls.values())
     if missing:
         return f"no top-level plain const for {sorted(missing)}"
     return decls
+
+
+def _text_const_use_ctx(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], o: int, close: int,
+                        target: int) -> str | None:
+    """None when the `${NAME}` interpolation whose expr_open is at <target>, directly inside the template literal
+    tokens[o..close], is provably inert text; else the reason it fails closed. Three checks:
+    (1) enclosure: the template is a whole statement value (`IDENT = `...`;` not exported, or `return `...`;`) with
+        no open ( [ (call, `new`, argument, grouping) and no open template or ${ around it;
+    (2) HTML context of the interpolation in the template's static text: element text after a closed start/end tag
+        and followed by a `<`, or a double/single-quoted value of an allowlisted attribute that closes in the same
+        template; never after a raw-text or foreign element, `<!`, or a backslash escape;
+    (3) any other interpolation before it must itself sit in element text or a quoted value."""
+    if close < 0:
+        return "template literal never closes"
+    # (1) enclosure
+    stack: list[str] = []
+    pairs = {")": "(", "]": "[", "}": "{", "tpl_close": "tpl_open", "expr_close": "expr_open"}
+    for x in range(o):
+        kind, v = tokens[x]
+        key = kind if kind in ("tpl_open", "tpl_close", "expr_open", "expr_close") else (v if kind == "punct" else "")
+        if key in ("(", "[", "{", "tpl_open", "expr_open"):
+            stack.append(key)
+        elif key in pairs:
+            if not stack or stack[-1] != pairs[key]:
+                return "unbalanced brackets before the template"
+            stack.pop()
+    if any(b != "{" for b in stack):
+        return "template sits inside a call, `new`, argument list, array, or another template"
+
+    def nzat(i: int, d: int) -> tuple[str, str]:
+        y = pos[i] + d
+        return tokens[nz[y]] if 0 <= y < len(nz) else ("", "")
+
+    before = nzat(o, -1)
+    if before == ("ident", "return"):
+        pass
+    elif before == ("punct", "="):
+        tgt, pre, pre2 = nzat(o, -2), nzat(o, -3), nzat(o, -4)
+        if tgt[0] != "ident" or pre in (("punct", "."), ("punct", "?.")):
+            return "template is not assigned to a plain identifier"
+        if pre[1] in ("const", "let", "var") and pre2 == ("ident", "export"):
+            return "template is exported"
+    else:
+        return f"template opens after {before[1]!r}, not after `IDENT =` or `return`"
+    if nzat(close, 1) not in (("punct", ";"), ("punct", "}"), ("", "")):
+        return f"template is followed by {nzat(close, 1)[1]!r}, not a statement end"
+    # (2)+(3) HTML context: direct children of the template, in order
+    parts: list[tuple[str, object]] = []
+    d, x = 0, o + 1
+    while x < close:
+        kind, v = tokens[x]
+        if kind == "expr_open":
+            if d == 0:
+                parts.append(("expr", x))
+            d += 1
+        elif kind == "expr_close":
+            d -= 1
+        elif kind == "lit" and d == 0:
+            parts.append(("text", v))
+        x += 1
+    st, tag, attr, end_tag, seen_tag, hit = "data", "", "", False, False, None
+    for kind, v in parts:
+        if kind == "expr":
+            if hit is None and v == target:
+                if st == "data":
+                    if not seen_tag:
+                        return "element-text use with no tag before it in the template"
+                    hit = "data"
+                elif st in ("dq", "sq"):
+                    if end_tag or attr not in _TEXT_CONST_SAFE_ATTRS:
+                        return f"quoted value of attribute {attr!r} is not on the text allowlist"
+                    hit = st
+                else:
+                    return f"interpolated in HTML state {st!r} (unquoted value, attribute name or tag)"
+                continue
+            if st not in ("data", "dq", "sq"):
+                return f"another interpolation in HTML state {st!r} precedes or encloses the use"
+            continue
+        if "\\" in v:
+            return "backslash escape in the template's static text"
+        for c in v:
+            if hit == "data" and c == "<":
+                return None
+            if st == "data":
+                if c == "<":
+                    st, tag, end_tag = "open", "", False
+            elif st == "open":
+                if c == "/" and not end_tag and not tag:
+                    end_tag = True
+                elif c.isalpha():
+                    st, tag = "tagname", c.lower()
+                else:
+                    return "markup the scanner cannot classify (`<!`, `<?`, or a bare `<`)"
+            elif st == "tagname":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                else:
+                    tag += c.lower()
+            elif st in ("battr", "aattr"):
+                if c in " \t\n\r\f":
+                    pass
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                elif c == "=" and st == "aattr":
+                    st = "bval"
+                elif c in "\"'<=":
+                    return "malformed attribute"
+                else:
+                    st, attr = "attr", c.lower()
+            elif st == "attr":
+                if c in " \t\n\r\f":
+                    st = "aattr"
+                elif c == "=":
+                    st = "bval"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                elif c in "\"'<":
+                    return "malformed attribute name"
+                else:
+                    attr += c.lower()
+            elif st == "bval":
+                if c in " \t\n\r\f":
+                    pass
+                elif c == '"':
+                    st = "dq"
+                elif c == "'":
+                    st = "sq"
+                else:
+                    st = "uval"
+            elif st == "dq" or st == "sq":
+                if c == ('"' if st == "dq" else "'"):
+                    if hit is not None:
+                        return None
+                    st = "aval"
+            elif st == "aval":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                else:
+                    return "attribute value not followed by a space or tag end"
+            elif st == "uval":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+            elif st == "selfclose":
+                if c == ">":
+                    st, seen_tag = "data", True
+                else:
+                    return "malformed self-closing tag"
+            if st == "data" and seen_tag and c == ">" and not end_tag and tag in _TEXT_CONST_RAW_ELEMENTS:
+                if hit is None:
+                    return f"use follows a <{tag}> element (raw text or foreign content)"
+    if hit is None:
+        return "interpolation not found in the template"
+    return "use context does not close inside the template"
 
 
 def _tpl_close_of(tokens: list[tuple[str, str]], o: int) -> int:
@@ -1280,7 +1459,8 @@ def text_constant_change(repo: Path, b: str, s: str, path: str, names: list[str]
             return {"exempt": False, "reason": f"{d_new[k]} new value is not plain text"}
         changed.append(d_new[k])
     return {"exempt": True, "changed_constants": changed,
-            "evidence": "only listed top-level text constants changed, plain text, used only as ${NAME} at both commits"}
+            "evidence": "only listed top-level text constants changed, plain text, used only as ${NAME} in element text "
+                        "or a quoted alt/title/aria-label value at both commits"}
 
 
 def compute_impact(
