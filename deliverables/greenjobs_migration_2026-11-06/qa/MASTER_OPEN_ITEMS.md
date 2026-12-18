@@ -11,11 +11,11 @@ Directive (operator, 18 Dec ~13:45Z, verbatim essentials): PR #91 @6d35f27 and P
 | 5 | Pin PR on main (additive) | DONE (PR #94, 7/7 checks green) | commit 7e5e327c, +1 line; release_branch_gate.py PASS locally |
 | 6 | Merge pin -> P | DONE 14:18Z | P = eb48fbc30362141ffa2a99ab1ec4f9cbc4de46f3; prior auto cd-staging runs 50310316299, 50313574337 refused at authorize (unpinned), deploy skipped |
 | 7 | Single staging dispatch | DISPATCHED 14:18:54Z | run 50313859244 (sha X, release_branch, baseline 78e60434, tooling P); do NOT dispatch again |
-| 8 | Smoke + 97-case acceptance + verification list | IN-PROGRESS | run 50313859244 done 15:01Z: deployed (Worker e402768f, D1 0021), smoke 68/68 pass, trusted-ci verify PASS; matrix staging_write 25 PASS/15 FAIL/10 BLOCKED; evidence 97: PASS 36, FAIL 5, BLOCKED 28, NOT-BUILT 9, NOT_AUTOMATED 19; maintenance (promote) gate FAIL as expected; per-case comparison vs 63/88 in progress (worker) |
-| 9 | Auth-acceptance proposal + zero-credit cleanup risk | DRAFTED | 66 identity cases in 8 groups; cleanup UNSAFE: matrix_signin.py:2418-2449 _no_credit_refused diffs against empty baseline when job list fails and closes new[0] (may not be run-created); fix = abort if baseline unreadable, close only POST-returned ids, page lists, read back |
-| 10 | Consolidated report | TODO | |
+| 8 | Smoke + 97-case acceptance + verification list | DONE 15:20Z | run 50313859244: smoke 68/68, trusted-ci PASS; acceptance 64/88 (36 PASS + 28 COVERED_BY_TEST) vs 63/88 on 17 Dec (run 50099600852); only change J5-NEG-005 FAIL->PASS; 0 regressions; footer PASS both boards; synthetic jobs none live; details qa/STAGING_CYCLE_2026-12-18_VERIFICATION.md |
+| 9 | Auth-acceptance proposal + zero-credit cleanup risk | DONE (proposal; fix not built) | qa/AUTH_ACCEPTANCE_PROPOSAL_2026-12-18.md; 66 identity cases in 8 groups; cleanup UNSAFE: matrix_signin.py:2418-2449 _no_credit_refused diffs against empty baseline when job list fails and closes new[0] (may not be run-created); fix = abort if baseline unreadable, close only POST-returned ids, page lists, read back |
+| 10 | Consolidated report | DONE 18 Dec | given to operator in chat |
 
-Next action: verification worker report -> consolidated report. No further dispatch.
+Next action: cycle COMPLETE. Production NO-GO. Open: build zero-credit cleanup fix before staff testing; operator decision on auth proposal; J3-SEARCH-003 404-vs-410 root cause; robots.txt Sitemap (J6-SMOKE-001).
 Note: this tracker copy lives on the session branch claude/admiring-albattani-8ooel1 during the cycle; merged to main after the dispatch so main CI does not interfere with P.
 
 ## HARD EXPECTATION (operator, 7 Dec 21:32 CET): Strategies CV import, 0 margin of error
