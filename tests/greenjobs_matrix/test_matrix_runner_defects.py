@@ -5,6 +5,7 @@ KeyError 'sub' crash, anonymous admin probes sent with the service token, Playwr
 """
 
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -535,3 +536,19 @@ def test_closed_slugs_maps_admin_ids_to_page_slugs_for_one_site_only():
             {"id": "ie:gj:../x"}, {}, None]
     assert mr.closed_slugs(rows, "ie") == ["42", "gj-0a1b-2c"]
     assert mr.closed_slugs([], "ie") == [] and mr.closed_slugs(None, "uk") == []
+
+
+def test_closed_slugs_covers_every_source_the_worker_serves_a_page_for():
+    # J3-SEARCH-003 (run 50099600852, ie): the admin list answered 5 closed rows but 0 were tried, because feed
+    # jobs ('ie:gaia:N', ...) were skipped although board.js SLUG_RE serves '/ie/jobs/gaia-N/'.
+    rows = [{"id": "ie:gaia:9"}, {"id": "ie:broadbean:a-1"}, {"id": "ie:idibu:2"}, {"id": "ie:logicmelon:3"}]
+    assert mr.closed_slugs(rows, "ie") == ["gaia-9", "broadbean-a-1", "idibu-2", "logicmelon-3"]
+    worker = (Path(mr.__file__).parent / "platform_worker" / "src" / "routes" / "board.js").read_text(encoding="utf-8")
+    m = re.search(r"const SLUG_RE = /\^\(\?:\\d\{1,20\}\|\(([a-z|]+)\)-", worker)
+    assert m and set(m.group(1).split("|")) | {"strat"} == set(mr.PAGE_SOURCES)
+
+
+def test_closed_job_probe_bypasses_the_worker_edge_cache():
+    src = Path(mr.__file__).read_text(encoding="utf-8")
+    body = src[src.index("def c_J3_SEARCH_003"):src.index("def c_J3_SEARCH_004")]
+    assert "/jobs/{slug}/{bust}" in body and "limit=50&offset=0&status=closed" in body
