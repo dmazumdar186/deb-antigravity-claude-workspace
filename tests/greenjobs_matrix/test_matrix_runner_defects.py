@@ -551,4 +551,47 @@ def test_closed_slugs_covers_every_source_the_worker_serves_a_page_for():
 def test_closed_job_probe_bypasses_the_worker_edge_cache():
     src = Path(mr.__file__).read_text(encoding="utf-8")
     body = src[src.index("def c_J3_SEARCH_003"):src.index("def c_J3_SEARCH_004")]
-    assert "/jobs/{slug}/{bust}" in body and "limit=50&offset=0&status=closed" in body
+    assert "/jobs/{slug}/{bust}" in body and "limit=50&offset={off}&status=closed" in body
+
+
+def _worker_slug_re():
+    worker = (Path(mr.__file__).parent / "platform_worker" / "src" / "routes" / "board.js").read_text(encoding="utf-8")
+    m = re.search(r"const SLUG_RE = /(.+?)/;", worker)
+    assert m, "board.js SLUG_RE not found"
+    return re.compile(m.group(1))
+
+
+def test_closed_slugs_only_returns_slugs_the_worker_can_serve():
+    # J3-SEARCH-003 (run 50313859244): every admin-listed closed id probed answered 404 (10 ie, 15 uk). The old
+    # '[A-Za-z0-9-]+' ref check accepted refs board.js SLUG_RE refuses (idOfSlug -> null -> 404 for any status):
+    # a non-digit strat ref (the importer's closed stub 'strat:no-job-id'), a strat ref over 20 digits, a ref over
+    # 64 characters. None of those can ever answer 410, so none may be chosen as the closed-job fixture.
+    uuid = "87fd169a-cd10-4dbb-86bd-d9fb50554f66"
+    rows = [{"id": "ie:gj:" + "a" * 65}, {"id": "ie:strat:no-job-id"}, {"id": "ie:strat:abc-1"},
+            {"id": "ie:strat:" + "1" * 21}, {"id": "ie:gaia:" + "9" * 65}, {"id": f"uk:gj:{uuid}"},
+            {"id": f"ie:gj:{uuid}"}, {"id": "ie:strat:123"}, {"id": "ie:gaia:" + "9" * 64}]
+    assert mr.closed_slugs(rows, "ie") == [f"gj-{uuid}", "123", "gaia-" + "9" * 64]
+    slug_re = _worker_slug_re()
+    for slug in mr.closed_slugs(rows, "ie"):
+        assert slug_re.fullmatch(slug), slug
+
+
+def test_closed_slugs_agrees_with_worker_slug_re():
+    # Drift guard: for every id shape, closed_slugs returns a slug exactly when board.js SLUG_RE would serve it.
+    slug_re = _worker_slug_re()
+    refs = ["1", "1" * 20, "1" * 21, "a", "a" * 64, "a" * 65, "a-1", "-", "no-job-id", "x_y", "a.b", ""]
+    for src in mr.PAGE_SOURCES:
+        for ref in refs:
+            got = mr.closed_slugs([{"id": f"ie:{src}:{ref}"}], "ie")
+            slug = ref if src == "strat" else f"{src}-{ref}"
+            assert got == ([slug] if slug_re.fullmatch(slug) else []), (src, ref, got)
+
+
+def test_closed_job_lookup_is_bounded_and_records_probed_slugs():
+    src = Path(mr.__file__).read_text(encoding="utf-8")
+    body = src[src.index("def c_J3_SEARCH_003"):src.index("def c_J3_SEARCH_004")]
+    assert "range(0, 50 * CLOSED_PAGES, 50)" in body and "CLOSED_PROBES" in body
+    assert "admin slugs probed {probed}" in body
+    assert 1 <= mr.CLOSED_PAGES <= 5 and 1 <= mr.CLOSED_PROBES <= 25
+    # the 410 and no-apply-form assertions stay as they were
+    assert 'expect=410, label="closed job"' in body and '"closed job shows no apply form"' in body

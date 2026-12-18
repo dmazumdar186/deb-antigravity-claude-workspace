@@ -844,7 +844,971 @@ def capabilities_for(path: str, policy: dict) -> list[str]:
     return sorted(n for n, c in policy["capabilities"].items() if path_matches(path, c.get("paths") or []))
 
 
-def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, cases: list[dict] | None = None) -> dict:
+# Content-only data modules (policy `content_only_data_modules`). A listed generated module (one comment line, then
+# `export const NAME = <json>;` lines, as tools/export_site_assets.py writes it) is parsed as data, never executed.
+# Same rules as the Worker: render() placeholders (render/pages.js render) and the inline <script>s that
+# security_headers.js hashes into the CSP (its SCRIPT_RE).
+_DATA_EXPORT_RE = re.compile(r"^export const ([A-Z][A-Z0-9_]*) = (.*);$")
+_PLACEHOLDER_RE = re.compile(r"\{\{([a-zA-Z0-9_:]+)\}\}")
+_BRACES_RE = re.compile(r"\{\{|\}\}")
+_SCRIPT_RE = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script>", re.IGNORECASE)
+
+
+# Markup a changed content template may not add (count per template may not rise between the commits).
+_UNSAFE_MARKUP = {
+    "<script": re.compile(r"<script", re.I),
+    "on*= handler": re.compile(r"\son\w+\s*=", re.I),
+    "javascript:": re.compile(r"javascript\s*:", re.I),
+    "<iframe": re.compile(r"<iframe", re.I),
+    "<form": re.compile(r"<form", re.I),
+    "<meta": re.compile(r"<meta", re.I),
+    "<base": re.compile(r"<base", re.I),
+    "<object": re.compile(r"<object", re.I),
+    "<embed": re.compile(r"<embed", re.I),
+    "srcdoc": re.compile(r"srcdoc", re.I),
+}
+
+
+def _parse_data_module(src: str | None) -> dict | None:
+    """{export name: JSON value} of a generated data module, or None if absent or not exactly that shape."""
+    if src is None:
+        return None
+    lines = src.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or not lines[0].startswith("// GENERATED "):
+        return None
+    out: dict = {}
+    for ln in lines[1:]:
+        m = _DATA_EXPORT_RE.match(ln)
+        if not m or m.group(1) in out:
+            return None
+        try:
+            out[m.group(1)] = json.loads(m.group(2))
+        except ValueError:
+            return None
+    return out
+
+
+def _strings(v) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, dict):
+        return [s for k in sorted(v) for s in _strings(v[k])]
+    if isinstance(v, list):
+        return [s for x in v for s in _strings(x)]
+    return []
+
+
+_HTTPS_URL_RE = re.compile(r"^https://[^\s\"'<>`]+$")
+
+
+def _url_list_change(name: str, o, n, url_paths: list[str]) -> tuple[str, list[str]]:
+    """(reason, changed keys) for a non-content export that differs. Exempt (reason "") only when every difference
+    sits at a policy url_list_paths entry "<EXPORT>.*.<key>" (one wildcard level: the site), the value there is a list
+    of https URL strings at both commits, and the export with those keys removed is exactly equal."""
+    keys = sorted({p.split(".", 2)[2] for p in url_paths if p.count(".") == 2 and p.split(".")[0] == name
+                   and p.split(".")[1] == "*"})
+    if not keys or not isinstance(o, dict) or not isinstance(n, dict) or sorted(o) != sorted(n):
+        return f"non-content export {name} changed", []
+    changed = []
+    for site in sorted(o):
+        a, b = o[site], n[site]
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            return f"non-content export {name} changed", []
+        if {k: v for k, v in a.items() if k not in keys} != {k: v for k, v in b.items() if k not in keys}:
+            return f"non-content export {name} changed outside {keys}", []
+        for k in keys:
+            if a.get(k) == b.get(k):
+                continue
+            for v in (a.get(k), b.get(k)):
+                if not isinstance(v, list) or not all(isinstance(u, str) and _HTTPS_URL_RE.match(u) for u in v):
+                    return f"{name}.{site}.{k} is not a list of https URLs at both commits", []
+            changed.append(f"{site}.{k}")
+    return "", changed
+
+
+def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> dict:
+    """Whether base..sha changed the listed data module <path> in content only, so its importers compute the same
+    thing: identical export names; every export outside spec.content_exports deep-equal; each content export a
+    {key: string} object with the same keys, per key the same {{placeholder}} multiset and brace count, and the
+    same inline <script> tags (attributes and bodies, which security_headers.js hashes into the CSP). Any doubt
+    (absent, unparseable, other shape) is exempt False: the caller propagates as for any module.
+    """
+    content = list((spec or {}).get("content_exports") or [])
+    url_paths = list((spec or {}).get("url_list_paths") or [])
+    old, new = _parse_data_module(_show(repo, b, path)), _parse_data_module(
+        _show(repo, s, path)
+    )
+    if old is None or new is None:
+        return {
+            "exempt": False,
+            "reason": "absent or unparseable as a generated data module at base or sha",
+        }
+    if sorted(old) != sorted(new):
+        return {
+            "exempt": False,
+            "reason": f"export names differ: {sorted(old)} -> {sorted(new)}",
+        }
+    changed: dict[str, list[str]] = {}
+    for name in sorted(old):
+        if name not in content:
+            if old[name] != new[name]:
+                why, keys = _url_list_change(name, old[name], new[name], url_paths)
+                if why:
+                    return {"exempt": False, "reason": why}
+                changed.setdefault(name, []).extend(keys)
+            continue
+        o, n = old[name], new[name]
+        if not isinstance(o, dict) or not isinstance(n, dict):
+            return {
+                "exempt": False,
+                "reason": f"content export {name} is not a key -> string object",
+            }
+        if sorted(o) != sorted(n):
+            return {
+                "exempt": False,
+                "reason": f"{name} keys differ: -{sorted(set(o) - set(n))} +{sorted(set(n) - set(o))}",
+            }
+        for k in sorted(o):
+            if not isinstance(o[k], str) or not isinstance(n[k], str):
+                return {"exempt": False, "reason": f"{name}.{k} is not a string"}
+            if o[k] == n[k]:
+                continue
+            if sorted(_PLACEHOLDER_RE.findall(o[k])) != sorted(
+                _PLACEHOLDER_RE.findall(n[k])
+            ) or len(_BRACES_RE.findall(o[k])) != len(_BRACES_RE.findall(n[k])):
+                return {"exempt": False, "reason": f"{name}.{k} placeholders differ"}
+            if _SCRIPT_RE.findall(o[k]) != _SCRIPT_RE.findall(n[k]) or o[
+                k
+            ].lower().count("<script") != n[k].lower().count("<script"):
+                return {
+                    "exempt": False,
+                    "reason": f"{name}.{k} inline <script> tags differ",
+                }
+            for what, rx in _UNSAFE_MARKUP.items():
+                if len(rx.findall(n[k])) > len(rx.findall(o[k])):
+                    return {"exempt": False, "reason": f"{name}.{k} adds {what}"}
+            changed.setdefault(name, []).append(k)
+    # Belt and braces: the whole set of inline scripts across every content export is unchanged (CSP allow-list).
+    if sorted(
+        _SCRIPT_RE.findall(
+            "\n".join(x for c in content if c in old for x in _strings(old[c]))
+        )
+    ) != sorted(
+        _SCRIPT_RE.findall(
+            "\n".join(x for c in content if c in new for x in _strings(new[c]))
+        )
+    ):
+        return {"exempt": False, "reason": "inline <script> set differs"}
+    return {
+        "exempt": True,
+        "changed_keys": changed,
+        "evidence": "same exports, non-content exports equal, same keys, placeholders and inline <script>s",
+    }
+
+
+# JS tokenizer for text_constant_modules: comments are dropped (a
+# newline inside or around them becomes one "nl" token, so line structure / ASI still counts), quoted strings and the
+# static parts of template literals become "lit" tokens, ${} expressions are tokenized recursively, a regex literal
+# is one exact token. Any doubt (unterminated literal, raw newline in a quoted string, unbalanced ${, stray char)
+# raises _TokenizeError and the caller propagates.
+class _TokenizeError(ValueError):
+    pass
+
+
+_JS_PUNCT = sorted(
+    ['{', '}', '(', ')', '[', ']', ';', ',', '<', '>', '<=', '>=', '==', '!=', '===', '!==', '+', '-', '*', '/',
+     '%', '**', '++', '--', '<<', '>>', '>>>', '&', '|', '^', '!', '~', '&&', '||', '??', '?', '?.', ':', '=',
+     '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '=>', '.',
+     '...'], key=len, reverse=True)
+_JS_IDENT = re.compile(r"[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*")
+_JS_NUM = re.compile(r"(?:\d[\w.]*|\.\d[\w]*)")
+_JS_REGEX_AFTER_WORDS = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw",
+                         "instanceof", "yield", "await"}
+
+
+def _js_tokens(src: str) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    i = _js_scan(src, 0, out, in_expr=False)
+    if i != len(src):
+        raise _TokenizeError(f"stopped at offset {i}")
+    return out
+
+
+_JS_REGEX_AFTER_PUNCT = {"=", "(", ",", ":", "[", "!", "&", "|", "?", "{", "}", ";", "&&", "||", "??", "=>",
+                         "==", "===", "!=", "!=="}
+
+
+def _js_regex_allowed(out: list[tuple[str, str]]) -> bool:
+    """True only where a "/" can only start a regex: at the start, after = ( , : [ ! & | ? { } ; && || ?? => and
+    the comparison operators, or after `return`. Everywhere else the caller treats "/" as division, and only once
+    it has proved that no regex can start there (see _js_scan)."""
+    prev = next((tk for tk in reversed(out) if tk[0] != "nl"), None)
+    if prev is None:
+        return True
+    kind, val = prev
+    if kind == "punct":
+        return val in _JS_REGEX_AFTER_PUNCT
+    return kind == "ident" and val == "return"
+
+
+def _js_scan(src: str, i: int, out: list[tuple[str, str]], in_expr: bool) -> int:
+    n, depth, nl = len(src), 0, False
+    while i < n:
+        c = src[i]
+        if c in " \t\r\n\ufeff\u00a0":
+            nl = nl or c == "\n"
+            i += 1
+            continue
+        if src.startswith("//", i):
+            j = src.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        if src.startswith("/*", i):
+            j = src.find("*/", i + 2)
+            if j < 0:
+                raise _TokenizeError("unterminated comment")
+            nl = nl or "\n" in src[i:j]
+            i = j + 2
+            continue
+        if nl and out:
+            out.append(("nl", ""))
+        nl = False
+        if in_expr and c == "}" and depth == 0:
+            return i
+        if c in "'\"":
+            j, buf = i + 1, []
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise _TokenizeError("unterminated string or raw newline in a string")
+                if src[j] == "\\":
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                if src[j] == c:
+                    break
+                buf.append(src[j])
+                j += 1
+            out.append(("lit", "".join(buf)))
+            out.append(("punct", "'"))  # string delimiter marker: a string never compares equal to a template
+            i = j + 1
+            continue
+        if c == "`":
+            out.append(("tpl_open", "`"))
+            j, buf = i + 1, []
+            while True:
+                if j >= n:
+                    raise _TokenizeError("unterminated template literal")
+                if src[j] == "\\":
+                    buf.append(src[j:j + 2])
+                    j += 2
+                    continue
+                if src[j] == "`":
+                    out.append(("lit", "".join(buf)))
+                    out.append(("tpl_close", "`"))
+                    i = j + 1
+                    break
+                if src.startswith("${", j):
+                    out.append(("lit", "".join(buf)))
+                    buf = []
+                    out.append(("expr_open", "${"))
+                    j = _js_scan(src, j + 2, out, in_expr=True)
+                    if j >= n or src[j] != "}":
+                        raise _TokenizeError("unbalanced ${ in a template literal")
+                    out.append(("expr_close", "}"))
+                    j += 1
+                    continue
+                buf.append(src[j])
+                j += 1
+            continue
+        if c == "/" and not _js_regex_allowed(out):
+            # Division, provably: a regex literal must close with "/" on the same line, so a "/" with no further
+            # "/" before the end of its line cannot start one. Anything else is ambiguous: fail closed.
+            eol = src.find("\n", i)
+            if "/" in src[i + 1: n if eol < 0 else eol]:
+                raise _TokenizeError(f"ambiguous '/' at offset {i}")
+        elif c == "/":
+            j, cls = i + 1, False
+            while True:
+                if j >= n or src[j] == "\n":
+                    raise _TokenizeError("unterminated regex literal")
+                ch = src[j]
+                if ch == "\\":
+                    j += 2
+                    continue
+                if ch == "[":
+                    cls = True
+                elif ch == "]":
+                    cls = False
+                elif ch == "/" and not cls:
+                    break
+                j += 1
+            m = _JS_IDENT.match(src, j + 1)
+            end = m.end() if m else j + 1
+            out.append(("regex", src[i:end]))
+            i = end
+            continue
+        m = _JS_IDENT.match(src, i) or _JS_NUM.match(src, i)
+        if m:
+            out.append(("ident" if not c.isdigit() and c != "." else "num", m.group(0)))
+            i = m.end()
+            continue
+        for p in _JS_PUNCT:
+            if src.startswith(p, i):
+                if p == "{":
+                    depth += 1
+                elif p == "}":
+                    depth -= 1
+                    if depth < 0:
+                        raise _TokenizeError("unbalanced }")
+                out.append(("punct", p))
+                i += len(p)
+                break
+        else:
+            raise _TokenizeError(f"unexpected character {c!r} at offset {i}")
+    if in_expr:
+        raise _TokenizeError("unterminated ${ expression")
+    return i
+
+
+# Named text constants (policy `text_constant_modules`): the only change a listed module may carry without
+# propagating is the plain-text value of a top-level `const NAME = '<text>';` whose NAME is listed and which is used
+# nowhere but as `${NAME}` inside an untagged template literal that is not compared or indexed, and EVERY such use
+# sits in a safe HTML context (_text_const_use_ctx): element text between tags, or a quoted value of an allowlisted
+# attribute. Anything the scanner cannot classify fails closed (the module propagates as a normal code change).
+_TEXT_CONST_FORBIDDEN = re.compile(r"[<>\"'`&\\]|\{\{|\$\{|javascript\s*:", re.I)
+# Attributes whose quoted value is inert text. Deliberately an allowlist (not a denylist of on*/href/src/action/
+# formaction/style/srcdoc): an attribute not named here, e.g. <object data="...">, fails closed.
+_TEXT_CONST_SAFE_ATTRS = {"alt", "title", "aria-label"}
+# Elements whose content is not plain element text (raw text, script, foreign content): any use after one of these
+# in the holding template fails closed.
+_TEXT_CONST_RAW_ELEMENTS = {"script", "style", "svg", "math", "iframe", "noscript", "template", "textarea", "title",
+                            "xmp", "noembed", "noframes", "plaintext", "object", "embed"}
+_TAGGING_PREV = {"ident", "num", "tpl_close"}
+_COMPARE = {"==", "===", "!=", "!==", "<", ">", "<=", ">=", "in", "instanceof"}
+
+
+def _text_const_decls(tokens: list[tuple[str, str]], names: set[str]) -> dict[int, str] | str:
+    """{index of the value lit token: NAME} for each top-level `const NAME = '<text>';` (NAME listed, not
+    exported), or a reason string if a listed NAME is used any other way than a plain `${NAME}` interpolation."""
+    depth, tpl, decls, holders = 0, 0, {}, set()
+    nz = [k for k, tk in enumerate(tokens) if tk[0] != "nl"]
+    pos = {k: x for x, k in enumerate(nz)}
+
+    def at(k: int, d: int) -> tuple[str, str]:
+        x = pos[k] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    for k, (kind, val) in enumerate(tokens):
+        if kind == "tpl_open":
+            tpl += 1
+        elif kind == "tpl_close":
+            tpl -= 1
+        elif kind == "punct" and val in "{}" and tpl == 0:
+            depth += 1 if val == "{" else -1
+        if kind != "ident" or val not in names:
+            continue
+        if (depth == 0 and tpl == 0 and at(k, -1) == ("ident", "const") and at(k, -2) != ("ident", "export")
+                and at(k, 1) == ("punct", "=") and at(k, 2)[0] == "lit" and at(k, 3) == ("punct", "'")
+                and at(k, 4) == ("punct", ";")):
+            if val in decls.values():
+                return f"{val} declared twice"
+            decls[nz[pos[k] + 2]] = val
+            continue
+        if at(k, -1) != ("expr_open", "${") or at(k, 1) != ("expr_close", "}"):
+            return f"{val} used other than as a ${{{val}}} interpolation"
+        bad, holder = _text_const_interp(tokens, nz, pos, k, val)
+        if bad:
+            return bad
+        if holder:
+            holders.add(holder)
+    missing = names - set(decls.values())
+    if missing:
+        return f"no top-level plain const for {sorted(missing)}"
+    bad = _text_const_holders(tokens, nz, pos, names, holders)
+    if bad:
+        return bad
+    bad = _text_const_dynamic_access(tokens, nz, pos, names, holders)
+    if bad:
+        return bad
+    return decls
+
+
+def _text_const_interp(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], k: int,
+                       val: str) -> tuple[str | None, str | None]:
+    """(reason, None) when the `${val}` at token k (an ident directly inside ${ }) is not provably inert text, else
+    (None, holder): holder is the IDENT the enclosing template is assigned to (`IDENT = `...`;`; a `return`ed
+    template fails closed in _text_const_use_ctx, since its caller is unchecked). The template must be untagged, not compared, indexed or called on, and pass
+    _text_const_use_ctx."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    o = next((x for x in range(k - 1, -1, -1) if tokens[x][0] == "tpl_open" and _tpl_owner_ok(tokens, x, k)), -1)
+    if o < 0:
+        return f"{val} interpolation has no enclosing template literal", None
+    before, close = at(o, -1), _tpl_close_of(tokens, o)
+    after = at(close, 1) if close >= 0 else ("", "")
+    tagged = before[0] in _TAGGING_PREV and not (before[0] == "ident" and before[1] in _JS_REGEX_AFTER_WORDS)
+    if tagged or before == ("punct", ")") or before == ("punct", "]") or before[1] in _COMPARE \
+            or after[1] in _COMPARE or after in (("punct", "."), ("punct", "?."), ("punct", "["), ("punct", "(")):
+        return f"{val} interpolated into a template that is tagged, compared or indexed", None
+    bad = _text_const_use_ctx(tokens, nz, pos, o, close, nz[pos[k] - 1])
+    if bad:
+        return f"{val} use fails closed: {bad}", None
+    if before != ("punct", "="):
+        return f"{val} template is not assigned to an identifier", None
+    return None, at(o, -2)[1]
+
+
+def _open_brackets(tokens: list[tuple[str, str]], end: int) -> list[tuple[str, int]]:
+    """Stack of (opener, token index) still open just before token <end>: ( [ { tpl_open expr_open."""
+    stack: list[tuple[str, int]] = []
+    pairs = {")": "(", "]": "[", "}": "{", "tpl_close": "tpl_open", "expr_close": "expr_open"}
+    for x in range(end):
+        kind, v = tokens[x]
+        key = kind if kind in ("tpl_open", "tpl_close", "expr_open", "expr_close") else (v if kind == "punct" else "")
+        if key in ("(", "[", "{", "tpl_open", "expr_open"):
+            stack.append((key, x))
+        elif key in pairs:
+            if not stack or stack[-1][0] != pairs[key]:
+                return [("?", x)]
+            stack.pop()
+    return stack
+
+
+def _text_const_holders(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], names: set[str],
+                        holders: set[str]) -> str | None:
+    """Follow every holder (an IDENT assigned a template that interpolates a listed constant or another holder).
+    None when each holder is declared exactly once with let/const, is only ever assigned a template or '', and
+    every other occurrence is a property value of an object literal that is the whole value of a `return`, or a
+    whole `${holder}` interpolation in another template that passes the same rules (whose IDENT then becomes a
+    holder too, transitively). Any other occurrence fails closed."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    def value_ok(eq: int) -> bool:
+        """The value after the `=` at token eq is a whole template or '' ending the statement."""
+        v = at(eq, 1)
+        if v[0] == "tpl_open":
+            close = _tpl_close_of(tokens, nz[pos[eq] + 1])
+            return close >= 0 and at(close, 1) in (("punct", ";"), ("punct", "}"))
+        return v == ("lit", "") and at(eq, 2) == ("punct", "'") and at(eq, 3) in (("punct", ";"), ("punct", "}"))
+
+    done: set[str] = set()
+    todo = sorted(holders)
+    while todo:
+        h = todo.pop()
+        if h in done:
+            continue
+        done.add(h)
+        if h in names or not _JS_IDENT.fullmatch(h or "") or h in _JS_REGEX_AFTER_WORDS:
+            return f"holder {h!r} is not a plain identifier"
+        n_decl = 0
+        for k, (kind, v) in enumerate(tokens):
+            if kind != "ident" or v != h:
+                continue
+            p1, p2, p3, n1 = at(k, -1), at(k, -2), at(k, -3), at(k, 1)
+            stack = _open_brackets(tokens, k)
+            if any(b != "{" for b, _ in stack):
+                if p1 == ("expr_open", "${") and n1 == ("expr_close", "}"):
+                    bad, nxt = _text_const_interp(tokens, nz, pos, k, h)
+                    if bad:
+                        return f"holder {bad}"
+                    todo.append(nxt)
+                    continue
+                return f"holder {h} used outside an object-literal value or a ${{{h}}} interpolation"
+            if n1 == ("punct", "=") and p1[1] in ("let", "const") and p1[0] == "ident":
+                if p2 == ("ident", "export") or not value_ok(nz[pos[k] + 1]):
+                    return f"holder {h} declaration is not a non-exported let/const of a template or ''"
+                n_decl += 1
+                continue
+            if n1 == ("punct", "=") and (p1 in (("punct", ";"), ("punct", "{"), ("punct", "}"), ("punct", ")"))
+                                         or p1 == ("ident", "else")):
+                if not value_ok(nz[pos[k] + 1]):
+                    return f"holder {h} is assigned something other than a template or ''"
+                continue
+            # property value of an object literal that is the whole value of a `return`
+            obj = stack[-1][1] if stack else -1
+            shorthand = p1 in (("punct", "{"), ("punct", ",")) and n1 in (("punct", ","), ("punct", "}"))
+            keyed = (p1 == ("punct", ":") and p2[0] == "ident" and p3 in (("punct", "{"), ("punct", ","))
+                     and n1 in (("punct", ","), ("punct", "}")))
+            if obj >= 0 and (shorthand or keyed) and at(obj, -1) == ("ident", "return"):
+                oclose = _brace_close_of(tokens, obj)
+                # (every opener around the object is already a `{`: the stack check at k covers it)
+                if oclose >= 0 and at(oclose, 1) in (("punct", ";"), ("punct", "}")):
+                    continue
+            return f"holder {h} used outside an object-literal value or a ${{{h}}} interpolation"
+        if n_decl != 1:
+            return f"holder {h} is not declared exactly once with let/const ({n_decl})"
+    return None
+
+
+def _brace_close_of(tokens: list[tuple[str, str]], o: int) -> int:
+    d = 0
+    for x in range(o, len(tokens)):
+        if tokens[x] == ("punct", "{"):
+            d += 1
+        elif tokens[x] == ("punct", "}"):
+            d -= 1
+            if d == 0:
+                return x
+    return -1
+
+
+# Dynamic name lookup in a text-constant module: anything that can reach a binding by a computed name fails closed.
+_TEXT_CONST_BANNED_IDENTS = {"eval", "Function", "with", "globalThis"}
+_TEXT_CONST_BANNED_INDEXED = {"window", "self", "this"}
+
+
+def _text_const_dynamic_access(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], names: set[str],
+                               holders_seed: set[str]) -> str | None:
+    """None unless the module could reach a listed constant or a holder by a computed name: ident eval, Function,
+    with or globalThis; window[ / self[ / this[ (also via ?.[); import( ; or any string literal or template text
+    naming a listed constant (substring), or a holder (identifier-bounded in a quoted string, or a whole template
+    chunk equal to its name; template markup such as class="bcorp" stays legal)."""
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    for k, (kind, v) in enumerate(tokens):
+        if kind != "ident":
+            continue
+        n1, n2 = at(k, 1), at(k, 2)
+        if v in _TEXT_CONST_BANNED_IDENTS:
+            return f"module uses {v!r} (dynamic name lookup)"
+        if v in _TEXT_CONST_BANNED_INDEXED and (n1 == ("punct", "[") or (n1 == ("punct", "?.") and n2 == ("punct", "["))):
+            return f"module indexes {v!r} by a computed name"
+        if v == "import" and n1 == ("punct", "("):
+            return "module uses dynamic import()"
+    holders = _text_const_all_holders(tokens, nz, pos, holders_seed)
+    for k, (kind, v) in enumerate(tokens):
+        if kind != "lit":
+            continue
+        for n in names:
+            if n in v:
+                return f"a string literal names {n}"
+        quoted = k + 1 < len(tokens) and tokens[k + 1] == ("punct", "'")
+        for h in holders:
+            if (quoted and re.search(rf"(?<![\w$]){re.escape(h)}(?![\w$])", v)) or v.strip() == h:
+                return f"a string literal names holder {h}"
+    return None
+
+
+def _text_const_all_holders(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int],
+                            seed: set[str]) -> set[str]:
+    """seed plus every IDENT assigned a template that interpolates `${holder}` (transitively)."""
+    out, todo = set(), list(seed)
+    while todo:
+        h = todo.pop()
+        if h in out:
+            continue
+        out.add(h)
+        for k, (kind, v) in enumerate(tokens):
+            if kind == "ident" and v == h and k > 0 and tokens[k - 1] == ("expr_open", "${") \
+                    and k + 1 < len(tokens) and tokens[k + 1] == ("expr_close", "}"):
+                _, nxt = _text_const_interp(tokens, nz, pos, k, h)
+                if nxt:
+                    todo.append(nxt)
+    return out
+
+
+def _text_const_use_ctx(tokens: list[tuple[str, str]], nz: list[int], pos: dict[int, int], o: int, close: int,
+                        target: int) -> str | None:
+    """None when the `${NAME}` interpolation whose expr_open is at <target>, directly inside the template literal
+    tokens[o..close], is provably inert text; else the reason it fails closed. Three checks:
+    (1) enclosure: the template is a whole statement value (`IDENT = `...`;` not exported; never `return `...`;`,
+        whose caller could compare or index the result unseen) with
+        no open ( [ (call, `new`, argument, grouping) and no open template or ${ around it;
+    (2) HTML context of the interpolation in the template's static text: element text after a closed start/end tag
+        and followed by a `<`, or a double/single-quoted value of an allowlisted attribute that closes in the same
+        template; never after a raw-text or foreign element, `<!`, or a backslash escape;
+    (3) any other interpolation before it must itself sit in element text or a quoted value."""
+    if close < 0:
+        return "template literal never closes"
+    # (1) enclosure
+    stack: list[str] = []
+    pairs = {")": "(", "]": "[", "}": "{", "tpl_close": "tpl_open", "expr_close": "expr_open"}
+    for x in range(o):
+        kind, v = tokens[x]
+        key = kind if kind in ("tpl_open", "tpl_close", "expr_open", "expr_close") else (v if kind == "punct" else "")
+        if key in ("(", "[", "{", "tpl_open", "expr_open"):
+            stack.append(key)
+        elif key in pairs:
+            if not stack or stack[-1] != pairs[key]:
+                return "unbalanced brackets before the template"
+            stack.pop()
+    if any(b != "{" for b in stack):
+        return "template sits inside a call, `new`, argument list, array, or another template"
+
+    def nzat(i: int, d: int) -> tuple[str, str]:
+        y = pos[i] + d
+        return tokens[nz[y]] if 0 <= y < len(nz) else ("", "")
+
+    before = nzat(o, -1)
+    if before == ("punct", "="):
+        tgt, pre, pre2 = nzat(o, -2), nzat(o, -3), nzat(o, -4)
+        if tgt[0] != "ident" or pre in (("punct", "."), ("punct", "?.")):
+            return "template is not assigned to a plain identifier"
+        if pre[1] in ("const", "let", "var") and pre2 == ("ident", "export"):
+            return "template is exported"
+    else:
+        return f"template opens after {before[1]!r}, not after `IDENT =`"
+    if nzat(close, 1) not in (("punct", ";"), ("punct", "}"), ("", "")):
+        return f"template is followed by {nzat(close, 1)[1]!r}, not a statement end"
+    # (2)+(3) HTML context: direct children of the template, in order
+    parts: list[tuple[str, object]] = []
+    d, x = 0, o + 1
+    while x < close:
+        kind, v = tokens[x]
+        if kind == "expr_open":
+            if d == 0:
+                parts.append(("expr", x))
+            d += 1
+        elif kind == "expr_close":
+            d -= 1
+        elif kind == "lit" and d == 0:
+            parts.append(("text", v))
+        x += 1
+    st, tag, attr, end_tag, seen_tag, hit = "data", "", "", False, False, None
+    for kind, v in parts:
+        if kind == "expr":
+            if hit is None and v == target:
+                if st == "data":
+                    if not seen_tag:
+                        return "element-text use with no tag before it in the template"
+                    hit = "data"
+                elif st in ("dq", "sq"):
+                    if end_tag or attr not in _TEXT_CONST_SAFE_ATTRS:
+                        return f"quoted value of attribute {attr!r} is not on the text allowlist"
+                    hit = st
+                else:
+                    return f"interpolated in HTML state {st!r} (unquoted value, attribute name or tag)"
+                continue
+            if st not in ("data", "dq", "sq"):
+                return f"another interpolation in HTML state {st!r} precedes or encloses the use"
+            continue
+        if "\\" in v:
+            return "backslash escape in the template's static text"
+        for c in v:
+            if hit == "data" and c == "<":
+                return None
+            if st == "data":
+                if c == "<":
+                    st, tag, end_tag = "open", "", False
+            elif st == "open":
+                if c == "/" and not end_tag and not tag:
+                    end_tag = True
+                elif c.isalpha():
+                    st, tag = "tagname", c.lower()
+                else:
+                    return "markup the scanner cannot classify (`<!`, `<?`, or a bare `<`)"
+            elif st == "tagname":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                else:
+                    tag += c.lower()
+            elif st in ("battr", "aattr"):
+                if c in " \t\n\r\f":
+                    pass
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                elif c == "=" and st == "aattr":
+                    st = "bval"
+                elif c in "\"'<=":
+                    return "malformed attribute"
+                else:
+                    st, attr = "attr", c.lower()
+            elif st == "attr":
+                if c in " \t\n\r\f":
+                    st = "aattr"
+                elif c == "=":
+                    st = "bval"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                elif c in "\"'<":
+                    return "malformed attribute name"
+                else:
+                    attr += c.lower()
+            elif st == "bval":
+                if c in " \t\n\r\f":
+                    pass
+                elif c == '"':
+                    st = "dq"
+                elif c == "'":
+                    st = "sq"
+                else:
+                    st = "uval"
+            elif st == "dq" or st == "sq":
+                if c == ('"' if st == "dq" else "'"):
+                    if hit is not None:
+                        return None
+                    st = "aval"
+            elif st == "aval":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+                elif c == "/":
+                    st = "selfclose"
+                else:
+                    return "attribute value not followed by a space or tag end"
+            elif st == "uval":
+                if c in " \t\n\r\f":
+                    st = "battr"
+                elif c == ">":
+                    st, seen_tag = "data", True
+            elif st == "selfclose":
+                if c == ">":
+                    st, seen_tag = "data", True
+                else:
+                    return "malformed self-closing tag"
+            if (st == "data" and seen_tag and c == ">" and not end_tag and tag in _TEXT_CONST_RAW_ELEMENTS
+                    and hit is None):
+                return f"use follows a <{tag}> element (raw text or foreign content)"
+    if hit is None:
+        return "interpolation not found in the template"
+    return "use context does not close inside the template"
+
+
+def _tpl_close_of(tokens: list[tuple[str, str]], o: int) -> int:
+    d = 0
+    for x in range(o, len(tokens)):
+        if tokens[x][0] == "tpl_open":
+            d += 1
+        elif tokens[x][0] == "tpl_close":
+            d -= 1
+            if d == 0:
+                return x
+    return -1
+
+
+def _tpl_owner_ok(tokens: list[tuple[str, str]], o: int, k: int) -> bool:
+    """tpl_open at o directly holds the ${...} that contains token k (k is in one of its own expressions)."""
+    close = _tpl_close_of(tokens, o)
+    if close < k:
+        return False
+    d = 0
+    for x in range(o + 1, k):
+        kind = tokens[x][0]
+        if kind == "tpl_open":
+            d += 1
+        elif kind == "tpl_close":
+            d -= 1
+    return d == 0
+
+
+def text_constant_change(repo: Path, b: str, s: str, path: str, names: list[str]) -> dict:
+    """Whether base..sha changed the listed JS module <path> ONLY in the plain-text values of its listed top-level
+    text constants, each used solely as a `${NAME}` interpolation at both commits. Fail closed on everything else,
+    including any ambiguous "/" in the tokenizer."""
+    old_src, new_src = _show(repo, b, path), _show(repo, s, path)
+    if old_src is None or new_src is None:
+        return {"exempt": False, "reason": "absent at base or sha"}
+    try:
+        old, new = _js_tokens(old_src), _js_tokens(new_src)
+    except _TokenizeError as e:
+        return {"exempt": False, "reason": f"tokenizer failure: {e}"}
+    want = set(names or [])
+    if not want:
+        return {"exempt": False, "reason": "policy lists no text_constants"}
+    d_old, d_new = _text_const_decls(old, want), _text_const_decls(new, want)
+    for d in (d_old, d_new):
+        if isinstance(d, str):
+            return {"exempt": False, "reason": d}
+    if len(old) != len(new):
+        return {"exempt": False, "reason": f"token count differs ({len(old)} -> {len(new)}): code changed"}
+    changed = []
+    for k, ((ka, va), (kb, vb)) in enumerate(zip(old, new)):
+        if ka == kb and va == vb:
+            continue
+        if ka != "lit" or kb != "lit" or k not in d_old or d_old.get(k) != d_new.get(k):
+            return {"exempt": False, "reason": f"token changed outside a listed text constant: {va!r} -> {vb!r}"}
+        if _TEXT_CONST_FORBIDDEN.search(vb):
+            return {"exempt": False, "reason": f"{d_new[k]} new value is not plain text"}
+        changed.append(d_new[k])
+    for commit, toks in ((b, old), (s, new)):
+        bad = _text_const_key_sinks(repo, commit, path, toks, want, set(_changed_set(repo, b, s)))
+        if bad:
+            return {"exempt": False, "reason": bad}
+    return {"exempt": True, "changed_constants": changed,
+            "evidence": "only listed top-level text constants changed, plain text, used only as ${NAME} in element text "
+                        "or a quoted alt/title/aria-label value at both commits; each holder's object key is read only "
+                        "as a {{key}} TEMPLATES placeholder by an unchanged renderer"}
+
+
+def _changed_set(repo: Path, b: str, s: str) -> list[str]:
+    try:
+        return [p for e in changed_paths(repo, b, s) for p in e["paths"]]
+    except ValueError:
+        return ["<git diff failed>"]
+
+
+_JS_ESC = re.compile(r"\\(?:x([0-9a-fA-F]{2})|u\{([0-9a-fA-F]{1,6})\}|u([0-9a-fA-F]{4})|(.))", re.DOTALL)
+
+
+def _js_unescape(text: str) -> str:
+    r"""JS string / identifier escapes decoded (\xHH, \uHHHH, \u{H..}, \c -> c), so an escaped name still matches."""
+    def one(m: re.Match) -> str:
+        hx = m.group(1) or m.group(2) or m.group(3)
+        if hx:
+            try:
+                return chr(int(hx, 16))
+            except ValueError:
+                return "\ufffd"
+        return m.group(4)
+    return _JS_ESC.sub(one, text)
+
+
+def _text_const_sink_keys(tokens: list[tuple[str, str]], names: set[str]) -> tuple[set[str], set[str], set[int]]:
+    """(holders, object keys, key token indexes): every holder of a listed constant, the key each holder is returned
+    under (shorthand `h,` -> h; `key: h` -> key) and the token index of each such key. _text_const_holders has
+    already proved these are the holders' only object-literal positions."""
+    nz = [k for k, tk in enumerate(tokens) if tk[0] != "nl"]
+    pos = {k: x for x, k in enumerate(nz)}
+
+    def at(i: int, d: int) -> tuple[str, str]:
+        x = pos[i] + d
+        return tokens[nz[x]] if 0 <= x < len(nz) else ("", "")
+
+    seed = set()
+    for k, (kind, v) in enumerate(tokens):
+        if kind == "ident" and v in names and at(k, -1) == ("expr_open", "${") and at(k, 1) == ("expr_close", "}"):
+            _, h = _text_const_interp(tokens, nz, pos, k, v)
+            if h:
+                seed.add(h)
+    holders = _text_const_all_holders(tokens, nz, pos, seed)
+    keys, at_keys = set(), set()
+    for k, (kind, v) in enumerate(tokens):
+        if kind != "ident" or v not in holders:
+            continue
+        p1, p2, p3, n1 = at(k, -1), at(k, -2), at(k, -3), at(k, 1)
+        if p1 in (("punct", "{"), ("punct", ",")) and n1 in (("punct", ","), ("punct", "}")):
+            keys.add(v)
+            at_keys.add(k)
+        elif p1 == ("punct", ":") and p2[0] == "ident" and p3 in (("punct", "{"), ("punct", ",")) \
+                and n1 in (("punct", ","), ("punct", "}")):
+            keys.add(p2[1])
+            at_keys.add(nz[pos[k] - 2])
+    return holders, keys, at_keys
+
+
+def _text_const_key_sinks(repo: Path, commit: str, module: str, tokens: list[tuple[str, str]], names: set[str],
+                          changed: set[str]) -> str | None:
+    """None when each object key a holder is returned under (see _text_const_sink_keys) is read nowhere but as a
+    {{key}} placeholder in a string value of site_assets.gen.js TEMPLATES, substituted by a renderer that did not
+    change. Every .js/.mjs file under WORKER_SRC at <commit> is scanned, whole words only (class="bcorp" or bcorp-line
+    in markup is text, not a read): in the listed module a key may appear only at its key position in the returned
+    object literal (or as a holder already vetted by _text_const_holders); elsewhere an identifier or property
+    (`.k`, destructuring, a variable), a string equal to the key (`['k']`) or a {{k}} placeholder outside TEMPLATES
+    fails closed, as does a module that substitutes {{...}} placeholders and changed base..sha (other than the
+    listed module, whose code is token-equal by then)."""
+    holders, keys, at_keys = _text_const_sink_keys(tokens, names)
+    sa_path = WORKER_SRC + "site_assets.gen.js"
+    ph = {k: re.compile(r"\{\{\s*" + re.escape(k) + r"\s*\}\}") for k in keys}
+    word = {k: re.compile(rf"(?<![\w$]){re.escape(k)}(?![\w$])") for k in keys}
+
+    def lit_bad(v: str, where: str, allow_placeholder: bool = False) -> str | None:
+        d = _js_unescape(v)
+        for k in keys:
+            if d.strip() == k:
+                return f"key {k} named by a string in {where}"
+            if not allow_placeholder and ph[k].search(d):
+                return f"key {k} {{{{{k}}}}} placeholder outside site_assets TEMPLATES, in {where}"
+        return None
+
+    for x, (kind, v) in enumerate(tokens):
+        if kind == "ident" and v in keys and v not in holders and x not in at_keys:
+            return f"key {v} used in {module} outside the returned object literal"
+        if kind == "lit":
+            bad = lit_bad(v, module)
+            if bad:
+                return bad
+    try:
+        files = _tree_files(repo, commit, WORKER_SRC)
+    except ValueError as e:
+        return f"key sink scan failed: {e}"
+    for f in files:
+        if f == module or not f.endswith((".js", ".mjs")):
+            continue
+        src = _show(repo, commit, f)
+        if src is None:
+            return f"key sink scan cannot read {f}"
+        if f == sa_path:
+            data = _parse_data_module(src)
+            if data is None:
+                return "key sink scan: site_assets.gen.js is not a parseable generated data module"
+            bad = _data_key_sink(data, keys, ph)
+            if bad:
+                return bad
+            continue
+        flat = _js_unescape(src)
+        if f not in changed and "{{" not in flat.replace("\\", "") and not any(w.search(flat) for w in word.values()):
+            continue
+        if f in changed and "{{" in flat.replace("\\", ""):
+            return f"{f} substitutes {{{{...}}}} placeholders and changed: the renderer is not provably plain"
+        if not any(w.search(flat) for w in word.values()):
+            continue
+        try:
+            ftoks = _js_tokens(src)
+        except _TokenizeError as e:
+            return f"key sink scan: {f} names a holder key and does not tokenize ({e})"
+        for kind, v in ftoks:
+            if kind == "ident" and _js_unescape(v) in keys:
+                return f"key {_js_unescape(v)} read in {f}"
+            if kind == "lit":
+                bad = lit_bad(v, f)
+                if bad:
+                    return bad
+    return None
+
+
+def _data_key_sink(data: dict, keys: set[str], ph: dict) -> str | None:
+    def walk(v, export: str, path: str) -> str | None:
+        if isinstance(v, dict):
+            for k2, v2 in v.items():
+                if k2 in keys:
+                    return f"key {k2} is a key in site_assets {path}"
+                bad = walk(v2, export, f"{path}.{k2}")
+                if bad:
+                    return bad
+        elif isinstance(v, list):
+            for i, v2 in enumerate(v):
+                bad = walk(v2, export, f"{path}[{i}]")
+                if bad:
+                    return bad
+        elif isinstance(v, str):
+            for k in keys:
+                if v.strip() == k:
+                    return f"key {k} named by a string in site_assets {path}"
+                if export != "TEMPLATES" and ph[k].search(v):
+                    return f"key {k} {{{{{k}}}}} placeholder outside site_assets TEMPLATES, in {path}"
+        return None
+
+    for name, v in data.items():
+        bad = walk(v, name, name)
+        if bad:
+            return bad
+    return None
+
+
+def compute_impact(
+    repo: Path,
+    base: str,
+    sha: str,
+    policy: dict | None = None,
+    cases: list[dict] | None = None,
+) -> dict:
     """Deterministic change impact of base..sha under the policy. verdict PASS only with no blocking reason."""
     policy = policy or load_policy()
     if cases is None:
@@ -876,6 +1840,20 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         else:
             unmapped.append(p)
     seeds = {p for p in paths if p.startswith(WORKER_SRC)}
+    # A listed data module changed in content only does not seed its importers; it stays in `files`, so its own
+    # capability (and every other changed module's propagation) is unaffected. Anything else fails closed.
+    content_only: dict[str, dict] = {}
+    for p, spec in sorted((policy.get("content_only_data_modules") or {}).items()):
+        if p in seeds:
+            content_only[p] = content_only_change(repo, b, s, p, spec)
+            if content_only[p]["exempt"]:
+                seeds.discard(p)
+    for ent in policy.get("text_constant_modules") or []:
+        p = ent.get("module") if isinstance(ent, dict) else None
+        if p in seeds:
+            content_only[p] = text_constant_change(repo, b, s, p, list(ent.get("text_constants") or []))
+            if content_only[p]["exempt"]:
+                seeds.discard(p)
     propagated: dict[str, str] = {}
     for commit in (b, s):  # importers at both ends: a deleted module's former importers changed behaviour too
         if seeds:
@@ -929,7 +1907,11 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         "blocking": blocking,
         "changed": entries,
         "files": files,
-        "propagated": {k: {"via": propagated[k], "capabilities": v} for k, v in sorted(prop_caps.items())},
+        "propagated": {
+            k: {"via": propagated[k], "capabilities": v}
+            for k, v in sorted(prop_caps.items())
+        },
+        "content_only": content_only,
         "non_runtime": non_runtime,
         "unmapped": sorted(set(unmapped)),
         "migrations": migrations,
