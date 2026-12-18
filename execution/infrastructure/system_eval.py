@@ -28,6 +28,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import statistics
 import subprocess
@@ -83,18 +84,53 @@ def _write_json(path: Path, data: Any) -> None:
     path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _run(cmd: str, timeout: int) -> dict[str, Any]:
-    """Run a shell command, utf-8 decoded, never raising."""
+# Characters that only mean something to a shell. Config commands are executed WITHOUT a shell
+# (argv list, shell=False), so a command that relies on any of these would silently change meaning;
+# such a command is refused (scored as a failed check), never run and never scored n/a.
+_SHELL_SYNTAX = re.compile(r"[|&;<>$`\\\n]")
+
+
+def _run(argv: list[str], timeout: int, display: str | None = None) -> dict[str, Any]:
+    """Run argv WITHOUT a shell, utf-8 decoded, never raising.
+
+    Each element of argv is passed to the program as one literal argument (spaces, `;`, `&&`,
+    `$(...)` and backticks are not interpreted). argv[0] is resolved with shutil.which so Windows
+    finds .exe/.cmd shims. A missing executable is reported as rc=127 (what a shell returns), so a
+    check whose tool is absent still scores as FAIL rather than n/a.
+    """
+    argv = [str(a) for a in argv]
+    cmd = display if display is not None else shlex.join(argv)
+    if not argv:
+        return {"cmd": cmd, "rc": 127, "out": "empty command", "note": "not found"}
+    exe = shutil.which(argv[0]) or argv[0]
     try:
         proc = subprocess.run(
-            cmd, shell=True, cwd=ROOT, capture_output=True, text=True,  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true -- cmds are the tracked operator-authored config/system_eval.json or fixed templates with quoted repo-tracked paths; no external input
-            encoding="utf-8", errors="replace", timeout=timeout,
+            [exe, *argv[1:]], shell=False, cwd=ROOT, capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=timeout, check=False,
         )
         return {"cmd": cmd, "rc": proc.returncode, "out": (proc.stdout or "") + (proc.stderr or "")}
     except subprocess.TimeoutExpired:
         return {"cmd": cmd, "rc": None, "out": f"timeout after {timeout}s", "note": "timeout"}
+    except FileNotFoundError as exc:
+        return {"cmd": cmd, "rc": 127, "out": f"{argv[0]}: command not found ({exc})", "note": "not found"}
     except OSError as exc:
         return {"cmd": cmd, "rc": None, "out": str(exc), "note": "os error"}
+
+
+def _run_config_cmd(cmd: str, timeout: int) -> dict[str, Any]:
+    """Run a command string from config/system_eval.json as an argv list (no shell).
+
+    Fails closed: a string that needs shell syntax, or that shlex cannot split, is not run and
+    returns rc=2 so the check scores as FAIL.
+    """
+    if not isinstance(cmd, str) or _SHELL_SYNTAX.search(cmd):
+        return {"cmd": str(cmd), "rc": 2, "out": "refused: command uses shell syntax; registry commands run without a shell",
+                "note": "refused"}
+    try:
+        argv = shlex.split(cmd, posix=True)
+    except ValueError as exc:
+        return {"cmd": cmd, "rc": 2, "out": f"refused: unparsable command ({exc})", "note": "refused"}
+    return _run(argv, timeout, display=cmd)
 
 
 def _parse_pass_counts(out: str) -> tuple[int, int] | None:
@@ -128,7 +164,7 @@ def _expand_files(patterns: list[str]) -> list[Path]:
 
 
 def _git_last_commit(path: str) -> datetime | None:
-    res = _run(f'git log -1 --format=%cI -- "{path!s}"', 60)
+    res = _run(["git", "log", "-1", "--format=%cI", "--", str(path)], 60)
     text = (res.get("out") or "").strip().splitlines()
     if res.get("rc") == 0 and text:
         try:
@@ -231,7 +267,7 @@ def lens_data(spec: dict, timeout: int) -> dict[str, Any]:
         checks["schema_constants"] = ok
         ev.append("schema constants present" if ok else "schema constants MISSING")
     for name, cmd in cfg.get("commands", {}).items():
-        res = _run(cmd, timeout)
+        res = _run_config_cmd(cmd, timeout)
         counts = _parse_pass_counts(res["out"])
         ok = res["rc"] == 0 if res.get("rc") is not None else None
         checks[name] = ok
@@ -249,8 +285,7 @@ def lens_code_health(files: list[Path], timeout: int) -> dict[str, Any]:
     ruff = shutil.which("ruff")
     ruff_errors: int | None = None
     if ruff and py:
-        paths = " ".join(f'"{p}"' for p in py)
-        res = _run(f'"{ruff}" check --select E9,F63,F7,F82,F401,F841,B --output-format json {paths}', timeout)
+        res = _run([ruff, "check", "--select", "E9,F63,F7,F82,F401,F841,B", "--output-format", "json", *map(str, py)], timeout)
         try:
             ruff_errors = len(json.loads(res["out"].strip() or "[]"))
         except ValueError:
@@ -259,7 +294,7 @@ def lens_code_health(files: list[Path], timeout: int) -> dict[str, Any]:
     else:
         bad = 0
         for p in py:
-            res = _run(f'python3 -m py_compile "{p}"', timeout)
+            res = _run(["python3", "-m", "py_compile", str(p)], timeout)
             bad += 0 if res.get("rc") == 0 else 1
         ruff_errors = bad
         ev.append(f"py_compile {bad} failures (ruff not installed)")
@@ -297,7 +332,7 @@ def _github_repo() -> str | None:
     repo = os.environ.get("GITHUB_REPOSITORY")
     if repo:
         return repo
-    res = _run("git remote get-url origin", 30)
+    res = _run(["git", "remote", "get-url", "origin"], 30)
     m = re.search(r"github\.com[:/]([^/]+/[^/.\s]+)", res.get("out") or "")
     return m.group(1) if m else None
 
@@ -392,7 +427,7 @@ def lens_algorithm(spec: dict, timeout: int) -> dict[str, Any]:
     cmd = spec.get("algorithm", {}).get("command")
     if not cmd:
         return {"score": None, "evidence": ["n/a (no algorithm tests registered)"], "metrics": {}}
-    res = _run(cmd, timeout)
+    res = _run_config_cmd(cmd, timeout)
     counts = _parse_pass_counts(res["out"])
     if counts and counts[1]:
         score = _clamp(5 * counts[0] / counts[1])
@@ -426,7 +461,7 @@ def lens_security(spec: dict, files: list[Path], env_keys: list[str], timeout: i
     score = 5 - 2 * len(findings)
     vulns: int | None = None
     if shutil.which("pip-audit") and (ROOT / "requirements.txt").is_file() and not no_network:
-        res = _run("pip-audit -r requirements.txt -f json --progress-spinner off", timeout)
+        res = _run(["pip-audit", "-r", "requirements.txt", "-f", "json", "--progress-spinner", "off"], timeout)
         try:
             data = json.loads(res["out"][res["out"].find("{"):] or "{}")
             vulns = sum(len(d.get("vulns", [])) for d in data.get("dependencies", []))
