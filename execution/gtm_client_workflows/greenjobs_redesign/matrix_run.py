@@ -227,16 +227,31 @@ def clean_url(u: str | None) -> str | None:
 
 # Sources whose jobs have a public page: platform_worker/src/routes/board.js SLUG_RE (strat = numeric slug).
 PAGE_SOURCES = ("strat", "gj", "gaia", "broadbean", "idibu", "logicmelon")
+CLOSED_PAGES, CLOSED_PROBES = 4, 20  # J3-SEARCH-003 closed-job lookup ceiling (read-only GETs)
+
+
+# board.js SLUG_RE, ref part: a strat ref is 1-20 digits, any other source's ref 1-64 of [A-Za-z0-9-]. A ref outside
+# this can never have a public page (idOfSlug -> null -> 404), so it is no fixture for the 410 check.
+STRAT_REF_RE = re.compile(r"\d{1,20}")
+SOURCE_REF_RE = re.compile(r"[A-Za-z0-9-]{1,64}")
 
 
 def closed_slugs(rows: list, site: str) -> list[str]:
     """Public page slugs of admin-list rows of `site`: '<site>:strat:N' -> 'N', '<site>:<src>:<ref>' -> '<src>-<ref>'
-    for every source the Worker's board.js SLUG_RE serves (PAGE_SOURCES); any other id shape is skipped."""
+    for every source the Worker's board.js SLUG_RE serves (PAGE_SOURCES); any id SLUG_RE would refuse is skipped.
+    J3-SEARCH-003 (run 50313859244): the old '[A-Za-z0-9-]+' check let through refs SLUG_RE never serves (a strat
+    ref that is not all digits, such as the importer's closed stub 'strat:no-job-id', or a ref over 64 characters),
+    which answer 404 however the job is closed."""
     out = []
     for r in rows or []:
         p = str((r or {}).get("id") or "").split(":")
-        if len(p) == 3 and p[0] == site and p[1] in PAGE_SOURCES and re.fullmatch(r"[A-Za-z0-9-]+", p[2]):
-            out.append(p[2] if p[1] == "strat" else f"{p[1]}-{p[2]}")
+        if len(p) != 3 or p[0] != site or p[1] not in PAGE_SOURCES:
+            continue
+        if p[1] == "strat":
+            if STRAT_REF_RE.fullmatch(p[2]):
+                out.append(p[2])
+        elif SOURCE_REF_RE.fullmatch(p[2]):
+            out.append(f"{p[1]}-{p[2]}")
     return out
 
 
@@ -1859,22 +1874,34 @@ class Runner:
                     break
             if not found:
                 # Every seed job can be live on staging; then take closed ids from the read-only admin list (the
-                # staging service token may read it; newest first) and open each job's public page.
-                ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=50&offset=0&status=closed")
-                try:
-                    rows = (ar.json() or {}).get("jobs") or [] if ar.status_code == 200 else []
-                except ValueError:
-                    rows = []
-                slugs = closed_slugs(rows, cfg.site)
-                for slug in slugs[:10]:
-                    probe(slug)
-                    if found:
+                # staging service token may read it; newest first) and open each job's public page. Bounded: at
+                # most CLOSED_PAGES pages of 50 rows and CLOSED_PROBES page probes; only GETs.
+                n_rows, n_slugs, codes, probed = 0, 0, [], []
+                for off in range(0, 50 * CLOSED_PAGES, 50):
+                    ar = self.http.get(f"{cfg.www}/api/admin/jobs?limit=50&offset={off}&status=closed")
+                    codes.append(ar.status_code)
+                    try:
+                        body = (ar.json() or {}) if ar.status_code == 200 else {}
+                    except ValueError:
+                        body = {}
+                    rows = body.get("jobs") or []
+                    slugs = closed_slugs(rows, cfg.site)
+                    n_rows, n_slugs = n_rows + len(rows), n_slugs + len(slugs)
+                    for slug in slugs:
+                        if len(probed) >= CLOSED_PROBES:
+                            break
+                        probed.append(slug)
+                        probe(slug)
+                        if found:
+                            break
+                    if found or len(probed) >= CLOSED_PROBES or body.get("next_offset") is None:
                         break
                 if not found:
                     run.error(
                         f"no closed job id answered 410 among {tried} ids tried "
-                        f"(seed, then admin list status=closed: HTTP {ar.status_code}, {len(rows)} rows, "
-                        f"{len(slugs)} with a public page; page statuses {dict(sorted(seen.items()))})"
+                        f"(seed, then admin list status=closed: HTTP {codes}, {n_rows} rows, "
+                        f"{n_slugs} with a public page; page statuses {dict(sorted(seen.items()))}; "
+                        f"admin slugs probed {probed})"
                     )
             if found:
                 pg, status = self.nav(
