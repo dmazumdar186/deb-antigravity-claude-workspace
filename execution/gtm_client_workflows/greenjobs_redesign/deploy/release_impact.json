@@ -597,11 +597,15 @@
   "deliverables/greenjobs_redesign_2026-09-22/site/**",
   "deliverables/greenjobs_redesign_2026-09-22/proposal/**",
   "deliverables/greenjobs_redesign_2026-09-22/research/**",
-  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/**"
+  "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/test/**",
+  "execution/crm_and_pm/tracker_to_tickets.py",
+  "execution/gtm_client_workflows/greenjobs_redesign/capture_live_brand.py",
+  "execution/infrastructure/answer_map.py",
+  "execution/infrastructure/context_handoff.py"
  ],
  "text_constant_modules": [{"module": "execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/render/pages.js", "text_constants": ["BCORP_NOTE", "BCORP_ALT"], "rationale": "BCORP_NOTE and BCORP_ALT are top-level plain-text constants interpolated only as ${NAME} into the B Corp mark markup (pages.js shellCtx). A change limited to their string values (release_count_gate.text_constant_change: identical JS tokens otherwise, the constants used only as ${NAME} in untagged, uncompared templates at both commits, new value plain text without < > quotes backtick & {{ javascript: or escapes, tokenizer fails closed on any ambiguous '/') changes only displayed text, not what importers compute, so it does not propagate. Template static text and every other string are not exempt. pages.js's own capability stays required."}],
  "content_only_data_modules": {"execution/gtm_client_workflows/greenjobs_redesign/platform_worker/src/site_assets.gen.js": {"content_exports": ["TEMPLATES"], "url_list_paths": ["SHELL.*.social"], "rationale": "SHELL.<site>.social is footer link data only (render/pages.js:90: sliced, esc()-ed into <a href>, aria-label from its host); a change there is exempt only if it is a list of https URL strings at both commits and every other SHELL key is equal. generated data module (tools/export_site_assets.py): importers take named exports and index them by constant key (pages.js render(TEMPLATES.<key>, ctx), security_headers.js hashes TEMPLATES inline scripts into the CSP). A change confined to TEMPLATES text, with identical export names, identical non-TEMPLATES exports, identical TEMPLATES keys, {{placeholders}} and inline <script>s (release_count_gate.content_only_change, checked at both commits, fail closed), cannot change what an importer computes, so it does not propagate to importers. The module's own capability (site_assets) stays required. Other SHELL keys, BRAND, BRIEF, NATIONS, LANDINGS, LANDING_LOC, ANALYTICS and MAPS are logic inputs and always propagate."}},
- "non_runtime_rationale": "test code, docs, QA notes and the local preview build (site/ is build_site.py --out for local review; Pages deploys a fresh build of src/)",
+ "non_runtime_rationale": "test code, docs, QA notes and the local preview build (site/ is build_site.py --out for local review; Pages deploys a fresh build of src/); workspace tools no release workflow or release.py runs (tracker_to_tickets, answer_map, context_handoff: session tooling; capture_live_brand: local brand-capture scraper, referenced only in a redirects.py comment)",
  "production_only_protections": {
   "J1-SIGNIN-006": {
    "pre": [
