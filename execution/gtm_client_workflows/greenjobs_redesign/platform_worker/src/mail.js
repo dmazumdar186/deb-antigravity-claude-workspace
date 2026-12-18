@@ -306,7 +306,10 @@ export function createMailer({ transport } = {}) {
     /** Returns {status: 'dry_run'|'sent'|'failed', reason?}. kind: 'application' (deliverApplication) | 'other'
      *  (sign-in links and every other transactional mail): picks the budget line (mailLimit). */
     async deliver(env, db, payload, { idempotencyKey, now, kind = 'other' }) {
-      if (!isLive(env) && !testInboxAllows(env, payload)) return { status: 'dry_run' };
+      // Staging test inbox only (DRY_RUN "1" + one confirmed address); otherwise the original dry gate.
+      if (!testInboxAllows(env, payload)) {
+        if (!isLive(env)) return { status: 'dry_run' };
+      }
       const refused = refusedRecipients(env, payload);
       if (refused.length) {
         try {
