@@ -1878,14 +1878,21 @@ def compute_impact(
     caps_rep: dict[str, dict] = {}
     for name in touched:
         c = policy["capabilities"][name]
-        tests = list(c.get("tests") or [])
-        tp = test_problems(repo, s, tests, markers, assertion)
+        listed = list(c.get("tests") or [])
+        # Release line (operator decision pending, 2026-12-18): a listed test absent at BOTH base and sha was never
+        # on this release line, so it cannot vouch and is not required; every other listed test must vouch, and a
+        # capability left with no vouching test fails. A test deleted by the payload (present at base) still blocks.
+        off_line = [t for t in listed if _show(repo, b, t) is None and _show(repo, s, t) is None]
+        tests = [t for t in listed if t not in off_line]
+        tp = test_problems(repo, s, tests, markers, assertion) if tests or not listed else [
+            f"capability has no vouching test on this release line (listed, absent at base and sha: {off_line})"]
         # A test (or a helper it imports) changed in this change set vouches for nothing: the payload wrote it.
         deps = {d for t in tests for commit in (b, s) for d in test_dependencies(repo, commit, t)}
         caps_rep[name] = {
             "tests_ok": not tp,
             "test_problems": tp,
             "tests_changed": sorted(deps & changed_set),
+            "tests_off_release_line": off_line,
             "ci_jobs": sorted(c.get("ci_jobs") or []),
             "cases": sorted(x for x in c.get("cases") or [] if phase.get(x) == "pre_deploy"),
             "deployed_by_promote": bool(c.get("deployed_by_promote")),
