@@ -885,6 +885,34 @@ def _strings(v) -> list[str]:
     return []
 
 
+_HTTPS_URL_RE = re.compile(r"^https://[^\s\"'<>`]+$")
+
+
+def _url_list_change(name: str, o, n, url_paths: list[str]) -> tuple[str, list[str]]:
+    """(reason, changed keys) for a non-content export that differs. Exempt (reason "") only when every difference
+    sits at a policy url_list_paths entry "<EXPORT>.*.<key>" (one wildcard level: the site), the value there is a list
+    of https URL strings at both commits, and the export with those keys removed is exactly equal."""
+    keys = sorted({p.split(".", 2)[2] for p in url_paths if p.count(".") == 2 and p.split(".")[0] == name
+                   and p.split(".")[1] == "*"})
+    if not keys or not isinstance(o, dict) or not isinstance(n, dict) or sorted(o) != sorted(n):
+        return f"non-content export {name} changed", []
+    changed = []
+    for site in sorted(o):
+        a, b = o[site], n[site]
+        if not isinstance(a, dict) or not isinstance(b, dict):
+            return f"non-content export {name} changed", []
+        if {k: v for k, v in a.items() if k not in keys} != {k: v for k, v in b.items() if k not in keys}:
+            return f"non-content export {name} changed outside {keys}", []
+        for k in keys:
+            if a.get(k) == b.get(k):
+                continue
+            for v in (a.get(k), b.get(k)):
+                if not isinstance(v, list) or not all(isinstance(u, str) and _HTTPS_URL_RE.match(u) for u in v):
+                    return f"{name}.{site}.{k} is not a list of https URLs at both commits", []
+            changed.append(f"{site}.{k}")
+    return "", changed
+
+
 def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> dict:
     """Whether base..sha changed the listed data module <path> in content only, so its importers compute the same
     thing: identical export names; every export outside spec.content_exports deep-equal; each content export a
@@ -893,6 +921,7 @@ def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> di
     (absent, unparseable, other shape) is exempt False: the caller propagates as for any module.
     """
     content = list((spec or {}).get("content_exports") or [])
+    url_paths = list((spec or {}).get("url_list_paths") or [])
     old, new = _parse_data_module(_show(repo, b, path)), _parse_data_module(
         _show(repo, s, path)
     )
@@ -910,7 +939,10 @@ def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> di
     for name in sorted(old):
         if name not in content:
             if old[name] != new[name]:
-                return {"exempt": False, "reason": f"non-content export {name} changed"}
+                why, keys = _url_list_change(name, old[name], new[name], url_paths)
+                if why:
+                    return {"exempt": False, "reason": why}
+                changed.setdefault(name, []).extend(keys)
             continue
         o, n = old[name], new[name]
         if not isinstance(o, dict) or not isinstance(n, dict):

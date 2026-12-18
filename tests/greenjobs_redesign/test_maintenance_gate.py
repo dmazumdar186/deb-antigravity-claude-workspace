@@ -1101,7 +1101,10 @@ SA_TPL = {
     "_shell": "<html><body>{{content}}<footer>Old Ltd</footer><script>theme()</script></body></html>",
     "job": "<h1>{{title}}</h1>",
 }
-SA_SHELL = {"ie": {"site": "greenjobs.ie"}}
+SOC_OLD = ["https://www.linkedin.com/groups/2052280/", "https://www.facebook.com/GreenJobsIreland"]
+SOC_NEW = ["https://www.linkedin.com/company/365837", "https://www.facebook.com/GreenJobsIreland"]
+SA_SHELL = {"ie": {"fit_placeholder": "Paste your CV", "site": "greenjobs.ie", "social": SOC_OLD},
+            "uk": {"fit_placeholder": "Paste your CV", "site": "greenjobs.uk", "social": SOC_OLD}}
 
 
 def _sa_text(tpl=None, shell=None, extra: str = "") -> str:
@@ -1129,7 +1132,9 @@ def _sa_policy(baseline=None) -> dict:
         "paths": [W + "admin.js"], "cases": ["J1-ACCOUNTS-003"], "tests": ["tests/t_c.test.mjs"],
         "ci_jobs": ["tests"], "deployed_by_promote": True, "tooling": False,
     }
-    pol["content_only_data_modules"] = {SA: {"content_exports": ["TEMPLATES"], "rationale": "fixture"}}
+    pol["content_only_data_modules"] = {
+        SA: {"content_exports": ["TEMPLATES"], "url_list_paths": ["SHELL.*.social"], "rationale": "fixture"}
+    }
     if baseline is not None:
         pol["baseline_safety_cases"] = baseline
     return pol
@@ -1154,6 +1159,12 @@ def _sa_impact(sa_repo, text: str | None = None, more=None, policy=None):
         more(r)
     sha = _commit(r, "change")
     return gate.compute_impact(r, base, sha, policy or _sa_policy(), _cases()[0])
+
+
+def _shell_with(edition="ie", **kv):
+    sh = copy.deepcopy(SA_SHELL)
+    sh[edition].update(kv)
+    return sh
 
 
 def _footer(old="Old Ltd", new="Gaia Talent Ltd, trading as GreenJobs"):
@@ -1221,7 +1232,7 @@ def test_inline_script_added_propagates(sa_repo):
 
 def test_non_content_export_value_changed_propagates(sa_repo):
     # SHELL[site].site is logic input (pages.js employer/landing copy, routes): only listed content exports may vary.
-    _assert_propagates(_sa_impact(sa_repo, _sa_text(_footer(), shell={"ie": {"site": "evil.example"}})), "SHELL")
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(_footer(), shell=_shell_with(site="evil.example"))), "SHELL")
 
 
 def test_unparseable_module_propagates(sa_repo):
@@ -1275,4 +1286,42 @@ def test_real_policy_lists_only_site_assets_templates():
     co = REAL_POLICY["content_only_data_modules"]
     assert set(co) == {W + "site_assets.gen.js"}
     assert co[W + "site_assets.gen.js"]["content_exports"] == ["TEMPLATES"]
+    assert co[W + "site_assets.gen.js"]["url_list_paths"] == ["SHELL.*.social"]
     assert co[W + "site_assets.gen.js"]["rationale"]
+
+
+def test_social_https_url_change_does_not_propagate(sa_repo):
+    sh = _shell_with("ie", social=SOC_NEW)
+    sh["uk"]["social"] = SOC_NEW
+    imp = _sa_impact(sa_repo, _sa_text(_footer(), shell=sh))
+    assert imp["content_only"][SA]["exempt"] is True, imp["content_only"][SA]
+    assert imp["content_only"][SA]["changed_keys"] == {"SHELL": ["ie.social", "uk.social"], "TEMPLATES": ["_shell"]}
+    assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
+    assert "site_assets" in imp["capabilities"] and set(BASELINE_CASES) <= set(imp["required_cases"])
+
+
+@pytest.mark.parametrize("bad", ["javascript:alert(1)", "http://www.linkedin.com/company/365837",
+                                 'https://x.example/" onmouseover="x', 42])
+def test_social_non_https_entry_propagates(sa_repo, bad):
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(shell=_shell_with(social=[*SOC_NEW, bad]))), "https URLs")
+
+
+def test_social_not_a_list_propagates(sa_repo):
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(shell=_shell_with(social="https://x.example/"))), "https URLs")
+
+
+@pytest.mark.parametrize("kv", [{"fit_placeholder": "Type here"}, {"site": "evil.example"}, {"extra": 1}])
+def test_other_shell_key_change_propagates_even_with_social_change(sa_repo, kv):
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(shell=_shell_with(social=SOC_NEW, **kv))), "SHELL")
+
+
+def test_shell_edition_added_propagates(sa_repo):
+    sh = {**SA_SHELL, "ni": SA_SHELL["uk"]}
+    _assert_propagates(_sa_impact(sa_repo, _sa_text(shell=sh)), "SHELL")
+
+
+def test_social_change_without_policy_path_propagates(sa_repo):
+    pol = _sa_policy()
+    del pol["content_only_data_modules"][SA]["url_list_paths"]
+    imp = _sa_impact(sa_repo, _sa_text(shell=_shell_with(social=SOC_NEW)), policy=pol)
+    _assert_propagates(imp, "SHELL")
