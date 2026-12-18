@@ -643,11 +643,26 @@ STAFF_V, OTHER_V, DEAD_V = jwt("staffSESSION"), jwt("otherSESSION"), jwt("deadSE
 class FakeIdent:
     """Staging board behind Access: the cookie decides who you are; sign-out kills the staff cookie."""
 
-    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False):
+    def __init__(self, refuse=409, logout_kills=True, err="no_job_credits", creates=False, charges=False, site="ie"):
         self.calls, self.cookies, self.out = [], [], False
         self.refuse, self.logout_kills = refuse, logout_kills
         self.err, self.creates, self.charges = err, creates, charges
-        self.ent, self.jobs = None, []
+        self.ent, self.jobs, self.site = None, [], site
+        # employer.js listOwn shape: rows carry id/title/status; GET pages with ?limit=&offset= and next_offset
+        self.rows, self.closed, self.posts = {}, [], 0
+
+    def _add(self, jid, title, status="live"):
+        self.jobs.append(jid)
+        self.rows[jid] = {"id": jid, "title": title, "status": status}
+
+    def _page(self, u):
+        from urllib.parse import parse_qs, urlsplit
+
+        q = parse_qs(urlsplit(u).query)
+        off, lim = int(q.get("offset", ["0"])[0]), min(200, int(q.get("limit", ["200"])[0]))
+        ids = list(reversed(self.jobs))  # newest first, as ORDER BY updated_at DESC
+        page = [self.rows.get(i, {"id": i}) for i in ids[off : off + lim + 1]]
+        return {"next_offset": off + lim if len(page) > lim else None, "offset": off, "limit": lim, "jobs": page[:lim]}
 
     def __call__(self, m, u, h, b):
         from urllib.parse import urlsplit
@@ -672,7 +687,7 @@ class FakeIdent:
             if path == "/api/admin/review":
                 return J(200, {"items": []})
             if path == "/api/admin/entitlements":
-                return J(200, {"employers": [{"employer_id": "ie:syn:1", "entitlements": self.ent}]})
+                return J(200, {"employers": [{"employer_id": f"{self.site}:syn:1", "entitlements": self.ent}]})
             if path.startswith("/api/admin/entitlements/") and m == "PUT":
                 body = json.loads(b)
                 cur = self.ent or {"version": 0, "job_credits": None, "pending": None}
@@ -691,20 +706,30 @@ class FakeIdent:
         if path.endswith("/account/"):
             return J(200, {"csrf": "c"})
         if path == "/api/employer/entitlements":
-            return J(200, {"employers": [{"employer_id": "ie:syn:1", "entitlements": self.ent}]})
+            return J(200, {"employers": [{"employer_id": f"{self.site}:syn:1", "entitlements": self.ent}]})
         if path == "/api/employer/jobs" and m == "GET":
-            return J(200, {"jobs": [{"id": i} for i in self.jobs], "total": len(self.jobs)})
+            return J(200, self._page(u))
+        if path.startswith("/api/employer/jobs/") and path.endswith("/close") and m == "POST":
+            from urllib.parse import unquote
+
+            jid = unquote(path.split("/")[-2])
+            self.closed.append(jid)
+            if jid in self.rows:
+                self.rows[jid]["status"] = "closed"
+            return J(200, {"id": jid})
         if path == "/api/employer/jobs" and m == "POST":
+            self.posts += 1
+            title = json.loads(b).get("title")
             if (self.ent or {}).get("pending") == 1:
                 return J(403, {"error": "pending_approval"})
             if (self.ent or {}).get("job_credits") == 0:
                 if self.creates:  # a faulty Worker: answers the refusal but stores the job
-                    self.jobs.append("ie:gj:9")
+                    self._add(f"{self.site}:gj:9", title)
                 if self.charges:  # a faulty Worker: answers the refusal but moves the balance
                     self.ent = {**self.ent, "job_credits": -1}
                 return J(self.refuse, {"error": self.err})
-            self.jobs.append("ie:gj:1")
-            return J(201, {"id": "ie:gj:1", "version": 1})
+            self._add(f"{self.site}:gj:1", title)
+            return J(201, {"id": f"{self.site}:gj:1", "version": 1})
         return J(404, {"error": "not_found"})
 
 
@@ -1143,3 +1168,214 @@ def test_failed_clean_up_is_named_first_on_a_blocked_row(monkeypatch):
     row = run_w(monkeypatch, "J5-NEG-005", fake)
     assert row["status"] == "BLOCKED" and row["reason"].startswith("CLEAN-UP FAILED: synthetic job ie:gj:fixture")
     assert "did not go live" in row["reason"]
+
+
+# --------------------------------------------------------------------------- zero-credit clean-up safety (J2-JOBS-002, J4-NEG-004)
+# Operator-approved fix (18 Dec): the zero-credit post fails closed unless the COMPLETE job list (every page) and a
+# balance of exactly 0 were read first; clean-up closes only a job that was not there before the post AND is the
+# post's own (its response id or this run+case+leg title); every other new job is reported, never closed.
+
+ZC_CASES = ("J2-JOBS-002", "J4-NEG-004")
+POSTED = object()  # an extra job stored under the title the zero-credit post carried
+
+
+class FakeCredits(FakeIdent):
+    def __init__(self, site="ie", before=0, page_fail=None, page_fail_after_post=False, bad_page=None, extra=(),
+                 return_id=None, close_works=True, restore_fail=None, ignore_set=False, **kw):
+        super().__init__(site=site, **kw)
+        for n in range(before):  # pre-existing jobs of employer A (e.g. the J5-NEG-005 reuse job), oldest first
+            self._add(f"{site}:gj:old{n}", f"Existing job {n}")
+        self.page_fail, self.page_fail_after_post, self.bad_page = page_fail, page_fail_after_post, bad_page
+        self.extra, self.return_id, self.close_works = list(extra), return_id, close_works
+        self.restore_fail, self.ignore_set = restore_fail, ignore_set
+        self.zero_posts, self.title, self.offsets = 0, None, []
+
+    def _zero(self):
+        return (self.ent or {}).get("job_credits") == 0
+
+    def __call__(self, m, u, h, b):
+        from urllib.parse import parse_qs, urlsplit
+
+        path = urlsplit(u).path
+        J = lambda st, o: ms.Resp(st, {}, json.dumps(o))  # noqa: E731
+        if path == "/api/admin/entitlements" and self.restore_fail == "read" and self._zero():
+            return J(500, {"error": "internal"})
+        if path.startswith("/api/admin/entitlements/") and m == "PUT":
+            body = json.loads(b)
+            if self.restore_fail == "put" and "job_credits" in body and body["job_credits"] != 0:
+                return J(500, {"error": "internal"})
+            if self.ignore_set and body.get("job_credits") == 0:  # staff "set" answered 200 but did not take
+                return J(200, {"entitlements": self.ent})
+        if path == "/api/employer/jobs" and m == "GET":
+            off = int(parse_qs(urlsplit(u).query).get("offset", ["0"])[0])
+            self.offsets.append(off)
+            if off == self.page_fail and (self.zero_posts > 0) == self.page_fail_after_post:
+                return J(500, {"error": "internal"})
+            if self.bad_page:
+                pg = self._page(u)
+                return J(200, self.bad_page(pg) if pg["offset"] == 0 else pg)  # the first page is the broken one
+        if path.startswith("/api/employer/jobs/") and path.endswith("/close") and not self.close_works:
+            from urllib.parse import unquote
+
+            self.closed.append(unquote(path.split("/")[-2]))  # answers 200 but the job stays live
+            return J(200, {})
+        if path == "/api/employer/jobs" and m == "POST" and self._zero():
+            self.zero_posts += 1
+            self.title = json.loads(b).get("title")
+            for jid, title in self.extra:
+                self._add(jid, self.title if title is POSTED else title)
+            if self.return_id:
+                return J(self.refuse, {"error": self.err, "id": self.return_id})
+        return super().__call__(m, u, h, b)
+
+
+def zc_run(tmp_path, fake, cid, site):
+    net = ms.Net({"CF-Access-Client-Id": "x", "CF-Access-Client-Secret": "y"},
+                 {"greenjobs-gj-stg-ie.pages.dev", "greenjobs-gj-stg-uk.pages.dev"}, 0, fake)
+    c = ms.Ctx("staging-gj", site, f"https://greenjobs-gj-stg-{site}.pages.dev", net, "mxs-test", Path("."))
+    c.ident = ms.load_session_inputs(sess(tmp_path, staff=STAFF_V))
+    return ms.run_one(dict(case(cid), sites=[site]), site, "staging-gj", c)
+
+
+def zc_failed(row):
+    return " | ".join(f"{c['name']}: {c['detail']}" for c in row["evidence"]["checks"] if not c["ok"])
+
+
+zc = pytest.mark.parametrize("site", ("ie", "uk"))
+zcc = pytest.mark.parametrize("cid", ZC_CASES)
+
+
+@zc
+@zcc
+def test_zc_passes_over_a_multi_page_job_list_and_closes_nothing(monkeypatch, tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=120)  # three pages of 50
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "PASS", row["reason"]
+    assert fake.zero_posts == 1 and fake.closed == [] and fake.ent["job_credits"] is None
+    assert fake.offsets[:3] == [0, 50, 100] and fake.offsets[3:6] == [0, 50, 100]  # every page, before and after
+    assert fake.title == f"[mxs-test] matrix {cid} {'jobs002' if cid == 'J2-JOBS-002' else 'neg404-credits'}"
+
+
+@zc
+@zcc
+def test_zc_unreadable_baseline_sends_no_post_and_restores_credits(tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=3, page_fail=0)
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and "not sent" in row["reason"], row["reason"]
+    assert fake.zero_posts == 0 and fake.closed == [] and fake.ent["job_credits"] is None
+
+
+def _short_page(pg):  # a page with rows but no next_offset key: not a complete list
+    pg.pop("next_offset")
+    return pg
+
+
+def _lying_next(pg):  # claims to be the last page while holding a full page
+    pg["jobs"] = pg["jobs"][:50]
+    pg["next_offset"] = None if len(pg["jobs"]) < 50 else pg["offset"] + 7
+    return pg
+
+
+def _dup(pg):  # the same id twice on one page (a row shifted between reads)
+    pg["jobs"] = pg["jobs"][:-1] + pg["jobs"][:1]
+    return pg
+
+
+@zc
+@zcc
+@pytest.mark.parametrize("kw", (
+    {"page_fail": 50},  # page 2 errors
+    {"bad_page": _short_page},
+    {"bad_page": _lying_next},
+    {"bad_page": _dup},
+), ids=("page2-error", "no-next-offset", "inconsistent-next", "duplicate-id"))
+def test_zc_pagination_failure_is_unreadable_never_empty(tmp_path, site, cid, kw):
+    fake = FakeCredits(site=site, before=60, **kw)
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and "not sent" in row["reason"], (kw, row["reason"])
+    assert fake.zero_posts == 0 and fake.closed == [] and fake.ent["job_credits"] is None
+
+
+@zc
+@zcc
+def test_zc_unverified_zero_balance_sends_no_post(tmp_path, site, cid):
+    fake = FakeCredits(site=site, ignore_set=True)  # the staff set did not take: NULL = unmetered, a post would publish
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL", row["reason"]
+    assert fake.posts == (1 if cid == "J4-NEG-004" else 0) and not fake.jobs  # only the pending leg posted
+
+
+@zc
+@zcc
+def test_zc_unrelated_and_pre_existing_jobs_are_never_closed(tmp_path, site, cid):
+    # the faulty Worker stores an untagged job while refusing; the employer already has jobs (J5-NEG-005 reuse job)
+    fake = FakeCredits(site=site, before=55, extra=[(f"{site}:gj:other", "A real employer job")])
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and "no job is created" in zc_failed(row)
+    assert fake.closed == [] and all(r["status"] == "live" for r in fake.rows.values())
+    assert f"{site}:gj:other" in zc_failed(row)
+    assert any("CLEAN-UP FAILED" in n and f"{site}:gj:other" in n for n in row["evidence"]["notes"])
+
+
+@zc
+@zcc
+def test_zc_ambiguous_ids_are_never_closed(tmp_path, site, cid):
+    # the refusal names an id that was already there before the post (a replayed / pre-existing job)
+    fake = FakeCredits(site=site, before=2, return_id=f"{site}:gj:old0")
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and "no job is created" in zc_failed(row)
+    assert fake.closed == [] and f"{site}:gj:old0" in zc_failed(row)
+
+
+@zc
+@zcc
+def test_zc_multiple_unexpected_creations_close_only_this_runs_and_verify_each(tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=51, extra=[
+        (f"{site}:gj:m1", POSTED), (f"{site}:gj:m2", POSTED), (f"{site}:gj:x", "Someone else's job"),
+    ])
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and "no job is created" in zc_failed(row)
+    assert sorted(fake.closed) == [f"{site}:gj:m1", f"{site}:gj:m2"]
+    assert fake.rows[f"{site}:gj:x"]["status"] == "live"
+    closes = [c for c in row["evidence"]["checks"] if c["name"] == "clean-up: job closed"]
+    assert len(closes) == 2 and all(c["ok"] for c in closes)
+    assert f"{site}:gj:x" in zc_failed(row)
+
+
+@zc
+@zcc
+def test_zc_response_id_absent_from_baseline_is_closed_and_verified(tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=1, extra=[(f"{site}:gj:r", "untitled")], return_id=f"{site}:gj:r")
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and fake.closed == [f"{site}:gj:r"]
+    assert [c["ok"] for c in row["evidence"]["checks"] if c["name"] == "clean-up: job closed"] == [True]
+
+
+@zc
+@zcc
+def test_zc_failed_closure_verification_fails_the_case(tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=1, extra=[(f"{site}:gj:m1", POSTED)], close_works=False)
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and fake.closed == [f"{site}:gj:m1"]
+    assert [c["ok"] for c in row["evidence"]["checks"] if c["name"] == "clean-up: job closed"] == [False]
+    assert any("CLEAN-UP FAILED" in n and f"{site}:gj:m1" in n for n in row["evidence"]["notes"])
+
+
+@zc
+@zcc
+def test_zc_unreadable_list_after_the_post_fails_clean_up(tmp_path, site, cid):
+    fake = FakeCredits(site=site, before=60, page_fail=50, page_fail_after_post=True)
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL" and fake.zero_posts == 1 and fake.closed == []
+    assert "clean-up: the job list is read after the post" in zc_failed(row)
+
+
+@zc
+@zcc
+@pytest.mark.parametrize("how", ("put", "read"))
+def test_zc_failed_entitlement_restoration_fails_the_case_loudly(tmp_path, site, cid, how):
+    fake = FakeCredits(site=site, restore_fail=how)
+    row = zc_run(tmp_path, fake, cid, site)
+    assert row["status"] == "FAIL", row["reason"]
+    assert [c["ok"] for c in row["evidence"]["checks"] if c["name"] == "clean-up: the employer's entitlements are put back"][-1] is False
+    assert row["reason"].startswith("CLEAN-UP FAILED") or "entitlements are put back" in row["reason"]
