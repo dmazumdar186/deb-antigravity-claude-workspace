@@ -1018,8 +1018,10 @@ class _TokenizeError(ValueError):
 
 
 _JS_PUNCT = sorted(
-    "{ } ( ) [ ] ; , < > <= >= == != === !== + - * / % ** ++ -- << >> >>> & | ^ ! ~ && || ?? ? ?. : = += -= *= /= %= "
-    "**= <<= >>= >>>= &= |= ^= &&= ||= ??= => . ...".split(), key=len, reverse=True)
+    ['{', '}', '(', ')', '[', ']', ';', ',', '<', '>', '<=', '>=', '==', '!=', '===', '!==', '+', '-', '*', '/',
+     '%', '**', '++', '--', '<<', '>>', '>>>', '&', '|', '^', '!', '~', '&&', '||', '??', '?', '?.', ':', '=',
+     '+=', '-=', '*=', '/=', '%=', '**=', '<<=', '>>=', '>>>=', '&=', '|=', '^=', '&&=', '||=', '??=', '=>', '.',
+     '...'], key=len, reverse=True)
 _JS_IDENT = re.compile(r"[A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*")
 _JS_NUM = re.compile(r"(?:\d[\w.]*|\.\d[\w]*)")
 _JS_REGEX_AFTER_WORDS = {"return", "typeof", "case", "do", "else", "in", "of", "new", "delete", "void", "throw",
@@ -1571,9 +1573,9 @@ def _text_const_use_ctx(tokens: list[tuple[str, str]], nz: list[int], pos: dict[
                     st, seen_tag = "data", True
                 else:
                     return "malformed self-closing tag"
-            if st == "data" and seen_tag and c == ">" and not end_tag and tag in _TEXT_CONST_RAW_ELEMENTS:
-                if hit is None:
-                    return f"use follows a <{tag}> element (raw text or foreign content)"
+            if (st == "data" and seen_tag and c == ">" and not end_tag and tag in _TEXT_CONST_RAW_ELEMENTS
+                    and hit is None):
+                return f"use follows a <{tag}> element (raw text or foreign content)"
     if hit is None:
         return "interpolation not found in the template"
     return "use context does not close inside the template"
