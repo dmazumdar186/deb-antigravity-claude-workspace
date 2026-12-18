@@ -844,7 +844,127 @@ def capabilities_for(path: str, policy: dict) -> list[str]:
     return sorted(n for n, c in policy["capabilities"].items() if path_matches(path, c.get("paths") or []))
 
 
-def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, cases: list[dict] | None = None) -> dict:
+# Content-only data modules (policy `content_only_data_modules`). A listed generated module (one comment line, then
+# `export const NAME = <json>;` lines, as tools/export_site_assets.py writes it) is parsed as data, never executed.
+# Same rules as the Worker: render() placeholders (render/pages.js render) and the inline <script>s that
+# security_headers.js hashes into the CSP (its SCRIPT_RE).
+_DATA_EXPORT_RE = re.compile(r"^export const ([A-Z][A-Z0-9_]*) = (.*);$")
+_PLACEHOLDER_RE = re.compile(r"\{\{([a-zA-Z0-9_:]+)\}\}")
+_BRACES_RE = re.compile(r"\{\{|\}\}")
+_SCRIPT_RE = re.compile(r"<script\b([^>]*)>([\s\S]*?)</script>", re.IGNORECASE)
+
+
+def _parse_data_module(src: str | None) -> dict | None:
+    """{export name: JSON value} of a generated data module, or None if absent or not exactly that shape."""
+    if src is None:
+        return None
+    lines = src.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    if not lines or not lines[0].startswith("// GENERATED "):
+        return None
+    out: dict = {}
+    for ln in lines[1:]:
+        m = _DATA_EXPORT_RE.match(ln)
+        if not m or m.group(1) in out:
+            return None
+        try:
+            out[m.group(1)] = json.loads(m.group(2))
+        except ValueError:
+            return None
+    return out
+
+
+def _strings(v) -> list[str]:
+    if isinstance(v, str):
+        return [v]
+    if isinstance(v, dict):
+        return [s for k in sorted(v) for s in _strings(v[k])]
+    if isinstance(v, list):
+        return [s for x in v for s in _strings(x)]
+    return []
+
+
+def content_only_change(repo: Path, b: str, s: str, path: str, spec: dict) -> dict:
+    """Whether base..sha changed the listed data module <path> in content only, so its importers compute the same
+    thing: identical export names; every export outside spec.content_exports deep-equal; each content export a
+    {key: string} object with the same keys, per key the same {{placeholder}} multiset and brace count, and the
+    same inline <script> tags (attributes and bodies, which security_headers.js hashes into the CSP). Any doubt
+    (absent, unparseable, other shape) is exempt False: the caller propagates as for any module.
+    """
+    content = list((spec or {}).get("content_exports") or [])
+    old, new = _parse_data_module(_show(repo, b, path)), _parse_data_module(
+        _show(repo, s, path)
+    )
+    if old is None or new is None:
+        return {
+            "exempt": False,
+            "reason": "absent or unparseable as a generated data module at base or sha",
+        }
+    if sorted(old) != sorted(new):
+        return {
+            "exempt": False,
+            "reason": f"export names differ: {sorted(old)} -> {sorted(new)}",
+        }
+    changed: dict[str, list[str]] = {}
+    for name in sorted(old):
+        if name not in content:
+            if old[name] != new[name]:
+                return {"exempt": False, "reason": f"non-content export {name} changed"}
+            continue
+        o, n = old[name], new[name]
+        if not isinstance(o, dict) or not isinstance(n, dict):
+            return {
+                "exempt": False,
+                "reason": f"content export {name} is not a key -> string object",
+            }
+        if sorted(o) != sorted(n):
+            return {
+                "exempt": False,
+                "reason": f"{name} keys differ: -{sorted(set(o) - set(n))} +{sorted(set(n) - set(o))}",
+            }
+        for k in sorted(o):
+            if not isinstance(o[k], str) or not isinstance(n[k], str):
+                return {"exempt": False, "reason": f"{name}.{k} is not a string"}
+            if o[k] == n[k]:
+                continue
+            if sorted(_PLACEHOLDER_RE.findall(o[k])) != sorted(
+                _PLACEHOLDER_RE.findall(n[k])
+            ) or len(_BRACES_RE.findall(o[k])) != len(_BRACES_RE.findall(n[k])):
+                return {"exempt": False, "reason": f"{name}.{k} placeholders differ"}
+            if _SCRIPT_RE.findall(o[k]) != _SCRIPT_RE.findall(n[k]) or o[
+                k
+            ].lower().count("<script") != n[k].lower().count("<script"):
+                return {
+                    "exempt": False,
+                    "reason": f"{name}.{k} inline <script> tags differ",
+                }
+            changed.setdefault(name, []).append(k)
+    # Belt and braces: the whole set of inline scripts across every content export is unchanged (CSP allow-list).
+    if sorted(
+        _SCRIPT_RE.findall(
+            "\n".join(x for c in content if c in old for x in _strings(old[c]))
+        )
+    ) != sorted(
+        _SCRIPT_RE.findall(
+            "\n".join(x for c in content if c in new for x in _strings(new[c]))
+        )
+    ):
+        return {"exempt": False, "reason": "inline <script> set differs"}
+    return {
+        "exempt": True,
+        "changed_keys": changed,
+        "evidence": "same exports, non-content exports equal, same keys, placeholders and inline <script>s",
+    }
+
+
+def compute_impact(
+    repo: Path,
+    base: str,
+    sha: str,
+    policy: dict | None = None,
+    cases: list[dict] | None = None,
+) -> dict:
     """Deterministic change impact of base..sha under the policy. verdict PASS only with no blocking reason."""
     policy = policy or load_policy()
     if cases is None:
@@ -876,6 +996,14 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         else:
             unmapped.append(p)
     seeds = {p for p in paths if p.startswith(WORKER_SRC)}
+    # A listed data module changed in content only does not seed its importers; it stays in `files`, so its own
+    # capability (and every other changed module's propagation) is unaffected. Anything else fails closed.
+    content_only: dict[str, dict] = {}
+    for p, spec in sorted((policy.get("content_only_data_modules") or {}).items()):
+        if p in seeds:
+            content_only[p] = content_only_change(repo, b, s, p, spec)
+            if content_only[p]["exempt"]:
+                seeds.discard(p)
     propagated: dict[str, str] = {}
     for commit in (b, s):  # importers at both ends: a deleted module's former importers changed behaviour too
         if seeds:
@@ -929,7 +1057,11 @@ def compute_impact(repo: Path, base: str, sha: str, policy: dict | None = None, 
         "blocking": blocking,
         "changed": entries,
         "files": files,
-        "propagated": {k: {"via": propagated[k], "capabilities": v} for k, v in sorted(prop_caps.items())},
+        "propagated": {
+            k: {"via": propagated[k], "capabilities": v}
+            for k, v in sorted(prop_caps.items())
+        },
+        "content_only": content_only,
         "non_runtime": non_runtime,
         "unmapped": sorted(set(unmapped)),
         "migrations": migrations,
