@@ -87,7 +87,7 @@ def _run(cmd: str, timeout: int) -> dict[str, Any]:
     """Run a shell command, utf-8 decoded, never raising."""
     try:
         proc = subprocess.run(
-            cmd, shell=True, cwd=ROOT, capture_output=True, text=True,  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true -- cmds come from the tracked operator-authored config/system_eval.json or fixed templates; runs them like make
+            cmd, shell=True, cwd=ROOT, capture_output=True, text=True,  # nosemgrep: python.lang.security.audit.subprocess-shell-true.subprocess-shell-true -- cmds are the tracked operator-authored config/system_eval.json or fixed templates with quoted repo-tracked paths; no external input
             encoding="utf-8", errors="replace", timeout=timeout,
         )
         return {"cmd": cmd, "rc": proc.returncode, "out": (proc.stdout or "") + (proc.stderr or "")}
@@ -128,7 +128,7 @@ def _expand_files(patterns: list[str]) -> list[Path]:
 
 
 def _git_last_commit(path: str) -> datetime | None:
-    res = _run(f"git log -1 --format=%cI -- {path!s}", 60)
+    res = _run(f'git log -1 --format=%cI -- "{path!s}"', 60)
     text = (res.get("out") or "").strip().splitlines()
     if res.get("rc") == 0 and text:
         try:

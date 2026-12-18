@@ -441,7 +441,7 @@ def main() -> int:
             out = brief(db)
             if out:
                 print(out)
-        except Exception as e:  # noqa: BLE001 - session-start helper must stay silent offline (fail open on advice)
+        except Exception as e:  # noqa: BLE001 - fail open on advice: stdout stays silent offline; reason to stderr (session-start.sh drops it via 2>/dev/null)
             print(f"[tracker_to_tickets] brief skipped: {type(e).__name__}", file=sys.stderr)
         return 0
     rows = parse(read_source(a.source))
