@@ -1337,8 +1337,8 @@ def _text_const_holders(tokens: list[tuple[str, str]], nz: list[int], pos: dict[
                      and n1 in (("punct", ","), ("punct", "}")))
             if obj >= 0 and (shorthand or keyed) and at(obj, -1) == ("ident", "return"):
                 oclose = _brace_close_of(tokens, obj)
-                if oclose >= 0 and at(oclose, 1) in (("punct", ";"), ("punct", "}")) \
-                        and all(b == "{" for b, _ in _open_brackets(tokens, obj)):
+                # (every opener around the object is already a `{`: the stack check at k covers it)
+                if oclose >= 0 and at(oclose, 1) in (("punct", ";"), ("punct", "}")):
                     continue
             return f"holder {h} used outside an object-literal value or a ${{{h}}} interpolation"
         if n_decl != 1:

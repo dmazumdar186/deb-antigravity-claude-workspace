@@ -1599,6 +1599,7 @@ def _holder_fn(name: str, misuse: str, ret: str = "return { x };") -> str:
     (_holder_fn("b9", "", "return [x];"), "holder x used outside"),
     (_holder_fn("b10", "const y = { x };", "return y;"), "holder x used outside"),
     (_holder_fn("b11", "", "return { x }.x.length;"), "holder x used outside"),
+    (_holder_fn("b11b", "", "return { x }[c];"), "holder x used outside"),
     (_holder_fn("b12", "const z = x;"), "holder x used outside"),
     (_holder_fn("b13", "f(function () { return { x }; });"), "holder x used outside"),
     (_holder_fn("b14", "", "return `<b>${x}</b>`;"), "returned inside a template"),
