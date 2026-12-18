@@ -1,0 +1,754 @@
+TAP version 13
+# Subtest: G1 visible candidate + entitled org: folder add is allowed (201) and stored
+ok 1 - G1 visible candidate + entitled org: folder add is allowed (201) and stored
+  ---
+  duration_ms: 14986.685968
+  type: 'test'
+  ...
+# Subtest: G2 hidden candidate (anonymous = yes) + entitled org: folder add is denied, nothing stored
+ok 2 - G2 hidden candidate (anonymous = yes) + entitled org: folder add is denied, nothing stored
+  ---
+  duration_ms: 1868.015397
+  type: 'test'
+  ...
+# Subtest: G2b candidate who never answered the visibility setting + entitled org: folder add is denied
+ok 3 - G2b candidate who never answered the visibility setting + entitled org: folder add is denied
+  ---
+  duration_ms: 40939.559387
+  type: 'test'
+  ...
+# Subtest: G2c inactive candidate (explicitly visible, active = 0) + entitled org: folder add, search and view are denied
+ok 4 - G2c inactive candidate (explicitly visible, active = 0) + entitled org: folder add, search and view are denied
+  ---
+  duration_ms: 6767.433341
+  type: 'test'
+  ...
+# Subtest: G3 visible candidate + org without CV access: folder add is denied (403), nothing stored
+ok 5 - G3 visible candidate + org without CV access: folder add is denied (403), nothing stored
+  ---
+  duration_ms: 1675.901695
+  type: 'test'
+  ...
+# Subtest: G3b expired CV access and another organisation's folder: folder add is denied, nothing stored
+ok 6 - G3b expired CV access and another organisation's folder: folder add is denied, nothing stored
+  ---
+  duration_ms: 17102.75239
+  type: 'test'
+  ...
+# Subtest: G4 hidden candidate + org without CV access: folder add is denied, nothing stored
+ok 7 - G4 hidden candidate + org without CV access: folder add is denied, nothing stored
+  ---
+  duration_ms: 1676.739575
+  type: 'test'
+  ...
+# Subtest: G5 application CV: reachable through its own application only, not through the folder or CV search routes
+ok 8 - G5 application CV: reachable through its own application only, not through the folder or CV search routes
+  ---
+  duration_ms: 1785.527275
+  type: 'test'
+  ...
+# Subtest: G5b CV search and CV view apply the production visibility rule and the entitlement rule
+ok 9 - G5b CV search and CV view apply the production visibility rule and the entitlement rule
+  ---
+  duration_ms: 146.189085
+  type: 'test'
+  ...
+# Subtest: G6 denied folder adds create no rows (items, audit, ledger)
+ok 10 - G6 denied folder adds create no rows (items, audit, ledger)
+  ---
+  duration_ms: 11781.652598
+  type: 'test'
+  ...
+# Subtest: G7 error responses carry no CV content, headline, name or other candidate data
+ok 11 - G7 error responses carry no CV content, headline, name or other candidate data
+  ---
+  duration_ms: 291.319034
+  type: 'test'
+  ...
+# Subtest: G8 saved folder entry after hide, inactive or CV-access expiry discloses no candidate data
+ok 12 - G8 saved folder entry after hide, inactive or CV-access expiry discloses no candidate data
+  ---
+  duration_ms: 19919.3696
+  type: 'test'
+  ...
+# Subtest: P-01 GET /api/health - 200
+ok 13 - P-01 GET /api/health - 200
+  ---
+  duration_ms: 11134.75091
+  type: 'test'
+  ...
+# Subtest: P-02 GET /api/jobs - 200
+ok 14 - P-02 GET /api/jobs - 200
+  ---
+  duration_ms: 9.568326
+  type: 'test'
+  ...
+# Subtest: P-03 GET /api/jobs?q=' OR 1=1 -- - not 500, no SQL or stack text
+ok 15 - P-03 GET /api/jobs?q=' OR 1=1 -- - not 500, no SQL or stack text
+  ---
+  duration_ms: 9.171193
+  type: 'test'
+  ...
+# Subtest: N-01 GET /api/employer/jobs - denied without session
+ok 16 - N-01 GET /api/employer/jobs - denied without session
+  ---
+  duration_ms: 13.704527
+  type: 'test'
+  ...
+# Subtest: N-02 GET /api/employer/entitlements - denied without session
+ok 17 - N-02 GET /api/employer/entitlements - denied without session
+  ---
+  duration_ms: 12.48106
+  type: 'test'
+  ...
+# Subtest: N-03 GET /api/employer/cvs - denied without session
+ok 18 - N-03 GET /api/employer/cvs - denied without session
+  ---
+  duration_ms: 12.835565
+  type: 'test'
+  ...
+# Subtest: N-04 GET /api/employer/cvs/acct:000000000000000000000001 - denied without session
+ok 19 - N-04 GET /api/employer/cvs/acct:000000000000000000000001 - denied without session
+  ---
+  duration_ms: 17.519079
+  type: 'test'
+  ...
+# Subtest: N-05 GET /api/employer/jobs/ie%3Agj%3Ajob-a-1/applications - denied without session
+ok 20 - N-05 GET /api/employer/jobs/ie%3Agj%3Ajob-a-1/applications - denied without session
+  ---
+  duration_ms: 13.530336
+  type: 'test'
+  ...
+# Subtest: N-06 GET /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/1 - denied without session
+ok 21 - N-06 GET /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/1 - denied without session
+  ---
+  duration_ms: 12.370572
+  type: 'test'
+  ...
+# Subtest: N-07 GET /ie/account/cv - denied without session
+ok 22 - N-07 GET /ie/account/cv - denied without session
+  ---
+  duration_ms: 5.592052
+  type: 'test'
+  ...
+# Subtest: N-08 GET /ie/account/applications - denied without session
+ok 23 - N-08 GET /ie/account/applications - denied without session
+  ---
+  duration_ms: 8.610871
+  type: 'test'
+  ...
+# Subtest: N-09 POST /ie/account/profile - denied without session
+ok 24 - N-09 POST /ie/account/profile - denied without session
+  ---
+  duration_ms: 6.67098
+  type: 'test'
+  ...
+# Subtest: N-10 GET /api/admin/jobs - denied without session
+ok 25 - N-10 GET /api/admin/jobs - denied without session
+  ---
+  duration_ms: 15.953684
+  type: 'test'
+  ...
+# Subtest: N-11 GET /api/admin/entitlements - denied without session
+ok 26 - N-11 GET /api/admin/entitlements - denied without session
+  ---
+  duration_ms: 12.30763
+  type: 'test'
+  ...
+# Subtest: N-12 GET /api/admin/employers - denied without session
+ok 27 - N-12 GET /api/admin/employers - denied without session
+  ---
+  duration_ms: 18.006582
+  type: 'test'
+  ...
+# Subtest: N-13 GET /api/admin/review - denied without session
+ok 28 - N-13 GET /api/admin/review - denied without session
+  ---
+  duration_ms: 14.060623
+  type: 'test'
+  ...
+# Subtest: N-14 GET /api/admin/accounts - denied without session
+ok 29 - N-14 GET /api/admin/accounts - denied without session
+  ---
+  duration_ms: 16.256928
+  type: 'test'
+  ...
+# Subtest: N-15 GET /api/admin/newsletters - denied without session
+ok 30 - N-15 GET /api/admin/newsletters - denied without session
+  ---
+  duration_ms: 13.335871
+  type: 'test'
+  ...
+# Subtest: N-16 GET /admin/ - denied without session
+ok 31 - N-16 GET /admin/ - denied without session
+  ---
+  duration_ms: 13.818655
+  type: 'test'
+  ...
+# Subtest: N-17 POST /api/admin/import - denied without session
+ok 32 - N-17 POST /api/admin/import - denied without session
+  ---
+  duration_ms: 14.212745
+  type: 'test'
+  ...
+# Subtest: S-01 GET /api/admin/jobs (alg none JWT) - not 2xx
+ok 33 - S-01 GET /api/admin/jobs (alg none JWT) - not 2xx
+  ---
+  duration_ms: 18.056083
+  type: 'test'
+  ...
+# Subtest: S-02 GET /api/admin/jobs (RS256 unknown kid, bad signature) - not 2xx
+ok 34 - S-02 GET /api/admin/jobs (RS256 unknown kid, bad signature) - not 2xx
+  ---
+  duration_ms: 12.812717
+  type: 'test'
+  ...
+# Subtest: S-03 GET /api/admin/jobs (recruiter cookie) - denied
+ok 35 - S-03 GET /api/admin/jobs (recruiter cookie) - denied
+  ---
+  duration_ms: 14.464735
+  type: 'test'
+  ...
+# Subtest: S-04 GET /api/admin/jobs (candidate cookie) - denied
+ok 36 - S-04 GET /api/admin/jobs (candidate cookie) - denied
+  ---
+  duration_ms: 18.33229
+  type: 'test'
+  ...
+# Subtest: S-05 PUT /api/admin/entitlements/EMP_B (unauth) - denied and DB unchanged
+ok 37 - S-05 PUT /api/admin/entitlements/EMP_B (unauth) - denied and DB unchanged
+  ---
+  duration_ms: 3244.202748
+  type: 'test'
+  ...
+# Subtest: X-01 GET /api/employer/jobs/ie:gj:job-b-1 - denied (RA on org B job)
+ok 38 - X-01 GET /api/employer/jobs/ie:gj:job-b-1 - denied (RA on org B job)
+  ---
+  duration_ms: 22.438392
+  type: 'test'
+  ...
+# Subtest: X-02 GET /api/employer/jobs/ie:gj:job-b-1/applications - denied (RA on org B job)
+ok 39 - X-02 GET /api/employer/jobs/ie:gj:job-b-1/applications - denied (RA on org B job)
+  ---
+  duration_ms: 19.869851
+  type: 'test'
+  ...
+# Subtest: X-03 GET /api/employer/applications/ie:app:app-b-1/files/1 - denied, no CV bytes (RA)
+ok 40 - X-03 GET /api/employer/applications/ie:app:app-b-1/files/1 - denied, no CV bytes (RA)
+  ---
+  duration_ms: 20.048849
+  type: 'test'
+  ...
+# Subtest: X-04 GET /api/employer/applications/ie:app:app-a-1/files/1 - denied, no CV bytes (RB)
+ok 41 - X-04 GET /api/employer/applications/ie:app:app-a-1/files/1 - denied, no CV bytes (RB)
+  ---
+  duration_ms: 20.496395
+  type: 'test'
+  ...
+# Subtest: X-05 POST /api/employer/jobs/ie:gj:job-b-1/close - not 2xx, job B still live
+ok 42 - X-05 POST /api/employer/jobs/ie:gj:job-b-1/close - not 2xx, job B still live
+  ---
+  duration_ms: 1647.734273
+  type: 'test'
+  ...
+# Subtest: X-06 GET /api/employer/applications/uk:app:app-a-1/files/1 - denied (site prefix mismatch)
+ok 43 - X-06 GET /api/employer/applications/uk:app:app-a-1/files/1 - denied (site prefix mismatch)
+  ---
+  duration_ms: 23.760742
+  type: 'test'
+  ...
+# Subtest: X-07 GET /api/employer/cvs?employer_id=<org A> (RB) - org A CV list not disclosed
+ok 44 - X-07 GET /api/employer/cvs?employer_id=<org A> (RB) - org A CV list not disclosed
+  ---
+  duration_ms: 18.448113
+  type: 'test'
+  ...
+# Subtest: X-08 GET /api/employer/cvs/acct:000000000000000000000001 (RB, no CV entitlement) - denied, no CV bytes
+ok 45 - X-08 GET /api/employer/cvs/acct:000000000000000000000001 (RB, no CV entitlement) - denied, no CV bytes
+  ---
+  duration_ms: 16.751301
+  type: 'test'
+  ...
+# Subtest: X-09 GET /api/employer/cvs/acct:000000000000000000000001 (RA, Sec-Fetch-Site cross-site) - denied, no CV bytes
+ok 46 - X-09 GET /api/employer/cvs/acct:000000000000000000000001 (RA, Sec-Fetch-Site cross-site) - denied, no CV bytes
+  ---
+  duration_ms: 16.034731
+  type: 'test'
+  ...
+# Subtest: X-10 GET /api/employer/cvs/acct:000000000000000000000001?employer_id=<org A> (RB) - denied, no CV bytes
+ok 47 - X-10 GET /api/employer/cvs/acct:000000000000000000000001?employer_id=<org A> (RB) - denied, no CV bytes
+  ---
+  duration_ms: 16.181214
+  type: 'test'
+  ...
+# Subtest: PC-01 GET /api/employer/jobs (RA) - 200, own job only
+ok 48 - PC-01 GET /api/employer/jobs (RA) - 200, own job only
+  ---
+  duration_ms: 21.03308
+  type: 'test'
+  ...
+# Subtest: PC-02 GET /api/employer/jobs/ie:gj:job-a-1/applications (RA) - 200, own application
+ok 49 - PC-02 GET /api/employer/jobs/ie:gj:job-a-1/applications (RA) - 200, own application
+  ---
+  duration_ms: 23.692974
+  type: 'test'
+  ...
+# Subtest: PC-03 GET /api/employer/applications/ie:app:app-a-1/files/0 (RA) - 200, own CV bytes
+ok 50 - PC-03 GET /api/employer/applications/ie:app:app-a-1/files/0 (RA) - 200, own CV bytes
+  ---
+  duration_ms: 23.512181
+  type: 'test'
+  ...
+# Subtest: PC-04 GET /api/employer/applications/ie:app:app-b-1/files/0 (RB) - 200, own CV bytes
+ok 51 - PC-04 GET /api/employer/applications/ie:app:app-b-1/files/0 (RB) - 200, own CV bytes
+  ---
+  duration_ms: 29.063457
+  type: 'test'
+  ...
+# Subtest: PC-05 GET /api/employer/cvs/acct:000000000000000000000001 (RA, entitled) - 200, candidate CV bytes
+ok 52 - PC-05 GET /api/employer/cvs/acct:000000000000000000000001 (RA, entitled) - 200, candidate CV bytes
+  ---
+  duration_ms: 33.726272
+  type: 'test'
+  ...
+# Subtest: C-01 GET /ie/account/cv (CA) - 200, own CV only
+ok 53 - C-01 GET /ie/account/cv (CA) - 200, own CV only
+  ---
+  duration_ms: 11.819655
+  type: 'test'
+  ...
+# Subtest: C-02 GET /ie/account/cv?v=abc (CA) - 404, no CV bytes
+ok 54 - C-02 GET /ie/account/cv?v=abc (CA) - 404, no CV bytes
+  ---
+  duration_ms: 10.207298
+  type: 'test'
+  ...
+# Subtest: C-03 GET /ie/account/cv?v=999 (CA) - 404
+ok 55 - C-03 GET /ie/account/cv?v=999 (CA) - 404
+  ---
+  duration_ms: 8.704533
+  type: 'test'
+  ...
+# Subtest: C-04 GET /ie/account/cv?<account params=acct B> (CA) - no CV B bytes
+ok 56 - C-04 GET /ie/account/cv?<account params=acct B> (CA) - no CV B bytes
+  ---
+  duration_ms: 50.603362
+  type: 'test'
+  ...
+# Subtest: C-05 GET /ie/account/cv/acct:000000000000000000000002 (CA) - no CV B bytes
+ok 57 - C-05 GET /ie/account/cv/acct:000000000000000000000002 (CA) - no CV B bytes
+  ---
+  duration_ms: 7.813536
+  type: 'test'
+  ...
+# Subtest: C-06 GET /ie/account/applications (CA) - 200, own application only
+ok 58 - C-06 GET /ie/account/applications (CA) - 200, own application only
+  ---
+  duration_ms: 10.935801
+  type: 'test'
+  ...
+# Subtest: C-07 GET /api/employer/jobs (CA cookie) - denied
+ok 59 - C-07 GET /api/employer/jobs (CA cookie) - denied
+  ---
+  duration_ms: 18.131888
+  type: 'test'
+  ...
+# Subtest: C-08 POST /ie/account/profile (CA) targeting CB row - CB row unchanged
+ok 60 - C-08 POST /ie/account/profile (CA) targeting CB row - CB row unchanged
+  ---
+  duration_ms: 1588.679301
+  type: 'test'
+  ...
+# Subtest: C-09 POST /ie/account/sign-out then old cookie - old cookie denied after sign-out
+ok 61 - C-09 POST /ie/account/sign-out then old cookie - old cookie denied after sign-out
+  ---
+  duration_ms: 70.320366
+  type: 'test'
+  ...
+# Subtest: M-01 POST /ie/account/verify (valid token) - 200, HttpOnly Secure session cookie, token not echoed
+ok 62 - M-01 POST /ie/account/verify (valid token) - 200, HttpOnly Secure session cookie, token not echoed
+  ---
+  duration_ms: 0.387627
+  type: 'test'
+  ...
+# Subtest: M-02 POST /ie/account/verify (replay) - second use 400 used, no cookie
+ok 63 - M-02 POST /ie/account/verify (replay) - second use 400 used, no cookie
+  ---
+  duration_ms: 38.909638
+  type: 'test'
+  ...
+# Subtest: M-03 POST /ie/account/verify (expired) - 400 expired, no cookie
+ok 64 - M-03 POST /ie/account/verify (expired) - 400 expired, no cookie
+  ---
+  duration_ms: 14.99086
+  type: 'test'
+  ...
+# Subtest: M-04 POST /ie/account/verify (tampered signature) - 400, no cookie
+ok 65 - M-04 POST /ie/account/verify (tampered signature) - 400, no cookie
+  ---
+  duration_ms: 15.86205
+  type: 'test'
+  ...
+# Subtest: M-05 POST /ie/account/verify (wrong signing key) - 400, no cookie
+ok 66 - M-05 POST /ie/account/verify (wrong signing key) - 400, no cookie
+  ---
+  duration_ms: 19.044717
+  type: 'test'
+  ...
+# Subtest: M-06 POST /ie/account/verify (no DB row) - 400, no cookie
+ok 67 - M-06 POST /ie/account/verify (no DB row) - 400, no cookie
+  ---
+  duration_ms: 19.838021
+  type: 'test'
+  ...
+# Subtest: M-07 POST /ie/account/verify (deleted account) - refused, no cookie
+ok 68 - M-07 POST /ie/account/verify (deleted account) - refused, no cookie
+  ---
+  duration_ms: 18.580468
+  type: 'test'
+  ...
+# Subtest: M-08 POST /ie/account/verify (recover purpose, no recoverVerified) - refused, no cookie
+ok 69 - M-08 POST /ie/account/verify (recover purpose, no recoverVerified) - refused, no cookie
+  ---
+  duration_ms: 17.182698
+  type: 'test'
+  ...
+# Subtest: M-09 POST /ie/account/verify (two concurrent uses) - exactly one 200
+ok 70 - M-09 POST /ie/account/verify (two concurrent uses) - exactly one 200
+  ---
+  duration_ms: 38.914683
+  type: 'test'
+  ...
+# Subtest: M-10 GET /ie/account/verify?t=<link> (prefetch) - no cookie, token not consumed
+ok 71 - M-10 GET /ie/account/verify?t=<link> (prefetch) - no cookie, token not consumed
+  ---
+  duration_ms: 1705.024281
+  type: 'test'
+  ...
+# Subtest: R-01 POST /ie/account/verify x21 from one IP - a 429 appears by request 21
+ok 72 - R-01 POST /ie/account/verify x21 from one IP - a 429 appears by request 21
+  ---
+  duration_ms: 254.7277
+  type: 'test'
+  ...
+# Subtest: R-02 POST /ie/account/verify x21 with rotating X-Forwarded-For - still 429 (XFF not trusted)
+ok 73 - R-02 POST /ie/account/verify x21 with rotating X-Forwarded-For - still 429 (XFF not trusted)
+  ---
+  duration_ms: 252.903081
+  type: 'test'
+  ...
+# Subtest: R-03 POST /ie/account/verify (fresh CF-Connecting-IP) - not 429 (separate bucket)
+ok 74 - R-03 POST /ie/account/verify (fresh CF-Connecting-IP) - not 429 (separate bucket)
+  ---
+  duration_ms: 19.910577
+  type: 'test'
+  ...
+# Subtest: R-04 POST /api/apply x8 from one IP - 429 by request 8
+ok 75 - R-04 POST /api/apply x8 from one IP - 429 by request 8
+  ---
+  duration_ms: 98.802238
+  type: 'test'
+  ...
+# Subtest: R-05 GET /api/admin/jobs x62 unauth from one IP - no 200, 429 at request 61 (before auth)
+ok 76 - R-05 GET /api/admin/jobs x62 unauth from one IP - no 200, 429 at request 61 (before auth)
+  ---
+  duration_ms: 621.260775
+  type: 'test'
+  ...
+# Subtest: W-01 POST /api/employer/jobs/ie:gj:job-none-1/close (evil Origin) - 403 csrf
+ok 77 - W-01 POST /api/employer/jobs/ie:gj:job-none-1/close (evil Origin) - 403 csrf
+  ---
+  duration_ms: 19.267049
+  type: 'test'
+  ...
+# Subtest: W-02 POST /api/employer/jobs/ie:gj:job-none-1/close (no Origin) - 403 csrf
+ok 78 - W-02 POST /api/employer/jobs/ie:gj:job-none-1/close (no Origin) - 403 csrf
+  ---
+  duration_ms: 16.673238
+  type: 'test'
+  ...
+# Subtest: W-03 POST /api/employer/jobs/ie:gj:job-none-1/close (no Idempotency-Key) - 400
+ok 79 - W-03 POST /api/employer/jobs/ie:gj:job-none-1/close (no Idempotency-Key) - 400
+  ---
+  duration_ms: 28.274835
+  type: 'test'
+  ...
+# Subtest: W-04 POST /api/employer/jobs/ie:gj:job-none-1/close (text/plain) - 415
+ok 80 - W-04 POST /api/employer/jobs/ie:gj:job-none-1/close (text/plain) - 415
+  ---
+  duration_ms: 21.213503
+  type: 'test'
+  ...
+# Subtest: W-05 POST /api/admin/import (evil Origin, no auth) - denied (auth precedes csrf)
+ok 81 - W-05 POST /api/admin/import (evil Origin, no auth) - denied (auth precedes csrf)
+  ---
+  duration_ms: 6.406222
+  type: 'test'
+  ...
+# Subtest: W-06 POST /ie/account/profile (CA, evil Origin) - 403 csrf
+ok 82 - W-06 POST /ie/account/profile (CA, evil Origin) - 403 csrf
+  ---
+  duration_ms: 6.406267
+  type: 'test'
+  ...
+# Subtest: W-07 DELETE /api/employer/jobs/<JOB_A> (RA) - 405
+ok 83 - W-07 DELETE /api/employer/jobs/<JOB_A> (RA) - 405
+  ---
+  duration_ms: 19.064634
+  type: 'test'
+  ...
+# Subtest: MW-01 POST /api/mail/events/transactional (unsigned) - 401 or 503
+ok 84 - MW-01 POST /api/mail/events/transactional (unsigned) - 401 or 503
+  ---
+  duration_ms: 7.289584
+  type: 'test'
+  ...
+# Subtest: MW-02 POST /api/mail/events/list (unsigned) - 401 or 503
+ok 85 - MW-02 POST /api/mail/events/list (unsigned) - 401 or 503
+  ---
+  duration_ms: 7.060223
+  type: 'test'
+  ...
+# Subtest: MW-03 GET /api/mail/events/transactional - 405
+ok 86 - MW-03 GET /api/mail/events/transactional - 405
+  ---
+  duration_ms: 5.254338
+  type: 'test'
+  ...
+# Subtest: I-01 POST /api/admin/import (wrong bearer) - 401
+ok 87 - I-01 POST /api/admin/import (wrong bearer) - 401
+  ---
+  duration_ms: 7.406603
+  type: 'test'
+  ...
+# Subtest: I-02 POST /api/admin/import (correct bearer, empty body) - not 2xx, DB unchanged
+ok 88 - I-02 POST /api/admin/import (correct bearer, empty body) - not 2xx, DB unchanged
+  ---
+  duration_ms: 3410.745333
+  type: 'test'
+  ...
+# Subtest: ID-01 /api/employer/applications/%2e%2e%2f/files/1 - denied, not 200 (path traversal id)
+ok 89 - ID-01 /api/employer/applications/%2e%2e%2f/files/1 - denied, not 200 (path traversal id)
+  ---
+  duration_ms: 20.418939
+  type: 'test'
+  ...
+# Subtest: ID-02 /api/employer/applications/1/files/1 - denied, not 200 (numeric id)
+ok 90 - ID-02 /api/employer/applications/1/files/1 - denied, not 200 (numeric id)
+  ---
+  duration_ms: 17.799492
+  type: 'test'
+  ...
+# Subtest: ID-03 /api/employer/applications/0/files/1 - denied, not 200 (zero id)
+ok 91 - ID-03 /api/employer/applications/0/files/1 - denied, not 200 (zero id)
+  ---
+  duration_ms: 16.683774
+  type: 'test'
+  ...
+# Subtest: ID-04 /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/1000 - denied, not 200 (file index outside \\d{1,3})
+ok 92 - ID-04 /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/1000 - denied, not 200 (file index outside \\d{1,3})
+  ---
+  duration_ms: 17.230436
+  type: 'test'
+  ...
+# Subtest: ID-05 /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/999 - denied, not 200 (file index 999)
+ok 93 - ID-05 /api/employer/applications/ie%3Aapp%3Aapp-a-1/files/999 - denied, not 200 (file index 999)
+  ---
+  duration_ms: 26.783837
+  type: 'test'
+  ...
+# Subtest: ID-06 /api/employer/applications/-1/files/1 - denied, not 200 (negative id)
+ok 94 - ID-06 /api/employer/applications/-1/files/1 - denied, not 200 (negative id)
+  ---
+  duration_ms: 17.554595
+  type: 'test'
+  ...
+# Subtest: ID-07 /api/employer/cvs/acct:zzz - denied, not 200 (malformed account id)
+ok 95 - ID-07 /api/employer/cvs/acct:zzz - denied, not 200 (malformed account id)
+  ---
+  duration_ms: 20.060215
+  type: 'test'
+  ...
+# Subtest: ID-08 /api/employer/cvs/ - denied, not 200 (missing account id)
+ok 96 - ID-08 /api/employer/cvs/ - denied, not 200 (missing account id)
+  ---
+  duration_ms: 23.204281
+  type: 'test'
+  ...
+# Subtest: ID-09 /api/employer/jobs/-1/applications - denied, not 200 (negative job id)
+ok 97 - ID-09 /api/employer/jobs/-1/applications - denied, not 200 (negative job id)
+  ---
+  duration_ms: 21.011209
+  type: 'test'
+  ...
+# Subtest: ID-10 /api/employer/applications/ie:app:..%2F..%2Fx/files/1 - denied, not 200 (traversal in app id)
+ok 98 - ID-10 /api/employer/applications/ie:app:..%2F..%2Fx/files/1 - denied, not 200 (traversal in app id)
+  ---
+  duration_ms: 23.848319
+  type: 'test'
+  ...
+# Subtest: P2-01 POST /ie/account/profile (row 17) - own profile only; other candidate unchanged
+ok 99 - P2-01 POST /ie/account/profile (row 17) - own profile only; other candidate unchanged
+  ---
+  duration_ms: 17967.234153
+  type: 'test'
+  ...
+# Subtest: P2-02 POST /ie/account/saved-jobs (row 17) - saves only for the caller
+ok 100 - P2-02 POST /ie/account/saved-jobs (row 17) - saves only for the caller
+  ---
+  duration_ms: 3257.189864
+  type: 'test'
+  ...
+# Subtest: P2-03 POST /api/employer/jobs create (row 22) - refused for another org; no job created
+ok 101 - P2-03 POST /api/employer/jobs create (row 22) - refused for another org; no job created
+  ---
+  duration_ms: 1833.351532
+  type: 'test'
+  ...
+# Subtest: P2-04 PUT /api/employer/jobs/:id (row 23) - org B job refused and unchanged
+ok 102 - P2-04 PUT /api/employer/jobs/:id (row 23) - org B job refused and unchanged
+  ---
+  duration_ms: 4923.237635
+  type: 'test'
+  ...
+# Subtest: P2-05 POST /api/employer/jobs/:id/promote (row 26) - org B job refused; no promotion written
+ok 103 - P2-05 POST /api/employer/jobs/:id/promote (row 26) - org B job refused; no promotion written
+  ---
+  duration_ms: 1830.825499
+  type: 'test'
+  ...
+# Subtest: P2-06 GET /api/employer/application-files/manifest by recruiter (row 27) - 404 and no file metadata
+ok 104 - P2-06 GET /api/employer/application-files/manifest by recruiter (row 27) - 404 and no file metadata
+  ---
+  duration_ms: 26.663085
+  type: 'test'
+  ...
+# Subtest: P2-07 GET /api/employer/application-files/manifest by candidate (row 27) - 404 and no file metadata
+ok 105 - P2-07 GET /api/employer/application-files/manifest by candidate (row 27) - 404 and no file metadata
+  ---
+  duration_ms: 18.97391
+  type: 'test'
+  ...
+# Subtest: P2-08 GET /api/employer/entitlements (row 29) - only own organisation balances
+ok 106 - P2-08 GET /api/employer/entitlements (row 29) - only own organisation balances
+  ---
+  duration_ms: 26.962549
+  type: 'test'
+  ...
+# Subtest: P2-09 GET /api/employer/entitlements by candidate (row 29) - refused; no organisation data
+ok 107 - P2-09 GET /api/employer/entitlements by candidate (row 29) - refused; no organisation data
+  ---
+  duration_ms: 21.462787
+  type: 'test'
+  ...
+# Subtest: P2-10 GET /api/employer/credit-history?employer=org B (row 32) - org B history not returned
+ok 108 - P2-10 GET /api/employer/credit-history?employer=org B (row 32) - org B history not returned
+  ---
+  duration_ms: 47.629333
+  type: 'test'
+  ...
+# Subtest: P2-11 GET /api/employer/folders/:id (row 33) - org B folder refused; own folder 200
+ok 109 - P2-11 GET /api/employer/folders/:id (row 33) - org B folder refused; own folder 200
+  ---
+  duration_ms: 42.613368
+  type: 'test'
+  ...
+# Subtest: P2-12 PUT /api/employer/folders/:id (row 33) - org B folder refused and unchanged
+ok 110 - P2-12 PUT /api/employer/folders/:id (row 33) - org B folder refused and unchanged
+  ---
+  duration_ms: 1942.028806
+  type: 'test'
+  ...
+# Subtest: P2-13 POST /api/employer/folders/:id/delete (row 33) - org B folder refused; folder kept
+ok 111 - P2-13 POST /api/employer/folders/:id/delete (row 33) - org B folder refused; folder kept
+  ---
+  duration_ms: 2035.532493
+  type: 'test'
+  ...
+# Subtest: P2-14 POST /api/employer/folders/:id/items (row 33) - org B folder: add refused, no item written
+ok 112 - P2-14 POST /api/employer/folders/:id/items (row 33) - org B folder: add refused, no item written
+  ---
+  duration_ms: 1666.90339
+  type: 'test'
+  ...
+# Subtest: P2-15 POST /api/employer/folders/:id/items/remove (row 33) - org B item cannot be removed by org A
+ok 113 - P2-15 POST /api/employer/folders/:id/items/remove (row 33) - org B item cannot be removed by org A
+  ---
+  duration_ms: 1937.796911
+  type: 'test'
+  ...
+# Subtest: P2-16 POST /api/employer/folders/:id/items by org B into org A (row 33) - refused
+ok 114 - P2-16 POST /api/employer/folders/:id/items by org B into org A (row 33) - refused
+  ---
+  duration_ms: 33.974555
+  type: 'test'
+  ...
+# Subtest: P2-17 POST folders/:id/items for a hidden candidate (row 33, defect probe) - refused: candidate not visible in CV search
+ok 115 - P2-17 POST folders/:id/items for a hidden candidate (row 33, defect probe) - refused: candidate not visible in CV search
+  ---
+  duration_ms: 1720.023858
+  type: 'test'
+  ...
+# Subtest: P2-18 POST folders/:id/items by org without CV access (row 33, defect probe) - refused: org B has no CV access
+ok 116 - P2-18 POST folders/:id/items by org without CV access (row 33, defect probe) - refused: org B has no CV access
+  ---
+  duration_ms: 28.650894
+  type: 'test'
+  ...
+# Subtest: P2-25 POST /api/employer/folders with org B employer_id (row 33) - refused; no folder created
+ok 117 - P2-25 POST /api/employer/folders with org B employer_id (row 33) - refused; no folder created
+  ---
+  duration_ms: 1910.694221
+  type: 'test'
+  ...
+# Subtest: P2-26 GET /api/employer/folders (list) (row 33) - only own organisation folders listed
+ok 118 - P2-26 GET /api/employer/folders (list) (row 33) - only own organisation folders listed
+  ---
+  duration_ms: 30.684065
+  type: 'test'
+  ...
+# Subtest: P2-19 GET /ie/account/cv/:key with a guessed R2 key (row 13) - not 2xx; no CV bytes
+ok 119 - P2-19 GET /ie/account/cv/:key with a guessed R2 key (row 13) - not 2xx; no CV bytes
+  ---
+  duration_ms: 31.8998
+  type: 'test'
+  ...
+# Subtest: P2-20 GET /api/employer/applications/:key/files/0 with a guessed R2 key (row 28) - not 2xx; no application bytes
+ok 120 - P2-20 GET /api/employer/applications/:key/files/0 with a guessed R2 key (row 28) - not 2xx; no application bytes
+  ---
+  duration_ms: 27.32878
+  type: 'test'
+  ...
+# Subtest: P2-21 GET /api/employer/cvs/:key with a guessed R2 key (row 31) - not 2xx; no CV bytes
+ok 121 - P2-21 GET /api/employer/cvs/:key with a guessed R2 key (row 31) - not 2xx; no CV bytes
+  ---
+  duration_ms: 20.720847
+  type: 'test'
+  ...
+# Subtest: P2-22 GET /api/employer/cvs/:hidden candidate (row 31) - 404: no CV for a candidate without one
+ok 122 - P2-22 GET /api/employer/cvs/:hidden candidate (row 31) - 404: no CV for a candidate without one
+  ---
+  duration_ms: 41.889756
+  type: 'test'
+  ...
+# Subtest: P2-23 GET /api/employer/jobs/:id/applications does not leak R2 keys (row 24) - no store_key in listing
+ok 123 - P2-23 GET /api/employer/jobs/:id/applications does not leak R2 keys (row 24) - no store_key in listing
+  ---
+  duration_ms: 29.973259
+  type: 'test'
+  ...
+# Subtest: P2-24 GET /api/employer/cvs (search) does not leak R2 keys (row 30) - no store_key in search results
+ok 124 - P2-24 GET /api/employer/cvs (search) does not leak R2 keys (row 30) - no store_key in search results
+  ---
+  duration_ms: 22.794828
+  type: 'test'
+  ...
+1..124
+# tests 124
+# suites 0
+# pass 124
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 206303.716046

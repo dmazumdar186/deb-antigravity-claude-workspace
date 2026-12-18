@@ -77,3 +77,8 @@ handoff/cand-b40983aa (b40983aa, impact PASS) and handoff/cand-924cfaa4e (SAST-p
 Do NOT push either as a release branch until its own tree passes the normal pre-push hook.
 
 Do only its Go-approved steps, never its Ideas, and re-run nothing listed as running.
+
+## 18 Dec ~23:30 CET update
+1. Tenant isolation 124/124 on the exact candidate 853fb49 (git checkout + 6c55b07d tooling overlay): docs/handoff_bundles/security_853fb49.tap.
+2. BLOCKER: the PR text for claude/gj-impact-release-line (gate patch 1409a04 + pin 853fb49) hit the red-team 2-round cap. All round-1 findings are fixed in draft sha12 be9d35767d83 (.tmp/redteam/drafts/gj-pin-853.txt). The gate refuses round 3, and only the operator can waive it: `redteam waive be9d35767d83 <reason>`.
+3. Everything downstream waits on that merge: main pin, the single staging run (sha 853fb49, baseline 78e60434, tooling = new main), promote, redirects, live verification.
