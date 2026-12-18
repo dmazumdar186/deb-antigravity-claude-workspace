@@ -1809,3 +1809,30 @@ def test_text_constant_key_sink_real_shape_stays_exempt(sa_repo):
     assert imp["propagated"] == {} and "cap_admin" not in imp["capabilities"]
     assert "{{bcorp}}" in imp["content_only"][PG]["evidence"] or "placeholder" in imp["content_only"][PG]["evidence"]
 
+
+
+
+def test_listed_test_never_on_release_line_does_not_block(repo):
+    pol = _policy()
+    pol["capabilities"]["tool"]["tests"] = list(pol["capabilities"]["tool"]["tests"]) + ["t/main_only.test.mjs"]
+
+    def tool(r):
+        _write(r, "deploy/x.py", "x = 1\n")
+        return _commit(r, "tool")
+
+    *_, imp = _setup(repo, tool, policy=pol)
+    assert imp["verdict"] == "PASS", imp["blocking"]
+    assert imp["capabilities"]["tool"]["tests_off_release_line"] == ["t/main_only.test.mjs"]
+
+
+def test_all_listed_tests_off_release_line_blocks(repo):
+    pol = _policy()
+    pol["capabilities"]["tool"]["tests"] = ["t/main_only.test.mjs"]
+
+    def tool(r):
+        _write(r, "deploy/x.py", "x = 1\n")
+        return _commit(r, "tool")
+
+    *_, imp = _setup(repo, tool, policy=pol)
+    assert imp["verdict"] == "FAIL"
+    assert any("no vouching test on this release line" in b for b in imp["blocking"])
